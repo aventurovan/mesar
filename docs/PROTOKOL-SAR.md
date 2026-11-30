@@ -1,0 +1,206 @@
+# Protokół MeSAR
+
+Wersja robocza 0.1 · 30.11.2026
+
+Warstwa aplikacyjna SAR wspólna dla aplikacji MeSAR, firmware MeSAR RPT (Wio Tracker L1 Pro) i repeaterów OSP.
+
+---
+
+## 1. Radio i sieć
+
+### 1.1 Tryb podstawowy: sieć SF6 + region SAR
+
+- Akcja korzysta z istniejącej sieci **MeshCore SF6** (MeshCore Południe).
+- Kanał akcji jest przypisany do **regionu (scope) SAR**, np. `sar-<jednostka>`.
+- **Flood w regionie SAR** mają włączony tylko: repeatery OSP, auto (repeater mobilny) i wybrane **wysokie punkty sieci**. Pozostała część sieci SF6 nie przekazuje pakietów SAR, więc akcja nie zalewa całego Południa.
+- Pozycja co **30–60 s** (SF6 ma krótki czas nadawania).
+
+### 1.2 Tryb awaryjny: preset SF9
+
+- Gdy teren jest zbyt trudny dla SF6, dowódca przełącza wszystkie radia akcji na osobny preset (ramka PRZEŁĄCZ PRESET, rozdz. 5).
+- Propozycja: **869,432 MHz · BW 62,5 kHz · SF9 · CR 4/5**.
+  - Podpasmo 869,40–869,65 MHz: do 500 mW ERP, duty cycle 10%.
+  - Odstęp ok. 125 kHz od MeshCore 869,618 MHz (sieci SF7 i SF8).
+  - **Do sprawdzenia:** bramki LoRaWAN systemu SOiA (KG PSP, Milesight UG67 przy każdej remizie) nadają downlinki RX2 standardowo na 869,525 MHz SF9 BW125 (869,4625–869,5875). Nasz kanał styka się z tym zakresem. Przed zatwierdzeniem trzeba ustalić konfigurację RX2 w SOiA.
+- Czas nadawania pakietu ok. 40 B: ok. 0,58 s (CR 4/5), ok. 0,8 s (CR 4/8). W trybie SF9 pozycja co 1–2 min.
+
+### 1.3 Uprawnienia: kto co przekazuje
+
+W trybie akcji:
+
+| Radio | Ruch SAR | Obcy ruch |
+|---|---|---|
+| Companiony ratowników (L1 Pro) | przekazują | **nie przekazują** |
+| Auto (repeater mobilny) | przekazuje, zawsze pierwszy w kolejce | **nie przekazuje** |
+| Stałe repeatery OSP | priorytet | maks. **2% czasu nadawania / h** (0,5% przy kanale zajętym > 25% w ostatnich 5 min, 0 podczas SOS) |
+| Wysokie punkty sieci (firmware SF6) | priorytet (kolejka SAR) | bez limitu |
+
+Dodatkowo w trybie akcji na repeaterach OSP:
+- obce adverty floodowe nie są przekazywane;
+- w ramach limitu pierwszeństwo mają pakiety kierowane po ścieżce (DM, odpowiedzi), potem wiadomości kanałowe;
+- obce pakiety dostają dodatkowe opóźnienie 0,5–2 s.
+
+Tryb akcji wyłącza się po ramce zakończenia albo **po 12 h bez ramki AKCJA**.
+
+Filtr działa na kodzie regionu i hashu kanału w nagłówku, bez odszyfrowywania cudzego ruchu. Filtr zatrzymuje tylko **przekazywanie** przez nasze radia, nie wycisza obcych nadajników.
+
+---
+
+## 2. Założenia warstwy SAR
+
+- Ramki są binarne, w treści wiadomości kanałowej MeshCore (preferowany typ GRP_DATA; jeśli companion go nie wystawia przez BLE, dopisujemy w firmware).
+- MeshCore dodaje własny znacznik czasu (4 B) i szyfruje blokami 16 B. Zwykłe ramki trzymamy **≤ 27 B** (dwa bloki).
+- Współrzędne: **przesunięcie od punktu bazowego akcji**, 3 B na oś, rozdzielczość 0,00001° (~1 m), zakres ±0,83° (~90 km).
+- ID w obsadzie: **0 = dowódca/wóz, 1–6 = ratownicy, 255 = wszyscy**.
+
+### Nagłówek (4 B, każda ramka)
+
+| Bajt | Pole | Opis |
+|---|---|---|
+| 0 | typ | kod ramki |
+| 1 | id | nadawca 0–6 |
+| 2–3 | seq | licznik ramek nadawcy (uint16) |
+
+---
+
+## 3. Ramki
+
+### 0x01 POZYCJA (16 B)
+Co 30–60 s w ruchu (po > 20 m), rzadziej na postoju. Bez ACK.
+
+| Pole | B | Opis |
+|---|---|---|
+| nagłówek | 4 | |
+| dLat, dLon | 3+3 | int24, przesunięcie od bazy |
+| wysokość | 2 | int16, m n.p.m. |
+| dokładność | 1 | m; 255 = brak fixa |
+| bateria | 1 | 7 bit %, 1 bit ładowanie |
+| status | 1 | bity: w ruchu, w sektorze, SOS aktywny, GPS z radia/telefonu |
+| sektor | 1 | 0 = brak |
+
+### 0x02 MELDUNEK (15–27 B)
+Z ACK, ponawiany 3× co 20 s. Nagłówek 4 + kod 1 + dLat/dLon 6 + odniesienie 1 (sektor/ID) + seq meldunku 1 + tekst do 12 B UTF-8.
+
+Kody meldunków:
+
+| Kod | Znaczenie |
+|---|---|
+| 0x01 | Sektor zakończony |
+| 0x02 | Miejsce niedostępne |
+| 0x03 | Ślad / przedmiot |
+| 0x04 | Potrzebuję wsparcia |
+| 0x05 | **ODNALEZIONO** |
+| 0x06 | Wezwij do mnie |
+| 0x07 | Niska bateria |
+| 0x10 | Wolny tekst |
+
+Kody statusu zespołu (jak w SIRON):
+
+| Kod | Status |
+|---|---|
+| 0x20 | W gotowości |
+| 0x21 | Sprawdzanie sektora |
+| 0x22 | Powrót |
+| 0x23 | Praca zakończona |
+
+### 0x03 ACK (7 B)
+Nagłówek 4 + ID nadawcy potwierdzanej ramki 1 + jej seq 2.
+
+### 0x04 APEL (5 B, dowódca)
+Nagłówek 4 + nr apelu 1.
+
+### 0x05 ODPOWIEDŹ NA APEL (12 B)
+Nagłówek 4 + nr apelu 1 + dLat/dLon 6 + bateria 1. Każdy odpowiada **w swoim slocie: ID × 3 s** po usłyszeniu apelu. Brak odpowiedzi w 25 s = alarm u dowódcy.
+
+### 0x06 SOS (11 B)
+Nagłówek 4 + dLat/dLon 6 + przyczyna 1 (przycisk / brak ruchu X min / z aplikacji). Co 30 s do ACK dowódcy, potem co 2 min do odwołania.
+
+### 0x07 SOS KONIEC (4 B)
+Sam nagłówek. Wysyła poszkodowany albo dowódca.
+
+### 0x08 SEKTOR (maks. 27 B, dowódca)
+Nagłówek 4 + nr sektora 1 + maska przypisanych (bity 1–6) 1 + liczba punktów 1 + punkty po 4 B (int16 E/N, jednostki 5 m od bazy), **maks. 5 punktów**. Większe kształty są upraszczane przed wysłaniem.
+
+### 0x09 STATUS SEKTORA (7 B)
+Nagłówek 4 + nr sektora 1 + status 1 + pokrycie % 1.
+
+Statusy sektora (kolory jak w SIRON):
+
+| Kod | Status | Kolor |
+|---|---|---|
+| 0 | Do przeszukania | czerwony |
+| 1 | Do ponownego przeszukania | żółty |
+| 2 | Przeszukany | zielony |
+| 3 | Nad wodą | niebieski |
+| 4 | Dron / śmigłowiec | jasnoniebieski |
+| 5 | Zakaz wejścia | czarny |
+| 6 | W trakcie | (kolor zespołu) |
+
+### 0x0A AKCJA (18 B, dowódca, podpisana)
+Przy starcie i co 10 min. Nagłówek 4 + ID akcji 2 + baza lat/lon int32 1e-6 (8 B) + interwał pozycji 1 + flagi 1 (bit 0: tryb akcji, bit 1: koniec akcji) + rezerwa 2. Podpis: rozdz. 5.
+
+---
+
+## 4. Przekazywanie (firmware MeSAR RPT i repeater w aucie)
+
+| Typ | Limit hopów | Wygaszanie powtórek |
+|---|---|---|
+| wszystkie ramki SAR | **7** | tak |
+| SOS, SOS KONIEC | 7 | **nie** (każdy przekazuje zawsze, raz) |
+
+Zasady:
+1. **Deduplikacja:** tablica 64 ostatnich hashy pakietów na 5 min. Każde radio przekazuje dany pakiet najwyżej raz, więc limit hopów nie zwiększa obciążenia kanału.
+2. **Opóźnienie:** losowe, krótsze przy słabszym SNR odbioru (dalsze radio nadaje pierwsze).
+3. **Wygaszanie powtórek:** jeśli w czasie oczekiwania radio usłyszy przekazanie tego pakietu z SNR > −5 dB, rezygnuje.
+4. **Retransmisja z auta = potwierdzenie:** radio, które usłyszy, że auto przekazało pakiet, rezygnuje bez względu na SNR.
+5. **Auto** zawsze przekazuje ruch SAR i nie stosuje wygaszania.
+6. **Bezpiecznik:** przy własnym nadawaniu > 6% w ostatniej godzinie radio przestaje przekazywać pozycje (meldunki i SOS przekazuje dalej).
+
+Różne ścieżki są zaletą: pakiet idzie równolegle kilkoma drogami, pierwsza kopia wygrywa, kolejne są odrzucane jako duplikaty.
+
+---
+
+## 5. Ramki sterujące (zdalna zmiana ustawień)
+
+Companion i repeater wykonują polecenia z ramek sterujących, ale **tylko podpisanych przez dowódcę**.
+
+### Zabezpieczenia
+- Podpis **Ed25519** kluczem prywatnym radia dowódcy (ta sama para kluczy, którą MeshCore podpisuje adverty).
+- Radia mają listę **zaufanych kluczy publicznych** (dowódca, zastępca), wgrywaną lokalnie przez BLE/USB lub z kodu QR w aplikacji.
+- Ochrona przed powtórzeniem: licznik + czas w podpisanej treści; starsze lub powtórzone ramki są odrzucane.
+- Format: treść ramki + czas 4 B + podpis 64 B.
+
+### Zamknięta lista poleceń
+
+| Polecenie | Companion | Repeater OSP / auto |
+|---|---|---|
+| Tryb akcji wł./wył. | tak | tak |
+| Przełącz preset SF6 ↔ SF9 (tylko dwa zdefiniowane) | tak | tak |
+| Interwał pozycji | tak | – |
+| Limit obcego ruchu (0–5%) | – | tak |
+| Przekazywanie (RPT) wł./wył. | tak | – |
+
+**Nie da się zmienić ramką:** kluczy, haseł, listy zaufanych, dowolnej częstotliwości ani parametrów radia, firmware. Trwałe zmiany repeaterów robi administrator przez zwykłe zdalne logowanie MeshCore.
+
+### 0x0B PRZEŁĄCZ PRESET (podpisana)
+1. Dowódca wysyła polecenie z godziną przełączenia i zbiera **ACK od wszystkich radiów**.
+2. Wszystkie radia przełączają się o ustalonej godzinie.
+3. **Powrót awaryjny:** radio, które po przełączeniu nie usłyszy dowódcy przez 5 min, wraca samo na SF6.
+
+### 0x0C USTAWIENIE (podpisana)
+Pozostałe polecenia z listy powyżej (kod polecenia 1 B + wartość).
+
+---
+
+## 6. Bramka w aucie i panel
+
+- Companion dowódcy odszyfrowuje wszystkie ramki, tablet / router LTE wysyła je jako JSON na serwer (kolejka przy braku zasięgu).
+- Panel dla innych służb: **tylko podgląd**, link z tokenem akcji wygasający po jej zamknięciu.
+- **Bez MQTT** (obserwatorzy sieci nie przekazują ruchu SAR).
+- Gęsty ślad (co kilka sekund) zapisywany lokalnie w telefonie; przez radio idą tylko punkty co 30–60 s. Pełny ślad synchronizuje się przez LTE lub po powrocie do wozu, dla dokładnego pokrycia terenu.
+
+---
+
+## 7. Bilans kanału (tryb SF9, 6 ratowników)
+
+Pozycja co minutę, przy wygaszaniu średnio 2 nadania na pakiet: 6 × 60 × 2 × 0,6 s ≈ 430 s/h ≈ **12% zajętości kanału**. Najgorszy przypadek (wszyscy w linii, nikt nie słyszy auta bezpośrednio): do ok. 25% → aplikacja automatycznie wydłuża interwał do 2 min. Na SF6 czas nadawania jest kilka razy krótszy.
