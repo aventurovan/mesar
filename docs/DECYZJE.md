@@ -7,6 +7,7 @@ Stan na 30.11.2026.
 - Skupiamy się na **własnej obsadzie**. Inne służby dostają tylko **panel na żywo do podglądu**.
 - Nazwa projektu i aplikacji: **MeSAR** (Mesh + SAR). Firmware: **MeSAR RPT**.
 - Kolorystyka aplikacji: **wariant A – Noc**: czarne tło, ostrzegawczy żółty (#FFD400) jako akcent, biały tekst, SOS czerwony (#FF2D2D), wysoki kontrast bez przezroczystości, przyciski min. 60 px.
+- Tryb dzienny: **wariant B – Dzień**: białe tło, czarny tekst, akcent strażacka czerwień (#D7261E). Przełączanie automatyczne wg wschodu/zachodu słońca dla pozycji GPS albo ręczne. Ekran SOS ciemny w obu trybach.
 - Szczegóły aplikacji dowódcy: do ustalenia po rozmowie z OSP.
 
 ## Aplikacja
