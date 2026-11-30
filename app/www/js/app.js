@@ -11,6 +11,8 @@ import { demo, startDemo, stopDemo } from './demo.js';
 import { gps, G, startPhone, setMode as setGpsMode, enableWioGps, openSettings, status as gpsStatus } from './gps.js';
 import { store, esc, ago, distBearing, fmtDist } from './util.js';
 import { exportMyGpx, exportAllGpx, exportReport } from './export.js';
+import { BASES, OVERLAYS, mapCfg, setMapCfg, mapyKey, applyLayers, tileCount, tileClear, downloadArea, estimateTiles, OFFLINE_KEYS } from './maps.js';
+import { loadConditions, lastConditions, windChill, dirName, sunInfo } from './imgw.js';
 import { car, C, setCarRpt, loadRepeaters, pingCar, startCarLink, snrClass, fmtDb } from './carlink.js';
 
 const $ = (id) => document.getElementById(id);
@@ -124,7 +126,7 @@ function holdButton(el, ms, fn) {
 
 /* ---------- nawigacja ---------- */
 const TABS_R = [['mapa', 'Mapa', IC.map], ['meldunki', 'Meldunki', IC.msg], ['punkt', 'Punkty', IC.pin], ['start', 'Menu', IC.menu]];
-const DTABS = [['wywiad', 'Wywiad'], ['mapa', 'Mapa'], ['zespoly', 'Zespoły'], ['sektory', 'Sektory'], ['pokrycie', 'Pokrycie']];
+const DTABS = [['wywiad', 'Wywiad'], ['mapa', 'Mapa'], ['zespoly', 'Zespoły'], ['sektory', 'Sektory'], ['pokrycie', 'Pokrycie'], ['warunki', 'Warunki']];
 function go(s) { if (me.isCmd) { dtab = s; store.set('dtab', s); } else { screen = s; store.set('screen', s); } destroyMap(); render(true); }
 function renderTabs() {
   // pasek dolny tylko na mapie ratownika (podstrony mają przycisk „wstecz”, jak na makiecie)
@@ -136,14 +138,13 @@ tabsEl.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'
 const subHeader = (title, sub, to = null) => `<div class="hdr">${to ? `<button class="back" data-go="${to}" aria-label="Wróć">${svg(IC.back)}</button>` : ''}<div class="col"><div class="t20">${title}</div>${sub ? `<div class="t12 muted">${sub}</div>` : ''}</div></div>`;
 
 /* ---------- mapa (wspólna) ---------- */
-let map = null, layers = null, drawPts = null, tilesOn = store.get('tiles', true), tileLayer = null, selSector = null;
-function destroyMap() { if (map) { map.remove(); map = null; layers = null; tileLayer = null; fittedSector = null; fittedAll = 0; } }
+let map = null, layers = null, drawPts = null, mapLayers = {}, selSector = null;
+function destroyMap() { if (map) { map.remove(); map = null; layers = null; mapLayers = {}; fittedSector = null; fittedAll = 0; } }
 function ensureMap(el) {
   if (map) return;
   const c = A.action ? [A.action.baseLat, A.action.baseLon] : pos.lat != null ? [pos.lat, pos.lon] : [49.8, 19.05];
   map = L.map(el, { zoomControl: false, attributionControl: false }).setView(c, me.isCmd ? 15 : 16);
-  tileLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 });
-  if (tilesOn) tileLayer.addTo(map);
+  applyLayers(map, mapLayers);
   layers = L.layerGroup().addTo(map);
   map.on('click', (e) => {
     if (drawPts && drawPts.length < 5) { drawPts.push({ lat: e.latlng.lat, lon: e.latlng.lng }); updateMap(); renderSide(); }
@@ -151,7 +152,39 @@ function ensureMap(el) {
   });
   if (!me.isCmd && pos.lat != null && !A.action) map.setView([pos.lat, pos.lon], 16);
 }
-function toggleTiles() { tilesOn = !tilesOn; store.set('tiles', tilesOn); if (!map) return; if (tilesOn) tileLayer.addTo(map); else map.removeLayer(tileLayer); }
+/* wybór podkładu i nakładek (arkusz na dole ekranu) */
+function layerSheet() {
+  const cfg = mapCfg(), key = mapyKey();
+  const el = document.createElement('div'); el.id = 'sheet';
+  const draw = () => {
+    const c = mapCfg();
+    el.innerHTML = `<div class="sheetbox"><div class="row between"><div class="t17">Mapa</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+      <div class="sec">Podkład</div><div class="grid2" style="gap:8px">${Object.entries(BASES).map(([k, b]) => `<button class="stbtn ${c.base === k ? 'on' : ''}" style="font-size:13px" data-base="${k}" ${b.needsKey && !key ? 'disabled title="wpisz klucz w Ustawieniach"' : ''}>${b.name}${b.needsKey && !key ? ' (klucz)' : ''}</button>`).join('')}</div>
+      <div class="sec">Nakładki</div><div class="grid2" style="gap:8px">${Object.entries(OVERLAYS).map(([k, o]) => `<button class="stbtn ${(c.over || []).includes(k) ? 'on' : ''}" style="font-size:13px" data-over="${k}">${o.name}</button>`).join('')}</div>
+      <div class="t12 muted">GUGiK, OpenStreetMap, OpenTopoMap, RainViewer, Seznam (Mapy.com). Obejrzane kafelki zostają w telefonie i działają bez zasięgu.</div></div>`;
+    el.querySelector('[data-x]').onclick = () => el.remove();
+    el.querySelectorAll('[data-base]').forEach((b) => (b.onclick = () => { const x = mapCfg(); x.base = b.dataset.base; setMapCfg(x); if (map) applyLayers(map, mapLayers); draw(); }));
+    el.querySelectorAll('[data-over]').forEach((b) => (b.onclick = () => { const x = mapCfg(); const o = new Set(x.over || []); o.has(b.dataset.over) ? o.delete(b.dataset.over) : o.add(b.dataset.over); x.over = [...o]; setMapCfg(x); if (map) applyLayers(map, mapLayers); draw(); }));
+  };
+  el.onclick = (e) => { if (e.target === el) el.remove(); };
+  draw(); document.body.appendChild(el); void cfg;
+}
+
+/* potwierdzenie przycisków meldunków i statusów (łatwo nacisnąć przypadkiem); znika po 3 s */
+function confirmAct(label, fn, danger = false) {
+  document.getElementById('confirm')?.remove();
+  const el = document.createElement('div'); el.id = 'confirm';
+  el.innerHTML = `<div class="confbox"><div class="t13 muted">Wysłać do dowódcy?</div><div class="t20" style="text-align:center">${esc(label)}</div>
+    <button class="btn ${danger ? 'sos' : 'acc'} big" style="width:100%;font-size:18px" data-ok>POTWIERDŹ</button>
+    <button class="btn small" style="width:100%" data-no>Anuluj</button><div class="confbar"><div></div></div></div>`;
+  const close = () => { clearTimeout(t); el.remove(); };
+  const t = setTimeout(close, 3000);
+  el.querySelector('[data-ok]').onclick = () => { close(); fn(); };
+  el.querySelector('[data-no]').onclick = close;
+  el.onclick = (e) => { if (e.target === el) close(); };
+  document.body.appendChild(el);
+  requestAnimationFrame(() => { el.querySelector('.confbar > div').style.width = '0%'; });
+}
 const tip = (layer, text, cls = 'ml', dir = 'right', off = [8, 0]) => layer.bindTooltip(text, { permanent: true, direction: dir, offset: off, className: cls });
 function meIcon() {
   const c = cssv('--me'), rot = heading == null ? null : heading;
@@ -277,7 +310,7 @@ function scrMapaR() {
       <div class="card row between" style="padding:12px 14px;flex-direction:row;align-items:center">${head}${carChip()}</div>
       <div class="row"><div class="pill">${esc(radioName())} · <b>${batTxt(bat)}</b></div><div class="pill">Szum · <b>${demo.on ? "−112" : C.noise != null ? String(C.noise).replace("-", "−") : "—"}</b></div><div class="pill">${pos.src === 'wio' ? 'GPS Wio' : 'GPS'} · <b>${pos.acc != null ? '±' + Math.round(pos.acc) + ' m' : '—'}</b></div></div>
     </div>
-    <div class="ov-right"><button class="ibtn" id="meBtn" aria-label="Centruj na mnie">${svg(IC.me)}</button><button class="ibtn" id="tilesBtn" aria-label="Warstwy mapy">${svg(IC.layers)}</button></div>
+    <div class="ov-right"><button class="ibtn" id="meBtn" aria-label="Centruj na mnie">${svg(IC.me)}</button><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button></div>
     <div class="ov-bottom">
       <div class="row between"><div class="col"><div class="t16">${esc(me.team)} · ${A.myStatus === REPORT.ST_SEARCHING && A.mySector ? 'Sprawdzanie sektora ' + A.mySector : esc(status) + (A.mySector ? ' · sektor ' + A.mySector : '')}</div><div class="t12 muted">${esc(myTeamLine())}${sec ? ' · pokrycie ' + pct + '%' : ''}</div></div>${sec ? `<div class="prog"><div style="width:${pct}%"></div></div>` : ''}</div>
       <div class="row" style="align-items:stretch">
@@ -379,7 +412,8 @@ function scrSlady() {
 }
 
 /* ---------- ustawienia (ratownik i dowódca) ---------- */
-let scanList = [], rptList = null;
+let scanList = [], rptList = null, offN = null;
+tileCount().then((n) => { offN = n; });
 ble.on('scan', (d) => { if (!scanList.find((x) => x.id === d.id)) { scanList.push(d); if (screen === 'ustawienia' || dtab === 'ustawienia') render(true); } });
 function settingsBody() {
   const cfg = channelCfg();
@@ -414,13 +448,20 @@ function settingsBody() {
       ${S.connected && G.mode !== 'telefon' && G.wioGpsOn === false ? '<button class="btn small acc" id="wioGpsOn">Włącz GPS w radiu</button>' : ''}
       ${G.err ? `<div class="t13 bad">${esc(G.err)}</div>${ble.native ? '<button class="btn small" id="gpsSettings">Ustawienia lokalizacji</button>' : ''}` : ''}
     </div>
+    <div class="card"><div class="sec">Mapy</div>
+      <div class="t13 muted">Podkład i nakładki wybierasz przyciskiem warstw na mapie. Obejrzane kafelki zostają w telefonie (teraz: ${offN == null ? '…' : offN}).</div>
+      <div class="field"><label>Pobierz obszar akcji offline (topograficzna, orto, cieniowanie GUGiK)</label><div class="row"><select id="offR" style="width:40%"><option value="1">1 km</option><option value="2" selected>2 km</option><option value="3">3 km</option><option value="5">5 km</option></select><button class="btn small grow" id="offGet">Pobierz (~${estimateTiles(2, OFFLINE_KEYS)} kafelków)</button></div></div>
+      <div class="t12 muted">Pobieraj na Wi-Fi przed wyjazdem albo w wozie. OpenStreetMap i Mapy.com nie pozwalają pobierać obszarów — tylko to, co obejrzysz.</div>
+      <div class="field"><label for="mapyKey">Klucz API Mapy.com (mapa turystyczna, opcjonalnie)</label><div class="row"><input id="mapyKey" value="${esc(mapyKey())}" placeholder="z developer.mapy.com"><button class="btn small" id="mapyKeySave">Zapisz</button></div></div>
+      <button class="btn small" id="offClear">Usuń zapisane mapy</button>
+    </div>
     <div class="card"><div class="sec">Wygląd</div><div class="grid4" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[['auto', 'Auto (słońce)'], ['noc', 'Noc'], ['dzien', 'Dzień']].map(([k, n]) => `<button class="stbtn ${store.get('theme', 'auto') === k ? 'on' : ''}" style="font-size:13px" data-thm="${k}">${n}</button>`).join('')}</div></div>
     <div class="t12 muted">MeSAR MVP · protokół 0.1 · transport tekstowy kanału</div>`;
 }
 function scrUstawienia() { return `${subHeader('Ustawienia', '', 'start')}<div class="scroll"><div class="pad">${settingsBody()}</div></div>`; }
 
 /* ---------- dowódca: wspólny nagłówek ---------- */
-const DSUB = { wywiad: 'przygotowanie akcji', zespoly: 'zespoły i sektory', sektory: 'rysowanie sektora', pokrycie: 'pokrycie terenu ze śladów', ustawienia: 'ustawienia' };
+const DSUB = { warunki: 'pogoda IMGW, słońce, ostrzeżenia', wywiad: 'przygotowanie akcji', zespoly: 'zespoły i sektory', sektory: 'rysowanie sektora', pokrycie: 'pokrycie terenu ze śladów', ustawienia: 'ustawienia' };
 function dHeader() {
   const act = A.action;
   const sub = dtab === 'mapa' && act ? `<span data-clock="${act.startedAt}">${fmtClock(Date.now() - act.startedAt)}</span> · ${S.self?.sf ? 'SF' + S.self.sf : 'SF6'} · ${esc(channelCfg().name)} · tryb akcji` : act && dtab !== 'wywiad' ? DSUB[dtab] || '' : DSUB[dtab] || 'brak akcji';
@@ -490,6 +531,7 @@ function scrMapaD() {
       <div style="flex:1"></div><div class="t12 muted" id="apelInfo" style="border:1px dashed var(--bord);border-radius:12px;padding:10px 12px">${apelTxt(list)}</div></div>
     <div class="dmap"><div id="map" class="map"></div>
       <div class="chips" id="secChips">${secChips()}</div>
+      <div style="position:absolute;right:12px;top:12px;z-index:601"><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button></div>
       <div class="br"><span class="chip" id="airChip" style="border-radius:10px;padding:8px 12px">Kanał zajęty ${myAirPct().toFixed(1)}% · ostatnia godzina</span></div>
     </div>
     <div class="dcol r"><div class="sec">Dziennik</div><div class="list" id="dziennik">${A.log.slice(-40).reverse().map(logItem).join('') || '<div class="t13 muted">Pusto</div>'}</div>
@@ -546,6 +588,7 @@ function areaHa(pts) {
 function scrSektory() {
   return `${dHeader()}<div class="dbody">
     <div class="dmap"><div id="map" class="map"></div>
+      <div style="position:absolute;right:12px;top:12px;z-index:601"><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button></div>
       <div class="chips"><button class="btn small ${drawPts ? 'on' : ''}" id="drawBtn" style="background:${drawPts ? '' : 'var(--surf)'}">${drawPts ? `Rysuję… ${drawPts.length}/5` : 'Rysuj wielokąt'}</button>${drawPts && drawPts.length ? '<button class="btn small" id="undoBtn">Cofnij punkt</button>' : ''}</div>
     </div>
     <div class="dcol r" style="width:330px" id="side"></div></div>`;
@@ -630,6 +673,40 @@ function scrPokrycie() {
       <div class="row"><button class="btn grow" data-report ${A.action ? '' : 'disabled'}>Raport + GPX</button><button class="btn grow" id="endBtn" ${A.action ? '' : 'disabled'}>Zakończ akcję</button></div>
     </div></div>`;
 }
+/* ---------- dowódca: Warunki (IMGW, słońce) ---------- */
+function wxPoint() { return A.action ? { lat: A.action.baseLat, lon: A.action.baseLon } : wyw.lkp || (pos.lat != null ? { lat: pos.lat, lon: pos.lon } : null); }
+const nf1 = (v, d = 1) => (v == null ? '—' : v.toLocaleString('pl-PL', { maximumFractionDigits: d }).replace('-', '−'));
+function scrWarunki() {
+  const c = wxPoint(), w = lastConditions(), st = w && w.station;
+  const noon = new Date(); noon.setHours(12, 0, 0, 0);
+  const sun = c ? sunInfo(c.lat, c.lon, noon) : null, now = Date.now();
+  const toDark = sun && sun.dusk ? sun.dusk - now : null;
+  const chill = st ? windChill(st.temp, st.wind) : null;
+  const kpi = (l, v, sub = '') => `<div class="kpi"><span>${l}</span><b>${v}</b>${sub ? `<div class="t12 muted">${sub}</div>` : ''}</div>`;
+  return `${dHeader()}<div class="dgrid c3">
+    <div class="card"><div class="row between"><div class="sec">Pogoda teraz · IMGW</div><button class="btn small" id="wxBtn" ${c ? '' : 'disabled'}>${w ? 'Odśwież' : 'Pobierz'}</button></div>
+      ${st ? `<div class="t13 muted">Stacja ${esc(st.name)} · ${fmtDist(st.dist)} od punktu akcji${st.alt != null ? ' · ' + st.alt + ' m n.p.m.' : ''} · odczyt ${esc((st.tempAt || '').slice(11, 16))}</div>
+      <div class="grid2" style="gap:8px">${kpi('Temperatura', nf1(st.temp) + ' °C', chill != null && st.temp != null && Math.abs(chill - st.temp) >= 1 ? 'odczuwalna ' + nf1(chill) + ' °C' : '')}${kpi('Wiatr', nf1(st.wind) + ' m/s ' + dirName(st.dir), st.gust != null ? 'porywy ' + nf1(st.gust) + ' m/s' : '')}${kpi('Opad (10 min)', nf1(st.rain10) + ' mm')}${kpi('Wilgotność', nf1(st.hum, 0) + ' %')}${st.ground != null ? kpi('Grunt', nf1(st.ground) + ' °C') : ''}</div>`
+        : `<div class="t13 muted">${c ? 'Pobierz dane, gdy jest internet. Ostatni odczyt zostaje w telefonie.' : 'Wskaż ostatnie znane miejsce w Wywiadzie albo załóż akcję.'}</div>`}
+      ${w && w.err ? `<div class="t12 warn">${esc(w.err)}</div>` : ''}
+      ${w ? `<div class="t12 muted">Pobrano ${hhmm(w.at)} · dane IMGW-PIB</div>` : ''}
+    </div>
+    <div class="card"><div class="sec">Słońce i zmrok</div>
+      ${sun ? `<div class="grid2" style="gap:8px">${kpi('Wschód', sun.rise ? hhmm(sun.rise) : '—')}${kpi('Zachód', sun.set ? hhmm(sun.set) : '—')}${kpi('Koniec zmierzchu', sun.dusk ? hhmm(sun.dusk) : '—', 'potem latarki')}${kpi('Do zmroku', toDark == null ? '—' : toDark > 0 ? Math.floor(toDark / 3600e3) + ' h ' + Math.round((toDark % 3600e3) / 60e3) + ' min' : 'po zmroku')}</div>` : '<div class="t13 muted">Brak punktu akcji.</div>'}
+      <div class="sec" style="margin-top:6px">Na co uważać</div>
+      <div class="t13" style="line-height:1.6">${[
+        st && chill != null && chill <= 0 ? '• Mróz odczuwalny — ryzyko wychłodzenia zaginionego i ratowników; zmiany zespołów, ciepłe napoje.' : '',
+        st && st.temp != null && st.temp >= 28 ? '• Upał — ryzyko odwodnienia; woda dla zespołów.' : '',
+        st && st.gust != null && st.gust >= 15 ? '• Silne porywy — uwaga na drzewa w lesie, dron może nie polecieć.' : '',
+        st && st.rain10 ? '• Pada — ślady szybko znikają, psy tropiące mają trudniej.' : '',
+        toDark != null && toDark > 0 && toDark < 2 * 3600e3 ? '• Mniej niż 2 h do zmroku — zaplanuj oświetlenie i powrót zespołów.' : '',
+      ].filter(Boolean).join('<br>') || '<span class="muted">Brak szczególnych zagrożeń z dostępnych danych.</span>'}</div>
+    </div>
+    <div class="card"><div class="sec">Ostrzeżenia IMGW${w && w.county ? ' · powiat ' + esc(w.county.name) : ''}</div>
+      ${w ? (w.warnings.length ? w.warnings.map((x) => `<div class="ditem warn" style="flex-direction:column;align-items:flex-start"><b>${esc(x.name)} · stopień ${esc(x.level)}</b><span class="s">${esc((x.from || '').slice(0, 16))} → ${esc((x.to || '').slice(0, 16))}${x.prob ? ' · ' + esc(x.prob) + '%' : ''}</span><span class="t12">${esc(x.text || '')}</span></div>`).join('') : `<div class="t13 muted">${w.county ? 'Brak ostrzeżeń dla powiatu.' : 'Nie ustalono powiatu — ostrzeżeń nie pokazuję.'}</div>`) : '<div class="t13 muted">Pobierz dane.</div>'}
+      <div class="t12 muted">Powiat z usługi ULDK GUGiK.</div>
+    </div></div>`;
+}
 function scrDUst() { return `${dHeader()}<div class="scroll"><div class="pad" style="max-width:640px;margin:0 auto;width:100%;padding-top:16px">${settingsBody()}</div></div>`; }
 
 /* ---------- PIN dowódcy (zabezpieczenie przed przypadkowym przełączeniem roli) ---------- */
@@ -695,7 +772,7 @@ function renderSos() {
 
 /* ---------- render ---------- */
 const SCR_R = { mapa: scrMapaR, meldunki: scrMeldunki, punkt: scrPunkt, start: scrStart, ustawienia: scrUstawienia, slady: scrSlady };
-const SCR_D = { wywiad: scrWywiad, mapa: scrMapaD, zespoly: scrZespoly, sektory: scrSektory, pokrycie: scrPokrycie, ustawienia: scrDUst };
+const SCR_D = { warunki: scrWarunki, wywiad: scrWywiad, mapa: scrMapaD, zespoly: scrZespoly, sektory: scrSektory, pokrycie: scrPokrycie, ustawienia: scrDUst };
 let lastFull = 0, sosShown = false;
 function render(force) {
   applyTheme(); renderTabs();
@@ -746,12 +823,14 @@ async function act(fn) { try { await fn(); } catch (e) { toast(e.message || Stri
 function bindAcks() { app.querySelectorAll('[data-ack]').forEach((b) => (b.onclick = () => { const [id, s] = b.dataset.ack.split(':').map(Number); act(() => ack(id, s)); })); }
 function bind() {
   app.querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => go(b.dataset.go)));
-  app.querySelectorAll('[data-rep]').forEach((b) => (b.onclick = () => act(async () => {
-    const t = b.dataset.text || ($('repText') ? $('repText').value : '');
-    await report(+b.dataset.rep, t); if ($('repText')) $('repText').value = '';
-    toast('Wysłano: ' + REPORT_LABEL[+b.dataset.rep], 2000);
-  })));
-  app.querySelectorAll('[data-st]').forEach((b) => (b.onclick = () => act(() => setStatus(+b.dataset.st))));
+  app.querySelectorAll('[data-rep]').forEach((b) => (b.onclick = () => {
+    const code = +b.dataset.rep, t = b.dataset.text || ($('repText') ? $('repText').value : '');
+    confirmAct(REPORT_LABEL[code] + (t ? ` „${t}”` : ''), () => act(async () => {
+      await report(code, t); if ($('repText')) $('repText').value = '';
+      toast('Wysłano: ' + REPORT_LABEL[code], 2000);
+    }), code === REPORT.FOUND);
+  }));
+  app.querySelectorAll('[data-st]').forEach((b) => (b.onclick = () => { const c = +b.dataset.st; if (c === A.myStatus) return; confirmAct('Status: ' + REPORT_LABEL[c], () => act(() => setStatus(c))); }));
   app.querySelectorAll('[data-tg]').forEach((b) => (b.onclick = () => { target = b.dataset.tg; render(true); }));
   bindAcks();
   app.querySelectorAll('[data-thm]').forEach((b) => (b.onclick = () => { store.set('theme', b.dataset.thm); render(true); }));
@@ -815,7 +894,17 @@ function bind() {
     await exportReport({ wywiad: { ...wyw, profileName: (PROFILES.find((x) => x[0] === wyw.profile) || [])[1] }, coverage, secName });
     await exportAllGpx();
   })));
-  if ($('tilesBtn')) $('tilesBtn').onclick = () => { toggleTiles(); toast(tilesOn ? 'Podkład mapy: OpenStreetMap' : 'Podkład mapy wyłączony', 1500); };
+  app.querySelectorAll('[data-layers]').forEach((b) => (b.onclick = () => layerSheet()));
+  if ($('mapyKeySave')) $('mapyKeySave').onclick = () => { store.set('mapyKey', $('mapyKey').value.trim()); toast('Klucz Mapy.com zapisany', 2000); render(true); };
+  if ($('offClear')) $('offClear').onclick = () => act(async () => { if (!confirm('Usunąć wszystkie zapisane kafelki map?')) return; await tileClear(); offN = 0; render(true); });
+  if ($('offGet')) $('offGet').onclick = () => act(async () => {
+    const r = +$('offR').value, c = A.action ? { lat: A.action.baseLat, lon: A.action.baseLon } : pos.lat != null ? { lat: pos.lat, lon: pos.lon } : null;
+    if (!c) throw new Error('Brak punktu: dołącz do akcji albo poczekaj na GPS');
+    const b = $('offGet'); b.disabled = true;
+    const res = await downloadArea(c, r, OFFLINE_KEYS, (d, n, f) => { b.textContent = `Pobieram ${d}/${n}${f ? ' · błędy ' + f : ''}`; });
+    offN = await tileCount(); toast(`Zapisano ${res.ok} kafelków${res.fail ? ', nie udało się ' + res.fail : ''}`, 3500); render(true);
+  });
+  if ($('wxBtn')) $('wxBtn').onclick = () => act(async () => { const c = wxPoint(); if (!c) throw new Error('Brak punktu akcji i GPS'); $('wxBtn').textContent = 'Pobieram…'; await loadConditions(c.lat, c.lon); render(true); });
 }
 
 /* ---------- pierwsze uruchomienie: kim jesteś? ---------- */

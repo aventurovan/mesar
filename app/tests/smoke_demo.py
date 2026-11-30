@@ -27,13 +27,15 @@ def run(page, role, theme):
         page.click('[data-go=zespoly]'); page.wait_for_timeout(500); shot('zespoly')
         page.click('[data-go=sektory]'); page.wait_for_timeout(800); shot('sektory')
         page.click('[data-go=pokrycie]'); page.wait_for_timeout(800); shot('pokrycie')
+        page.click('[data-go=warunki]'); page.wait_for_timeout(500); shot('warunki')
+        page.click('[data-go=mapa]'); page.wait_for_timeout(800); page.click('[data-layers]'); page.wait_for_selector('#sheet'); shot('warstwy'); page.click('#sheet [data-x]')
     else:
         page.click('[data-go=start]')
         page.wait_for_selector('#joinBtn', timeout=5000); shot('start')
         page.click('#joinBtn')
         page.wait_for_timeout(9000); shot('mapa')
         page.click('[data-go=meldunki]'); page.fill('#repText', 'but 42')
-        page.click('[data-rep="3"]'); page.wait_for_timeout(2500)
+        page.click('[data-rep="3"]'); page.wait_for_selector('#confirm'); shot('potwierdz'); page.click('#confirm [data-ok]'); page.wait_for_timeout(2500)
         shot('meldunki')
         assert '✓ Dowódca' in page.inner_text('#app'), 'meldunek bez potwierdzenia'
         page.click('[data-go=mapa]'); page.wait_for_timeout(300)
