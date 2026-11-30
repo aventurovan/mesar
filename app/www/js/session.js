@@ -1,0 +1,147 @@
+/* MeSAR — sesja z radiem companion MeshCore (uproszczona wersja radio.js + chat.js z MeshSpeed).
+ * Powitanie, bateria, kanał akcji w radiu, pobieranie i wysyłanie wiadomości kanałowych. */
+import { ble, send } from './ble.js';
+import { cmd, RESP, PUSH, parseSelfInfo, parseDeviceInfo, parseBattery } from './protocol.js';
+import { Emitter, store, sleep, hex, s8, cstr } from './util.js';
+
+export const session = new Emitter(); // zdarzenia: change, chmsg, log
+export const S = { connected: false, self: null, dev: null, battMv: null, channelIdx: null, channelOk: false, lastRx: 0 };
+const log = (m) => session.emit('log', m);
+const changed = () => session.emit('change', S);
+const enc = new TextEncoder();
+
+/* ---------- pytanie → odpowiedź (jedno naraz, jak w MeshSpeed) ---------- */
+const waiters = [];
+function waitFrame(pred, ms = 3000) {
+  let w;
+  const p = new Promise((res, rej) => { w = { pred, res, t: setTimeout(() => { waiters.splice(waiters.indexOf(w), 1); rej(new Error('brak odpowiedzi radia')); }, ms) }; waiters.push(w); });
+  p.catch(() => {});
+  p.cancel = () => { clearTimeout(w.t); const i = waiters.indexOf(w); if (i >= 0) waiters.splice(i, 1); };
+  return p;
+}
+let chain = Promise.resolve();
+export function ask(bytes, codes, ms, extra) {
+  const run = async () => { const w = waitFrame((b) => codes.includes(b[0]) && (!extra || extra(b)), ms); try { await send(bytes); } catch (e) { w.cancel(); throw e; } return w; };
+  const p = chain.then(run, run);
+  chain = p.catch(() => {});
+  return p;
+}
+const quiet = async (fn) => { try { return await fn(); } catch { return null; } };
+
+ble.on('frame', (b) => {
+  for (const w of waiters.slice()) if (w.pred(b)) { clearTimeout(w.t); waiters.splice(waiters.indexOf(w), 1); w.res(b); }
+  switch (b[0]) {
+    case RESP.SELF_INFO: { const s = parseSelfInfo(b); if (s) { S.self = s; changed(); } break; }
+    case RESP.DEVICE_INFO: S.dev = parseDeviceInfo(b); changed(); break;
+    case RESP.BATT_AND_STORAGE: { const x = parseBattery(b); if (x) { S.battMv = x.mv; changed(); } break; }
+    case PUSH.MSG_WAITING: syncMessages(); break;
+  }
+});
+
+/* procent baterii jak w MeshCore: 3,0–4,2 V */
+export const battPct = () => (S.battMv ? Math.max(0, Math.min(100, Math.round((S.battMv - 3000) / 12))) : null);
+
+/* ---------- kanał akcji ---------- */
+/* kanał #hashtag: klucz = pierwsze 16 B SHA-256 z nazwy (zgodnie z MeshCore) */
+export async function hashtagSecret(name) {
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(name)));
+  return hex(d.subarray(0, 16));
+}
+export const channelCfg = () => store.get('channel', { name: '#mesar-test', secret: null });
+export async function setChannelCfg(name, secret) {
+  const s = secret || (name.startsWith('#') ? await hashtagSecret(name) : null);
+  if (!s || !/^[0-9a-f]{32}$/.test(s)) throw new Error('Kanał prywatny wymaga klucza (32 znaki hex)');
+  store.set('channel', { name, secret: s });
+  if (S.connected) await ensureChannel();
+}
+async function readSlot(i) {
+  for (let a = 0; a < 3; a++) {
+    const b = await quiet(() => ask(Uint8Array.of(31, i), [RESP.CHANNEL_INFO, RESP.ERR], 2500, (f) => f[0] === RESP.ERR || f[1] === i));
+    if (b && b[0] === RESP.CHANNEL_INFO) return { name: cstr(b.subarray(2, 34)), secret: hex(b.subarray(34, 50)) };
+    await sleep(300);
+  }
+  return null;
+}
+/* znajdź kanał akcji w radiu; gdy go nie ma — dodaj w pierwszym wolnym miejscu */
+export async function ensureChannel() {
+  let cfg = channelCfg();
+  if (!cfg.secret) { await setChannelCfg(cfg.name); cfg = channelCfg(); }
+  const max = (S.dev && S.dev.maxChannels) || 8;
+  let free = -1;
+  for (let i = 0; i < max; i++) {
+    const s = await readSlot(i);
+    if (!s) break;
+    if (s.secret === cfg.secret) { S.channelIdx = i; S.channelOk = true; changed(); return i; }
+    if (free < 0 && !s.name && /^0+$/.test(s.secret)) free = i;
+  }
+  if (free < 0) { S.channelOk = false; changed(); throw new Error('Brak wolnego miejsca na kanał akcji w radiu'); }
+  const f = new Uint8Array(50);
+  f[0] = 32; f[1] = free; f.set(enc.encode(cfg.name).subarray(0, 31), 2);
+  f.set(cfg.secret.match(/../g).map((x) => parseInt(x, 16)), 34);
+  const r = await ask(f, [RESP.OK, RESP.ERR], 4000);
+  if (r[0] !== RESP.OK) throw new Error('Radio odrzuciło kanał akcji');
+  S.channelIdx = free; S.channelOk = true; changed();
+  log(`Dodano kanał ${cfg.name} w miejscu ${free}`);
+  return free;
+}
+
+/* ---------- wiadomości ---------- */
+let syncing = false, again = false;
+export async function syncMessages() {
+  if (syncing) { again = true; return; }
+  syncing = true;
+  try {
+    for (let n = 0; n < 500 && S.connected; n++) {
+      const b = await ask(Uint8Array.of(10), [RESP.CONTACT_MSG_V3, RESP.CHANNEL_MSG_V3, RESP.NO_MORE_MESSAGES, RESP.ERR, 7, 8, 27], 6000);
+      if (b[0] === RESP.CHANNEL_MSG_V3) onChannelMsg(b);
+      else if (b[0] === RESP.CONTACT_MSG_V3 || b[0] === 27 || b[0] === 7 || b[0] === 8) continue;
+      else break;
+    }
+  } catch (e) { log('Pobieranie wiadomości: ' + e.message); }
+  syncing = false;
+  if (again) { again = false; syncMessages(); }
+}
+function onChannelMsg(b) {
+  // [17][snr×4][0][0][kanał][dł. ścieżki][typ][czas 4][tekst „Nadawca: treść”]
+  const idx = b[4], pathLen = b[5], ts = new DataView(b.buffer, b.byteOffset).getUint32(7, true);
+  const raw = new TextDecoder().decode(b.subarray(11));
+  const cut = raw.indexOf(': ');
+  const from = cut > 0 ? raw.slice(0, cut) : '?', text = cut > 0 ? raw.slice(cut + 2) : raw;
+  S.lastRx = Date.now();
+  session.emit('chmsg', { idx, from, text, ts, snr: s8(b[1]) / 4, hops: pathLen === 0xff ? null : pathLen & 63, mine: false });
+}
+/* wysłanie tekstu na kanał akcji */
+export async function sendChannel(text) {
+  if (!S.connected) throw new Error('Radio rozłączone');
+  if (S.channelIdx == null) await ensureChannel();
+  const ts = Math.floor(Date.now() / 1000), tsb = new Uint8Array(4);
+  new DataView(tsb.buffer).setUint32(0, ts, true);
+  const r = await ask(Uint8Array.of(3, 0, S.channelIdx, ...tsb, ...enc.encode(text)), [RESP.OK, RESP.ERR], 4000);
+  if (r[0] !== RESP.OK) throw new Error('Radio nie przyjęło wiadomości');
+}
+
+/* ---------- połączenie ---------- */
+async function handshake() {
+  await quiet(() => ask(cmd.deviceQuery(), [RESP.DEVICE_INFO], 3000));
+  await sleep(100);
+  const ok = await quiet(() => ask(cmd.appStart('MeSAR'), [RESP.SELF_INFO], 4000));
+  if (!ok) { log('Radio nie odpowiada na powitanie'); return; }
+  await quiet(() => ask(cmd.setTime(), [RESP.OK, RESP.ERR], 3000));
+  await quiet(() => ask(cmd.battery(), [RESP.BATT_AND_STORAGE, RESP.ERR], 3000));
+  try { await ensureChannel(); } catch (e) { log(e.message); }
+  syncMessages();
+  session.emit('ready');
+}
+let timers = [];
+ble.on('state', async (s) => {
+  timers.forEach(clearInterval); timers = [];
+  S.connected = s === 'on';
+  if (!S.connected) { S.channelIdx = null; S.channelOk = false; }
+  changed();
+  if (!S.connected) return;
+  store.set('device', ble.device && { id: ble.device.id, name: ble.device.name });
+  await handshake();
+  timers.push(setInterval(() => quiet(() => ask(cmd.battery(), [RESP.BATT_AND_STORAGE, RESP.ERR], 3000)), 60000));
+  timers.push(setInterval(() => syncMessages(), 30000));
+});
+ble.on('log', (m) => log(m));

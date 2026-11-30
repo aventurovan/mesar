@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">MeSAR</string>
+    <string name="title_activity_main">MeSAR</string>
+    <string name="package_name">pl.meshcoresouth.mesar</string>
+    <string name="custom_url_scheme">pl.meshcoresouth.mesar</string>
+</resources>

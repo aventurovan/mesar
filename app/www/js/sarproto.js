@@ -1,0 +1,164 @@
+/* MeSAR — kodek ramek SAR (docs/PROTOKOL-SAR.md).
+ * Ramka binarna, little-endian. W MVP ramka jedzie jako tekst kanału MeshCore: „§” + base64url (bez dopełnienia),
+ * bo działa z firmware companion bez zmian. Docelowo: GRP_DATA (bez narzutu base64).
+ * Moduł bez zależności od przeglądarki — testy: node app/tests/sarproto.test.mjs */
+
+export const T = {
+  POS: 0x01, REPORT: 0x02, ACK: 0x03, APEL: 0x04, APEL_REPLY: 0x05, SOS: 0x06, SOS_END: 0x07,
+  SECTOR: 0x08, SECTOR_STATUS: 0x09, ACTION: 0x0a, PRESET: 0x0b, SETTING: 0x0c,
+};
+export const TYPE_NAME = Object.fromEntries(Object.entries(T).map(([k, v]) => [v, k]));
+
+/* kody meldunków i statusów zespołu */
+export const REPORT = {
+  SECTOR_DONE: 0x01, NO_ACCESS: 0x02, CLUE: 0x03, NEED_HELP: 0x04, FOUND: 0x05, CALL_ME: 0x06, LOW_BATT: 0x07, TEXT: 0x10,
+  ST_READY: 0x20, ST_SEARCHING: 0x21, ST_RETURN: 0x22, ST_DONE: 0x23,
+};
+export const REPORT_LABEL = {
+  0x01: 'Sektor zakończony', 0x02: 'Miejsce niedostępne', 0x03: 'Ślad / przedmiot', 0x04: 'Potrzebuję wsparcia',
+  0x05: 'ODNALEZIONO', 0x06: 'Wezwij do mnie', 0x07: 'Niska bateria', 0x10: 'Wiadomość',
+  0x20: 'W gotowości', 0x21: 'Sprawdzanie sektora', 0x22: 'Powrót', 0x23: 'Praca zakończona',
+};
+export const isStatus = (code) => code >= 0x20 && code <= 0x23;
+
+export const SECTOR_STATUS = ['Do przeszukania', 'Do ponownego', 'Przeszukany', 'Nad wodą', 'Dron / śmigłowiec', 'Zakaz wejścia', 'W trakcie'];
+export const SOS_REASON = ['Przycisk w aplikacji', 'Przycisk na radiu', 'Brak ruchu'];
+
+/* pozycja względem bazy akcji: 1e-5° na jednostkę, int24 (±0,83°) */
+const RES = 1e-5;
+const I24 = 0x7fffff;
+export const toDelta = (v, base) => Math.max(-I24, Math.min(I24, Math.round((v - base) / RES)));
+export const fromDelta = (d, base) => +(base + d * RES).toFixed(6);
+export const inRange = (lat, lon, base) => Math.abs(lat - base.lat) < 0.83 && Math.abs(lon - base.lon) < 0.83;
+
+class W {
+  constructor() { this.b = []; }
+  u8(v) { this.b.push(v & 255); return this; }
+  u16(v) { return this.u8(v).u8(v >> 8); }
+  i16(v) { return this.u16(v < 0 ? v + 0x10000 : v); }
+  i24(v) { const x = v < 0 ? v + 0x1000000 : v; return this.u8(x).u8(x >> 8).u8(x >> 16); }
+  i32(v) { const x = v >>> 0; return this.u8(x).u8(x >> 8).u8(x >> 16).u8(x >>> 24); }
+  bytes(a) { for (const x of a) this.u8(x); return this; }
+  done() { return Uint8Array.from(this.b); }
+}
+class Rd {
+  constructor(b) { this.b = b; this.i = 0; }
+  left() { return this.b.length - this.i; }
+  need(n) { if (this.left() < n) throw new Error('ramka za krótka'); }
+  u8() { this.need(1); return this.b[this.i++]; }
+  u16() { const a = this.u8(); return a | (this.u8() << 8); }
+  i16() { const v = this.u16(); return v > 0x7fff ? v - 0x10000 : v; }
+  i24() { this.need(3); const v = this.b[this.i] | (this.b[this.i + 1] << 8) | (this.b[this.i + 2] << 16); this.i += 3; return v > I24 ? v - 0x1000000 : v; }
+  i32() { this.need(4); const v = this.b[this.i] | (this.b[this.i + 1] << 8) | (this.b[this.i + 2] << 16) | (this.b[this.i + 3] << 24); this.i += 4; return v; }
+  rest() { const r = this.b.slice(this.i); this.i = this.b.length; return r; }
+}
+const te = new TextEncoder(), td = new TextDecoder();
+/* tekst meldunku: maks. 12 bajtów UTF-8, bez ucinania znaku w połowie */
+export function cutText(s, max = 12) {
+  let out = '';
+  for (const ch of String(s || '')) { if (te.encode(out + ch).length > max) break; out += ch; }
+  return out;
+}
+const pos = (w, f, base) => w.i24(toDelta(f.lat, base.lat)).i24(toDelta(f.lon, base.lon));
+
+/* f = {type, id, seq, ...pola}; base = {lat, lon} (punkt bazowy akcji; AKCJA go nie potrzebuje) */
+export function encode(f, base) {
+  const w = new W().u8(f.type).u8(f.id).u16(f.seq & 0xffff);
+  switch (f.type) {
+    case T.POS:
+      pos(w, f, base).i16(Math.round(f.alt || 0)).u8(f.acc == null ? 255 : Math.min(254, Math.round(f.acc)))
+        .u8((Math.min(100, Math.max(0, Math.round(f.bat ?? 0))) & 127) | (f.charging ? 128 : 0))
+        .u8(f.flags || 0).u8(f.sector || 0);
+      break;
+    case T.REPORT: pos(w, f, base).u8(f.code).u8(f.ref || 0).bytes(te.encode(cutText(f.text))); break;
+    case T.ACK: w.u8(f.ackId).u16(f.ackSeq); break;
+    case T.APEL: w.u8(f.apel); break;
+    case T.APEL_REPLY: w.u8(f.apel); pos(w, f, base).u8(f.bat ?? 0); break;
+    case T.SOS: pos(w, f, base).u8(f.reason || 0); break;
+    case T.SOS_END: w.u8(f.target ?? f.id); break;
+    case T.SECTOR: {
+      const pts = (f.points || []).slice(0, 5);
+      w.u8(f.no).u8(f.mask || 0).u8(pts.length);
+      for (const p of pts) w.i16(Math.round((p.lon - base.lon) * 111320 * Math.cos(base.lat * Math.PI / 180) / 5)).i16(Math.round((p.lat - base.lat) * 111320 / 5));
+      break;
+    }
+    case T.SECTOR_STATUS: w.u8(f.no).u8(f.status).u8(f.pct || 0); break;
+    case T.ACTION:
+      w.u16(f.action).i32(Math.round(f.baseLat * 1e6)).i32(Math.round(f.baseLon * 1e6)).u8(f.interval || 60).u8(f.flags || 0).u16(0);
+      break;
+    default: throw new Error('nieznany typ ramki ' + f.type);
+  }
+  return w.done();
+}
+
+export function decode(bytes, base) {
+  const r = new Rd(bytes);
+  const f = { type: r.u8(), id: r.u8(), seq: r.u16() };
+  const rpos = () => { const dl = r.i24(), dn = r.i24(); if (base) { f.lat = fromDelta(dl, base.lat); f.lon = fromDelta(dn, base.lon); } f.dLat = dl; f.dLon = dn; };
+  switch (f.type) {
+    case T.POS: {
+      rpos(); f.alt = r.i16(); const acc = r.u8(); f.acc = acc === 255 ? null : acc;
+      const b = r.u8(); f.bat = b & 127; f.charging = !!(b & 128); f.flags = r.u8(); f.sector = r.u8();
+      break;
+    }
+    case T.REPORT: rpos(); f.code = r.u8(); f.ref = r.u8(); f.text = td.decode(r.rest()); break;
+    case T.ACK: f.ackId = r.u8(); f.ackSeq = r.u16(); break;
+    case T.APEL: f.apel = r.u8(); break;
+    case T.APEL_REPLY: f.apel = r.u8(); rpos(); f.bat = r.u8(); break;
+    case T.SOS: rpos(); f.reason = r.u8(); break;
+    case T.SOS_END: f.target = r.left() ? r.u8() : f.id; break;
+    case T.SECTOR: {
+      f.no = r.u8(); f.mask = r.u8(); const n = r.u8(); f.points = [];
+      for (let k = 0; k < n; k++) {
+        const e = r.i16() * 5, nn = r.i16() * 5;
+        if (base) f.points.push({ lat: +(base.lat + nn / 111320).toFixed(6), lon: +(base.lon + e / (111320 * Math.cos(base.lat * Math.PI / 180))).toFixed(6) });
+      }
+      break;
+    }
+    case T.SECTOR_STATUS: f.no = r.u8(); f.status = r.u8(); f.pct = r.u8(); break;
+    case T.ACTION: f.action = r.u16(); f.baseLat = r.i32() / 1e6; f.baseLon = r.i32() / 1e6; f.interval = r.u8(); f.flags = r.u8(); r.u16(); break;
+    default: throw new Error('nieznany typ ramki ' + f.type);
+  }
+  return f;
+}
+
+/* flagi */
+export const POS_FLAG = { MOVING: 1, IN_SECTOR: 2, SOS: 4, RADIO_GPS: 8 };
+export const ACTION_FLAG = { ACTIVE: 1, END: 2 };
+
+/* ---------- transport tekstowy (MVP) ---------- */
+export const PREFIX = '§';
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+export function b64u(bytes) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const n = (bytes[i] << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0);
+    s += B64[(n >> 18) & 63] + B64[(n >> 12) & 63];
+    if (i + 1 < bytes.length) s += B64[(n >> 6) & 63];
+    if (i + 2 < bytes.length) s += B64[n & 63];
+  }
+  return s;
+}
+export function unb64u(s) {
+  const out = [];
+  let bits = 0, acc = 0;
+  for (const c of s) {
+    const v = B64.indexOf(c);
+    if (v < 0) throw new Error('zły znak');
+    acc = (acc << 6) | v; bits += 6;
+    if (bits >= 8) { bits -= 8; out.push((acc >> bits) & 255); }
+  }
+  return Uint8Array.from(out);
+}
+export const toText = (f, base) => PREFIX + b64u(encode(f, base));
+export const isSarText = (s) => typeof s === 'string' && s.startsWith(PREFIX) && s.length > 6;
+export const fromText = (s, base) => decode(unb64u(s.slice(PREFIX.length)), base);
+
+/* czas nadawania pakietu LoRa (ms) — do licznika zajętości kanału */
+export function airtimeMs(payloadBytes, { sf = 6, bw = 62500, cr = 5, preamble = 16 } = {}) {
+  const ts = (2 ** sf) / bw * 1000;
+  const de = ts > 16 ? 1 : 0;
+  const h = 0;
+  const n = 8 + Math.max(Math.ceil((8 * payloadBytes - 4 * sf + 28 + 16 - 20 * h) / (4 * (sf - 2 * de))) * cr, 0);
+  return (preamble + 4.25 + n) * ts;
+}

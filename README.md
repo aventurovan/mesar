@@ -34,7 +34,7 @@ Makieta ekranów i tablica architektury są w Claude (artefakty „MeSAR – mak
 
 ```
 docs/        dokumentacja i ustalenia
-app/         aplikacja MeSAR (wariant MeshSpeed)
+app/         aplikacja MeSAR — MVP (rdzeń z MeshSpeed), opis: app/README.md
 firmware/    firmware MeSAR RPT dla Wio Tracker L1 Pro i repeaterów OSP
 panel/       panel na żywo dla służb (tylko podgląd)
 ```

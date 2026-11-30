@@ -1,0 +1,46 @@
+# Buduje testowe APK aplikacji MeSAR (debug, bez własnego klucza podpisu).
+# Uruchom: Actions → „Zbuduj APK MeSAR” → Run workflow. APK do pobrania w podsumowaniu zadania (Artifacts).
+# Uwaga: wersje debug mają za każdym razem inny podpis — przy aktualizacji trzeba odinstalować poprzednią.
+name: Zbuduj APK MeSAR
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['mesar-v*']
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Android SDK
+        run: |
+          SDKM="$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin | sort -V | tail -1)/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" --install "platform-tools" "platforms;android-36"
+      - name: Testy kodeka
+        run: node tests/sarproto.test.mjs
+      - name: Zależności i synchronizacja Capacitora
+        run: |
+          npm install --no-audit --no-fund
+          npx cap sync android
+      - name: Budowanie
+        working-directory: app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+          mkdir -p ../../out && cp app/build/outputs/apk/debug/app-debug.apk ../../out/MeSAR-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MeSAR-debug-apk
+          path: out/MeSAR-debug.apk

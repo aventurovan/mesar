@@ -1,0 +1,13 @@
+{
+  "appId": "pl.meshcoresouth.mesar",
+  "appName": "MeSAR",
+  "webDir": "www",
+  "backgroundColor": "#000000",
+  "android": { "allowMixedContent": false, "backgroundColor": "#000000" },
+  "ios": { "backgroundColor": "#000000", "contentInset": "never" },
+  "plugins": {
+    "BluetoothLe": {
+      "displayStrings": { "scanning": "Szukam radia…", "cancel": "Anuluj", "availableDevices": "Dostępne urządzenia", "noDeviceFound": "Nie znaleziono urządzenia" }
+    }
+  }
+}

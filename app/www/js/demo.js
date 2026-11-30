@@ -1,0 +1,55 @@
+/* MeSAR — tryb demo: symulowana obsada (5 ratowników + dowódca) bez radia.
+ * Ramki idą tą samą drogą co z radia (tekst kanału → sar.onText), więc demo sprawdza też kodek i logikę. */
+import { T, REPORT, toText, fromText, isSarText, ACTION_FLAG } from './sarproto.js';
+import { sar, A, me, onText, setTransport, setMyPos } from './sar.js';
+
+const BASE = { lat: 49.7838, lon: 19.0581 }; // okolice Bielska-Białej (Beskidy) — tylko do pokazu
+let timer = null, t0 = 0, seqs = {};
+const sims = [];
+const nseq = (id) => (seqs[id] = ((seqs[id] || 100) + 1) & 0xffff);
+const base = () => (A.action ? { lat: A.action.baseLat, lon: A.action.baseLon } : BASE);
+const inject = (f) => onText('demo', toText({ seq: nseq(f.id), ...f }, base()), { hops: 1 + (f.id % 3), snr: 4 - f.id });
+
+export const demo = { on: false };
+export function startDemo() {
+  if (demo.on) return;
+  demo.on = true; t0 = Date.now();
+  sims.length = 0;
+  for (let id = 0; id <= 6; id++) {
+    if (id === me.id) continue;
+    const lane = id - 3;
+    sims.push({ id, lat: BASE.lat + 0.004 + lane * 0.0006, lon: BASE.lon - 0.006 + id * 0.0004, dir: 1, bat: 95 - id * 7, silentAfter: id === 4 ? 120 : 0 });
+  }
+  // transport demo: wysłane przez nas ramki „słyszy” symulowana obsada
+  setTransport({
+    async send(text) {
+      if (!isSarText(text)) return;
+      let f; try { f = fromText(text, base()); } catch { return; }
+      if (f.type === T.REPORT && !me.isCmd) setTimeout(() => inject({ type: T.ACK, id: 0, ackId: me.id, ackSeq: f.seq }), 1500);
+      if (f.type === T.SOS && !me.isCmd) setTimeout(() => inject({ type: T.ACK, id: 0, ackId: me.id, ackSeq: f.seq }), 6000);
+      if (f.type === T.APEL) for (const s of sims) if (s.id !== 0 && !s.gone) setTimeout(() => inject({ type: T.APEL_REPLY, id: s.id, apel: f.apel, lat: s.lat, lon: s.lon, bat: s.bat }), s.id * 600);
+    },
+  });
+  // ratownik: dowódca ogłasza akcję; dowódca: sam ją zakłada w aplikacji
+  if (!me.isCmd && !A.action) setTimeout(() => inject({ type: T.ACTION, id: 0, action: 777, baseLat: BASE.lat, baseLon: BASE.lon, interval: 30, flags: ACTION_FLAG.ACTIVE }), 800);
+  // moja pozycja: telefon bez GPS w przeglądarce — stoimy w środku obszaru
+  setMyPos({ lat: BASE.lat + 0.0035, lon: BASE.lon - 0.003, acc: 5, bat: 88 });
+  timer = setInterval(tick, 3000);
+}
+export function stopDemo() { demo.on = false; clearInterval(timer); }
+
+function tick() {
+  if (!A.action) return;
+  const t = (Date.now() - t0) / 1000;
+  for (const s of sims) {
+    if (s.id === 0) { s.lat = A.action.baseLat; s.lon = A.action.baseLon; }
+    else {
+      s.lat += s.dir * 0.00018; if (Math.abs(s.lat - (BASE.lat + 0.004)) > 0.004) { s.dir *= -1; s.lon += 0.00025; }
+      s.bat = Math.max(5, s.bat - 0.05);
+    }
+    if (s.silentAfter && t > s.silentAfter) continue; // R4 traci zasięg po 2 min
+    inject({ type: T.POS, id: s.id, lat: s.lat, lon: s.lon, alt: 520 + s.id * 10, acc: 4 + s.id, bat: Math.round(s.bat), flags: 1, sector: s.id <= 3 ? 1 : 2 });
+  }
+  if (Math.round(t) % 45 < 3 && t > 10 && !tick.done1) { tick.done1 = true; const s = sims.find((x) => x.id === 2); if (s) inject({ type: T.REPORT, id: 2, lat: s.lat, lon: s.lon, code: REPORT.CLUE, ref: 1, text: 'but, rozm. 42' }); }
+  if (t > 25 && !tick.done2) { tick.done2 = true; for (const s of sims) if (s.id) inject({ type: T.REPORT, id: s.id, lat: s.lat, lon: s.lon, code: REPORT.ST_SEARCHING, ref: s.id <= 3 ? 1 : 2, text: '' }); }
+}

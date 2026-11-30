@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import { T, encode, decode, toText, fromText, isSarText, b64u, unb64u, cutText, airtimeMs, REPORT } from '../www/js/sarproto.js';
+const base = { lat: 49.8225, lon: 19.0444 };
+let n = 0;
+const ok = (name, fn) => { fn(); n++; console.log('ok', name); };
+const rt = (f) => decode(encode(f, base), base);
+
+ok('POS 16 B i powrót', () => {
+  const f = { type: T.POS, id: 3, seq: 513, lat: 49.83011, lon: 19.03977, alt: 812, acc: 4, bat: 86, charging: true, flags: 3, sector: 2 };
+  const b = encode(f, base);
+  assert.equal(b.length, 16);
+  const d = decode(b, base);
+  assert.equal(d.id, 3); assert.equal(d.seq, 513); assert.equal(d.alt, 812); assert.equal(d.acc, 4);
+  assert.equal(d.bat, 86); assert.equal(d.charging, true); assert.equal(d.sector, 2);
+  assert.ok(Math.abs(d.lat - f.lat) < 1e-5 && Math.abs(d.lon - f.lon) < 1e-5);
+});
+ok('POS: ujemne przesunięcie i brak fixa', () => {
+  const d = rt({ type: T.POS, id: 1, seq: 0, lat: 49.5, lon: 18.7, acc: null, bat: 5 });
+  assert.equal(d.acc, null); assert.ok(Math.abs(d.lat - 49.5) < 1e-5 && Math.abs(d.lon - 18.7) < 1e-5);
+});
+ok('MELDUNEK z polskim tekstem ≤ 27 B', () => {
+  const f = { type: T.REPORT, id: 2, seq: 9, lat: 49.83, lon: 19.05, code: REPORT.CLUE, ref: 4, text: 'but, rozm. 42 żółty' };
+  const b = encode(f, base);
+  assert.ok(b.length <= 27, 'długość ' + b.length);
+  const d = decode(b, base);
+  assert.equal(d.code, REPORT.CLUE); assert.equal(d.ref, 4); assert.equal(d.text, cutText(f.text));
+});
+ok('cutText nie tnie znaku w połowie', () => { assert.equal(new TextEncoder().encode(cutText('ąęśćżźńół')).length <= 12, true); });
+ok('ACK', () => { const d = rt({ type: T.ACK, id: 0, seq: 1, ackId: 5, ackSeq: 65535 }); assert.equal(d.ackId, 5); assert.equal(d.ackSeq, 65535); });
+ok('APEL i odpowiedź', () => {
+  assert.equal(rt({ type: T.APEL, id: 0, seq: 2, apel: 7 }).apel, 7);
+  const d = rt({ type: T.APEL_REPLY, id: 4, seq: 3, apel: 7, lat: 49.82, lon: 19.04, bat: 51 });
+  assert.equal(d.apel, 7); assert.equal(d.bat, 51); assert.equal(encode({ type: T.APEL_REPLY, id: 4, seq: 3, apel: 7, lat: 49.82, lon: 19.04, bat: 51 }, base).length, 12);
+});
+ok('SOS 11 B i koniec SOS', () => {
+  const f = { type: T.SOS, id: 6, seq: 10, lat: 49.81, lon: 19.06, reason: 1 };
+  assert.equal(encode(f, base).length, 11);
+  assert.equal(rt(f).reason, 1);
+  assert.equal(rt({ type: T.SOS_END, id: 0, seq: 11, target: 6 }).target, 6);
+});
+ok('SEKTOR maks. 5 punktów, ≤ 27 B, dokładność 5 m', () => {
+  const pts = [{ lat: 49.83, lon: 19.03 }, { lat: 49.832, lon: 19.05 }, { lat: 49.825, lon: 19.055 }, { lat: 49.82, lon: 19.035 }];
+  const f = { type: T.SECTOR, id: 0, seq: 12, no: 5, mask: 0b0001110, points: pts };
+  const b = encode(f, base);
+  assert.ok(b.length <= 27);
+  const d = decode(b, base);
+  assert.equal(d.points.length, 4); assert.equal(d.mask, 14);
+  for (let i = 0; i < pts.length; i++) assert.ok(Math.abs(d.points[i].lat - pts[i].lat) < 0.0001 && Math.abs(d.points[i].lon - pts[i].lon) < 0.0001);
+});
+ok('AKCJA 18 B', () => {
+  const f = { type: T.ACTION, id: 0, seq: 1, action: 4242, baseLat: 49.8225, baseLon: 19.0444, interval: 45, flags: 1 };
+  assert.equal(encode(f).length, 18);
+  const d = decode(encode(f));
+  assert.equal(d.action, 4242); assert.equal(d.interval, 45); assert.ok(Math.abs(d.baseLat - 49.8225) < 1e-6);
+});
+ok('base64url w obie strony', () => {
+  for (let len = 0; len < 30; len++) { const b = Uint8Array.from({ length: len }, (_, i) => (i * 37 + len) & 255); assert.deepEqual(unb64u(b64u(b)), b); }
+});
+ok('transport tekstowy', () => {
+  const f = { type: T.POS, id: 1, seq: 5, lat: 49.83, lon: 19.04, bat: 70 };
+  const s = toText(f, base);
+  assert.ok(isSarText(s)); assert.ok(!isSarText('cześć'));
+  assert.equal(fromText(s, base).bat, 70);
+  assert.ok(new TextEncoder().encode(s).length < 40);
+});
+ok('czas nadawania SF9 ok. 0,58 s dla 40 B (CR 4/5)', () => {
+  const t = airtimeMs(40, { sf: 9, bw: 62500, cr: 5, preamble: 8 });
+  assert.ok(t > 500 && t < 650, String(t));
+});
+console.log(`\n${n} testów OK`);
