@@ -1,0 +1,58 @@
+# Buduje niepodpisane IPA aplikacji MeSAR na iOS (do podpisania np. w Signulous).
+# Uruchom: Actions → „Zbuduj IPA MeSAR” → Run workflow. IPA do pobrania w podsumowaniu zadania (Artifacts).
+# Wersja: 0.1.<numer uruchomienia> — widoczna w nazwie pliku i w Ustawieniach iOS.
+name: Zbuduj IPA MeSAR
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['mesar-v*']
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: app
+    env:
+      APP_VERSION: 0.1.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Xcode
+        run: |
+          X="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)"
+          [ -z "$X" ] && X="$(ls -d /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -1)"
+          [ -n "$X" ] && sudo xcode-select -s "$X"
+          xcodebuild -version
+      - name: Testy kodeka
+        run: node tests/sarproto.test.mjs
+      - name: Zależności i synchronizacja Capacitora
+        run: |
+          npm install --no-audit --no-fund
+          npx cap sync ios
+      - name: Budowanie
+        working-directory: app/ios/App
+        run: |
+          xcodebuild archive \
+            -project App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/MeSAR.xcarchive" \
+            MARKETING_VERSION="$APP_VERSION" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+      - name: Pakowanie IPA
+        run: |
+          APPDIR="$RUNNER_TEMP/MeSAR.xcarchive/Products/Applications"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload" ../out
+          cp -R "$APPDIR"/*.app "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/out/MeSAR-$APP_VERSION.ipa" Payload)
+          ls -la ../out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MeSAR-ipa-${{ env.APP_VERSION }}
+          path: out/MeSAR-${{ env.APP_VERSION }}.ipa
