@@ -6,7 +6,7 @@ Stan na 30.11.2026.
 - System dla **grupy poszukiwawczej OSP**: 6 ratowników z jednego wozu (2 trójki) + dowódca w wozie.
 - Skupiamy się na **własnej obsadzie**. Inne służby dostają tylko **panel na żywo do podglądu**.
 - Nazwa projektu i aplikacji: **MeSAR** (Mesh + SAR). Firmware: **MeSAR RPT**.
-- Kolorystyka aplikacji: do ustalenia później.
+- Kolorystyka aplikacji: **wariant A – Noc**: czarne tło, ostrzegawczy żółty (#FFD400) jako akcent, biały tekst, SOS czerwony (#FF2D2D), wysoki kontrast bez przezroczystości, przyciski min. 60 px.
 - Szczegóły aplikacji dowódcy: do ustalenia po rozmowie z OSP.
 
 ## Aplikacja
