@@ -13,7 +13,9 @@
     "@capacitor-community/bluetooth-le": "^8.3.0",
     "@capacitor/android": "^8.5.2",
     "@capacitor/core": "^8.5.2",
+    "@capacitor/filesystem": "^8.1.6",
     "@capacitor/ios": "^8.5.2",
+    "@capacitor/share": "^8.0.3",
     "@capgo/background-geolocation": "^8.6.5"
   },
   "devDependencies": {

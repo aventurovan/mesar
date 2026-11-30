@@ -9,7 +9,7 @@
 @font-face { font-family: Inter; font-weight: 800; font-display: swap; src: url(../vendor/fonts/inter-latin-800-normal.woff2) format('woff2'); unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2122, U+2190-21FF; }
 @font-face { font-family: Inter; font-weight: 800; font-display: swap; src: url(../vendor/fonts/inter-latin-ext-800-normal.woff2) format('woff2'); unicode-range: U+0100-02AF, U+1E00-1EFF; }
 
-:root, [data-theme="noc"] {
+:root, :root[data-theme="noc"] {
   --bg: #000; --mapbg: #0b0b0b; --surf: #141414; --surf2: #181818; --surf3: #161616; --bord: #3a3a3a; --bord2: #444;
   --text: #fff; --muted: #c8c8c8; --dim: #dcdcdc;
   --acc: #ffd400; --on-acc: #000; --acc-t: rgba(255,212,0,.16); --acc-b: rgba(255,212,0,.45);
@@ -19,7 +19,7 @@
   --me: #ffd400; --track: #ffd400; --water: #2f6f9f;
   --map-filter: invert(1) hue-rotate(180deg) brightness(.6) contrast(1.15) saturate(.35);
 }
-[data-theme="dzien"] {
+:root[data-theme="dzien"] {
   --bg: #fff; --mapbg: #eef0e8; --surf: #f2f2f2; --surf2: #ececec; --surf3: #f2f2f2; --bord: #9a9a9a; --bord2: #666;
   --text: #111; --muted: #3d3d3d; --dim: #2a2a2a;
   --acc: #d7261e; --on-acc: #fff; --acc-t: rgba(215,38,30,.16); --acc-b: rgba(215,38,30,.45);
@@ -31,7 +31,7 @@
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
-body { display: flex; flex-direction: column; overscroll-behavior: none; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; display: flex; flex-direction: column; overscroll-behavior: none; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 .hidden { display: none !important; }
@@ -219,3 +219,6 @@ input[type=range] { min-height: 0; padding: 0; accent-color: var(--acc); }
 .pinpad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; }
 .pinpad button { min-height: 60px; border-radius: 16px; background: var(--surf2); border: 1px solid var(--bord); color: var(--text); font-size: 24px; font-weight: 700; }
 .pinpad button[data-k="x"] { font-size: 14px; color: var(--muted); }
+
+/* zaznaczanie tekstu tylko w polach formularza (wklejanie danych) */
+input, textarea { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }

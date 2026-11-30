@@ -10,6 +10,8 @@ import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON } from './sarproto.js';
 import { demo, startDemo, stopDemo } from './demo.js';
 import { gps, G, startPhone, setMode as setGpsMode, enableWioGps, openSettings, status as gpsStatus } from './gps.js';
 import { store, esc, ago, distBearing, fmtDist } from './util.js';
+import { exportMyGpx, exportAllGpx, exportReport } from './export.js';
+import { car, C, setCarRpt, loadRepeaters, pingCar, startCarLink, snrClass, fmtDb } from './carlink.js';
 
 const $ = (id) => document.getElementById(id);
 const app = $('app'), tabsEl = $('tabs');
@@ -81,6 +83,7 @@ sar.on('sos', (m) => { toast(`SOS: ${label(m.id)}`, 10000); navigator.vibrate?.(
 const IC = {
   map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/>', msg: '<path d="M4 5h16v11H8l-4 4V5z"/>',
   pin: '<path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   back: '<path d="M15 5l-7 7 7 7"/>', me: '<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
   layers: '<path d="M12 3 2 8l10 5 10-5-10-5z"/><path d="M2 13l10 5 10-5"/>',
@@ -120,17 +123,17 @@ function holdButton(el, ms, fn) {
 }
 
 /* ---------- nawigacja ---------- */
-const TABS_R = [['mapa', 'Mapa', IC.map], ['meldunki', 'Meldunki', IC.msg], ['punkt', 'Punkty', IC.pin], ['start', 'Menu', IC.sun]];
+const TABS_R = [['mapa', 'Mapa', IC.map], ['meldunki', 'Meldunki', IC.msg], ['punkt', 'Punkty', IC.pin], ['start', 'Menu', IC.menu]];
 const DTABS = [['wywiad', 'Wywiad'], ['mapa', 'Mapa'], ['zespoly', 'Zespoły'], ['sektory', 'Sektory'], ['pokrycie', 'Pokrycie']];
 function go(s) { if (me.isCmd) { dtab = s; store.set('dtab', s); } else { screen = s; store.set('screen', s); } destroyMap(); render(true); }
 function renderTabs() {
   // pasek dolny tylko na mapie ratownika (podstrony mają przycisk „wstecz”, jak na makiecie)
-  if (me.isCmd || screen !== 'mapa') { tabsEl.classList.add('hidden'); return; }
+  if (me.isCmd) { tabsEl.classList.add('hidden'); return; }
   tabsEl.classList.remove('hidden');
-  tabsEl.innerHTML = TABS_R.map(([k, n, ic]) => `<button data-go="${k}" class="${k === screen ? 'on' : ''}">${svg(ic)}${n}</button>`).join('');
+  tabsEl.innerHTML = TABS_R.map(([k, n, ic]) => `<button data-go="${k}" class="${k === screen || (k === 'start' && ['ustawienia', 'slady'].includes(screen)) ? 'on' : ''}">${svg(ic)}${n}</button>`).join('');
 }
 tabsEl.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
-const subHeader = (title, sub, to = 'mapa') => `<div class="hdr"><button class="back" data-go="${to}" aria-label="Wróć">${svg(IC.back)}</button><div class="col"><div class="t20">${title}</div>${sub ? `<div class="t12 muted">${sub}</div>` : ''}</div></div>`;
+const subHeader = (title, sub, to = null) => `<div class="hdr">${to ? `<button class="back" data-go="${to}" aria-label="Wróć">${svg(IC.back)}</button>` : ''}<div class="col"><div class="t20">${title}</div>${sub ? `<div class="t12 muted">${sub}</div>` : ''}</div></div>`;
 
 /* ---------- mapa (wspólna) ---------- */
 let map = null, layers = null, drawPts = null, tilesOn = store.get('tiles', true), tileLayer = null, selSector = null;
@@ -206,6 +209,13 @@ function updateMap() {
   if (me.isCmd && dtab === 'pokrycie') return drawCoverage();
   drawSectors(!me.isCmd);
   if (me.isCmd) for (const m of A.members.values()) if (m.id && m.track.length > 1) L.polyline(m.track.map((x) => [x[0], x[1]]), { color: cssv('--muted'), weight: 10, opacity: 0.28, lineCap: 'round', lineJoin: 'round' }).addTo(layers);
+  if (!me.isCmd) { // ślady innych ratowników: cienkie i przygaszone, własny zespół wyraźniej
+    const mine = TEAMS[me.team] || [], c = cssv('--muted');
+    for (const m of A.members.values()) if (m.id && m.id !== me.id && m.track.length > 1) {
+      const own = mine.includes(m.id);
+      L.polyline(m.track.map((x) => [x[0], x[1]]), { color: c, weight: own ? 3 : 2, opacity: own ? 0.6 : 0.3, dashArray: own ? null : '4 6', lineJoin: 'round' }).addTo(layers);
+    }
+  }
   if (drawPts && drawPts.length) {
     const c = cssv('--text');
     L.polygon(drawPts.map((p) => [p.lat, p.lon]), { color: c, weight: 2, fillColor: cssv('--red'), fillOpacity: 0.15 }).addTo(layers);
@@ -237,11 +247,15 @@ function centerMe() { if (map && pos.lat != null) map.setView([pos.lat, pos.lon]
 
 /* ---------- ekrany: ratownik ---------- */
 function carChip() {
-  const car = A.members.get(0);
-  if (!car || !car.heard) return '<span class="chip"><span class="d"></span>Wóz —</span>';
-  const a = silentFor(car);
-  return `<span class="chip ${a < 120e3 ? 'ok' : a < 300e3 ? 'warn' : 'bad'}"><span class="d"></span>Wóz ${shortAgo(a)}</span>`;
+  // „Wóz 12 s · 7,5 dB”: czas od ostatniego kontaktu z wozem (ramka SAR albo odpowiedź przekaźnika) i SNR, z jakim słyszymy wóz
+  const cm = A.members.get(0);
+  const heard = Math.max(cm && cm.heard ? cm.heard : 0, C.lastOk || 0);
+  if (!heard) return `<span class="chip"><span class="d"></span>Wóz —${C.rpt ? '' : ''}</span>`;
+  const a = Date.now() - heard, snr = C.last && C.last.ok ? C.last.snrDown : null;
+  const cls = a > 300e3 ? 'bad' : a > 120e3 ? 'warn' : snr != null && snr < -7 ? 'warn' : 'ok';
+  return `<span class="chip ${cls}"><span class="d"></span>Wóz ${shortAgo(a)}${snr != null ? ' · ' + fmtDb(snr) + ' dB' : ''}</span>`;
 }
+const noiseTxt = () => (C.noise != null ? String(C.noise).replace('-', '−') + ' dBm' : '—');
 function myTeamLine() {
   const ids = TEAMS[me.team] || [];
   const nav = ids[0] === me.id ? 'Ty (nawigator)' : 'Ty';
@@ -261,7 +275,7 @@ function scrMapaR() {
     <div class="mapfull"><div id="map" class="map"></div></div>
     <div class="ov-top">
       <div class="card row between" style="padding:12px 14px;flex-direction:row;align-items:center">${head}${carChip()}</div>
-      <div class="row"><div class="pill">${esc(radioName())} · <b>${batTxt(bat)}</b></div><div class="pill">${pos.src === 'wio' ? 'GPS Wio' : 'GPS'} · <b>${pos.acc != null ? '±' + Math.round(pos.acc) + ' m' : '—'}</b></div><div class="pill">${net}</div></div>
+      <div class="row"><div class="pill">${esc(radioName())} · <b>${batTxt(bat)}</b></div><div class="pill">Szum · <b>${demo.on ? "−112" : C.noise != null ? String(C.noise).replace("-", "−") : "—"}</b></div><div class="pill">${pos.src === 'wio' ? 'GPS Wio' : 'GPS'} · <b>${pos.acc != null ? '±' + Math.round(pos.acc) + ' m' : '—'}</b></div></div>
     </div>
     <div class="ov-right"><button class="ibtn" id="meBtn" aria-label="Centruj na mnie">${svg(IC.me)}</button><button class="ibtn" id="tilesBtn" aria-label="Warstwy mapy">${svg(IC.layers)}</button></div>
     <div class="ov-bottom">
@@ -338,26 +352,34 @@ function scrStart() {
     <div class="card"><div class="sec">Radio</div><div class="kv">
       <span>${esc(radioName())} <b class="${S.connected || demo.on ? 'ok' : 'bad'}">${demo.on ? 'demo' : S.connected ? 'połączony' : 'rozłączony'}</b></span><span>Bateria <b>${batTxt(bat)}</b></span>
       <span>Sieć <b>${S.self?.sf ? 'SF' + S.self.sf : '—'} · ${esc(channelCfg().name)}</b></span><span>GPS <b>${pos.acc != null ? '±' + Math.round(pos.acc) + ' m' : '—'}</b></span>
-      <span>Pozycja z <b>${pos.src === 'wio' ? 'Wio' : 'telefonu'}</b></span><span>Wóz <b class="${car && car.heard && silentFor(car) < 300e3 ? 'ok' : ''}">${car && car.heard ? 'słyszany' : '—'}</b></span>
-    </div></div>
+      <span>Pozycja z <b>${pos.src === 'wio' ? 'Wio' : 'telefonu'}</b></span><span>Szum <b>${noiseTxt()}</b></span>
+    </div>${carLinkLine()}</div>
     ${offer}${action}
-    <button class="menuitem" data-go="mapa">${svg(IC.search)}AKCJA</button>
+    <button class="menuitem" data-go="mapa">${svg(IC.map)}MAPA</button>
     <button class="menuitem" data-go="slady">${svg(IC.route)}MOJE ŚLADY</button>
-    <button class="menuitem" data-go="ustawienia">${svg(IC.sun)}USTAWIENIA</button>
+    <button class="menuitem" data-go="ustawienia">${svg(IC.gear)}USTAWIENIA</button>
   </div></div>
   ${android ? `<div style="padding:12px 16px 16px"><div class="banner">${svg(IC.warn).replace('<svg', '<svg width="18" height="18" style="fill:none;stroke:currentColor;stroke-width:2;flex:none"')}Android: wyłącz optymalizację baterii dla MeSAR, inaczej telefon zatrzyma śledzenie</div></div>` : ''}`;
+}
+function carLinkLine() {
+  if (!C.rpt) return `<div class="t13 muted">Przekaźnik wozu: nie wybrano (Ustawienia → Przekaźnik wozu)</div>`;
+  const l = C.last;
+  if (!l) return `<div class="t13 muted">Przekaźnik wozu ${esc(C.rpt.name)}: jeszcze nie sprawdzano</div>`;
+  if (!l.ok) return `<div class="t13 warn">Przekaźnik wozu ${esc(C.rpt.name)}: brak odpowiedzi ${hhmm(l.at)}${l.err ? ' · ' + esc(l.err) : ''}</div>`;
+  return `<div class="t13">Wóz <b class="${snrClass(l.snrDown)}">↓ ${fmtDb(l.snrDown)} dB</b> · <b class="${snrClass(l.snrUp)}">↑ ${fmtDb(l.snrUp)} dB</b> · ${l.hops ? l.hops + ' hop · ' + l.ms + ' ms' : 'bezpośrednio'} · ${hhmm(l.at)}</div>`;
 }
 function scrSlady() {
   const t = (A.members.get(me.id) || {}).track || [];
   let d = 0; for (let i = 1; i < t.length; i++) d += distBearing({ lat: t[i - 1][0], lon: t[i - 1][1] }, { lat: t[i][0], lon: t[i][1] }).dist;
   return `${subHeader('Moje ślady', 'bieżąca akcja', 'start')}<div class="scroll"><div class="pad">
     <div class="card"><div class="kv"><span>Punkty śladu <b>${t.length}</b></span><span>Długość <b>${fmtDist(d)}</b></span><span>Od <b>${t[0] ? hhmm(t[0][2]) : '—'}</b></span><span>Ostatni <b>${t.length ? hhmm(t[t.length - 1][2]) : '—'}</b></span></div></div>
-    <div class="t13 muted">Eksport GPX i raport po akcji — w następnej wersji.</div>
+    <button class="btn acc" id="gpxBtn" ${t.length > 1 ? '' : 'disabled'}>Zapisz mój ślad (GPX)</button>
+    <div class="t13 muted">Plik GPX otworzysz w mapach (np. Locus, OsmAnd, Mapy.com) albo wyślesz dowódcy. Przez radio idą tylko punkty co ${A.action ? A.action.interval : 60} s — w telefonie ślad jest gęstszy.</div>
   </div></div>`;
 }
 
 /* ---------- ustawienia (ratownik i dowódca) ---------- */
-let scanList = [];
+let scanList = [], rptList = null;
 ble.on('scan', (d) => { if (!scanList.find((x) => x.id === d.id)) { scanList.push(d); if (screen === 'ustawienia' || dtab === 'ustawienia') render(true); } });
 function settingsBody() {
   const cfg = channelCfg();
@@ -373,6 +395,14 @@ function settingsBody() {
       ${me.isCmd ? '<button class="btn small" id="pinBtn">Zmień PIN dowódcy</button>' : ''}
       ${me.isCmd ? '' : `<div class="field"><label for="myTeam">Zespół</label><select id="myTeam">${['Z1', 'Z2'].map((z) => `<option ${z === me.team ? 'selected' : ''}>${z}</option>`).join('')}</select></div>`}
     </div>
+    <div class="card"><div class="sec">Przekaźnik wozu</div>
+      <div class="t13 muted">Repeater w wozie musi być zapisany w kontaktach radia. Aplikacja co minutę sprawdza go discovery (SNR w obie strony), a gdy jest dalej — trace po zapamiętanej trasie.</div>
+      <div class="t13">${C.rpt ? `Wybrany: <b>${esc(C.rpt.name)}</b> <span class="muted">${esc(C.rpt.pk.slice(0, 8).toUpperCase())}</span>` : 'Nie wybrano'}</div>
+      ${carLinkLine()}
+      <div class="row"><button class="btn small grow" id="rptLoad" ${S.connected ? '' : 'disabled'}>${rptList ? 'Odśwież listę' : 'Wybierz z kontaktów radia'}</button>${C.rpt ? `<button class="btn small grow" id="rptPing" ${S.connected && !C.busy ? '' : 'disabled'}>${C.busy ? 'Sprawdzam…' : 'Sprawdź teraz'}</button>` : ''}</div>
+      ${rptList ? (rptList.length ? `<div class="list">${rptList.map((c) => `<button class="item ${C.rpt && C.rpt.pk === c.pubKey ? 'sel' : ''}" data-rpt="${c.pubKey}"><span class="col"><b>${esc(c.name)}</b><span class="s">${c.pubKey.slice(0, 8).toUpperCase()} · ${c.outPathLen < 0 ? 'trasa nieznana' : c.outPathLen === 0 ? 'bezpośrednio' : (c.outPathLen & 63) + ' hop'}</span></span></button>`).join('')}</div>` : '<div class="t13 muted">Brak repeaterów w kontaktach radia — dodaj RPT wozu w MeshSpeed albo poczekaj na jego advert.</div>') : ''}
+      ${C.rpt ? '<button class="btn small" id="rptClear">Usuń wybór</button>' : ''}
+    </div>
     <div class="card"><div class="sec">Kanał akcji</div><div class="t13 muted">${esc(cfg.name)} ${S.channelOk ? '· w radiu' : ''}</div>
       <div class="field"><label for="chName">Nazwa (#hashtag albo prywatny)</label><input id="chName" value="${esc(cfg.name)}"></div>
       <div class="field"><label for="chKey">Klucz (tylko kanał prywatny, 32 hex)</label><input id="chKey" placeholder="puste dla #hashtag"></div>
@@ -384,7 +414,7 @@ function settingsBody() {
       ${S.connected && G.mode !== 'telefon' && G.wioGpsOn === false ? '<button class="btn small acc" id="wioGpsOn">Włącz GPS w radiu</button>' : ''}
       ${G.err ? `<div class="t13 bad">${esc(G.err)}</div>${ble.native ? '<button class="btn small" id="gpsSettings">Ustawienia lokalizacji</button>' : ''}` : ''}
     </div>
-    <div class="card"><div class="sec">Wygląd</div><div class="grid4" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[['auto', 'Auto (słońce)'], ['noc', 'Noc'], ['dzien', 'Dzień']].map(([k, n]) => `<button class="stbtn ${store.get('theme', 'auto') === k ? 'on' : ''}" style="font-size:13px" data-theme="${k}">${n}</button>`).join('')}</div></div>
+    <div class="card"><div class="sec">Wygląd</div><div class="grid4" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[['auto', 'Auto (słońce)'], ['noc', 'Noc'], ['dzien', 'Dzień']].map(([k, n]) => `<button class="stbtn ${store.get('theme', 'auto') === k ? 'on' : ''}" style="font-size:13px" data-thm="${k}">${n}</button>`).join('')}</div></div>
     <div class="t12 muted">MeSAR MVP · protokół 0.1 · transport tekstowy kanału</div>`;
 }
 function scrUstawienia() { return `${subHeader('Ustawienia', '', 'start')}<div class="scroll"><div class="pad">${settingsBody()}</div></div>`; }
@@ -395,8 +425,9 @@ function dHeader() {
   const act = A.action;
   const sub = dtab === 'mapa' && act ? `<span data-clock="${act.startedAt}">${fmtClock(Date.now() - act.startedAt)}</span> · ${S.self?.sf ? 'SF' + S.self.sf : 'SF6'} · ${esc(channelCfg().name)} · tryb akcji` : act && dtab !== 'wywiad' ? DSUB[dtab] || '' : DSUB[dtab] || 'brak akcji';
   const radio = demo.on ? '<span class="chip acc">DEMO</span>' : S.connected ? `<span class="chip ${S.channelOk ? 'ok' : 'warn'}"><span class="d"></span>${S.channelOk ? 'Radio · kanał OK' : 'Radio · brak kanału'}</span>` : '<span class="chip bad"><span class="d"></span>Radio rozłączone</span>';
+  const noise = S.connected && C.noise != null ? `<span class="chip">Szum ${noiseTxt()}</span>` : '';
   return `<div class="dhead"><div class="row" style="gap:14px;min-width:0"><h1>${act ? esc(act.name) : '[Nazwa akcji]'}</h1><span class="t13 muted" style="white-space:nowrap">${sub}</span></div>
-    <div class="row">${radio}<button class="ibtn" data-go="ustawienia" aria-label="Ustawienia">${svg(IC.gear)}</button><button class="btn small" id="sf9Btn" style="min-height:44px">Tryb awaryjny SF9</button><button class="btn acc small" id="apelBtn" style="min-height:44px;min-width:80px">Apel</button></div></div>
+    <div class="row">${noise}${radio}<button class="ibtn" data-go="ustawienia" aria-label="Ustawienia">${svg(IC.gear)}</button><button class="btn small" id="sf9Btn" style="min-height:44px">Tryb awaryjny SF9</button><button class="btn acc small" id="apelBtn" style="min-height:44px;min-width:80px">Apel</button></div></div>
     <div class="dtabs">${DTABS.map(([k, n]) => `<button data-go="${k}" class="${dtab === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
 }
 
@@ -465,7 +496,7 @@ function scrMapaD() {
       <div style="flex:1"></div>
       <label for="bcText">Wiadomość do wszystkich (do 12 znaków)</label>
       <div class="row"><input id="bcText" maxlength="24" placeholder="np. zbiórka przy wozie"><button class="btn acc small" id="bcBtn" style="min-height:48px">Wyślij</button></div>
-      <button class="btn" id="endBtn" ${A.action ? '' : 'disabled'}>Zakończ akcję</button>
+      <div class="row"><button class="btn grow" data-report ${A.action ? '' : 'disabled'}>Raport + GPX</button><button class="btn grow" id="endBtn" ${A.action ? '' : 'disabled'}>Zakończ akcję</button></div>
     </div></div>`;
 }
 
@@ -596,7 +627,7 @@ function scrPokrycie() {
       <div class="list">${secs.map(({ s, pct }) => `<div class="ditem" style="flex-direction:column;align-items:stretch;gap:8px"><div class="row between"><b>${secName(s.no)}</b><b style="color:${pct >= 90 ? 'var(--ok-t)' : pct >= 50 ? 'var(--acc)' : 'var(--warn)'}">${pct}%</b></div><div class="bar"><div style="width:${pct}%;background:${pct >= 90 ? 'var(--ok)' : pct >= 50 ? 'var(--acc)' : 'var(--warn)'}"></div></div><span class="s">${(SECTOR_STATUS[s.status] || '').toLowerCase()}</span></div>`).join('') || '<div class="t13 muted">Brak sektorów</div>'}</div>
       <div style="flex:1"></div>
       <div class="t12 muted">Szacunek z punktów pozycji, które doszły przez radio (co ${A.action ? A.action.interval : 60} s). Gęsty ślad z telefonów dojdzie po powrocie do wozu.</div>
-      <button class="btn" id="endBtn" ${A.action ? '' : 'disabled'}>Zakończ akcję</button>
+      <div class="row"><button class="btn grow" data-report ${A.action ? '' : 'disabled'}>Raport + GPX</button><button class="btn grow" id="endBtn" ${A.action ? '' : 'disabled'}>Zakończ akcję</button></div>
     </div></div>`;
 }
 function scrDUst() { return `${dHeader()}<div class="scroll"><div class="pad" style="max-width:640px;margin:0 auto;width:100%;padding-top:16px">${settingsBody()}</div></div>`; }
@@ -695,7 +726,10 @@ function render(force) {
   destroyMap();
   const SCR = me.isCmd ? SCR_D : SCR_R;
   const key = me.isCmd ? dtab : screen;
+  const oldSc = app.querySelector('.scroll, .dgrid'), keepTop = oldSc && render.key === key ? oldSc.scrollTop : 0;
+  render.key = key;
   app.innerHTML = (SCR[key] || SCR.mapa)();
+  const newSc = app.querySelector('.scroll, .dgrid'); if (newSc && keepTop) newSc.scrollTop = keepTop;
   app.classList.toggle('cmd', me.isCmd);
   bind();
   if ($('map')) { ensureMap($('map')); updateMap(); setTimeout(() => { if (!map) return; map.invalidateSize(); fittedAll = 0; fittedSector = null; updateMap(); }, 60); }
@@ -720,7 +754,7 @@ function bind() {
   app.querySelectorAll('[data-st]').forEach((b) => (b.onclick = () => act(() => setStatus(+b.dataset.st))));
   app.querySelectorAll('[data-tg]').forEach((b) => (b.onclick = () => { target = b.dataset.tg; render(true); }));
   bindAcks();
-  app.querySelectorAll('[data-theme]').forEach((b) => (b.onclick = () => { store.set('theme', b.dataset.theme); render(true); }));
+  app.querySelectorAll('[data-thm]').forEach((b) => (b.onclick = () => { store.set('theme', b.dataset.thm); render(true); }));
   app.querySelectorAll('[data-dev]').forEach((b) => (b.onclick = () => act(async () => { const d = scanList.find((x) => x.id === b.dataset.dev); await stopScan(); await connect(d); scanList = []; })));
   app.querySelectorAll('[data-gps]').forEach((b) => (b.onclick = () => { setGpsMode(b.dataset.gps); render(true); }));
   app.querySelectorAll('[data-prof]').forEach((b) => (b.onclick = () => { wyw.profile = b.dataset.prof; store.set('wywiad', wyw); drawLkp.fit = false; render(true); }));
@@ -744,7 +778,13 @@ function bind() {
   if ($('undoBtn')) $('undoBtn').onclick = () => { drawPts.pop(); render(true); };
   if ($('bcBtn')) $('bcBtn').onclick = () => act(async () => { const t = $('bcText').value.trim(); if (!t) return; await broadcast(t); $('bcText').value = ''; toast('Wysłano do wszystkich', 2000); });
   if ($('joinBtn')) $('joinBtn').onclick = () => { joinOffered(); go('mapa'); };
-  if ($('endBtn')) $('endBtn').onclick = () => { if (confirm(me.isCmd ? 'Zakończyć akcję dla wszystkich?' : 'Opuścić akcję?')) act(() => endAction()); };
+  if ($('endBtn')) $('endBtn').onclick = () => {
+    if (!confirm(me.isCmd ? 'Zakończyć akcję dla wszystkich?\n\nZapisz najpierw „Raport + GPX” — po zakończeniu dane osoby zaginionej zostaną usunięte z telefonu.' : 'Opuścić akcję?')) return;
+    act(async () => {
+      await endAction();
+      if (me.isCmd) { for (const k of Object.keys(wyw)) if (k !== 'profile') delete wyw[k]; store.set('wywiad', wyw); render(true); }
+    });
+  };
   if ($('startBtn')) $('startBtn').onclick = () => act(async () => {
     const car = pos.lat != null ? { lat: pos.lat, lon: pos.lon } : null;
     const c = wyw.lkp || car || { lat: 49.8, lon: 19.05 };
@@ -759,20 +799,50 @@ function bind() {
   if ($('myId')) $('myId').onchange = async () => {
     const v = +$('myId').value;
     if (v === 0 && !me.isCmd && !(await checkCmdPin())) { $('myId').value = String(me.id); return; }
-    me.id = v; destroyMap(); render(true);
+    me.id = v; if (teamOf(v)) me.team = teamOf(v); destroyMap(); render(true);
   };
   if ($('pinBtn')) $('pinBtn').onclick = () => changeCmdPin();
   if ($('myName')) $('myName').onchange = () => { const r = roster(); r[me.id] = $('myName').value.trim() || r[me.id]; setRoster(r); };
   if ($('myTeam')) $('myTeam').onchange = () => { me.team = $('myTeam').value; };
   if ($('chSave')) $('chSave').onclick = () => act(async () => { await setChannelCfg($('chName').value.trim(), $('chKey').value.trim().toLowerCase() || null); toast('Kanał zapisany', 2000); render(true); });
   if ($('meBtn')) $('meBtn').onclick = centerMe;
+  if ($('rptLoad')) $('rptLoad').onclick = () => act(async () => { rptList = await loadRepeaters(); render(true); });
+  if ($('rptPing')) $('rptPing').onclick = () => act(async () => { await pingCar(); render(true); });
+  if ($('rptClear')) $('rptClear').onclick = () => { setCarRpt(null); render(true); };
+  app.querySelectorAll('[data-rpt]').forEach((b) => (b.onclick = () => { const c = rptList.find((x) => x.pubKey === b.dataset.rpt); setCarRpt(c); rptList = null; toast('Przekaźnik wozu: ' + c.name, 2000); pingCar(); render(true); }));
+  if ($('gpxBtn')) $('gpxBtn').onclick = () => act(() => exportMyGpx());
+  app.querySelectorAll('[data-report]').forEach((b) => (b.onclick = () => act(async () => {
+    await exportReport({ wywiad: { ...wyw, profileName: (PROFILES.find((x) => x[0] === wyw.profile) || [])[1] }, coverage, secName });
+    await exportAllGpx();
+  })));
   if ($('tilesBtn')) $('tilesBtn').onclick = () => { toggleTiles(); toast(tilesOn ? 'Podkład mapy: OpenStreetMap' : 'Podkład mapy wyłączony', 1500); };
+}
+
+/* ---------- pierwsze uruchomienie: kim jesteś? ---------- */
+function roleChooser() {
+  if (store.get('roleChosen', false)) return;
+  const el = document.createElement('div'); el.id = 'pinScreen';
+  el.innerHTML = `<div class="pinbox" style="max-width:380px"><div class="t20">Kim jesteś?</div><div class="t13 muted">Każdy telefon w akcji musi mieć inny numer. Zmienisz to później w Ustawieniach.</div>
+    <button class="btn acc big" style="width:100%" data-role="0">Dowódca (wóz)</button>
+    <div class="sec" style="align-self:flex-start">Zespół 1</div><div class="grid4" style="grid-template-columns:repeat(3,1fr);width:100%">${[1, 2, 3].map((i) => `<button class="btn" data-role="${i}">R${i}${i === 1 ? ' ★' : ''}</button>`).join('')}</div>
+    <div class="sec" style="align-self:flex-start">Zespół 2</div><div class="grid4" style="grid-template-columns:repeat(3,1fr);width:100%">${[4, 5, 6].map((i) => `<button class="btn" data-role="${i}">R${i}${i === 4 ? ' ★' : ''}</button>`).join('')}</div>
+    <div class="t12 muted">★ nawigator zespołu</div></div>`;
+  el.querySelectorAll('[data-role]').forEach((b) => (b.onclick = async () => {
+    const v = +b.dataset.role;
+    if (v === 0) { el.style.display = 'none'; const ok = await checkCmdPin(); el.style.display = ''; if (!ok) return; }
+    me.id = v; if (teamOf(v)) me.team = teamOf(v);
+    store.set('roleChosen', true); el.remove(); destroyMap(); render(true);
+  }));
+  document.body.appendChild(el);
 }
 
 /* ---------- start ---------- */
 applyTheme();
 startPhone();
+startCarLink(() => !!A.action && !me.isCmd);
+car.on('change', () => render());
 render(true);
+roleChooser();
 const last = store.get('device', null);
 if (last && ble.native) connect(last).catch(() => {});
 setInterval(() => { if (screen !== 'ustawienia' && dtab !== 'ustawienia') render(); }, 15000); // „x min temu”

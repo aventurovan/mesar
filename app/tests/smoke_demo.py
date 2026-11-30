@@ -13,7 +13,7 @@ errors = []
 def run(page, role, theme):
     page.on('pageerror', lambda e: errors.append(f'{role}: {e}'))
     page.on('console', lambda m: m.type == 'error' and 'tile.openstreetmap' not in m.text and 'Failed to load resource' not in m.text and errors.append(f'{role} console: {m.text}'))
-    page.add_init_script(f"localStorage.clear(); localStorage.setItem('mesar.myId', '{0 if role == 'dowodca' else 1}'); localStorage.setItem('mesar.theme', '\"{theme}\"'); localStorage.setItem('mesar.screen', '\"ustawienia\"'); localStorage.setItem('mesar.dtab', '\"ustawienia\"');")
+    page.add_init_script(f"localStorage.clear(); localStorage.setItem('mesar.roleChosen','true'); localStorage.setItem('mesar.myId', '{0 if role == 'dowodca' else 1}'); localStorage.setItem('mesar.theme', '\"{theme}\"'); localStorage.setItem('mesar.screen', '\"ustawienia\"'); localStorage.setItem('mesar.dtab', '\"ustawienia\"');")
     page.goto('http://127.0.0.1:8765/index.html')
     page.click('#demoBtn')
     shot = lambda n: page.screenshot(path=f'{OUT}/{role}_{n}_{theme}.png')

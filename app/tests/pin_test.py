@@ -10,7 +10,7 @@ def pin(page, code):
 with sync_playwright() as p:
     page = p.chromium.launch().new_page(viewport={'width': 390, 'height': 844})
     errs = []; page.on('pageerror', lambda e: errs.append(str(e)))
-    page.add_init_script("localStorage.clear(); localStorage.setItem('mesar.myId','1'); localStorage.setItem('mesar.screen','\"ustawienia\"'); localStorage.setItem('mesar.theme','\"noc\"');")
+    page.add_init_script("localStorage.clear(); localStorage.setItem('mesar.roleChosen','true'); localStorage.setItem('mesar.myId','1'); localStorage.setItem('mesar.screen','\"ustawienia\"'); localStorage.setItem('mesar.theme','\"noc\"');")
     page.goto('http://127.0.0.1:8766/index.html')
     page.select_option('#myId', '0'); page.wait_for_selector('#pinScreen')
     page.screenshot(path=f'{OUT}/pin_noc.png')
