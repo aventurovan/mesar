@@ -1,11 +1,13 @@
 # Buduje testowe APK aplikacji MeSAR (debug, bez własnego klucza podpisu).
-# Uruchom: Actions → „Zbuduj APK MeSAR” → Run workflow. APK do pobrania w podsumowaniu zadania (Artifacts).
+# Buduje się samo po każdej zmianie w app/ na main (można też ręcznie: Actions → Run workflow). APK do pobrania w podsumowaniu zadania (Artifacts).
 # Uwaga: wersje debug mają za każdym razem inny podpis — przy aktualizacji trzeba odinstalować poprzednią.
 name: Zbuduj APK MeSAR
 
 on:
   workflow_dispatch:
   push:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/build-apk.yml']
     tags: ['mesar-v*']
 
 jobs:
