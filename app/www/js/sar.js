@@ -137,7 +137,9 @@ async function sendWithAck(frame, { tries = 3, every = 20000 } = {}) {
     if (p.tries >= tries && frame.type !== T.SOS) { pending.delete(f.seq); markLog(f.seq, 'brak potwierdzenia'); return; }
     p.tries++;
     try { await transport.send(toText(f, base())); } catch { /* następna próba */ }
-    p.timer = setTimeout(again, frame.type === T.SOS && A.mySos && A.mySos.acked ? 120000 : every);
+    const wait = frame.type === T.SOS && A.mySos && A.mySos.acked ? 120000 : every;
+    if (frame.type === T.SOS && A.mySos && A.mySos.seq === f.seq) { A.mySos.sent = p.tries; A.mySos.nextAt = now() + wait; sar.emit('change'); }
+    p.timer = setTimeout(again, wait);
   };
   p.timer = setTimeout(again, every);
   return f;
@@ -156,7 +158,7 @@ export const setMySector = (no) => { A.mySector = no; changed(); };
 /* ---------- SOS ---------- */
 export async function sos(reason = 0) {
   const f = await sendWithAck({ type: T.SOS, lat: pos.lat ?? base()?.lat, lon: pos.lon ?? base()?.lon, reason }, { every: 30000 });
-  A.mySos = { seq: f.seq, since: now(), acked: false };
+  A.mySos = { seq: f.seq, since: now(), acked: false, reason, sent: 1, nextAt: now() + 30000 };
   logEntry({ id: me.id, kind: 'sos', text: 'SOS wysłane', seq: f.seq, ack: 'czeka' });
   changed();
 }
@@ -174,6 +176,18 @@ export async function ack(id, seqNo) {
   const m = A.members.get(id); if (m && m.sos && m.sos.seq === seqNo) m.sos.acked = true;
   changed();
 }
+
+/* ---------- wiadomość dowódcy do wszystkich (bez potwierdzeń, do 12 znaków) ---------- */
+export async function broadcast(text) {
+  const f = await tx({ type: T.REPORT, lat: pos.lat ?? base()?.lat, lon: pos.lon ?? base()?.lon, code: REPORT.TEXT, ref: 0, text });
+  logEntry({ id: me.id, kind: 'meldunek', code: REPORT.TEXT, text: `Do wszystkich: „${f.text ?? text}”`, seq: f.seq, ack: 'dowódca' });
+  changed();
+}
+
+/* zespoły: Z1 = R1–R3, Z2 = R4–R6 (jak maski sektorów); nawigator = pierwszy w zespole */
+export const TEAMS = { Z1: [1, 2, 3], Z2: [4, 5, 6] };
+export const teamOf = (id) => Object.keys(TEAMS).find((k) => TEAMS[k].includes(id)) || null;
+export const teamMask = (t) => (TEAMS[t] || []).reduce((m, id) => m | (1 << id), 0);
 
 /* ---------- apel ---------- */
 export async function apel() {
@@ -229,6 +243,7 @@ export function onText(fromName, text, meta = {}) {
       if (f.lat != null) { m.lat = m.lat ?? f.lat; m.lon = m.lon ?? f.lon; }
       logEntry({ id: f.id, kind: isStatus(f.code) ? 'status' : 'meldunek', code: f.code, text: REPORT_LABEL[f.code] + (f.text ? ` „${f.text}”` : ''), lat: f.lat, lon: f.lon, seq: f.seq, ack: me.isCmd ? 'przyjęte' : undefined });
       if (me.isCmd) tx({ type: T.ACK, ackId: f.id, ackSeq: f.seq }).catch(() => {}); // dowódca potwierdza meldunki od razu
+      if (f.code === REPORT.TEXT && f.id === 0) sar.emit('alert', `Dowódca: ${f.text}`);
       if (f.code === REPORT.FOUND || f.code === REPORT.NEED_HELP) sar.emit('alert', `${label(f.id)}: ${REPORT_LABEL[f.code]}`);
       break;
     case T.ACK:

@@ -13,34 +13,36 @@ errors = []
 def run(page, role, theme):
     page.on('pageerror', lambda e: errors.append(f'{role}: {e}'))
     page.on('console', lambda m: m.type == 'error' and 'tile.openstreetmap' not in m.text and 'Failed to load resource' not in m.text and errors.append(f'{role} console: {m.text}'))
-    page.add_init_script(f"localStorage.clear(); localStorage.setItem('mesar.myId', '{0 if role == 'dowodca' else 1}'); localStorage.setItem('mesar.theme', '\"{theme}\"'); localStorage.setItem('mesar.screen', '\"menu\"');")
+    page.add_init_script(f"localStorage.clear(); localStorage.setItem('mesar.myId', '{0 if role == 'dowodca' else 1}'); localStorage.setItem('mesar.theme', '\"{theme}\"'); localStorage.setItem('mesar.screen', '\"ustawienia\"'); localStorage.setItem('mesar.dtab', '\"ustawienia\"');")
     page.goto('http://127.0.0.1:8765/index.html')
     page.click('#demoBtn')
+    shot = lambda n: page.screenshot(path=f'{OUT}/{role}_{n}_{theme}.png')
     if role == 'dowodca':
+        page.click('[data-go=wywiad]'); page.wait_for_timeout(500); shot('wywiad')
         page.fill('#acName', 'Ćwiczenie Beskidy')
         page.click('#startBtn')
-    else:
-        page.wait_for_selector('#joinBtn', timeout=5000)
-        page.click('#joinBtn')
-    page.wait_for_timeout(7000)
-    page.screenshot(path=f'{OUT}/{role}_mapa_{theme}.png')
-    if role == 'dowodca':
+        page.wait_for_timeout(9000); shot('mapa')
         page.click('#apelBtn'); page.wait_for_timeout(5000)
-        page.click('[data-go=zespol]'); page.wait_for_timeout(500); page.screenshot(path=f'{OUT}/{role}_zespol_{theme}.png')
-        page.click('[data-go=dziennik]'); page.wait_for_timeout(500); page.screenshot(path=f'{OUT}/{role}_dziennik_{theme}.png')
-        txt = page.inner_text('#app')
-        assert 'Apel nr 1' in txt, 'brak wpisu apelu'
+        assert 'Apel nr 1' in page.inner_text('#app'), 'brak wpisu apelu'
+        page.click('[data-go=zespoly]'); page.wait_for_timeout(500); shot('zespoly')
+        page.click('[data-go=sektory]'); page.wait_for_timeout(800); shot('sektory')
+        page.click('[data-go=pokrycie]'); page.wait_for_timeout(800); shot('pokrycie')
     else:
+        page.click('[data-go=start]')
+        page.wait_for_selector('#joinBtn', timeout=5000); shot('start')
+        page.click('#joinBtn')
+        page.wait_for_timeout(9000); shot('mapa')
         page.click('[data-go=meldunki]'); page.fill('#repText', 'but 42')
-        page.click(f'[data-rep="3"]'); page.wait_for_timeout(2500)
-        page.screenshot(path=f'{OUT}/{role}_meldunki_{theme}.png')
-        assert 'Dowódca ✓' in page.inner_text('#app'), 'meldunek bez potwierdzenia'
-        page.click('[data-go=punkt]'); page.wait_for_timeout(500); page.screenshot(path=f'{OUT}/{role}_punkt_{theme}.png')
+        page.click('[data-rep="3"]'); page.wait_for_timeout(2500)
+        shot('meldunki')
+        assert '✓ Dowódca' in page.inner_text('#app'), 'meldunek bez potwierdzenia'
+        page.click('[data-go=mapa]'); page.wait_for_timeout(300)
+        page.click('[data-go=punkt]'); page.wait_for_timeout(500); shot('punkt')
         page.click('[data-go=mapa]'); page.wait_for_timeout(300)
         b = page.locator('#sosBtn').bounding_box()
         page.mouse.move(b['x'] + 20, b['y'] + 20); page.mouse.down(); page.wait_for_timeout(2300); page.mouse.up()
-        page.wait_for_timeout(7000)
-        page.screenshot(path=f'{OUT}/{role}_sos_{theme}.png')
+        page.wait_for_timeout(1500); shot('sos')
+        page.wait_for_timeout(6000); shot('sos_przyjete')
         assert 'Dowódca przyjął' in page.inner_text('#sosScreen'), 'SOS bez potwierdzenia'
 
 with sync_playwright() as p:

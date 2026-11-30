@@ -4,6 +4,7 @@ import { session, S, sendChannel, battPct, channelCfg, setChannelCfg } from './s
 import {
   sar, A, me, pos, setMyPos, setTransport, onText, startAction, joinOffered, endAction, report, setStatus,
   sos, cancelSos, ack, apel, sendSector, sectorStatus, membersList, silentFor, label, roster, setRoster, setMySector, myAirPct,
+  broadcast, TEAMS, teamOf, teamMask,
 } from './sar.js';
 import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON } from './sarproto.js';
 import { demo, startDemo, stopDemo } from './demo.js';
@@ -12,7 +13,9 @@ import { store, esc, ago, distBearing, fmtDist } from './util.js';
 
 const $ = (id) => document.getElementById(id);
 const app = $('app'), tabsEl = $('tabs');
-let screen = store.get('screen', 'mapa');
+let screen = store.get('screen', 'mapa'); // ratownik: mapa | meldunki | punkt | start | ustawienia
+if (screen === 'menu') screen = 'start';
+let dtab = store.get('dtab', 'mapa'); // dowódca: wywiad | mapa | zespoly | sektory | pokrycie | ustawienia
 const L = window.L;
 
 /* ---------- transport: radio ---------- */
@@ -49,7 +52,7 @@ gps.on('fix', (p) => {
   if (demo.on) return;
   setMyPos({ lat: p.lat, lon: p.lon, alt: p.alt || 0, acc: p.acc, src: p.src, bat: battPct() ?? phoneBatt });
 });
-gps.on('change', () => { if (screen === 'menu') render(); });
+gps.on('change', () => { if (screen === 'ustawienia' || dtab === 'ustawienia') render(); });
 let phoneBatt = null;
 navigator.getBattery?.().then((b) => { const f = () => { phoneBatt = Math.round(b.level * 100); }; f(); b.addEventListener('levelchange', f); });
 
@@ -70,22 +73,42 @@ function toast(text, ms = 4000) {
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), ms);
   navigator.vibrate?.([200, 100, 200]);
 }
-sar.on('alert', (t) => toast(t));
+sar.on('alert', (t) => { if (!A.mySos) toast(t); });
 sar.on('sos', (m) => { toast(`SOS: ${label(m.id)}`, 10000); navigator.vibrate?.([500, 200, 500, 200, 500]); });
 
-/* ---------- ikony i pomocnicze ---------- */
+
+/* ---------- ikony (obrys 24×24, jak na makiecie) ---------- */
 const IC = {
-  map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/>', msg: '<path d="M4 5h16v11H8l-4 4V5z"/>',
+  map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/>', msg: '<path d="M4 5h16v11H8l-4 4V5z"/>',
   pin: '<path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>',
-  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', team: '<circle cx="9" cy="8" r="3"/><path d="M3 19c0-3 3-5 6-5s6 2 6 5M16 11a3 3 0 1 0 0-6M18 19c0-2-1-3.5-3-4.5"/>',
-  log: '<path d="M6 4h12v16H6zM9 8h6M9 12h6M9 16h4"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  back: '<path d="M15 5l-7 7 7 7"/>', me: '<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
+  layers: '<path d="M12 3 2 8l10 5 10-5-10-5z"/><path d="M2 13l10 5 10-5"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>', route: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6H16a3 3 0 0 1 0 6H8a3 3 0 0 0 0 6h7.5"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  warn: '<path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17v.5"/>',
+  [REPORT.SECTOR_DONE]: '<path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/>',
+  [REPORT.NO_ACCESS]: '<path d="M5 12l5 5 9-11"/>',
+  [REPORT.CLUE]: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+  [REPORT.NEED_HELP]: '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M19 8v6M16 11h6"/>',
+  [REPORT.CALL_ME]: '<path d="M3 13h13l3-4h2v8h-2"/><circle cx="7" cy="17" r="2"/><circle cx="16" cy="17" r="2"/>',
+  [REPORT.LOW_BATT]: '<rect x="2" y="7" width="18" height="10" rx="2"/><path d="M22 11v2M6 11v2"/>',
 };
-const svg = (p) => `<svg viewBox="0 0 24 24">${p}</svg>`;
-const statusLabel = (m) => (m.status ? REPORT_LABEL[m.status] : '—');
-const batTxt = (b) => (b == null ? '—' : b + '%');
-const heardTxt = (m) => (m.heard ? ago(m.heard) : 'nie słyszany');
-const silentClass = (m) => (m.sos ? 'bad' : silentFor(m) > 5 * 60e3 ? 'warn' : '');
-const SECT_COL = ['#e5484d', '#e8b339', '#46c37b', '#2f6fd6', '#5aa9ff', '#111111', '#ffd400'];
+const svg = (p) => `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
+const batTxt = (b) => (b == null ? '—' : Math.round(b) + '%');
+const hhmm = (ts) => new Date(ts).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
+const shortAgo = (ms) => (ms < 60e3 ? Math.max(1, Math.round(ms / 1000)) + ' s' : ms < 3600e3 ? Math.round(ms / 60e3) + ' min' : Math.round(ms / 3600e3) + ' h');
+const heardTxt = (m) => (m.heard ? shortAgo(silentFor(m)) : '—');
+const isSilent = (m) => m.heard && silentFor(m) > 3 * 60e3;
+const fmtClock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((v) => String(v).padStart(2, '0')).join(':'); };
+const hopTxt = (n) => (n == null ? '' : n === 1 ? '1 hop' : n + (n < 5 ? ' hopy' : ' hopów'));
+const secName = (no) => 'S-' + String(no).padStart(2, '0');
+/* kolory statusów sektora: 0 do przeszukania, 1 do ponownego, 2 przeszukany, 3 nad wodą, 4 dron, 5 zakaz, 6 w trakcie */
+const SEC_VAR = ['--red', '--warn', '--ok', '--blue', '--blue', '--bord2', '--acc'];
+const SEC_CLS = ['bad', 'warn', 'ok', '', '', '', 'acc'];
+const cssv = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const secCol = (st) => cssv(SEC_VAR[st] || '--red');
+const radioName = () => (demo.on ? 'Demo' : S.connected ? (ble.device?.name || 'Radio').replace(/^MeshCore-?/i, '') || 'Radio' : 'Radio');
 
 function holdButton(el, ms, fn) {
   const fill = document.createElement('div'); fill.className = 'fill'; el.classList.add('hold'); el.prepend(fill);
@@ -97,281 +120,604 @@ function holdButton(el, ms, fn) {
 }
 
 /* ---------- nawigacja ---------- */
-const TABS_R = [['mapa', 'Mapa', IC.map], ['meldunki', 'Meldunki', IC.msg], ['punkt', 'Punkty', IC.pin], ['menu', 'Menu', IC.menu]];
-const TABS_D = [['mapa', 'Mapa', IC.map], ['zespol', 'Zespół', IC.team], ['dziennik', 'Dziennik', IC.log], ['menu', 'Menu', IC.menu]];
-function go(s) { screen = s; store.set('screen', s); destroyMap(); render(true); }
+const TABS_R = [['mapa', 'Mapa', IC.map], ['meldunki', 'Meldunki', IC.msg], ['punkt', 'Punkty', IC.pin], ['start', 'Menu', IC.sun]];
+const DTABS = [['wywiad', 'Wywiad'], ['mapa', 'Mapa'], ['zespoly', 'Zespoły'], ['sektory', 'Sektory'], ['pokrycie', 'Pokrycie']];
+function go(s) { if (me.isCmd) { dtab = s; store.set('dtab', s); } else { screen = s; store.set('screen', s); } destroyMap(); render(true); }
 function renderTabs() {
-  const tabs = me.isCmd ? TABS_D : TABS_R;
-  if (!tabs.some((t) => t[0] === screen)) screen = 'mapa';
-  tabsEl.innerHTML = tabs.map(([k, n, ic]) => `<button data-go="${k}" class="${k === screen ? 'on' : ''}">${svg(ic)}${n}</button>`).join('');
+  // pasek dolny tylko na mapie ratownika (podstrony mają przycisk „wstecz”, jak na makiecie)
+  if (me.isCmd || screen !== 'mapa') { tabsEl.classList.add('hidden'); return; }
+  tabsEl.classList.remove('hidden');
+  tabsEl.innerHTML = TABS_R.map(([k, n, ic]) => `<button data-go="${k}" class="${k === screen ? 'on' : ''}">${svg(ic)}${n}</button>`).join('');
 }
 tabsEl.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
+const subHeader = (title, sub, to = 'mapa') => `<div class="hdr"><button class="back" data-go="${to}" aria-label="Wróć">${svg(IC.back)}</button><div class="col"><div class="t20">${title}</div>${sub ? `<div class="t12 muted">${sub}</div>` : ''}</div></div>`;
 
-/* ---------- pasek górny ---------- */
-function topBar() {
-  const radio = demo.on ? '<span class="chip acc">DEMO</span>'
-    : S.connected ? `<span class="chip ${S.channelOk ? 'acc' : 'bad'}">${S.channelOk ? 'Radio OK' : 'Brak kanału'}</span>`
-    : '<span class="chip bad">Radio rozłączone</span>';
-  const car = A.members.get(0);
-  const carTxt = me.isCmd ? '' : car && car.heard ? `Wóz ${ago(car.heard)}` : 'Wóz —';
-  const name = A.action ? esc(A.action.name) : 'Brak akcji';
-  const dur = A.action ? fmtDur(Date.now() - A.action.startedAt) : '';
-  return `<div class="top">
-    <div class="row between"><div><div class="title">${name}</div><div class="sub">${dur} · ${esc(label(me.id))}${me.isCmd ? '' : ' · ' + esc(me.team)}</div></div>${radio}</div>
-    <div class="stats">
-      <div class="stat"><span>Bateria</span><b>${batTxt(battPct() ?? pos.bat ?? phoneBatt)}</b></div>
-      <div class="stat"><span>${pos.src === 'wio' ? 'GPS Wio' : 'GPS'}</span><b>${pos.acc != null ? '±' + Math.round(pos.acc) + ' m' : '—'}</b></div>
-      <div class="stat"><span>${me.isCmd ? 'Ludzie' : 'Wóz'}</span><b>${me.isCmd ? membersList().filter((m) => m.id && m.heard).length + '/6' : carTxt.replace('Wóz ', '')}</b></div>
-    </div></div>`;
-}
-const fmtDur = (ms) => { const s = Math.floor(ms / 1000); return `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}`; };
-
-/* ---------- mapa ---------- */
-let map = null, layers = null, drawPts = null;
-function destroyMap() { if (map) { map.remove(); map = null; layers = null; } }
+/* ---------- mapa (wspólna) ---------- */
+let map = null, layers = null, drawPts = null, tilesOn = store.get('tiles', true), tileLayer = null, selSector = null;
+function destroyMap() { if (map) { map.remove(); map = null; layers = null; tileLayer = null; fittedSector = null; fittedAll = 0; } }
 function ensureMap(el) {
   if (map) return;
   const c = A.action ? [A.action.baseLat, A.action.baseLon] : pos.lat != null ? [pos.lat, pos.lon] : [49.8, 19.05];
-  map = L.map(el, { zoomControl: false, attributionControl: false }).setView(c, 15);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+  map = L.map(el, { zoomControl: false, attributionControl: false }).setView(c, me.isCmd ? 15 : 16);
+  tileLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 });
+  if (tilesOn) tileLayer.addTo(map);
   layers = L.layerGroup().addTo(map);
-  map.on('click', (e) => { if (drawPts) { drawPts.push({ lat: e.latlng.lat, lon: e.latlng.lng }); updateMap(); renderSectorDraw(); } });
+  map.on('click', (e) => {
+    if (drawPts && drawPts.length < 5) { drawPts.push({ lat: e.latlng.lat, lon: e.latlng.lng }); updateMap(); renderSide(); }
+    else if (me.isCmd && dtab === 'wywiad') { wyw.lkp = { lat: e.latlng.lat, lon: e.latlng.lng }; store.set('wywiad', wyw); updateMap(); }
+  });
+  if (!me.isCmd && pos.lat != null && !A.action) map.setView([pos.lat, pos.lon], 16);
+}
+function toggleTiles() { tilesOn = !tilesOn; store.set('tiles', tilesOn); if (!map) return; if (tilesOn) tileLayer.addTo(map); else map.removeLayer(tileLayer); }
+const tip = (layer, text, cls = 'ml', dir = 'right', off = [8, 0]) => layer.bindTooltip(text, { permanent: true, direction: dir, offset: off, className: cls });
+function meIcon() {
+  const c = cssv('--me'), rot = heading == null ? null : heading;
+  return L.divIcon({ className: '', iconSize: [44, 44], iconAnchor: [22, 22], html: `<svg width="44" height="44" viewBox="0 0 44 44"><circle cx="22" cy="22" r="16" fill="${c}" opacity=".25"/>${rot == null ? '' : `<path d="M22 3 L27 12 L17 12 Z" fill="${c}" transform="rotate(${rot} 22 22)"/>`}<circle cx="22" cy="22" r="8" fill="${c}" stroke="${cssv('--bg')}" stroke-width="3"/></svg>` });
+}
+const carIcon = () => L.divIcon({ className: '', iconSize: [28, 20], iconAnchor: [14, 10], html: `<svg width="28" height="20"><rect x="1" y="1" width="26" height="18" rx="4" fill="${cssv('--acc')}"/><rect x="5" y="6" width="18" height="8" rx="2" fill="${cssv('--bg')}"/></svg>` });
+function drawSectors(mine) {
+  for (const s of A.sectors.values()) {
+    if (!s.points || s.points.length < 3) continue;
+    const col = secCol(s.status), dashed = [0, 1, 6].includes(s.status);
+    const isMine = mine && s.no === A.mySector, sel = me.isCmd && selSector === s.no;
+    const pg = L.polygon(s.points.map((p) => [p.lat, p.lon]), { color: sel ? cssv('--text') : col, weight: sel ? 3 : 2, dashArray: dashed ? '7 6' : null, fillColor: col, fillOpacity: s.status === 5 ? 0.35 : 0.13 }).addTo(layers);
+    if (me.isCmd) {
+      pg.on('click', (e) => { if (dtab === 'sektory' && !drawPts) { L.DomEvent.stop(e); selSector = s.no; edit = null; render(true); } });
+      tip(pg, `${secName(s.no)}${s.pct ? ' · ' + s.pct + '%' : ''}`, 'mlbox', 'center', [0, 0]);
+    } else if (isMine) {
+      const top = s.points.reduce((a, p) => (p.lat > a.lat ? p : a), s.points[0]);
+      tip(L.circleMarker([top.lat, top.lon], { radius: 0, opacity: 0 }).addTo(layers), `SEKTOR ${s.no} · ${(SECTOR_STATUS[s.status] || '').toUpperCase()}`, `ml ${SEC_CLS[s.status] || 'bad'}`, 'top', [0, -6]);
+    }
+  }
+}
+function drawMembers() {
+  const ok = cssv('--ok'), warn = cssv('--warn'), sosC = cssv('--sos'), bg = cssv('--bg');
+  for (const m of A.members.values()) {
+    if (m.lat == null) continue;
+    const mine = m.id === me.id;
+    if (mine && !me.isCmd) continue; // ja: osobny znacznik
+    if (m.id === 0) { tip(L.marker([m.lat, m.lon], { icon: carIcon() }).addTo(layers), me.isCmd ? 'Wóz (Ty)' : 'Wóz', 'ml acc', 'bottom', [0, 10]); continue; }
+    const silent = isSilent(m);
+    const col = m.sos ? sosC : silent ? warn : ok;
+    if (m.sos) L.circleMarker([m.lat, m.lon], { radius: 14, color: sosC, weight: 3, fill: false }).addTo(layers);
+    const mk = L.circleMarker([m.lat, m.lon], { radius: 7, color: bg, weight: 2, fillColor: col, fillOpacity: 1 }).addTo(layers);
+    tip(mk, `${esc(label(m.id))}${m.sos ? ' · SOS' : silent ? ' · ' + heardTxt(m) : ''}`, `ml ${m.sos ? 'bad' : silent ? 'warn' : ''}`);
+  }
+}
+function drawMe() {
+  if (pos.lat == null) return;
+  const t = (A.members.get(me.id) || {}).track || [];
+  if (t.length > 1) {
+    const ll = t.map((x) => [x[0], x[1]]), c = cssv('--track');
+    L.polyline(ll, { color: c, weight: 16, opacity: 0.22, lineCap: 'round', lineJoin: 'round' }).addTo(layers);
+    L.polyline(ll, { color: c, weight: 3, dashArray: '6 7' }).addTo(layers);
+  }
+  L.marker([pos.lat, pos.lon], { icon: meIcon(), interactive: false }).addTo(layers);
+}
+function drawClues() {
+  const acc = cssv('--acc');
+  for (const e of A.log) if ((e.code === REPORT.CLUE || e.code === REPORT.NO_ACCESS || e.code === REPORT.FOUND) && e.lat != null)
+    L.circleMarker([e.lat, e.lon], { radius: 6, color: acc, weight: 3, fillColor: cssv('--bg'), fillOpacity: 1 }).addTo(layers).bindTooltip(esc(e.text), { className: 'mlbox' });
 }
 function updateMap() {
   if (!map) return;
   layers.clearLayers();
-  const css = getComputedStyle(document.documentElement);
-  const accent = css.getPropertyValue('--acc').trim(), meCol = css.getPropertyValue('--me').trim(), mate = css.getPropertyValue('--mate').trim();
-  for (const s of A.sectors.values()) {
-    if (!s.points || s.points.length < 3) continue;
-    const col = SECT_COL[s.status] || accent;
-    L.polygon(s.points.map((p) => [p.lat, p.lon]), { color: col, weight: 3, fillOpacity: 0.12 }).addTo(layers)
-      .bindTooltip(`Sektor ${s.no}${s.pct ? ' · ' + s.pct + '%' : ''}`, { permanent: true, direction: 'center', className: 'lbl' });
+  if (me.isCmd && dtab === 'wywiad') return drawLkp();
+  if (me.isCmd && dtab === 'pokrycie') return drawCoverage();
+  drawSectors(!me.isCmd);
+  if (me.isCmd) for (const m of A.members.values()) if (m.id && m.track.length > 1) L.polyline(m.track.map((x) => [x[0], x[1]]), { color: cssv('--muted'), weight: 10, opacity: 0.28, lineCap: 'round', lineJoin: 'round' }).addTo(layers);
+  if (drawPts && drawPts.length) {
+    const c = cssv('--text');
+    L.polygon(drawPts.map((p) => [p.lat, p.lon]), { color: c, weight: 2, fillColor: cssv('--red'), fillOpacity: 0.15 }).addTo(layers);
+    drawPts.forEach((p) => L.circleMarker([p.lat, p.lon], { radius: 7, color: '#fff', weight: 3, fillColor: cssv('--red'), fillOpacity: 1 }).addTo(layers));
   }
-  if (drawPts && drawPts.length) L.polyline(drawPts.map((p) => [p.lat, p.lon]), { color: accent, dashArray: '6 6', weight: 3 }).addTo(layers);
-  for (const m of A.members.values()) {
-    if (m.lat == null) continue;
-    const mine = m.id === me.id, car = m.id === 0;
-    if (m.track.length > 1 && (mine || me.isCmd)) L.polyline(m.track.map((t) => [t[0], t[1]]), { color: mine ? meCol : mate, weight: mine ? 3 : 2, opacity: 0.7, dashArray: mine ? '6 6' : null }).addTo(layers);
-    const col = m.sos ? '#ff2d2d' : mine ? meCol : car ? accent : silentFor(m) > 5 * 60e3 ? '#ffb000' : mate;
-    const mk = car && !mine
-      ? L.marker([m.lat, m.lon], { icon: L.divIcon({ className: '', html: `<div style="width:30px;height:20px;border-radius:4px;background:${accent};border:2px solid #000"></div>`, iconSize: [30, 20] }) })
-      : L.circleMarker([m.lat, m.lon], { radius: mine ? 10 : 8, color: '#000', weight: 3, fillColor: col, fillOpacity: 1 });
-    mk.addTo(layers).bindTooltip(`${label(m.id)}${m.sos ? ' · SOS' : silentFor(m) > 5 * 60e3 ? ' · ' + heardTxt(m) : ''}`, { permanent: true, direction: 'right', offset: [10, 0], className: 'lbl' });
-  }
-  for (const e of A.log) if ((e.code === REPORT.CLUE || e.code === REPORT.NO_ACCESS || e.code === REPORT.FOUND) && e.lat != null)
-    L.circleMarker([e.lat, e.lon], { radius: 6, color: accent, weight: 3, fillColor: '#000', fillOpacity: 1 }).addTo(layers).bindTooltip(esc(e.text), { className: 'lbl' });
+  drawMembers(); drawClues();
+  if (!me.isCmd) { drawMe(); fitMySector(); } else fitAll();
+}
+let fittedAll = 0;
+function fitAll() { // dowódca: pokaż sektory i ludzi (gdy pojawi się coś nowego do pokazania)
+  const pts = [];
+  for (const s of A.sectors.values()) (s.points || []).forEach((p) => pts.push([p.lat, p.lon]));
+  for (const m of A.members.values()) if (m.lat != null) pts.push([m.lat, m.lon]);
+  const key = A.sectors.size * 100 + A.members.size;
+  if (pts.length < 2 || key === fittedAll || drawPts) return;
+  fittedAll = key;
+  map.fitBounds(L.latLngBounds(pts), { padding: [60, 60], maxZoom: 17 });
+}
+let fittedSector = null;
+function fitMySector() { // po przydziale sektora pokaż go w całości (raz)
+  const s = A.mySector && A.sectors.get(A.mySector);
+  if (!s || !s.points || s.points.length < 3 || fittedSector === s.no) return;
+  fittedSector = s.no;
+  const b = L.latLngBounds(s.points.map((p) => [p.lat, p.lon]));
+  if (pos.lat != null) b.extend([pos.lat, pos.lon]);
+  map.fitBounds(b, { paddingTopLeft: [20, 130], paddingBottomRight: [70, 190] });
 }
 function centerMe() { if (map && pos.lat != null) map.setView([pos.lat, pos.lon], Math.max(map.getZoom(), 16)); }
 
 /* ---------- ekrany: ratownik ---------- */
+function carChip() {
+  const car = A.members.get(0);
+  if (!car || !car.heard) return '<span class="chip"><span class="d"></span>Wóz —</span>';
+  const a = silentFor(car);
+  return `<span class="chip ${a < 120e3 ? 'ok' : a < 300e3 ? 'warn' : 'bad'}"><span class="d"></span>Wóz ${shortAgo(a)}</span>`;
+}
+function myTeamLine() {
+  const ids = TEAMS[me.team] || [];
+  const nav = ids[0] === me.id ? 'Ty (nawigator)' : 'Ty';
+  const others = ids.filter((i) => i !== me.id).map((i) => label(i));
+  return [nav, ...others].join(', ');
+}
 function scrMapaR() {
-  const sec = A.mySector ? A.sectors.get(A.mySector) : null;
-  return `${topBar()}<div class="mapwrap"><div id="map" class="map"></div><button class="btn small mebtn" id="meBtn" aria-label="Centruj na mnie">Ja</button></div>
-  <div class="panel">
-    <div class="row between"><b>${esc(me.team)} · ${esc(REPORT_LABEL[A.myStatus] || '')}${A.mySector ? ' · sektor ' + A.mySector : ''}</b><b>${sec && sec.pct ? sec.pct + '%' : ''}</b></div>
-    ${sec && sec.pct ? `<div class="bar"><div style="width:${sec.pct}%"></div></div>` : ''}
-    <div class="row"><button class="btn acc" style="flex:1" data-go="meldunki">Meldunek</button><button class="btn" style="flex:1" data-rep="${REPORT.CLUE}">Ślad</button><button class="btn" style="flex:1" data-rep="${REPORT.NEED_HELP}">Wsparcie</button></div>
-    <button class="btn sos" id="sosBtn">SOS · przytrzymaj</button>
+  const act = A.action, sec = A.mySector ? A.sectors.get(A.mySector) : null;
+  const head = act
+    ? `<div class="col"><div class="t12 muted">Akcja aktywna · <span data-clock="${act.startedAt}">${fmtClock(Date.now() - act.startedAt)}</span></div><div class="t17">${esc(act.name)}</div></div>`
+    : `<div class="col"><div class="t12 muted">${A.offered ? 'Nowa akcja od dowódcy' : 'Brak akcji'}</div><div class="t17">${A.offered ? esc(A.offered.name) : 'Menu → dołącz do akcji'}</div></div>`;
+  const bat = battPct() ?? pos.bat ?? phoneBatt;
+  const net = demo.on ? 'Tryb · <b>DEMO</b>' : S.connected ? `Sieć · <b>${S.self?.sf ? 'SF' + S.self.sf : 'OK'}</b>` : 'Radio · <b>brak</b>';
+  const status = REPORT_LABEL[A.myStatus] || 'W gotowości';
+  const pct = sec && sec.pct ? sec.pct : 0;
+  return `<div class="screen">
+    <div class="mapfull"><div id="map" class="map"></div></div>
+    <div class="ov-top">
+      <div class="card row between" style="padding:12px 14px;flex-direction:row;align-items:center">${head}${carChip()}</div>
+      <div class="row"><div class="pill">${esc(radioName())} · <b>${batTxt(bat)}</b></div><div class="pill">${pos.src === 'wio' ? 'GPS Wio' : 'GPS'} · <b>${pos.acc != null ? '±' + Math.round(pos.acc) + ' m' : '—'}</b></div><div class="pill">${net}</div></div>
+    </div>
+    <div class="ov-right"><button class="ibtn" id="meBtn" aria-label="Centruj na mnie">${svg(IC.me)}</button><button class="ibtn" id="tilesBtn" aria-label="Warstwy mapy">${svg(IC.layers)}</button></div>
+    <div class="ov-bottom">
+      <div class="row between"><div class="col"><div class="t16">${esc(me.team)} · ${A.myStatus === REPORT.ST_SEARCHING && A.mySector ? 'Sprawdzanie sektora ' + A.mySector : esc(status) + (A.mySector ? ' · sektor ' + A.mySector : '')}</div><div class="t12 muted">${esc(myTeamLine())}${sec ? ' · pokrycie ' + pct + '%' : ''}</div></div>${sec ? `<div class="prog"><div style="width:${pct}%"></div></div>` : ''}</div>
+      <div class="row" style="align-items:stretch">
+        <button class="btn tint grow" data-rep="${REPORT.CLUE}">Ślad</button>
+        <button class="btn tint grow" data-rep="${REPORT.NEED_HELP}">Wsparcie</button>
+        <button class="btn dark grow" data-go="meldunki">Meldunek…</button>
+        <button class="btn sos" id="sosBtn" style="width:64px;padding:0" aria-label="SOS – przytrzymaj 2 s">SOS</button>
+      </div>
+    </div>
   </div>`;
 }
 function scrMeldunki() {
   const st = [REPORT.ST_READY, REPORT.ST_SEARCHING, REPORT.ST_RETURN, REPORT.ST_DONE];
   const mine = A.log.filter((e) => e.id === me.id && (e.kind === 'meldunek' || e.kind === 'status')).slice(-6).reverse();
-  return `${topBar()}<div class="pad">
-    <div class="h">Status zespołu ${esc(me.team)}</div>
-    <div class="grid4">${st.map((c) => `<button class="btn ${A.myStatus === c ? 'on' : ''}" data-st="${c}">${REPORT_LABEL[c]}</button>`).join('')}</div>
-    <button class="btn acc" data-rep="${REPORT.FOUND}" style="min-height:68px;font-size:20px">ODNALEZIONO</button>
-    <div class="grid2">${[REPORT.SECTOR_DONE, REPORT.NO_ACCESS, REPORT.CLUE, REPORT.NEED_HELP, REPORT.CALL_ME, REPORT.LOW_BATT].map((c) => `<button class="btn" data-rep="${c}">${REPORT_LABEL[c]}</button>`).join('')}</div>
-    <label for="repText">Krótki opis (do 12 znaków, dołącza się do następnego meldunku)</label>
+  const ackTxt = (e) => (e.ack === 'dowódca' || e.ack === 'przyjęte' ? '<span class="ok t13" style="font-weight:700">✓ Dowódca</span>' : e.ack === 'brak potwierdzenia' ? '<span class="bad t13" style="font-weight:700">Brak ACK</span>' : '<span class="warn t13" style="font-weight:700">Czeka na ACK</span>');
+  return `${subHeader('Meldunek', `Do dowódcy · pozycja dołączona${pos.acc != null ? ' ±' + Math.round(pos.acc) + ' m' : ''}`)}
+  <div class="scroll"><div class="pad">
+    <div class="sec">Status zespołu ${esc(me.team)}</div>
+    <div class="grid4">${st.map((c) => `<button class="stbtn ${A.myStatus === c ? 'on' : ''}" data-st="${c}">${REPORT_LABEL[c]}</button>`).join('')}</div>
+    <button class="found" data-rep="${REPORT.FOUND}">ODNALEZIONO<span>pozycja idzie do dowódcy</span></button>
+    <div class="grid2">${[REPORT.SECTOR_DONE, REPORT.NO_ACCESS, REPORT.CLUE, REPORT.NEED_HELP, REPORT.CALL_ME, REPORT.LOW_BATT].map((c) => `<button class="repbtn" data-rep="${c}">${svg(IC[c])}${REPORT_LABEL[c]}</button>`).join('')}</div>
+    <label for="repText">Krótki opis (opcjonalnie, do 12 znaków)</label>
     <input id="repText" maxlength="24" placeholder="np. but, rozm. 42">
-    <div class="h">Ostatnie</div>
-    <div class="list">${mine.map((e) => `<div class="item"><div class="l"><b>${esc(e.text)}</b><span>${new Date(e.ts).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}</span></div><span class="${e.ack === 'dowódca' || e.ack === 'przyjęte' ? 'ok' : e.ack === 'brak potwierdzenia' ? 'bad' : 'warn'}">${e.ack === 'dowódca' || e.ack === 'przyjęte' ? 'Dowódca ✓' : e.ack === 'brak potwierdzenia' ? 'Brak ACK' : 'Czeka'}</span></div>`).join('') || '<div class="sub">Brak meldunków</div>'}</div>
-  </div>`;
+    <div class="sec" style="margin-top:6px">Ostatnie</div>
+    <div class="list">${mine.map((e) => `<div class="item"><div class="col"><b>${esc(e.text)}</b><span class="s">${hhmm(e.ts)}</span></div>${ackTxt(e)}</div>`).join('') || '<div class="t13 muted">Brak meldunków</div>'}</div>
+  </div></div>`;
 }
 let target = null;
 function targets() {
   const t = [];
-  const car = A.members.get(0);
-  if (car && car.lat != null) t.push({ key: 'w', name: 'Wóz dowódcy', sub: 'miejsce zbiórki', lat: car.lat, lon: car.lon });
-  else if (A.action) t.push({ key: 'w', name: 'Punkt bazowy akcji', sub: 'baza', lat: A.action.baseLat, lon: A.action.baseLon });
-  A.log.forEach((e, i) => { if ((e.code === REPORT.CLUE || e.code === REPORT.NO_ACCESS || e.code === REPORT.FOUND) && e.lat != null) t.push({ key: 'l' + i, name: e.text, sub: `${label(e.id)} · ${new Date(e.ts).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}`, lat: e.lat, lon: e.lon }); });
-  for (const m of A.members.values()) if (m.id && m.id !== me.id && m.lat != null) t.push({ key: 'm' + m.id, name: label(m.id), sub: m.sos ? 'SOS' : heardTxt(m), lat: m.lat, lon: m.lon });
+  const car = A.members.get(0), acc = cssv('--acc');
+  if (car && car.lat != null) t.push({ key: 'w', name: 'Wóz dowódcy', sub: 'miejsce zbiórki', lat: car.lat, lon: car.lon, col: acc });
+  else if (A.action) t.push({ key: 'w', name: 'Punkt bazowy akcji', sub: 'baza', lat: A.action.baseLat, lon: A.action.baseLon, col: acc });
+  A.log.forEach((e, i) => { if ((e.code === REPORT.CLUE || e.code === REPORT.NO_ACCESS || e.code === REPORT.FOUND) && e.lat != null) t.push({ key: 'l' + i, name: e.text, sub: `${e.code === REPORT.NO_ACCESS ? 'niedostępne' : 'znalezisko'} · ${label(e.id)} · ${hhmm(e.ts)}`, lat: e.lat, lon: e.lon, col: e.code === REPORT.NO_ACCESS ? cssv('--muted') : cssv('--warn') }); });
+  for (const m of A.members.values()) if (m.id && m.id !== me.id && m.lat != null) t.push({ key: 'm' + m.id, name: label(m.id), sub: m.sos ? 'SOS' : 'słyszany ' + heardTxt(m) + ' temu', lat: m.lat, lon: m.lon, col: m.sos ? cssv('--sos') : cssv('--ok') });
   return t;
 }
 function scrPunkt() {
   const t = targets();
   if (!target || !t.find((x) => x.key === target)) target = t[0] ? t[0].key : null;
-  return `${topBar()}<div class="pad">
-    <div class="card"><div class="h">Prowadź do</div><div class="big" id="tgName">—</div>
-    <svg class="compass" viewBox="0 0 200 200" role="img" aria-label="Kierunek do celu"><circle cx="100" cy="100" r="92" fill="none" stroke="var(--bord)" stroke-width="3"/><g id="arrow"><path d="M100 26 L124 120 L100 104 L76 120 Z" fill="var(--acc)"/></g><circle cx="100" cy="100" r="6" fill="var(--text)"/></svg>
-    <div class="nums"><div><b id="tgDist">—</b><span class="sub">odległość</span></div><div><b id="tgBrg">—</b><span class="sub">azymut</span></div></div>
-    <div class="sub" style="text-align:center" id="tgHint"></div></div>
-    <div class="h">Punkty akcji</div>
-    <div class="list">${t.map((x) => `<button class="item btn" style="min-height:56px;text-align:left" data-tg="${x.key}"><span class="l"><b>${esc(x.name)}</b><span>${esc(x.sub)}</span></span><b>${pos.lat != null ? fmtDist(distBearing(pos, x).dist) : ''}</b></button>`).join('') || '<div class="sub">Brak punktów</div>'}</div>
-  </div>`;
+  const cur = t.find((x) => x.key === target);
+  const ticks = [0, 90, 180, 270].map((a) => `<line x1="100" y1="8" x2="100" y2="20" stroke="var(--muted)" stroke-width="2" transform="rotate(${a} 100 100)"/>`).join('');
+  return `${subHeader('Prowadź do punktu', cur ? esc(cur.name) + ' · ' + esc(cur.sub) : 'Brak punktów')}
+  <div class="scroll"><div class="pad">
+    <div class="card" style="padding:18px 14px">
+      <svg class="compass" viewBox="0 0 200 200" role="img" aria-label="Kierunek do celu"><circle cx="100" cy="100" r="92" fill="none" stroke="var(--bord)" stroke-width="2"/><circle cx="100" cy="100" r="70" fill="none" stroke="var(--bord)" stroke-width="1"/>${ticks}<g id="arrow"><path d="M100 34 L122 128 L100 110 L78 128 Z" fill="var(--acc)"/></g><circle cx="100" cy="100" r="6" fill="var(--text)"/></svg>
+      <div class="nums"><div><b id="tgDist">—</b><span>odległość</span></div><div><b id="tgBrg">—</b><span>azymut</span></div></div>
+      <div class="t13 muted" style="text-align:center" id="tgHint"></div>
+    </div>
+    <div class="sec">Punkty akcji</div>
+    <div class="list">${t.map((x) => `<button class="item ${x.key === target ? 'sel' : ''}" data-tg="${x.key}"><span class="row" style="gap:12px;min-width:0"><span class="sq" style="background:${x.col}"></span><span class="col"><b>${esc(x.name)}</b><span class="s">${esc(x.sub)}</span></span></span><b>${pos.lat != null ? fmtDist(distBearing(pos, x).dist) : ''}</b></button>`).join('') || '<div class="t13 muted">Brak punktów</div>'}</div>
+  </div></div>
+  <div style="padding:12px 16px 16px"><button class="btn tint big" style="width:100%;font-size:16px" data-rep="${REPORT.CLUE}" data-text="punkt">Oznacz punkt w moim miejscu</button></div>`;
 }
 function drawCompass() {
   const t = targets().find((x) => x.key === target);
   if (!t || pos.lat == null || !$('arrow')) return;
   const { dist, bearing } = distBearing(pos, t);
-  $('tgName').textContent = t.name; $('tgDist').textContent = fmtDist(dist); $('tgBrg').textContent = Math.round(bearing) + '°';
+  $('tgDist').textContent = fmtDist(dist); $('tgBrg').textContent = Math.round(bearing) + '°';
   const rot = heading == null ? bearing : bearing - heading;
   $('arrow').setAttribute('transform', `rotate(${rot} 100 100)`);
   $('tgHint').textContent = heading == null ? 'Brak kompasu — strzałka względem północy' : 'Kompas telefonu · trzymaj płasko';
 }
-
-/* ---------- ekrany: dowódca ---------- */
-function memberRow(m) {
-  const cls = silentClass(m);
-  return `<div class="item" style="${m.sos ? 'border:2px solid var(--sos)' : ''}"><div class="l"><b>${esc(label(m.id))}${m.sector ? ' · sektor ' + m.sector : ''}${m.sos ? ' · SOS' : ''}</b>
-    <span>${esc(statusLabel(m))} · ${heardTxt(m)} · ${batTxt(m.bat)}${m.hops != null ? ' · ' + m.hops + ' hop' : ''}</span></div>
-    ${m.sos && !m.sos.acked ? `<button class="btn sos small" style="font-size:14px;letter-spacing:0" data-ack="${m.id}:${m.sos.seq}">Przyjmij</button>` : `<span class="dot ${cls}"></span>`}</div>`;
-}
-function scrMapaD() {
-  const list = membersList().filter((m) => m.id !== 0);
-  return `${topBar()}<div id="cmdMain" class="screen">
-    <div id="map" class="map"></div>
-    <div class="side pad">
-      <div class="row"><button class="btn acc small" style="flex:1" id="apelBtn">Apel</button><button class="btn small" style="flex:1" id="secBtn">${drawPts ? 'Rysuję…' : 'Nowy sektor'}</button></div>
-      <div id="secDraw"></div>
-      <div class="list">${list.map(memberRow).join('') || '<div class="sub">Nikt jeszcze nie nadaje</div>'}</div>
-    </div></div>`;
-}
-function renderSectorDraw() {
-  const el = $('secDraw'); if (!el) return;
-  if (!drawPts) { el.innerHTML = ''; return; }
-  const next = Math.max(0, ...A.sectors.keys()) + 1;
-  el.innerHTML = `<div class="card hot"><div class="h">Sektor ${next} · narożniki ${drawPts.length}/5</div><div class="sub">Dotykaj mapy, by dodać narożniki (3–5).</div>
-    <label for="secMask">Przydział</label><select id="secMask"><option value="0">nikt</option><option value="14">Z1 (R1–R3)</option><option value="112">Z2 (R4–R6)</option></select>
-    <div class="row"><button class="btn acc small" style="flex:1" id="secSend" ${drawPts.length < 3 ? 'disabled' : ''}>Wyślij</button><button class="btn small" style="flex:1" id="secCancel">Anuluj</button></div></div>`;
-  $('secSend').onclick = async () => { const pts = drawPts.slice(0, 5); drawPts = null; await act(() => sendSector({ no: next, mask: +$('secMask').value, points: pts })); render(true); };
-  $('secCancel').onclick = () => { drawPts = null; render(true); };
-}
-function scrZespol() {
-  const list = membersList().filter((m) => m.id !== 0);
-  return `${topBar()}<div class="pad">
-    <div class="h">Zespoły</div>
-    <table><tr><th>Kto</th><th>Status</th><th>Sektor</th><th>Słyszany</th><th>Bat.</th></tr>
-    ${list.map((m) => `<tr><td><b>${esc(label(m.id))}</b>${m.sos ? ' <span class="bad">SOS</span>' : ''}</td><td>${esc(statusLabel(m))}</td><td>${m.sector || '—'}</td><td class="${silentClass(m)}">${heardTxt(m)}</td><td>${batTxt(m.bat)}</td></tr>`).join('')}</table>
-    <div class="h">Sektory</div>
-    <div class="list">${[...A.sectors.values()].map((s) => `<div class="item"><div class="l"><b>Sektor ${s.no}</b><span>${SECTOR_STATUS[s.status] || ''} · ${s.pct || 0}%</span></div>
-      <select data-secst="${s.no}" style="width:auto">${SECTOR_STATUS.map((n, i) => `<option value="${i}" ${i === s.status ? 'selected' : ''}>${n}</option>`).join('')}</select></div>`).join('') || '<div class="sub">Brak sektorów — narysuj na mapie</div>'}</div>
-    <div class="sub">Zajętość kanału przez dowódcę (szac.): ${myAirPct().toFixed(1)}%</div>
-  </div>`;
-}
-function scrDziennik() {
-  return `${topBar()}<div class="pad"><div class="h">Dziennik</div><div class="list">${A.log.slice().reverse().map((e) => `<div class="item" style="${e.kind === 'sos' && e.ack === 'czeka' ? 'border:2px solid var(--sos)' : ''}"><div class="l"><b>${new Date(e.ts).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })} ${esc(label(e.id))}</b><span>${esc(e.text)}</span></div>${me.isCmd && e.kind === 'sos' && e.ack === 'czeka' ? `<button class="btn sos small" style="font-size:14px;letter-spacing:0" data-ack="${e.id}:${e.seq}">Przyjmij</button>` : ''}</div>`).join('') || '<div class="sub">Pusto</div>'}</div></div>`;
-}
-
-/* ---------- menu (start, akcja, ustawienia) ---------- */
-let scanList = [];
-ble.on('scan', (d) => { if (!scanList.find((x) => x.id === d.id)) { scanList.push(d); if (screen === 'menu') render(true); } });
-function scrMenu() {
-  const cfg = channelCfg();
-  const offer = A.offered && !A.action ? `<div class="card hot"><div class="h">Nowa akcja od dowódcy</div><div class="big">${esc(A.offered.name)}</div><div class="sub">Pozycja co ${A.offered.interval} s</div><button class="btn acc" id="joinBtn">Dołącz do akcji</button></div>` : '';
-  const action = A.action ? `<div class="card"><div class="h">Akcja</div><div class="big">${esc(A.action.name)}</div><div class="sub">Start ${new Date(A.action.startedAt).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })} · pozycja co ${A.action.interval} s</div><button class="btn small" id="endBtn">${me.isCmd ? 'Zakończ akcję (dla wszystkich)' : 'Opuść akcję'}</button></div>`
-    : me.isCmd ? `<div class="card hot"><div class="h">Nowa akcja</div><label for="acName">Nazwa</label><input id="acName" placeholder="[Nazwa akcji]"><label for="acIv">Pozycja co (s)</label><select id="acIv"><option>30</option><option selected>60</option><option>120</option></select><div class="sub">Punkt bazowy: Twoja pozycja GPS${pos.lat == null ? ' (brak — środek mapy)' : ''}</div><button class="btn acc" id="startBtn">Utwórz akcję i wyślij</button></div>` : '';
-  return `<div class="pad">
-    <div class="row between"><div class="title" style="font-size:24px">MeSAR</div><span class="sub">${esc(label(me.id))}</span></div>
+function scrStart() {
+  const bat = battPct() ?? pos.bat ?? phoneBatt;
+  const car = A.members.get(0);
+  const offer = A.offered && !A.action ? `<div class="card acc"><div class="sec" style="color:var(--acc)">Nowa akcja od dowódcy</div><div class="t20">${esc(A.offered.name)}</div><div class="t13 muted">Pozycja co ${A.offered.interval} s · Twój zespół: ${esc(me.team)}${(TEAMS[me.team] || [])[0] === me.id ? ' (nawigator)' : ''}</div><button class="btn acc big" id="joinBtn" style="font-size:17px">Dołącz do akcji</button></div>` : '';
+  const action = A.action ? `<div class="card"><div class="sec">Akcja</div><div class="t17">${esc(A.action.name)}</div><div class="t13 muted">Start ${hhmm(A.action.startedAt)} · pozycja co ${A.action.interval} s</div><button class="btn small" id="endBtn">Opuść akcję</button></div>` : '';
+  const android = window.Capacitor?.getPlatform?.() === 'android';
+  return `<div class="scroll"><div class="pad" style="padding-top:16px">
+    <div class="row between"><div class="t20" style="font-size:24px;font-weight:800">MeSAR</div><span class="t13 muted">${esc(label(me.id))} · ${esc(me.team === 'Z1' ? 'Zespół 1' : me.team === 'Z2' ? 'Zespół 2' : me.team)}</span></div>
+    <div class="card"><div class="sec">Radio</div><div class="kv">
+      <span>${esc(radioName())} <b class="${S.connected || demo.on ? 'ok' : 'bad'}">${demo.on ? 'demo' : S.connected ? 'połączony' : 'rozłączony'}</b></span><span>Bateria <b>${batTxt(bat)}</b></span>
+      <span>Sieć <b>${S.self?.sf ? 'SF' + S.self.sf : '—'} · ${esc(channelCfg().name)}</b></span><span>GPS <b>${pos.acc != null ? '±' + Math.round(pos.acc) + ' m' : '—'}</b></span>
+      <span>Pozycja z <b>${pos.src === 'wio' ? 'Wio' : 'telefonu'}</b></span><span>Wóz <b class="${car && car.heard && silentFor(car) < 300e3 ? 'ok' : ''}">${car && car.heard ? 'słyszany' : '—'}</b></span>
+    </div></div>
     ${offer}${action}
-    <div class="card"><div class="h">Radio</div>
-      <div class="sub">${S.connected ? `Połączono: ${esc(ble.device?.name || '')} · ${S.self ? esc(S.self.name) : ''} · bateria ${batTxt(battPct())}` : demo.on ? 'Tryb demo (bez radia)' : 'Nie połączono'}</div>
+    <button class="menuitem" data-go="mapa">${svg(IC.search)}AKCJA</button>
+    <button class="menuitem" data-go="slady">${svg(IC.route)}MOJE ŚLADY</button>
+    <button class="menuitem" data-go="ustawienia">${svg(IC.sun)}USTAWIENIA</button>
+  </div></div>
+  ${android ? `<div style="padding:12px 16px 16px"><div class="banner">${svg(IC.warn).replace('<svg', '<svg width="18" height="18" style="fill:none;stroke:currentColor;stroke-width:2;flex:none"')}Android: wyłącz optymalizację baterii dla MeSAR, inaczej telefon zatrzyma śledzenie</div></div>` : ''}`;
+}
+function scrSlady() {
+  const t = (A.members.get(me.id) || {}).track || [];
+  let d = 0; for (let i = 1; i < t.length; i++) d += distBearing({ lat: t[i - 1][0], lon: t[i - 1][1] }, { lat: t[i][0], lon: t[i][1] }).dist;
+  return `${subHeader('Moje ślady', 'bieżąca akcja', 'start')}<div class="scroll"><div class="pad">
+    <div class="card"><div class="kv"><span>Punkty śladu <b>${t.length}</b></span><span>Długość <b>${fmtDist(d)}</b></span><span>Od <b>${t[0] ? hhmm(t[0][2]) : '—'}</b></span><span>Ostatni <b>${t.length ? hhmm(t[t.length - 1][2]) : '—'}</b></span></div></div>
+    <div class="t13 muted">Eksport GPX i raport po akcji — w następnej wersji.</div>
+  </div></div>`;
+}
+
+/* ---------- ustawienia (ratownik i dowódca) ---------- */
+let scanList = [];
+ble.on('scan', (d) => { if (!scanList.find((x) => x.id === d.id)) { scanList.push(d); if (screen === 'ustawienia' || dtab === 'ustawienia') render(true); } });
+function settingsBody() {
+  const cfg = channelCfg();
+  return `<div class="card"><div class="sec">Radio</div>
+      <div class="t13 muted">${S.connected ? `Połączono: ${esc(ble.device?.name || '')}${S.self ? ' · ' + esc(S.self.name) : ''} · bateria ${batTxt(battPct())}` : demo.on ? 'Tryb demo (bez radia)' : 'Nie połączono'}</div>
       ${S.connected ? '<button class="btn small" id="discBtn">Rozłącz</button>' : `<button class="btn acc" id="connBtn">${ble.native ? 'Szukaj radia' : 'Połącz z radiem'}</button>`}
-      ${scanList.map((d) => `<button class="item btn" data-dev="${esc(d.id)}" style="min-height:52px"><span class="l"><b>${esc(d.name || d.id)}</b></span></button>`).join('')}
+      ${scanList.map((d) => `<button class="item" data-dev="${esc(d.id)}"><b>${esc(d.name || d.id)}</b></button>`).join('')}
       <button class="btn small" id="demoBtn">${demo.on ? 'Wyłącz demo' : 'Tryb demo (bez radia)'}</button>
     </div>
-    <div class="card"><div class="h">Kim jestem</div>
-      <label for="myId">Rola</label><select id="myId">${[0, 1, 2, 3, 4, 5, 6].map((i) => `<option value="${i}" ${i === me.id ? 'selected' : ''}>${i === 0 ? 'Dowódca (wóz)' : 'Ratownik R' + i}</option>`).join('')}</select>
-      <label for="myName">Kryptonim</label><input id="myName" value="${esc(roster()[me.id] || '')}">
-      ${me.isCmd ? '' : `<label for="myTeam">Zespół</label><select id="myTeam">${['Z1', 'Z2', 'Pies', 'Dron'].map((z) => `<option ${z === me.team ? 'selected' : ''}>${z}</option>`).join('')}</select>`}
+    <div class="card"><div class="sec">Kim jestem</div>
+      <div class="field"><label for="myId">Rola</label><select id="myId">${[0, 1, 2, 3, 4, 5, 6].map((i) => `<option value="${i}" ${i === me.id ? 'selected' : ''}>${i === 0 ? 'Dowódca (wóz)' : 'Ratownik R' + i}</option>`).join('')}</select></div>
+      <div class="field"><label for="myName">Kryptonim</label><input id="myName" value="${esc(roster()[me.id] || '')}"></div>
+      ${me.isCmd ? '' : `<div class="field"><label for="myTeam">Zespół</label><select id="myTeam">${['Z1', 'Z2'].map((z) => `<option ${z === me.team ? 'selected' : ''}>${z}</option>`).join('')}</select></div>`}
     </div>
-    <div class="card"><div class="h">Kanał akcji</div><div class="sub">${esc(cfg.name)} ${S.channelOk ? '· w radiu' : ''}</div>
-      <label for="chName">Nazwa (#hashtag albo prywatny)</label><input id="chName" value="${esc(cfg.name)}">
-      <label for="chKey">Klucz (tylko kanał prywatny, 32 hex)</label><input id="chKey" placeholder="puste dla #hashtag">
+    <div class="card"><div class="sec">Kanał akcji</div><div class="t13 muted">${esc(cfg.name)} ${S.channelOk ? '· w radiu' : ''}</div>
+      <div class="field"><label for="chName">Nazwa (#hashtag albo prywatny)</label><input id="chName" value="${esc(cfg.name)}"></div>
+      <div class="field"><label for="chKey">Klucz (tylko kanał prywatny, 32 hex)</label><input id="chKey" placeholder="puste dla #hashtag"></div>
       <button class="btn small" id="chSave">Zapisz kanał</button></div>
-    <div class="card"><div class="h">Pozycja</div>
-      <div class="grid4" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[['auto', 'Auto'], ['wio', 'GPS Wio'], ['telefon', 'Telefon']].map(([k, n]) => `<button class="btn small ${G.mode === k ? 'on' : ''}" data-gps="${k}">${n}</button>`).join('')}</div>
-      <div class="sub">${esc(gpsStatus().text)}${G.bg ? ' · śledzenie w tle włączone' : ble.native ? '' : ' · w przeglądarce tylko z włączonym ekranem'}</div>
-      <div class="sub">${G.mode === 'telefon' ? 'Pozycja z telefonu. Działa w kieszeni, ale dokładność spada pod kurtką.' : 'GPS Wio jest dokładniejszy tylko z widokiem nieba: radio na zewnątrz – szelka plecaka albo ramię kurtki, antena w górę.'}</div>
+    <div class="card"><div class="sec">Pozycja</div>
+      <div class="grid4" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[['auto', 'Auto'], ['wio', 'GPS Wio'], ['telefon', 'Telefon']].map(([k, n]) => `<button class="stbtn ${G.mode === k ? 'on' : ''}" style="font-size:13px" data-gps="${k}">${n}</button>`).join('')}</div>
+      <div class="t13 muted">${esc(gpsStatus().text)}${G.bg ? ' · śledzenie w tle włączone' : ble.native ? '' : ' · w przeglądarce tylko z włączonym ekranem'}</div>
+      <div class="t13 muted">${G.mode === 'telefon' ? 'Pozycja z telefonu. Działa w kieszeni, ale dokładność spada pod kurtką.' : 'GPS Wio jest dokładniejszy tylko z widokiem nieba: radio na zewnątrz – szelka plecaka albo ramię kurtki, antena w górę.'}</div>
       ${S.connected && G.mode !== 'telefon' && G.wioGpsOn === false ? '<button class="btn small acc" id="wioGpsOn">Włącz GPS w radiu</button>' : ''}
-      ${G.err ? `<div class="sub" style="color:var(--bad,#e5484d)">${esc(G.err)}</div>${ble.native ? '<button class="btn small" id="gpsSettings">Ustawienia lokalizacji</button>' : ''}` : ''}
+      ${G.err ? `<div class="t13 bad">${esc(G.err)}</div>${ble.native ? '<button class="btn small" id="gpsSettings">Ustawienia lokalizacji</button>' : ''}` : ''}
     </div>
-    <div class="card"><div class="h">Wygląd</div><div class="grid4" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[['auto', 'Auto (słońce)'], ['noc', 'Noc'], ['dzien', 'Dzień']].map(([k, n]) => `<button class="btn small ${store.get('theme', 'auto') === k ? 'on' : ''}" data-theme="${k}">${n}</button>`).join('')}</div></div>
-    <div class="sub">MeSAR MVP · protokół 0.1 · transport tekstowy kanału</div>
+    <div class="card"><div class="sec">Wygląd</div><div class="grid4" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[['auto', 'Auto (słońce)'], ['noc', 'Noc'], ['dzien', 'Dzień']].map(([k, n]) => `<button class="stbtn ${store.get('theme', 'auto') === k ? 'on' : ''}" style="font-size:13px" data-theme="${k}">${n}</button>`).join('')}</div></div>
+    <div class="t12 muted">MeSAR MVP · protokół 0.1 · transport tekstowy kanału</div>`;
+}
+function scrUstawienia() { return `${subHeader('Ustawienia', '', 'start')}<div class="scroll"><div class="pad">${settingsBody()}</div></div>`; }
+
+/* ---------- dowódca: wspólny nagłówek ---------- */
+const DSUB = { wywiad: 'przygotowanie akcji', zespoly: 'zespoły i sektory', sektory: 'rysowanie sektora', pokrycie: 'pokrycie terenu ze śladów', ustawienia: 'ustawienia' };
+function dHeader() {
+  const act = A.action;
+  const sub = dtab === 'mapa' && act ? `<span data-clock="${act.startedAt}">${fmtClock(Date.now() - act.startedAt)}</span> · ${S.self?.sf ? 'SF' + S.self.sf : 'SF6'} · ${esc(channelCfg().name)} · tryb akcji` : act && dtab !== 'wywiad' ? DSUB[dtab] || '' : DSUB[dtab] || 'brak akcji';
+  const radio = demo.on ? '<span class="chip acc">DEMO</span>' : S.connected ? `<span class="chip ${S.channelOk ? 'ok' : 'warn'}"><span class="d"></span>${S.channelOk ? 'Radio · kanał OK' : 'Radio · brak kanału'}</span>` : '<span class="chip bad"><span class="d"></span>Radio rozłączone</span>';
+  return `<div class="dhead"><div class="row" style="gap:14px;min-width:0"><h1>${act ? esc(act.name) : '[Nazwa akcji]'}</h1><span class="t13 muted" style="white-space:nowrap">${sub}</span></div>
+    <div class="row">${radio}<button class="ibtn" data-go="ustawienia" aria-label="Ustawienia">${svg(IC.gear)}</button><button class="btn small" id="sf9Btn" style="min-height:44px">Tryb awaryjny SF9</button><button class="btn acc small" id="apelBtn" style="min-height:44px;min-width:80px">Apel</button></div></div>
+    <div class="dtabs">${DTABS.map(([k, n]) => `<button data-go="${k}" class="${dtab === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+}
+
+/* ---------- dowódca: Wywiad ---------- */
+const wyw = store.get('wywiad', { profile: 'senior' });
+const PROFILES = [['senior', 'Senior / demencja'], ['dziecko', 'Dziecko'], ['turysta', 'Grzybiarz / turysta'], ['kryzys', 'Osoba w kryzysie'], ['inny', 'Inny']];
+const wf = (k, lbl, ph) => `<div class="field"><label for="w_${k}">${lbl}</label><input id="w_${k}" data-w="${k}" value="${esc(wyw[k] || '')}" placeholder="${ph}"></div>`;
+function scrWywiad() {
+  const obsada = Object.entries(TEAMS).map(([t, ids]) => `${t}: ${ids.map((i, n) => esc(label(i)) + (n === 0 ? ' (nawigator)' : '')).join(', ')}`).join('<br>');
+  return `${dHeader()}<div class="dgrid c3">
+    <div class="card"><div class="sec">Osoba zaginiona</div>
+      <div class="row" style="align-items:flex-end">${wf('kto', 'Imię lub kryptonim', 'np. Pan Jan').replace('class="field"', 'class="field grow"')}${wf('wiek', 'Wiek', 'np. 78').replace('class="field"', 'class="field" style="width:40%"')}</div>
+      ${wf('ubior', 'Ubiór i wygląd', 'kurtka czerwona, czapka, laska')}${wf('zdrowie', 'Zdrowie, leki, ograniczenia', 'np. demencja, cukrzyca')}${wf('tel', 'Telefon zaginionego', 'przekazać Policji (lokalizacja)')}
+      <div class="sec" style="margin-top:4px">Profil</div>
+      <div class="row" style="flex-wrap:wrap">${PROFILES.map(([k, n]) => `<button class="chipsel ${wyw.profile === k ? 'on' : ''}" data-prof="${k}">${n}</button>`).join('')}</div>
+    </div>
+    <div class="card"><div class="sec">Ostatnie znane miejsce</div>
+      <div style="height:260px;border-radius:14px;overflow:hidden;position:relative"><div id="map" class="map"></div><div style="position:absolute;left:10px;bottom:10px;z-index:600" class="chip">${wyw.lkp ? 'Kręgi: promienie z profilu (do ustalenia z OSP)' : 'Dotknij mapy, by wskazać miejsce'}</div></div>
+      <div class="row">${wf('kiedy', 'Kiedy widziany', 'dziś 08:30').replace('class="field"', 'class="field grow"')}${wf('ktoWidzial', 'Kto widział', 'sąsiadka').replace('class="field"', 'class="field grow"')}</div>
+      ${wf('kierunek', 'Kierunek / cel wyjścia', 'do lasu na grzyby')}
+    </div>
+    <div class="card"><div class="sec">Zgłoszenie i start</div>
+      ${wf('zglaszajacy', 'Zgłaszający', 'imię, telefon')}${wf('swd', 'Nr zdarzenia / SWD', 'z dyspozytorni')}
+      <div class="sec" style="margin-top:4px">Obsada</div><div class="t13" style="line-height:1.7">${obsada}<br>Dowódca: wóz, companion</div>
+      <div style="flex:1"></div>
+      ${A.action ? `<div class="note-ok">Akcja „${esc(A.action.name)}” trwa od ${hhmm(A.action.startedAt)}.</div><button class="btn big" data-go="mapa">Przejdź do mapy</button>`
+        : `<div class="row"><div class="field grow"><label for="acName">Nazwa akcji</label><input id="acName" placeholder="[Nazwa akcji]" value="${esc(wyw.nazwa || '')}"></div><div class="field" style="width:34%"><label for="acIv">Pozycja co</label><select id="acIv"><option value="30">30 s</option><option value="60" selected>60 s</option><option value="120">120 s</option></select></div></div>
+        <div class="t12 muted">Dane osobowe usuwane po zamknięciu akcji. Do radiów idzie tylko punkt bazowy${wyw.lkp ? ' (ostatnie znane miejsce)' : ' (pozycja wozu)'} i numer akcji.</div>
+        <button class="btn acc big" id="startBtn" style="font-size:17px">Utwórz akcję i wyślij do zespołów</button>`}
+    </div></div>`;
+}
+const LKP_R = { senior: [800, 1600], dziecko: [500, 1000], turysta: [1500, 3000], kryzys: [1000, 2000], inny: [1000, 2000] };
+function drawLkp() {
+  if (!wyw.lkp) return;
+  const p = [wyw.lkp.lat, wyw.lkp.lon], acc = cssv('--acc');
+  const [r1, r2] = LKP_R[wyw.profile] || LKP_R.inny;
+  L.circle(p, { radius: r2, color: acc, weight: 1.5, dashArray: '6 6', fill: false }).addTo(layers);
+  L.circle(p, { radius: r1, color: acc, weight: 2, dashArray: '6 6', fillColor: acc, fillOpacity: 0.1 }).addTo(layers);
+  L.circleMarker(p, { radius: 10, color: '#fff', weight: 3, fillColor: cssv('--red'), fillOpacity: 1 }).addTo(layers);
+  if (!drawLkp.fit) { drawLkp.fit = true; map.fitBounds(L.circle(p, { radius: r2 }).addTo(layers).getBounds()); }
+}
+
+/* ---------- dowódca: Mapa ---------- */
+function obsadaItem(m) {
+  const sec = m.sector ? ` · sektor ${secName(m.sector)}` : '';
+  if (m.sos) return `<div class="ditem sos"><div class="col"><b>${esc(label(m.id))} · SOS</b><span class="s">${esc((SOS_REASON[m.sos.reason] || 'SOS').toLowerCase())} · ${shortAgo(Date.now() - m.sos.since)} temu</span></div>${m.sos.acked ? '<span class="t12 ok" style="font-weight:700">przyjęte</span>' : `<button class="btn sos small" style="font-size:13px;letter-spacing:0" data-ack="${m.id}:${m.sos.seq}">Przyjmij</button>`}</div>`;
+  if (isSilent(m)) return `<div class="ditem warn"><div class="col"><b>${esc(label(m.id))}${sec}</b><span class="s">${heardTxt(m)} bez sygnału · ${batTxt(m.bat)}</span></div><span class="dot warn"></span></div>`;
+  return `<div class="ditem"><div class="col"><b>${esc(label(m.id))}${sec}</b><span class="s">${m.heard ? heardTxt(m) : 'nie słyszany'} · ${batTxt(m.bat)}${m.hops != null ? ' · ' + hopTxt(m.hops) : ''}</span></div><span class="dot ${m.heard ? '' : 'off'}"></span></div>`;
+}
+function logItem(e) {
+  const sosWait = e.kind === 'sos' && e.ack === 'czeka';
+  return `<div class="ditem ${sosWait ? 'sos' : ''}" style="justify-content:flex-start"><div class="t13"><b>${hhmm(e.ts)}${e.id ? ' ' + esc(label(e.id)) : ''}</b> · ${esc(e.text)}</div>${sosWait && me.isCmd ? `<button class="btn sos small" style="margin-left:auto;font-size:12px;letter-spacing:0;min-height:34px" data-ack="${e.id}:${e.seq}">Przyjmij</button>` : ''}</div>`;
+}
+const secChips = () => [...A.sectors.values()].map((s) => `<span class="chip ${SEC_CLS[s.status] || ''}" style="${SEC_CLS[s.status] ? '' : `border-color:${secCol(s.status)}`}">${secName(s.no)} · ${(SECTOR_STATUS[s.status] || '').toLowerCase()}${s.pct ? ' · ' + s.pct + '%' : ''}</span>`).join('');
+const apelTxt = (list) => (A.apel ? `Ostatni apel ${hhmm(A.apel.at)} · ${A.apel.replies.size}/${list.filter((m) => m.heard).length} odpowiedzi` : 'Apel: jeszcze nie było');
+function scrMapaD() {
+  const list = membersList().filter((m) => m.id !== 0);
+  return `${dHeader()}<div class="dbody">
+    <div class="dcol l"><div class="sec" id="obsN">Obsada · ${list.length}</div><div class="list" id="obsada">${list.map(obsadaItem).join('') || '<div class="t13 muted">Nikt jeszcze nie nadaje</div>'}</div>
+      <div style="flex:1"></div><div class="t12 muted" id="apelInfo" style="border:1px dashed var(--bord);border-radius:12px;padding:10px 12px">${apelTxt(list)}</div></div>
+    <div class="dmap"><div id="map" class="map"></div>
+      <div class="chips" id="secChips">${secChips()}</div>
+      <div class="br"><span class="chip" id="airChip" style="border-radius:10px;padding:8px 12px">Kanał zajęty ${myAirPct().toFixed(1)}% · ostatnia godzina</span></div>
+    </div>
+    <div class="dcol r"><div class="sec">Dziennik</div><div class="list" id="dziennik">${A.log.slice(-40).reverse().map(logItem).join('') || '<div class="t13 muted">Pusto</div>'}</div>
+      <div style="flex:1"></div>
+      <label for="bcText">Wiadomość do wszystkich (do 12 znaków)</label>
+      <div class="row"><input id="bcText" maxlength="24" placeholder="np. zbiórka przy wozie"><button class="btn acc small" id="bcBtn" style="min-height:48px">Wyślij</button></div>
+      <button class="btn" id="endBtn" ${A.action ? '' : 'disabled'}>Zakończ akcję</button>
+    </div></div>`;
+}
+
+/* ---------- dowódca: Zespoły ---------- */
+let assignFor = null;
+function teamSector(t) { const mask = teamMask(t); return [...A.sectors.values()].find((s) => s.mask && (s.mask & mask) === mask) || null; }
+function scrZespoly() {
+  const rows = Object.entries(TEAMS).map(([t, ids]) => {
+    const ms = ids.map((i) => A.members.get(i)).filter(Boolean);
+    const nav = A.members.get(ids[0]);
+    const sec = teamSector(t);
+    const heard = ms.filter((m) => m.heard).map((m) => silentFor(m));
+    const minAgo = heard.length ? Math.min(...heard) : null;
+    const lastRep = A.log.filter((e) => ids.includes(e.id) && e.kind === 'meldunek').slice(-1)[0];
+    const silentOne = ms.find(isSilent);
+    const st = nav && nav.status ? REPORT_LABEL[nav.status] : 'W gotowości';
+    const stCls = nav && nav.status === REPORT.ST_SEARCHING ? 'color:var(--acc)' : 'color:var(--ok-t)';
+    const comment = silentOne ? `${label(silentOne.id)} bez sygnału` : lastRep ? `${lastRep.text.replace(/^Ślad \/ przedmiot /, '')} ${hhmm(lastRep.ts)}` : '—';
+    const unassigned = [...A.sectors.values()];
+    return `<tr><td><b>${t}</b><div class="t12 muted">pieszy</div></td><td>${sec ? `<span class="stag">${secName(sec.no)}</span>` : '—'}</td><td>${esc(label(ids[0]))}</td><td>${ids.map((i) => esc(label(i))).join(', ')}</td>
+      <td style="font-weight:700;${stCls}">${esc(st)}</td><td>${minAgo == null ? '—' : shortAgo(minAgo)}</td><td class="t13">${esc(comment)}</td>
+      <td>${assignFor === t ? `<select data-assign="${t}" style="min-height:40px;width:auto"><option value="">wybierz…</option>${unassigned.map((s) => `<option value="${s.no}">${secName(s.no)}</option>`).join('')}<option value="0">zdejmij</option></select>` : `<button class="btn small" data-assignbtn="${t}" ${A.sectors.size ? '' : 'disabled'}>Przydziel</button>`}</td></tr>`;
+  }).join('');
+  const free = [...A.sectors.values()].filter((s) => !s.mask);
+  const groups = [[[2], 'przeszukane', '--ok'], [[1], 'do ponownego', '--warn'], [[0], 'do przeszukania', '--red'], [[6], 'w trakcie', '--acc'], [[3, 4, 5], 'dron / woda / zakaz', '--blue']];
+  const teamsOf = (s) => Object.keys(TEAMS).filter((t) => s.mask && (s.mask & teamMask(t)) === teamMask(t));
+  return `${dHeader()}<div class="dgrid" style="grid-template-columns:minmax(0,1fr) minmax(0,2fr);grid-template-rows:auto 1fr">
+    <div class="card" style="grid-column:1/3"><div class="sec">Zespoły</div>
+      <div style="overflow-x:auto"><table class="tbl"><tr><th>Kryptonim</th><th>Sektor</th><th>Nawigator</th><th>Skład</th><th>Status</th><th>Ostatnio słyszany</th><th>Komentarz</th><th>Akcja</th></tr>${rows}</table></div></div>
+    <div class="card"><div class="sec">Sektory nieprzypisane</div>
+      <div class="row" style="flex-wrap:wrap">${free.map((s) => `<span class="stag" style="padding:8px 12px">${secName(s.no)}</span>`).join('') || '<span class="t13 muted">Brak</span>'}</div>
+      <div class="t13 muted">Użyj „Przydziel” przy zespole. Zespół dostaje ramkę SEKTOR przez radio.</div></div>
+    <div class="card"><div class="sec">Status sektorów</div>
+      <div class="scols">${groups.map(([sts, name, v]) => `<div class="scol" style="border-color:var(${v});color:var(--text)"><div>${[...A.sectors.values()].filter((s) => sts.includes(s.status)).map((s) => `<div>${secName(s.no)}${teamsOf(s).length ? ' · ' + teamsOf(s).join(', ') : ''}</div>`).join('')}</div><div class="f" style="color:var(${v})">${name}</div></div>`).join('')}</div></div>
   </div>`;
 }
+
+/* ---------- dowódca: Sektory (rysowanie i edycja) ---------- */
+let edit = null; // {status, team}
+function areaHa(pts) {
+  if (!pts || pts.length < 3) return 0;
+  const lat0 = pts[0].lat * Math.PI / 180, k = 111320;
+  const xy = pts.map((p) => [p.lon * k * Math.cos(lat0), p.lat * k]);
+  let a = 0; for (let i = 0; i < xy.length; i++) { const [x1, y1] = xy[i], [x2, y2] = xy[(i + 1) % xy.length]; a += x1 * y2 - x2 * y1; }
+  return Math.abs(a) / 2 / 10000;
+}
+function scrSektory() {
+  return `${dHeader()}<div class="dbody">
+    <div class="dmap"><div id="map" class="map"></div>
+      <div class="chips"><button class="btn small ${drawPts ? 'on' : ''}" id="drawBtn" style="background:${drawPts ? '' : 'var(--surf)'}">${drawPts ? `Rysuję… ${drawPts.length}/5` : 'Rysuj wielokąt'}</button>${drawPts && drawPts.length ? '<button class="btn small" id="undoBtn">Cofnij punkt</button>' : ''}</div>
+    </div>
+    <div class="dcol r" style="width:330px" id="side"></div></div>`;
+}
+function renderSide() {
+  const el = $('side'); if (!el) return;
+  const drawing = !!drawPts, s = selSector ? A.sectors.get(selSector) : null;
+  if (drawPts) { const btn = $('drawBtn'); if (btn) btn.textContent = `Rysuję… ${drawPts.length}/5`; }
+  if (!drawing && !s) {
+    el.innerHTML = `<div class="sec">Sektory</div><div class="list">${[...A.sectors.values()].map((x) => `<button class="item" data-selsec="${x.no}"><span class="row" style="gap:10px"><span class="sq" style="background:${secCol(x.status)}"></span><b>${secName(x.no)}</b></span><span class="s">${(SECTOR_STATUS[x.status] || '').toLowerCase()}</span></button>`).join('') || '<div class="t13 muted">Brak sektorów.</div>'}</div><div class="t13 muted">„Rysuj wielokąt” i dotknij mapy 3–5 razy. Istniejący sektor wybierzesz dotykając go na mapie.</div>`;
+    return;
+  }
+  const no = drawing ? Math.max(0, ...A.sectors.keys()) + 1 : s.no;
+  const pts = drawing ? drawPts : s.points;
+  if (!edit) edit = { status: drawing ? 0 : s.status, team: drawing ? '' : (Object.keys(TEAMS).find((t) => s.mask && (s.mask & teamMask(t)) === teamMask(t)) || '') };
+  el.innerHTML = `<div class="field"><label>Nazwa</label><input value="${secName(no)}" readonly></div>
+    <div class="row"><div class="kpi grow"><span>Powierzchnia</span><b>${areaHa(pts).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} ha</b></div><div class="kpi grow"><span>Punkty</span><b>${pts.length} / 5</b></div></div>
+    <div class="sec">Status</div>
+    <div class="grid2" style="gap:8px">${SECTOR_STATUS.map((n, i) => `<button class="statbtn ${edit.status === i ? 'on' : ''}" data-edst="${i}"><span class="sq" style="background:${secCol(i)}"></span>${n}</button>`).join('')}</div>
+    <div class="sec">Przydziel</div>
+    <div class="row">${['Z1', 'Z2', ''].map((t) => `<button class="btn small grow ${edit.team === t ? 'on' : ''}" data-edteam="${t}">${t || 'Nikt'}</button>`).join('')}</div>
+    <div style="flex:1"></div>
+    <div class="t12 muted">Przez radio idzie maks. 5 narożników.</div>
+    <div class="row"><button class="btn small" id="secCancel">Anuluj</button><button class="btn acc grow" id="secSend" ${pts.length < 3 ? 'disabled' : ''}>Zapisz i wyślij do zespołu</button></div>`;
+  el.querySelectorAll('[data-edst]').forEach((b) => (b.onclick = () => { edit.status = +b.dataset.edst; renderSide(); }));
+  el.querySelectorAll('[data-edteam]').forEach((b) => (b.onclick = () => { edit.team = b.dataset.edteam; renderSide(); }));
+  $('secCancel').onclick = () => { drawPts = null; selSector = null; edit = null; render(true); };
+  $('secSend').onclick = () => act(async () => {
+    const mask = edit.team ? teamMask(edit.team) : 0, st = edit.status;
+    if (drawing) { const p = drawPts.slice(0, 5); drawPts = null; await sendSector({ no, mask, points: p }); }
+    else if (mask !== (s.mask || 0)) await sendSector({ ...s, mask });
+    if (st !== (drawing ? 0 : s.status)) await sectorStatus(no, st, A.sectors.get(no)?.pct || 0);
+    else if (drawing && st) await sectorStatus(no, st);
+    selSector = null; edit = null; toast(`Wysłano ${secName(no)}`, 2000); render(true);
+  });
+}
+
+/* ---------- dowódca: Pokrycie (szacunek ze śladów) ---------- */
+let covR = store.get('covR', 15), covT = store.get('covT', 0);
+function coverage(s) {
+  if (!s.points || s.points.length < 3) return 0;
+  const lat0 = s.points[0].lat * Math.PI / 180, k = 111320, kx = k * Math.cos(lat0);
+  const P = s.points.map((p) => [p.lon * kx, p.lat * k]);
+  const xs = P.map((p) => p[0]), ys = P.map((p) => p[1]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const step = Math.max(covR / 1.5, Math.sqrt(((x1 - x0) * (y1 - y0)) / 2500));
+  const since = covT ? Date.now() - covT * 3600e3 : 0;
+  const segs = [];
+  for (const m of A.members.values()) { if (!m.id) continue; const t = m.track.filter((x) => x[2] >= since); for (let i = 1; i < t.length; i++) segs.push([t[i - 1][1] * kx, t[i - 1][0] * k, t[i][1] * kx, t[i][0] * k]); }
+  const inPoly = (x, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < ((P[j][0] - P[i][0]) * (y - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
+  const near = (x, y) => segs.some(([ax, ay, bx, by]) => { const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy; let t = l ? ((x - ax) * dx + (y - ay) * dy) / l : 0; t = Math.max(0, Math.min(1, t)); const ex = ax + t * dx - x, ey = ay + t * dy - y; return ex * ex + ey * ey <= covR * covR; });
+  let n = 0, c = 0;
+  for (let x = x0 + step / 2; x < x1; x += step) for (let y = y0 + step / 2; y < y1; y += step) if (inPoly(x, y)) { n++; if (near(x, y)) c++; }
+  return n ? Math.round((c / n) * 100) : 0;
+}
+function drawCoverage() {
+  drawSectors(false); fitAll();
+  const since = covT ? Date.now() - covT * 3600e3 : 0, ok = cssv('--ok'), tr = cssv('--acc');
+  const mpp = map ? 40075016 * Math.cos(map.getCenter().lat * Math.PI / 180) / 2 ** (map.getZoom() + 8) : 1;
+  for (const m of A.members.values()) {
+    if (!m.id) continue;
+    const ll = m.track.filter((x) => x[2] >= since).map((x) => [x[0], x[1]]);
+    if (ll.length < 2) continue;
+    L.polyline(ll, { color: ok, weight: Math.max(4, (2 * covR) / mpp), opacity: 0.55, lineCap: 'round', lineJoin: 'round' }).addTo(layers);
+    L.polyline(ll, { color: tr, weight: 1.5 }).addTo(layers);
+  }
+}
+function scrPokrycie() {
+  const secs = [...A.sectors.values()].map((s) => ({ s, pct: coverage(s) }));
+  return `${dHeader()}<div class="dbody">
+    <div class="dmap"><div id="map" class="map"></div><div class="bl legend"><span class="row" style="gap:6px"><span class="sq" style="background:var(--ok)"></span>pokryte</span><span class="row" style="gap:6px"><span style="width:14px;height:2px;background:var(--acc)"></span>ślad</span></div></div>
+    <div class="dcol r" style="width:330px">
+      <div class="sec">Promień wykrywania</div>
+      <div class="t13">${covR} m (las gęsty: mniej, łąka: więcej)</div>
+      <input type="range" id="covR" min="5" max="50" step="5" value="${covR}">
+      <div class="sec">Zakres czasu</div>
+      <div class="row">${[[1, '1 h'], [3, '3 h'], [0, 'cała akcja']].map(([v, n]) => `<button class="btn small grow ${covT === v ? 'on' : ''}" data-covt="${v}">${n}</button>`).join('')}</div>
+      <div class="sec">Sektory</div>
+      <div class="list">${secs.map(({ s, pct }) => `<div class="ditem" style="flex-direction:column;align-items:stretch;gap:8px"><div class="row between"><b>${secName(s.no)}</b><b style="color:${pct >= 90 ? 'var(--ok-t)' : pct >= 50 ? 'var(--acc)' : 'var(--warn)'}">${pct}%</b></div><div class="bar"><div style="width:${pct}%;background:${pct >= 90 ? 'var(--ok)' : pct >= 50 ? 'var(--acc)' : 'var(--warn)'}"></div></div><span class="s">${(SECTOR_STATUS[s.status] || '').toLowerCase()}</span></div>`).join('') || '<div class="t13 muted">Brak sektorów</div>'}</div>
+      <div style="flex:1"></div>
+      <div class="t12 muted">Szacunek z punktów pozycji, które doszły przez radio (co ${A.action ? A.action.interval : 60} s). Gęsty ślad z telefonów dojdzie po powrocie do wozu.</div>
+      <button class="btn" id="endBtn" ${A.action ? '' : 'disabled'}>Zakończ akcję</button>
+    </div></div>`;
+}
+function scrDUst() { return `${dHeader()}<div class="scroll"><div class="pad" style="max-width:640px;margin:0 auto;width:100%;padding-top:16px">${settingsBody()}</div></div>`; }
 
 /* ---------- ekran SOS ---------- */
 function renderSos() {
   const el = $('sosScreen');
-  if (!A.mySos) { el.classList.add('hidden'); return; }
+  if (!A.mySos) { el.classList.add('hidden'); el.innerHTML = ''; return; }
   el.classList.remove('hidden');
-  el.innerHTML = `<div class="h" style="color:#ffb3b6">Alarm aktywny</div><div class="ring"><div class="core">SOS</div></div>
-    <div class="title" style="font-size:24px">SOS wysłane</div>
-    <div style="color:${A.mySos.acked ? '#7fe0a8' : '#ffd6d8'};font-weight:800">${A.mySos.acked ? 'Dowódca przyjął – pomoc w drodze' : 'Czekam na potwierdzenie dowódcy'}</div>
-    <div class="card"><div class="row between"><span>Od</span><b>${ago(A.mySos.since)}</b></div><div class="row between"><span>Pozycja</span><b>${pos.lat != null ? pos.lat.toFixed(5) + ' N · ' + pos.lon.toFixed(5) + ' E' : '—'}</b></div><div class="row between"><span>Ponawianie</span><b>${A.mySos.acked ? 'co 2 min' : 'co 30 s'}</b></div></div>
-    <div style="flex:1"></div><button class="btn" id="sosCancel" style="width:100%;background:#2a0a0a;border-color:#666;color:#fff">Odwołaj SOS – przytrzymaj 3 s</button>`;
+  const s = A.mySos, next = s.nextAt ? Math.max(0, Math.round((s.nextAt - Date.now()) / 1000)) : null;
+  el.innerHTML = `<div class="lbl">ALARM AKTYWNY</div><div class="ring"><div class="core">SOS</div></div>
+    <div style="font-size:24px;font-weight:800">SOS wysłane</div>
+    <div style="font-size:15px;font-weight:${s.acked ? 800 : 400};color:${s.acked ? '#7fe0a8' : '#ffd6d8'}">${s.acked ? 'Dowódca przyjął – pomoc w drodze' : 'Czekam na potwierdzenie dowódcy'}</div>
+    <div class="srow"><span>Kolejne nadanie</span><b data-sosnext>${next == null ? '—' : 'za ' + next + ' s'}</b></div>
+    <div class="srow"><span>Nadano</span><b>${s.sent || 1} ${(s.sent || 1) === 1 ? 'raz' : 'razy'}</b></div>
+    <div class="srow"><span>Pozycja</span><b>${pos.lat != null ? pos.lat.toFixed(5) + ' N · ' + pos.lon.toFixed(5) + ' E' : '—'}</b></div>
+    <div class="srow"><span>Przyczyna</span><b>${esc((SOS_REASON[s.reason || 0] || '').toLowerCase())}</b></div>
+    ${s.acked ? '' : '<div class="note">Po potwierdzeniu: „Dowódca przyjął – pomoc w drodze” i nadawanie co 2 min</div>'}
+    <div style="flex:1"></div><button class="btn" id="sosCancel" style="width:100%;min-height:60px;background:#2a1414;border-color:#5a3a3a;color:#fff;font-size:16px">Odwołaj SOS – przytrzymaj 3 s</button>`;
   holdButton($('sosCancel'), 3000, () => act(() => cancelSos()));
 }
 
 /* ---------- render ---------- */
-const SCR = { mapa: () => (me.isCmd ? scrMapaD() : scrMapaR()), meldunki: scrMeldunki, punkt: scrPunkt, menu: scrMenu, zespol: scrZespol, dziennik: scrDziennik };
-let lastFull = 0;
+const SCR_R = { mapa: scrMapaR, meldunki: scrMeldunki, punkt: scrPunkt, start: scrStart, ustawienia: scrUstawienia, slady: scrSlady };
+const SCR_D = { wywiad: scrWywiad, mapa: scrMapaD, zespoly: scrZespoly, sektory: scrSektory, pokrycie: scrPokrycie, ustawienia: scrDUst };
+let lastFull = 0, sosShown = false;
 function render(force) {
-  applyTheme(); renderTabs(); renderSos();
-  const focus = document.activeElement && ['INPUT', 'SELECT'].includes(document.activeElement.tagName);
-  if (screen === 'mapa' && map && !force) {
-    updateMap();
-    // panel i lista bez ruszania mapy
-    const side = document.querySelector('#cmdMain .side .list'), panel = document.querySelector('.panel');
-    if (me.isCmd && side) side.innerHTML = membersList().filter((m) => m.id !== 0).map(memberRow).join('');
-    const top = document.querySelector('.top'); if (top) top.outerHTML = topBar();
-    void panel;
+  applyTheme(); renderTabs();
+  if (!!A.mySos !== sosShown || A.mySos) { sosShown = !!A.mySos; renderSos(); }
+  const focus = document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName);
+  if (map && !force && ((!me.isCmd && screen === 'mapa') || (me.isCmd && dtab === 'mapa'))) {
+    updateMap(); // odśwież bez przebudowy mapy
+    if (me.isCmd) {
+      const list = membersList().filter((m) => m.id !== 0);
+      const o = $('obsada'); if (o) o.innerHTML = list.map(obsadaItem).join('');
+      if ($('obsN')) $('obsN').textContent = 'Obsada · ' + list.length;
+      if ($('apelInfo')) $('apelInfo').textContent = apelTxt(list);
+      if ($('secChips')) $('secChips').innerHTML = secChips();
+      if ($('airChip')) $('airChip').textContent = `Kanał zajęty ${myAirPct().toFixed(1)}% · ostatnia godzina`;
+      const d = $('dziennik'); if (d) d.innerHTML = A.log.slice(-40).reverse().map(logItem).join('');
+      bindAcks();
+    } else if (!focus) {
+      const keep = app.querySelector('.ov-top'), fresh = document.createElement('div'); fresh.innerHTML = scrMapaR();
+      const nt = fresh.querySelector('.ov-top'), nb = fresh.querySelector('.ov-bottom'), ob = app.querySelector('.ov-bottom');
+      if (keep && nt) keep.replaceWith(nt);
+      if (ob && nb) { ob.replaceWith(nb); bind(); }
+    }
     return;
   }
   if (focus && !force) return;
   if (!force && Date.now() - lastFull < 300) { clearTimeout(render.t); render.t = setTimeout(() => render(), 300); return; }
   lastFull = Date.now();
   destroyMap();
-  app.innerHTML = (SCR[screen] || SCR.mapa)();
+  const SCR = me.isCmd ? SCR_D : SCR_R;
+  const key = me.isCmd ? dtab : screen;
+  app.innerHTML = (SCR[key] || SCR.mapa)();
+  app.classList.toggle('cmd', me.isCmd);
   bind();
-  if ($('map')) { ensureMap($('map')); updateMap(); renderSectorDraw(); setTimeout(() => map && map.invalidateSize(), 50); }
-  if (screen === 'punkt') drawCompass();
+  if ($('map')) { ensureMap($('map')); updateMap(); setTimeout(() => { if (!map) return; map.invalidateSize(); fittedAll = 0; fittedSector = null; updateMap(); }, 60); }
+  if (me.isCmd && dtab === 'sektory') renderSide();
+  if (!me.isCmd && screen === 'punkt') drawCompass();
 }
 sar.on('change', () => render());
+setInterval(() => { // zegar akcji i licznik SOS co sekundę, bez przebudowy ekranu
+  document.querySelectorAll('[data-clock]').forEach((e) => { e.textContent = fmtClock(Date.now() - +e.dataset.clock); });
+  const n = document.querySelector('[data-sosnext]'); if (n && A.mySos?.nextAt) n.textContent = 'za ' + Math.max(0, Math.round((A.mySos.nextAt - Date.now()) / 1000)) + ' s';
+}, 1000);
 
 async function act(fn) { try { await fn(); } catch (e) { toast(e.message || String(e)); } }
+function bindAcks() { app.querySelectorAll('[data-ack]').forEach((b) => (b.onclick = () => { const [id, s] = b.dataset.ack.split(':').map(Number); act(() => ack(id, s)); })); }
 function bind() {
   app.querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => go(b.dataset.go)));
-  app.querySelectorAll('[data-rep]').forEach((b) => (b.onclick = () => act(async () => { const t = $('repText') ? $('repText').value : ''; await report(+b.dataset.rep, t); if ($('repText')) $('repText').value = ''; toast('Wysłano: ' + REPORT_LABEL[+b.dataset.rep], 2000); })));
+  app.querySelectorAll('[data-rep]').forEach((b) => (b.onclick = () => act(async () => {
+    const t = b.dataset.text || ($('repText') ? $('repText').value : '');
+    await report(+b.dataset.rep, t); if ($('repText')) $('repText').value = '';
+    toast('Wysłano: ' + REPORT_LABEL[+b.dataset.rep], 2000);
+  })));
   app.querySelectorAll('[data-st]').forEach((b) => (b.onclick = () => act(() => setStatus(+b.dataset.st))));
-  app.querySelectorAll('[data-tg]').forEach((b) => (b.onclick = () => { target = b.dataset.tg; drawCompass(); }));
-  app.querySelectorAll('[data-ack]').forEach((b) => (b.onclick = () => { const [id, s] = b.dataset.ack.split(':').map(Number); act(() => ack(id, s)); }));
-  app.querySelectorAll('[data-secst]').forEach((s) => (s.onchange = () => act(() => sectorStatus(+s.dataset.secst, +s.value))));
+  app.querySelectorAll('[data-tg]').forEach((b) => (b.onclick = () => { target = b.dataset.tg; render(true); }));
+  bindAcks();
   app.querySelectorAll('[data-theme]').forEach((b) => (b.onclick = () => { store.set('theme', b.dataset.theme); render(true); }));
   app.querySelectorAll('[data-dev]').forEach((b) => (b.onclick = () => act(async () => { const d = scanList.find((x) => x.id === b.dataset.dev); await stopScan(); await connect(d); scanList = []; })));
+  app.querySelectorAll('[data-gps]').forEach((b) => (b.onclick = () => { setGpsMode(b.dataset.gps); render(true); }));
+  app.querySelectorAll('[data-prof]').forEach((b) => (b.onclick = () => { wyw.profile = b.dataset.prof; store.set('wywiad', wyw); drawLkp.fit = false; render(true); }));
+  app.querySelectorAll('[data-w]').forEach((i) => (i.oninput = () => { wyw[i.dataset.w] = i.value; store.set('wywiad', wyw); }));
+  app.querySelectorAll('[data-assignbtn]').forEach((b) => (b.onclick = () => { assignFor = b.dataset.assignbtn; render(true); }));
+  app.querySelectorAll('[data-assign]').forEach((sel) => (sel.onchange = () => act(async () => {
+    const t = sel.dataset.assign, v = sel.value; assignFor = null;
+    if (v === '') return render(true);
+    const mask = teamMask(t);
+    for (const s of A.sectors.values()) if (s.mask && (s.mask & mask) === mask && s.no !== +v) await sendSector({ ...s, mask: s.mask & ~mask });
+    if (+v) { const s = A.sectors.get(+v); await sendSector({ ...s, mask: (s.mask || 0) | mask }); }
+    render(true);
+  })));
+  app.querySelectorAll('[data-selsec]').forEach((b) => (b.onclick = () => { selSector = +b.dataset.selsec; edit = null; render(true); }));
+  app.querySelectorAll('[data-covt]').forEach((b) => (b.onclick = () => { covT = +b.dataset.covt; store.set('covT', covT); render(true); }));
+  if ($('covR')) $('covR').onchange = () => { covR = +$('covR').value; store.set('covR', covR); render(true); };
   if ($('sosBtn')) holdButton($('sosBtn'), 2000, () => act(() => sos(0)));
   if ($('apelBtn')) $('apelBtn').onclick = () => act(() => apel());
-  if ($('secBtn')) $('secBtn').onclick = () => { drawPts = drawPts ? null : []; render(true); };
+  if ($('sf9Btn')) $('sf9Btn').onclick = () => toast('Przełączanie na SF9 wymaga firmware MeSAR RPT (etap 2)', 3500);
+  if ($('drawBtn')) $('drawBtn').onclick = () => { drawPts = drawPts ? null : []; selSector = null; edit = null; render(true); };
+  if ($('undoBtn')) $('undoBtn').onclick = () => { drawPts.pop(); render(true); };
+  if ($('bcBtn')) $('bcBtn').onclick = () => act(async () => { const t = $('bcText').value.trim(); if (!t) return; await broadcast(t); $('bcText').value = ''; toast('Wysłano do wszystkich', 2000); });
   if ($('joinBtn')) $('joinBtn').onclick = () => { joinOffered(); go('mapa'); };
   if ($('endBtn')) $('endBtn').onclick = () => { if (confirm(me.isCmd ? 'Zakończyć akcję dla wszystkich?' : 'Opuścić akcję?')) act(() => endAction()); };
   if ($('startBtn')) $('startBtn').onclick = () => act(async () => {
-    const c = pos.lat != null ? { lat: pos.lat, lon: pos.lon } : { lat: 49.8, lon: 19.05 };
-    await startAction({ name: $('acName').value.trim() || 'Akcja', ...c, interval: +$('acIv').value });
+    const car = pos.lat != null ? { lat: pos.lat, lon: pos.lon } : null;
+    const c = wyw.lkp || car || { lat: 49.8, lon: 19.05 };
+    const name = $('acName').value.trim() || 'Akcja';
+    wyw.nazwa = name; store.set('wywiad', wyw);
+    await startAction({ name, ...c, interval: +$('acIv').value });
     go('mapa');
   });
   if ($('connBtn')) $('connBtn').onclick = () => act(async () => { if (ble.native) { scanList = []; await startScan(); render(true); } else await connect(); });
   if ($('discBtn')) $('discBtn').onclick = () => act(() => disconnect());
   if ($('demoBtn')) $('demoBtn').onclick = () => { if (demo.on) { stopDemo(); setTransport(S.connected ? radioTransport : null); } else startDemo(); render(true); };
-  if ($('myId')) $('myId').onchange = () => { me.id = +$('myId').value; render(true); };
+  if ($('myId')) $('myId').onchange = () => { me.id = +$('myId').value; destroyMap(); render(true); };
   if ($('myName')) $('myName').onchange = () => { const r = roster(); r[me.id] = $('myName').value.trim() || r[me.id]; setRoster(r); };
   if ($('myTeam')) $('myTeam').onchange = () => { me.team = $('myTeam').value; };
   if ($('chSave')) $('chSave').onclick = () => act(async () => { await setChannelCfg($('chName').value.trim(), $('chKey').value.trim().toLowerCase() || null); toast('Kanał zapisany', 2000); render(true); });
   if ($('meBtn')) $('meBtn').onclick = centerMe;
-  app.querySelectorAll('[data-gps]').forEach((b) => (b.onclick = () => { setGpsMode(b.dataset.gps); render(true); }));
-  if ($('wioGpsOn')) $('wioGpsOn').onclick = () => act(async () => { await enableWioGps(); toast('GPS w radiu włączony – pierwszy fix do kilku minut', 4000); render(true); });
-  if ($('gpsSettings')) $('gpsSettings').onclick = () => openSettings();
+  if ($('tilesBtn')) $('tilesBtn').onclick = () => { toggleTiles(); toast(tilesOn ? 'Podkład mapy: OpenStreetMap' : 'Podkład mapy wyłączony', 1500); };
 }
 
 /* ---------- start ---------- */
@@ -380,4 +726,4 @@ startPhone();
 render(true);
 const last = store.get('device', null);
 if (last && ble.native) connect(last).catch(() => {});
-setInterval(() => { if (screen !== 'menu') render(); }, 15000); // „x min temu”, czas akcji
+setInterval(() => { if (screen !== 'ustawienia' && dtab !== 'ustawienia') render(); }, 15000); // „x min temu”
