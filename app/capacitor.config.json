@@ -3,11 +3,23 @@
   "appName": "MeSAR",
   "webDir": "www",
   "backgroundColor": "#000000",
-  "android": { "allowMixedContent": false, "backgroundColor": "#000000" },
-  "ios": { "backgroundColor": "#000000", "contentInset": "never" },
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#000000",
+    "useLegacyBridge": true
+  },
+  "ios": {
+    "backgroundColor": "#000000",
+    "contentInset": "never"
+  },
   "plugins": {
     "BluetoothLe": {
-      "displayStrings": { "scanning": "Szukam radia…", "cancel": "Anuluj", "availableDevices": "Dostępne urządzenia", "noDeviceFound": "Nie znaleziono urządzenia" }
+      "displayStrings": {
+        "scanning": "Szukam radia…",
+        "cancel": "Anuluj",
+        "availableDevices": "Dostępne urządzenia",
+        "noDeviceFound": "Nie znaleziono urządzenia"
+      }
     }
   }
 }

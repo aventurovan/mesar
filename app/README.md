@@ -25,3 +25,12 @@ Capacitor (Android + iOS) i wersja przeglądarkowa (Chrome z Web Bluetooth).
 ## Budowanie
 - **APK (testowe):** GitHub → Actions → „Zbuduj APK MeSAR” → Run workflow → APK w Artifacts.
 - **Przeglądarka:** wystarczy wgrać folder `www/` na serwer (HTTPS) i otworzyć w Chrome.
+
+## Pozycja i śledzenie w tle
+
+Menu → **Pozycja**: `Auto` (GPS Wio, gdy ma fix, inaczej telefon), `GPS Wio`, `Telefon`.
+
+- **Telefon w tle** — wtyczka `@capgo/background-geolocation`. Android pokazuje stałe powiadomienie „MeSAR — akcja”, iOS wymaga zgody na lokalizację **„Zawsze”** (Ustawienia → MeSAR → Lokalizacja). Ślad zapisuje się też natywnie (pod raport po akcji).
+- **GPS Wio** — aplikacja co 10 s prosi radio o własną telemetrię (CMD 39 → PUSH 0x8B, LPP typ 136, ok. 11 m rozdzielczości). Jeśli GPS w radiu jest wyłączony, w Menu pojawia się przycisk „Włącz GPS w radiu” (zmienna `gps:1`). Ramki POS z GPS radia mają flagę `RADIO_GPS`.
+- Wio musi mieć widok nieba: szelka plecaka albo ramię kurtki, antena w górę. W kieszeni lub plecaku lepszy jest GPS telefonu.
+- Nawet w trybie „GPS Wio” telefon śledzi się w tle, bo tylko to utrzymuje aplikację aktywną przy wygaszonym ekranie.

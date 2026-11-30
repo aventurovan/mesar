@@ -4,6 +4,15 @@
 <dict>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>MeSAR łączy się z radiem MeshCore przez Bluetooth.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>MeSAR wysyła Twoją pozycję do dowódcy także przy wygaszonym ekranie, gdy telefon jest w kieszeni.</string>
+	<key>NSLocationAlwaysUsageDescription</key>
+	<string>MeSAR wysyła Twoją pozycję do dowódcy także przy wygaszonym ekranie, gdy telefon jest w kieszeni.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+		<string>bluetooth-central</string>
+	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>MeSAR wysyła Twoją pozycję do dowódcy akcji.</string>
   <key>CAPACITOR_DEBUG</key>

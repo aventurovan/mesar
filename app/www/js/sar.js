@@ -72,7 +72,7 @@ function maybeSendPos(force) {
   if (force || since >= iv * 3 || (since >= iv && moved() > 20)) sendPos().catch(() => {});
 }
 export async function sendPos() {
-  const flags = (moved() > 20 ? POS_FLAG.MOVING : 0) | (A.mySos ? POS_FLAG.SOS : 0) | (A.mySector ? POS_FLAG.IN_SECTOR : 0);
+  const flags = (moved() > 20 ? POS_FLAG.MOVING : 0) | (A.mySos ? POS_FLAG.SOS : 0) | (A.mySector ? POS_FLAG.IN_SECTOR : 0) | (pos.src === 'wio' ? POS_FLAG.RADIO_GPS : 0);
   await tx({ type: T.POS, lat: pos.lat, lon: pos.lon, alt: pos.alt, acc: pos.acc, bat: pos.bat ?? 0, charging: pos.charging, flags, sector: A.mySector });
   lastSentPos = { lat: pos.lat, lon: pos.lon }; lastSentAt = now();
 }

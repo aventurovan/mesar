@@ -7,6 +7,7 @@ import {
 } from './sar.js';
 import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON } from './sarproto.js';
 import { demo, startDemo, stopDemo } from './demo.js';
+import { gps, G, startPhone, setMode as setGpsMode, enableWioGps, openSettings, status as gpsStatus } from './gps.js';
 import { store, esc, ago, distBearing, fmtDist } from './util.js';
 
 const $ = (id) => document.getElementById(id);
@@ -43,14 +44,12 @@ function applyTheme() {
 }
 setInterval(applyTheme, 60000);
 
-/* ---------- GPS telefonu ---------- */
-let gpsWatch = null;
-function startGps() {
-  if (gpsWatch != null || !navigator.geolocation || demo.on) return;
-  gpsWatch = navigator.geolocation.watchPosition((p) => {
-    setMyPos({ lat: p.coords.latitude, lon: p.coords.longitude, alt: p.coords.altitude || 0, acc: p.coords.accuracy, bat: battPct() ?? phoneBatt });
-  }, (e) => console.warn('GPS', e.message), { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
-}
+/* ---------- pozycja: GPS telefonu (także w tle) albo GPS radia Wio — patrz gps.js ---------- */
+gps.on('fix', (p) => {
+  if (demo.on) return;
+  setMyPos({ lat: p.lat, lon: p.lon, alt: p.alt || 0, acc: p.acc, src: p.src, bat: battPct() ?? phoneBatt });
+});
+gps.on('change', () => { if (screen === 'menu') render(); });
 let phoneBatt = null;
 navigator.getBattery?.().then((b) => { const f = () => { phoneBatt = Math.round(b.level * 100); }; f(); b.addEventListener('levelchange', f); });
 
@@ -121,7 +120,7 @@ function topBar() {
     <div class="row between"><div><div class="title">${name}</div><div class="sub">${dur} · ${esc(label(me.id))}${me.isCmd ? '' : ' · ' + esc(me.team)}</div></div>${radio}</div>
     <div class="stats">
       <div class="stat"><span>Bateria</span><b>${batTxt(battPct() ?? pos.bat ?? phoneBatt)}</b></div>
-      <div class="stat"><span>GPS</span><b>${pos.acc != null ? '±' + Math.round(pos.acc) + ' m' : '—'}</b></div>
+      <div class="stat"><span>${pos.src === 'wio' ? 'GPS Wio' : 'GPS'}</span><b>${pos.acc != null ? '±' + Math.round(pos.acc) + ' m' : '—'}</b></div>
       <div class="stat"><span>${me.isCmd ? 'Ludzie' : 'Wóz'}</span><b>${me.isCmd ? membersList().filter((m) => m.id && m.heard).length + '/6' : carTxt.replace('Wóz ', '')}</b></div>
     </div></div>`;
 }
@@ -291,6 +290,13 @@ function scrMenu() {
       <label for="chName">Nazwa (#hashtag albo prywatny)</label><input id="chName" value="${esc(cfg.name)}">
       <label for="chKey">Klucz (tylko kanał prywatny, 32 hex)</label><input id="chKey" placeholder="puste dla #hashtag">
       <button class="btn small" id="chSave">Zapisz kanał</button></div>
+    <div class="card"><div class="h">Pozycja</div>
+      <div class="grid4" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[['auto', 'Auto'], ['wio', 'GPS Wio'], ['telefon', 'Telefon']].map(([k, n]) => `<button class="btn small ${G.mode === k ? 'on' : ''}" data-gps="${k}">${n}</button>`).join('')}</div>
+      <div class="sub">${esc(gpsStatus().text)}${G.bg ? ' · śledzenie w tle włączone' : ble.native ? '' : ' · w przeglądarce tylko z włączonym ekranem'}</div>
+      <div class="sub">${G.mode === 'telefon' ? 'Pozycja z telefonu. Działa w kieszeni, ale dokładność spada pod kurtką.' : 'GPS Wio jest dokładniejszy tylko z widokiem nieba: radio na zewnątrz – szelka plecaka albo ramię kurtki, antena w górę.'}</div>
+      ${S.connected && G.mode !== 'telefon' && G.wioGpsOn === false ? '<button class="btn small acc" id="wioGpsOn">Włącz GPS w radiu</button>' : ''}
+      ${G.err ? `<div class="sub" style="color:var(--bad,#e5484d)">${esc(G.err)}</div>${ble.native ? '<button class="btn small" id="gpsSettings">Ustawienia lokalizacji</button>' : ''}` : ''}
+    </div>
     <div class="card"><div class="h">Wygląd</div><div class="grid4" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[['auto', 'Auto (słońce)'], ['noc', 'Noc'], ['dzien', 'Dzień']].map(([k, n]) => `<button class="btn small ${store.get('theme', 'auto') === k ? 'on' : ''}" data-theme="${k}">${n}</button>`).join('')}</div></div>
     <div class="sub">MeSAR MVP · protokół 0.1 · transport tekstowy kanału</div>
   </div>`;
@@ -363,11 +369,14 @@ function bind() {
   if ($('myTeam')) $('myTeam').onchange = () => { me.team = $('myTeam').value; };
   if ($('chSave')) $('chSave').onclick = () => act(async () => { await setChannelCfg($('chName').value.trim(), $('chKey').value.trim().toLowerCase() || null); toast('Kanał zapisany', 2000); render(true); });
   if ($('meBtn')) $('meBtn').onclick = centerMe;
+  app.querySelectorAll('[data-gps]').forEach((b) => (b.onclick = () => { setGpsMode(b.dataset.gps); render(true); }));
+  if ($('wioGpsOn')) $('wioGpsOn').onclick = () => act(async () => { await enableWioGps(); toast('GPS w radiu włączony – pierwszy fix do kilku minut', 4000); render(true); });
+  if ($('gpsSettings')) $('gpsSettings').onclick = () => openSettings();
 }
 
 /* ---------- start ---------- */
 applyTheme();
-startGps();
+startPhone();
 render(true);
 const last = store.get('device', null);
 if (last && ble.native) connect(last).catch(() => {});
