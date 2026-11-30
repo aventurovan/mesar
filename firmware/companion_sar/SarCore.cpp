@@ -1,0 +1,302 @@
+#include "SarCore.h"
+#include "MyMesh.h"
+#include <target.h>
+#include <InternalFileSystem.h>
+
+using namespace Adafruit_LittleFS_Namespace;
+
+SarCore sarCore;
+
+#define SAR_CFG_FILE   "/mesar"
+#define REP_EVERY_MS   20000UL     // meldunek: 3 proby co 20 s
+#define SOS_EVERY_MS   30000UL     // SOS: co 30 s do potwierdzenia, potem co 2 min
+#define SOS_ACKED_MS   120000UL
+#define ACTION_TTL_MS  (6UL * 3600UL * 1000UL)   // akcja wygasa po 6 h bez ramki AKCJA (dowodca ogłasza co 10 min)
+
+static const char B64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+const char* sar::codeLabel(uint8_t c) {
+  switch (c) {
+    case SECTOR_DONE: return "Sektor zakończony";
+    case NO_ACCESS: return "Miejsce niedostępne";
+    case CLUE: return "Ślad / przedmiot";
+    case NEED_HELP: return "Potrzebuję wsparcia";
+    case FOUND: return "ODNALEZIONO";
+    case CALL_ME: return "Wezwij do mnie";
+    case LOW_BATT: return "Niska bateria";
+    case TEXT: return "Wiadomość";
+    case ST_READY: return "W gotowości";
+    case ST_SEARCHING: return "Sprawdzanie sektora";
+    case ST_RETURN: return "Powrót";
+    case ST_DONE: return "Praca zakończona";
+  }
+  return "?";
+}
+
+// ---------------- ustawienia ----------------
+void SarCore::load() {
+  File f = InternalFS.open(SAR_CFG_FILE, FILE_O_READ);
+  if (!f) return;
+  uint8_t b[4];
+  if (f.read(b, 4) == 4 && b[0] == 0x5A) { _id = b[1]; _ch = b[2] == 255 ? -1 : b[2]; _status = b[3] >= sar::ST_READY && b[3] <= sar::ST_DONE ? b[3] : sar::ST_READY; }
+  f.close();
+}
+void SarCore::save() {
+  uint8_t b[4] = { 0x5A, _id, (uint8_t)(_ch < 0 ? 255 : _ch), _status };
+  InternalFS.remove(SAR_CFG_FILE);
+  File f = InternalFS.open(SAR_CFG_FILE, FILE_O_WRITE);
+  if (!f) return;
+  f.write(b, 4); f.close();
+}
+void SarCore::begin() {
+  load();
+  the_mesh.mpRandom((uint8_t*)&_seq, 2);
+  refreshChannel();
+}
+// kanal akcji: ustawiony z aplikacji, a jesli nie — pierwszy kanal o nazwie zaczynajacej sie od „#mesar”
+void SarCore::refreshChannel() {
+  ChannelDetails cd;
+  if (_ch < 0) {
+    for (int i = 0; i < MAX_GROUP_CHANNELS; i++) {
+      if (!the_mesh.getChannel(i, cd)) break;
+      if (strncmp(cd.name, "#mesar", 6) == 0) { _ch = i; break; }
+    }
+  }
+  _ch_hash_ok = _ch >= 0 && the_mesh.getChannel(_ch, cd);
+  if (_ch_hash_ok) _ch_hash = cd.channel.hash[0];
+}
+bool SarCore::setVar(const char* name, const char* value, bool& ok) {
+  if (strncmp(name, "sar_", 4) != 0) return false;
+  int v = atoi(value);
+  ok = true;
+  if (strcmp(name, "sar_id") == 0 && v >= 0 && v <= 6) _id = v;
+  else if (strcmp(name, "sar_ch") == 0 && v >= 0 && v < MAX_GROUP_CHANNELS) { _ch = v; refreshChannel(); }
+  else ok = false;
+  if (ok) save();
+  return true;
+}
+int SarCore::listVars(char* dest, int max) {
+  return snprintf(dest, max, ",sar_id:%d,sar_ch:%d", _id == 255 ? -1 : _id, _ch);
+}
+
+// ---------------- pomocnicze ----------------
+bool SarCore::phone() { BaseSerialInterface* s = the_mesh.mpSerial(); return s && s->isConnected(); }
+bool SarCore::gps(int32_t& lat, int32_t& lon, int& sats) {
+  LocationProvider* l = sensors.getLocationProvider();
+  sats = l ? (int) l->satellitesCount() : 0;
+  if (!l || !l->isValid()) return false;
+  lat = l->getLatitude(); lon = l->getLongitude();
+  return lat != 0 || lon != 0;
+}
+uint8_t SarCore::battPct() {
+  int mv = the_mesh.mpBattMv();
+  int p = (mv - 3000) / 12;
+  return p < 0 ? 0 : p > 100 ? 100 : p;
+}
+void SarCore::event(const char* t) { strncpy(_ev, t, sizeof(_ev) - 1); _ev[sizeof(_ev) - 1] = 0; _ev_on = true; }
+bool SarCore::takeEvent(char* text, int sz) { if (!_ev_on) return false; strncpy(text, _ev, sz - 1); text[sz - 1] = 0; _ev_on = false; return true; }
+
+static void w16(uint8_t* b, int& i, uint16_t v) { b[i++] = v & 255; b[i++] = v >> 8; }
+static void w24(uint8_t* b, int& i, int32_t v) { uint32_t x = (uint32_t) v; b[i++] = x & 255; b[i++] = (x >> 8) & 255; b[i++] = (x >> 16) & 255; }
+static int32_t r24(const uint8_t* b) { int32_t v = b[0] | (b[1] << 8) | (b[2] << 16); return v > 0x7FFFFF ? v - 0x1000000 : v; }
+static int32_t r32(const uint8_t* b) { return (int32_t)((uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24)); }
+static int32_t clamp24(int32_t v) { return v > 0x7FFFFF ? 0x7FFFFF : v < -0x7FFFFF ? -0x7FFFFF : v; }
+
+int SarCore::header(uint8_t* b, uint8_t type, uint16_t seq) { b[0] = type; b[1] = _id; b[2] = seq & 255; b[3] = seq >> 8; return 4; }
+// pozycja wzgledem bazy akcji: 1e-5 stopnia na jednostke (baza i GPS w 1e-6)
+int SarCore::putPos(uint8_t* b, int i, int32_t lat, int32_t lon) {
+  w24(b, i, clamp24((lat - _base_lat) / 10)); w24(b, i, clamp24((lon - _base_lon) / 10));
+  return i;
+}
+bool SarCore::send(const uint8_t* f, int len) {
+  if (_ch < 0 || _id > 6) return false;
+  char t[80]; int o = 0;
+  t[o++] = (char)0xC2; t[o++] = (char)0xA7;   // „§” w UTF-8
+  for (int i = 0; i < len; i += 3) {
+    uint32_t n = ((uint32_t)f[i] << 16) | ((i + 1 < len ? f[i + 1] : 0) << 8) | (i + 2 < len ? f[i + 2] : 0);
+    t[o++] = B64[(n >> 18) & 63]; t[o++] = B64[(n >> 12) & 63];
+    if (i + 1 < len) t[o++] = B64[(n >> 6) & 63];
+    if (i + 2 < len) t[o++] = B64[n & 63];
+    if (o > (int) sizeof(t) - 6) return false;
+  }
+  t[o] = 0;
+  return the_mesh.uiSendChannelText(_ch, t);
+}
+
+// ---------------- ramki wychodzace ----------------
+bool SarCore::sendPos() {
+  int32_t la, lo; int sats; if (!gps(la, lo, sats)) return false;
+  uint8_t b[20]; int i = header(b, sar::POS, ++_seq);
+  i = putPos(b, i, la, lo);
+  LocationProvider* l = sensors.getLocationProvider();
+  int16_t alt = l ? (int16_t)(l->getAltitude() / 1000) : 0;   // mm → m
+  w16(b, i, (uint16_t) alt);
+  b[i++] = sats >= 6 ? 5 : sats >= 4 ? 10 : 25;                 // dokladnosc (szacunek z liczby satelitow)
+  b[i++] = battPct() & 127;
+  uint8_t fl = 8;                                                 // RADIO_GPS
+  if (abs(la - _pos_lat) + abs(lo - _pos_lon) > 300) fl |= 1;    // ruch (> ok. 20–30 m)
+  if (_sos.on) fl |= 4;
+  if (_sector) fl |= 2;
+  b[i++] = fl; b[i++] = _sector;
+  if (!send(b, i)) return false;
+  _pos_lat = la; _pos_lon = lo; _pos_at = millis(); _pos_rtc = the_mesh.getRTCClock()->getCurrentTime();
+  return true;
+}
+bool SarCore::sendReport(uint16_t seq, uint8_t code) {
+  int32_t la = _base_lat, lo = _base_lon; int sats; gps(la, lo, sats);
+  uint8_t b[16]; int i = header(b, sar::REPORT, seq);
+  i = putPos(b, i, la, lo);
+  b[i++] = code; b[i++] = _sector;
+  return send(b, i);
+}
+bool SarCore::sendSos(uint16_t seq) {
+  int32_t la = _base_lat, lo = _base_lon; int sats; gps(la, lo, sats);
+  uint8_t b[12]; int i = header(b, sar::SOS, seq);
+  i = putPos(b, i, la, lo);
+  b[i++] = 1;   // przyczyna: przycisk na radiu
+  return send(b, i);
+}
+
+// ---------------- akcje z ekranu ----------------
+bool SarCore::report(uint8_t code) {
+  if (!_action || _id > 6) return false;
+  uint16_t s = ++_seq;
+  if (!sendReport(s, code)) return false;
+  if (code < sar::ST_READY) _rep = { true, sar::REPORT, code, 1, 3, s, millis() + REP_EVERY_MS, REP_EVERY_MS, false, false };
+  return true;
+}
+bool SarCore::setStatus(uint8_t code) {
+  if (!report(code)) return false;
+  _status = code; save();
+  _rep = { true, sar::REPORT, code, 1, 3, _seq, millis() + REP_EVERY_MS, REP_EVERY_MS, false, false };
+  return true;
+}
+bool SarCore::sos() {
+  if (_id > 6 || _ch < 0) return false;
+  if (!_action) { _base_lat = 0; _base_lon = 0; }   // bez akcji: pozycja liczona od 0 (aplikacja dowodcy jej nie odczyta) — dlatego wymagamy akcji
+  if (!_action) return false;
+  uint16_t s = ++_seq;
+  if (!sendSos(s)) return false;
+  _sos = { true, sar::SOS, 0, 1, 255, s, millis() + SOS_EVERY_MS, SOS_EVERY_MS, false, false };
+  return true;
+}
+bool SarCore::cancelSos() {
+  if (!_sos.on) return false;
+  uint8_t b[6]; int i = header(b, sar::SOS_END, ++_seq); b[i++] = _id;
+  send(b, i);
+  _sos.on = false;
+  return true;
+}
+
+// ---------------- odbior ----------------
+bool SarCore::onChannelText(int idx, const char* text, float snr) {
+  // tekst kanalu ma postac „Nadawca: tresc”
+  const char* p = strstr(text, ": ");
+  p = p ? p + 2 : text;
+  if ((uint8_t)p[0] != 0xC2 || (uint8_t)p[1] != 0xA7) return false;
+  if (_ch < 0) { _ch = idx; refreshChannel(); save(); }   // pierwsza ramka SAR wskazuje kanal akcji
+  if (idx != _ch) return true;
+  p += 2;
+  uint8_t f[64]; int n = 0; uint32_t acc = 0; int bits = 0;
+  for (; *p && n < (int) sizeof(f); p++) {
+    const char* q = strchr(B64, *p); if (!q || !*q) return true;
+    acc = (acc << 6) | (uint32_t)(q - B64); bits += 6;
+    if (bits >= 8) { bits -= 8; f[n++] = (acc >> bits) & 255; }
+  }
+  if (n >= 4) onFrame(f, n, snr);
+  return true;
+}
+void SarCore::onFrame(const uint8_t* f, int n, float snr) {
+  uint8_t type = f[0], from = f[1]; uint16_t seq = f[2] | (f[3] << 8);
+  if (from == _id && type != sar::ACTION) return;                 // wlasne echo
+  uint32_t key = ((uint32_t) from << 16) | seq | ((uint32_t) type << 24);
+  for (int i = 0; i < 32; i++) if (_seen[i] == key) return;
+  _seen[_seen_i++ & 31] = key;
+  if (from == 0) { _car_heard = the_mesh.getRTCClock()->getCurrentTime(); _car_snr = (int8_t)(snr * 4); }
+  const uint8_t* d = f + 4; int dl = n - 4;
+  switch (type) {
+    case sar::ACTION: {
+      if (dl < 12) return;
+      uint16_t aid = d[0] | (d[1] << 8);
+      uint8_t flags = d[11];
+      if (flags & 2) { if (_action && aid == _action_id) { _action = false; event("Akcja zakończona"); } return; }
+      bool fresh = !_action || aid != _action_id;
+      _action = true; _action_id = aid; _base_lat = r32(d + 2); _base_lon = r32(d + 6); _interval = d[10] ? d[10] : 60;
+      _action_heard = millis();
+      if (fresh) { _sector = 0; _sos.on = false; _rep.on = false; _pos_at = 0; event("Nowa akcja — dołączono"); }
+      break;
+    }
+    case sar::ACK:
+      if (dl >= 3 && d[0] == _id) {
+        uint16_t s = d[1] | (d[2] << 8);
+        if (_sos.on && s == _sos.seq && !_sos.acked) { _sos.acked = true; _sos.every = SOS_ACKED_MS; _sos.next = millis() + SOS_ACKED_MS; event("Dowódca przyjął SOS"); }
+        else if (_rep.on && s == _rep.seq) { _rep.on = false; _rep.acked = true; event("Dowódca potwierdził"); }
+      }
+      break;
+    case sar::APEL:
+      if (dl >= 1 && !phone() && _id >= 1 && _id <= 6) { _apel_no = d[0]; _apel_at = millis() + (unsigned long) _id * 3000UL; }
+      break;
+    case sar::SOS_END:
+      if (dl >= 1 && d[0] == _id) { _sos.on = false; event("SOS odwołane"); }
+      break;
+    case sar::SECTOR:
+      if (dl >= 2 && _id <= 6 && (d[1] & (1 << _id))) { _sector = d[0]; char t[32]; snprintf(t, sizeof(t), "Przydział: sektor %d", d[0]); event(t); }
+      else if (dl >= 2 && d[0] == _sector && !(d[1] & (1 << _id))) _sector = 0;
+      break;
+    case sar::REPORT:
+      if (from == 0 && dl >= 8 && d[6] == sar::TEXT) {
+        int tl = dl - 8; if (tl > (int) sizeof(_msg) - 1) tl = sizeof(_msg) - 1;
+        memcpy(_msg, d + 8, tl); _msg[tl] = 0;
+        char t[40]; snprintf(t, sizeof(t), "Dowódca: %s", _msg); event(t);
+      }
+      break;
+  }
+}
+// przekazywanie: w trakcie akcji tylko pakiety kanalu akcji (floodem)
+bool SarCore::shouldForward(const mesh::Packet* packet) {
+  if (!_action || !_ch_hash_ok || !packet->isRouteFlood()) return false;
+  uint8_t t = packet->getPayloadType();
+  if (t != PAYLOAD_TYPE_GRP_TXT && t != PAYLOAD_TYPE_GRP_DATA) return false;
+  return packet->payload_len > 0 && packet->payload[0] == _ch_hash;
+}
+
+// ---------------- petla ----------------
+void SarCore::loop() {
+  unsigned long now = millis();
+  if (_action && now - _action_heard > ACTION_TTL_MS) _action = false;
+  if (!_action || _id > 6) return;
+  // pozycja z GPS radia, gdy telefon nie jest polaczony (telefon wysyla ja sam)
+  if (_id >= 1 && !phone()) {
+    unsigned long iv = (unsigned long) _interval * 1000UL;
+    int32_t la, lo; int sats;
+    if (gps(la, lo, sats)) {
+      bool moved = abs(la - _pos_lat) + abs(lo - _pos_lon) > 300;
+      if (_pos_at == 0 || now - _pos_at >= iv * 3 || (now - _pos_at >= iv && moved)) sendPos();
+    }
+  }
+  // odpowiedz na apel
+  if (_apel_at && (long)(now - _apel_at) >= 0) {
+    _apel_at = 0;
+    int32_t la = _base_lat, lo = _base_lon; int sats; gps(la, lo, sats);
+    uint8_t b[16]; int i = header(b, sar::APEL_REPLY, ++_seq); b[i++] = _apel_no; i = putPos(b, i, la, lo); b[i++] = battPct();
+    send(b, i);
+  }
+  // ponawianie meldunku i SOS
+  if (_rep.on && (long)(now - _rep.next) >= 0) {
+    if (_rep.tries >= _rep.max) { _rep.on = false; _rep.failed = true; event("Brak potwierdzenia meldunku"); }
+    else { _rep.tries++; sendReport(_rep.seq, _rep.code); _rep.next = now + _rep.every; }
+  }
+  if (_sos.on && (long)(now - _sos.next) >= 0) { _sos.tries++; sendSos(_sos.seq); _sos.next = now + _sos.every; }
+}
+
+void SarCore::getView(SarView& v) {
+  memset(&v, 0, sizeof(v));
+  v.configured = _id <= 6 && _ch >= 0;
+  v.action = _action; v.phone = phone(); v.id = _id; v.status = _status; v.sector = _sector;
+  int32_t la, lo; int sats; v.gps_fix = gps(la, lo, sats); v.sats = sats;
+  v.sos = _sos.on; v.sos_acked = _sos.acked; v.sos_sent = _sos.tries;
+  v.rep_pending = _rep.on; v.rep_acked = _rep.acked; v.rep_failed = _rep.failed; v.rep_code = _rep.code;
+  v.action_id = _action_id; v.interval_s = _interval;
+  v.car_heard = _car_heard; v.car_snr_x4 = _car_snr; v.last_pos_sent = _pos_rtc;
+  strncpy(v.msg, _msg, sizeof(v.msg) - 1);
+}

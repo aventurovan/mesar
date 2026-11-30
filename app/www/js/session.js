@@ -85,6 +85,13 @@ export async function ensureChannel() {
   return free;
 }
 
+/* firmware MeSAR w companionie: rola (0–6) i numer kanału akcji (zmienne sar_id / sar_ch; zwykły firmware odpowie błędem — bez znaczenia) */
+export async function pushSarVars(id) {
+  if (!S.connected || S.channelIdx == null) return;
+  const enc = new TextEncoder();
+  for (const v of [`sar_id:${id}`, `sar_ch:${S.channelIdx}`]) await quiet(() => ask(Uint8Array.of(41, ...enc.encode(v)), [RESP.OK, RESP.ERR], 2500));
+}
+
 /* ---------- wiadomości ---------- */
 let syncing = false, again = false;
 export async function syncMessages() {

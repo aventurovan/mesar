@@ -1,0 +1,93 @@
+#pragma once
+/*
+ * MeSAR — logika SAR w companionie (Wio Tracker L1 / L1 Pro).
+ *
+ * Mowi tym samym protokolem co aplikacja MeSAR (docs/PROTOKOL-SAR.md, app/www/js/sarproto.js):
+ * ramki binarne zakodowane jako tekst kanalu „§” + base64url, wysylane na kanal akcji.
+ *  - uczy sie akcji z ramki AKCJA dowodcy (punkt bazowy, interwal) i dolacza automatycznie,
+ *  - przyciski na ekranie: Slad, Wsparcie, Odnaleziono, Wezwij do mnie, status zespolu, SOS (z ponawianiem do ACK),
+ *  - gdy telefon NIE jest polaczony: sam wysyla pozycje (GPS radia) i odpowiada na apel,
+ *  - w trakcie akcji przekazuje (jak repeater) pakiety kanalu akcji — tylko SAR, obcego ruchu nie,
+ *  - ustawienia z aplikacji: zmienne „sar_id” (0 dowodca, 1–6 ratownicy) i „sar_ch” (nr kanalu akcji).
+ */
+#include <Arduino.h>
+#include <Mesh.h>
+
+#define SAR_FW_VERSION "0.1.0"
+
+namespace sar {
+  enum Type : uint8_t { POS = 1, REPORT = 2, ACK = 3, APEL = 4, APEL_REPLY = 5, SOS = 6, SOS_END = 7, SECTOR = 8, SECTOR_STATUS = 9, ACTION = 10 };
+  enum Code : uint8_t { SECTOR_DONE = 1, NO_ACCESS = 2, CLUE = 3, NEED_HELP = 4, FOUND = 5, CALL_ME = 6, LOW_BATT = 7, TEXT = 0x10,
+                        ST_READY = 0x20, ST_SEARCHING = 0x21, ST_RETURN = 0x22, ST_DONE = 0x23 };
+  const char* codeLabel(uint8_t code);   // po polsku, UTF-8
+}
+
+struct SarView {
+  bool configured, action, phone, gps_fix, sos, sos_acked, rep_pending, rep_acked, rep_failed;
+  uint8_t id, status, sector, sats, rep_code, sos_sent;
+  uint16_t action_id;
+  int interval_s;
+  uint32_t car_heard;        // RTC (s) ostatniej ramki od dowodcy, 0 = nigdy
+  int8_t car_snr_x4;
+  uint32_t last_pos_sent;    // RTC (s)
+  char msg[24];              // ostatnia wiadomosc dowodcy do wszystkich
+};
+
+class SarCore {
+public:
+  void begin();
+  void loop();
+  // wiadomosc z kanalu; zwraca true, jesli to ramka SAR
+  bool onChannelText(int channel_idx, const char* text, float snr);
+  // czy przekazac pakiet dalej (tryb akcji: tylko pakiety kanalu akcji)
+  bool shouldForward(const mesh::Packet* packet);
+  // zmienne ustawien z aplikacji („sar_id”, „sar_ch”); zwraca true, jesli obsluzone
+  bool setVar(const char* name, const char* value, bool& ok);
+  int  listVars(char* dest, int max);
+
+  // akcje z ekranu
+  bool report(uint8_t code);
+  bool setStatus(uint8_t code);
+  bool sos();
+  bool cancelSos();
+  void getView(SarView& v);
+  bool takeEvent(char* text, int sz);   // zdarzenie do pokazania w okienku (ACK, przydzial sektora, wiadomosc)
+
+private:
+  uint8_t _id = 255;         // 255 = nie ustawiono
+  int _ch = -1;              // kanal akcji
+  uint8_t _ch_hash = 0; bool _ch_hash_ok = false;
+  // akcja
+  bool _action = false; uint16_t _action_id = 0; int32_t _base_lat = 0, _base_lon = 0; uint8_t _interval = 60;
+  unsigned long _action_heard = 0;
+  uint16_t _seq = 0;
+  uint8_t _status = sar::ST_READY, _sector = 0;
+  uint32_t _car_heard = 0; int8_t _car_snr = 0;
+  char _msg[24] = "";
+  // pozycja
+  unsigned long _pos_at = 0; int32_t _pos_lat = 0, _pos_lon = 0; uint32_t _pos_rtc = 0;
+  // meldunek z ponawianiem
+  struct Pending { bool on; uint8_t type, code, tries, max; uint16_t seq; unsigned long next, every; bool acked, failed; } _rep = {}, _sos = {};
+  // apel
+  unsigned long _apel_at = 0; uint8_t _apel_no = 0;
+  // zdarzenia do ekranu
+  char _ev[40] = ""; bool _ev_on = false;
+  // dedup
+  uint32_t _seen[32] = {0}; uint8_t _seen_i = 0;
+
+  void load(); void save();
+  void refreshChannel();
+  bool phone();
+  bool gps(int32_t& lat_e6, int32_t& lon_e6, int& sats);
+  uint8_t battPct();
+  bool send(const uint8_t* frame, int len);
+  int  header(uint8_t* b, uint8_t type, uint16_t seq);
+  int  putPos(uint8_t* b, int i, int32_t lat_e6, int32_t lon_e6);
+  bool sendPos();
+  bool sendReport(uint16_t seq, uint8_t code);
+  bool sendSos(uint16_t seq);
+  void event(const char* t);
+  void onFrame(const uint8_t* f, int len, float snr);
+};
+
+extern SarCore sarCore;

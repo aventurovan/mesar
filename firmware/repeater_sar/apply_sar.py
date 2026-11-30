@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""Dokleja tryb akcji MeSAR (SarRpt.h) do examples/simple_repeater w checkoutcie MeshCore.
+Użycie: apply_sar.py <katalog MeshCore>
+Każda zmiana jest sprawdzana — gdy kod MeshCore się zmieni, skrypt kończy się błędem zamiast budować bez SAR."""
+import os, re, shutil, sys
+
+root = sys.argv[1]
+d = os.path.join(root, "examples", "simple_repeater")
+shutil.copy(os.path.join(os.path.dirname(__file__), "SarRpt.h"), d)
+
+def edit(name, pattern, repl):
+    p = os.path.join(d, name)
+    s = open(p, encoding="utf-8").read()
+    new, n = re.subn(pattern, repl, s, count=1, flags=re.M | re.S)
+    if n != 1:
+        print(f"::error::{name}: nie znaleziono /{pattern[:60]}/ — kod MeshCore się zmienił")
+        sys.exit(1)
+    open(p, "w", encoding="utf-8").write(new)
+    print(f"  {name}: OK {pattern[:50]!r}")
+
+# MyMesh.h: pole sarRpt w klasie
+edit("MyMesh.h", r"(class MyMesh : public mesh::Mesh, public CommonCLICallbacks \{)", r'\1\npublic:\n  SarRpt sarRpt;   // MeSAR\nprivate:')
+edit("MyMesh.h", r'(#include <target.h>)', r'\1\n#include "SarRpt.h"')
+
+# allowPacketForward: limit obcego ruchu w trakcie akcji (na koncu, po wszystkich oficjalnych testach)
+edit("MyMesh.cpp",
+     r"(bool MyMesh::allowPacketForward\(const mesh::Packet \*packet\) \{.*?)\n  return true;\n\}",
+     r"\1\n  // MeSAR: w trakcie akcji obcy ruch ma limit czasu nadawania, kanal akcji idzie zawsze\n  if (!sarRpt.allowForward(packet, _radio->getEstAirtimeFor(packet->getPathByteLen() + packet->payload_len + 2))) return false;\n  return true;\n}")
+
+# opoznienie retransmisji: pierwszenstwo SAR
+edit("MyMesh.cpp",
+     r"(uint32_t MyMesh::getRetransmitDelay\(const mesh::Packet \*packet\) \{\n  uint32_t t = [^\n]*\n)  return getRNG\(\)->nextInt\(0, 5\*t \+ 1\);",
+     r"\1  return sarRpt.delayFor(packet, t, getRNG(), getRNG()->nextInt(0, 5*t + 1));   // MeSAR: SAR pierwszy")
+
+# CLI: komendy „sar …”
+edit("MyMesh.cpp",
+     r"(void MyMesh::handleCommand\(uint32_t sender_timestamp, char \*command, char \*reply\) \{\n)",
+     r"\1  if (!region_load_active && sarRpt.handleCommand(command, reply)) return;   // MeSAR\n")
+
+# start: wczytanie ustawien SAR
+edit("MyMesh.cpp",
+     r"(void MyMesh::begin\(FILESYSTEM \*fs\) \{\n  mesh::Mesh::begin\(\);\n  _fs = fs;\n)",
+     r"\1  sarRpt.begin(fs);   // MeSAR\n")
+print("MeSAR SAR: gotowe")

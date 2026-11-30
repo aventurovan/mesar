@@ -1,0 +1,62 @@
+# Firmware MeSAR
+
+Dwa firmware na bazie MeshCore 1.18 z ustawieniami sieci MeshCore Południe (preset SF6). Budują się same w GitHub Actions („Firmware MeSAR”). Gotowe pliki są w wydaniu **„Firmware – najnowszy build”**.
+
+| Plik | Urządzenie | Co to jest |
+|---|---|---|
+| `MeSAR-Companion-WioTrackerL1-<wersja>.uf2` | Seeed Wio Tracker L1 / L1 Pro | Companion MeshCore z ekranem SAR |
+| `MeSAR-Repeater-RAK4631-<wersja>.uf2` | RAK4631 | Repeater SF6 z trybem akcji SAR |
+
+Wgrywanie: dwa razy szybko reset, pojawi się dysk USB, przeciągnij na niego plik `.uf2`.
+
+## Companion SAR (Wio Tracker L1 / L1 Pro)
+
+To companion z polskim ekranem MC SF6 i mapperem. Pierwsza strona to **SAR** (joystick w lewo/prawo zmienia strony).
+
+- **Wiersz stanu:** rola (R1…R6), przydzielony sektor (S2), ile minut temu odezwał się wóz; „bez GPS”, gdy nie ma fixa.
+- **Lista (joystick góra/dół, OK):** Ślad / przedmiot, Wsparcie, ODNALEZIONO, Wezwij do mnie, Status (przełącza na następny), SOS.
+- **Każde wysłanie trzeba potwierdzić:** pierwsze OK pokazuje „OK = POTWIERDŹ”, drugie OK w ciągu 3 s wysyła.
+- **Meldunek** jest ponawiany 3 razy co 20 s, dopóki dowódca nie potwierdzi.
+- **SOS** jest ponawiany co 30 s, a po potwierdzeniu co 2 min. Cały ekran pokazuje SOS, a podwójne OK go odwołuje.
+- **Okienko z dźwiękiem** pojawia się przy: potwierdzeniu dowódcy, przydziale sektora, nowej akcji i wiadomości dowódcy do wszystkich.
+
+**Bez telefonu** radio samo wysyła pozycję z własnego GPS co tyle sekund, ile ustawił dowódca, i odpowiada na apel. Gdy telefon z aplikacją MeSAR jest połączony, robi to aplikacja. Radio musi wtedy mieć widok nieba: szelka plecaka albo ramię kurtki.
+
+**Przekazywanie:** w trakcie akcji companion przekazuje dalej (jak repeater) tylko pakiety kanału akcji. Obcy ruch idzie tylko wtedy, gdy w ustawieniach jest włączone zwykłe „repeat”.
+
+**Ustawienia:** aplikacja MeSAR po połączeniu sama wpisuje do radia rolę (`sar_id`) i numer kanału akcji (`sar_ch`). Bez aplikacji radio bierze pierwszy kanał o nazwie zaczynającej się od `#mesar`.
+
+**Akcja:** radio dołącza samo, gdy usłyszy ramkę AKCJA od dowódcy. Bez akcji nie wysyła meldunków, bo nie zna punktu bazowego.
+
+## Repeater SAR (RAK4631)
+
+To zwykły repeater SF6 z trybem akcji:
+
+- Pakiety kanału akcji idą zawsze i z krótszym opóźnieniem, czyli mają pierwszeństwo.
+- Obcy ruch w trakcie akcji ma limit czasu nadawania na godzinę. Domyślnie jest to 2%, czyli 72 s na godzinę.
+- Akcja włącza się sama, gdy repeater usłyszy pakiet kanału akcji, i wyłącza się po 2 godzinach ciszy.
+
+Komendy (konsola USB albo zdalnie jako admin):
+
+```
+sar                       stan: akcja, kanał, tryb, zużyty budżet, ile SAR przekazano, ile odrzucono
+sar channel #mesar-test   kanał akcji (#hashtag albo 32 znaki hex klucza) — trzeba ustawić raz
+sar mode osp              punkt OSP: obcy ruch w akcji z limitem (domyślnie)
+sar mode high             wysoki punkt: obcy ruch bez limitu, SAR pierwszy
+sar mode car              repeater w wozie: w akcji tylko SAR
+sar budget 2              limit obcego ruchu w %/h (tryb osp)
+sar on | sar off          akcja ręcznie
+sar auto on | sar auto off  włączanie akcji po usłyszeniu kanału akcji
+```
+
+## Ograniczenia tej wersji
+
+- Kanał akcji jest rozpoznawany po 1-bajtowym hashu kanału, więc 1 obcy kanał na 256 może zostać wzięty za SAR.
+- Ramek sterujących od dowódcy podpisanych Ed25519 jeszcze nie ma. Tryb akcji w repeaterze włącza się sam albo z CLI.
+- Firmware nie był jeszcze sprawdzony na sprzęcie. Najpierw test na 2–3 radiach i jednym repeaterze.
+
+## Jak to jest zbudowane
+
+- `companion_sar/`: kopia przykładu Companion + SF6 Mapper (repo meshcore-sf6-mapper-firmware) plus `SarCore.*` i strona SAR w `ui-sf6/UITask.cpp`.
+- `repeater_sar/SarRpt.h` i `apply_sar.py`: dokładają tryb akcji do oficjalnego `examples/simple_repeater`. Skrypt przerywa budowanie, gdy kod MeshCore się zmieni.
+- Ustawienia SF6 nakłada `apply-sf6.py` z repo meshcore-sf6-firmware (ten sam plik `sf6.conf`).

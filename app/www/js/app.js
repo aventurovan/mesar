@@ -1,6 +1,6 @@
 /* MeSAR — interfejs: ratownik (telefon) i dowódca (tablet). Motyw A (noc) / B (dzień), przełączany wg słońca. */
 import { ble, connect, disconnect, startScan, stopScan } from './ble.js';
-import { session, S, sendChannel, battPct, channelCfg, setChannelCfg } from './session.js';
+import { session, S, sendChannel, battPct, channelCfg, setChannelCfg, pushSarVars } from './session.js';
 import {
   sar, A, me, pos, setMyPos, setTransport, onText, startAction, joinOffered, endAction, report, setStatus,
   sos, cancelSos, ack, apel, sendSector, sectorStatus, membersList, silentFor, label, roster, setRoster, setMySector, myAirPct,
@@ -27,6 +27,7 @@ const radioTransport = { send: (text) => sendChannel(text) };
 session.on('chmsg', (m) => { if (!demo.on) onText(m.from, m.text, m); });
 session.on('change', () => { if (!demo.on) setTransport(S.connected ? radioTransport : null); render(); });
 session.on('log', (m) => console.log('[radio]', m));
+session.on('ready', () => pushSarVars(me.id));
 
 /* ---------- motyw: noc / dzień ---------- */
 function sunTimes(lat, lon, d = new Date()) {
@@ -878,7 +879,7 @@ function bind() {
   if ($('myId')) $('myId').onchange = async () => {
     const v = +$('myId').value;
     if (v === 0 && !me.isCmd && !(await checkCmdPin())) { $('myId').value = String(me.id); return; }
-    me.id = v; if (teamOf(v)) me.team = teamOf(v); destroyMap(); render(true);
+    me.id = v; if (teamOf(v)) me.team = teamOf(v); pushSarVars(v); destroyMap(); render(true);
   };
   if ($('pinBtn')) $('pinBtn').onclick = () => changeCmdPin();
   if ($('myName')) $('myName').onchange = () => { const r = roster(); r[me.id] = $('myName').value.trim() || r[me.id]; setRoster(r); };
