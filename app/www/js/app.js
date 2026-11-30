@@ -370,6 +370,7 @@ function settingsBody() {
     <div class="card"><div class="sec">Kim jestem</div>
       <div class="field"><label for="myId">Rola</label><select id="myId">${[0, 1, 2, 3, 4, 5, 6].map((i) => `<option value="${i}" ${i === me.id ? 'selected' : ''}>${i === 0 ? 'Dowódca (wóz)' : 'Ratownik R' + i}</option>`).join('')}</select></div>
       <div class="field"><label for="myName">Kryptonim</label><input id="myName" value="${esc(roster()[me.id] || '')}"></div>
+      ${me.isCmd ? '<button class="btn small" id="pinBtn">Zmień PIN dowódcy</button>' : ''}
       ${me.isCmd ? '' : `<div class="field"><label for="myTeam">Zespół</label><select id="myTeam">${['Z1', 'Z2'].map((z) => `<option ${z === me.team ? 'selected' : ''}>${z}</option>`).join('')}</select></div>`}
     </div>
     <div class="card"><div class="sec">Kanał akcji</div><div class="t13 muted">${esc(cfg.name)} ${S.channelOk ? '· w radiu' : ''}</div>
@@ -600,6 +601,49 @@ function scrPokrycie() {
 }
 function scrDUst() { return `${dHeader()}<div class="scroll"><div class="pad" style="max-width:640px;margin:0 auto;width:100%;padding-top:16px">${settingsBody()}</div></div>`; }
 
+/* ---------- PIN dowódcy (zabezpieczenie przed przypadkowym przełączeniem roli) ---------- */
+const PIN_SALT = 'mesar-pin:';
+async function pinHash(pin) { const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(PIN_SALT + pin)); return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join(''); }
+async function storedPinHash() { return store.get('cmdPin', null) || pinHash('7896'); }
+function askPin(title, sub = '') {
+  return new Promise((resolve) => {
+    let v = '';
+    const el = document.createElement('div'); el.id = 'pinScreen';
+    const draw = (err) => {
+      el.innerHTML = `<div class="pinbox"><div class="t20">${esc(title)}</div><div class="t13 muted">${esc(sub)}</div>
+        <div class="pindots">${[0, 1, 2, 3].map((i) => `<span class="${i < v.length ? 'on' : ''}"></span>`).join('')}</div>
+        <div class="t13 bad" style="min-height:18px">${err || ''}</div>
+        <div class="pinpad">${['1', '2', '3', '4', '5', '6', '7', '8', '9', 'x', '0', '<'].map((k) => `<button data-k="${k}" aria-label="${k === 'x' ? 'Anuluj' : k === '<' ? 'Usuń' : k}">${k === 'x' ? 'Anuluj' : k === '<' ? '⌫' : k}</button>`).join('')}</div></div>`;
+      el.querySelectorAll('[data-k]').forEach((b) => (b.onclick = () => {
+        const k = b.dataset.k;
+        if (k === 'x') { el.remove(); return resolve(null); }
+        if (k === '<') { v = v.slice(0, -1); return draw(); }
+        if (v.length < 4) v += k;
+        draw();
+        if (v.length === 4) setTimeout(() => { el.remove(); resolve(v); }, 120);
+      }));
+    };
+    draw(); document.body.appendChild(el);
+  });
+}
+async function checkCmdPin() {
+  for (let i = 0; i < 3; i++) {
+    const p = await askPin('PIN dowódcy', i ? 'Błędny PIN — spróbuj ponownie' : 'Podaj PIN, aby przełączyć na dowódcę');
+    if (p == null) return false;
+    if ((await pinHash(p)) === (await storedPinHash())) return true;
+    navigator.vibrate?.(300);
+  }
+  toast('Trzy błędne próby — rola bez zmian', 3000);
+  return false;
+}
+async function changeCmdPin() {
+  if (!(await checkCmdPin())) return;
+  const a = await askPin('Nowy PIN', '4 cyfry'); if (a == null) return;
+  const b = await askPin('Powtórz nowy PIN', ''); if (b == null) return;
+  if (a !== b) return toast('PIN-y się różnią — bez zmian', 3000);
+  store.set('cmdPin', await pinHash(a)); toast('PIN dowódcy zmieniony', 2500);
+}
+
 /* ---------- ekran SOS ---------- */
 function renderSos() {
   const el = $('sosScreen');
@@ -712,7 +756,12 @@ function bind() {
   if ($('connBtn')) $('connBtn').onclick = () => act(async () => { if (ble.native) { scanList = []; await startScan(); render(true); } else await connect(); });
   if ($('discBtn')) $('discBtn').onclick = () => act(() => disconnect());
   if ($('demoBtn')) $('demoBtn').onclick = () => { if (demo.on) { stopDemo(); setTransport(S.connected ? radioTransport : null); } else startDemo(); render(true); };
-  if ($('myId')) $('myId').onchange = () => { me.id = +$('myId').value; destroyMap(); render(true); };
+  if ($('myId')) $('myId').onchange = async () => {
+    const v = +$('myId').value;
+    if (v === 0 && !me.isCmd && !(await checkCmdPin())) { $('myId').value = String(me.id); return; }
+    me.id = v; destroyMap(); render(true);
+  };
+  if ($('pinBtn')) $('pinBtn').onclick = () => changeCmdPin();
   if ($('myName')) $('myName').onchange = () => { const r = roster(); r[me.id] = $('myName').value.trim() || r[me.id]; setRoster(r); };
   if ($('myTeam')) $('myTeam').onchange = () => { me.team = $('myTeam').value; };
   if ($('chSave')) $('chSave').onclick = () => act(async () => { await setChannelCfg($('chName').value.trim(), $('chKey').value.trim().toLowerCase() || null); toast('Kanał zapisany', 2000); render(true); });

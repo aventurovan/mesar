@@ -40,3 +40,9 @@ Zakładki: Wywiad · Mapa · Zespoły · Sektory · Pokrycie.
 6. Pokrycie: czerwone luki oznacz Do ponownego przeszukania.
 7. Udostępnij służbom link tylko do podglądu.
 8. Koniec: Zakończ akcję, raport PDF i GPX.
+
+## PIN dowódcy
+
+Przełączenie roli na **Dowódca (wóz)** wymaga PIN-u (Ustawienia → Kim jestem → Rola). Domyślny PIN testowy: **7896**. Dowódca zmienia go w Ustawieniach przyciskiem „Zmień PIN dowódcy”. Po trzech błędnych próbach rola zostaje bez zmian.
+
+PIN chroni przed przypadkowym przełączeniem telefonu ratownika na dowódcę. Jest zapisany w telefonie (jako skrót SHA-256), więc nie zastępuje podpisu ramek sterujących Ed25519, który dojdzie w firmware MeSAR RPT.

@@ -209,3 +209,13 @@ input[type=range] { min-height: 0; padding: 0; accent-color: var(--acc); }
   .scols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dhead { flex-wrap: wrap; }
 }
+
+/* PIN dowódcy */
+#pinScreen { position: fixed; inset: 0; z-index: 2500; background: rgba(0,0,0,.85); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.pinbox { width: 100%; max-width: 340px; background: var(--surf); border: 1px solid var(--bord); border-radius: 22px; padding: 22px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.pindots { display: flex; gap: 16px; margin: 8px 0 0; }
+.pindots span { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--muted); }
+.pindots span.on { background: var(--acc); border-color: var(--acc); }
+.pinpad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; }
+.pinpad button { min-height: 60px; border-radius: 16px; background: var(--surf2); border: 1px solid var(--bord); color: var(--text); font-size: 24px; font-weight: 700; }
+.pinpad button[data-k="x"] { font-size: 14px; color: var(--muted); }
