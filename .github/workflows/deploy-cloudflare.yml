@@ -18,6 +18,9 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       DOMAIN: ${{ vars.MESAR_DOMAIN }}
+      SARIA_KEY: ${{ secrets.SARIA_KEY }}
+      SARIA_PROXY_TOKEN: ${{ secrets.SARIA_PROXY_TOKEN }}
+      SARIA_URL: ${{ vars.SARIA_URL }}
     steps:
       - name: Sprawdź ustawienia
         id: cfg
@@ -42,6 +45,12 @@ jobs:
           fi
           npx wrangler deploy 2>&1 | tee deploy.log
           grep -oE 'https://[a-z0-9.-]+workers\.dev' deploy.log | head -1 > ../workers-url.txt || true
+          # pośrednik SARIA (opcjonalnie): sekrety repozytorium SARIA_KEY i SARIA_PROXY_TOKEN, zmienna SARIA_URL
+          if [ -n "$SARIA_KEY" ] && [ -n "$SARIA_PROXY_TOKEN" ]; then
+            printf '%s' "$SARIA_KEY" | npx wrangler secret put SARIA_KEY
+            printf '%s' "$SARIA_PROXY_TOKEN" | npx wrangler secret put SARIA_PROXY_TOKEN
+            printf '%s' "${SARIA_URL:-https://test.saria.one/api/v1}" | npx wrangler secret put SARIA_URL
+          else echo "::notice::Pośrednik SARIA wyłączony (brak sekretów SARIA_KEY / SARIA_PROXY_TOKEN)"; fi
 
       - name: Wersja web (Pages)
         if: steps.cfg.outputs.go == '1'

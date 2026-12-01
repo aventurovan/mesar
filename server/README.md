@@ -25,3 +25,17 @@ cd server && npm install && npx wrangler dev --port 8787
 ```
 
 Test z dwiema przeglądarkami, bez radia: `python3 app/tests/net_test.py`.
+
+## Pośrednik SARIA (`/saria/*`)
+
+Aplikacja dowódcy pobiera plan z SARIA przez ten serwer, więc klucz API SARIA nie trafia do telefonów.
+- Ścieżki: tylko z umowy `docs/saria-api.openapi.yaml`:
+  - `GET /saria/actions`;
+  - `GET /saria/actions/{id}/plan` (z ETag);
+  - `POST /saria/actions/{id}/observations`;
+  - `POST /saria/actions/{id}/tasks/{task}/status`.
+- Sekrety (GitHub → Settings → Secrets and variables → Actions):
+  - `SARIA_KEY`: klucz jednostki od SARIA;
+  - `SARIA_PROXY_TOKEN`: dowolny długi losowy ciąg. Ten sam wpisuje dowódca w aplikacji (Ustawienia → SARIA).
+- Zmienna `SARIA_URL` (opcjonalnie): domyślnie `https://test.saria.one/api/v1`.
+- Bez sekretów pośrednik odpowiada `503 not_configured`, a reszta serwera działa normalnie.

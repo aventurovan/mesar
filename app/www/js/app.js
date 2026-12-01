@@ -20,6 +20,7 @@ import { net, NS, netSend, netOn, startNet, setNet, netUrl, netEnabled } from '.
 import { loadConditions, lastConditions, windChill, dirName, sunInfo } from './imgw.js';
 import { loadMeteo, lastMeteo, nowRow, next as meteoNext, bsp, BSP_LVL, wmo } from './meteo.js';
 import { simulate, weatherFn, CLO, THRESH } from './hypo.js';
+import { saria, SP, sariaCfg, setSariaCfg, sariaOn, listActions, loadPlan, planFeatures, planPls, planZones, sendObservation, zoneSectors } from './saria.js';
 import { car, C, setCarRpt, loadRepeaters, pingCar, startCarLink, snrClass, fmtDb } from './carlink.js';
 
 const $ = (id) => document.getElementById(id);
@@ -380,7 +381,8 @@ setInterval(() => { if (!me.isCmd || !A.action || !store.get('droneRelay', false
 function updateMap() {
   if (!map) return;
   layers.clearLayers();
-  if (me.isCmd && dtab === 'wywiad') return drawLkp();
+  if (me.isCmd && dtab === 'wywiad') { drawSaria(); return drawLkp(); }
+  if (me.isCmd && ['mapa', 'sektory'].includes(dtab)) drawSaria(true);
   if (me.isCmd && dtab === 'pokrycie') return drawCoverage();
   if (me.isCmd && dtab === 'znaleziska') { drawSectors(false); drawLkp(true); drawClues(clueSel); return fitClues(); }
   if (me.isCmd && dtab === 'mapa' && store.get('ringsOn', true)) drawLkp(true);
@@ -617,6 +619,14 @@ function settingsBody() {
       <label class="row" style="gap:10px;align-items:center"><input type="checkbox" id="drRelay" ${store.get('droneRelay', false) ? 'checked' : ''} style="width:22px;height:22px;min-height:0"><span class="t13">Wysyłaj pozycję drona zespołom co minutę (radio + internet, ok. 14 B)</span></label>
       ${[...DR.list.values()].map((d) => `<div class="row"><span class="t13" style="min-width:110px">${esc(d.id || d.mac)}</span><input data-drname="${esc(d.mac)}" value="${esc(droneName(d))}" placeholder="nazwa, np. BSP-1"></div>`).join('')}
     </div>` : ''}
+    ${me.isCmd ? (() => { const c = sariaCfg(); return `<div class="card"><div class="sec">SARIA (planowanie)</div>
+      <div class="t13 muted">Plan akcji z SARIA: strefy, klin kierunku, punkty, zadania. Docelowo przez serwer MeSAR (klucz SARIA zostaje na serwerze), do testów — bezpośrednio do atrapy.</div>
+      <div class="row" style="gap:6px">${[['proxy', 'Przez serwer MeSAR'], ['direct', 'Bezpośrednio (test)']].map(([k, n]) => `<button class="stbtn ${c.mode === k ? 'on' : ''}" style="font-size:13px;flex:1" data-srmode="${k}">${n}</button>`).join('')}</div>
+      ${c.mode === 'proxy' ? `<div class="field"><label for="srTok">Token dowódcy (X-MeSAR-Token, z sekretu SARIA_PROXY_TOKEN)</label><input id="srTok" type="password" value="${esc(c.token)}"></div>` : `<div class="field"><label for="srUrl">Adres API</label><input id="srUrl" value="${esc(c.url)}"></div><div class="field"><label for="srKey">Klucz testowy</label><input id="srKey" type="password" value="${esc(c.key)}"></div>`}
+      <label class="row" style="gap:10px;align-items:center"><input type="checkbox" id="srAuto" ${c.auto ? 'checked' : ''} style="width:22px;height:22px;min-height:0"><span class="t13">Wysyłaj znaleziska do skrzynki obserwacji SARIA</span></label>
+      <div class="row"><button class="btn small grow" id="srSave">Zapisz</button><button class="btn small grow" id="srTest">Sprawdź połączenie</button></div>
+      ${SP.err ? `<div class="t13 bad">${esc(SP.err)}</div>` : SP.actions ? `<div class="t13 ok">Połączono · aktywnych akcji: ${SP.actions.length}</div>` : ''}
+    </div>`; })() : ''}
     <div class="card"><div class="sec">Kanał akcji</div><div class="t13 muted">${esc(cfg.name)} ${S.channelOk ? '· w radiu' : ''}</div>
       <div class="field"><label for="chName">Nazwa (#hashtag albo prywatny)</label><input id="chName" value="${esc(cfg.name)}"></div>
       <div class="field"><label for="chKey">Klucz (tylko kanał prywatny, 32 hex)</label><input id="chKey" placeholder="puste dla #hashtag"></div>
@@ -705,7 +715,34 @@ function scrWywiad() {
         : `<div class="row"><div class="field grow"><label for="acName">Nazwa akcji</label><input id="acName" placeholder="[Nazwa akcji]" value="${esc(wyw.nazwa || '')}"></div><div class="field" style="width:34%"><label for="acIv">Pozycja co</label><select id="acIv"><option value="30">30 s</option><option value="60" selected>60 s</option><option value="120">120 s</option></select></div></div>
         <div class="t12 muted">Dane osobowe usuwane po zamknięciu akcji. Do radiów idzie tylko punkt bazowy${wyw.lkp ? ' (ostatnie znane miejsce)' : ' (pozycja wozu)'} i numer akcji.</div>
         <button class="btn acc big" id="startBtn" style="font-size:17px">Utwórz akcję i wyślij do zespołów</button>`}
-    </div></div>`;
+    </div>${sariaCard()}</div>`;
+}
+/* ---------- plan z SARIA (strefy-okręgi, klin, punkty, zadania) ---------- */
+const ZONE_COL = { 25: '--red', 50: '--warn', 75: '--acc', 95: '--blue' };
+function sariaCard() {
+  const c = sariaCfg();
+  if (!sariaOn()) return `<div class="card" style="grid-column:1/-1"><div class="sec">Plan z SARIA</div><div class="t13 muted">Nie połączono. Ustawienia → SARIA (przez serwer MeSAR po uruchomieniu domeny albo bezpośrednio do atrapy testowej).</div></div>`;
+  const pls = planPls(), zones = planZones(), tasks = planFeatures('task'), pts = planFeatures('point');
+  const acts = SP.actions;
+  return `<div class="card" style="grid-column:1/-1"><div class="row between" style="flex-wrap:wrap"><div class="sec">Plan z SARIA${SP.version ? ' · wersja ' + SP.version : ''}${SP.at ? ' · ' + hhmm(SP.at) : ''}</div>
+      <div class="row" style="gap:6px"><button class="btn small" id="srList">${acts ? 'Odśwież listę' : 'Pokaż aktywne akcje'}</button>${c.actionId ? '<button class="btn small" id="srLoad">Pobierz plan</button>' : ''}<button class="btn small ${c.show ? 'on' : ''}" id="srShow">${c.show ? 'Na mapie: tak' : 'Na mapie: nie'}</button></div></div>
+    ${SP.err ? `<div class="t13 bad">${esc(SP.err)}</div>` : ''}
+    ${acts ? `<div class="row" style="flex-wrap:wrap;gap:6px">${acts.map((a) => `<button class="chipsel ${c.actionId === a.id ? 'on' : ''}" data-sract="${esc(a.id)}">${esc(a.name)}${a.test ? ' · test' : ''} · ${esc(a.profile)}</button>`).join('') || '<span class="t13 muted">Brak aktywnych akcji w SARIA.</span>'}</div>` : ''}
+    ${SP.plan && c.actionId ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">
+        <div class="kpi"><span>Punkt odniesienia</span><b>${pls ? (pls.source === 'obserwacja' ? 'obserwacja' : 'PLS') : '—'}</b><div class="t12 muted">${pls ? pls.lat.toFixed(5) + ', ' + pls.lon.toFixed(5) : ''}</div></div>
+        ${zones.map((z) => `<div class="kpi"><span>${z.percentile}% · ${esc(z.name || z.id)}</span><b>${kmTxt(z.radius_m)}</b>${z.poa != null ? `<div class="t12 muted">POA ${Math.round(z.poa * 100)}%</div>` : ''}</div>`).join('')}</div>
+      ${tasks.length ? `<div class="t13"><b>Zadania SARIA:</b> ${tasks.map((t) => `${esc(t.properties.name)} (P${t.properties.priority}, ${esc(t.properties.status)}${t.properties.team ? ', ' + esc(t.properties.team) : ''})`).join(' · ')}</div>` : ''}
+      ${pts.length ? `<div class="t13"><b>Punkty:</b> ${pts.map((f) => f.properties.sensitive ? '<span class="warn">punkt istotny (tylko dowódca)</span>' : esc(f.properties.name || f.properties.subtype)).join(' · ')}</div>` : ''}
+      <div class="row" style="flex-wrap:wrap;gap:6px">${pls ? '<button class="btn small" id="srPls">Ustaw jako ostatnie znane miejsce</button>' : ''}<button class="btn small" data-go="sektory">Sektory ze stref SARIA →</button></div>
+      <div class="t12 muted">Plan zmienia dowódca w SARIA; MeSAR sprawdza nową wersję co 90 s. Znaleziska z terenu ${c.auto ? 'idą automatycznie' : 'nie idą'} do skrzynki obserwacji SARIA (do zatwierdzenia). Punkty istotne nie są wysyłane ratownikom.</div>` : ''}
+  </div>`;
+}
+function drawSaria(light) {
+  if (!sariaCfg().show || !SP.plan || !sariaCfg().actionId) return;
+  for (const z of planZones()) { const col = cssv(ZONE_COL[z.percentile] || '--muted'); L.circle([z.lat, z.lon], { radius: z.radius_m, color: col, weight: light ? 1.5 : 2, dashArray: '2 6', fill: false, interactive: false }).addTo(layers); tip(L.circleMarker([z.lat + z.radius_m / 111320, z.lon], { radius: 0, opacity: 0, interactive: false }).addTo(layers), `SARIA ${z.percentile}%`, 'ml', 'top', [0, -2]); }
+  for (const f of planFeatures('wedge')) L.geoJSON(f.geometry, { style: { color: cssv('--acc'), weight: 1.5, fillOpacity: 0.08, dashArray: '4 4' }, interactive: false }).addTo(layers);
+  for (const f of planFeatures('point')) { const [lo, la] = f.geometry.coordinates, p = f.properties, col = p.sensitive ? cssv('--warn') : p.subtype === 'woda' ? cssv('--blue') : cssv('--muted'); L.circleMarker([la, lo], { radius: 6, color: col, weight: 3, fillColor: cssv('--bg'), fillOpacity: 1 }).addTo(layers).bindTooltip(p.sensitive ? 'Punkt istotny (SARIA, tylko dowódca)' : `SARIA: ${p.name || p.subtype}`, { className: 'mlbox' }); }
+  const pls = planPls(); if (pls) L.circleMarker([pls.lat, pls.lon], { radius: 8, color: '#fff', weight: 3, fillColor: cssv('--acc'), fillOpacity: 1 }).addTo(layers).bindTooltip(`SARIA: ${pls.source === 'obserwacja' ? 'ostatnia obserwacja' : 'PLS'}`, { className: 'mlbox' });
 }
 /* pierścienie ISRID wokół ostatniego znanego miejsca; light = na mapie akcji (cienkie, bez dopasowania widoku) */
 function drawLkp(light) {
@@ -852,6 +889,7 @@ function teamSheet(no) {
 
 /* ---------- dowódca: Sektory (rysowanie i edycja) ---------- */
 let edit = null; // {status, team}
+let genZone = null, genN = 6;
 function areaHa(pts) {
   if (!pts || pts.length < 3) return 0;
   const lat0 = pts[0].lat * Math.PI / 180, k = 111320;
@@ -872,7 +910,21 @@ function renderSide() {
   const drawing = !!drawPts, s = selSector ? A.sectors.get(selSector) : null;
   if (drawPts) { const btn = $('drawBtn'); if (btn) btn.textContent = `Rysuję… ${drawPts.length}/5`; }
   if (!drawing && !s) {
-    el.innerHTML = `<div class="sec">Sektory</div><div class="list">${[...A.sectors.values()].map((x) => `<button class="item" data-selsec="${x.no}"><span class="row" style="gap:10px"><span class="sq" style="background:${secCol(x.status)}"></span><b>${secName(x.no)}</b></span><span class="s">${(SECTOR_STATUS[x.status] || '').toLowerCase()}</span></button>`).join('') || '<div class="t13 muted">Brak sektorów.</div>'}</div><div class="t13 muted">„Rysuj wielokąt” i dotknij mapy 3–5 razy. Istniejący sektor wybierzesz dotykając go na mapie.</div>`;
+    el.innerHTML = `<div class="sec">Sektory</div><div class="list">${[...A.sectors.values()].map((x) => `<button class="item" data-selsec="${x.no}"><span class="row" style="gap:10px"><span class="sq" style="background:${secCol(x.status)}"></span><b>${secName(x.no)}</b></span><span class="s">${(SECTOR_STATUS[x.status] || '').toLowerCase()}</span></button>`).join('') || '<div class="t13 muted">Brak sektorów.</div>'}</div><div class="t13 muted">„Rysuj wielokąt” i dotknij mapy 3–5 razy. Istniejący sektor wybierzesz dotykając go na mapie.</div>
+      ${planZones().length && sariaCfg().actionId ? `<div class="sec">Sektory ze stref SARIA</div><div class="row" style="flex-wrap:wrap;gap:6px">${planZones().map((z) => `<button class="chipsel ${genZone === z.id ? 'on' : ''}" data-genz="${esc(z.id)}">${z.percentile}%</button>`).join('')}</div>
+        <div class="row" style="gap:6px;align-items:center"><span class="t13 muted">Wycinków:</span>${[4, 6, 8, 12].map((n) => `<button class="chipsel ${genN === n ? 'on' : ''}" data-genn="${n}">${n}</button>`).join('')}</div>
+        <button class="btn small acc" id="genGo" ${genZone ? '' : 'disabled'}>Utwórz sektory (podgląd na mapie)</button>
+        <div class="t12 muted">Pierścień między poprzednią a wybraną strefą dzielony na wycinki od północy; każdy do 5 narożników, jak w ramce SEKTOR. Duże pierścienie (95%) to bardzo duże sektory — lepiej dzielić rdzeń.</div>` : ''}`;
+    el.querySelectorAll('[data-genz]').forEach((b) => (b.onclick = () => { genZone = b.dataset.genz; renderSide(); }));
+    el.querySelectorAll('[data-genn]').forEach((b) => (b.onclick = () => { genN = +b.dataset.genn; renderSide(); }));
+    if (el.querySelector('#genGo')) el.querySelector('#genGo').onclick = () => act(async () => {
+      const z = planZones().find((x) => x.id === genZone); if (!z) return;
+      const { polys } = zoneSectors(z, genN);
+      if (!confirm(`Utworzyć ${polys.length} sektorów ze strefy SARIA ${z.percentile}% i wysłać je radiem?`)) return;
+      let no = Math.max(0, ...A.sectors.keys());
+      for (const p of polys) { no++; await sendSector({ no, team: 0, points: p, saria: z.id }); }
+      genZone = null; toast(`Utworzono ${polys.length} sektorów`, 2000); render(true);
+    });
     return;
   }
   const no = drawing ? Math.max(0, ...A.sectors.keys()) + 1 : s.no;
@@ -1433,6 +1485,15 @@ function bind() {
     await exportAllGpx();
   })));
   app.querySelectorAll('[data-layers]').forEach((b) => (b.onclick = () => layerSheet()));
+  app.querySelectorAll('[data-srmode]').forEach((b) => (b.onclick = () => { setSariaCfg({ mode: b.dataset.srmode }); render(true); }));
+  const srSave = () => setSariaCfg({ ...($('srTok') ? { token: $('srTok').value.trim() } : {}), ...($('srUrl') ? { url: $('srUrl').value.trim(), key: $('srKey').value.trim() } : {}), auto: $('srAuto') ? $('srAuto').checked : true });
+  if ($('srSave')) $('srSave').onclick = () => { srSave(); toast('Zapisano ustawienia SARIA', 1500); render(true); };
+  if ($('srTest')) $('srTest').onclick = () => act(async () => { srSave(); await listActions(); render(true); });
+  if ($('srList')) $('srList').onclick = () => act(async () => { await listActions(); render(true); });
+  if ($('srLoad')) $('srLoad').onclick = () => act(async () => { await loadPlan(true); render(true); });
+  if ($('srShow')) $('srShow').onclick = () => { setSariaCfg({ show: !sariaCfg().show }); render(true); };
+  if ($('srPls')) $('srPls').onclick = () => { const p = planPls(); if (!p) return; wyw.lkp = { lat: p.lat, lon: p.lon }; store.set('wywiad', wyw); drawLkp.fit = false; toast('Ostatnie znane miejsce = punkt z SARIA', 2000); render(true); };
+  app.querySelectorAll('[data-sract]').forEach((b) => (b.onclick = () => act(async () => { setSariaCfg({ actionId: b.dataset.sract }); await loadPlan(true); render(true); })));
   if ($('aipKeySave')) $('aipKeySave').onclick = () => { store.set('openaipKey', $('aipKey').value.trim()); toast('Klucz openAIP zapisany', 2000); render(true); };
   app.querySelectorAll('[data-ulrm]').forEach((b) => (b.onclick = () => { removeUserLayer(b.dataset.ulrm); render(true); }));
   if ($('ulFile')) $('ulFile').onchange = (ev) => act(async () => {
@@ -1478,6 +1539,9 @@ startCarLink(() => !!A.action && !me.isCmd);
 car.on('change', () => render());
 let drT = 0;
 drones.on('change', () => { if (Date.now() - drT > 1000) { drT = Date.now(); if (dtab === 'ustawienia' && me.isCmd) { const a = document.activeElement; if (!(a && a.dataset && a.dataset.drname)) render(); } else render(); } });
+saria.on('plan', (v) => toast(`SARIA: nowa wersja planu (${v})`, 5000));
+saria.on('change', () => { if (me.isCmd && ['wywiad', 'ustawienia', 'mapa', 'sektory'].includes(dtab)) render(); });
+sar.on('log', (e) => { if (me.isCmd && sariaCfg().auto && (isClue(e.code) || e.code === REPORT.FOUND) && e.lat != null && e.seq != null) sendObservation(e, teamOf(e.id) ? teamName(teamOf(e.id)) : '').catch(() => {}); });
 photos.on('change', () => { if (me.isCmd && dtab === 'znaleziska') render(true); });
 render(true);
 roleChooser();

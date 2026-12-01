@@ -82,3 +82,14 @@ Nagłówki: `ETag` = `plan_version`; `If-None-Match` → 304.
 `POST /api/v1/actions/{id}/observations` → do skrzynki „do zatwierdzenia”: `{type, lat, lon, time, text, team, source: "MeSAR", photo_url?}`.
 
 `POST /api/v1/actions/{id}/tasks/{task_id}/status` → `{status, coverage_pct, pod, team, time, note}` (osobna tabela, scalana w panelu).
+
+### Pliki umowy i atrapa (1.12.2026)
+- `docs/saria-api.openapi.yaml`: dokładna umowa v1 (OpenAPI 3.1) dla autora SARIA.
+- `tools/saria-mock/`: atrapa API SARIA, na której MeSAR jest już zrobiony i przetestowany (`app/tests/saria_test.py`).
+- Serwer MeSAR (`server/src/index.js`) ma pośrednika `/saria/*`:
+  - przepuszcza tylko ścieżki z umowy;
+  - dokłada klucz SARIA z sekretu `SARIA_KEY`;
+  - wymaga tokena dowódcy `X-MeSAR-Token` (sekret `SARIA_PROXY_TOKEN`);
+  - adres API w zmiennej `SARIA_URL` (domyślnie `https://test.saria.one/api/v1`).
+  Sekrety dodaje się w GitHub → Settings → Secrets and variables → Actions. Workflow „Wdróż na Cloudflare” wgrywa je do Workera.
+- W aplikacji: Ustawienia → SARIA (tryb „Przez serwer MeSAR” z tokenem albo „Bezpośrednio (test)”). Wywiad → „Plan z SARIA”, Sektory → „Sektory ze stref SARIA”.

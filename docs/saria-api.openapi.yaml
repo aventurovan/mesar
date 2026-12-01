@@ -1,0 +1,327 @@
+openapi: 3.1.0
+info:
+  title: SARIA → MeSAR API (wersja 1)
+  version: 1.0.0-draft.1
+  description: |
+    Umowa między SARIA (planowanie akcji poszukiwawczej) a MeSAR (prowadzenie akcji w terenie przez MeshCore).
+    Ustalenia z 1.12.2026: docs/SARIA-API.md (sekcja „Wersja 1”).
+
+    Zasady:
+    - **SARIA planuje, MeSAR prowadzi w terenie.** Plan zmienia tylko dowódca w SARIA. Obserwacje z MeSAR trafiają do skrzynki do zatwierdzenia.
+    - **Bez danych osobowych.** Plan nie zawiera wieku, płci, adresów, telefonów ani zdjęć. Punkty wrażliwe (dom, praca)
+      przychodzą jako `subtype: istotny` z `sensitive: true`, bez nazwy i opisu. MeSAR nie rozsyła ich automatycznie ratownikom.
+    - **Klucz API jednostki** jest przechowywany tylko na serwerze MeSAR (Cloudflare Worker, sekret), nigdy w telefonach.
+      Klucz testowy widzi tylko akcje z `test: true`.
+    - Współrzędne WGS84 (EPSG:4326), kolejność GeoJSON `[lon, lat]`, czas w ISO 8601 z ze strefą (UTC `Z`).
+    - Stałe identyfikatory (`id`) stref, zadań i punktów nie zmieniają się między wersjami planu.
+  contact:
+    name: MeSAR (OSP) / SARIA
+servers:
+  - url: https://test.saria.one/api/v1
+    description: środowisko testowe SARIA (klucz testowy)
+  - url: http://127.0.0.1:8790/api/v1
+    description: atrapa w repo MeSAR (tools/saria-mock)
+security:
+  - bearer: []
+tags:
+  - name: akcje
+  - name: plan
+  - name: z terenu
+
+paths:
+  /actions:
+    get:
+      tags: [akcje]
+      summary: Lista akcji jednostki
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [active, closed, all], default: active }
+      responses:
+        '200':
+          description: Akcje jednostki przypisanej do klucza (klucz testowy — tylko test=true)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ActionSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /actions/{id}/plan:
+    get:
+      tags: [plan]
+      summary: Aktualny plan akcji jako GeoJSON
+      description: |
+        Odpytywane przez serwer MeSAR co 60–120 s z nagłówkiem `If-None-Match`.
+        Gdy plan się nie zmienił, odpowiedź to `304` bez treści.
+      parameters:
+        - $ref: '#/components/parameters/ActionId'
+        - name: If-None-Match
+          in: header
+          schema: { type: string }
+          description: ETag z poprzedniej odpowiedzi (= plan_version)
+      responses:
+        '200':
+          description: Plan
+          headers:
+            ETag: { schema: { type: string }, description: 'plan_version w cudzysłowie, np. "17"' }
+          content:
+            application/geo+json:
+              schema: { $ref: '#/components/schemas/Plan' }
+        '304': { description: Plan bez zmian }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /actions/{id}/observations:
+    post:
+      tags: [z terenu]
+      summary: Obserwacja / znalezisko z MeSAR do skrzynki „do zatwierdzenia”
+      description: |
+        Nie przelicza planu. Dowódca w SARIA zatwierdza albo odrzuca obserwację (jak w zeszycie obserwacji).
+        Ponowne wysłanie z tym samym `external_id` nie tworzy duplikatu (idempotencja).
+      parameters: [ { $ref: '#/components/parameters/ActionId' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Observation' }
+      responses:
+        '201':
+          description: Przyjęto do skrzynki
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, state]
+                properties:
+                  id: { type: string }
+                  state: { type: string, enum: [pending, approved, rejected] }
+        '200': { description: Już była (to samo external_id) }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /actions/{id}/tasks/{task_id}/status:
+    post:
+      tags: [z terenu]
+      summary: Status zadania / strefy z MeSAR
+      description: Zapis do osobnej tabeli. SARIA scala go w panelu dowódcy, a zapis z przeglądarki go nie nadpisuje.
+      parameters:
+        - $ref: '#/components/parameters/ActionId'
+        - name: task_id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TaskStatus' }
+      responses:
+        '204': { description: Zapisano }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: Klucz API jednostki (SARIA trzyma w bazie tylko skrót, może go odwołać)
+
+  parameters:
+    ActionId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+
+  responses:
+    Unauthorized:
+      description: Brak lub zły klucz
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    NotFound:
+      description: Nie ma takiej akcji (albo klucz jej nie widzi)
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    BadRequest:
+      description: Błędne dane
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string, example: not_found }
+        message: { type: string }
+
+    ActionSummary:
+      type: object
+      required: [id, name, status, profile, created_at, updated_at, plan_version, test]
+      properties:
+        id: { type: string, example: op_8f2c1a }
+        name: { type: string, example: '01.12.2026 Ćwiczenie Beskidy' }
+        status: { type: string, enum: [active, found, not_found, cancelled] }
+        profile:
+          type: string
+          description: Profil behawioralny SARIA
+          enum: [demencja, kryzys, depresja, dziecko, zwloki_woda, grzybiarz, turysta, inny]
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        plan_version: { type: integer, description: rośnie przy każdym przeliczeniu planu }
+        test: { type: boolean }
+
+    Plan:
+      type: object
+      required: [type, features, properties]
+      properties:
+        type: { const: FeatureCollection }
+        properties:
+          type: object
+          required: [action_id, plan_version, generated_at]
+          properties:
+            action_id: { type: string }
+            plan_version: { type: integer }
+            generated_at: { type: string, format: date-time }
+            profile: { type: string }
+            last_seen_at: { type: string, format: date-time, description: czas ostatniego widzenia }
+        features:
+          type: array
+          items:
+            oneOf:
+              - $ref: '#/components/schemas/PlsFeature'
+              - $ref: '#/components/schemas/ZoneFeature'
+              - $ref: '#/components/schemas/WedgeFeature'
+              - $ref: '#/components/schemas/PointFeature'
+              - $ref: '#/components/schemas/TaskFeature'
+
+    PointGeom:
+      type: object
+      required: [type, coordinates]
+      properties:
+        type: { const: Point }
+        coordinates: { type: array, items: { type: number }, minItems: 2, maxItems: 2, example: [19.0183, 49.8233] }
+
+    PlsFeature:
+      type: object
+      description: Punkt odniesienia planu (PLS albo ostatnia zatwierdzona obserwacja po re-kotwiczeniu). Dokładnie jeden.
+      required: [type, geometry, properties]
+      properties:
+        type: { const: Feature }
+        geometry: { $ref: '#/components/schemas/PointGeom' }
+        properties:
+          type: object
+          required: [kind, id, time, source]
+          properties:
+            kind: { const: pls }
+            id: { type: string, example: pls }
+            time: { type: string, format: date-time }
+            source: { type: string, enum: [pls, obserwacja] }
+
+    ZoneFeature:
+      type: object
+      description: Strefa-okrąg wokół punktu odniesienia (środek = geometria, promień w metrach).
+      required: [type, geometry, properties]
+      properties:
+        type: { const: Feature }
+        geometry: { $ref: '#/components/schemas/PointGeom' }
+        properties:
+          type: object
+          required: [kind, id, percentile, radius_m]
+          properties:
+            kind: { const: zone }
+            id: { type: string, example: z50 }
+            name: { type: string, example: 'Strefa rdzenna' }
+            percentile: { type: integer, enum: [25, 50, 75, 95] }
+            radius_m: { type: number, example: 3100 }
+            poa: { type: number, minimum: 0, maximum: 1, description: prawdopodobieństwo obszaru (POA) }
+
+    WedgeFeature:
+      type: object
+      description: Klin kierunku ruchu (wielokąt) i jego parametry.
+      required: [type, geometry, properties]
+      properties:
+        type: { const: Feature }
+        geometry:
+          type: object
+          required: [type, coordinates]
+          properties:
+            type: { const: Polygon }
+            coordinates: { type: array, items: { type: array, items: { type: array, items: { type: number } } } }
+        properties:
+          type: object
+          required: [kind, id, bearing_deg, spread_deg]
+          properties:
+            kind: { const: wedge }
+            id: { type: string, example: w1 }
+            bearing_deg: { type: number, minimum: 0, maximum: 360 }
+            spread_deg: { type: number, description: pełna rozwartość klina }
+            radius_m: { type: number }
+
+    PointFeature:
+      type: object
+      required: [type, geometry, properties]
+      properties:
+        type: { const: Feature }
+        geometry: { $ref: '#/components/schemas/PointGeom' }
+        properties:
+          type: object
+          required: [kind, id, subtype]
+          properties:
+            kind: { const: point }
+            id: { type: string, example: p_osm_123456 }
+            subtype: { type: string, enum: [woda, cel, istotny, koncentracja, inny] }
+            name: { type: string, description: 'brak dla sensitive=true' }
+            sensitive: { type: boolean, default: false, description: 'dom, praca itp. — tylko dla dowódcy' }
+            source: { type: string, example: osm }
+
+    TaskFeature:
+      type: object
+      description: Zadanie z panelu dowódcy SARIA (opcjonalne). Geometria opcjonalna (null = cała strefa zone_id).
+      required: [type, properties]
+      properties:
+        type: { const: Feature }
+        geometry:
+          oneOf:
+            - type: 'null'
+            - type: object
+        properties:
+          type: object
+          required: [kind, id, name, priority, status]
+          properties:
+            kind: { const: task }
+            id: { type: string, description: stały identyfikator, example: tsk_3fa1 }
+            zone_id: { type: string, example: z50 }
+            name: { type: string, example: 'Potok Wapienica' }
+            priority: { type: integer, minimum: 1, description: 1 = najwyższy }
+            status: { type: string, enum: [todo, in_progress, done, recheck] }
+            pod: { type: number, minimum: 0, maximum: 1 }
+            team: { type: string, description: kryptonim zespołu }
+
+    Observation:
+      type: object
+      required: [external_id, type, time, lat, lon, source]
+      properties:
+        external_id: { type: string, description: 'id w MeSAR (numer ratownika:seq), do idempotencji', example: '137:40211' }
+        type: { type: string, enum: [odziez, przedmiot, slady_stop, swiadek, pies, slady_pobytu, odnaleziono, inne] }
+        time: { type: string, format: date-time }
+        lat: { type: number }
+        lon: { type: number }
+        accuracy_m: { type: number }
+        text: { type: string, maxLength: 200 }
+        team: { type: string, description: kryptonim zespołu MeSAR }
+        photo_url: { type: string, format: uri, description: 'zdjęcie na serwerze MeSAR (link z wygaśnięciem)' }
+        source: { const: MeSAR }
+
+    TaskStatus:
+      type: object
+      required: [status, time, source]
+      properties:
+        status: { type: string, enum: [todo, in_progress, done, recheck] }
+        coverage_pct: { type: number, minimum: 0, maximum: 100 }
+        pod: { type: number, minimum: 0, maximum: 1 }
+        team: { type: string }
+        note: { type: string, maxLength: 200 }
+        time: { type: string, format: date-time }
+        source: { const: MeSAR }

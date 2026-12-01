@@ -7,6 +7,8 @@
  *   GET  /            → informacja
  *   GET  /health      → „ok”
  *   GET  /ws?room=<64 hex>&since=<ms>   → WebSocket; po połączeniu serwer wysyła ramki z ostatnich 12 h nowsze niż „since”
+ *   /saria/…                           → pośrednik do API SARIA (docs/saria-api.openapi.yaml); klucz SARIA zostaje tutaj
+ *                                        (sekret SARIA_KEY), aplikacja dowódcy podaje token X-MeSAR-Token (sekret SARIA_PROXY_TOKEN)
  *
  * Wiadomości (JSON, tekst):
  *   klient → serwer:  {"t":"m","d":"<base64 szyfrogramu>"}          (do 2 kB)
@@ -19,11 +21,38 @@ const MAX_LEN = 2048;
 const RATE_PER_MIN = 240;             // na połączenie
 
 const cors = { 'Access-Control-Allow-Origin': '*' };
+const SARIA_CORS = { ...cors, 'Access-Control-Allow-Headers': 'X-MeSAR-Token, Content-Type, If-None-Match', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Expose-Headers': 'ETag' };
+/* dozwolone ścieżki (tylko to, co w umowie v1) */
+const SARIA_ROUTES = [
+  ['GET', /^\/actions$/],
+  ['GET', /^\/actions\/[\w.-]{1,64}\/plan$/],
+  ['POST', /^\/actions\/[\w.-]{1,64}\/observations$/],
+  ['POST', /^\/actions\/[\w.-]{1,64}\/tasks\/[\w.-]{1,64}\/status$/],
+];
+async function sariaProxy(req, env, url) {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: SARIA_CORS });
+  if (!env.SARIA_KEY || !env.SARIA_PROXY_TOKEN) return new Response(JSON.stringify({ error: 'not_configured', message: 'Pośrednik SARIA nie jest skonfigurowany (sekrety SARIA_KEY, SARIA_PROXY_TOKEN)' }), { status: 503, headers: { ...SARIA_CORS, 'content-type': 'application/json' } });
+  const tok = req.headers.get('X-MeSAR-Token') || '';
+  if (tok.length !== env.SARIA_PROXY_TOKEN.length || !timingSafe(tok, env.SARIA_PROXY_TOKEN)) return new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401, headers: { ...SARIA_CORS, 'content-type': 'application/json' } });
+  const path = url.pathname.slice('/saria'.length);
+  if (!SARIA_ROUTES.some(([m, re]) => m === req.method && re.test(path))) return new Response(JSON.stringify({ error: 'not_allowed' }), { status: 404, headers: { ...SARIA_CORS, 'content-type': 'application/json' } });
+  const base = (env.SARIA_URL || 'https://test.saria.one/api/v1').replace(/\/$/, '');
+  const h = { Authorization: 'Bearer ' + env.SARIA_KEY, Accept: 'application/json' };
+  if (req.headers.get('If-None-Match')) h['If-None-Match'] = req.headers.get('If-None-Match');
+  let body;
+  if (req.method === 'POST') { body = await req.text(); if (body.length > 8192) return new Response('{"error":"too_large"}', { status: 413, headers: SARIA_CORS }); h['Content-Type'] = 'application/json'; }
+  const r = await fetch(base + path + url.search, { method: req.method, headers: h, body });
+  const out = new Headers(SARIA_CORS);
+  for (const k of ['content-type', 'etag']) if (r.headers.get(k)) out.set(k, r.headers.get(k));
+  return new Response(r.status === 304 || r.status === 204 ? null : await r.arrayBuffer(), { status: r.status, headers: out });
+}
+function timingSafe(a, b) { let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
 
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (url.pathname === '/health') return new Response('ok', { headers: cors });
+    if (url.pathname.startsWith('/saria/')) return sariaProxy(req, env, url);
     if (url.pathname === '/ws') {
       const room = url.searchParams.get('room') || '';
       if (!ROOM_RE.test(room)) return new Response('zły identyfikator pokoju', { status: 400, headers: cors });

@@ -108,7 +108,7 @@ export const silentFor = (m) => (m.heard ? now() - m.heard : Infinity);
 function keepMe() { if (pos.lat != null) { const m = member(me.id); Object.assign(m, { lat: pos.lat, lon: pos.lon, heard: now(), bat: pos.bat }); pushTrack(m, pos.lat, pos.lon); } }
 
 /* ---------- dziennik ---------- */
-function logEntry(e) { A.log.push({ ts: now(), ...e }); sar.emit('log', e); }
+function logEntry(e) { const x = { ts: now(), ...e }; A.log.push(x); sar.emit('log', x); }
 
 /* ---------- akcja ---------- */
 export async function startAction({ name, lat, lon, interval = 60 }) {
