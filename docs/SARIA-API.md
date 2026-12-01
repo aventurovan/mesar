@@ -127,3 +127,10 @@ Różnice względem 0.1 i obsługa w MeSAR:
 - Klin ±45°, `basis`: `obserwacje | drzwi_wyjscia`.
 - Atrapa `tools/saria-mock` i `app/tests/saria_test.py` są na 0.2.
 - Status SARIA: test.saria.one jeszcze nie odpowiada (osobna baza → API → panel); dadzą znać w issue #1.
+
+### Ustalenia z issue #1 (1.12.2026, 21:25) — wejdą do umowy jako v0.3, w MeSAR już są
+- Jeden meldunek na `task_id` strefy; `coverage_pct` i `pod_pct` = **średnia ważona powierzchnią** obszarów (bez raportu = 0); POD obszaru po kilku przejściach = `1 − Π(1 − POD_k)`. SARIA trzyma jedną wartość na zadanie, każdy zatwierdzony meldunek ją zastępuje. (`taskAgg` w `app.js`.)
+- Strefy: okrąg ≥ 48 wierzchołków, pierścień jako Polygon z otworem.
+- Nowy typ obserwacji `odnaleziono_osobe` (alarm na górze skrzynki SARIA, nadal do potwierdzenia przez dowódcę).
+- 429 z `Retry-After`, limit 120 zapytań/min na klucz — MeSAR wstrzymuje zapytania na wskazany czas (pośrednik przepuszcza nagłówek).
+- Klucz testowy i akcja `test: true` — po wdrożeniu API na test.saria.one (informacja przyjdzie w issue).

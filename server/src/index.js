@@ -29,7 +29,7 @@ const MAX_LEN = 2048;
 const RATE_PER_MIN = 240;             // na połączenie
 
 const cors = { 'Access-Control-Allow-Origin': '*' };
-const SARIA_CORS = { ...cors, 'Access-Control-Allow-Headers': 'X-MeSAR-Token, Content-Type, If-None-Match', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Expose-Headers': 'ETag' };
+const SARIA_CORS = { ...cors, 'Access-Control-Allow-Headers': 'X-MeSAR-Token, Content-Type, If-None-Match', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Expose-Headers': 'ETag, Retry-After' };
 /* dozwolone ścieżki (tylko to, co w umowie v1) */
 const SARIA_ROUTES = [
   ['GET', /^\/actions$/],
@@ -51,7 +51,7 @@ async function sariaProxy(req, env, url) {
   if (req.method === 'POST') { body = await req.text(); if (body.length > 8192) return new Response('{"error":"too_large"}', { status: 413, headers: SARIA_CORS }); h['Content-Type'] = 'application/json'; }
   const r = await fetch(base + path + url.search, { method: req.method, headers: h, body });
   const out = new Headers(SARIA_CORS);
-  for (const k of ['content-type', 'etag']) if (r.headers.get(k)) out.set(k, r.headers.get(k));
+  for (const k of ['content-type', 'etag', 'retry-after']) if (r.headers.get(k)) out.set(k, r.headers.get(k));
   return new Response(r.status === 304 || r.status === 204 ? null : await r.arrayBuffer(), { status: r.status, headers: out });
 }
 function timingSafe(a, b) { let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }

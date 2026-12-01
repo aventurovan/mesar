@@ -45,9 +45,9 @@ try:
         inbox = json.loads(urllib.request.urlopen('http://127.0.0.1:8790/_inbox').read())
         assert inbox['observations'], 'znalezisko nie dotarło do SARIA'
         o = inbox['observations'][0]
-        assert o['source'] == 'MeSAR' and o['type'] in ('znalezisko', 'slad', 'swiadek', 'zagrozenie', 'inne') and o['team_name'], o
+        assert o['source'] == 'MeSAR' and o['type'] in ('znalezisko', 'slad', 'swiadek', 'zagrozenie', 'inne', 'odnaleziono_osobe') and o['team_name'], o
         ts = [x for x in inbox['task_status'] if x['task_id'] == 't0s0' and 'coverage_pct' in x]
-        assert ts and ts[0]['status'] == 'w_toku' and ts[0]['coverage_pct'] == 20 and ts[0]['pod_pct'] == 12, inbox['task_status']
+        assert ts and ts[0]['status'] == 'w_toku' and 5 <= ts[0]['coverage_pct'] <= 30 and abs(ts[0]['pod_pct'] - 0.6 * ts[0]['coverage_pct']) <= 1, inbox['task_status']
         assert any(x['task_id'] == 'cel0' and x['status'] == 'zakonczone' for x in inbox['task_status']), inbox['task_status']
         urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8790/_bump', method='POST')).read()
         pg.click('.dtabs [data-go=wywiad]'); pg.click('#srLoad'); pg.wait_for_timeout(800)

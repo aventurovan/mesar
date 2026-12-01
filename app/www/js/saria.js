@@ -30,10 +30,13 @@ function headers(json) {
   if (json) h['Content-Type'] = 'application/json';
   return h;
 }
+let retryAt = 0; // po 429 (limit 120 zapytań/min na klucz) czekamy tyle, ile każe Retry-After
 async function call(path, { method = 'GET', body, etag } = {}) {
+  if (Date.now() < retryAt) throw new Error(`SARIA: limit zapytań, ponowię za ${Math.ceil((retryAt - Date.now()) / 1000)} s`);
   const h = headers(!!body); if (etag) h['If-None-Match'] = etag;
   const r = await fetch(apiBase() + path, { method, headers: h, body: body ? JSON.stringify(body) : undefined });
   if (r.status === 304) return { status: 304 };
+  if (r.status === 429) { const ra = parseInt(r.headers.get('Retry-After'), 10); retryAt = Date.now() + (ra > 0 ? Math.min(ra, 600) : 60) * 1000; throw new Error('SARIA: limit zapytań — chwilowa przerwa'); }
   let data = null; try { data = r.status === 204 ? null : await r.json(); } catch { /* bez treści */ }
   if (!r.ok) throw new Error(data && data.message ? data.message : `SARIA: błąd ${r.status}`);
   return { status: r.status, data, etag: r.headers.get('ETag') };
@@ -103,8 +106,8 @@ export function simplifyRing(geom, n = 5) {
 }
 
 /* z terenu do SARIA */
-/* typy umowy: znalezisko | slad | swiadek | zagrozenie | inne */
-const OBS_TYPE = { 0x30: 'znalezisko', 0x31: 'znalezisko', 0x32: 'slad', 0x33: 'swiadek', 0x34: 'slad', 0x35: 'slad', 0x36: 'inne', 0x03: 'inne', 0x05: 'inne' };
+/* typy umowy: znalezisko | slad | swiadek | zagrozenie | inne | odnaleziono_osobe (od 0.3; w SARIA alarm na górze skrzynki) */
+const OBS_TYPE = { 0x30: 'znalezisko', 0x31: 'znalezisko', 0x32: 'slad', 0x33: 'swiadek', 0x34: 'slad', 0x35: 'slad', 0x36: 'inne', 0x03: 'inne', 0x05: 'odnaleziono_osobe' };
 const OBS_PREFIX = { 0x30: 'Odzież', 0x31: 'Przedmiot', 0x32: 'Ślady stóp', 0x33: 'Świadek', 0x34: 'Wskazanie psa', 0x35: 'Ślady pobytu', 0x05: 'ODNALEZIONO OSOBĘ' };
 const sentObs = new Set(store.get('sariaSent', []));
 export async function sendObservation(e, team = '') {

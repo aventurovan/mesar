@@ -1905,14 +1905,29 @@ photos.on('change', () => { if (me.isCmd && dtab === 'znaleziska') render(true);
 osm.on('change', () => { if (me.isCmd && ['mapa', 'sektory'].includes(dtab)) { updateMap(); const b = $('osmBtn'); if (b) { const n = OS.on ? OS.list.length : 0; b.classList.toggle('on', !!n); b.textContent = 'Obiekty OSM' + (n ? ' · ' + n : ''); } } });
 /* meldunki z zadań SARIA: przydział zespołu i raport po powrocie (do skrzynki „do zatwierdzenia” w SARIA) */
 const COND_EFF = [0.8, 0.6, 0.4];
+/* Uzgodnione z SARIA (issue #1): jeden meldunek na zadanie strefy; pokrycie i POD = średnia ważona powierzchnią obszarów
+ * (obszar bez raportu = 0); POD obszaru po kilku przejściach = 1 − Π(1 − POD_k). */
+const passKey = () => 'sariaPass:' + (A.action ? A.action.startedAt : 0);
+function notePass(d) {
+  const all = store.get(passKey(), {}), k = String(d.no);
+  all[k] = { ...(all[k] || {}), [`${d.id}:${d.seq}`]: { pct: d.pct, pod: (d.pct / 100) * (COND_EFF[d.cond] ?? 0.6) } };
+  store.set(passKey(), all);
+}
 const taskAgg = (taskId) => {
-  const secs = [...A.sectors.values()].filter((x) => x.sariaTask === taskId), n = secs.length || 1;
-  const dbs = secs.map((x) => (A.tasks.get(x.no) || {}).debrief);
-  return { n: secs.length, done: dbs.filter(Boolean).length, cov: dbs.reduce((a, d) => a + (d ? d.pct : 0), 0) / n, pod: dbs.reduce((a, d) => a + (d ? d.pct * (COND_EFF[d.cond] ?? 0.6) : 0), 0) / n };
+  const secs = [...A.sectors.values()].filter((x) => x.sariaTask === taskId), all = store.get(passKey(), {});
+  let ha = 0, cov = 0, pod = 0, done = 0;
+  for (const x of secs) {
+    const a = areaHa(x.points) || 1, ps = Object.values(all[String(x.no)] || {});
+    ha += a; if (!ps.length) continue; done++;
+    cov += a * Math.max(...ps.map((p) => p.pct));
+    pod += a * 100 * (1 - ps.reduce((m, p) => m * (1 - p.pod), 1));
+  }
+  return { n: secs.length, done, cov: ha ? cov / ha : 0, pod: ha ? pod / ha : 0 };
 };
 sar.on('assigned', (x) => { if (me.isCmd && x && x.sariaTask && sariaCfg().auto) sendTaskStatus(x.sariaTask, { external_id: `mesar-${x.sariaTask}-w${A.action ? A.action.startedAt : 0}`, status: 'w_toku', team_name: teamName(x.team) }); });
 sar.on('debrief', (d) => {
   const x = A.sectors.get(d.no); if (!me.isCmd || !x || !x.sariaTask || !sariaCfg().auto) return;
+  notePass(d);
   const g = taskAgg(x.sariaTask), cond = (DEBRIEF_COND[d.cond] || '').toLowerCase();
   sendTaskStatus(x.sariaTask, { external_id: `mesar-${x.sariaTask}-r${d.id}-${d.seq}`, status: g.done >= g.n ? 'zakonczone' : 'w_toku', coverage_pct: Math.round(g.cov), pod_pct: g.pod, team_name: x.team ? teamName(x.team) : label(d.id),
     note: [`obszar ${secName(d.no)}: ${d.pct}%, warunki ${cond}`, `raporty z ${g.done}/${g.n} obszarów`, d.clues ? `znalezisk ${d.clues}` : '', d.text].filter(Boolean).join(' · ') });
