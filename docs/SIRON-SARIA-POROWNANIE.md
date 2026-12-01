@@ -35,4 +35,4 @@ Notatka opisuje **funkcje**. Teksty, dane osobowe i kod tych systemów nie są k
 3. Sektory upraszczane do 5 narożników idą przez radio do zespołów. Pełny kształt zostaje u dowódcy i w internecie.
 4. Odwrotnie: znaleziska i ślady z MeSAR eksportujemy do GPX, a dowódca wczytuje je w SARIA jako obserwacje.
 
-Do zrobienia: przykładowe pliki GPX i JSON z SARIA (struktura nieopisana), ewentualnie API od autora SARIA.
+**Decyzja (1.12.2026):** planowania nie budujemy w MeSAR. Rozwija je SARIA, a my się z nią łączymy. Propozycja API dla autorów SARIA jest w `docs/SARIA-API.md`.
