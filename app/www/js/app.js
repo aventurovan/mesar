@@ -1585,6 +1585,13 @@ function render(force) {
     }
     return;
   }
+  // inne zakładki dowódcy z mapą: częste zdarzenia (pozycje, dron, goście) tylko odświeżają warstwy — mapa nie skacze i nie gubi kafli
+  if (map && !force && me.isCmd && ['sektory', 'pokrycie', 'wywiad'].includes(dtab) && !(dtab === 'pokrycie' && Date.now() - lastFull > 60000)) {
+    updateMap();
+    if ($('alarmBar')) { $('alarmBar').innerHTML = alarmBar(); bindAlarm(); }
+    if (dtab === 'sektory' && !focus) renderSide();
+    return;
+  }
   if (focus && !force) return;
   if (!force && Date.now() - lastFull < 300) { clearTimeout(render.t); render.t = setTimeout(() => render(), 300); return; }
   lastFull = Date.now();
