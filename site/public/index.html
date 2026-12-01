@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MeSAR · GPR OSP Stare Bielsko</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="icon-192.png">
+<link rel="preload" as="image" href="tlo.jpg" media="(min-aspect-ratio: 1/1)">
+<link rel="preload" as="image" href="tlo-pion.jpg" media="(max-aspect-ratio: 1/1)">
+<style>
+@font-face{font-family:Inter;font-weight:400;font-display:swap;src:url(fonts/inter-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:Inter;font-weight:400;font-display:swap;src:url(fonts/inter-latin-ext-400-normal.woff2) format('woff2');unicode-range:U+0100-02AF}
+@font-face{font-family:Inter;font-weight:600;font-display:swap;src:url(fonts/inter-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:Inter;font-weight:600;font-display:swap;src:url(fonts/inter-latin-ext-600-normal.woff2) format('woff2');unicode-range:U+0100-02AF}
+@font-face{font-family:Inter;font-weight:800;font-display:swap;src:url(fonts/inter-latin-800-normal.woff2) format('woff2')}
+@font-face{font-family:Inter;font-weight:800;font-display:swap;src:url(fonts/inter-latin-ext-800-normal.woff2) format('woff2');unicode-range:U+0100-02AF}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#05070b}
+body{font-family:Inter,system-ui,sans-serif;color:#fff;
+  /* Tło zawiera logo grupy i napis MeSAR: obraz kotwiczony u góry, żeby logo nie zostało ucięte. */
+  background:#05070b url(tlo.jpg) center top/cover no-repeat}
+:root{--or:#e8732a;--or2:#f2853d}
+/* panel tuż pod napisem „OFF-GRID SEARCH & RESCUE” (ok. 31% wysokości obrazu) */
+.panel{position:absolute;left:50%;transform:translateX(-50%);top:max(30vh,17vw);width:min(360px,calc(100vw - 32px));
+  background:rgba(8,10,14,.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.12);
+  border-radius:16px;padding:20px;box-shadow:0 12px 40px rgba(0,0,0,.6)}
+h2{margin:0 0 4px;font-size:18px;font-weight:800}
+.sub{margin:0 0 14px;color:#b9b9b9;font-size:14px;line-height:1.45}
+label{display:block;font-size:13px;font-weight:600;color:#d0d0d0;margin:10px 0 5px}
+input{width:100%;padding:12px 13px;border-radius:10px;border:1px solid #3a3a3a;background:#111;color:#fff;font:inherit;font-size:16px}
+input:focus{outline:2px solid var(--or);border-color:transparent}
+.btn{display:block;width:100%;margin-top:16px;padding:13px;border:0;border-radius:11px;background:var(--or);color:#fff;font:800 16px Inter,system-ui,sans-serif;text-align:center;text-decoration:none;cursor:pointer}
+.btn:hover,.btn:focus-visible{background:var(--or2);outline:none}
+.btn[disabled]{opacity:.6;cursor:wait}
+.btn.ghost{background:transparent;border:1px solid rgba(255,255,255,.25);color:#e6e6e6;font-weight:600;margin-top:10px}
+.btn.ghost:hover{background:rgba(255,255,255,.08)}
+.links{display:flex;justify-content:space-between;margin-top:14px;font-size:14px}
+a.l{color:#f2a46f;text-decoration:none}
+a.l:hover{text-decoration:underline}
+.msg{margin-top:12px;font-size:14px;line-height:1.4;min-height:1px}
+.msg.err{color:#ff8a8a}
+.msg.ok{color:#7fe0a8}
+.who{font-size:14px;color:#cfcfcf;margin-bottom:4px}
+.who b{color:#fff}
+.hidden{display:none!important}
+footer{position:fixed;bottom:14px;left:0;right:0;text-align:center;font:600 14px Inter,system-ui,sans-serif}
+footer a{color:#d6d6d6;text-decoration:none;background:rgba(0,0,0,.55);padding:6px 12px;border-radius:8px}
+@media (max-aspect-ratio:1/1){
+  body{background-image:url(tlo-pion.jpg)}
+  .panel{top:max(24vh,43vw)}
+}
+@media (max-height:640px){ .panel{position:relative;top:auto;left:auto;transform:none;margin:max(30vh,17vw) auto 70px} }
+</style>
+</head>
+<body>
+<h1 style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">MeSAR — Grupa Poszukiwawczo-Ratownicza OSP Stare Bielsko</h1>
+
+<div class="panel" id="panel">
+  <!-- logowanie -->
+  <form id="fLogin" class="hidden" autocomplete="on">
+    <h2>Zaloguj się</h2>
+    <p class="sub">Dostęp tylko dla członków grupy.</p>
+    <label for="lEmail">E-mail</label>
+    <input id="lEmail" type="email" autocomplete="username" required>
+    <label for="lPass">Hasło</label>
+    <input id="lPass" type="password" autocomplete="current-password" required>
+    <button class="btn" type="submit">Zaloguj</button>
+    <div class="links"><a class="l" href="#" id="toForgot">Nie pamiętam hasła</a></div>
+    <div class="msg" id="mLogin" role="status"></div>
+  </form>
+
+  <!-- nie pamiętam hasła -->
+  <form id="fForgot" class="hidden">
+    <h2>Nowe hasło</h2>
+    <p class="sub">Podaj e-mail konta — wyślemy link do ustawienia hasła.</p>
+    <label for="fEmail">E-mail</label>
+    <input id="fEmail" type="email" autocomplete="username" required>
+    <button class="btn" type="submit">Wyślij link</button>
+    <div class="links"><a class="l" href="#" id="toLogin">Wróć do logowania</a></div>
+    <div class="msg" id="mForgot" role="status"></div>
+  </form>
+
+  <!-- ustawienie hasła z linku -->
+  <form id="fReset" class="hidden">
+    <h2>Ustaw hasło</h2>
+    <p class="sub">Co najmniej 10 znaków. Najłatwiej kilka słów, np. „zielony-wóz-beskidy”.</p>
+    <label for="rPass">Nowe hasło</label>
+    <input id="rPass" type="password" autocomplete="new-password" minlength="10" required>
+    <label for="rPass2">Powtórz hasło</label>
+    <input id="rPass2" type="password" autocomplete="new-password" minlength="10" required>
+    <button class="btn" type="submit">Zapisz i zaloguj</button>
+    <div class="msg" id="mReset" role="status"></div>
+  </form>
+
+  <!-- zalogowany -->
+  <div id="vHome" class="hidden">
+    <div class="who">Zalogowano: <b id="hName"></b></div>
+    <p class="sub" id="hRole"></p>
+    <a class="btn" href="https://app.mesar.pl/" id="goApp">Otwórz aplikację</a>
+    <a class="btn ghost" href="/instrukcja/ratownik">Instrukcja ratownika</a>
+    <a class="btn ghost cmd hidden" href="/instrukcja/dowodca">Instrukcja dowódcy</a>
+    <a class="btn ghost adm hidden" href="/admin/">Konta (admin)</a>
+    <div class="links"><span></span><a class="l" href="#" id="logout">Wyloguj</a></div>
+  </div>
+</div>
+
+<footer><a href="mailto:kontakt@mesar.pl">kontakt@mesar.pl</a></footer>
+
+<script>
+(() => {
+  const host = location.hostname.endsWith('.pages.dev') || location.hostname === 'localhost' ? 'mesar.pl' : location.hostname.replace(/^www\./, '');
+  const API = window.MESAR_API || `https://api.${host}/auth`;
+  const APP = `https://app.${host}/`;
+  const $ = (id) => document.getElementById(id);
+  const q = new URLSearchParams(location.search);
+  const views = ['fLogin', 'fForgot', 'fReset', 'vHome'];
+  const show = (v) => { views.forEach((x) => $(x).classList.toggle('hidden', x !== v)); const f = $(v).querySelector('input'); if (f) f.focus(); };
+  const say = (el, text, ok) => { $(el).textContent = text || ''; $(el).className = 'msg ' + (ok ? 'ok' : 'err'); };
+  const call = async (path, body, method) => {
+    const r = await fetch(API + path, { method: method || (body ? 'POST' : 'GET'), credentials: 'include', headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+    let j = {}; try { j = await r.json(); } catch { /* pusta odpowiedź */ }
+    return { ok: r.ok, status: r.status, ...j };
+  };
+  const ROLE = { admin: 'Administrator · dowódca', dowodca: 'Dowódca', ratownik: 'Ratownik' };
+  const target = () => { const n = q.get('next'); if (n === 'app') return APP; if (n && /^\/[a-z0-9/_.-]*$/i.test(n)) return n; return ''; };
+
+  function home(u) {
+    const t = target();
+    if (t) { location.replace(t); return; }
+    $('hName').textContent = u.name ? `${u.name} (${u.email})` : u.email;
+    $('hRole').textContent = ROLE[u.role] || u.role;
+    document.querySelectorAll('.cmd').forEach((e) => e.classList.toggle('hidden', u.role === 'ratownik'));
+    document.querySelectorAll('.adm').forEach((e) => e.classList.toggle('hidden', u.role !== 'admin'));
+    history.replaceState(null, '', '/');
+    show('vHome');
+  }
+
+  $('fLogin').onsubmit = async (e) => {
+    e.preventDefault(); const b = e.target.querySelector('button'); b.disabled = true; say('mLogin', '');
+    try {
+      const r = await call('/login', { email: $('lEmail').value, password: $('lPass').value });
+      if (r.ok) home(r.user); else say('mLogin', r.message || 'Nie udało się zalogować.');
+    } catch { say('mLogin', 'Brak połączenia z serwerem.'); }
+    b.disabled = false;
+  };
+  $('fForgot').onsubmit = async (e) => {
+    e.preventDefault(); const b = e.target.querySelector('button'); b.disabled = true;
+    try { await call('/forgot', { email: $('fEmail').value }); say('mForgot', 'Jeśli konto istnieje, link jest już w drodze. Sprawdź też folder SPAM.', true); }
+    catch { say('mForgot', 'Brak połączenia z serwerem.'); }
+    b.disabled = false;
+  };
+  $('fReset').onsubmit = async (e) => {
+    e.preventDefault(); const b = e.target.querySelector('button');
+    if ($('rPass').value !== $('rPass2').value) { say('mReset', 'Hasła nie są takie same.'); return; }
+    b.disabled = true;
+    try {
+      const r = await call('/reset', { token: q.get('haslo'), password: $('rPass').value });
+      if (r.ok) { q.delete('haslo'); home(r.user); } else say('mReset', r.message || 'Nie udało się ustawić hasła.');
+    } catch { say('mReset', 'Brak połączenia z serwerem.'); }
+    b.disabled = false;
+  };
+  $('toForgot').onclick = (e) => { e.preventDefault(); $('fEmail').value = $('lEmail').value; show('fForgot'); };
+  $('toLogin').onclick = (e) => { e.preventDefault(); show('fLogin'); };
+  $('logout').onclick = async (e) => { e.preventDefault(); try { await call('/logout', {}); } catch { /* i tak czyścimy */ } $('lPass').value = ''; show('fLogin'); };
+
+  if (q.get('haslo')) { show('fReset'); return; }
+  call('/me').then((r) => (r.ok ? home(r.user) : show('fLogin'))).catch(() => show('fLogin'));
+})();
+</script>
+</body>
+</html>

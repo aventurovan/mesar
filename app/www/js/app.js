@@ -21,6 +21,7 @@ import { loadConditions, lastConditions, windChill, dirName, sunInfo } from './i
 import { loadMeteo, lastMeteo, nowRow, next as meteoNext, bsp, BSP_LVL, wmo } from './meteo.js';
 import { simulate, weatherFn, CLO, THRESH } from './hypo.js';
 import { saria, SP, sariaCfg, setSariaCfg, sariaOn, listActions, loadPlan, planFeatures, planPls, planZones, sendObservation, zoneSectors } from './saria.js';
+import { ACC, canCommand, refreshAccount, logout, onAccount } from './account.js';
 import { car, C, setCarRpt, loadRepeaters, pingCar, startCarLink, snrClass, fmtDb } from './carlink.js';
 
 const $ = (id) => document.getElementById(id);
@@ -591,10 +592,14 @@ function settingsBody() {
       ${scanList.map((d) => `<button class="item" data-dev="${esc(d.id)}"><b>${esc(d.name || d.id)}</b></button>`).join('')}
       <button class="btn small" id="demoBtn">${demo.on ? 'Wyłącz demo' : 'Tryb demo (bez radia)'}</button>
     </div>
+    ${ACC.web && ACC.user ? `<div class="card"><div class="sec">Konto</div>
+      <div class="t13">${esc(ACC.user.name || ACC.user.email)} · <span class="muted">${esc({ admin: 'administrator', dowodca: 'dowódca', ratownik: 'ratownik' }[ACC.user.role] || ACC.user.role)}</span></div>
+      <div class="t12 muted">${esc(ACC.user.email)}</div>
+      <button class="btn small" id="logoutBtn">Wyloguj</button></div>` : ''}
     <div class="card"><div class="sec">Kim jestem</div>
       <div class="field"><label for="myRole">Rola</label><select id="myRole"><option value="cmd" ${me.isCmd ? 'selected' : ''}>Dowódca (wóz)</option><option value="r" ${me.isCmd ? '' : 'selected'}>Ratownik</option></select></div>
       <div class="field"><label for="myName">Kryptonim (do 12 znaków, widzi go dowódca)</label><input id="myName" maxlength="20" value="${esc(roster()[me.id] || '')}" placeholder="np. Żbik-3"></div>
-      ${me.isCmd ? '<button class="btn small" id="pinBtn">Zmień PIN dowódcy</button>' : `<div class="row" style="align-items:flex-end"><div class="field" style="width:40%"><label for="myNo">Numer w sieci (1–${MAX_ID})</label><input id="myNo" type="number" min="1" max="${MAX_ID}" value="${me.id}"></div><div class="t13 muted grow">Zespół: <b>${esc(myTeamTxt())}</b><br>przydziela dowódca. Numer wybrany losowo; gdy ktoś ma ten sam, aplikacja sama zmieni.</div></div>`}
+      ${me.isCmd ? (ACC.web && ACC.user ? '' : '<button class="btn small" id="pinBtn">Zmień PIN dowódcy</button>') : `<div class="row" style="align-items:flex-end"><div class="field" style="width:40%"><label for="myNo">Numer w sieci (1–${MAX_ID})</label><input id="myNo" type="number" min="1" max="${MAX_ID}" value="${me.id}"></div><div class="t13 muted grow">Zespół: <b>${esc(myTeamTxt())}</b><br>przydziela dowódca. Numer wybrany losowo; gdy ktoś ma ten sam, aplikacja sama zmieni.</div></div>`}
     </div>
     <div class="card"><div class="sec">Przekaźnik wozu</div>
       <div class="t13 muted">Repeater w wozie musi być zapisany w kontaktach radia. Aplikacja co minutę sprawdza go discovery (SNR w obie strony), a gdy jest dalej — trace po zapamiętanej trasie.</div>
@@ -1196,6 +1201,11 @@ function askPin(title, sub = '') {
   });
 }
 async function checkCmdPin() {
+  if (ACC.web && ACC.user) {
+    if (canCommand()) return true;   // konto dowódcy/admina zastępuje PIN
+    toast('Twoje konto ma rolę ratownika — rolę dowódcy nadaje administrator', 4000);
+    return false;
+  }
   for (let i = 0; i < 3; i++) {
     const p = await askPin('PIN dowódcy', i ? 'Błędny PIN — spróbuj ponownie' : 'Podaj PIN, aby przełączyć na dowódcę');
     if (p == null) return false;
@@ -1456,6 +1466,7 @@ function bind() {
   if ($('usbBtn')) $('usbBtn').onclick = () => act(() => connectSerial());
   if ($('discBtn')) $('discBtn').onclick = () => act(() => disconnect());
   if ($('demoBtn')) $('demoBtn').onclick = () => { if (demo.on) { stopDemo(); updTransport(); } else startDemo(); render(true); };
+  if ($('logoutBtn')) $('logoutBtn').onclick = () => logout();
   if ($('myRole')) $('myRole').onchange = async () => {
     const toCmd = $('myRole').value === 'cmd';
     if (toCmd && !me.isCmd && !(await checkCmdPin())) { $('myRole').value = 'r'; return; }
@@ -1520,8 +1531,8 @@ function roleChooser() {
   if (store.get('roleChosen', false)) return;
   const el = document.createElement('div'); el.id = 'pinScreen';
   el.innerHTML = `<div class="pinbox" style="max-width:380px"><div class="t20">Kim jesteś?</div><div class="t13 muted">Zmienisz to później w Ustawieniach.</div>
-    <button class="btn acc big" style="width:100%" data-role="cmd">Dowódca (wóz)</button>
-    <div class="field" style="width:100%"><label for="rcName">Ratownik — kryptonim</label><input id="rcName" maxlength="20" placeholder="np. Żbik-3"></div>
+    ${canCommand() ? '<button class="btn acc big" style="width:100%" data-role="cmd">Dowódca (wóz)</button>' : ''}
+    <div class="field" style="width:100%"><label for="rcName">Ratownik — kryptonim</label><input id="rcName" maxlength="20" placeholder="np. Żbik-3" value="${esc(ACC.user?.name || '')}"></div>
     <button class="btn big" style="width:100%" data-role="r">Ratownik</button>
     <div class="t12 muted">Numer w sieci dostaniesz automatycznie, a zespół przydzieli dowódca.</div></div>`;
   el.querySelectorAll('[data-role]').forEach((b) => (b.onclick = async () => {
@@ -1545,6 +1556,10 @@ sar.on('log', (e) => { if (me.isCmd && sariaCfg().auto && (isClue(e.code) || e.c
 photos.on('change', () => { if (me.isCmd && dtab === 'znaleziska') render(true); });
 render(true);
 roleChooser();
+onAccount(() => {
+  if (!canCommand() && me.isCmd) { me.id = store.get('rescuerId', 10 + Math.floor(Math.random() * (MAX_ID - 10))); pushSarVars(me.id, me.team); destroyMap(); toast('Konto ratownika — przełączono na rolę ratownika', 4000); render(true); }
+  const rc = document.getElementById('pinScreen'); if (rc && !store.get('roleChosen', false)) { rc.remove(); roleChooser(); } if (dtab === 'ustawienia' || screen === 'ustawienia') render(true); });
+refreshAccount();
 const last = store.get('device', null);
 if (last && ble.native) connect(last).catch(() => {});
 // komputer (PWA): radio USB, na które użytkownik już raz pozwolił, łączy się samo po otwarciu aplikacji

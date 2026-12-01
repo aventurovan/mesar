@@ -68,3 +68,12 @@ Kontrola po wdrożeniu: `https://api.mesar.pl/health`, `https://app.mesar.pl`, w
 
 - Token API nie da się utworzyć, dopóki e-mail konta CF nie jest potwierdzony („An unknown error occurred… Please verify your email”).
 - „Workers Routes” to uprawnienie **strefy** (Zone policy), nie konta.
+
+## Konta i logowanie (od 2026-12-01)
+
+- Logowanie na `https://mesar.pl` (e-mail + hasło). Konta osobne, role: admin, dowódca, ratownik. Konta zakłada admin w `https://mesar.pl/admin/`; publicznej rejestracji nie ma.
+- Serwer: Worker `mesar-api`, ścieżki `/auth/*` (`server/src/auth.js`), dane w Durable Object `Accounts` (SQLite). Hasła PBKDF2-SHA256 100 000 iteracji; sesja 30 dni, ciasteczko `mesar_s` na `Domain=mesar.pl`.
+- Bramki Pages Functions: `app/functions/_middleware.js` (cała aplikacja web) i `site/functions/_middleware.js` (`/admin` — admin, `/instrukcja/dowodca` — dowódca, `/instrukcja/*` — zalogowani). Także adresy `*.pages.dev` przekierowują na logowanie.
+- Pierwszy admin: adres ze zmiennej repozytorium `MESAR_ADMIN_EMAIL` (domyślnie `kontakt@mesar.pl`). Na stronie logowania „Nie pamiętam hasła” z tym adresem zakłada konto admina i wysyła link do ustawienia hasła.
+- Linki (zaproszenie, nowe hasło) idą SMTP z `kontakt@mesar.pl` przez pocztę na Kylos (`mail.mesar.pl:465`). Wymaga sekretu repozytorium `SMTP_PASS` (hasło skrzynki). Opcjonalne zmienne: `SMTP_USER`, `SMTP_HOST`, `SMTP_PORT` (587 = STARTTLS). Bez poczty admin widzi link w panelu i przekazuje go sam.
+- Aplikacja natywna (Android/iOS) na razie nie wymaga logowania — osobny etap.

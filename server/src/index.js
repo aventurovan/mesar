@@ -7,6 +7,7 @@
  *   GET  /            → informacja
  *   GET  /health      → „ok”
  *   GET  /ws?room=<64 hex>&since=<ms>   → WebSocket; po połączeniu serwer wysyła ramki z ostatnich 12 h nowsze niż „since”
+ *   /auth/…                            → konta i logowanie (src/auth.js)
  *   /saria/…                           → pośrednik do API SARIA (docs/saria-api.openapi.yaml); klucz SARIA zostaje tutaj
  *                                        (sekret SARIA_KEY), aplikacja dowódcy podaje token X-MeSAR-Token (sekret SARIA_PROXY_TOKEN)
  *
@@ -14,6 +15,9 @@
  *   klient → serwer:  {"t":"m","d":"<base64 szyfrogramu>"}          (do 2 kB)
  *   serwer → klient:  {"t":"m","d":"…","ts":<ms>}  |  {"t":"hello","n":<liczba połączonych>,"ts":<ms>}  |  {"t":"n","n":<liczba>}
  */
+import { authRoute, Accounts } from './auth.js';
+export { Accounts };
+
 const ROOM_RE = /^[0-9a-f]{64}$/;
 const KEEP_MS = 12 * 3600 * 1000;     // historia pokoju: 12 h
 const KEEP_MAX = 2000;                // i najwyżej tyle ramek
@@ -52,6 +56,7 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (url.pathname === '/health') return new Response('ok', { headers: cors });
+    if (url.pathname.startsWith('/auth/')) return authRoute(req, env, url);
     if (url.pathname.startsWith('/saria/')) return sariaProxy(req, env, url);
     if (url.pathname === '/ws') {
       const room = url.searchParams.get('room') || '';

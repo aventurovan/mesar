@@ -1,0 +1,284 @@
+/* MeSAR — konta i logowanie (api.<domena>/auth/…).
+ *
+ * Konta osobne dla każdej osoby, role: admin | dowodca | ratownik. Konta zakłada admin (bez publicznej rejestracji).
+ * Hasło ustawia się z linku (e-mail z kontakt@mesar.pl albo link skopiowany przez admina). „Nie pamiętam hasła” wysyła taki sam link.
+ * Dane trzyma jeden Durable Object „Accounts” (SQLite). Hasła: PBKDF2-SHA256, 100 000 iteracji, sól 16 B.
+ * Sesja: losowy token 32 B; w bazie tylko jego SHA-256. Przeglądarka dostaje ciasteczko mesar_s (Domain=<domena>, HttpOnly, Secure, SameSite=Lax),
+ * aplikacja natywna — ten sam token w odpowiedzi (nagłówek Authorization: Bearer …).
+ *
+ *   POST /auth/login   {email, password}            → {user, token}  + ciasteczko
+ *   POST /auth/logout
+ *   GET  /auth/me                                    → {user} | 401
+ *   POST /auth/forgot  {email}                       → zawsze {ok:true}; link na e-mail, jeśli konto istnieje
+ *   POST /auth/reset   {token, password}             → {ok:true} + logowanie
+ *   GET  /auth/check?role=dowodca                    → 204 | 401 | 403  (dla bramek Pages)
+ *   admin: GET /auth/users · POST /auth/users {email,name,role} · PATCH /auth/users/<id> {name,role,active} · POST /auth/users/<id>/link
+ *
+ * Pierwszy admin: zmienna ADMIN_EMAIL (repo: MESAR_ADMIN_EMAIL). „Nie pamiętam hasła” na ten adres zakłada konto admina, jeśli go jeszcze nie ma.
+ */
+import { connect } from 'cloudflare:sockets';
+
+const ROLES = ['admin', 'dowodca', 'ratownik'];
+const SESSION_DAYS = 30;
+const LINK_HOURS = 48;
+const ITER = 100000;
+const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i;
+
+const enc = new TextEncoder();
+const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+const rnd = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
+const sha = async (s) => hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
+async function pbkdf2(pass, salt) {
+  const k = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveBits']);
+  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: ITER }, k, 256));
+}
+function eq(a, b) { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
+
+/* ---------- CORS: tylko własne strony i aplikacja natywna ---------- */
+function allowedOrigin(origin, env) {
+  if (!origin) return '';
+  const d = env.DOMAIN || 'mesar.pl';
+  const ok = [`https://${d}`, `https://www.${d}`, `https://app.${d}`, 'capacitor://localhost', 'https://localhost', 'http://localhost'];
+  if (ok.includes(origin) || /^https:\/\/[a-z0-9-]+\.mesar(-www)?\.pages\.dev$/.test(origin) || /^http:\/\/localhost:\d+$/.test(origin)) return origin;
+  return '';
+}
+function corsHeaders(req, env) {
+  const o = allowedOrigin(req.headers.get('Origin'), env);
+  return o ? { 'Access-Control-Allow-Origin': o, 'Access-Control-Allow-Credentials': 'true', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS', Vary: 'Origin' } : { Vary: 'Origin' };
+}
+
+export async function authRoute(req, env, url) {
+  const ch = corsHeaders(req, env);
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: ch });
+  // przeglądarkowe żądania zmieniające stan tylko z naszych stron (ochrona przed CSRF)
+  if (req.method !== 'GET' && req.headers.get('Origin') && !ch['Access-Control-Allow-Origin']) return json({ error: 'origin' }, 403, ch);
+  const stub = env.ACCOUNTS.get(env.ACCOUNTS.idFromName('main'));
+  const h = new Headers(req.headers);
+  h.set('x-ip', req.headers.get('CF-Connecting-IP') || '');
+  const r = await stub.fetch(new Request(url.toString(), { method: req.method, headers: h, body: req.method === 'GET' ? undefined : await req.text() }));
+  const out = new Headers(r.headers);
+  for (const [k, v] of Object.entries(ch)) out.set(k, v);
+  return new Response(r.body, { status: r.status, headers: out });
+}
+
+function json(o, status = 200, extra = {}) { return new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...extra } }); }
+
+export class Accounts {
+  constructor(state, env) {
+    this.env = env;
+    this.sql = state.storage.sql;
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL DEFAULT '', role TEXT NOT NULL,
+      salt TEXT, hash TEXT, active INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL, last_login INTEGER)`);
+    this.sql.exec('CREATE TABLE IF NOT EXISTS sessions (th TEXT PRIMARY KEY, uid INTEGER NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS links (th TEXT PRIMARY KEY, uid INTEGER NOT NULL, expires INTEGER NOT NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS tries (k TEXT PRIMARY KEY, win INTEGER NOT NULL, n INTEGER NOT NULL)');
+  }
+
+  get domain() { return this.env.DOMAIN || 'mesar.pl'; }
+  pub(u) { return u && { id: u.id, email: u.email, name: u.name, role: u.role, active: !!u.active, hasPassword: !!u.hash, created: u.created, lastLogin: u.last_login }; }
+  user(where, ...a) { const r = [...this.sql.exec(`SELECT * FROM users WHERE ${where}`, ...a)]; return r[0] || null; }
+
+  /* limit prób: 10 na 15 min na klucz (adres e-mail, IP) */
+  limited(...keys) {
+    const win = Math.floor(Date.now() / 900000);
+    for (const k of keys.filter(Boolean)) {
+      const r = [...this.sql.exec('SELECT win, n FROM tries WHERE k = ?', k)][0];
+      const n = r && r.win === win ? r.n + 1 : 1;
+      this.sql.exec('INSERT OR REPLACE INTO tries (k, win, n) VALUES (?, ?, ?)', k, win, n);
+      if (n > 10) return true;
+    }
+    return false;
+  }
+
+  cookie(token, maxAge) { return `mesar_s=${token}; Domain=${this.domain}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`; }
+  tokenOf(req) {
+    const a = req.headers.get('Authorization') || '';
+    if (a.startsWith('Bearer ')) return a.slice(7).trim();
+    const m = (req.headers.get('Cookie') || '').match(/(?:^|;\s*)mesar_s=([0-9a-f]{64})/);
+    return m ? m[1] : '';
+  }
+  async session(req) {
+    const t = this.tokenOf(req);
+    if (!/^[0-9a-f]{64}$/.test(t)) return null;
+    const th = await sha(t);
+    const s = [...this.sql.exec('SELECT uid, expires FROM sessions WHERE th = ?', th)][0];
+    if (!s || s.expires < Date.now()) return null;
+    const u = this.user('id = ? AND active = 1', s.uid);
+    return u ? { u, th } : null;
+  }
+  async login(u) {
+    const token = rnd(32);
+    const now = Date.now();
+    this.sql.exec('INSERT INTO sessions (th, uid, created, expires) VALUES (?, ?, ?, ?)', await sha(token), u.id, now, now + SESSION_DAYS * 864e5);
+    this.sql.exec('UPDATE users SET last_login = ? WHERE id = ?', now, u.id);
+    this.sql.exec('DELETE FROM sessions WHERE expires < ?', now);
+    return json({ user: this.pub(u), token }, 200, { 'set-cookie': this.cookie(token, SESSION_DAYS * 86400) });
+  }
+  async newLink(uid) {
+    const t = rnd(32);
+    this.sql.exec('DELETE FROM links WHERE uid = ? OR expires < ?', uid, Date.now());
+    this.sql.exec('INSERT INTO links (th, uid, expires) VALUES (?, ?, ?)', await sha(t), uid, Date.now() + LINK_HOURS * 3600e3);
+    return `https://${this.domain}/?haslo=${t}`;
+  }
+
+  async fetch(req) {
+    const url = new URL(req.url);
+    const p = url.pathname.replace(/^\/auth/, '');
+    const ip = req.headers.get('x-ip') || '';
+    let body = {};
+    if (req.method === 'POST' || req.method === 'PATCH') { try { body = JSON.parse((await req.text()) || '{}'); } catch { return json({ error: 'bad_json' }, 400); } }
+
+    if (p === '/login' && req.method === 'POST') {
+      const email = String(body.email || '').trim().toLowerCase(), pass = String(body.password || '');
+      if (this.limited('l:' + email, 'i:' + ip)) return json({ error: 'too_many', message: 'Za dużo prób. Spróbuj za 15 minut.' }, 429);
+      const u = this.user('email = ?', email);
+      const ok = u && u.active && u.hash && eq(await pbkdf2(pass, u.salt), u.hash);
+      if (!ok) { if (!u) await pbkdf2(pass, 'x'); return json({ error: 'bad_login', message: 'Nieprawidłowy e-mail lub hasło.' }, 401); }
+      return this.login(u);
+    }
+    if (p === '/logout' && req.method === 'POST') {
+      const s = await this.session(req);
+      if (s) this.sql.exec('DELETE FROM sessions WHERE th = ?', s.th);
+      return json({ ok: true }, 200, { 'set-cookie': this.cookie('', 0) });
+    }
+    if (p === '/me') {
+      const s = await this.session(req);
+      return s ? json({ user: this.pub(s.u) }) : json({ error: 'unauthorized' }, 401);
+    }
+    if (p === '/check') {
+      const s = await this.session(req);
+      if (!s) return new Response(null, { status: 401 });
+      const need = url.searchParams.get('role');
+      const rank = { ratownik: 1, dowodca: 2, admin: 3 };
+      return new Response(null, { status: !need || rank[s.u.role] >= rank[need] ? 204 : 403, headers: { 'x-role': s.u.role } });
+    }
+    if (p === '/forgot' && req.method === 'POST') {
+      const email = String(body.email || '').trim().toLowerCase();
+      if (!EMAIL_RE.test(email) || this.limited('f:' + email, 'fi:' + ip)) return json({ ok: true });
+      let u = this.user('email = ? AND active = 1', email);
+      const admin = (this.env.ADMIN_EMAIL || '').trim().toLowerCase();
+      if (!u && admin && email === admin && !this.user('email = ?', email)) {
+        this.sql.exec('INSERT INTO users (email, name, role, created) VALUES (?, ?, ?, ?)', email, 'Administrator', 'admin', Date.now());
+        u = this.user('email = ?', email);
+      }
+      if (u) {
+        const link = await this.newLink(u.id);
+        try { await sendMail(this.env, u.email, 'MeSAR — ustaw hasło', mailText(u, link, false)); } catch (e) { console.log('smtp', String(e)); }
+        if (this.env.DEBUG_LINKS === '1') return json({ ok: true, link });   // tylko testy lokalne (wrangler dev)
+      }
+      return json({ ok: true });
+    }
+    if (p === '/reset' && req.method === 'POST') {
+      const t = String(body.token || ''), pass = String(body.password || '');
+      if (this.limited('r:' + ip)) return json({ error: 'too_many', message: 'Za dużo prób. Spróbuj za 15 minut.' }, 429);
+      if (pass.length < 10) return json({ error: 'weak', message: 'Hasło musi mieć co najmniej 10 znaków.' }, 400);
+      if (!/^[0-9a-f]{64}$/.test(t)) return json({ error: 'bad_link', message: 'Link jest nieprawidłowy.' }, 400);
+      const th = await sha(t);
+      const l = [...this.sql.exec('SELECT uid, expires FROM links WHERE th = ?', th)][0];
+      if (!l || l.expires < Date.now()) return json({ error: 'bad_link', message: 'Link wygasł albo był już użyty. Poproś o nowy.' }, 400);
+      const salt = rnd(16);
+      this.sql.exec('UPDATE users SET salt = ?, hash = ? WHERE id = ?', salt, await pbkdf2(pass, salt), l.uid);
+      this.sql.exec('DELETE FROM links WHERE uid = ?', l.uid);
+      this.sql.exec('DELETE FROM sessions WHERE uid = ?', l.uid);
+      const u = this.user('id = ? AND active = 1', l.uid);
+      return u ? this.login(u) : json({ error: 'inactive', message: 'Konto jest wyłączone.' }, 403);
+    }
+
+    /* ---------- admin ---------- */
+    if (p.startsWith('/users')) {
+      const s = await this.session(req);
+      if (!s) return json({ error: 'unauthorized' }, 401);
+      if (s.u.role !== 'admin') return json({ error: 'forbidden' }, 403);
+      if (p === '/users' && req.method === 'GET') return json({ users: [...this.sql.exec('SELECT * FROM users ORDER BY role, name, email')].map((u) => this.pub(u)) });
+      if (p === '/users' && req.method === 'POST') {
+        const email = String(body.email || '').trim().toLowerCase(), name = String(body.name || '').trim().slice(0, 40), role = String(body.role || 'ratownik');
+        if (!EMAIL_RE.test(email)) return json({ error: 'email', message: 'Nieprawidłowy adres e-mail.' }, 400);
+        if (!ROLES.includes(role)) return json({ error: 'role' }, 400);
+        if (this.user('email = ?', email)) return json({ error: 'exists', message: 'Konto z tym adresem już istnieje.' }, 409);
+        this.sql.exec('INSERT INTO users (email, name, role, created) VALUES (?, ?, ?, ?)', email, name, role, Date.now());
+        const u = this.user('email = ?', email);
+        return this.sendLink(u, true);
+      }
+      const m = p.match(/^\/users\/(\d+)(\/link)?$/);
+      const u = m && this.user('id = ?', Number(m[1]));
+      if (!u) return json({ error: 'not_found' }, 404);
+      if (m[2] && req.method === 'POST') return this.sendLink(u, false);
+      if (!m[2] && req.method === 'PATCH') {
+        if (u.id === s.u.id && (body.role && body.role !== 'admin' || body.active === false)) return json({ error: 'self', message: 'Nie możesz odebrać sobie roli admina ani wyłączyć swojego konta.' }, 400);
+        if (body.name != null) this.sql.exec('UPDATE users SET name = ? WHERE id = ?', String(body.name).trim().slice(0, 40), u.id);
+        if (body.role != null) { if (!ROLES.includes(body.role)) return json({ error: 'role' }, 400); this.sql.exec('UPDATE users SET role = ? WHERE id = ?', body.role, u.id); }
+        if (body.active != null) { this.sql.exec('UPDATE users SET active = ? WHERE id = ?', body.active ? 1 : 0, u.id); if (!body.active) { this.sql.exec('DELETE FROM sessions WHERE uid = ?', u.id); this.sql.exec('DELETE FROM links WHERE uid = ?', u.id); } }
+        return json({ user: this.pub(this.user('id = ?', u.id)) });
+      }
+    }
+    return json({ error: 'not_found' }, 404);
+  }
+
+  async sendLink(u, isNew) {
+    const link = await this.newLink(u.id);
+    let mailed = false, mailError = '';
+    try { await sendMail(this.env, u.email, isNew ? 'MeSAR — zaproszenie' : 'MeSAR — ustaw hasło', mailText(u, link, isNew)); mailed = true; } catch (e) { mailError = String(e && e.message || e); }
+    // admin dostaje link także w odpowiedzi — może go przekazać sam, gdy poczta nie działa
+    return json({ user: this.pub(u), link, mailed, mailError });
+  }
+}
+
+function mailText(u, link, isNew) {
+  const roleName = { admin: 'administrator', dowodca: 'dowódca', ratownik: 'ratownik' }[u.role] || u.role;
+  return (isNew
+    ? `Cześć${u.name ? ' ' + u.name : ''},\n\nzałożyliśmy Ci konto w MeSAR (Grupa Poszukiwawczo-Ratownicza OSP Stare Bielsko), rola: ${roleName}.\n\nUstaw hasło tutaj (link ważny ${LINK_HOURS} h):\n${link}\n\nPotem logujesz się na https://mesar.pl swoim adresem e-mail.`
+    : `Cześć${u.name ? ' ' + u.name : ''},\n\nktoś (pewnie Ty) poprosił o ustawienie nowego hasła do MeSAR.\n\nUstaw hasło tutaj (link ważny ${LINK_HOURS} h):\n${link}\n\nJeśli to nie Ty, zignoruj tę wiadomość — dotychczasowe hasło dalej działa.`)
+    + '\n\n— MeSAR · https://mesar.pl';
+}
+
+/* ---------- wysyłka e-maila przez SMTP (poczta domeny na dotychczasowym hostingu) ----------
+ * Sekrety Workera: SMTP_USER (domyślnie kontakt@<domena>), SMTP_PASS; zmienne: SMTP_HOST (domyślnie mail.<domena>), SMTP_PORT (465 = TLS od początku). */
+export async function sendMail(env, to, subject, text) {
+  if (!env.SMTP_PASS) throw new Error('Poczta nie jest skonfigurowana (brak sekretu SMTP_PASS).');
+  const domain = env.DOMAIN || 'mesar.pl';
+  const host = env.SMTP_HOST || `mail.${domain}`, port = Number(env.SMTP_PORT || 465);
+  const user = env.SMTP_USER || `kontakt@${domain}`, from = env.SMTP_FROM || user;
+  let sock = connect({ hostname: host, port }, { secureTransport: port === 465 ? 'on' : 'starttls', allowHalfOpen: false });
+  let r = sock.readable.getReader(), w = sock.writable.getWriter();
+  const dec = new TextDecoder();
+  let buf = '';
+  const read = async () => {
+    for (;;) {
+      const lines = buf.split('\r\n');
+      for (let i = 0; i < lines.length - 1; i++) if (/^\d{3} /.test(lines[i])) { const resp = lines.slice(0, i + 1).join('\n'); buf = lines.slice(i + 1).join('\r\n'); return resp; }
+      const { value, done } = await r.read();
+      if (done) throw new Error('SMTP: połączenie zamknięte');
+      buf += dec.decode(value, { stream: true });
+    }
+  };
+  const cmd = async (line, expect) => {
+    if (line != null) await w.write(enc.encode(line + '\r\n'));
+    const resp = await read();
+    if (!resp.startsWith(String(expect))) throw new Error(`SMTP ${line ? line.split(' ')[0] : 'powitanie'}: ${resp.slice(0, 200)}`);
+    return resp;
+  };
+  try {
+    await cmd(null, 220);
+    await cmd(`EHLO api.${domain}`, 250);
+    if (port !== 465) {
+      await cmd('STARTTLS', 220);
+      r.releaseLock(); w.releaseLock();
+      sock = sock.startTls(); r = sock.readable.getReader(); w = sock.writable.getWriter(); buf = '';
+      await cmd(`EHLO api.${domain}`, 250);
+    }
+    await cmd('AUTH LOGIN', 334);
+    await cmd(btoa(user), 334);
+    await cmd(btoa(env.SMTP_PASS), 235);
+    await cmd(`MAIL FROM:<${from}>`, 250);
+    await cmd(`RCPT TO:<${to}>`, 250);
+    await cmd('DATA', 354);
+    const b64 = (s) => btoa(String.fromCharCode(...enc.encode(s)));
+    const body = b64(text).replace(/.{1,76}/g, '$&\r\n');
+    const msg = [
+      `From: MeSAR <${from}>`, `To: <${to}>`, `Subject: =?UTF-8?B?${b64(subject)}?=`, `Date: ${new Date().toUTCString()}`,
+      `Message-ID: <${rnd(12)}@${domain}>`, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', body + '.',
+    ].join('\r\n');
+    await cmd(msg, 250);
+    await w.write(enc.encode('QUIT\r\n'));
+  } finally { try { await sock.close(); } catch { /* już zamknięte */ } }
+}

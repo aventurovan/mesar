@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MeSAR · konta</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="/icon-192.png">
+<style>
+@font-face{font-family:Inter;font-weight:400;src:url(/fonts/inter-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:Inter;font-weight:400;src:url(/fonts/inter-latin-ext-400-normal.woff2) format('woff2');unicode-range:U+0100-02AF}
+@font-face{font-family:Inter;font-weight:600;src:url(/fonts/inter-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:Inter;font-weight:600;src:url(/fonts/inter-latin-ext-600-normal.woff2) format('woff2');unicode-range:U+0100-02AF}
+@font-face{font-family:Inter;font-weight:800;src:url(/fonts/inter-latin-800-normal.woff2) format('woff2')}
+@font-face{font-family:Inter;font-weight:800;src:url(/fonts/inter-latin-ext-800-normal.woff2) format('woff2');unicode-range:U+0100-02AF}
+*{box-sizing:border-box}
+body{margin:0;background:#0b0d11;color:#eee;font:15px/1.5 Inter,system-ui,sans-serif}
+.wrap{max-width:960px;margin:0 auto;padding:24px 16px 60px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:20px}
+header img{width:36px;height:36px;border-radius:8px}
+header h1{font-size:20px;margin:0;font-weight:800}
+header a{margin-left:auto;color:#f2a46f;text-decoration:none;font-weight:600}
+.card{background:#14171c;border:1px solid #2a2e35;border-radius:14px;padding:18px;margin-bottom:16px}
+h2{font-size:16px;margin:0 0 12px;font-weight:800}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.f{display:flex;flex-direction:column;gap:4px;flex:1;min-width:180px}
+label{font-size:12px;font-weight:600;color:#aaa}
+input,select{padding:10px 11px;border-radius:9px;border:1px solid #3a3f47;background:#0e1014;color:#fff;font:inherit}
+button{padding:10px 16px;border:0;border-radius:9px;background:#e8732a;color:#fff;font:700 14px Inter,system-ui,sans-serif;cursor:pointer}
+button.sm{padding:6px 10px;font-size:13px;background:#2a2e35;color:#ddd;font-weight:600}
+button.sm:hover{background:#363b44}
+button.warn{background:#5a1f22;color:#ffb3b3}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:9px 6px;border-top:1px solid #23272e;vertical-align:middle}
+th{font-size:12px;color:#999;font-weight:600;border-top:0}
+td.e{word-break:break-all}
+.tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:600}
+.t-admin{background:rgba(232,115,42,.2);color:#f2a46f}.t-dowodca{background:rgba(255,212,0,.15);color:#ffd84d}.t-ratownik{background:rgba(70,195,123,.15);color:#7fe0a8}
+.off{opacity:.45}
+.muted{color:#999;font-size:13px}
+.msg{margin-top:10px;font-size:14px}
+.msg.err{color:#ff8a8a}.msg.ok{color:#7fe0a8}
+.hidden{display:none!important}
+.link{margin-top:10px;padding:10px;border-radius:9px;background:#0e1014;border:1px dashed #3a3f47;font-size:13px;word-break:break-all}
+@media (max-width:700px){ .hide-m{display:none} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><img src="/icon-192.png" alt=""><h1>Konta MeSAR</h1><a href="/">← strona główna</a></header>
+
+  <div class="card">
+    <h2>Dodaj osobę</h2>
+    <form id="fAdd" class="row">
+      <div class="f"><label for="aEmail">E-mail</label><input id="aEmail" type="email" required></div>
+      <div class="f"><label for="aName">Imię i nazwisko / kryptonim</label><input id="aName" maxlength="40"></div>
+      <div class="f" style="max-width:170px"><label for="aRole">Rola</label>
+        <select id="aRole"><option value="ratownik">Ratownik</option><option value="dowodca">Dowódca</option><option value="admin">Administrator</option></select></div>
+      <button type="submit">Dodaj i wyślij zaproszenie</button>
+    </form>
+    <div class="msg" id="mAdd"></div>
+    <div class="link hidden" id="lAdd"></div>
+    <p class="muted">Osoba dostaje e-mail z linkiem do ustawienia hasła (ważny 48 h). Gdy poczta nie zadziała, link pojawi się tutaj — przekaż go sam (SMS, Signal).</p>
+  </div>
+
+  <div class="card">
+    <h2>Osoby <span class="muted" id="cnt"></span></h2>
+    <table>
+      <thead><tr><th>Osoba</th><th class="hide-m">E-mail</th><th>Rola</th><th class="hide-m">Ostatnio</th><th></th></tr></thead>
+      <tbody id="list"><tr><td colspan="5" class="muted">Wczytuję…</td></tr></tbody>
+    </table>
+  </div>
+</div>
+<script>
+(() => {
+  const host = location.hostname.endsWith('.pages.dev') || location.hostname === 'localhost' ? 'mesar.pl' : location.hostname.replace(/^www\./, '');
+  const API = `https://api.${host}/auth`;
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const call = async (path, body, method) => {
+    const r = await fetch(API + path, { method: method || (body ? 'POST' : 'GET'), credentials: 'include', headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+    let j = {}; try { j = await r.json(); } catch { /* */ }
+    if (r.status === 401) location.href = '/?next=/admin/';
+    return { ok: r.ok, ...j };
+  };
+  const ROLE = { admin: 'Administrator', dowodca: 'Dowódca', ratownik: 'Ratownik' };
+  const when = (t) => (t ? new Date(t).toLocaleString('pl-PL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
+  let users = [];
+
+  async function load() {
+    const r = await call('/users');
+    if (!r.ok) { $('list').innerHTML = `<tr><td colspan="5" class="msg err">${esc(r.message || 'Brak dostępu.')}</td></tr>`; return; }
+    users = r.users;
+    $('cnt').textContent = `(${users.filter((u) => u.active).length} aktywnych)`;
+    $('list').innerHTML = users.map((u) => `<tr class="${u.active ? '' : 'off'}">
+      <td><b>${esc(u.name || '—')}</b>${u.hasPassword ? '' : '<div class="muted">nie ustawił hasła</div>'}<div class="muted" style="display:none">${esc(u.email)}</div></td>
+      <td class="e hide-m">${esc(u.email)}</td>
+      <td><select data-role="${u.id}">${Object.entries(ROLE).map(([k, v]) => `<option value="${k}"${k === u.role ? ' selected' : ''}>${v}</option>`).join('')}</select></td>
+      <td class="hide-m muted">${when(u.lastLogin)}</td>
+      <td style="white-space:nowrap"><button class="sm" data-link="${u.id}">Nowy link</button>
+        <button class="sm ${u.active ? 'warn' : ''}" data-act="${u.id}">${u.active ? 'Wyłącz' : 'Włącz'}</button></td></tr>`).join('');
+  }
+
+  $('list').addEventListener('change', async (e) => {
+    const id = e.target.dataset.role; if (!id) return;
+    const r = await call('/users/' + id, { role: e.target.value }, 'PATCH');
+    if (!r.ok) alert(r.message || 'Nie udało się zmienić roli.');
+    load();
+  });
+  $('list').addEventListener('click', async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.act) {
+      const u = users.find((x) => x.id == b.dataset.act);
+      if (u.active && !confirm(`Wyłączyć konto ${u.name || u.email}? Zostanie od razu wylogowany ze wszystkich urządzeń.`)) return;
+      const r = await call('/users/' + u.id, { active: !u.active }, 'PATCH');
+      if (!r.ok) alert(r.message || 'Nie udało się.');
+      load();
+    } else if (b.dataset.link) {
+      const r = await call(`/users/${b.dataset.link}/link`, {});
+      if (r.ok) prompt(r.mailed ? 'Wysłano e-mail. Link (gdyby nie doszedł):' : `E-mail nie wyszedł (${r.mailError}). Przekaż link sam:`, r.link);
+      load();
+    }
+  });
+  $('fAdd').onsubmit = async (e) => {
+    e.preventDefault(); const b = e.target.querySelector('button'); b.disabled = true;
+    const r = await call('/users', { email: $('aEmail').value, name: $('aName').value, role: $('aRole').value });
+    b.disabled = false;
+    $('mAdd').className = 'msg ' + (r.ok ? 'ok' : 'err');
+    $('mAdd').textContent = r.ok ? (r.mailed ? `Dodano ${r.user.email} — zaproszenie wysłane.` : `Dodano ${r.user.email}, ale e-mail nie wyszedł: ${r.mailError}`) : (r.message || 'Nie udało się dodać.');
+    $('lAdd').classList.toggle('hidden', !r.ok);
+    if (r.ok) { $('lAdd').textContent = r.link; e.target.reset(); load(); }
+  };
+  load();
+})();
+</script>
+</body>
+</html>

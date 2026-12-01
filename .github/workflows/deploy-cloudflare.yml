@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['server/**', 'app/www/**', 'site/**', '.github/workflows/deploy-cloudflare.yml']
+    paths: ['server/**', 'app/www/**', 'app/functions/**', 'site/**', '.github/workflows/deploy-cloudflare.yml']
 
 concurrency: { group: cloudflare, cancel-in-progress: false }
 
@@ -21,6 +21,12 @@ jobs:
       SARIA_KEY: ${{ secrets.SARIA_KEY }}
       SARIA_PROXY_TOKEN: ${{ secrets.SARIA_PROXY_TOKEN }}
       SARIA_URL: ${{ vars.SARIA_URL }}
+      # konta: pierwszy admin (domyślnie kontakt@<domena>) i poczta do wysyłki linków (hasło skrzynki jako sekret SMTP_PASS)
+      ADMIN_EMAIL: ${{ vars.MESAR_ADMIN_EMAIL }}
+      SMTP_PASS: ${{ secrets.SMTP_PASS }}
+      SMTP_USER: ${{ vars.SMTP_USER }}
+      SMTP_HOST: ${{ vars.SMTP_HOST }}
+      SMTP_PORT: ${{ vars.SMTP_PORT }}
     steps:
       - name: Sprawdź ustawienia
         id: cfg
@@ -45,6 +51,11 @@ jobs:
             sed -i "s/^workers_dev = true$/workers_dev = false\nroutes = [{ pattern = \"api.$DOMAIN\", custom_domain = true }]/" wrangler.toml
             grep -q "api.$DOMAIN" wrangler.toml || { echo "::error::Nie udało się dopisać trasy api.$DOMAIN"; exit 1; }
           fi
+          if [ -n "$DOMAIN" ]; then
+            sed -i "s/^DOMAIN = .*/DOMAIN = \"$DOMAIN\"/" wrangler.toml
+            printf 'ADMIN_EMAIL = "%s"\n' "${ADMIN_EMAIL:-kontakt@$DOMAIN}" >> wrangler.toml
+          fi
+          for V in SMTP_USER SMTP_HOST SMTP_PORT; do if [ -n "${!V}" ]; then printf '%s = "%s"\n' "$V" "${!V}" >> wrangler.toml; fi; done
           set -o pipefail
           npx wrangler deploy 2>&1 | tee deploy.log
           grep -oE 'https://[a-z0-9.-]+workers\.dev' deploy.log | head -1 > ../workers-url.txt || true
@@ -54,6 +65,8 @@ jobs:
             printf '%s' "$SARIA_PROXY_TOKEN" | npx wrangler secret put SARIA_PROXY_TOKEN
             printf '%s' "${SARIA_URL:-https://test.saria.one/api/v1}" | npx wrangler secret put SARIA_URL
           else echo "::notice::Pośrednik SARIA wyłączony (brak sekretów SARIA_KEY / SARIA_PROXY_TOKEN)"; fi
+          if [ -n "$SMTP_PASS" ]; then printf '%s' "$SMTP_PASS" | npx wrangler secret put SMTP_PASS
+          else echo "::warning::Brak sekretu SMTP_PASS — linki do ustawienia hasła nie pójdą e-mailem (admin zobaczy je w panelu)."; fi
 
       - name: Wersja web (Pages)
         if: steps.cfg.outputs.go == '1'
@@ -62,9 +75,10 @@ jobs:
           if [ -n "$DOMAIN" ]; then URL="wss://api.$DOMAIN"; else URL="$(sed 's#^https#wss#' workers-url.txt)"; fi
           sed -i "s#export const NET_URL = '';#export const NET_URL = '$URL';#" out/web/js/config.js
           sed -i "s/const VERSION = 'mesar-dev';/const VERSION = 'mesar-web-${GITHUB_RUN_NUMBER}';/" out/web/sw.js
-          cd server
-          npx wrangler pages project create mesar --production-branch main 2>/dev/null || true
-          npx wrangler pages deploy ../out/web --project-name mesar --branch main --commit-dirty=true
+          # z katalogu app/, żeby wrangler wziął bramkę logowania app/functions/_middleware.js
+          cd app
+          ../server/node_modules/.bin/wrangler pages project create mesar --production-branch main 2>/dev/null || true
+          ../server/node_modules/.bin/wrangler pages deploy ../out/web --project-name mesar --branch main --commit-dirty=true
 
       - name: Domena app.<domena> dla wersji web
         if: steps.cfg.outputs.go == '1' && env.DOMAIN != ''
@@ -82,9 +96,10 @@ jobs:
       - name: Strona startowa (Pages mesar-www → <domena> i www.<domena>)
         if: steps.cfg.outputs.go == '1'
         run: |
-          cd server
-          npx wrangler pages project create mesar-www --production-branch main 2>/dev/null || true
-          npx wrangler pages deploy ../site --project-name mesar-www --branch main --commit-dirty=true
+          # z katalogu site/: pliki w public/, bramka /admin i /instrukcja w functions/_middleware.js
+          cd site
+          ../server/node_modules/.bin/wrangler pages project create mesar-www --production-branch main 2>/dev/null || true
+          ../server/node_modules/.bin/wrangler pages deploy public --project-name mesar-www --branch main --commit-dirty=true
           [ -z "$DOMAIN" ] && exit 0
           API=https://api.cloudflare.com/client/v4; H="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
           ZONE=$(curl -s "$API/zones?name=$DOMAIN" -H "$H" | python3 -c 'import json,sys; r=json.load(sys.stdin)["result"]; print(r[0]["id"] if r else "")')
