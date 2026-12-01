@@ -395,6 +395,10 @@ export function onText(fromName, text, meta = {}) {
     // AKCJA nie potrzebuje bazy — pozostałe ramki dekodujemy względem bazy znanej akcji
     f = fromText(text, base());
   } catch { return false; }
+  if (f.type === T.HELLO && f.id === me.id && !me.isCmd && f.tag !== me.tag && store.get('fixedId', false)) { // numer z konta jest stały — tylko ostrzeżenie
+    sar.emit('alert', `Uwaga: inne urządzenie używa Twojego numeru ${me.id} — zgłoś dowódcy`);
+    return true;
+  }
   if (f.type === T.HELLO && f.id === me.id && !me.isCmd && f.tag !== me.tag) { // ktoś inny ma mój numer — losuję nowy
     const old = me.id; let n; do { n = randId(); } while (A.members.has(n)); me.id = n;
     sar.emit('alert', `Numer ${old} był zajęty — Twój nowy numer: ${n}`); sar.emit('idChanged', n);

@@ -53,7 +53,8 @@ td.e{word-break:break-all}
     <h2>Dodaj osobę</h2>
     <form id="fAdd" class="row">
       <div class="f"><label for="aEmail">E-mail</label><input id="aEmail" type="email" required></div>
-      <div class="f"><label for="aName">Imię i nazwisko / kryptonim</label><input id="aName" maxlength="40"></div>
+      <div class="f"><label for="aName">Imię i nazwisko / kryptonim</label><input id="aName" maxlength="40" required></div>
+      <div class="f" style="max-width:170px"><label for="aPhone">Telefon</label><input id="aPhone" type="tel" required placeholder="600 000 000"></div>
       <div class="f" style="max-width:170px"><label for="aRole">Rola</label>
         <select id="aRole"><option value="ratownik">Ratownik</option><option value="dowodca">Dowódca</option><option value="admin">Administrator</option></select></div>
       <button type="submit">Dodaj i wyślij zaproszenie</button>
@@ -64,9 +65,16 @@ td.e{word-break:break-all}
   </div>
 
   <div class="card">
+    <h2>Telefony z wozu</h2>
+    <p class="muted">Stałe telefony grupy „Ratownik 1–6” (numery w sieci 1–6). W aplikacji wybierz „Telefon z wozu” i wpisz 6-cyfrowy kod parowania (ważny 15 min). Telefon pamięta logowanie, dopóki go nie odłączysz.</p>
+    <table><thead><tr><th>Telefon</th><th>Kto go ma</th><th class="hide-m">Ostatnio</th><th></th></tr></thead><tbody id="devs"></tbody></table>
+    <div class="link hidden" id="lPair"></div>
+  </div>
+
+  <div class="card">
     <h2>Osoby <span class="muted" id="cnt"></span></h2>
     <table>
-      <thead><tr><th>Osoba</th><th class="hide-m">E-mail</th><th>Rola</th><th class="hide-m">Ostatnio</th><th></th></tr></thead>
+      <thead><tr><th>Osoba</th><th class="hide-m">E-mail / telefon</th><th>Rola</th><th class="hide-m">Ostatnio</th><th></th></tr></thead>
       <tbody id="list"><tr><td colspan="5" class="muted">Wczytuję…</td></tr></tbody>
     </table>
   </div>
@@ -91,10 +99,17 @@ td.e{word-break:break-all}
     const r = await call('/users');
     if (!r.ok) { $('list').innerHTML = `<tr><td colspan="5" class="msg err">${esc(r.message || 'Brak dostępu.')}</td></tr>`; return; }
     users = r.users;
-    $('cnt').textContent = `(${users.filter((u) => u.active).length} aktywnych)`;
-    $('list').innerHTML = users.map((u) => `<tr class="${u.active ? '' : 'off'}">
-      <td><b>${esc(u.name || '—')}</b>${u.hasPassword ? '' : '<div class="muted">nie ustawił hasła</div>'}${u.role !== 'ratownik' ? `<div class="muted">PIN dowódcy: ${u.hasPin ? 'ustawiony' : 'jeszcze nie'}</div>` : ''}<div class="muted" style="display:none">${esc(u.email)}</div></td>
-      <td class="e hide-m">${esc(u.email)}</td>
+    const devs = users.filter((u) => u.kind === 'device'), people = users.filter((u) => u.kind !== 'device');
+    $('devs').innerHTML = devs.map((u) => `<tr class="${u.active ? '' : 'off'}">
+      <td><b>${esc(u.name)}</b><div class="muted">${u.paired ? 'sparowany' : 'niesparowany'} · nr ${u.netno}</div></td>
+      <td>${esc(u.holder || '—')}${u.phone ? `<div class="muted">${esc(u.phone)}</div>` : ''}</td>
+      <td class="hide-m muted">${when(u.lastLogin)}</td>
+      <td style="white-space:nowrap"><button class="sm" data-pair="${u.id}">${u.paired ? 'Paruj inny telefon' : 'Paruj'}</button>
+        ${u.paired ? `<button class="sm warn" data-unpair="${u.id}">Odłącz</button>` : ''}</td></tr>`).join('');
+    $('cnt').textContent = `(${people.filter((u) => u.active).length} aktywnych)`;
+    $('list').innerHTML = people.map((u) => `<tr class="${u.active ? '' : 'off'}">
+      <td><b>${esc(u.name || '—')}</b><div class="muted">nr w sieci ${u.netno ?? '—'}</div>${u.hasPassword ? '' : '<div class="muted">nie ustawił hasła</div>'}${u.role !== 'ratownik' ? `<div class="muted">PIN dowódcy: ${u.hasPin ? 'ustawiony' : 'jeszcze nie'}</div>` : ''}<div class="muted" style="display:none">${esc(u.email)}</div></td>
+      <td class="e hide-m">${esc(u.email)}<div class="muted"><a href="#" data-phone="${u.id}" style="color:inherit">${esc(u.phone || 'dodaj telefon')}</a></div></td>
       <td><select data-role="${u.id}">${Object.entries(ROLE).map(([k, v]) => `<option value="${k}"${k === u.role ? ' selected' : ''}>${v}</option>`).join('')}</select></td>
       <td class="hide-m muted">${when(u.lastLogin)}</td>
       <td style="white-space:nowrap">${u.hasPin ? `<button class="sm" data-pin="${u.id}">Kasuj PIN</button> ` : ''}<button class="sm" data-link="${u.id}">Nowy link</button>
@@ -107,7 +122,28 @@ td.e{word-break:break-all}
     if (!r.ok) alert(r.message || 'Nie udało się zmienić roli.');
     load();
   });
+  $('devs').addEventListener('click', async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.pair) {
+      const u = users.find((x) => x.id == b.dataset.pair);
+      if (u.paired && !confirm(`${u.name} jest już sparowany. Nowy kod odłączy obecny telefon przy pierwszym użyciu kodu. Dalej?`)) return;
+      const r = await call(`/users/${u.id}/pair`, {});
+      if (r.ok) { $('lPair').classList.remove('hidden'); $('lPair').innerHTML = `Kod parowania dla <b>${esc(u.name)}</b>: <span style="font-size:28px;font-weight:800;letter-spacing:4px;color:#fff">${r.code}</span> <span class="muted">(ważny ${r.expiresMin} min)</span>`; }
+      else alert(r.message || 'Nie udało się.');
+    } else if (b.dataset.unpair) {
+      const u = users.find((x) => x.id == b.dataset.unpair);
+      if (!confirm(`Odłączyć ${u.name}? Telefon zostanie wylogowany.`)) return;
+      await call(`/users/${u.id}/unpair`, {}); load();
+    }
+  });
   $('list').addEventListener('click', async (e) => {
+    const a = e.target.closest('a[data-phone]');
+    if (a) {
+      e.preventDefault();
+      const u = users.find((x) => x.id == a.dataset.phone);
+      const v = prompt(`Telefon: ${u.name || u.email}`, u.phone || ''); if (v == null) return;
+      const r = await call('/users/' + u.id, { phone: v }, 'PATCH'); if (!r.ok) alert(r.message || 'Nie udało się.'); load(); return;
+    }
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.pin) {
       const u = users.find((x) => x.id == b.dataset.pin);
@@ -129,7 +165,7 @@ td.e{word-break:break-all}
   });
   $('fAdd').onsubmit = async (e) => {
     e.preventDefault(); const b = e.target.querySelector('button'); b.disabled = true;
-    const r = await call('/users', { email: $('aEmail').value, name: $('aName').value, role: $('aRole').value });
+    const r = await call('/users', { email: $('aEmail').value, name: $('aName').value, role: $('aRole').value, phone: $('aPhone').value });
     b.disabled = false;
     $('mAdd').className = 'msg ' + (r.ok ? 'ok' : 'err');
     $('mAdd').textContent = r.ok ? (r.mailed ? `Dodano ${r.user.email} — zaproszenie wysłane.` : `Dodano ${r.user.email}, ale e-mail nie wyszedł: ${r.mailError}`) : (r.message || 'Nie udało się dodać.');

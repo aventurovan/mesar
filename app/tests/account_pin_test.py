@@ -4,7 +4,7 @@ Aplikacja jest podawana pod https://app.mesar.pl przez przechwycenie żądań, s
 import hashlib, json, os, mimetypes
 from playwright.sync_api import sync_playwright
 WWW = os.path.join(os.path.dirname(__file__), '..', 'www'); OUT = os.path.join(os.path.dirname(__file__), 'out')
-user = {'id': 1, 'email': 'd@mesar.pl', 'name': 'Dowódca Test', 'role': 'dowodca', 'active': True, 'hasPin': False, 'pinSalt': None, 'pinHash': None}
+user = {'id': 1, 'email': 'd@mesar.pl', 'name': 'Dowódca Test', 'role': 'dowodca', 'phone': '600100200', 'netno': 9, 'kind': 'person', 'active': True, 'hasPin': False, 'pinSalt': None, 'pinHash': None}
 posted = []
 
 def files(route):

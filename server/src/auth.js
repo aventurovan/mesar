@@ -15,6 +15,9 @@
  *   GET  /auth/channel                               → {channel:{name, secret, ver}} — prywatny kanał MeshCore grupy (tylko zalogowani)
  *   POST /auth/channel {rotate:true}                 → nowy klucz kanału (tylko admin, awaryjnie)
  *   POST /auth/pin     {pin, current|password}       → PIN dowódcy (4 cyfry); /auth/me zwraca jego weryfikator do sprawdzania offline
+ *   POST /auth/pair    {code}                        → telefon z wozu (Ratownik 1–6): kod parowania od admina, sesja bez wygasania
+ *   PATCH /auth/me     {phone, holder}               → własny numer telefonu; przy telefonie z wozu — kto go teraz ma
+ *   GET  /auth/roster                                → numer w sieci → imię, telefon (dowódca)
  *   admin: GET /auth/users · POST /auth/users {email,name,role} · PATCH /auth/users/<id> {name,role,active} · POST /auth/users/<id>/link
  *
  * Pierwszy admin: zmienna ADMIN_EMAIL (repo: MESAR_ADMIN_EMAIL). „Nie pamiętam hasła” na ten adres zakłada konto admina, jeśli go jeszcze nie ma.
@@ -72,15 +75,31 @@ export class Accounts {
     this.sql = state.storage.sql;
     this.sql.exec(`CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL DEFAULT '', role TEXT NOT NULL,
       salt TEXT, hash TEXT, active INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL, last_login INTEGER)`);
-    for (const c of ['pin_salt TEXT', 'pin_hash TEXT']) { try { this.sql.exec(`ALTER TABLE users ADD COLUMN ${c}`); } catch { /* kolumna już jest */ } }
+    for (const c of ['pin_salt TEXT', 'pin_hash TEXT', "kind TEXT NOT NULL DEFAULT 'person'", 'netno INTEGER', 'phone TEXT', 'holder TEXT']) { try { this.sql.exec(`ALTER TABLE users ADD COLUMN ${c}`); } catch { /* kolumna już jest */ } }
     this.sql.exec('CREATE TABLE IF NOT EXISTS sessions (th TEXT PRIMARY KEY, uid INTEGER NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS links (th TEXT PRIMARY KEY, uid INTEGER NOT NULL, expires INTEGER NOT NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS pairs (ch TEXT PRIMARY KEY, uid INTEGER NOT NULL, expires INTEGER NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS tries (k TEXT PRIMARY KEY, win INTEGER NOT NULL, n INTEGER NOT NULL)');
   }
 
+  /* numery w sieci: telefony z wozu 1–6, osoby 7–199 (stały numer przypisany do konta); 200–250 zostają dla gości i losowania */
+  freeNetno() {
+    const used = new Set([...this.sql.exec('SELECT netno FROM users WHERE netno IS NOT NULL')].map((r) => r.netno));
+    for (let n = 7; n < 200; n++) if (!used.has(n)) return n;
+    return null;
+  }
+  migrate() {
+    for (const u of [...this.sql.exec("SELECT id FROM users WHERE netno IS NULL AND kind = 'person' ORDER BY id")]) this.sql.exec('UPDATE users SET netno = ? WHERE id = ?', this.freeNetno(), u.id);
+    for (let n = 1; n <= 6; n++) {
+      if (![...this.sql.exec("SELECT id FROM users WHERE kind = 'device' AND netno = ?", n)].length) {
+        this.sql.exec("INSERT INTO users (email, name, role, kind, netno, created) VALUES (?, ?, 'ratownik', 'device', ?, ?)", `ratownik${n}@woz.${this.domain}`, `Ratownik ${n}`, n, Date.now());
+      }
+    }
+  }
   get domain() { return this.env.DOMAIN || 'mesar.pl'; }
-  pub(u) { return u && { id: u.id, email: u.email, name: u.name, role: u.role, active: !!u.active, hasPassword: !!u.hash, hasPin: !!u.pin_hash, created: u.created, lastLogin: u.last_login }; }
+  pub(u) { return u && { id: u.id, email: u.kind === 'device' ? '' : u.email, name: u.name, role: u.role, kind: u.kind || 'person', netno: u.netno, phone: u.phone || '', holder: u.holder || '', active: !!u.active, hasPassword: !!u.hash, hasPin: !!u.pin_hash, paired: u.kind === 'device' ? !!u.last_login && this.hasSession(u.id) : undefined, created: u.created, lastLogin: u.last_login }; }
+  hasSession(uid) { return [...this.sql.exec('SELECT 1 FROM sessions WHERE uid = ? AND expires > ? LIMIT 1', uid, Date.now())].length > 0; }
   user(where, ...a) { const r = [...this.sql.exec(`SELECT * FROM users WHERE ${where}`, ...a)]; return r[0] || null; }
 
   /* limit prób: 10 na 15 min na klucz (adres e-mail, IP) */
@@ -109,15 +128,18 @@ export class Accounts {
     const s = [...this.sql.exec('SELECT uid, expires FROM sessions WHERE th = ?', th)][0];
     if (!s || s.expires < Date.now()) return null;
     const u = this.user('id = ? AND active = 1', s.uid);
-    return u ? { u, th } : null;
+    if (!u) return null;
+    // sesja odnawia się sama przy korzystaniu (konto osobowe: 30 dni od ostatniego użycia)
+    if (u.kind !== 'device' && s.expires - Date.now() < (SESSION_DAYS - 1) * 864e5) this.sql.exec('UPDATE sessions SET expires = ? WHERE th = ?', Date.now() + SESSION_DAYS * 864e5, th);
+    return { u, th };
   }
-  async login(u) {
+  async login(u, days = SESSION_DAYS) {
     const token = rnd(32);
     const now = Date.now();
-    this.sql.exec('INSERT INTO sessions (th, uid, created, expires) VALUES (?, ?, ?, ?)', await sha(token), u.id, now, now + SESSION_DAYS * 864e5);
+    this.sql.exec('INSERT INTO sessions (th, uid, created, expires) VALUES (?, ?, ?, ?)', await sha(token), u.id, now, now + days * 864e5);
     this.sql.exec('UPDATE users SET last_login = ? WHERE id = ?', now, u.id);
     this.sql.exec('DELETE FROM sessions WHERE expires < ?', now);
-    return json({ user: this.pub(u), token }, 200, { 'set-cookie': this.cookie(token, SESSION_DAYS * 86400) });
+    return json({ user: this.pub(u), token }, 200, u.kind === 'device' ? {} : { 'set-cookie': this.cookie(token, SESSION_DAYS * 86400) });
   }
   async newLink(uid) {
     const t = rnd(32);
@@ -129,6 +151,7 @@ export class Accounts {
   async fetch(req) {
     const url = new URL(req.url);
     const p = url.pathname.replace(/^\/auth/, '');
+    if (!this.migrated) { this.migrate(); this.migrated = true; }
     const ip = req.headers.get('x-ip') || '';
     let body = {};
     if (req.method === 'POST' || req.method === 'PATCH') { try { body = JSON.parse((await req.text()) || '{}'); } catch { return json({ error: 'bad_json' }, 400); } }
@@ -137,7 +160,7 @@ export class Accounts {
       const email = String(body.email || '').trim().toLowerCase(), pass = String(body.password || '');
       if (this.limited('l:' + email, 'i:' + ip)) return json({ error: 'too_many', message: 'Za dużo prób. Spróbuj za 15 minut.' }, 429);
       const u = this.user('email = ?', email);
-      const ok = u && u.active && u.hash && eq(await pbkdf2(pass, u.salt), u.hash);
+      const ok = u && u.kind !== 'device' && u.active && u.hash && eq(await pbkdf2(pass, u.salt), u.hash);
       if (!ok) { if (!u) await pbkdf2(pass, 'x'); return json({ error: 'bad_login', message: 'Nieprawidłowy e-mail lub hasło.' }, 401); }
       return this.login(u);
     }
@@ -145,6 +168,33 @@ export class Accounts {
       const s = await this.session(req);
       if (s) this.sql.exec('DELETE FROM sessions WHERE th = ?', s.th);
       return json({ ok: true }, 200, { 'set-cookie': this.cookie('', 0) });
+    }
+    if (p === '/me' && req.method === 'PATCH') {
+      const s = await this.session(req);
+      if (!s) return json({ error: 'unauthorized' }, 401);
+      if (body.phone != null) { const ph = String(body.phone).replace(/[^\d+ ]/g, '').trim().slice(0, 20); this.sql.exec('UPDATE users SET phone = ? WHERE id = ?', ph, s.u.id); }
+      if (body.holder != null && s.u.kind === 'device') this.sql.exec('UPDATE users SET holder = ? WHERE id = ?', String(body.holder).trim().slice(0, 30), s.u.id);
+      return json({ user: this.pub(this.user('id = ?', s.u.id)) });
+    }
+    /* parowanie telefonu z wozu: 6 cyfr od admina, ważne 15 min; sesja bez wygasania (do odłączenia w panelu) */
+    if (p === '/pair' && req.method === 'POST') {
+      const code = String(body.code || '').replace(/\D/g, '');
+      if (this.limited('pr:' + ip)) return json({ error: 'too_many', message: 'Za dużo prób. Spróbuj za 15 minut.' }, 429);
+      if (code.length !== 6) return json({ error: 'bad_code', message: 'Kod ma 6 cyfr.' }, 400);
+      const ch = await sha('pair:' + code);
+      const r = [...this.sql.exec('SELECT uid, expires FROM pairs WHERE ch = ?', ch)][0];
+      if (!r || r.expires < Date.now()) return json({ error: 'bad_code', message: 'Kod jest nieprawidłowy albo wygasł.' }, 400);
+      this.sql.exec('DELETE FROM pairs WHERE uid = ?', r.uid);
+      this.sql.exec('DELETE FROM sessions WHERE uid = ?', r.uid);   // jeden telefon na urządzenie
+      const u = this.user('id = ? AND active = 1', r.uid);
+      return u ? this.login(u, 3650) : json({ error: 'inactive', message: 'To urządzenie jest wyłączone.' }, 403);
+    }
+    /* książka zespołu dla dowódcy: numer w sieci → imię, telefon (zapamiętywana w aplikacji na akcje bez internetu) */
+    if (p === '/roster') {
+      const s = await this.session(req);
+      if (!s) return json({ error: 'unauthorized' }, 401);
+      if (s.u.role === 'ratownik') return json({ error: 'forbidden' }, 403);
+      return json({ roster: [...this.sql.exec('SELECT * FROM users WHERE active = 1 AND netno IS NOT NULL ORDER BY netno')].map((u) => ({ netno: u.netno, name: u.name, holder: u.holder || '', phone: u.phone || '', kind: u.kind, role: u.role })) });
     }
     if (p === '/me') {
       const s = await this.session(req);
@@ -160,10 +210,10 @@ export class Accounts {
     if (p === '/forgot' && req.method === 'POST') {
       const email = String(body.email || '').trim().toLowerCase();
       if (!EMAIL_RE.test(email) || this.limited('f:' + email, 'fi:' + ip)) return json({ ok: true });
-      let u = this.user('email = ? AND active = 1', email);
+      let u = this.user("email = ? AND active = 1 AND kind = 'person'", email);
       const admin = (this.env.ADMIN_EMAIL || '').trim().toLowerCase();
       if (!u && admin && email === admin && !this.user('email = ?', email)) {
-        this.sql.exec('INSERT INTO users (email, name, role, created) VALUES (?, ?, ?, ?)', email, 'Administrator', 'admin', Date.now());
+        this.sql.exec("INSERT INTO users (email, name, role, kind, netno, created) VALUES (?, ?, 'admin', 'person', ?, ?)", email, 'Administrator', this.freeNetno(), Date.now());
         u = this.user('email = ?', email);
       }
       if (u) {
@@ -233,23 +283,39 @@ export class Accounts {
       const s = await this.session(req);
       if (!s) return json({ error: 'unauthorized' }, 401);
       if (s.u.role !== 'admin') return json({ error: 'forbidden' }, 403);
-      if (p === '/users' && req.method === 'GET') return json({ users: [...this.sql.exec('SELECT * FROM users ORDER BY role, name, email')].map((u) => this.pub(u)) });
+      if (p === '/users' && req.method === 'GET') return json({ users: [...this.sql.exec("SELECT * FROM users ORDER BY kind = 'device' DESC, netno, name")].map((u) => this.pub(u)) });
       if (p === '/users' && req.method === 'POST') {
         const email = String(body.email || '').trim().toLowerCase(), name = String(body.name || '').trim().slice(0, 40), role = String(body.role || 'ratownik');
         if (!EMAIL_RE.test(email)) return json({ error: 'email', message: 'Nieprawidłowy adres e-mail.' }, 400);
         if (!ROLES.includes(role)) return json({ error: 'role' }, 400);
+        const phone = String(body.phone || '').replace(/[^\d+ ]/g, '').trim().slice(0, 20);
+        if (phone.replace(/\D/g, '').length < 9) return json({ error: 'phone', message: 'Podaj numer telefonu (co najmniej 9 cyfr).' }, 400);
         if (this.user('email = ?', email)) return json({ error: 'exists', message: 'Konto z tym adresem już istnieje.' }, 409);
-        this.sql.exec('INSERT INTO users (email, name, role, created) VALUES (?, ?, ?, ?)', email, name, role, Date.now());
+        const netno = this.freeNetno();
+        if (netno == null) return json({ error: 'full', message: 'Brak wolnych numerów w sieci (7–199).' }, 409);
+        this.sql.exec("INSERT INTO users (email, name, role, kind, netno, phone, created) VALUES (?, ?, ?, 'person', ?, ?, ?)", email, name, role, netno, phone, Date.now());
         const u = this.user('email = ?', email);
         return this.sendLink(u, true);
       }
-      const m = p.match(/^\/users\/(\d+)(\/link)?$/);
+      const m = p.match(/^\/users\/(\d+)(\/link|\/pair|\/unpair)?$/);
       const u = m && this.user('id = ?', Number(m[1]));
       if (!u) return json({ error: 'not_found' }, 404);
-      if (m[2] && req.method === 'POST') return this.sendLink(u, false);
+      if (m[2] === '/pair' && req.method === 'POST') {
+        if (u.kind !== 'device') return json({ error: 'not_device' }, 400);
+        const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+        this.sql.exec('DELETE FROM pairs WHERE uid = ? OR expires < ?', u.id, Date.now());
+        this.sql.exec('INSERT INTO pairs (ch, uid, expires) VALUES (?, ?, ?)', await sha('pair:' + code), u.id, Date.now() + 15 * 60e3);
+        return json({ code, expiresMin: 15 });
+      }
+      if (m[2] === '/unpair' && req.method === 'POST') { this.sql.exec('DELETE FROM sessions WHERE uid = ?', u.id); this.sql.exec('UPDATE users SET holder = NULL WHERE id = ?', u.id); return json({ user: this.pub(this.user('id = ?', u.id)) }); }
+      if (m[2] === '/link' && u.kind === 'device') return json({ error: 'device', message: 'Telefon z wozu paruje się kodem, nie linkiem.' }, 400);
+      if (m[2] === '/link' && req.method === 'POST') return this.sendLink(u, false);
       if (!m[2] && req.method === 'PATCH') {
         if (u.id === s.u.id && (body.role && body.role !== 'admin' || body.active === false)) return json({ error: 'self', message: 'Nie możesz odebrać sobie roli admina ani wyłączyć swojego konta.' }, 400);
         if (body.name != null) this.sql.exec('UPDATE users SET name = ? WHERE id = ?', String(body.name).trim().slice(0, 40), u.id);
+        if (body.phone != null) this.sql.exec('UPDATE users SET phone = ? WHERE id = ?', String(body.phone).replace(/[^\d+ ]/g, '').trim().slice(0, 20), u.id);
+        if (body.holder != null && u.kind === 'device') this.sql.exec('UPDATE users SET holder = ? WHERE id = ?', String(body.holder).trim().slice(0, 30), u.id);
+        if (u.kind === 'device' && body.role != null && body.role !== 'ratownik') return json({ error: 'role', message: 'Telefon z wozu ma rolę ratownika.' }, 400);
         if (body.role != null) { if (!ROLES.includes(body.role)) return json({ error: 'role' }, 400); this.sql.exec('UPDATE users SET role = ? WHERE id = ?', body.role, u.id); }
         if (body.resetPin) this.sql.exec('UPDATE users SET pin_salt = NULL, pin_hash = NULL WHERE id = ?', u.id);
         if (body.active != null) { this.sql.exec('UPDATE users SET active = ? WHERE id = ?', body.active ? 1 : 0, u.id); if (!body.active) { this.sql.exec('DELETE FROM sessions WHERE uid = ?', u.id); this.sql.exec('DELETE FROM links WHERE uid = ?', u.id); } }

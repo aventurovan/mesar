@@ -1,37 +1,93 @@
-/* Konto użytkownika (logowanie na <domena>, serwer api.<domena>/auth).
- * Wersja web (app.<domena>): bramka Pages wpuszcza tylko zalogowanych; tutaj pobieramy kto to jest (imię, rola),
- * a gdy sesja wygasła przy działającym internecie — wracamy na stronę logowania (np. gdy stronę podał service worker z pamięci).
- * Aplikacja natywna i otwarcie z pliku/localhost: bez konta (logowanie w aplikacji natywnej — osobny etap). */
+/* Konto użytkownika (serwer api.<domena>/auth).
+ * - Wersja web (app.<domena>): bramka Pages wpuszcza tylko zalogowanych (ciasteczko z logowania na <domena>).
+ * - Aplikacja natywna (Android/iOS): logowanie w aplikacji — konto osobowe (e-mail + hasło) albo telefon z wozu
+ *   „Ratownik 1–6” (kod parowania od admina). Token trzymany w telefonie (nagłówek Authorization: Bearer …),
+ *   po zalogowaniu aplikacja działa też bez internetu.
+ * - Otwarcie z localhost/pliku (testy, demo): bez kont. */
 import { store } from './util.js';
+import { NET_URL } from './config.js';
 
 const host = location.hostname;
+const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const WEB = /^app\./.test(host);
-const DOMAIN = WEB ? host.replace(/^app\./, '') : '';
-const API = DOMAIN ? `https://api.${DOMAIN}/auth` : '';
+const forced = store.get('authApi', '');                  // testy: wymuszenie trybu aplikacji natywnej
+const DOMAIN = WEB ? host.replace(/^app\./, '') : (NET_URL.match(/^wss?:\/\/api\.([^/]+)/) || [])[1] || 'mesar.pl';
+const API = forced || (WEB || NATIVE ? `https://api.${DOMAIN}/auth` : '');
+const TOKEN_MODE = !WEB && !!API;                           // natywna: token zamiast ciasteczka
 
-export const ACC = { user: store.get('account', null), web: WEB };
+export const ACC = { user: store.get('account', null), web: !!API, native: TOKEN_MODE };
 const subs = new Set();
 export const onAccount = (f) => subs.add(f);
+const token = () => store.get('authToken', '');
 
-/** dowódca albo admin (albo brak systemu kont, np. natywna / lokalnie) */
+async function call(path, { method = 'GET', body } = {}) {
+  const h = {};
+  if (body) h['Content-Type'] = 'application/json';
+  if (TOKEN_MODE && token()) h.Authorization = 'Bearer ' + token();
+  const r = await fetch(API + path, { method, headers: h, body: body ? JSON.stringify(body) : undefined, credentials: TOKEN_MODE ? 'omit' : 'include', cache: 'no-store' });
+  const j = await r.json().catch(() => ({}));
+  return { ok: r.ok, status: r.status, ...j };
+}
+
+/** dowódca albo admin (albo brak systemu kont, np. lokalnie) */
 export const canCommand = () => !ACC.web || !ACC.user || ACC.user.role !== 'ratownik';
+export const isDevice = () => !!(ACC.user && ACC.user.kind === 'device');
+/** czy trzeba się zalogować przed użyciem aplikacji (natywna bez tokenu) */
+export const needLogin = () => TOKEN_MODE && !token();
+/** nazwa do PRZEDSTAWIENIA: telefon z wozu — imię osoby albo „Ratownik N”, konto — imię */
+export function accountLabel() {
+  const u = ACC.user; if (!u) return '';
+  if (u.kind === 'device') return u.holder ? `R${u.netno} ${u.holder}` : u.name;
+  return u.name || '';
+}
+
+function signedOut() {
+  store.set('account', null); store.set('authToken', '');
+  if (WEB) location.replace(`https://${DOMAIN}/?next=app`); else location.reload();
+}
 
 export async function refreshAccount() {
-  if (!API || !navigator.onLine) return ACC.user;
+  if (!API || needLogin() || !navigator.onLine) return ACC.user;
   try {
-    const r = await fetch(API + '/me', { credentials: 'include', cache: 'no-store' });
-    if (r.status === 401) { store.set('account', null); location.replace(`https://${DOMAIN}/?next=app`); return null; }
-    if (r.ok) { ACC.user = (await r.json()).user; store.set('account', ACC.user); await refreshChannel(); subs.forEach((f) => f(ACC.user)); }
+    const r = await call('/me');
+    if (r.status === 401) { signedOut(); return null; }
+    if (r.ok) {
+      ACC.user = r.user; store.set('account', ACC.user);
+      await refreshChannel().catch(() => {});
+      if (canCommand()) await refreshRoster().catch(() => {});
+      subs.forEach((f) => f(ACC.user));
+    }
   } catch { /* offline — zostaje ostatnio znane konto */ }
   return ACC.user;
 }
 
 export async function logout() {
   if (!API) return;
-  try { await fetch(API + '/logout', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch { /* i tak wychodzimy */ }
-  store.set('account', null);
-  try { for (const k of await caches.keys()) await caches.delete(k); } catch { /* brak cache API */ }
-  location.replace(`https://${DOMAIN}/`);
+  try { await call('/logout', { method: 'POST', body: {} }); } catch { /* i tak wychodzimy */ }
+  if (WEB) { try { for (const k of await caches.keys()) await caches.delete(k); } catch { /* brak cache API */ } }
+  signedOut();
+}
+
+/* ---------- logowanie w aplikacji natywnej ---------- */
+export async function loginPassword(email, password) {
+  const r = await call('/login', { method: 'POST', body: { email, password } });
+  if (!r.ok) throw new Error(r.message || 'Nie udało się zalogować');
+  store.set('authToken', r.token); ACC.user = r.user; store.set('account', r.user);
+  return r.user;
+}
+export async function pairDevice(code) {
+  const r = await call('/pair', { method: 'POST', body: { code } });
+  if (!r.ok) throw new Error(r.message || 'Nie udało się sparować telefonu');
+  store.set('authToken', r.token); ACC.user = r.user; store.set('account', r.user);
+  return r.user;
+}
+export async function forgotPassword(email) { await call('/forgot', { method: 'POST', body: { email } }); }
+export async function updateMe(fields) {
+  const r = await call('/me', { method: 'PATCH', body: fields });
+  if (!r.ok) throw new Error(r.message || 'Nie udało się zapisać');
+  ACC.user = { ...ACC.user, ...r.user }; store.set('account', ACC.user);
+  subs.forEach((f) => f(ACC.user));
+  return ACC.user;
 }
 
 /* ---------- PIN dowódcy przypisany do konta ---------- */
@@ -51,10 +107,9 @@ export async function verifyAccountPin(pin) {
 export async function setAccountPin(pin, current) {
   if (!API) return { ok: false, message: 'Brak serwera kont' };
   try {
-    const r = await fetch(API + '/pin', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin, current }) });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) return { ok: false, message: j.message || 'Nie udało się zapisać PIN-u' };
-    ACC.user = { ...ACC.user, pinSalt: j.pinSalt, pinHash: j.pinHash, hasPin: true };
+    const r = await call('/pin', { method: 'POST', body: { pin, current } });
+    if (!r.ok) return { ok: false, message: r.message || 'Nie udało się zapisać PIN-u' };
+    ACC.user = { ...ACC.user, pinSalt: r.pinSalt, pinHash: r.pinHash, hasPin: true };
     store.set('account', ACC.user);
     return { ok: true };
   } catch { return { ok: false, message: 'Brak internetu — PIN ustawisz, gdy będzie połączenie' }; }
@@ -62,11 +117,25 @@ export async function setAccountPin(pin, current) {
 
 /* ---------- prywatny kanał grupy (klucz z serwera kont) ---------- */
 export const groupChannel = () => store.get('groupChannel', null);
-export async function refreshChannel(rotate = false) {
+export async function refreshChannel() {
   if (!API) return groupChannel();
-  const r = await fetch(API + '/channel', { method: rotate ? 'POST' : 'GET', credentials: 'include', cache: 'no-store', headers: rotate ? { 'Content-Type': 'application/json' } : {}, body: rotate ? JSON.stringify({ rotate: true }) : undefined });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.message || 'Nie udało się pobrać kanału grupy');
-  store.set('groupChannel', j.channel);
-  return j.channel;
+  const r = await call('/channel');
+  if (!r.ok) throw new Error(r.message || 'Nie udało się pobrać kanału grupy');
+  store.set('groupChannel', r.channel);
+  return r.channel;
+}
+
+/* ---------- książka grupy dla dowódcy: numer w sieci → imię, telefon (zapamiętana na akcje bez internetu) ---------- */
+export const accountRoster = () => store.get('acctRoster', {});
+export async function refreshRoster() {
+  const r = await call('/roster');
+  if (!r.ok) throw new Error('Brak książki grupy');
+  const m = {}; for (const x of r.roster) m[x.netno] = x;
+  store.set('acctRoster', m);
+  return m;
+}
+/** imię i telefon osoby o danym numerze w sieci (z książki grupy) */
+export function whoIs(netno) {
+  const x = accountRoster()[netno]; if (!x) return null;
+  return { name: x.kind === 'device' ? (x.holder ? `${x.name} · ${x.holder}` : x.name) : x.name, phone: x.phone, kind: x.kind };
 }

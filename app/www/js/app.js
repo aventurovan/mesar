@@ -21,7 +21,7 @@ import { loadConditions, lastConditions, windChill, dirName, sunInfo } from './i
 import { loadMeteo, lastMeteo, nowRow, next as meteoNext, bsp, BSP_LVL, wmo } from './meteo.js';
 import { simulate, weatherFn, CLO, THRESH } from './hypo.js';
 import { saria, SP, sariaCfg, setSariaCfg, sariaOn, listActions, loadPlan, planFeatures, planPls, planZones, sendObservation, zoneSectors } from './saria.js';
-import { ACC, canCommand, refreshAccount, logout, onAccount, hasAccountPin, verifyAccountPin, setAccountPin, groupChannel } from './account.js';
+import { ACC, canCommand, refreshAccount, logout, onAccount, hasAccountPin, verifyAccountPin, setAccountPin, groupChannel, needLogin, isDevice, accountLabel, loginPassword, pairDevice, forgotPassword, updateMe, whoIs } from './account.js';
 import { car, C, setCarRpt, loadRepeaters, pingCar, startCarLink, snrClass, fmtDb } from './carlink.js';
 
 const $ = (id) => document.getElementById(id);
@@ -600,13 +600,14 @@ function settingsBody() {
       <button class="btn small" id="demoBtn">${demo.on ? 'Wyłącz demo' : 'Tryb demo (bez radia)'}</button>
     </div>
     ${ACC.web && ACC.user ? `<div class="card"><div class="sec">Konto</div>
-      <div class="t13">${esc(ACC.user.name || ACC.user.email)} · <span class="muted">${esc({ admin: 'administrator', dowodca: 'dowódca', ratownik: 'ratownik' }[ACC.user.role] || ACC.user.role)}</span></div>
-      <div class="t12 muted">${esc(ACC.user.email)}</div>
-      <button class="btn small" id="logoutBtn">Wyloguj</button></div>` : ''}
+      <div class="t13">${esc(ACC.user.name || ACC.user.email)} · <span class="muted">${isDevice() ? 'telefon z wozu' : esc({ admin: 'administrator', dowodca: 'dowódca', ratownik: 'ratownik' }[ACC.user.role] || ACC.user.role)}</span></div>
+      <div class="t12 muted">${esc(ACC.user.email || '')}${ACC.user.netno ? ` · numer w sieci ${ACC.user.netno}` : ''}${ACC.user.phone ? ` · tel. ${esc(ACC.user.phone)}` : ''}</div>
+      ${isDevice() ? `<div class="field"><label for="accHolder">Kto ma teraz ten telefon (imię)</label><input id="accHolder" maxlength="30" value="${esc(ACC.user.holder || '')}" placeholder="np. Paweł"></div>` : ''}
+      <div class="row"><button class="btn small grow" id="accPhone">${ACC.user.phone ? 'Zmień numer telefonu' : 'Podaj numer telefonu'}</button><button class="btn small grow" id="logoutBtn">${isDevice() ? 'Odłącz telefon' : 'Wyloguj'}</button></div></div>` : ''}
     <div class="card"><div class="sec">Kim jestem</div>
       <div class="field"><label for="myRole">Rola</label><select id="myRole"><option value="cmd" ${me.isCmd ? 'selected' : ''}>Dowódca (wóz)</option><option value="r" ${me.isCmd ? '' : 'selected'}>Ratownik</option></select></div>
-      <div class="field"><label for="myName">Kryptonim (do 12 znaków, widzi go dowódca)</label><input id="myName" maxlength="20" value="${esc(roster()[me.id] || '')}" placeholder="np. Żbik-3"></div>
-      ${me.isCmd ? '<button class="btn small" id="pinBtn">Zmień PIN dowódcy</button>' : `<div class="row" style="align-items:flex-end"><div class="field" style="width:40%"><label for="myNo">Numer w sieci (1–${MAX_ID})</label><input id="myNo" type="number" min="1" max="${MAX_ID}" value="${me.id}"></div><div class="t13 muted grow">Zespół: <b>${esc(myTeamTxt())}</b><br>przydziela dowódca. Numer wybrany losowo; gdy ktoś ma ten sam, aplikacja sama zmieni.</div></div>`}
+      ${ACC.web && ACC.user && !me.isCmd ? '' : `<div class="field"><label for="myName">Kryptonim (do 12 znaków, widzi go dowódca)</label><input id="myName" maxlength="20" value="${esc(roster()[me.id] || '')}" placeholder="np. Żbik-3"></div>`}
+      ${me.isCmd ? '<button class="btn small" id="pinBtn">Zmień PIN dowódcy</button>' : ACC.web && ACC.user && ACC.user.netno ? `<div class="t13">Numer w sieci <b>${ACC.user.netno}</b> (stały, z konta) · kryptonim <b>${esc(roster()[me.id] || '')}</b><br><span class="muted">Zespół: <b>${esc(myTeamTxt())}</b> — przydziela dowódca.</span></div>` : `<div class="row" style="align-items:flex-end"><div class="field" style="width:40%"><label for="myNo">Numer w sieci (1–${MAX_ID})</label><input id="myNo" type="number" min="1" max="${MAX_ID}" value="${me.id}"></div><div class="t13 muted grow">Zespół: <b>${esc(myTeamTxt())}</b><br>przydziela dowódca. Numer wybrany losowo; gdy ktoś ma ten sam, aplikacja sama zmieni.</div></div>`}
     </div>
     <div class="card"><div class="sec">Przekaźnik wozu</div>
       <div class="t13 muted">Repeater w wozie musi być zapisany w kontaktach radia. Aplikacja co minutę sprawdza go discovery (SNR w obie strony), a gdy jest dalej — trace po zapamiętanej trasie.</div>
@@ -1233,6 +1234,56 @@ async function checkCmdPin() {
   toast('Trzy błędne próby — rola bez zmian', 3000);
   return false;
 }
+/* ---------- konto: logowanie w aplikacji natywnej, numer telefonu, stały numer w sieci ---------- */
+function loginScreen() {
+  let mode = 'konto';
+  const el = document.createElement('div'); el.id = 'loginScreen'; el.className = 'pinscreen'; el.style.cssText = 'position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:var(--bg);padding:16px';
+  const draw = (msg = '', ok = false) => {
+    el.innerHTML = `<div class="pinbox" style="max-width:380px;width:100%"><div class="t20">MeSAR — logowanie</div>
+      <div class="row" style="gap:6px;width:100%"><button class="stbtn ${mode === 'konto' ? 'on' : ''}" style="flex:1" data-lm="konto">Moje konto</button><button class="stbtn ${mode === 'woz' ? 'on' : ''}" style="flex:1" data-lm="woz">Telefon z wozu</button></div>
+      ${mode === 'konto' ? `<div class="field" style="width:100%"><label for="lgEmail">E-mail</label><input id="lgEmail" type="email" autocomplete="username"></div>
+        <div class="field" style="width:100%"><label for="lgPass">Hasło</label><input id="lgPass" type="password" autocomplete="current-password"></div>
+        <button class="btn acc big" style="width:100%" id="lgGo">Zaloguj</button>
+        <button class="btn small" id="lgForgot">Nie pamiętam hasła</button>`
+      : `<div class="t13 muted">Telefony grupy „Ratownik 1–6”. Kod parowania (6 cyfr) daje admin w panelu kont na mesar.pl.</div>
+        <div class="field" style="width:100%"><label for="lgCode">Kod parowania</label><input id="lgCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" style="font-size:24px;letter-spacing:6px;text-align:center"></div>
+        <button class="btn acc big" style="width:100%" id="lgPair">Sparuj telefon</button>`}
+      <div class="t13 ${ok ? 'ok' : 'bad'}" style="min-height:18px">${esc(msg)}</div>
+      <div class="t12 muted">Po zalogowaniu aplikacja działa także bez internetu.</div></div>`;
+    el.querySelectorAll('[data-lm]').forEach((b) => (b.onclick = () => { mode = b.dataset.lm; draw(); }));
+    const done = () => { el.remove(); location.reload(); };
+    const run = async (f) => { try { await f(); } catch (e) { draw(navigator.onLine ? e.message : 'Brak internetu — pierwsze logowanie wymaga połączenia'); } };
+    if (el.querySelector('#lgGo')) el.querySelector('#lgGo').onclick = () => run(async () => { await loginPassword(el.querySelector('#lgEmail').value.trim(), el.querySelector('#lgPass').value); done(); });
+    if (el.querySelector('#lgForgot')) el.querySelector('#lgForgot').onclick = () => run(async () => { const e = el.querySelector('#lgEmail').value.trim(); if (!e) return draw('Wpisz najpierw e-mail'); await forgotPassword(e); draw('Jeśli konto istnieje, link do ustawienia hasła jest na e-mailu.', true); });
+    if (el.querySelector('#lgPair')) el.querySelector('#lgPair').onclick = () => run(async () => { await pairDevice(el.querySelector('#lgCode').value.trim()); done(); });
+  };
+  draw(); document.body.appendChild(el);
+}
+let phoneAsked = false;
+function askPhone(force) {
+  if (phoneAsked && !force) return; phoneAsked = true;
+  const el = document.createElement('div'); el.id = 'pinScreen';
+  el.innerHTML = `<div class="pinbox" style="max-width:380px"><div class="t20">Numer telefonu</div>
+    <div class="t13 muted">${isDevice() ? 'Numer tego telefonu z wozu' : 'Twój numer'} — widzi go tylko dowódca, żeby mógł zadzwonić w akcji.</div>
+    <div class="field" style="width:100%"><label for="phIn">Telefon</label><input id="phIn" type="tel" inputmode="tel" value="${esc(ACC.user?.phone || '')}" placeholder="600 000 000"></div>
+    <button class="btn acc big" style="width:100%" id="phSave">Zapisz</button>${force ? '<button class="btn small" id="phX">Anuluj</button>' : ''}
+    <div class="t13 bad" id="phErr" style="min-height:18px"></div></div>`;
+  document.body.appendChild(el);
+  el.querySelector('#phSave').onclick = async () => {
+    const v = el.querySelector('#phIn').value.trim();
+    if (v.replace(/\D/g, '').length < 9) { el.querySelector('#phErr').textContent = 'Podaj numer (co najmniej 9 cyfr)'; return; }
+    try { await updateMe({ phone: v }); el.remove(); toast('Numer zapisany', 2000); render(true); } catch (e) { el.querySelector('#phErr').textContent = e.message; }
+  };
+  if (el.querySelector('#phX')) el.querySelector('#phX').onclick = () => el.remove();
+}
+/** konto ma stały numer w sieci (Ratownik 1–6 albo przydzielony do osoby) i nazwę — ustaw je w aplikacji */
+function applyAccountIdentity() {
+  const u = ACC.user; if (!u || !u.netno) return;
+  store.set('rescuerId', u.netno); store.set('fixedId', true);
+  const r = roster(); const n = accountLabel();
+  if (n && r[u.netno] !== n) { r[u.netno] = n; setRoster(r); }
+  if (!me.isCmd && me.id !== u.netno) { me.id = u.netno; pushSarVars(me.id, me.team); hello().catch(() => {}); render(true); }
+}
 let lastPin = '';
 let showKey = false;
 async function newAccountPin(title, sub, current) {
@@ -1500,7 +1551,9 @@ function bind() {
   if ($('usbBtn')) $('usbBtn').onclick = () => act(() => connectSerial());
   if ($('discBtn')) $('discBtn').onclick = () => act(() => disconnect());
   if ($('demoBtn')) $('demoBtn').onclick = () => { if (demo.on) { stopDemo(); updTransport(); } else startDemo(); render(true); };
-  if ($('logoutBtn')) $('logoutBtn').onclick = () => logout();
+  if ($('logoutBtn')) $('logoutBtn').onclick = () => { if (confirm(isDevice() ? 'Odłączyć ten telefon? Ponowne użycie wymaga kodu parowania od admina.' : 'Wylogować?')) logout(); };
+  if ($('accPhone')) $('accPhone').onclick = () => askPhone(true);
+  if ($('accHolder')) $('accHolder').onchange = () => act(async () => { await updateMe({ holder: $('accHolder').value.trim() }); applyAccountIdentity(); toast('Zapisano', 1500); });
   if ($('myRole')) $('myRole').onchange = async () => {
     const toCmd = $('myRole').value === 'cmd';
     if (toCmd && !me.isCmd && !(await checkCmdPin())) { $('myRole').value = 'r'; return; }
@@ -1590,9 +1643,11 @@ saria.on('change', () => { if (me.isCmd && ['wywiad', 'ustawienia', 'mapa', 'sek
 sar.on('log', (e) => { if (me.isCmd && sariaCfg().auto && (isClue(e.code) || e.code === REPORT.FOUND) && e.lat != null && e.seq != null) sendObservation(e, teamOf(e.id) ? teamName(teamOf(e.id)) : '').catch(() => {}); });
 photos.on('change', () => { if (me.isCmd && dtab === 'znaleziska') render(true); });
 render(true);
-roleChooser();
+if (needLogin()) loginScreen(); else { if (ACC.web && ACC.user && !canCommand()) store.set('roleChosen', true); roleChooser(); }
 onAccount(() => {
   applyGroupChannel();
+  applyAccountIdentity();
+  if (!ACC.user.phone && navigator.onLine) askPhone(false);
   if (!canCommand() && me.isCmd) { me.id = store.get('rescuerId', 10 + Math.floor(Math.random() * (MAX_ID - 10))); pushSarVars(me.id, me.team); destroyMap(); toast('Konto ratownika — przełączono na rolę ratownika', 4000); render(true); }
   const rc = document.getElementById('pinScreen'); if (rc && !store.get('roleChosen', false)) { rc.remove(); roleChooser(); } if (dtab === 'ustawienia' || screen === 'ustawienia') render(true); });
 refreshAccount();
