@@ -5,10 +5,11 @@ from playwright.sync_api import sync_playwright
 WWW = os.path.join(os.path.dirname(__file__), '..', 'www'); OUT = os.path.join(os.path.dirname(__file__), 'out')
 srv = http.server.ThreadingHTTPServer(('127.0.0.1', 8769), functools.partial(http.server.SimpleHTTPRequestHandler, directory=WWW))
 threading.Thread(target=srv.serve_forever, daemon=True).start()
+KEY = os.urandom(16).hex()
 def init(id_, extra=''):
     return ("localStorage.clear(); localStorage.setItem('mesar.roleChosen','true'); localStorage.setItem('mesar.theme','\"noc\"');"
             f"localStorage.setItem('mesar.myId','{id_}'); localStorage.setItem('mesar.netUrl','\"ws://127.0.0.1:8787\"');"
-            "localStorage.setItem('mesar.channel', JSON.stringify({name:'#mesar-nettest-" + str(os.getpid()) + "', secret:null}));" + extra)
+            "localStorage.setItem('mesar.channel', JSON.stringify({name:'MeSAR-nettest', secret:'" + KEY + "'}));" + extra)
 with sync_playwright() as p:
     b = p.chromium.launch()
     errs = []

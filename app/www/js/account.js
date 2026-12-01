@@ -21,7 +21,7 @@ export async function refreshAccount() {
   try {
     const r = await fetch(API + '/me', { credentials: 'include', cache: 'no-store' });
     if (r.status === 401) { store.set('account', null); location.replace(`https://${DOMAIN}/?next=app`); return null; }
-    if (r.ok) { ACC.user = (await r.json()).user; store.set('account', ACC.user); subs.forEach((f) => f(ACC.user)); }
+    if (r.ok) { ACC.user = (await r.json()).user; store.set('account', ACC.user); await refreshChannel(); subs.forEach((f) => f(ACC.user)); }
   } catch { /* offline — zostaje ostatnio znane konto */ }
   return ACC.user;
 }
@@ -32,4 +32,41 @@ export async function logout() {
   store.set('account', null);
   try { for (const k of await caches.keys()) await caches.delete(k); } catch { /* brak cache API */ }
   location.replace(`https://${DOMAIN}/`);
+}
+
+/* ---------- PIN dowódcy przypisany do konta ---------- */
+export const hasAccountPin = () => !!(ACC.user && ACC.user.pinHash);
+
+async function pbkdf2(pin, salt) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits']);
+  const b = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: 100000 }, k, 256);
+  return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+/** sprawdza PIN lokalnie (działa bez internetu) */
+export async function verifyAccountPin(pin) {
+  if (!hasAccountPin()) return false;
+  return (await pbkdf2(pin, ACC.user.pinSalt)) === ACC.user.pinHash;
+}
+/** ustawia albo zmienia PIN na serwerze; zwraca {ok, message} */
+export async function setAccountPin(pin, current) {
+  if (!API) return { ok: false, message: 'Brak serwera kont' };
+  try {
+    const r = await fetch(API + '/pin', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin, current }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return { ok: false, message: j.message || 'Nie udało się zapisać PIN-u' };
+    ACC.user = { ...ACC.user, pinSalt: j.pinSalt, pinHash: j.pinHash, hasPin: true };
+    store.set('account', ACC.user);
+    return { ok: true };
+  } catch { return { ok: false, message: 'Brak internetu — PIN ustawisz, gdy będzie połączenie' }; }
+}
+
+/* ---------- prywatny kanał grupy (klucz z serwera kont) ---------- */
+export const groupChannel = () => store.get('groupChannel', null);
+export async function refreshChannel(rotate = false) {
+  if (!API) return groupChannel();
+  const r = await fetch(API + '/channel', { method: rotate ? 'POST' : 'GET', credentials: 'include', cache: 'no-store', headers: rotate ? { 'Content-Type': 'application/json' } : {}, body: rotate ? JSON.stringify({ rotate: true }) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.message || 'Nie udało się pobrać kanału grupy');
+  store.set('groupChannel', j.channel);
+  return j.channel;
 }

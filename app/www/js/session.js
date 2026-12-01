@@ -47,11 +47,12 @@ export async function hashtagSecret(name) {
   const d = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(name)));
   return hex(d.subarray(0, 16));
 }
-export const channelCfg = () => store.get('channel', { name: '#mesar-test', secret: null });
+/* Kanał akcji jest zawsze prywatny (losowy klucz 16 B). Kanały #hashtag — klucz wynika z nazwy, więc odczyta je każdy — są wyłączone. */
+export const channelCfg = () => { const c = store.get('channel', null); return c && c.secret && !c.name.startsWith('#') ? c : { name: '', secret: null }; };
 export async function setChannelCfg(name, secret) {
-  const s = secret || (name.startsWith('#') ? await hashtagSecret(name) : null);
-  if (!s || !/^[0-9a-f]{32}$/.test(s)) throw new Error('Kanał prywatny wymaga klucza (32 znaki hex)');
-  store.set('channel', { name, secret: s });
+  name = String(name || '').trim().replace(/^#+/, '') || 'MeSAR-GPR';
+  if (!secret || !/^[0-9a-f]{32}$/.test(secret)) throw new Error('Kanał prywatny wymaga klucza (32 znaki hex)');
+  store.set('channel', { name, secret });
   if (S.connected) await ensureChannel();
 }
 async function readSlot(i) {
@@ -64,8 +65,8 @@ async function readSlot(i) {
 }
 /* znajdź kanał akcji w radiu; gdy go nie ma — dodaj w pierwszym wolnym miejscu */
 export async function ensureChannel() {
-  let cfg = channelCfg();
-  if (!cfg.secret) { await setChannelCfg(cfg.name); cfg = channelCfg(); }
+  const cfg = channelCfg();
+  if (!cfg.secret) { S.channelOk = false; changed(); throw new Error('Brak klucza kanału grupy — zaloguj się albo wpisz klucz od dowódcy (Ustawienia → Kanał akcji)'); }
   const max = (S.dev && S.dev.maxChannels) || 8;
   let free = -1;
   for (let i = 0; i < max; i++) {

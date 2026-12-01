@@ -12,6 +12,9 @@
  *   POST /auth/forgot  {email}                       → zawsze {ok:true}; link na e-mail, jeśli konto istnieje
  *   POST /auth/reset   {token, password}             → {ok:true} + logowanie
  *   GET  /auth/check?role=dowodca                    → 204 | 401 | 403  (dla bramek Pages)
+ *   GET  /auth/channel                               → {channel:{name, secret, ver}} — prywatny kanał MeshCore grupy (tylko zalogowani)
+ *   POST /auth/channel {rotate:true}                 → nowy klucz kanału (dowódca/admin)
+ *   POST /auth/pin     {pin, current|password}       → PIN dowódcy (4 cyfry); /auth/me zwraca jego weryfikator do sprawdzania offline
  *   admin: GET /auth/users · POST /auth/users {email,name,role} · PATCH /auth/users/<id> {name,role,active} · POST /auth/users/<id>/link
  *
  * Pierwszy admin: zmienna ADMIN_EMAIL (repo: MESAR_ADMIN_EMAIL). „Nie pamiętam hasła” na ten adres zakłada konto admina, jeśli go jeszcze nie ma.
@@ -69,13 +72,15 @@ export class Accounts {
     this.sql = state.storage.sql;
     this.sql.exec(`CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT UNIQUE NOT NULL, name TEXT NOT NULL DEFAULT '', role TEXT NOT NULL,
       salt TEXT, hash TEXT, active INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL, last_login INTEGER)`);
+    for (const c of ['pin_salt TEXT', 'pin_hash TEXT']) { try { this.sql.exec(`ALTER TABLE users ADD COLUMN ${c}`); } catch { /* kolumna już jest */ } }
     this.sql.exec('CREATE TABLE IF NOT EXISTS sessions (th TEXT PRIMARY KEY, uid INTEGER NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS links (th TEXT PRIMARY KEY, uid INTEGER NOT NULL, expires INTEGER NOT NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS tries (k TEXT PRIMARY KEY, win INTEGER NOT NULL, n INTEGER NOT NULL)');
   }
 
   get domain() { return this.env.DOMAIN || 'mesar.pl'; }
-  pub(u) { return u && { id: u.id, email: u.email, name: u.name, role: u.role, active: !!u.active, hasPassword: !!u.hash, created: u.created, lastLogin: u.last_login }; }
+  pub(u) { return u && { id: u.id, email: u.email, name: u.name, role: u.role, active: !!u.active, hasPassword: !!u.hash, hasPin: !!u.pin_hash, created: u.created, lastLogin: u.last_login }; }
   user(where, ...a) { const r = [...this.sql.exec(`SELECT * FROM users WHERE ${where}`, ...a)]; return r[0] || null; }
 
   /* limit prób: 10 na 15 min na klucz (adres e-mail, IP) */
@@ -143,7 +148,7 @@ export class Accounts {
     }
     if (p === '/me') {
       const s = await this.session(req);
-      return s ? json({ user: this.pub(s.u) }) : json({ error: 'unauthorized' }, 401);
+      return s ? json({ user: { ...this.pub(s.u), pinSalt: s.u.pin_salt || null, pinHash: s.u.pin_hash || null } }) : json({ error: 'unauthorized' }, 401);
     }
     if (p === '/check') {
       const s = await this.session(req);
@@ -187,6 +192,41 @@ export class Accounts {
       return u ? this.login(u) : json({ error: 'inactive', message: 'Konto jest wyłączone.' }, 403);
     }
 
+    /* Kanał MeshCore grupy: zawsze prywatny (losowy klucz 16 B), dostają go tylko zalogowani członkowie.
+       Dowódca/admin może wygenerować nowy klucz (np. gdy ktoś odszedł z grupy). */
+    if (p === '/channel') {
+      const s = await this.session(req);
+      if (!s) return json({ error: 'unauthorized' }, 401);
+      const get = () => { const r = [...this.sql.exec("SELECT v FROM settings WHERE k = 'channel'")][0]; return r ? JSON.parse(r.v) : null; };
+      let ch = get();
+      const rotate = req.method === 'POST' && body.rotate;
+      if (rotate && s.u.role === 'ratownik') return json({ error: 'forbidden', message: 'Nowy klucz kanału generuje dowódca.' }, 403);
+      if (!ch || rotate) {
+        const name = String(body.name || (ch && ch.name) || 'MeSAR-GPR').replace(/[^\w .-]/g, '').slice(0, 30) || 'MeSAR-GPR';
+        ch = { name: name.replace(/^#+/, ''), secret: rnd(16), ver: ((ch && ch.ver) || 0) + 1, ts: Date.now() };
+        this.sql.exec("INSERT OR REPLACE INTO settings (k, v) VALUES ('channel', ?)", JSON.stringify(ch));
+      }
+      return json({ channel: ch });
+    }
+
+    /* PIN dowódcy: 4 cyfry, ustawia sam dowódca po założeniu konta (zmiana wymaga obecnego PIN-u albo hasła) */
+    if (p === '/pin' && req.method === 'POST') {
+      const s = await this.session(req);
+      if (!s) return json({ error: 'unauthorized' }, 401);
+      if (s.u.role === 'ratownik') return json({ error: 'forbidden', message: 'PIN dowódcy ustawiają tylko dowódcy.' }, 403);
+      const pin = String(body.pin || '');
+      if (!/^\d{4}$/.test(pin)) return json({ error: 'pin', message: 'PIN to 4 cyfry.' }, 400);
+      if (s.u.pin_hash) {
+        if (this.limited('p:' + s.u.id)) return json({ error: 'too_many', message: 'Za dużo prób. Spróbuj za 15 minut.' }, 429);
+        const cur = String(body.current || ''), pass = String(body.password || '');
+        const ok = (cur && eq(await pbkdf2(cur, s.u.pin_salt), s.u.pin_hash)) || (pass && s.u.hash && eq(await pbkdf2(pass, s.u.salt), s.u.hash));
+        if (!ok) return json({ error: 'bad_pin', message: 'Obecny PIN jest nieprawidłowy.' }, 403);
+      }
+      const salt = rnd(16), h = await pbkdf2(pin, salt);
+      this.sql.exec('UPDATE users SET pin_salt = ?, pin_hash = ? WHERE id = ?', salt, h, s.u.id);
+      return json({ ok: true, pinSalt: salt, pinHash: h });
+    }
+
     /* ---------- admin ---------- */
     if (p.startsWith('/users')) {
       const s = await this.session(req);
@@ -210,6 +250,7 @@ export class Accounts {
         if (u.id === s.u.id && (body.role && body.role !== 'admin' || body.active === false)) return json({ error: 'self', message: 'Nie możesz odebrać sobie roli admina ani wyłączyć swojego konta.' }, 400);
         if (body.name != null) this.sql.exec('UPDATE users SET name = ? WHERE id = ?', String(body.name).trim().slice(0, 40), u.id);
         if (body.role != null) { if (!ROLES.includes(body.role)) return json({ error: 'role' }, 400); this.sql.exec('UPDATE users SET role = ? WHERE id = ?', body.role, u.id); }
+        if (body.resetPin) this.sql.exec('UPDATE users SET pin_salt = NULL, pin_hash = NULL WHERE id = ?', u.id);
         if (body.active != null) { this.sql.exec('UPDATE users SET active = ? WHERE id = ?', body.active ? 1 : 0, u.id); if (!body.active) { this.sql.exec('DELETE FROM sessions WHERE uid = ?', u.id); this.sql.exec('DELETE FROM links WHERE uid = ?', u.id); } }
         return json({ user: this.pub(this.user('id = ?', u.id)) });
       }

@@ -77,3 +77,6 @@ Kontrola po wdrożeniu: `https://api.mesar.pl/health`, `https://app.mesar.pl`, w
 - Pierwszy admin: adres ze zmiennej repozytorium `MESAR_ADMIN_EMAIL` (domyślnie `kontakt@mesar.pl`). Na stronie logowania „Nie pamiętam hasła” z tym adresem zakłada konto admina i wysyła link do ustawienia hasła.
 - Linki (zaproszenie, nowe hasło) idą SMTP z `kontakt@mesar.pl` przez pocztę na Kylos (`mail.mesar.pl:465`). Wymaga sekretu repozytorium `SMTP_PASS` (hasło skrzynki). Opcjonalne zmienne: `SMTP_USER`, `SMTP_HOST`, `SMTP_PORT` (587 = STARTTLS). Bez poczty admin widzi link w panelu i przekazuje go sam.
 - Aplikacja natywna (Android/iOS) na razie nie wymaga logowania — osobny etap.
+- **PIN dowódcy** jest przypisany do konta: dowódca ustala 4 cyfry przy pierwszym przejściu na rolę dowódcy (`POST /auth/pin`), aplikacja sprawdza go potem także bez internetu. Zapomniany PIN kasuje admin w panelu kont.
+- **Kanał MeshCore grupy jest zawsze prywatny**: losowy klucz 16 B trzymany na serwerze (`GET /auth/channel`), dostają go tylko zalogowani; kanały #hashtag są wyłączone. Dowódca może wygenerować nowy klucz (Ustawienia → Kanał akcji → Nowy klucz) i pokazać go do ręcznego wpisania w radiach bez aplikacji.
+- Ratownik łączy się z radiem tylko przez Bluetooth; USB zostaje dla dowódcy (laptop w wozie).

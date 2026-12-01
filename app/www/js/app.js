@@ -21,7 +21,7 @@ import { loadConditions, lastConditions, windChill, dirName, sunInfo } from './i
 import { loadMeteo, lastMeteo, nowRow, next as meteoNext, bsp, BSP_LVL, wmo } from './meteo.js';
 import { simulate, weatherFn, CLO, THRESH } from './hypo.js';
 import { saria, SP, sariaCfg, setSariaCfg, sariaOn, listActions, loadPlan, planFeatures, planPls, planZones, sendObservation, zoneSectors } from './saria.js';
-import { ACC, canCommand, refreshAccount, logout, onAccount } from './account.js';
+import { ACC, canCommand, refreshAccount, logout, onAccount, hasAccountPin, verifyAccountPin, setAccountPin, groupChannel, refreshChannel } from './account.js';
 import { car, C, setCarRpt, loadRepeaters, pingCar, startCarLink, snrClass, fmtDb } from './carlink.js';
 
 const $ = (id) => document.getElementById(id);
@@ -71,7 +71,14 @@ net.on('text', ({ from, text }) => {
 let netState = null;
 net.on('change', () => { updTransport(); if (NS.state !== netState || screen === 'ustawienia' || dtab === 'ustawienia') { netState = NS.state; render(); } });
 session.on('change', () => { updTransport(); render(); });
-(async () => { let c = channelCfg(); if (!c.secret && c.name.startsWith('#')) { await setChannelCfg(c.name); c = channelCfg(); } startNet(c.secret); })();
+setTimeout(() => { startNet(channelCfg().secret); applyGroupChannel(); }, 0);
+/* klucz kanału z konta: gdy serwer ma inny niż zapisany w telefonie — przyjmij go (i wpisz do radia) */
+async function applyGroupChannel() {
+  const g = groupChannel(); if (!g) return;
+  const c = channelCfg();
+  if (c.secret === g.secret && c.name === g.name) return;
+  try { await setChannelCfg(g.name, g.secret); startNet(g.secret); toast(`Kanał grupy: ${g.name}`, 2500); render(true); } catch (e) { toast(e.message, 4000); }
+}
 session.on('log', (m) => console.log('[radio]', m));
 session.on('ready', () => pushSarVars(me.id, me.team));
 sar.on('idChanged', (n) => pushSarVars(n, me.team));
@@ -588,7 +595,7 @@ function settingsBody() {
   const cfg = channelCfg();
   return `<div class="card"><div class="sec">Radio</div>
       <div class="t13 muted">${S.connected ? `Połączono: ${esc(ble.device?.name || '')}${S.self ? ' · ' + esc(S.self.name) : ''} · bateria ${batTxt(battPct())}` : demo.on ? 'Tryb demo (bez radia)' : 'Nie połączono'}</div>
-      ${S.connected ? '<button class="btn small" id="discBtn">Rozłącz</button>' : `<div class="row">${ble.serialAvailable() ? '<button class="btn acc grow" id="usbBtn">Połącz przez USB</button>' : ''}<button class="btn ${ble.serialAvailable() ? '' : 'acc'} grow" id="connBtn">${ble.native ? 'Szukaj radia' : 'Bluetooth'}</button></div>`}
+      ${S.connected ? '<button class="btn small" id="discBtn">Rozłącz</button>' : `<div class="row">${me.isCmd && ble.serialAvailable() ? '<button class="btn acc grow" id="usbBtn">Połącz przez USB</button>' : ''}<button class="btn ${me.isCmd && ble.serialAvailable() ? '' : 'acc'} grow" id="connBtn">${ble.native ? 'Szukaj radia' : 'Bluetooth'}</button></div>`}
       ${scanList.map((d) => `<button class="item" data-dev="${esc(d.id)}"><b>${esc(d.name || d.id)}</b></button>`).join('')}
       <button class="btn small" id="demoBtn">${demo.on ? 'Wyłącz demo' : 'Tryb demo (bez radia)'}</button>
     </div>
@@ -599,7 +606,7 @@ function settingsBody() {
     <div class="card"><div class="sec">Kim jestem</div>
       <div class="field"><label for="myRole">Rola</label><select id="myRole"><option value="cmd" ${me.isCmd ? 'selected' : ''}>Dowódca (wóz)</option><option value="r" ${me.isCmd ? '' : 'selected'}>Ratownik</option></select></div>
       <div class="field"><label for="myName">Kryptonim (do 12 znaków, widzi go dowódca)</label><input id="myName" maxlength="20" value="${esc(roster()[me.id] || '')}" placeholder="np. Żbik-3"></div>
-      ${me.isCmd ? (ACC.web && ACC.user ? '' : '<button class="btn small" id="pinBtn">Zmień PIN dowódcy</button>') : `<div class="row" style="align-items:flex-end"><div class="field" style="width:40%"><label for="myNo">Numer w sieci (1–${MAX_ID})</label><input id="myNo" type="number" min="1" max="${MAX_ID}" value="${me.id}"></div><div class="t13 muted grow">Zespół: <b>${esc(myTeamTxt())}</b><br>przydziela dowódca. Numer wybrany losowo; gdy ktoś ma ten sam, aplikacja sama zmieni.</div></div>`}
+      ${me.isCmd ? '<button class="btn small" id="pinBtn">Zmień PIN dowódcy</button>' : `<div class="row" style="align-items:flex-end"><div class="field" style="width:40%"><label for="myNo">Numer w sieci (1–${MAX_ID})</label><input id="myNo" type="number" min="1" max="${MAX_ID}" value="${me.id}"></div><div class="t13 muted grow">Zespół: <b>${esc(myTeamTxt())}</b><br>przydziela dowódca. Numer wybrany losowo; gdy ktoś ma ten sam, aplikacja sama zmieni.</div></div>`}
     </div>
     <div class="card"><div class="sec">Przekaźnik wozu</div>
       <div class="t13 muted">Repeater w wozie musi być zapisany w kontaktach radia. Aplikacja co minutę sprawdza go discovery (SNR w obie strony), a gdy jest dalej — trace po zapamiętanej trasie.</div>
@@ -612,7 +619,6 @@ function settingsBody() {
     <div class="card"><div class="sec">Łącze internetowe</div>
       <div class="t13 muted">Drugie łącze obok radia: gdy jest zasięg komórkowy, ramki idą też przez internet (szyfrowane kluczem kanału akcji). ${me.isCmd ? 'Dowódca przekazuje ramki między radiem a internetem (most w wozie).' : ''}</div>
       <div class="t13">Stan: <b class="${NS.state === 'on' ? 'ok' : NS.state === 'off' ? '' : 'warn'}">${{ on: 'połączono', off: 'wyłączone', connecting: 'łączę…', reconnecting: 'łączę ponownie…', offline: 'brak internetu', 'brak serwera': 'brak adresu serwera' }[NS.state] || NS.state}</b>${NS.state === 'on' ? ` · w akcji online: ${NS.peers}` : ''}${NS.lastRx ? ' · ostatnia ramka ' + hhmm(NS.lastRx) : ''}${pendingPhotos() ? ' · zdjęcia w kolejce: ' + pendingPhotos() : ''}</div>
-      ${channelCfg().name.startsWith('#') ? '<div class="t12 warn">Kanał #hashtag: każdy, kto zna jego nazwę, odczyta ramki (radiem i internetem). Na akcje użyj kanału prywatnego z kluczem.</div>' : ''}
       <div class="field"><label for="netUrlIn">Adres serwera</label><div class="row"><input id="netUrlIn" value="${esc(store.get('netUrl', ''))}" placeholder="${esc(netUrl() || 'wss://api.<domena>')}"><button class="btn small" id="netSave">Zapisz</button></div></div>
       <button class="btn small ${netEnabled() ? '' : 'acc'}" id="netOnBtn">${netEnabled() ? 'Wyłącz łącze internetowe' : 'Włącz łącze internetowe'}</button>
     </div>
@@ -632,10 +638,15 @@ function settingsBody() {
       <div class="row"><button class="btn small grow" id="srSave">Zapisz</button><button class="btn small grow" id="srTest">Sprawdź połączenie</button></div>
       ${SP.err ? `<div class="t13 bad">${esc(SP.err)}</div>` : SP.actions ? `<div class="t13 ok">Połączono · aktywnych akcji: ${SP.actions.length}</div>` : ''}
     </div>`; })() : ''}
-    <div class="card"><div class="sec">Kanał akcji</div><div class="t13 muted">${esc(cfg.name)} ${S.channelOk ? '· w radiu' : ''}</div>
-      <div class="field"><label for="chName">Nazwa (#hashtag albo prywatny)</label><input id="chName" value="${esc(cfg.name)}"></div>
-      <div class="field"><label for="chKey">Klucz (tylko kanał prywatny, 32 hex)</label><input id="chKey" placeholder="puste dla #hashtag"></div>
-      <button class="btn small" id="chSave">Zapisz kanał</button></div>
+    <div class="card"><div class="sec">Kanał akcji (prywatny)</div>
+      <div class="t13">${cfg.secret ? `<b>${esc(cfg.name)}</b>${S.channelOk ? ' · w radiu' : ''}` : '<span class="bad">Brak klucza kanału</span>'}</div>
+      <div class="t12 muted">Ramki SAR idą tylko kanałem prywatnym z losowym kluczem. ${ACC.web && ACC.user ? 'Klucz przychodzi z Twojego konta.' : 'Klucz podaje dowódca (32 znaki) — po zalogowaniu w aplikacji przyjdzie sam.'}</div>
+      ${ACC.web && ACC.user ? (canCommand() ? `<div class="row"><button class="btn small grow" id="chShow">${showKey ? 'Ukryj klucz' : 'Pokaż klucz (dla radia bez aplikacji)'}</button><button class="btn small grow" id="chRotate">Nowy klucz</button></div>
+        ${showKey && cfg.secret ? `<div class="t13" style="word-break:break-all;font-family:monospace">${esc(cfg.secret)}</div>` : ''}` : '')
+        : `<div class="field"><label for="chName">Nazwa kanału</label><input id="chName" value="${esc(cfg.name || 'MeSAR-GPR')}"></div>
+      <div class="field"><label for="chKey">Klucz kanału (32 znaki 0–9 a–f)</label><input id="chKey" placeholder="od dowódcy" autocomplete="off"></div>
+      <button class="btn small" id="chSave">Zapisz kanał</button>`}
+    </div>
     <div class="card"><div class="sec">Pozycja</div>
       <div class="grid4" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[['auto', 'Auto'], ['wio', 'GPS Wio'], ['telefon', 'Telefon']].map(([k, n]) => `<button class="stbtn ${G.mode === k ? 'on' : ''}" style="font-size:13px" data-gps="${k}">${n}</button>`).join('')}</div>
       <div class="t13 muted">${esc(gpsStatus().text)}${G.bg ? ' · śledzenie w tle włączone' : ble.native ? '' : ' · w przeglądarce tylko z włączonym ekranem'}</div>
@@ -1202,8 +1213,15 @@ function askPin(title, sub = '') {
 }
 async function checkCmdPin() {
   if (ACC.web && ACC.user) {
-    if (canCommand()) return true;   // konto dowódcy/admina zastępuje PIN
-    toast('Twoje konto ma rolę ratownika — rolę dowódcy nadaje administrator', 4000);
+    if (!canCommand()) { toast('Twoje konto ma rolę ratownika — rolę dowódcy nadaje administrator', 4000); return false; }
+    if (!hasAccountPin()) return newAccountPin('Ustal PIN dowódcy', 'Pierwsze wejście jako dowódca — wybierz 4 cyfry');
+    for (let i = 0; i < 3; i++) {
+      const p = await askPin('PIN dowódcy', i ? 'Błędny PIN — spróbuj ponownie' : 'Podaj swój PIN dowódcy');
+      if (p == null) return false;
+      if (await verifyAccountPin(p)) { lastPin = p; return true; }
+      navigator.vibrate?.(300);
+    }
+    toast('Trzy błędne próby — rola bez zmian. Zapomniany PIN skasuje administrator.', 4000);
     return false;
   }
   for (let i = 0; i < 3; i++) {
@@ -1215,7 +1233,23 @@ async function checkCmdPin() {
   toast('Trzy błędne próby — rola bez zmian', 3000);
   return false;
 }
+let lastPin = '';
+let showKey = false;
+async function newAccountPin(title, sub, current) {
+  const a = await askPin(title, sub); if (a == null) return false;
+  const b = await askPin('Powtórz PIN', ''); if (b == null) return false;
+  if (a !== b) { toast('PIN-y się różnią — spróbuj jeszcze raz', 3000); return false; }
+  const r = await setAccountPin(a, current);
+  toast(r.ok ? 'PIN dowódcy zapisany na Twoim koncie' : r.message, 3500);
+  return r.ok;
+}
 async function changeCmdPin() {
+  if (ACC.web && ACC.user) {
+    lastPin = '';
+    if (hasAccountPin() && !(await checkCmdPin())) return;
+    await newAccountPin('Nowy PIN', '4 cyfry', lastPin);
+    return;
+  }
   if (!(await checkCmdPin())) return;
   const a = await askPin('Nowy PIN', '4 cyfry'); if (a == null) return;
   const b = await askPin('Powtórz nowy PIN', ''); if (b == null) return;
@@ -1482,6 +1516,11 @@ function bind() {
   if ($('pinBtn')) $('pinBtn').onclick = () => changeCmdPin();
   if ($('myName')) $('myName').onchange = () => { const r = roster(); r[me.id] = $('myName').value.trim() || r[me.id]; setRoster(r); };
   if ($('myNo')) $('myNo').onchange = () => { const v = Math.round(+$('myNo').value); if (!(v >= 1 && v <= MAX_ID)) { $('myNo').value = me.id; return toast(`Numer 1–${MAX_ID}`, 2000); } const r = roster(); if (r[me.id] && !r[v]) { r[v] = r[me.id]; setRoster(r); } me.id = v; pushSarVars(v, me.team); hello().catch(() => {}); render(true); };
+  if ($('chShow')) $('chShow').onclick = () => { showKey = !showKey; render(true); };
+  if ($('chRotate')) $('chRotate').onclick = () => act(async () => {
+    if (!confirm('Wygenerować nowy klucz kanału grupy? Wszyscy zalogowani dostaną go przy następnym połączeniu z internetem, a radia bez aplikacji trzeba przestawić ręcznie. Nie rób tego w trakcie akcji.')) return;
+    await refreshChannel(true); await applyGroupChannel();
+  });
   if ($('chSave')) $('chSave').onclick = () => act(async () => { await setChannelCfg($('chName').value.trim(), $('chKey').value.trim().toLowerCase() || null); startNet(channelCfg().secret); toast('Kanał zapisany', 2000); render(true); });
   if ($('netOnBtn')) $('netOnBtn').onclick = () => { setNet(!netEnabled(), null); render(true); };
   if ($('netSave')) $('netSave').onclick = () => { setNet(true, $('netUrlIn').value); toast('Adres serwera zapisany', 2000); render(true); };
@@ -1557,11 +1596,12 @@ photos.on('change', () => { if (me.isCmd && dtab === 'znaleziska') render(true);
 render(true);
 roleChooser();
 onAccount(() => {
+  applyGroupChannel();
   if (!canCommand() && me.isCmd) { me.id = store.get('rescuerId', 10 + Math.floor(Math.random() * (MAX_ID - 10))); pushSarVars(me.id, me.team); destroyMap(); toast('Konto ratownika — przełączono na rolę ratownika', 4000); render(true); }
   const rc = document.getElementById('pinScreen'); if (rc && !store.get('roleChosen', false)) { rc.remove(); roleChooser(); } if (dtab === 'ustawienia' || screen === 'ustawienia') render(true); });
 refreshAccount();
 const last = store.get('device', null);
 if (last && ble.native) connect(last).catch(() => {});
 // komputer (PWA): radio USB, na które użytkownik już raz pozwolił, łączy się samo po otwarciu aplikacji
-if (last && last.id === 'usb' && ble.serialAvailable()) navigator.serial.getPorts().then((p) => { if (p.length === 1) connect({ id: 'usb', name: last.name, serial: p[0] }).catch(() => {}); });
+if (last && last.id === 'usb' && me.isCmd && ble.serialAvailable()) navigator.serial.getPorts().then((p) => { if (p.length === 1) connect({ id: 'usb', name: last.name, serial: p[0] }).catch(() => {}); });
 setInterval(() => { if (screen !== 'ustawienia' && dtab !== 'ustawienia') render(); }, 15000); // „x min temu”
