@@ -16,7 +16,7 @@ Stan na 2026-12-01.
 
 Wszystkie skopiowane z DirectAdmin, **bez proxy (DNS only, szara chmurka)** — inaczej poczta przestałaby działać.
 
-- A: `mesar.pl`, `www`, `mail`, `smtp`, `pop`, `webmail`, `ftp`, `cpanel` → `94.154.117.247`
+- A: `mail`, `smtp`, `pop`, `webmail`, `ftp`, `cpanel` → `94.154.117.247` (`mesar.pl` i `www` od 2026-12-01 wskazują na stronę startową w Pages, nie na Kylos)
 - MX: `mesar.pl` → `mail.mesar.pl` (priorytet 10)
 - TXT: SPF, `_dmarc`, `x._domainkey` (DKIM), `_acme-challenge`
 
@@ -24,6 +24,7 @@ Nie ruszać rekordów pocztowych. Nowe usługi MeSAR dostają własne subdomeny:
 
 | Subdomena | Usługa | Tworzy |
 |---|---|---|
+| `mesar.pl`, `www.mesar.pl` | Cloudflare Pages, projekt `mesar-www` (strona startowa z katalogu `site/`) | workflow „Wdróż na Cloudflare” (rekordy A na Kylos zastąpione CNAME) |
 | `app.mesar.pl` | Cloudflare Pages, projekt `mesar` (aplikacja web/PWA) | workflow „Wdróż na Cloudflare” |
 | `api.mesar.pl` | Cloudflare Worker `mesar` (sesje, relay, pośrednik `/saria/*`) | workflow „Wdróż na Cloudflare” |
 

@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['server/**', 'app/www/**', '.github/workflows/deploy-cloudflare.yml']
+    paths: ['server/**', 'app/www/**', 'site/**', '.github/workflows/deploy-cloudflare.yml']
 
 concurrency: { group: cloudflare, cancel-in-progress: false }
 
@@ -78,3 +78,26 @@ jobs:
             curl -s -X POST "$API/zones/$ZONE/dns_records" -H "$H" -H 'Content-Type: application/json' --data '{"type":"CNAME","name":"app","content":"mesar.pages.dev","proxied":true}' | head -c 300; echo
           fi
           echo "Wersja web: https://app.$DOMAIN   ·   Serwer: wss://api.$DOMAIN" >> $GITHUB_STEP_SUMMARY
+
+      - name: Strona startowa (Pages mesar-www → <domena> i www.<domena>)
+        if: steps.cfg.outputs.go == '1'
+        run: |
+          cd server
+          npx wrangler pages project create mesar-www --production-branch main 2>/dev/null || true
+          npx wrangler pages deploy ../site --project-name mesar-www --branch main --commit-dirty=true
+          [ -z "$DOMAIN" ] && exit 0
+          API=https://api.cloudflare.com/client/v4; H="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
+          ZONE=$(curl -s "$API/zones?name=$DOMAIN" -H "$H" | python3 -c 'import json,sys; r=json.load(sys.stdin)["result"]; print(r[0]["id"] if r else "")')
+          [ -z "$ZONE" ] && { echo "::warning::Brak strefy $DOMAIN"; exit 0; }
+          for NAME in "$DOMAIN" "www.$DOMAIN"; do
+            curl -s -X POST "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/mesar-www/domains" -H "$H" -H 'Content-Type: application/json' --data "{\"name\":\"$NAME\"}" | head -c 200; echo
+            # stary rekord A (hosting) zastępujemy CNAME na Pages; rekordy poczty (mail, smtp, pop, MX) zostają bez zmian
+            for ID in $(curl -s "$API/zones/$ZONE/dns_records?name=$NAME&type=A" -H "$H" | python3 -c 'import json,sys; print(" ".join(r["id"] for r in json.load(sys.stdin)["result"]))'); do
+              curl -s -X DELETE "$API/zones/$ZONE/dns_records/$ID" -H "$H" | head -c 120; echo
+            done
+            HAS=$(curl -s "$API/zones/$ZONE/dns_records?name=$NAME&type=CNAME" -H "$H" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["result"]))')
+            if [ "$HAS" = "0" ]; then
+              curl -s -X POST "$API/zones/$ZONE/dns_records" -H "$H" -H 'Content-Type: application/json' --data "{\"type\":\"CNAME\",\"name\":\"$NAME\",\"content\":\"mesar-www.pages.dev\",\"proxied\":true}" | head -c 200; echo
+            fi
+          done
+          echo "Strona startowa: https://$DOMAIN" >> $GITHUB_STEP_SUMMARY

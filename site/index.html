@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MeSAR — łączność i mapa dla grup poszukiwawczych</title>
+<meta name="description" content="MeSAR to aplikacja dla grup poszukiwawczych OSP: pozycje zespołów, sektory, meldunki i SOS przez sieć radiową MeshCore — także tam, gdzie nie ma zasięgu GSM.">
+<meta name="theme-color" content="#000000">
+<meta property="og:title" content="MeSAR — łączność i mapa dla grup poszukiwawczych">
+<meta property="og:description" content="Pozycje zespołów, sektory, meldunki i SOS przez radio LoRa — bez zasięgu GSM.">
+<meta property="og:image" content="https://mesar.pl/icon-512.png">
+<link rel="icon" href="icon-192.png">
+<style>
+@font-face{font-family:Inter;font-weight:400;font-display:swap;src:url(fonts/inter-latin-400-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+2000-206F,U+20AC,U+2122,U+2190-21FF}
+@font-face{font-family:Inter;font-weight:400;font-display:swap;src:url(fonts/inter-latin-ext-400-normal.woff2) format('woff2');unicode-range:U+0100-02AF,U+1E00-1EFF}
+@font-face{font-family:Inter;font-weight:600;font-display:swap;src:url(fonts/inter-latin-600-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+2000-206F,U+20AC,U+2122,U+2190-21FF}
+@font-face{font-family:Inter;font-weight:600;font-display:swap;src:url(fonts/inter-latin-ext-600-normal.woff2) format('woff2');unicode-range:U+0100-02AF,U+1E00-1EFF}
+@font-face{font-family:Inter;font-weight:800;font-display:swap;src:url(fonts/inter-latin-800-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+2000-206F,U+20AC,U+2122,U+2190-21FF}
+@font-face{font-family:Inter;font-weight:800;font-display:swap;src:url(fonts/inter-latin-ext-800-normal.woff2) format('woff2');unicode-range:U+0100-02AF,U+1E00-1EFF}
+:root{--bg:#000;--surf:#121212;--surf2:#1a1a1a;--bord:#2c2c2c;--text:#fff;--muted:#b9b9b9;--acc:#ffd400;--ok:#46c37b;--red:#ff2d2d;--max:1120px}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:400 17px/1.6 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+a{color:var(--acc)}
+.wrap{max-width:var(--max);margin:0 auto;padding:0 24px}
+header{position:sticky;top:0;z-index:5;background:rgba(0,0,0,.85);backdrop-filter:blur(8px);border-bottom:1px solid var(--bord)}
+header .wrap{display:flex;align-items:center;gap:16px;height:64px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;color:var(--text);text-decoration:none;letter-spacing:.5px}
+.logo img{width:32px;height:32px;border-radius:7px}
+nav{margin-left:auto;display:flex;gap:22px;align-items:center}
+nav a{color:var(--muted);text-decoration:none;font-weight:600;font-size:15px}
+nav a:hover{color:var(--text)}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:13px 22px;border-radius:12px;font-weight:800;text-decoration:none;font-size:16px;border:2px solid var(--acc)}
+.btn.pri{background:var(--acc);color:#000}
+.btn.sec{color:var(--acc);background:transparent}
+nav .btn{padding:8px 16px;font-size:14px;color:#000}
+.hero{padding:88px 0 72px;display:grid;grid-template-columns:1.1fr .9fr;gap:48px;align-items:center}
+.tag{display:inline-block;font-size:13px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:var(--acc);border:1px solid rgba(255,212,0,.45);background:rgba(255,212,0,.1);padding:5px 12px;border-radius:99px}
+h1{font-size:clamp(36px,5.4vw,60px);line-height:1.05;font-weight:800;margin:18px 0 18px;letter-spacing:-1px}
+h1 em{font-style:normal;color:var(--acc)}
+.lead{font-size:20px;color:var(--muted);margin:0 0 30px;max-width:560px}
+.cta{display:flex;gap:12px;flex-wrap:wrap}
+.hero svg{width:100%;height:auto}
+section{padding:72px 0;border-top:1px solid var(--bord)}
+h2{font-size:clamp(28px,3.4vw,38px);font-weight:800;margin:0 0 12px;letter-spacing:-.5px}
+.sub{color:var(--muted);margin:0 0 36px;max-width:680px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.card{background:var(--surf);border:1px solid var(--bord);border-radius:16px;padding:22px}
+.card h3{margin:10px 0 6px;font-size:18px;font-weight:800}
+.card p{margin:0;color:var(--muted);font-size:15.5px}
+.ico{width:40px;height:40px;border-radius:10px;background:rgba(255,212,0,.12);display:grid;place-items:center}
+.ico svg{width:22px;height:22px;stroke:var(--acc);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;counter-reset:s}
+.step{border-left:3px solid var(--acc);padding:4px 0 4px 18px}
+.step::before{counter-increment:s;content:counter(s);display:block;font-weight:800;font-size:32px;color:var(--acc);line-height:1}
+.step h3{margin:8px 0 4px;font-size:17px}
+.step p{margin:0;color:var(--muted);font-size:15px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.role{background:var(--surf);border:1px solid var(--bord);border-radius:16px;padding:26px}
+.role h3{margin:0 0 4px;font-size:22px}
+.role .who{color:var(--acc);font-weight:600;font-size:14px;margin-bottom:14px}
+ul.ticks{list-style:none;margin:0;padding:0}
+ul.ticks li{padding:7px 0 7px 28px;position:relative;color:var(--muted);font-size:15.5px;border-top:1px solid #1f1f1f}
+ul.ticks li:first-child{border-top:0}
+ul.ticks li::before{content:"";position:absolute;left:2px;top:14px;width:12px;height:7px;border-left:2px solid var(--ok);border-bottom:2px solid var(--ok);transform:rotate(-45deg)}
+ul.ticks b{color:var(--text);font-weight:600}
+.hw{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.hw .card .k{font-size:13px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--acc)}
+.note{margin-top:28px;background:var(--surf2);border:1px solid var(--bord);border-left:4px solid var(--acc);border-radius:12px;padding:18px 20px;color:var(--muted);font-size:15.5px}
+.note b{color:var(--text)}
+.final{text-align:center;padding:84px 0}
+.final .cta{justify-content:center}
+footer{border-top:1px solid var(--bord);padding:28px 0;color:#8a8a8a;font-size:14px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-between}
+footer a{color:#b9b9b9}
+@media (max-width:900px){
+  .hero{grid-template-columns:1fr;padding:56px 0 48px}
+  .grid,.hw{grid-template-columns:1fr 1fr}
+  .steps{grid-template-columns:1fr 1fr}
+  .two{grid-template-columns:1fr}
+  nav a:not(.btn){display:none}
+}
+@media (max-width:560px){
+  .grid,.hw,.steps{grid-template-columns:1fr}
+  section{padding:56px 0}
+  .lead{font-size:18px}
+}
+</style>
+</head>
+<body>
+
+<header><div class="wrap">
+  <a class="logo" href="#"><img src="icon-192.png" alt="">MeSAR</a>
+  <nav>
+    <a href="#jak">Jak to działa</a>
+    <a href="#funkcje">Funkcje</a>
+    <a href="#sprzet">Sprzęt</a>
+    <a class="btn pri" href="https://app.mesar.pl">Panel dowódcy</a>
+  </nav>
+</div></header>
+
+<main>
+<div class="wrap hero">
+  <div>
+    <span class="tag">Dla grup poszukiwawczych OSP</span>
+    <h1>Wiesz, gdzie są Twoje zespoły — <em>nawet bez zasięgu.</em></h1>
+    <p class="lead">MeSAR to mapa akcji, sektory, meldunki i SOS przesyłane przez sieć radiową LoRa MeshCore. Gdy jest internet, korzysta też z niego. Gdy go nie ma, działa dalej.</p>
+    <div class="cta">
+      <a class="btn pri" href="https://app.mesar.pl">Otwórz panel dowódcy</a>
+      <a class="btn sec" href="#jak">Jak to działa</a>
+    </div>
+  </div>
+  <svg viewBox="0 0 480 400" role="img" aria-label="Schemat: ratownicy z radiami w lesie łączą się przez przekaźnik z wozem dowodzenia">
+    <defs>
+      <pattern id="g" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#1c1c1c"/></pattern>
+    </defs>
+    <rect width="480" height="400" rx="20" fill="#0b0b0b"/>
+    <rect width="480" height="400" rx="20" fill="url(#g)"/>
+    <path d="M40 300 C 120 250, 160 320, 240 280 S 380 230, 450 260" stroke="#24313a" stroke-width="10" fill="none"/>
+    <polygon points="70,70 230,50 260,170 110,200" fill="rgba(255,212,0,.08)" stroke="#ffd400" stroke-width="2" stroke-dasharray="7 6"/>
+    <polygon points="270,60 420,90 400,210 280,180" fill="rgba(70,195,123,.08)" stroke="#46c37b" stroke-width="2" stroke-dasharray="7 6"/>
+    <text x="86" y="92" fill="#ffd400" font-size="13" font-weight="800" font-family="Inter,sans-serif">S1</text>
+    <text x="288" y="84" fill="#46c37b" font-size="13" font-weight="800" font-family="Inter,sans-serif">S2 ✓</text>
+    <g stroke="#ffd400" stroke-width="1.6" stroke-dasharray="3 5" opacity=".75">
+      <line x1="150" y1="130" x2="240" y2="240"/><line x1="200" y1="110" x2="240" y2="240"/>
+      <line x1="340" y1="140" x2="240" y2="240"/><line x1="240" y1="240" x2="360" y2="330"/>
+      <line x1="110" y1="160" x2="150" y2="130"/>
+    </g>
+    <g font-family="Inter,sans-serif" font-size="12" font-weight="600">
+      <circle cx="150" cy="130" r="9" fill="#ffd400"/><circle cx="200" cy="110" r="9" fill="#ffd400"/>
+      <circle cx="110" cy="160" r="9" fill="#ffd400"/>
+      <circle cx="340" cy="140" r="9" fill="#46c37b"/>
+      <circle cx="350" cy="140" r="20" fill="none" stroke="#ff2d2d" stroke-width="0" />
+      <rect x="226" y="226" width="28" height="28" rx="6" fill="#121212" stroke="#ffd400" stroke-width="2"/>
+      <path d="M240 232 v16 M234 236 a8 8 0 0 0 0 8 M246 236 a8 8 0 0 1 0 8" stroke="#ffd400" stroke-width="2" fill="none"/>
+      <text x="262" y="244" fill="#c8c8c8">przekaźnik</text>
+      <rect x="338" y="316" width="44" height="28" rx="6" fill="#ffd400"/>
+      <text x="345" y="335" fill="#000" font-weight="800">WÓZ</text>
+      <circle cx="110" cy="160" r="17" fill="none" stroke="#ff2d2d" stroke-width="2.5"><animate attributeName="r" values="12;24;12" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;0;1" dur="1.6s" repeatCount="indefinite"/></circle>
+      <rect x="40" y="186" width="58" height="22" rx="6" fill="#ff2d2d"/><text x="52" y="201" fill="#fff" font-weight="800">SOS</text>
+    </g>
+    <g font-family="Inter,sans-serif">
+      <rect x="20" y="346" width="240" height="38" rx="10" fill="#121212" stroke="#2c2c2c"/>
+      <circle cx="38" cy="365" r="5" fill="#46c37b"/>
+      <text x="52" y="370" fill="#fff" font-size="13" font-weight="600">Meldunek: Ślady stóp · S1</text>
+    </g>
+  </svg>
+</div>
+
+<section id="jak"><div class="wrap">
+  <h2>Jak to działa</h2>
+  <p class="sub">Każdy ratownik ma telefon sparowany z małym radiem LoRa. Radia przekazują sobie wiadomości nawzajem i przez przekaźniki, więc sygnał dochodzi do dowódcy także z miejsc bez GSM.</p>
+  <div class="steps">
+    <div class="step"><h3>Wywiad i akcja</h3><p>Dowódca wpisuje dane zaginionego i ostatnie znane miejsce. Aplikacja rysuje kręgi prawdopodobieństwa ISRID.</p></div>
+    <div class="step"><h3>Sektory i zadania</h3><p>Teren dzieli się na sektory, a każdy zespół dostaje kartę zadania prosto na telefon.</p></div>
+    <div class="step"><h3>Teren</h3><p>Pozycje, ślady i meldunki płyną do dowódcy radiem, a gdy jest zasięg — także przez internet.</p></div>
+    <div class="step"><h3>Raport</h3><p>Pokrycie sektorów, luki do ponownego przeszukania i raport końcowy PDF + GPX.</p></div>
+  </div>
+</div></section>
+
+<section id="funkcje"><div class="wrap">
+  <h2>Dwie role, jedna akcja</h2>
+  <p class="sub">Ratownik w terenie widzi tylko to, czego potrzebuje. Dowódca ma pełny obraz na tablecie albo laptopie.</p>
+  <div class="two">
+    <div class="role">
+      <h3>Ratownik</h3><div class="who">telefon + radio LoRa</div>
+      <ul class="ticks">
+        <li><b>Mapa offline</b> z własnym śladem, zespołami i sektorem</li>
+        <li><b>SOS</b> przyciskiem w aplikacji albo na radiu</li>
+        <li><b>Meldunki i znaleziska</b> jednym dotknięciem, ze zdjęciem gdy jest internet</li>
+        <li><b>Prowadzenie do punktu</b>: kierunek, odległość, azymut</li>
+        <li><b>Czuwak</b>: brak ruchu → pytanie → automatyczny SOS</li>
+        <li><b>Raport z sektora</b> po powrocie</li>
+      </ul>
+    </div>
+    <div class="role">
+      <h3>Dowódca</h3><div class="who">tablet lub laptop · app.mesar.pl</div>
+      <ul class="ticks">
+        <li><b>Wywiad i profile ISRID</b> z kręgami 25/50/75/95%</li>
+        <li><b>Dowolna liczba zespołów</b>: piesze, psy, drony, quady, łodzie</li>
+        <li><b>Kontrola czasu</b>: alarm braku kontaktu i spóźnionego powrotu</li>
+        <li><b>Rejestr znalezisk</b> i pokrycie sektorów z lukami</li>
+        <li><b>Warunki</b>: pogoda dla drona i szacunek hipotermii</li>
+        <li><b>Warstwy</b>: nachylenie, poziomice, szlaki, mapy BDL, przestrzeń powietrzna</li>
+      </ul>
+    </div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Zbudowane na realne warunki</h2>
+  <p class="sub">Las, góry, noc i padające baterie. MeSAR zakłada, że coś zawiedzie.</p>
+  <div class="grid">
+    <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><path d="M2 12h3l3-8 4 16 3-8h7"/></svg></div><h3>Bez GSM</h3><p>Ramki SAR mieszczą się w krótkich wiadomościach radiowych sieci MeshCore. Internet jest dodatkiem, nie warunkiem.</p></div>
+    <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg></div><h3>Apel i alarmy</h3><p>Telefony odpowiadają na apel same. Cisza od ratownika ponad ustalony czas to alarm u dowódcy.</p></div>
+    <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div><h3>Szyfrowanie</h3><p>Kanał akcji jest szyfrowany. Dane osobowe zaginionego zostają u dowódcy i nie trafiają do telefonów zespołów.</p></div>
+    <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 12l9 4 9-4M3 17l9 4 9-4"/></svg></div><h3>Mapy offline</h3><p>Podkłady, warstwy i model terenu zapamiętują się w telefonie przed wyjazdem.</p></div>
+    <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><circle cx="12" cy="12" r="4"/></svg></div><h3>Drony na mapie</h3><p>Odbiornik Remote ID na ESP32 pokazuje pozycję i wysokość dronów w akcji.</p></div>
+    <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><path d="M14 3h7v7M10 14L21 3M21 14v7H3V3h7"/></svg></div><h3>Integracje</h3><p>Planowana wymiana danych z systemem SARIA: strefy, zadania i obserwacje.</p></div>
+  </div>
+</div></section>
+
+<section id="sprzet"><div class="wrap">
+  <h2>Sprzęt</h2>
+  <p class="sub">Gotowe, dostępne urządzenia z własnym oprogramowaniem MeSAR.</p>
+  <div class="hw">
+    <div class="card"><div class="k">Ratownik</div><h3>Seeed Wio Tracker L1 Pro</h3><p>Radio LoRa z GPS i ekranem, łączy się z telefonem przez Bluetooth. Może działać jako beacon dla psa tropiącego.</p></div>
+    <div class="card"><div class="k">Dowódca</div><h3>Tablet lub laptop</h3><p>Panel w przeglądarce. Z radiem łączy się przez USB, z zespołami w sieci także przez internet.</p></div>
+    <div class="card"><div class="k">Zasięg</div><h3>Przekaźniki MeshCore</h3><p>Przenośny przekaźnik przy wozie albo na wzniesieniu wydłuża zasięg w trudnym terenie.</p></div>
+  </div>
+  <div class="note"><b>Status projektu:</b> MeSAR jest w fazie testów z grupą poszukiwawczą OSP. Nie zastępuje procedur ani łączności służbowej — uzupełnia je tam, gdzie brakuje zasięgu.</div>
+</div></section>
+
+<section class="final"><div class="wrap">
+  <h2>Chcesz przetestować MeSAR w swojej grupie?</h2>
+  <p class="sub" style="margin:0 auto 28px">Napisz do nas — pomożemy dobrać sprzęt i przygotować pierwsze ćwiczenie.</p>
+  <div class="cta">
+    <a class="btn pri" href="mailto:kontakt@mesar.pl">kontakt@mesar.pl</a>
+    <a class="btn sec" href="https://app.mesar.pl">Panel dowódcy</a>
+  </div>
+</div></section>
+</main>
+
+<footer><div class="wrap">
+  <span>© 2026 MeSAR</span>
+  <span>Sieć: <a href="https://meshcore.co.uk">MeshCore</a> · Czcionka Inter (OFL)</span>
+</div></footer>
+</body>
+</html>
