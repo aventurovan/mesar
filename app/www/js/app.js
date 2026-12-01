@@ -12,6 +12,7 @@ import { gps, G, startPhone, setMode as setGpsMode, enableWioGps, openSettings, 
 import { store, esc, ago, distBearing, fmtDist } from './util.js';
 import { exportMyGpx, exportAllGpx, exportReport } from './export.js';
 import { BASES, OVERLAYS, mapCfg, setMapCfg, mapyKey, applyLayers, tileCount, tileClear, downloadArea, estimateTiles, OFFLINE_KEYS } from './maps.js';
+import { net, NS, netSend, netOn, startNet, setNet, netUrl, netEnabled } from './net.js';
 import { loadConditions, lastConditions, windChill, dirName, sunInfo } from './imgw.js';
 import { car, C, setCarRpt, loadRepeaters, pingCar, startCarLink, snrClass, fmtDb } from './carlink.js';
 
@@ -23,9 +24,46 @@ let dtab = store.get('dtab', 'mapa'); // dowódca: wywiad | mapa | zespoly | sek
 const L = window.L;
 
 /* ---------- transport: radio ---------- */
-const radioTransport = { send: (text) => sendChannel(text) };
-session.on('chmsg', (m) => { if (!demo.on) onText(m.from, m.text, m); });
-session.on('change', () => { if (!demo.on) setTransport(S.connected ? radioTransport : null); render(); });
+/* ---------- dwa łącza: radio MeshCore i internet ----------
+ * Każda ramka idzie radiem (gdy radio połączone) i internetem (gdy jest łącze). Odbiorca odrzuca duplikaty po numerze ramki.
+ * Dowódca robi z wozu most: ramki usłyszane tylko w radiu wysyła do internetu, a tylko z internetu — do radia. */
+const heard = new Map(); // tekst ramki → {radio: czas, net: czas}
+const mark = (text, via) => { const h = heard.get(text) || {}; h[via] = Date.now(); heard.set(text, h); if (heard.size > 2000) heard.delete(heard.keys().next().value); return h; };
+const myName = () => roster()[me.id] || label(me.id);
+const dualTransport = {
+  async send(text) {
+    mark(text, 'radio'); mark(text, 'net');
+    let ok = false;
+    if (S.connected) { try { await sendChannel(text); ok = true; } catch { /* spróbuj internetem */ } }
+    if (await netSend(text, myName())) ok = true;
+    if (!ok) throw new Error(S.connected ? 'Nie wysłano' : 'Brak radia i internetu');
+  },
+};
+const updTransport = () => { if (!demo.on) setTransport(S.connected || netOn() ? dualTransport : null); };
+let bridgeQ = [], bridgeT = null;
+function bridgeToRadio(text) { // kolejka do radia: odstęp 1,5 s, pozycje odrzucane przy zatorze
+  if (bridgeQ.length > 8) bridgeQ = bridgeQ.filter((x, i) => i < 4);
+  bridgeQ.push(text);
+  if (bridgeT) return;
+  const step = () => { const t = bridgeQ.shift(); if (!t) { bridgeT = null; return; } const h = heard.get(t) || {}; if (!h.radio && S.connected) { mark(t, 'radio'); sendChannel(t).catch(() => {}); } bridgeT = setTimeout(step, 1500); };
+  step();
+}
+session.on('chmsg', (m) => {
+  if (demo.on) return;
+  const h = mark(m.text, 'radio');
+  onText(m.from, m.text, m);
+  if (me.isCmd && !h.net && m.text.startsWith('§') && netOn()) { mark(m.text, 'net'); netSend(m.text, m.from); } // most: radio → internet
+});
+net.on('text', ({ from, text }) => {
+  if (demo.on) return;
+  const h = mark(text, 'net');
+  onText(from, text, { via: 'net' });
+  if (me.isCmd && !h.radio && S.connected) setTimeout(() => { if (!(heard.get(text) || {}).radio) bridgeToRadio(text); }, 3000); // most: internet → radio
+});
+let netState = null;
+net.on('change', () => { updTransport(); if (NS.state !== netState || screen === 'ustawienia' || dtab === 'ustawienia') { netState = NS.state; render(); } });
+session.on('change', () => { updTransport(); render(); });
+(async () => { let c = channelCfg(); if (!c.secret && c.name.startsWith('#')) { await setChannelCfg(c.name); c = channelCfg(); } startNet(c.secret); })();
 session.on('log', (m) => console.log('[radio]', m));
 session.on('ready', () => pushSarVars(me.id));
 
@@ -387,6 +425,7 @@ function scrStart() {
       <span>${esc(radioName())} <b class="${S.connected || demo.on ? 'ok' : 'bad'}">${demo.on ? 'demo' : S.connected ? 'połączony' : 'rozłączony'}</b></span><span>Bateria <b>${batTxt(bat)}</b></span>
       <span>Sieć <b>${S.self?.sf ? 'SF' + S.self.sf : '—'} · ${esc(channelCfg().name)}</b></span><span>GPS <b>${pos.acc != null ? '±' + Math.round(pos.acc) + ' m' : '—'}</b></span>
       <span>Pozycja z <b>${pos.src === 'wio' ? 'Wio' : 'telefonu'}</b></span><span>Szum <b>${noiseTxt()}</b></span>
+      <span>Internet <b class="${NS.state === 'on' ? 'ok' : ''}">${NS.state === 'on' ? 'połączono' : netEnabled() ? 'brak' : 'wyłączony'}</b></span><span></span>
     </div>${carLinkLine()}</div>
     ${offer}${action}
     <button class="menuitem" data-go="mapa">${svg(IC.map)}MAPA</button>
@@ -438,6 +477,13 @@ function settingsBody() {
       ${rptList ? (rptList.length ? `<div class="list">${rptList.map((c) => `<button class="item ${C.rpt && C.rpt.pk === c.pubKey ? 'sel' : ''}" data-rpt="${c.pubKey}"><span class="col"><b>${esc(c.name)}</b><span class="s">${c.pubKey.slice(0, 8).toUpperCase()} · ${c.outPathLen < 0 ? 'trasa nieznana' : c.outPathLen === 0 ? 'bezpośrednio' : (c.outPathLen & 63) + ' hop'}</span></span></button>`).join('')}</div>` : '<div class="t13 muted">Brak repeaterów w kontaktach radia — dodaj RPT wozu w MeshSpeed albo poczekaj na jego advert.</div>') : ''}
       ${C.rpt ? '<button class="btn small" id="rptClear">Usuń wybór</button>' : ''}
     </div>
+    <div class="card"><div class="sec">Łącze internetowe</div>
+      <div class="t13 muted">Drugie łącze obok radia: gdy jest zasięg komórkowy, ramki idą też przez internet (szyfrowane kluczem kanału akcji). ${me.isCmd ? 'Dowódca przekazuje ramki między radiem a internetem (most w wozie).' : ''}</div>
+      <div class="t13">Stan: <b class="${NS.state === 'on' ? 'ok' : NS.state === 'off' ? '' : 'warn'}">${{ on: 'połączono', off: 'wyłączone', connecting: 'łączę…', reconnecting: 'łączę ponownie…', offline: 'brak internetu', 'brak serwera': 'brak adresu serwera' }[NS.state] || NS.state}</b>${NS.state === 'on' ? ` · w akcji online: ${NS.peers}` : ''}${NS.lastRx ? ' · ostatnia ramka ' + hhmm(NS.lastRx) : ''}</div>
+      ${channelCfg().name.startsWith('#') ? '<div class="t12 warn">Kanał #hashtag: każdy, kto zna jego nazwę, odczyta ramki (radiem i internetem). Na akcje użyj kanału prywatnego z kluczem.</div>' : ''}
+      <div class="field"><label for="netUrlIn">Adres serwera</label><div class="row"><input id="netUrlIn" value="${esc(store.get('netUrl', ''))}" placeholder="${esc(netUrl() || 'wss://api.<domena>')}"><button class="btn small" id="netSave">Zapisz</button></div></div>
+      <button class="btn small ${netEnabled() ? '' : 'acc'}" id="netOnBtn">${netEnabled() ? 'Wyłącz łącze internetowe' : 'Włącz łącze internetowe'}</button>
+    </div>
     <div class="card"><div class="sec">Kanał akcji</div><div class="t13 muted">${esc(cfg.name)} ${S.channelOk ? '· w radiu' : ''}</div>
       <div class="field"><label for="chName">Nazwa (#hashtag albo prywatny)</label><input id="chName" value="${esc(cfg.name)}"></div>
       <div class="field"><label for="chKey">Klucz (tylko kanał prywatny, 32 hex)</label><input id="chKey" placeholder="puste dla #hashtag"></div>
@@ -468,8 +514,9 @@ function dHeader() {
   const sub = dtab === 'mapa' && act ? `<span data-clock="${act.startedAt}">${fmtClock(Date.now() - act.startedAt)}</span> · ${S.self?.sf ? 'SF' + S.self.sf : 'SF6'} · ${esc(channelCfg().name)} · tryb akcji` : act && dtab !== 'wywiad' ? DSUB[dtab] || '' : DSUB[dtab] || 'brak akcji';
   const radio = demo.on ? '<span class="chip acc">DEMO</span>' : S.connected ? `<span class="chip ${S.channelOk ? 'ok' : 'warn'}"><span class="d"></span>${S.channelOk ? 'Radio · kanał OK' : 'Radio · brak kanału'}</span>` : '<span class="chip bad"><span class="d"></span>Radio rozłączone</span>';
   const noise = S.connected && C.noise != null ? `<span class="chip">Szum ${noiseTxt()}</span>` : '';
+  const inet = netEnabled() ? `<span class="chip ${NS.state === 'on' ? 'ok' : 'warn'}"><span class="d"></span>${NS.state === 'on' ? 'Internet' + (NS.peers ? ' · ' + NS.peers : '') : 'Internet —'}</span>` : '';
   return `<div class="dhead"><div class="row" style="gap:14px;min-width:0"><h1>${act ? esc(act.name) : '[Nazwa akcji]'}</h1><span class="t13 muted" style="white-space:nowrap">${sub}</span></div>
-    <div class="row">${noise}${radio}<button class="ibtn" data-go="ustawienia" aria-label="Ustawienia">${svg(IC.gear)}</button><button class="btn small" id="sf9Btn" style="min-height:44px">Tryb awaryjny SF9</button><button class="btn acc small" id="apelBtn" style="min-height:44px;min-width:80px">Apel</button></div></div>
+    <div class="row">${noise}${inet}${radio}<button class="ibtn" data-go="ustawienia" aria-label="Ustawienia">${svg(IC.gear)}</button><button class="btn small" id="sf9Btn" style="min-height:44px">Tryb awaryjny SF9</button><button class="btn acc small" id="apelBtn" style="min-height:44px;min-width:80px">Apel</button></div></div>
     <div class="dtabs">${DTABS.map(([k, n]) => `<button data-go="${k}" class="${dtab === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
 }
 
@@ -876,7 +923,7 @@ function bind() {
   if ($('connBtn')) $('connBtn').onclick = () => act(async () => { if (ble.native) { scanList = []; await startScan(); render(true); } else await connect(); });
   if ($('usbBtn')) $('usbBtn').onclick = () => act(() => connectSerial());
   if ($('discBtn')) $('discBtn').onclick = () => act(() => disconnect());
-  if ($('demoBtn')) $('demoBtn').onclick = () => { if (demo.on) { stopDemo(); setTransport(S.connected ? radioTransport : null); } else startDemo(); render(true); };
+  if ($('demoBtn')) $('demoBtn').onclick = () => { if (demo.on) { stopDemo(); updTransport(); } else startDemo(); render(true); };
   if ($('myId')) $('myId').onchange = async () => {
     const v = +$('myId').value;
     if (v === 0 && !me.isCmd && !(await checkCmdPin())) { $('myId').value = String(me.id); return; }
@@ -885,7 +932,9 @@ function bind() {
   if ($('pinBtn')) $('pinBtn').onclick = () => changeCmdPin();
   if ($('myName')) $('myName').onchange = () => { const r = roster(); r[me.id] = $('myName').value.trim() || r[me.id]; setRoster(r); };
   if ($('myTeam')) $('myTeam').onchange = () => { me.team = $('myTeam').value; };
-  if ($('chSave')) $('chSave').onclick = () => act(async () => { await setChannelCfg($('chName').value.trim(), $('chKey').value.trim().toLowerCase() || null); toast('Kanał zapisany', 2000); render(true); });
+  if ($('chSave')) $('chSave').onclick = () => act(async () => { await setChannelCfg($('chName').value.trim(), $('chKey').value.trim().toLowerCase() || null); startNet(channelCfg().secret); toast('Kanał zapisany', 2000); render(true); });
+  if ($('netOnBtn')) $('netOnBtn').onclick = () => { setNet(!netEnabled(), null); render(true); };
+  if ($('netSave')) $('netSave').onclick = () => { setNet(true, $('netUrlIn').value); toast('Adres serwera zapisany', 2000); render(true); };
   if ($('meBtn')) $('meBtn').onclick = centerMe;
   if ($('rptLoad')) $('rptLoad').onclick = () => act(async () => { rptList = await loadRepeaters(); render(true); });
   if ($('rptPing')) $('rptPing').onclick = () => act(async () => { await pingCar(); render(true); });

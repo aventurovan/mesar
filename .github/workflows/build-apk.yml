@@ -32,6 +32,9 @@ jobs:
           "$SDKM" --install "platform-tools" "platforms;android-36"
       - name: Testy kodeka
         run: node tests/sarproto.test.mjs
+      - name: Adres serwera łącza internetowego
+        if: ${{ vars.MESAR_DOMAIN != '' }}
+        run: sed -i "s#export const NET_URL = '';#export const NET_URL = 'wss://api.${{ vars.MESAR_DOMAIN }}';#" www/js/config.js
       - name: Zależności i synchronizacja Capacitora
         run: |
           npm install --no-audit --no-fund

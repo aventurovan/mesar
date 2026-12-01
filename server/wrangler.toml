@@ -1,0 +1,14 @@
+# MeSAR — łącze internetowe. Wdrażane przez GitHub Actions (deploy-cloudflare.yml);
+# workflow dopisuje trasę api.<domena> z zmiennej repozytorium MESAR_DOMAIN.
+name = "mesar-api"
+main = "src/index.js"
+compatibility_date = "2025-11-01"
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
