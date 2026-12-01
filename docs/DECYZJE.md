@@ -51,3 +51,23 @@ Stan na 30.11.2026.
 - Wywiad: jakie pola i profile osób zaginionych.
 - Promienie pokrycia i rozmiary sektorów używane przez grupę.
 - Szczegóły aplikacji dowódcy.
+
+## Uczestnicy akcji i dostęp (ustalenia 1.12.2026, do potwierdzenia przed budową)
+
+Trzy rodzaje uczestników:
+
+1. **Telefony z wozu: „Ratownik 1” … „Ratownik 6”.** Stałe urządzenia grupy, stały numer w sieci 1–6. Admin paruje telefon raz (jednorazowy kod), logowanie pamiętane bez końca, odłączenie w panelu kont. Do nazwy można dopisać imię osoby, która akurat go ma.
+2. **Członkowie grupy na prywatnych telefonach.** Konto imienne (e-mail + hasło), logowanie odnawiane przy połączeniu z internetem, działa w terenie bez sieci.
+3. **Osoby z zewnątrz do pomocy przy większych akcjach.** Bez instalowania aplikacji i bez konta — przez przeglądarkę.
+   - Dowódca wyświetla na ekranie, drukuje albo wysyła (SMS/komunikator) **kod QR akcji**.
+   - Osoba podaje: imię, **numer telefonu (obowiązkowy)**, jednostkę/grupę (OSP …, PSP, Policja, GOPR, PCK, inna).
+   - Dowódca zatwierdza, potem przydziela zespół i sektor.
+   - Łączność tylko przez internet + GPS telefonu (przeglądarka na iPhonie nie połączy się z radiem).
+   - **Nie dostają klucza kanału grupy** — ich ramki idą przez serwer osobnym pokojem akcji, a dowódca łączy oba światy.
+   - Okrojone funkcje: mapa z własnym sektorem i punktami akcji, własny ślad, SOS, meldunek/znalezisko ze zdjęciem, prowadzenie do punktu, karta zadania. Bez pozycji innych zespołów, bez wywiadu i danych zaginionego poza rysopisem, bez eksportu.
+   - Dostęp wygasa przy „Zakończ akcję” (najpóźniej po 24 h); dowódca może odebrać dostęp pojedynczej osobie w każdej chwili.
+
+Wspólne:
+- **Numer telefonu obowiązkowy dla wszystkich** (członkowie w koncie, goście przy dołączeniu); widzi go tylko dowódca i raport.
+- **Zgłoszenie i zatwierdzenie:** każde urządzenie zgłasza się do akcji (radiem i internetem), dowódca widzi listę „Oczekujące”, zatwierdza (kod zatwierdzenia idzie radiem i internetem), potem przypisuje zespół i sektor. Przełącznik „zatwierdzaj automatycznie” na duże akcje. Niezatwierdzeni są na mapie szarzy, ich meldunki osobno.
+- Dane osobowe gości (imię, telefon) usuwane razem z danymi akcji po jej zamknięciu i eksporcie raportu.
