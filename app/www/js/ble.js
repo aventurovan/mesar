@@ -78,6 +78,7 @@ export async function stopScan() {
 function onDrop() {
   if (ble.state === 'off') return;
   webChars = null;
+  if (ble.device && ble.device.serial) { closeSerial(ble.device); }
   if (userClosed) { setState('off'); return; }
   log(ble.device && ble.device.tcp ? 'Utracono połączenie WiFi — łączę ponownie' : 'Utracono połączenie Bluetooth — łączę ponownie');
   setState('reconnecting');
@@ -209,8 +210,40 @@ async function openTcp(dev) {
   tcpGen = r && r.gen != null ? r.gen : 0;
 }
 
+/* ---------- USB (Web Serial, Chrome/Edge na komputerze) ----------
+ * Companion z firmware „USB” (np. Seeed XIAO nRF52840 MeSAR USB): te same ramki co przez WiFi — „<” + długość do radia, „>” z radia. */
+ble.serialAvailable = () => !NATIVE && !!navigator.serial;
+let serialW = null, serialR = null;
+async function openSerial(dev) {
+  const port = dev.serial;
+  try { await port.open({ baudRate: 115200 }); } catch (e) { if (!/already open/i.test(e.message || '')) throw e; }
+  try { await port.setSignals({ dataTerminalReady: true, requestToSend: false }); } catch { /* nie każdy port */ }
+  tcpBuf = new Uint8Array(0);
+  serialW = port.writable.getWriter();
+  serialR = port.readable.getReader();
+  (async () => {
+    try { for (;;) { const { value, done } = await serialR.read(); if (done) break; if (value) tcpFeed(value); } }
+    catch { /* odłączono */ }
+    finally { try { serialR.releaseLock(); } catch { /* nic */ } serialR = null; if (ble.device === dev && ble.state === 'on') onDrop(); }
+  })();
+}
+async function closeSerial(dev) {
+  try { if (serialR) await serialR.cancel(); } catch { /* nic */ }
+  try { if (serialW) { serialW.releaseLock(); } } catch { /* nic */ }
+  serialW = null;
+  try { await dev.serial.close(); } catch { /* już zamknięty */ }
+}
+export async function connectSerial() {
+  if (!navigator.serial) throw new Error('USB działa w Chrome albo Edge na komputerze.');
+  const port = await navigator.serial.requestPort({});
+  const info = port.getInfo ? port.getInfo() : {};
+  return connect({ id: 'usb', name: 'Radio USB' + (info.usbProductId ? ' ' + info.usbProductId.toString(16) : ''), serial: port });
+}
+if (navigator.serial && !NATIVE) navigator.serial.addEventListener('disconnect', (e) => { if (ble.device && ble.device.serial === e.target && ble.state === 'on') onDrop(); });
+
 async function open(dev, timeout = 0) {
-  if (dev && dev.tcp) await openTcp(dev);
+  if (dev && dev.serial) await openSerial(dev);
+  else if (dev && dev.tcp) await openTcp(dev);
   else if (MOCK()) await MOCK().connect(dev, (f) => ble.emit('frame', f), onDrop);
   else if (ble.native) await openNative(dev, timeout);
   else await openWeb(dev);
@@ -226,7 +259,7 @@ export async function connect(dev, mode = 'radio') {
   userClosed = false;
   ble.mode = mode;
   await stopScan();
-  if (dev && dev.tcp) { /* WiFi — bez wyboru urządzenia Bluetooth */ }
+  if (dev && (dev.tcp || dev.serial)) { /* WiFi / USB — bez wyboru urządzenia Bluetooth */ }
   else if (!dev && !ble.native && !MOCK()) {
     if (!navigator.bluetooth) throw new Error('Ta przeglądarka nie obsługuje Bluetooth — użyj aplikacji albo Chrome.');
     const raw = await navigator.bluetooth.requestDevice({ filters: [{ services: [NUS] }, { namePrefix: 'MeshCore' }], optionalServices: [NUS] });
@@ -245,6 +278,7 @@ export async function disconnect() {
   const dev = ble.device;
   setState('off');
   if (dev && dev.tcp) { try { await Tcp().disconnect(); } catch { /* już rozłączone */ } return; }
+  if (dev && dev.serial) { await closeSerial(dev); return; }
   if (MOCK()) { MOCK().disconnect(); return; }
   try {
     if (ble.native && dev) await Ble.disconnect(dev.id);
@@ -278,8 +312,9 @@ ble.canRepair = () => !!(MOCK() || (ble.native && PLATFORM === 'android'));
 export function send(bytes) {
   const job = wq.then(async () => {
     if (ble.state !== 'on') throw new Error('Radio rozłączone');
-    if (ble.device && ble.device.tcp) {
+    if (ble.device && (ble.device.tcp || ble.device.serial)) {
       const f = new Uint8Array(3 + bytes.length); f[0] = 0x3c; f[1] = bytes.length & 255; f[2] = bytes.length >> 8; f.set(bytes, 3);
+      if (ble.device.serial) return serialW.write(f);
       return Tcp().write({ d: b64(f) });
     }
     if (MOCK()) return MOCK().write(bytes);

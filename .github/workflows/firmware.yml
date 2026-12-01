@@ -30,7 +30,12 @@ jobs:
       - name: Wstaw MeSAR do MeshCore
         run: |
           cp -r mesar/firmware/companion_sar MeshCore/examples/
-          cat mesar/firmware/platformio-sar.ini >> MeshCore/variants/wio-tracker-l1/platformio.ini
+          python3 - <<'PY'
+          src = open('mesar/firmware/platformio-sar.ini', encoding='utf-8').read()
+          wio, xiao = src.split('; MeSAR — companion USB dla Seeed XIAO', 1)
+          open('MeshCore/variants/wio-tracker-l1/platformio.ini', 'a', encoding='utf-8').write(wio)
+          open('MeshCore/variants/xiao_nrf52/platformio.ini', 'a', encoding='utf-8').write('\n; ---------------------------------------------------------------\n; MeSAR — companion USB dla Seeed XIAO' + xiao)
+          PY
           python3 mesar/firmware/repeater_sar/apply_sar.py MeshCore
       - uses: actions/setup-python@v5
         with: { python-version: '3.11' }
@@ -42,8 +47,8 @@ jobs:
       - name: Buduj
         working-directory: MeshCore
         run: |
-          pio run -e WioTrackerL1_companion_sar_ble -e RAK_4631_repeater
-          for E in WioTrackerL1_companion_sar_ble RAK_4631_repeater; do
+          pio run -e WioTrackerL1_companion_sar_ble -e Xiao_nrf52_companion_sar_usb -e RAK_4631_repeater
+          for E in WioTrackerL1_companion_sar_ble Xiao_nrf52_companion_sar_usb RAK_4631_repeater; do
             python3 bin/uf2conv/uf2conv.py .pio/build/$E/firmware.hex -c -o .pio/build/$E/firmware.uf2 -f 0xADA52840
           done
       - name: Zbierz pliki
@@ -53,6 +58,7 @@ jobs:
           mkdir -p out
           cp MeshCore/.pio/build/WioTrackerL1_companion_sar_ble/firmware.uf2 out/MeSAR-Companion-WioTrackerL1-$V.uf2
           cp MeshCore/.pio/build/WioTrackerL1_companion_sar_ble/firmware.zip out/MeSAR-Companion-WioTrackerL1-$V-ota.zip 2>/dev/null || true
+          cp MeshCore/.pio/build/Xiao_nrf52_companion_sar_usb/firmware.uf2 out/MeSAR-Companion-XiaoNRF52-USB-$V.uf2
           cp MeshCore/.pio/build/RAK_4631_repeater/firmware.uf2 out/MeSAR-Repeater-RAK4631-$R.uf2
           cp MeshCore/.pio/build/RAK_4631_repeater/firmware.zip out/MeSAR-Repeater-RAK4631-$R-ota.zip 2>/dev/null || true
           ls -la out
@@ -63,7 +69,7 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           cd mesar
-          NOTES="Automatyczny build firmware MeSAR (commit ${GITHUB_SHA::7}): companion SAR dla Wio Tracker L1 / L1 Pro i repeater SAR dla RAK4631, preset SF6. Plik .uf2 przeciągnij na dysk urządzenia po podwójnym resecie."
+          NOTES="Automatyczny build firmware MeSAR (commit ${GITHUB_SHA::7}): companion SAR dla Wio Tracker L1 / L1 Pro, companion USB dla XIAO nRF52840 (dowódca na laptopie) i repeater SAR dla RAK4631, preset SF6. Plik .uf2 przeciągnij na dysk urządzenia po podwójnym resecie."
           if ! gh release view fw-latest >/dev/null 2>&1; then
             gh release create fw-latest --prerelease --title "Firmware – najnowszy build" --notes "$NOTES" --target "$GITHUB_SHA"
           else

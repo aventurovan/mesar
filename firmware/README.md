@@ -60,3 +60,12 @@ sar auto on | sar auto off  włączanie akcji po usłyszeniu kanału akcji
 - `companion_sar/`: kopia przykładu Companion + SF6 Mapper (repo meshcore-sf6-mapper-firmware) plus `SarCore.*` i strona SAR w `ui-sf6/UITask.cpp`.
 - `repeater_sar/SarRpt.h` i `apply_sar.py`: dokładają tryb akcji do oficjalnego `examples/simple_repeater`. Skrypt przerywa budowanie, gdy kod MeshCore się zmieni.
 - Ustawienia SF6 nakłada `apply-sf6.py` z repo meshcore-sf6-firmware (ten sam plik `sf6.conf`).
+
+## Companion USB (Seeed XIAO nRF52840) — radio dowódcy przy laptopie
+
+Plik `MeSAR-Companion-XiaoNRF52-USB-<wersja>.uf2` jest dla XIAO nRF52840 z modułem Wio-SX1262. Nie ma ekranu ani GPS i łączy się tylko przez kabel USB.
+
+1. Wgraj plik `.uf2`: dwa razy szybko reset, potem przeciągnij plik na dysk XIAO.
+2. Podłącz radio do laptopa i otwórz wersję przeglądarkową MeSAR w Chrome albo Edge.
+3. Kliknij **Ustawienia → Połącz przez USB** i wybierz port radia. Za następnym razem aplikacja połączy się sama.
+4. W pasku adresu Chrome wybierz „Zainstaluj aplikację”. MeSAR będzie wtedy działał jak program w Windows, w osobnym oknie, także bez internetu.

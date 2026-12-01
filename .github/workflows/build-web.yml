@@ -1,0 +1,24 @@
+# Wersja przeglądarkowa MeSAR (PWA) — dla laptopa dowódcy z Windows: Chrome/Edge, radio przez USB (Web Serial).
+# Buduje paczkę do wgrania na hosting HTTPS (PWA i USB wymagają HTTPS). Plik: Artifacts → MeSAR-web.
+name: Zbuduj wersję web (PWA)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['app/www/**', '.github/workflows/build-web.yml']
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Paczka
+        run: |
+          V="web-${{ github.run_number }}-${GITHUB_SHA::7}"
+          mkdir -p out && cp -r app/www out/mesar
+          sed -i "s/const VERSION = 'mesar-dev';/const VERSION = 'mesar-$V';/" out/mesar/sw.js
+          grep -q "mesar-$V" out/mesar/sw.js
+          echo "$V" > out/mesar/version.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: MeSAR-web, path: out/mesar/ }

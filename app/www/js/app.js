@@ -1,5 +1,5 @@
 /* MeSAR — interfejs: ratownik (telefon) i dowódca (tablet). Motyw A (noc) / B (dzień), przełączany wg słońca. */
-import { ble, connect, disconnect, startScan, stopScan } from './ble.js';
+import { ble, connect, connectSerial, disconnect, startScan, stopScan } from './ble.js';
 import { session, S, sendChannel, battPct, channelCfg, setChannelCfg, pushSarVars } from './session.js';
 import {
   sar, A, me, pos, setMyPos, setTransport, onText, startAction, joinOffered, endAction, report, setStatus,
@@ -420,7 +420,7 @@ function settingsBody() {
   const cfg = channelCfg();
   return `<div class="card"><div class="sec">Radio</div>
       <div class="t13 muted">${S.connected ? `Połączono: ${esc(ble.device?.name || '')}${S.self ? ' · ' + esc(S.self.name) : ''} · bateria ${batTxt(battPct())}` : demo.on ? 'Tryb demo (bez radia)' : 'Nie połączono'}</div>
-      ${S.connected ? '<button class="btn small" id="discBtn">Rozłącz</button>' : `<button class="btn acc" id="connBtn">${ble.native ? 'Szukaj radia' : 'Połącz z radiem'}</button>`}
+      ${S.connected ? '<button class="btn small" id="discBtn">Rozłącz</button>' : `<div class="row">${ble.serialAvailable() ? '<button class="btn acc grow" id="usbBtn">Połącz przez USB</button>' : ''}<button class="btn ${ble.serialAvailable() ? '' : 'acc'} grow" id="connBtn">${ble.native ? 'Szukaj radia' : 'Bluetooth'}</button></div>`}
       ${scanList.map((d) => `<button class="item" data-dev="${esc(d.id)}"><b>${esc(d.name || d.id)}</b></button>`).join('')}
       <button class="btn small" id="demoBtn">${demo.on ? 'Wyłącz demo' : 'Tryb demo (bez radia)'}</button>
     </div>
@@ -874,6 +874,7 @@ function bind() {
     go('mapa');
   });
   if ($('connBtn')) $('connBtn').onclick = () => act(async () => { if (ble.native) { scanList = []; await startScan(); render(true); } else await connect(); });
+  if ($('usbBtn')) $('usbBtn').onclick = () => act(() => connectSerial());
   if ($('discBtn')) $('discBtn').onclick = () => act(() => disconnect());
   if ($('demoBtn')) $('demoBtn').onclick = () => { if (demo.on) { stopDemo(); setTransport(S.connected ? radioTransport : null); } else startDemo(); render(true); };
   if ($('myId')) $('myId').onchange = async () => {
@@ -935,4 +936,6 @@ render(true);
 roleChooser();
 const last = store.get('device', null);
 if (last && ble.native) connect(last).catch(() => {});
+// komputer (PWA): radio USB, na które użytkownik już raz pozwolił, łączy się samo po otwarciu aplikacji
+if (last && last.id === 'usb' && ble.serialAvailable()) navigator.serial.getPorts().then((p) => { if (p.length === 1) connect({ id: 'usb', name: last.name, serial: p[0] }).catch(() => {}); });
 setInterval(() => { if (screen !== 'ustawienia' && dtab !== 'ustawienia') render(); }, 15000); // „x min temu”
