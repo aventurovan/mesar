@@ -1,13 +1,11 @@
 # Buduje niepodpisane IPA aplikacji MeSAR na iOS (do podpisania np. w Signulous).
-# Buduje się samo po każdej zmianie w app/ na main (można też ręcznie: Actions → Run workflow). IPA do pobrania w podsumowaniu zadania (Artifacts).
+# Buduje się tylko ręcznie (Actions → Run workflow) albo po tagu mesar-v* — nie po każdej zmianie. IPA do pobrania w podsumowaniu zadania (Artifacts).
 # Wersja: 0.1.<numer uruchomienia> — widoczna w nazwie pliku i w Ustawieniach iOS.
 name: Zbuduj IPA MeSAR
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
-    paths: ['app/**', '.github/workflows/build-ipa.yml']
     tags: ['mesar-v*']
 
 jobs:

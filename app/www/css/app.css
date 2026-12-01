@@ -257,3 +257,9 @@ input, textarea { -webkit-user-select: text; user-select: text; -webkit-touch-ca
 /* czuwak: jak potwierdzenie, ale nad wszystkim i bez zamykania kliknięciem w tło */
 #czuwak { position: fixed; inset: 0; z-index: 2700; background: rgba(120,0,0,.7); display: flex; align-items: center; justify-content: center; padding: 20px; }
 #czuwak .confbox { border-color: var(--red); }
+
+/* czytelność (1.12.2026): linki w kolorze akcentu zamiast domyślnego niebieskiego */
+a, a:visited { color: var(--acc); font-weight: 600; text-underline-offset: 2px; }
+/* chipy sektorów na mapie dowódcy: pełne tło, bo na jasnym podkładzie półprzezroczyste były nieczytelne */
+.dmap .chips .chip, .dmap .chips .chip.ok, .dmap .chips .chip.warn, .dmap .chips .chip.bad { background: var(--surf); box-shadow: 0 1px 6px rgba(0, 0, 0, .35); }
+.ibtn.thm { font-size: 20px; line-height: 1; }
