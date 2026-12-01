@@ -33,6 +33,10 @@ def run(page, role, theme):
         shot('alarm')
         page.click('#alarmBar [data-alack]'); page.wait_for_timeout(300)
         page.click('[data-go=zespoly]'); page.wait_for_timeout(500); shot('zespoly')
+        assert 'STP-01' in page.inner_text('#app') and 'P-01 PSP' in page.inner_text('#app'), 'brak zespołów'
+        page.click('[data-tedit="1"]'); page.wait_for_selector('#sheet'); shot('zespol_edycja'); page.click('#sheet [data-x]')
+        page.click('#teamAdd'); page.wait_for_selector('#sheet'); page.fill('#tmName', 'D-01 dron'); page.click('#sheet [data-tk="2"]'); page.click('#tmSave'); page.wait_for_timeout(600)
+        assert 'D-01 dron' in page.inner_text('#app'), 'nie dodano zespołu'
         page.click('.dtabs [data-go=zadania]'); page.wait_for_timeout(500)
         page.click('[data-tdue="120"]'); page.fill('#tGoal', 'potok i ambony'); page.click('#tSend'); page.wait_for_timeout(3500); shot('zadania')
         assert '✓' in page.inner_text('#taskEd'), 'zadanie bez potwierdzenia zespołu'

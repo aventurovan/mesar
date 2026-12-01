@@ -40,11 +40,11 @@ ok('SOS 11 B i koniec SOS', () => {
 });
 ok('SEKTOR maks. 5 punktów, ≤ 27 B, dokładność 5 m', () => {
   const pts = [{ lat: 49.83, lon: 19.03 }, { lat: 49.832, lon: 19.05 }, { lat: 49.825, lon: 19.055 }, { lat: 49.82, lon: 19.035 }];
-  const f = { type: T.SECTOR, id: 0, seq: 12, no: 5, mask: 0b0001110, points: pts };
+  const f = { type: T.SECTOR, id: 0, seq: 12, no: 5, team: 14, points: pts };
   const b = encode(f, base);
   assert.ok(b.length <= 27);
   const d = decode(b, base);
-  assert.equal(d.points.length, 4); assert.equal(d.mask, 14);
+  assert.equal(d.points.length, 4); assert.equal(d.team, 14);
   for (let i = 0; i < pts.length; i++) assert.ok(Math.abs(d.points[i].lat - pts[i].lat) < 0.0001 && Math.abs(d.points[i].lon - pts[i].lon) < 0.0001);
 });
 ok('AKCJA 18 B', () => {
@@ -69,6 +69,16 @@ ok('DRON 14 B', () => {
   const f = { type: T.DRONE, id: 0, seq: 50, no: 2, lat: 49.8301, lon: 19.0511, h: 87, spd: 6.5 };
   const b = encode(f, base); assert.equal(b.length, 14);
   const d = decode(b, base); assert.equal(d.no, 2); assert.equal(d.h, 87); assert.equal(d.spd, 6.5); assert.ok(Math.abs(d.lat - f.lat) < 1e-5);
+});
+ok('ZESPÓŁ ≤ 27 B z 8 ratownikami', () => {
+  const f = { type: T.TEAM, id: 0, seq: 60, no: 12, kind: 1, nav: 101, ids: [101, 102, 103, 104, 105, 106, 107, 108], name: 'STP-01 OSP Stare Bielsko' };
+  const b = encode(f, base); assert.ok(b.length <= 27, 'długość ' + b.length);
+  const d = decode(b, base); assert.equal(d.no, 12); assert.equal(d.nav, 101); assert.deepEqual(d.ids, f.ids); assert.equal(d.name, cutText(f.name, 11));
+  assert.equal(rt({ type: T.TEAM, id: 0, seq: 61, no: 3, ids: [], name: 'P-01 pies' }).name, 'P-01 pies');
+});
+ok('PRZEDSTAWIENIE (HELLO)', () => {
+  const d = rt({ type: T.HELLO, id: 201, seq: 62, team: 12, flags: 1, tag: 0xBEEF, name: 'Żbik-3' });
+  assert.equal(d.id, 201); assert.equal(d.team, 12); assert.equal(d.tag, 0xBEEF); assert.equal(d.name, 'Żbik-3');
 });
 ok('kody znalezisk', () => { assert.ok(isClue(REPORT.CLUE) && isClue(REPORT.CL_CLOTH) && isClue(REPORT.CL_OTHER)); assert.ok(!isClue(REPORT.FOUND) && !isClue(REPORT.ST_READY)); });
 ok('base64url w obie strony', () => {

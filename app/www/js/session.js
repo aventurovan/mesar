@@ -86,10 +86,10 @@ export async function ensureChannel() {
 }
 
 /* firmware MeSAR w companionie: rola (0–6) i numer kanału akcji (zmienne sar_id / sar_ch; zwykły firmware odpowie błędem — bez znaczenia) */
-export async function pushSarVars(id) {
+export async function pushSarVars(id, team = 0) {
   if (!S.connected || S.channelIdx == null) return;
   const enc = new TextEncoder();
-  for (const v of [`sar_id:${id}`, `sar_ch:${S.channelIdx}`]) await quiet(() => ask(Uint8Array.of(41, ...enc.encode(v)), [RESP.OK, RESP.ERR], 2500));
+  for (const v of [`sar_id:${id}`, `sar_ch:${S.channelIdx}`, `sar_team:${team || 0}`]) await quiet(() => ask(Uint8Array.of(41, ...enc.encode(v)), [RESP.OK, RESP.ERR], 2500));
 }
 
 /* ---------- wiadomości ---------- */

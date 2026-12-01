@@ -5,7 +5,7 @@
 
 export const T = {
   POS: 0x01, REPORT: 0x02, ACK: 0x03, APEL: 0x04, APEL_REPLY: 0x05, SOS: 0x06, SOS_END: 0x07,
-  SECTOR: 0x08, SECTOR_STATUS: 0x09, ACTION: 0x0a, PRESET: 0x0b, SETTING: 0x0c, TASK: 0x0d, DEBRIEF: 0x0e, DRONE: 0x0f,
+  SECTOR: 0x08, SECTOR_STATUS: 0x09, ACTION: 0x0a, PRESET: 0x0b, SETTING: 0x0c, TASK: 0x0d, DEBRIEF: 0x0e, DRONE: 0x0f, TEAM: 0x10, HELLO: 0x11,
 };
 export const TYPE_NAME = Object.fromEntries(Object.entries(T).map(([k, v]) => [v, k]));
 
@@ -32,6 +32,9 @@ export const SOS_REASON = ['Przycisk w aplikacji', 'Przycisk na radiu', 'Brak ru
 /* karta zadania: rodzaj przeszukania i warunki w raporcie po powrocie */
 export const TASK_KIND = ['Szybkie (hasty)', 'Szczegółowe', 'Wzdłuż linii', 'Punkt / obiekt'];
 export const DEBRIEF_COND = ['Dobre', 'Średnie', 'Słabe'];
+/* zespoły: rodzaj (ikona u dowódcy) */
+export const TEAM_TYPE = ['Pieszy', 'Pies', 'Dron', 'Quad', 'Konny', 'Łódź', 'Inny'];
+export const MAX_ID = 250; // 0 = dowódca, 1–250 ratownicy, 255 = wszyscy
 
 /* pozycja względem bazy akcji: 1e-5° na jednostkę, int24 (±0,83°) */
 const RES = 1e-5;
@@ -87,7 +90,7 @@ export function encode(f, base) {
     case T.SOS_END: w.u8(f.target ?? f.id); break;
     case T.SECTOR: {
       const pts = (f.points || []).slice(0, 5);
-      w.u8(f.no).u8(f.mask || 0).u8(pts.length);
+      w.u8(f.no).u8(f.team || 0).u8(pts.length); // bajt 5: numer zespołu (0 = nieprzydzielony); w protokole 0.1 była tu maska ratowników
       for (const p of pts) w.i16(Math.round((p.lon - base.lon) * 111320 * Math.cos(base.lat * Math.PI / 180) / 5)).i16(Math.round((p.lat - base.lat) * 111320 / 5));
       break;
     }
@@ -98,6 +101,10 @@ export function encode(f, base) {
     case T.DEBRIEF: w.u8(f.no).u8(Math.min(100, f.pct || 0)).u8(f.cond || 0).u8(Math.min(255, f.clues || 0)).bytes(te.encode(cutText(f.text))); break;
     /* DRON (14 B, dowódca): nr drona, pozycja, wysokość nad startem (m), prędkość (0,5 m/s) */
     case T.DRONE: w.u8(f.no); pos(w, f, base).i16(Math.round(f.h || 0)).u8(Math.min(255, Math.round((f.spd || 0) * 2))); break;
+    /* ZESPÓŁ (≤ 27 B, dowódca): nr, rodzaj, nawigator, liczba ratowników z radiem k ≤ 8, ich numery, nazwa (reszta, ≤ 11 B) */
+    case T.TEAM: { const ids = (f.ids || []).slice(0, 8); w.u8(f.no).u8(f.kind || 0).u8(f.nav || 0).u8(ids.length).bytes(ids).bytes(te.encode(cutText(f.name, 19 - ids.length))); break; }
+    /* PRZEDSTAWIENIE (≤ 20 B, ratownik): zespół, flagi, znacznik urządzenia (wykrywanie dwóch radiów z tym samym numerem), kryptonim ≤ 12 B */
+    case T.HELLO: w.u8(f.team || 0).u8(f.flags || 0).u16(f.tag || 0).bytes(te.encode(cutText(f.name))); break;
     case T.ACTION:
       w.u16(f.action).i32(Math.round(f.baseLat * 1e6)).i32(Math.round(f.baseLon * 1e6)).u8(f.interval || 60).u8(f.flags || 0).u16(0);
       break;
@@ -123,7 +130,7 @@ export function decode(bytes, base) {
     case T.SOS: rpos(); f.reason = r.u8(); break;
     case T.SOS_END: f.target = r.left() ? r.u8() : f.id; break;
     case T.SECTOR: {
-      f.no = r.u8(); f.mask = r.u8(); const n = r.u8(); f.points = [];
+      f.no = r.u8(); f.team = r.u8(); const n = r.u8(); f.points = [];
       for (let k = 0; k < n; k++) {
         const e = r.i16() * 5, nn = r.i16() * 5;
         if (base) f.points.push({ lat: +(base.lat + nn / 111320).toFixed(6), lon: +(base.lon + e / (111320 * Math.cos(base.lat * Math.PI / 180))).toFixed(6) });
@@ -134,6 +141,8 @@ export function decode(bytes, base) {
     case T.TASK: { f.no = r.u8(); f.kind = r.u8(); f.prio = r.u8(); const h = r.u8(), m = r.u8(); f.dueH = h === 255 ? null : h; f.dueM = h === 255 ? null : m; f.goal = td.decode(r.rest()); break; }
     case T.DEBRIEF: f.no = r.u8(); f.pct = r.u8(); f.cond = r.u8(); f.clues = r.u8(); f.text = td.decode(r.rest()); break;
     case T.DRONE: f.no = r.u8(); rpos(); f.h = r.i16(); f.spd = r.u8() / 2; break;
+    case T.TEAM: { f.no = r.u8(); f.kind = r.u8(); f.nav = r.u8(); const k = Math.min(8, r.u8()); f.ids = []; for (let i = 0; i < k; i++) f.ids.push(r.u8()); f.name = td.decode(r.rest()); break; }
+    case T.HELLO: f.team = r.u8(); f.flags = r.u8(); f.tag = r.u16(); f.name = td.decode(r.rest()); break;
     case T.ACTION: f.action = r.u16(); f.baseLat = r.i32() / 1e6; f.baseLon = r.i32() / 1e6; f.interval = r.u8(); f.flags = r.u8(); r.u16(); break;
     default: throw new Error('nieznany typ ramki ' + f.type);
   }

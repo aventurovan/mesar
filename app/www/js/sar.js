@@ -1,19 +1,26 @@
 /* MeSAR — logika akcji: pozycje, meldunki z potwierdzeniem, SOS, apel, sektory (docs/PROTOKOL-SAR.md).
  * Transport podawany z zewnątrz (radio albo tryb demo): setTransport({send(text)}); odbiór: onText(from, text, meta). */
-import { T, REPORT, REPORT_LABEL, isStatus, isClue, toText, fromText, isSarText, ACTION_FLAG, POS_FLAG, inRange, TASK_KIND, DEBRIEF_COND } from './sarproto.js';
+import { T, REPORT, REPORT_LABEL, isStatus, isClue, toText, fromText, isSarText, ACTION_FLAG, POS_FLAG, inRange, TASK_KIND, DEBRIEF_COND, MAX_ID, cutText } from './sarproto.js';
 import { Emitter, store } from './util.js';
 
 export const sar = new Emitter(); // zdarzenia: change, log(entry), sos(member), alert(text), alarm({kind,id}), czuwak
 const now = () => Date.now();
 
-/* rola i tożsamość: id 0 = dowódca/wóz, 1–6 = ratownicy */
+/* rola i tożsamość: id 0 = dowódca/wóz, 1–250 = ratownicy (numer w sieci MeshCore akcji).
+ * Numer wybiera się sam (losowo, zapamiętany) albo ręcznie; gdy dwa radia mają ten sam numer, wykrywa to ramka
+ * PRZEDSTAWIENIE (znacznik urządzenia) i młodszy numer losuje się od nowa. Zespół przydziela dowódca ramką ZESPÓŁ. */
+const randId = () => 10 + Math.floor(Math.random() * (MAX_ID - 10));
+if (store.get('myId', null) == null) store.set('myId', randId());
+if (!store.get('devTag', 0)) store.set('devTag', 1 + Math.floor(Math.random() * 65534));
+{ const t = store.get('myTeam', 0); if (typeof t === 'string') store.set('myTeam', t === 'Z1' ? 1 : t === 'Z2' ? 2 : 0); } // z wersji 0.1
 export const me = {
   get id() { return store.get('myId', 1); }, set id(v) { store.set('myId', v); },
   get name() { return store.get('myName', ''); }, set name(v) { store.set('myName', v); },
-  get team() { return store.get('myTeam', 'Z1'); }, set team(v) { store.set('myTeam', v); },
+  get team() { return store.get('myTeam', 0); }, set team(v) { store.set('myTeam', v); },
+  get tag() { return store.get('devTag', 1); },
   get isCmd() { return this.id === 0; },
 };
-export const roster = () => store.get('roster', { 0: 'Dowódca', 1: 'R1', 2: 'R2', 3: 'R3', 4: 'R4', 5: 'R5', 6: 'R6' });
+export const roster = () => store.get('roster', { 0: 'Dowódca' });
 export const setRoster = (r) => { store.set('roster', r); sar.emit('change'); };
 export const label = (id) => roster()[id] || (id === 0 ? 'Dowódca' : 'R' + id);
 
@@ -31,11 +38,12 @@ export const A = {
   air: [], // {ts, ms} — własne nadawanie (szacunek)
   tasks: new Map(store.get('tasks', [])), // nr sektora → {no, kind, prio, due, goal, notes, seq, sentAt, acks:[id], debrief, overdue}
   clueMeta: store.get('clueMeta', {}), // „id:seq” znaleziska → {rating: 0 do sprawdzenia | 1 ważne | 2 odrzucone, note}
+  teams: new Map(store.get('teams', [])), // nr → {no, name, kind, unit, phone, comment, ids:[numery z radiem], nav, extra (osoby bez radia), status, statusAt, sectors}
   drones: new Map(), // u ratownika: nr → {no, lat, lon, h, spd, at} z ramki DRON
   alarms: [], // dowódca: {kind: 'kontakt'|'powrot', id (ratownik albo nr sektora), at, acked}
 };
 const base = () => (A.action ? { lat: A.action.baseLat, lon: A.action.baseLon } : null);
-const save = () => { store.set('action', A.action); store.set('log', A.log.slice(-400)); store.set('sectors', [...A.sectors]); store.set('myStatus', A.myStatus); store.set('mySector', A.mySector); store.set('tasks', [...A.tasks]); store.set('clueMeta', A.clueMeta); };
+const save = () => { store.set('action', A.action); store.set('log', A.log.slice(-400)); store.set('sectors', [...A.sectors]); store.set('myStatus', A.myStatus); store.set('mySector', A.mySector); store.set('tasks', [...A.tasks]); store.set('clueMeta', A.clueMeta); store.set('teams', [...A.teams]); };
 const changed = () => { save(); sar.emit('change'); };
 
 /* ---------- transport ---------- */
@@ -106,6 +114,7 @@ export async function startAction({ name, lat, lon, interval = 60 }) {
   const id = Math.floor(Math.random() * 65535) + 1;
   A.action = { id, name, baseLat: +lat.toFixed(6), baseLon: +lon.toFixed(6), interval, joined: true, startedAt: now() };
   A.log = []; A.sectors.clear(); A.members.clear(); A.tasks.clear(); A.clueMeta = {}; A.alarms = []; keepMe();
+  for (const t of A.teams.values()) { t.status = REPORT.ST_READY; t.statusAt = now(); } // skład zespołów zostaje z poprzedniej akcji / odprawy
   changed();
   await announce();
   logEntry({ id: me.id, kind: 'akcja', text: `Start akcji „${name}”` });
@@ -114,6 +123,9 @@ export async function startAction({ name, lat, lon, interval = 60 }) {
 export async function announce(end = false) {
   if (!A.action) return;
   await tx({ type: T.ACTION, action: A.action.id, baseLat: A.action.baseLat, baseLon: A.action.baseLon, interval: A.action.interval, flags: end ? ACTION_FLAG.END : ACTION_FLAG.ACTIVE });
+  if (end || !me.isCmd) return;
+  // przypomnienie składu zespołów (dla radiów, które dołączyły później) — co 2 s, żeby nie zapchać kanału
+  teamList().filter((t) => (t.ids || []).length).forEach((t, i) => setTimeout(() => sendTeamFrame(t).catch(() => {}), 2000 * (i + 1)));
 }
 setInterval(() => { if (me.isCmd && A.action) announce().catch(() => {}); }, 10 * 60e3);
 export function joinOffered() {
@@ -122,8 +134,9 @@ export function joinOffered() {
   A.offered = null; A.log = []; A.members.clear(); A.tasks.clear(); A.alarms = []; keepMe();
   logEntry({ id: me.id, kind: 'akcja', text: 'Dołączono do akcji' });
   changed();
-  setStatus(REPORT.ST_READY).catch(() => {});
-  maybeSendPos(true);
+  hello().catch(() => {});
+  setTimeout(() => setStatus(REPORT.ST_READY).catch(() => {}), 1500);
+  setTimeout(() => maybeSendPos(true), 3000);
 }
 export async function endAction() {
   if (me.isCmd) await announce(true).catch(() => {});
@@ -159,6 +172,8 @@ export async function report(code, text = '') {
 }
 export async function setStatus(code) { A.myStatus = code; member(me.id).status = code; changed(); return report(code); }
 export const setMySector = (no) => { A.mySector = no; changed(); };
+/* pierwszy nieprzeszukany sektor mojego zespołu */
+function myNextSector() { const l = [...A.sectors.values()].filter((s) => s.team && s.team === me.team).sort((a, b) => a.no - b.no); return (l.find((s) => s.status !== 2) || l[0] || { no: 0 }).no; }
 
 /* ---------- SOS ---------- */
 export async function sos(reason = 0) {
@@ -189,12 +204,52 @@ export async function broadcast(text) {
   changed();
 }
 
-/* zespoły: Z1 = R1–R3, Z2 = R4–R6 (jak maski sektorów); nawigator = pierwszy w zespole */
-export const TEAMS = { Z1: [1, 2, 3], Z2: [4, 5, 6] };
-export const teamOf = (id) => Object.keys(TEAMS).find((k) => TEAMS[k].includes(id)) || null;
-export const teamMask = (t) => (TEAMS[t] || []).reduce((m, id) => m | (1 << id), 0);
+/* ---------- zespoły (dowolna liczba) ----------
+ * Zespół: kryptonim, rodzaj (pieszy, pies, dron…), jednostka, telefon, ratownicy z radiem (numery w sieci) i osoby bez radia.
+ * Do radiów idzie ramka ZESPÓŁ (nr, rodzaj, nawigator, numery, nazwa) — ratownik wie, w którym jest zespole.
+ * Sektor przydziela się zespołowi (bajt „zespół” w ramce SEKTOR). Zespoły bez radia prowadzi dowódca ręcznie. */
+export const teamList = () => [...A.teams.values()].sort((a, b) => a.no - b.no);
+export const teamOf = (id) => { if (id === me.id && !me.isCmd) return me.team || null; const t = teamList().find((x) => (x.ids || []).includes(id)); return t ? t.no : null; };
+export const teamName = (no) => (A.teams.get(no) || {}).name || (no ? 'Zespół ' + no : '—');
+export const teamSectors = (no) => [...A.sectors.values()].filter((s) => s.team === no);
+export const nextTeamNo = () => Math.max(0, ...A.teams.keys()) + 1;
+export async function saveTeam(t, send = true) {
+  const old = A.teams.get(t.no) || {};
+  const nt = { status: REPORT.ST_READY, statusAt: now(), ids: [], extra: 0, ...old, ...t };
+  if (nt.ids.length && !nt.ids.includes(nt.nav)) nt.nav = nt.ids[0];
+  // ratownik może być tylko w jednym zespole
+  for (const o of A.teams.values()) if (o.no !== nt.no && (o.ids || []).some((i) => nt.ids.includes(i))) { o.ids = o.ids.filter((i) => !nt.ids.includes(i)); if (send && A.action) await sendTeamFrame(o).catch(() => {}); }
+  A.teams.set(nt.no, nt);
+  changed();
+  if (send && A.action && (nt.ids.length || (old.ids || []).length)) await sendTeamFrame(nt);
+}
+export async function removeTeam(no) {
+  const t = A.teams.get(no); if (!t) return;
+  for (const s of A.sectors.values()) if (s.team === no) { s.team = 0; if (A.action) await tx({ type: T.SECTOR, no: s.no, team: 0, points: s.points }).catch(() => {}); }
+  const had = (t.ids || []).length;
+  A.teams.delete(no); changed();
+  if (had && A.action) await tx({ type: T.TEAM, no, kind: t.kind, nav: 0, ids: [], name: '' }).catch(() => {});
+}
+export function setTeamStatus(no, status) { const t = A.teams.get(no); if (t) { t.status = status; t.statusAt = now(); changed(); } }
+async function sendTeamFrame(t) { await tx({ type: T.TEAM, no: t.no, kind: t.kind || 0, nav: t.nav || 0, ids: (t.ids || []).slice(0, 8), name: t.name || '' }); }
+/* status zespołu z radiem = ostatni status któregoś z jego ratowników */
+export function teamStatus(t) {
+  if (!(t.ids || []).length) return { status: t.status ?? REPORT.ST_READY, at: t.statusAt || 0 };
+  let best = { status: t.status ?? REPORT.ST_READY, at: t.statusAt || 0 };
+  for (const e of A.log) if (e.kind === 'status' && t.ids.includes(e.id) && e.ts >= best.at) best = { status: e.code, at: e.ts };
+  return best;
+}
+/* ratownik przedstawia się dowódcy: numer, zespół, kryptonim, znacznik urządzenia */
+export async function hello() {
+  if (me.isCmd || !A.action) return;
+  await tx({ type: T.HELLO, team: me.team || 0, flags: pos.src === 'wio' ? 1 : 0, tag: me.tag, name: roster()[me.id] || me.name || '' });
+}
+setInterval(() => { if (!me.isCmd && A.action && A.action.joined) hello().catch(() => {}); }, 10 * 60e3);
 
-/* ---------- apel ---------- */
+/* ---------- apel ----------
+ * Każdy odpowiada w swoim oknie: (numer mod 20) × 3 s + losowo do 2 s — przy wielu ratownikach odpowiedzi się nie zderzają. */
+export const APEL_WAIT = 65000;
+export const apelSlot = (id) => (id % 20) * 3000 + Math.floor(Math.random() * 2000);
 export async function apel() {
   const no = ((A.apel && A.apel.no) || 0) % 255 + 1;
   A.apel = { no, at: now(), replies: new Set() };
@@ -206,14 +261,14 @@ export async function apel() {
     logEntry({ id: me.id, kind: 'apel', text: `Apel nr ${no}: ${A.apel.replies.size} odpowiedzi${miss.length ? ', brak: ' + miss.join(', ') : ''}` });
     if (miss.length) sar.emit('alert', `Apel: brak odpowiedzi od ${miss.join(', ')}`);
     changed();
-  }, 25000);
+  }, APEL_WAIT);
 }
 
 /* ---------- sektory (dowódca) ---------- */
 export async function sendSector(sec) {
-  A.sectors.set(sec.no, { status: 0, pct: 0, ...sec });
+  A.sectors.set(sec.no, { status: 0, pct: 0, ...A.sectors.get(sec.no), ...sec });
   changed();
-  await tx({ type: T.SECTOR, no: sec.no, mask: sec.mask || 0, points: sec.points });
+  await tx({ type: T.SECTOR, no: sec.no, team: sec.team || 0, points: sec.points });
 }
 export async function sectorStatus(no, status, pct = 0) {
   const s = A.sectors.get(no); if (s) { s.status = status; s.pct = pct; }
@@ -323,6 +378,12 @@ export function onText(fromName, text, meta = {}) {
     // AKCJA nie potrzebuje bazy — pozostałe ramki dekodujemy względem bazy znanej akcji
     f = fromText(text, base());
   } catch { return false; }
+  if (f.type === T.HELLO && f.id === me.id && !me.isCmd && f.tag !== me.tag) { // ktoś inny ma mój numer — losuję nowy
+    const old = me.id; let n; do { n = randId(); } while (A.members.has(n)); me.id = n;
+    sar.emit('alert', `Numer ${old} był zajęty — Twój nowy numer: ${n}`); sar.emit('idChanged', n);
+    setTimeout(() => hello().catch(() => {}), 1000 + Math.random() * 3000);
+    return true;
+  }
   if (f.id === me.id && f.type !== T.ACTION) return true; // własna ramka (echo)
   const key = f.id + ':' + f.seq;
   if (seen.has(key)) return true;
@@ -355,7 +416,7 @@ export function onText(fromName, text, meta = {}) {
       }
       break;
     case T.APEL:
-      if (!me.isCmd) setTimeout(() => tx({ type: T.APEL_REPLY, apel: f.apel, lat: pos.lat ?? base().lat, lon: pos.lon ?? base().lon, bat: pos.bat ?? 0 }).catch(() => {}), me.id * 3000);
+      if (!me.isCmd) setTimeout(() => tx({ type: T.APEL_REPLY, apel: f.apel, lat: pos.lat ?? base().lat, lon: pos.lon ?? base().lon, bat: pos.bat ?? 0 }).catch(() => {}), apelSlot(me.id));
       break;
     case T.APEL_REPLY:
       if (A.apel && A.apel.no === f.apel) A.apel.replies.add(f.id);
@@ -373,17 +434,39 @@ export function onText(fromName, text, meta = {}) {
       logEntry({ id: f.id, kind: 'sos', text: `Koniec SOS ${label(f.target)}` });
       break;
     }
-    case T.SECTOR:
-      A.sectors.set(f.no, { ...(A.sectors.get(f.no) || { status: 0, pct: 0 }), no: f.no, mask: f.mask, points: f.points });
-      if (f.mask & (1 << me.id)) { A.mySector = f.no; sar.emit('alert', `Przydział: sektor ${f.no}`); }
+    case T.SECTOR: {
+      const prev = A.sectors.get(f.no);
+      A.sectors.set(f.no, { ...(prev || { status: 0, pct: 0 }), no: f.no, team: f.team, points: f.points });
+      if (!me.isCmd && f.team && f.team === me.team) { if (A.mySector !== f.no || !prev || prev.team !== f.team) sar.emit('alert', `Przydział: sektor ${f.no}`); A.mySector = f.no; }
+      else if (!me.isCmd && A.mySector === f.no && f.team !== me.team) A.mySector = myNextSector();
       break;
+    }
+    case T.TEAM: {
+      const t = { ...(A.teams.get(f.no) || {}), no: f.no, kind: f.kind, nav: f.nav, ids: f.ids, name: f.name };
+      if (!f.ids.length && !f.name) A.teams.delete(f.no); else A.teams.set(f.no, t);
+      if (!me.isCmd) {
+        if (f.ids.includes(me.id) && me.team !== f.no) { me.team = f.no; A.mySector = myNextSector(); sar.emit('alert', `Twój zespół: ${f.name || f.no}${f.nav === me.id ? ' (nawigator)' : ''}`); }
+        else if (!f.ids.includes(me.id) && me.team === f.no) { me.team = 0; A.mySector = 0; sar.emit('alert', 'Dowódca wypisał Cię z zespołu'); }
+      }
+      break;
+    }
+    case T.HELLO: {
+      const r = roster();
+      if (f.name && r[f.id] !== f.name) { r[f.id] = f.name; store.set('roster', r); }
+      m.tag = f.tag; m.helloTeam = f.team;
+      if (me.isCmd) {
+        const t = teamOf(f.id);
+        if (f.team && t && t !== f.team) { const tt = A.teams.get(t); if (tt) sendTeamFrame(tt).catch(() => {}); } // radio ma stary skład — przypomnij
+      }
+      break;
+    }
     case T.SECTOR_STATUS: { const s = A.sectors.get(f.no) || { no: f.no, points: [] }; s.status = f.status; s.pct = f.pct; A.sectors.set(f.no, s); break; }
     case T.DRONE: A.drones.set(f.no, { no: f.no, lat: f.lat, lon: f.lon, h: f.h, spd: f.spd, at: now() }); break;
     case T.TASK: {
       const old = A.tasks.get(f.no) || {};
       const t = { ...old, no: f.no, kind: f.kind, prio: f.prio, goal: f.goal, due: dueTs(f.dueH, f.dueM), seq: f.seq, sentAt: now(), acks: [], debrief: null };
       A.tasks.set(f.no, t);
-      const sec = A.sectors.get(f.no), mine = A.mySector === f.no || (sec && sec.mask & (1 << me.id));
+      const sec = A.sectors.get(f.no), mine = A.mySector === f.no || (sec && sec.team && sec.team === me.team);
       if (mine && !me.isCmd) {
         tx({ type: T.ACK, ackId: f.id, ackSeq: f.seq }).catch(() => {});
         logEntry({ id: f.id, kind: 'zadanie', text: `Zadanie ${f.no}: ${TASK_KIND[f.kind] || ''}${f.goal ? ' – ' + f.goal : ''}${t.due ? ' · powrót ' + hm(t.due) : ''}` });

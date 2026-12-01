@@ -51,7 +51,8 @@ Filtr działa na kodzie regionu i hashu kanału w nagłówku, bez odszyfrowywani
 - Ramki są binarne, w treści wiadomości kanałowej MeshCore (preferowany typ GRP_DATA; jeśli companion go nie wystawia przez BLE, dopisujemy w firmware).
 - MeshCore dodaje własny znacznik czasu (4 B) i szyfruje blokami 16 B. Zwykłe ramki trzymamy **≤ 27 B** (dwa bloki).
 - Współrzędne: **przesunięcie od punktu bazowego akcji**, 3 B na oś, rozdzielczość 0,00001° (~1 m), zakres ±0,83° (~90 km).
-- ID w obsadzie: **0 = dowódca/wóz, 1–6 = ratownicy, 255 = wszyscy**.
+- ID w sieci akcji: **0 = dowódca/wóz, 1–250 = ratownicy, 255 = wszyscy** (protokół 0.2). Ratownik losuje numer sam i go pamięta. Gdy usłyszy PRZEDSTAWIENIE ze swoim numerem i innym znacznikiem urządzenia, losuje nowy.
+- Zespoły: dowolna liczba (1–250), skład wysyła dowódca ramką ZESPÓŁ. Sektor przydziela się **zespołowi**.
 
 ### Nagłówek (4 B, każda ramka)
 
@@ -132,7 +133,7 @@ Nagłówek 4 + dLat/dLon 6 + przyczyna 1 (przycisk / brak ruchu X min / z aplika
 Sam nagłówek. Wysyła poszkodowany albo dowódca.
 
 ### 0x08 SEKTOR (maks. 27 B, dowódca)
-Nagłówek 4 + nr sektora 1 + maska przypisanych (bity 1–6) 1 + liczba punktów 1 + punkty po 4 B (int16 E/N, jednostki 5 m od bazy), **maks. 5 punktów**. Większe kształty są upraszczane przed wysłaniem.
+Nagłówek 4 + nr sektora 1 + **nr zespołu** 1 (0 = nieprzydzielony; w protokole 0.1 była tu maska bitowa ratowników 1–6) + liczba punktów 1 + punkty po 4 B (int16 E/N, jednostki 5 m od bazy), **maks. 5 punktów**. Większe kształty są upraszczane przed wysłaniem.
 
 ### 0x09 STATUS SEKTORA (7 B)
 Nagłówek 4 + nr sektora 1 + status 1 + pokrycie % 1.
@@ -159,6 +160,17 @@ Dowódca ustawia status sektora sam: ≥ 90% i dobre warunki → przeszukany, in
 
 ### 0x0F DRON (14 B, dowódca)
 Pozycja drona z odbiornika Remote ID (ESP32 w wozie). Nagłówek 4 + nr drona 1 + dLat/dLon 6 + wysokość nad startem int16 (m) 2 + prędkość 1 (0,5 m/s). Co 60 s na drona, tylko gdy włączone „Wysyłaj pozycję drona zespołom”. Bez ACK.
+
+### 0x10 ZESPÓŁ (≤ 27 B, dowódca)
+Nagłówek 4 + nr zespołu 1 + rodzaj 1 (0 pieszy, 1 pies, 2 dron, 3 quad, 4 konny, 5 łódź, 6 inny) + nawigator 1 + liczba ratowników z radiem k 1 (≤ 8) + ich numery k + nazwa (reszta, ≤ 19−k B UTF-8).
+Wysyłana przy zmianie składu i po każdej ramce AKCJA, co 2 s na zespół. Pusta lista i pusta nazwa oznaczają usunięcie zespołu. Radio/telefon, którego numer jest na liście, przyjmuje ten zespół. Gdy numeru nie ma, a był w tym zespole, radio zostaje bez zespołu. Zespoły bez radia (np. PSP) zna tylko dowódca.
+
+### 0x11 PRZEDSTAWIENIE (≤ 20 B, ratownik)
+Nagłówek 4 + zespół 1 + flagi 1 (bit 0: GPS z radia) + znacznik urządzenia 2 (losowy, stały) + kryptonim do 12 B.
+Wysyłane po dołączeniu do akcji, po zmianie numeru i co 10 min. Dowódca uzupełnia listę osób. Gdy radio zgłasza zespół inny niż w składzie dowódcy, dowódca ponawia ramkę ZESPÓŁ.
+
+### Apel (protokół 0.2)
+Okno odpowiedzi: (numer mod 20) × 3 s + losowo 0–2 s. Dowódca czeka 65 s.
 
 ### 0x0A AKCJA (18 B, dowódca, podpisana)
 Przy starcie i co 10 min. Nagłówek 4 + ID akcji 2 + baza lat/lon int32 1e-6 (8 B) + interwał pozycji 1 + flagi 1 (bit 0: tryb akcji, bit 1: koniec akcji) + rezerwa 2. Podpis: rozdz. 5.

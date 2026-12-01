@@ -1,7 +1,7 @@
 /* MeSAR — tryb demo: symulowana obsada (5 ratowników + dowódca) bez radia.
  * Ramki idą tą samą drogą co z radia (tekst kanału → sar.onText), więc demo sprawdza też kodek i logikę. */
 import { T, REPORT, toText, fromText, isSarText, ACTION_FLAG } from './sarproto.js';
-import { sar, A, me, onText, setTransport, setMyPos, sendSector } from './sar.js';
+import { sar, A, me, onText, setTransport, setMyPos, sendSector, saveTeam } from './sar.js';
 import { store } from './util.js';
 import { onLine as droneLine } from './drones.js';
 
@@ -29,7 +29,7 @@ export function startDemo() {
       let f; try { f = fromText(text, base()); } catch { return; }
       if (f.type === T.REPORT && !me.isCmd) setTimeout(() => inject({ type: T.ACK, id: 0, ackId: me.id, ackSeq: f.seq }), 1500);
       if (f.type === T.SOS && !me.isCmd) setTimeout(() => inject({ type: T.ACK, id: 0, ackId: me.id, ackSeq: f.seq }), 6000);
-      if (f.type === T.TASK && me.isCmd) { const sec = A.sectors.get(f.no); for (const x of sims) if (x.id && sec && sec.mask & (1 << x.id)) setTimeout(() => inject({ type: T.ACK, id: x.id, ackId: 0, ackSeq: f.seq }), 800 + x.id * 400); }
+      if (f.type === T.TASK && me.isCmd) { const sec = A.sectors.get(f.no), ids = sec && sec.team ? (A.teams.get(sec.team) || {}).ids || [] : []; for (const x of sims) if (x.id && ids.includes(x.id)) setTimeout(() => inject({ type: T.ACK, id: x.id, ackId: 0, ackSeq: f.seq }), 800 + x.id * 400); }
       if (f.type === T.DEBRIEF && !me.isCmd) setTimeout(() => inject({ type: T.ACK, id: 0, ackId: me.id, ackSeq: f.seq }), 1500);
       if (f.type === T.APEL) for (const s of sims) if (s.id !== 0 && !s.gone && !(s.silentAfter && (Date.now() - t0) / 1000 > s.silentAfter)) setTimeout(() => inject({ type: T.APEL_REPLY, id: s.id, apel: f.apel, lat: s.lat, lon: s.lon, bat: s.bat }), s.id * 600);
     },
@@ -61,8 +61,13 @@ function tick() {
   if (t > 4 && !tick.secs) { // sektory od dowódcy: S-01 dla Z1, S-02 dla Z2
     tick.secs = true;
     const q = (a, b, c, d) => [a, b, c, d].map(([dy, dx]) => ({ lat: BASE.lat + dy, lon: BASE.lon + dx }));
-    const s1 = { no: 1, mask: 14, points: q([-0.0003, -0.0062], [0.0085, -0.0058], [0.0087, -0.0024], [0.0000, -0.0027]) };
-    const s2 = { no: 2, mask: 112, points: q([0.0000, -0.0027], [0.0087, -0.0024], [0.0090, 0.0012], [0.0003, 0.0009]) };
+    const T1 = me.isCmd ? [1, 2, 3] : [me.id, 2, 3], T2 = [4, 5, 6];
+    const NAMES = { 1: 'Żbik', 2: 'Ryś', 3: 'Borsuk', 4: 'Wilk', 5: 'Sokół', 6: 'Jeż' };
+    for (const x of sims) if (x.id) inject({ type: T.HELLO, id: x.id, team: x.id <= 3 ? 1 : 2, tag: 1000 + x.id, name: NAMES[x.id] });
+    if (me.isCmd) { saveTeam({ no: 1, name: 'STP-01', kind: 0, unit: 'OSP', ids: T1, nav: 1 }, false); saveTeam({ no: 2, name: 'STP-02', kind: 0, unit: 'OSP', ids: T2, nav: 4 }, false); saveTeam({ no: 3, name: 'P-01 PSP', kind: 1, unit: 'PSP', ids: [], extra: 2, phone: '' }, false); }
+    else { inject({ type: T.TEAM, id: 0, no: 1, kind: 0, nav: me.id, ids: T1, name: 'STP-01' }); inject({ type: T.TEAM, id: 0, no: 2, kind: 0, nav: 4, ids: T2, name: 'STP-02' }); }
+    const s1 = { no: 1, team: 1, points: q([-0.0003, -0.0062], [0.0085, -0.0058], [0.0087, -0.0024], [0.0000, -0.0027]) };
+    const s2 = { no: 2, team: 2, points: q([0.0000, -0.0027], [0.0087, -0.0024], [0.0090, 0.0012], [0.0003, 0.0009]) };
     if (me.isCmd) { sendSector(s1).catch(() => {}); sendSector(s2).catch(() => {}); }
     else {
       inject({ type: T.SECTOR, id: 0, ...s1 }); inject({ type: T.SECTOR, id: 0, ...s2 });

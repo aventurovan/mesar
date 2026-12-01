@@ -12,7 +12,7 @@ with sync_playwright() as p:
     errs = []; page.on('pageerror', lambda e: errs.append(str(e)))
     page.add_init_script("localStorage.clear(); localStorage.setItem('mesar.roleChosen','true'); localStorage.setItem('mesar.myId','1'); localStorage.setItem('mesar.screen','\"ustawienia\"'); localStorage.setItem('mesar.theme','\"noc\"');")
     page.goto('http://127.0.0.1:8766/index.html')
-    page.select_option('#myId', '0'); page.wait_for_selector('#pinScreen')
+    page.select_option('#myRole', 'cmd'); page.wait_for_selector('#pinScreen')
     page.screenshot(path=f'{OUT}/pin_noc.png')
     pin(page, '1111'); assert page.locator('#pinScreen').count() == 1, 'po błędnym PIN-ie okno powinno zostać'
     assert 'Błędny PIN' in page.inner_text('#pinScreen')
@@ -22,9 +22,10 @@ with sync_playwright() as p:
     assert page.locator('.dhead').count() == 1, 'brak widoku dowódcy'
     # anulowanie przy ponownej próbie: ratownik → dowódca, Anuluj
     page.click('.dhead [data-go=ustawienia]'); page.wait_for_timeout(300); page.screenshot(path=f'{OUT}/pin_dowodca_ust.png')
-    page.select_option('#myId', '2'); page.wait_for_timeout(300)
-    page.select_option('#myId', '0'); page.wait_for_selector('#pinScreen'); page.click('#pinScreen [data-k="x"]'); page.wait_for_timeout(300)
-    assert page.evaluate("localStorage.getItem('mesar.myId')") == '2', 'anulowanie zmieniło rolę'
-    assert page.input_value('#myId') == '2'
+    page.select_option('#myRole', 'r'); page.wait_for_timeout(300)
+    assert page.evaluate("localStorage.getItem('mesar.myId')") == '1', 'powrót do ratownika powinien przywrócić numer 1'
+    page.select_option('#myRole', 'cmd'); page.wait_for_selector('#pinScreen'); page.click('#pinScreen [data-k="x"]'); page.wait_for_timeout(300)
+    assert page.evaluate("localStorage.getItem('mesar.myId')") == '1', 'anulowanie zmieniło rolę'
+    assert page.input_value('#myRole') == 'r'
     assert not errs, errs
 srv.shutdown(); print('PIN OK')

@@ -16,7 +16,7 @@ let last = store.get('meteo', null);
 export const lastMeteo = () => last;
 
 export async function loadMeteo(lat, lon) {
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&hourly=${H.join(',')}&wind_speed_unit=ms&timezone=auto&forecast_days=2&past_hours=1`;
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&hourly=${H.join(',')}&wind_speed_unit=ms&timezone=auto&forecast_days=3&past_hours=48`;
   try {
     const j = await getJson(url);
     const h = j.hourly, rows = h.time.map((t, i) => { const o = { t: new Date(t).getTime() }; for (const k of H) o[k] = h[k]?.[i] ?? null; return o; });

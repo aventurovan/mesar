@@ -1,4 +1,5 @@
 #pragma once
+#define SAR_MAX_ID 250
 /*
  * MeSAR — logika SAR w companionie (Wio Tracker L1 / L1 Pro).
  *
@@ -8,7 +9,7 @@
  *  - przyciski na ekranie: Slad, Wsparcie, Odnaleziono, Wezwij do mnie, status zespolu, SOS (z ponawianiem do ACK),
  *  - gdy telefon NIE jest polaczony: sam wysyla pozycje (GPS radia) i odpowiada na apel,
  *  - w trakcie akcji przekazuje (jak repeater) pakiety kanalu akcji — tylko SAR, obcego ruchu nie,
- *  - ustawienia z aplikacji: zmienne „sar_id” (0 dowodca, 1–6 ratownicy) i „sar_ch” (nr kanalu akcji).
+ *  - ustawienia z aplikacji: zmienne „sar_id” (0 dowodca, 1–250 ratownicy), „sar_team” (zespół; zwykle z ramki ZESPÓŁ) i „sar_ch” (nr kanalu akcji).
  */
 #include <Arduino.h>
 #include <Mesh.h>
@@ -16,7 +17,7 @@
 #define SAR_FW_VERSION "0.1.0"
 
 namespace sar {
-  enum Type : uint8_t { POS = 1, REPORT = 2, ACK = 3, APEL = 4, APEL_REPLY = 5, SOS = 6, SOS_END = 7, SECTOR = 8, SECTOR_STATUS = 9, ACTION = 10 };
+  enum Type : uint8_t { POS = 1, REPORT = 2, ACK = 3, APEL = 4, APEL_REPLY = 5, SOS = 6, SOS_END = 7, SECTOR = 8, SECTOR_STATUS = 9, ACTION = 10, TEAM = 0x10, HELLO = 0x11 };
   enum Code : uint8_t { SECTOR_DONE = 1, NO_ACCESS = 2, CLUE = 3, NEED_HELP = 4, FOUND = 5, CALL_ME = 6, LOW_BATT = 7, TEXT = 0x10,
                         ST_READY = 0x20, ST_SEARCHING = 0x21, ST_RETURN = 0x22, ST_DONE = 0x23 };
   const char* codeLabel(uint8_t code);   // po polsku, UTF-8
@@ -55,6 +56,7 @@ public:
 
 private:
   uint8_t _id = 255;         // 255 = nie ustawiono
+  uint8_t _team = 0;         // numer zespołu (ramka ZESPÓŁ od dowódcy)
   int _ch = -1;              // kanal akcji
   uint8_t _ch_hash = 0; bool _ch_hash_ok = false;
   // akcja

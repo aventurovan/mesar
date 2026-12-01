@@ -1,8 +1,8 @@
 /* MeSAR — eksport plików: ślad GPX i raport z akcji (HTML do wydruku jako PDF).
  * W aplikacji natywnej plik trafia do pamięci podręcznej i otwiera się systemowe „Udostępnij”
  * (zapis w Plikach, mail, AirDrop, drukowanie do PDF). W przeglądarce plik się pobiera. */
-import { A, me, label, TEAMS, clues } from './sar.js';
-import { REPORT, REPORT_LABEL, SECTOR_STATUS, TASK_KIND, DEBRIEF_COND } from './sarproto.js';
+import { A, me, label, teamList, teamSectors, teamStatus, clues } from './sar.js';
+import { REPORT, REPORT_LABEL, SECTOR_STATUS, TASK_KIND, DEBRIEF_COND, TEAM_TYPE } from './sarproto.js';
 import { getPhoto } from './photos.js';
 import { esc } from './util.js';
 
@@ -56,7 +56,7 @@ export async function exportTaskCard({ sector, task = {}, secName, teams = [], w
   const html = `<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Karta zadania ${secName(sector.no)}</title><style>${CSS}</style></head><body>
 <h1>Karta zadania · ${secName(sector.no)}</h1><div class="m">${esc(a.name || 'Akcja')} · wydano ${new Date().toLocaleString('pl-PL')} · MeSAR</div>
 <h2>Zadanie</h2><table>
-<tr><th>Zespół</th><td>${esc(teams.join(', ') || '—')}${teams.length ? ' · ' + teams.map((x) => (TEAMS[x] || []).map((i) => esc(label(i))).join(', ')).join(' / ') : ''}</td></tr>
+<tr><th>Zespół</th><td>${esc(teams.join(', ') || '—')}${sector.team ? ' · ' + ((A.teams.get(sector.team) || {}).ids || []).map((i) => esc(label(i))).join(', ') : ''}</td></tr>
 <tr><th>Rodzaj przeszukania</th><td>${esc(TASK_KIND[t.kind] || '—')}</td></tr><tr><th>Priorytet</th><td>${esc(PRIO[t.prio] || '—')}</td></tr>
 <tr><th>Cel</th><td>${esc(t.goal || '—')}</td></tr><tr><th>Powrót do</th><td><b>${t.due ? hhmm(t.due) : '—'}</b></td></tr>
 <tr><th>Uwagi</th><td>${esc(t.notes || '—').replace(/\n/g, '<br>')}</td></tr>
@@ -73,7 +73,7 @@ export async function exportReport({ wywiad = {}, coverage = () => 0, secName = 
   const a = A.action || {};
   const start = a.startedAt ? new Date(a.startedAt) : null;
   const rows = (pairs) => pairs.filter(([, v]) => v).map(([k, v]) => `<tr><th>${k}</th><td>${esc(v)}</td></tr>`).join('');
-  const team = Object.entries(TEAMS).map(([t, ids]) => `<tr><th>${t}</th><td>${ids.map((i, n) => esc(label(i)) + (n === 0 ? ' (nawigator)' : '')).join(', ')}</td></tr>`).join('');
+  const team = teamList().map((t) => `<tr><td>${esc(t.name)}</td><td>${esc(TEAM_TYPE[t.kind] || '')}${t.unit ? '<br><small>' + esc(t.unit) + '</small>' : ''}</td><td>${teamSectors(t.no).map((x) => secName(x.no)).join(', ') || '—'}</td><td>${(t.ids || []).map((i) => esc(label(i)) + (i === t.nav ? ' (nawigator)' : '')).join(', ')}${t.extra ? `${(t.ids || []).length ? ' + ' : ''}${t.extra} os. bez radia` : ''}</td><td>${esc(REPORT_LABEL[teamStatus(t).status] || '')}</td><td>${esc(t.phone || '')}${t.comment ? '<br><small>' + esc(t.comment) + '</small>' : ''}</td></tr>`).join('');
   const secs = [...A.sectors.values()].map((s) => `<tr><td>${secName(s.no)}</td><td>${esc(SECTOR_STATUS[s.status] || '')}</td><td>${coverage(s)}%</td></tr>`).join('');
   const tasks = [...A.tasks.values()].filter((t) => t.sentAt).sort((x, y) => x.no - y.no).map((t) => `<tr><td>${secName(t.no)}</td><td>${esc(TASK_KIND[t.kind] || '')}${t.goal ? '<br><small>' + esc(t.goal) + '</small>' : ''}</td><td>${hhmm(t.sentAt)}${t.due ? ' → ' + hhmm(t.due) : ''}</td><td>${t.debrief ? `${esc(label(t.debrief.id))} ${hhmm(t.debrief.ts)}: ${t.debrief.pct}%, warunki ${esc((DEBRIEF_COND[t.debrief.cond] || '').toLowerCase())}, znalezisk ${t.debrief.clues}${t.debrief.text ? ', „' + esc(t.debrief.text) + '”' : ''}` : '<small>brak raportu</small>'}</td></tr>`).join('');
   let cl = '';
@@ -87,7 +87,7 @@ export async function exportReport({ wywiad = {}, coverage = () => 0, secName = 
 <h1>Raport z akcji: ${esc(a.name || '—')}</h1><div class="m">Wygenerowano ${new Date().toLocaleString('pl-PL')} · MeSAR</div>
 <h2>Akcja</h2><table>${rows([['Start', start && start.toLocaleString('pl-PL')], ['Czas trwania', start && Math.round((Date.now() - start) / 60000) + ' min'], ['Punkt bazowy', a.baseLat != null && `${a.baseLat.toFixed(5)} N, ${a.baseLon.toFixed(5)} E`], ['Pozycja co', a.interval && a.interval + ' s'], ['Nr zdarzenia / SWD', wywiad.swd]])}</table>
 <h2>Osoba zaginiona</h2><table>${rows([['Imię / kryptonim', wywiad.kto], ['Wiek', wywiad.wiek], ['Ubiór i wygląd', wywiad.ubior], ['Zdrowie', wywiad.zdrowie], ['Profil', wywiad.profileName], ['Ostatnio widziany', wywiad.kiedy], ['Kto widział', wywiad.ktoWidzial], ['Kierunek / cel', wywiad.kierunek], ['Ostatnie znane miejsce', wywiad.lkp && `${wywiad.lkp.lat.toFixed(5)} N, ${wywiad.lkp.lon.toFixed(5)} E`], ['Kręgi ISRID', wywiad.rings], ['Zgłaszający', wywiad.zglaszajacy]]) || '<tr><td>—</td></tr>'}</table>
-<h2>Obsada</h2><table>${team}<tr><th>Dowódca</th><td>${esc(label(0))} (wóz)</td></tr></table>
+<h2>Zespoły</h2><table><tr><th>Kryptonim</th><th>Rodzaj</th><th>Sektory</th><th>Skład</th><th>Status</th><th>Telefon / uwagi</th></tr>${team || '<tr><td colspan="6">brak</td></tr>'}</table>
 <h2>Sektory</h2><table><tr><th>Sektor</th><th>Status</th><th>Pokrycie (szac.)</th></tr>${secs || '<tr><td colspan="3">brak</td></tr>'}</table>
 <h2>Zadania</h2><table><tr><th>Sektor</th><th>Zadanie</th><th>Wydano → powrót</th><th>Raport po powrocie</th></tr>${tasks || '<tr><td colspan="4">brak</td></tr>'}</table>
 <h2>Znaleziska</h2><table><tr><th>Nr</th><th>Czas</th><th>Kto</th><th>Opis</th><th>Ocena</th></tr>${cl || '<tr><td colspan="5">brak</td></tr>'}</table>

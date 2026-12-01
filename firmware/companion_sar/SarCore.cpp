@@ -46,15 +46,15 @@ void SarCore::load() {
   File f = InternalFS.open(SAR_CFG_FILE, FILE_O_READ);
   if (!f) return;
   uint8_t b[4];
-  if (f.read(b, 4) == 4 && b[0] == 0x5A) { _id = b[1]; _ch = b[2] == 255 ? -1 : b[2]; _status = b[3] >= sar::ST_READY && b[3] <= sar::ST_DONE ? b[3] : sar::ST_READY; }
+  if (f.read(b, 4) == 4 && b[0] == 0x5A) { _id = b[1]; _ch = b[2] == 255 ? -1 : b[2]; _status = b[3] >= sar::ST_READY && b[3] <= sar::ST_DONE ? b[3] : sar::ST_READY; uint8_t t; if (f.read(&t, 1) == 1) _team = t; }
   f.close();
 }
 void SarCore::save() {
-  uint8_t b[4] = { 0x5A, _id, (uint8_t)(_ch < 0 ? 255 : _ch), _status };
+  uint8_t b[5] = { 0x5A, _id, (uint8_t)(_ch < 0 ? 255 : _ch), _status, _team };
   InternalFS.remove(SAR_CFG_FILE);
   File f = InternalFS.open(SAR_CFG_FILE, FILE_O_WRITE);
   if (!f) return;
-  f.write(b, 4); f.close();
+  f.write(b, 5); f.close();
 }
 void SarCore::begin() {
   load();
@@ -77,14 +77,15 @@ bool SarCore::setVar(const char* name, const char* value, bool& ok) {
   if (strncmp(name, "sar_", 4) != 0) return false;
   int v = atoi(value);
   ok = true;
-  if (strcmp(name, "sar_id") == 0 && v >= 0 && v <= 6) _id = v;
+  if (strcmp(name, "sar_id") == 0 && v >= 0 && v <= SAR_MAX_ID) _id = v;
+  else if (strcmp(name, "sar_team") == 0 && v >= 0 && v <= SAR_MAX_ID) _team = v;
   else if (strcmp(name, "sar_ch") == 0 && v >= 0 && v < MAX_GROUP_CHANNELS) { _ch = v; refreshChannel(); }
   else ok = false;
   if (ok) save();
   return true;
 }
 int SarCore::listVars(char* dest, int max) {
-  return snprintf(dest, max, ",sar_id:%d,sar_ch:%d", _id == 255 ? -1 : _id, _ch);
+  return snprintf(dest, max, ",sar_id:%d,sar_ch:%d,sar_team:%d", _id == 255 ? -1 : _id, _ch, _team);
 }
 
 // ---------------- pomocnicze ----------------
@@ -117,7 +118,7 @@ int SarCore::putPos(uint8_t* b, int i, int32_t lat, int32_t lon) {
   return i;
 }
 bool SarCore::send(const uint8_t* f, int len) {
-  if (_ch < 0 || _id > 6) return false;
+  if (_ch < 0 || _id > SAR_MAX_ID) return false;
   char t[80]; int o = 0;
   t[o++] = (char)0xC2; t[o++] = (char)0xA7;   // „§” w UTF-8
   for (int i = 0; i < len; i += 3) {
@@ -167,7 +168,7 @@ bool SarCore::sendSos(uint16_t seq) {
 
 // ---------------- akcje z ekranu ----------------
 bool SarCore::report(uint8_t code) {
-  if (!_action || _id > 6) return false;
+  if (!_action || _id > SAR_MAX_ID) return false;
   uint16_t s = ++_seq;
   if (!sendReport(s, code)) return false;
   if (code < sar::ST_READY) _rep = { true, sar::REPORT, code, 1, 3, s, millis() + REP_EVERY_MS, REP_EVERY_MS, false, false };
@@ -180,7 +181,7 @@ bool SarCore::setStatus(uint8_t code) {
   return true;
 }
 bool SarCore::sos() {
-  if (_id > 6 || _ch < 0) return false;
+  if (_id > SAR_MAX_ID || _ch < 0) return false;
   if (!_action) { _base_lat = 0; _base_lon = 0; }   // bez akcji: pozycja liczona od 0 (aplikacja dowodcy jej nie odczyta) — dlatego wymagamy akcji
   if (!_action) return false;
   uint16_t s = ++_seq;
@@ -242,14 +243,23 @@ void SarCore::onFrame(const uint8_t* f, int n, float snr) {
       }
       break;
     case sar::APEL:
-      if (dl >= 1 && !phone() && _id >= 1 && _id <= 6) { _apel_no = d[0]; _apel_at = millis() + (unsigned long) _id * 3000UL; }
+      if (dl >= 1 && !phone() && _id >= 1 && _id <= SAR_MAX_ID) { _apel_no = d[0]; _apel_at = millis() + (unsigned long)(_id % 20) * 3000UL + random(0, 2000); }   // okno odpowiedzi jak w aplikacji
       break;
     case sar::SOS_END:
       if (dl >= 1 && d[0] == _id) { _sos.on = false; event("SOS odwołane"); }
       break;
     case sar::SECTOR:
-      if (dl >= 2 && _id <= 6 && (d[1] & (1 << _id))) { _sector = d[0]; char t[32]; snprintf(t, sizeof(t), "Przydział: sektor %d", d[0]); event(t); }
-      else if (dl >= 2 && d[0] == _sector && !(d[1] & (1 << _id))) _sector = 0;
+      // protokół 0.2: bajt 1 = numer zespołu, któremu przydzielono sektor
+      if (dl >= 2 && _team && d[1] == _team) { if (_sector != d[0]) { _sector = d[0]; char t[32]; snprintf(t, sizeof(t), "Przydział: sektor %d", d[0]); event(t); } }
+      else if (dl >= 2 && d[0] == _sector && d[1] != _team) _sector = 0;
+      break;
+    case sar::TEAM:   // nr, rodzaj, nawigator, k, numery[k], nazwa
+      if (dl >= 4 && from == 0) {
+        int k = d[3]; bool in = false;
+        for (int i = 0; i < k && 4 + i < dl; i++) if (d[4 + i] == _id) in = true;
+        if (in && _team != d[0]) { _team = d[0]; save(); char t[32]; snprintf(t, sizeof(t), "Zespół %d%s", d[0], d[2] == _id ? " (nawigator)" : ""); event(t); }
+        else if (!in && _team == d[0]) { _team = 0; _sector = 0; save(); event("Wypisano z zespołu"); }
+      }
       break;
     case sar::REPORT:
       if (from == 0 && dl >= 8 && d[6] == sar::TEXT) {
@@ -272,7 +282,7 @@ bool SarCore::shouldForward(const mesh::Packet* packet) {
 void SarCore::loop() {
   unsigned long now = millis();
   if (_action && now - _action_heard > ACTION_TTL_MS) _action = false;
-  if (!_action || _id > 6) return;
+  if (!_action || _id > SAR_MAX_ID) return;
   // pozycja z GPS radia, gdy telefon nie jest polaczony (telefon wysyla ja sam)
   if (_id >= 1 && !phone()) {
     unsigned long iv = (unsigned long) _interval * 1000UL;
@@ -299,7 +309,7 @@ void SarCore::loop() {
 
 void SarCore::getView(SarView& v) {
   memset(&v, 0, sizeof(v));
-  v.configured = _id <= 6 && _ch >= 0;
+  v.configured = _id <= SAR_MAX_ID && _ch >= 0;
   v.action = _action; v.phone = phone(); v.id = _id; v.status = _status; v.sector = _sector;
   int32_t la, lo; int sats; v.gps_fix = gps(la, lo, sats); v.sats = sats;
   v.sos = _sos.on; v.sos_acked = _sos.acked; v.sos_sent = _sos.tries;

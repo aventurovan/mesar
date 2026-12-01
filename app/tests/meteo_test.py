@@ -5,7 +5,7 @@ WWW = os.path.join(os.path.dirname(__file__), '..', 'www'); OUT = os.path.join(o
 srv = http.server.ThreadingHTTPServer(('127.0.0.1', 8766), functools.partial(http.server.SimpleHTTPRequestHandler, directory=WWW))
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 t0 = int(time.time()) // 3600 * 3600
-times = [time.strftime('%Y-%m-%dT%H:%M', time.localtime(t0 + i * 3600)) for i in range(-1, 30)]
+times = [time.strftime('%Y-%m-%dT%H:%M', time.localtime(t0 + i * 3600)) for i in range(-48, 72)]
 n = len(times)
 H = {'time': times, 'temperature_2m': [2.0 - i * 0.2 for i in range(n)], 'apparent_temperature': [-2.0] * n, 'relative_humidity_2m': [90] * n, 'dew_point_2m': [0.5] * n,
      'precipitation': [0, 0, 0.3] + [0] * (n - 3), 'precipitation_probability': [20] * n, 'weather_code': [3] * n, 'cloud_cover': [80] * n, 'cloud_cover_low': [60] * n,
@@ -25,6 +25,9 @@ with sync_playwright() as p:
     pg.screenshot(path=f'{OUT}/dowodca_bsp.png', full_page=True)
     assert 'Wiatr 120 m' in txt and 'Prognoza godzinowa'.upper() in txt.upper(), txt[:500]
     assert 'oblodzenie' in txt.lower()
+    assert 'hipotermia' in txt.lower() and 'ciepły i martwy' in txt, 'brak karty hipotermii'
+    pg.fill('#hy_age', '90'); pg.press('#hy_age', 'Tab'); pg.wait_for_timeout(500)
+    pg.evaluate("document.querySelector('.dgrid').scrollTop = 99999"); pg.wait_for_timeout(300); pg.screenshot(path=f'{OUT}/dowodca_hipotermia.png')
     br.close()
 srv.shutdown()
 print('BŁĘDY', errors) if errors else print('meteo OK')
