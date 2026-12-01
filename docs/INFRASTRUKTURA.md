@@ -90,3 +90,9 @@ Kontrola po wdrożeniu: `https://api.mesar.pl/health`, `https://app.mesar.pl`, w
 - Serwuje Worker: `https://api.mesar.pl/tiles/<orto|topo>/<z>/<x>/<y>.jpg` (publiczne, cache 30 dni), `…/manifest.json`. Poza obszarem 404 — aplikacja bierze wtedy kafelek prosto z GUGiK.
 - W aplikacji podkłady „Ortofotomapa MeSAR (szybka)” i „Topograficzna MeSAR (szybka)”; „Pobierz obszar” zapisuje je na urządzeniu.
 - Dane GUGiK: ortofotomapa „dostępna bezpłatnie do pobrania i możliwa do dowolnego wykorzystania” (geoportal.gov.pl). Aktualizacja: uruchomić workflow ponownie (GUGiK odnawia zdjęcia co ok. 2 lata).
+
+## R2 (podkłady i obiekty OSM) — stan 1.12.2026
+- R2 włączone w panelu Cloudflare (konto kontakt@mesar.pl), kosz **`mesar-tiles`** założony przez workflow „Wdróż na Cloudflare”, podpięty do Workera jako `TILES`.
+- Darmowy limit R2: 10 GB/mies., 1 mln zapisów, 10 mln odczytów, ruch wychodzący bez opłat. Mapy powiatu (orto z18 + topo z17) ≈ 5 GB.
+- `tiles/<orto|topo>/…pmtiles` — workflow „Podkłady na serwer”.
+- `osm/<kategoria>.json.gz` + `osm/manifest.json.gz` — workflow „Obiekty OSM na serwer” (`tools/osm/export.py`, ręcznie i co tydzień w poniedziałek 2:17 UTC). Worker podaje je jako `api.mesar.pl/tiles/osm/<kategoria>.json` (gzip). Aplikacja dowódcy czyta je zamiast Overpass, gdy widok mieści się w obszarze z manifestu, i trzyma kopię w pamięci podręcznej (`mesar-osm-v1`) do pracy bez internetu.

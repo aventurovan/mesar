@@ -22,6 +22,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(); errs = []
     page = b.new_page(viewport={'width': 1280, 'height': 800}); page.on('pageerror', lambda e: errs.append(str(e)))
     page.route('**/overpass-api.de/**', overpass)
+    page.route('**/tiles/osm/manifest.json', lambda r: r.fulfill(status=404, body='{}'))
     page.add_init_script("localStorage.clear(); localStorage.setItem('mesar.roleChosen','true'); localStorage.setItem('mesar.myId','0'); localStorage.setItem('mesar.dtab','\"ustawienia\"');")
     page.goto('http://127.0.0.1:8773/index.html'); page.click('#demoBtn')
     page.click('[data-go=wywiad]'); page.wait_for_timeout(400)
@@ -55,5 +56,37 @@ with sync_playwright() as p:
     assert page.locator('.osmk.sent').count() == 1
     # stacja: telefon
     page.evaluate("() => {}")
+    assert not errs, errs
+    # --- źródło lokalne (serwer MeSAR) ---
+    p2 = b.new_page(viewport={'width': 1280, 'height': 800}); p2.on('pageerror', lambda e: errs.append(str(e)))
+    local = []
+    def tiles(route):
+        name = route.request.url.rsplit('/', 1)[1]; local.append(name)
+        if name == 'manifest.json': return route.fulfill(status=200, content_type='application/json', body=json.dumps({'bbox': [-180, -85, 180, 85], 'date': '2026-12-01'}))
+        rows = [{'type': 'node', 'id': 77, 'lat': 0, 'lon': 0, 'tags': {'railway': 'level_crossing', 'ref': 'LOK 1'}}] if name == 'kolej.json' else []
+        route.fulfill(status=200, content_type='application/json', body=json.dumps(rows))
+    p2.route('**/tiles/osm/*.json', tiles)
+    over2 = []; p2.route('**/overpass-api.de/**', lambda r: (over2.append(1), r.abort()))
+    p2.add_init_script("localStorage.clear(); localStorage.setItem('mesar.roleChosen','true'); localStorage.setItem('mesar.myId','0'); localStorage.setItem('mesar.dtab','\"ustawienia\"');")
+    p2.goto('http://127.0.0.1:8773/index.html'); p2.click('#demoBtn'); p2.click('[data-go=wywiad]'); p2.wait_for_timeout(400)
+    p2.locator('#map').click(position={'x': 150, 'y': 120}); p2.fill('#acName', 'Test OSM 2'); p2.click('#startBtn'); p2.wait_for_timeout(1200)
+    p2.click('[data-go=mapa]'); p2.wait_for_timeout(400)
+    # obiekt w środku widoku
+    p2.evaluate("async () => { const m = await import('./js/osm.js'); }")
+    def center_rows(route):
+        name = route.request.url.rsplit('/', 1)[1]; local.append(name)
+        if name == 'manifest.json': return route.fulfill(status=200, content_type='application/json', body=json.dumps({'bbox': [-180, -85, 180, 85], 'date': '2026-12-01'}))
+        c = p2_center[0]
+        rows = [{'type': 'node', 'id': 77, 'lat': c[0], 'lon': c[1], 'tags': {'railway': 'level_crossing', 'ref': 'LOK 1'}}] if name == 'kolej.json' else []
+        route.fulfill(status=200, content_type='application/json', body=json.dumps(rows))
+    p2.unroute('**/tiles/osm/*.json'); p2.route('**/tiles/osm/*.json', center_rows)
+    p2_center = [p2.evaluate("(() => { const a = JSON.parse(localStorage.getItem('mesar.action') || 'null'); return null; })()")]
+    p2_center[0] = p2.evaluate("async () => { const s = await import('./js/sar.js'); return [s.A.action.baseLat, s.A.action.baseLon]; }")
+    p2.click('#osmBtn'); p2.click('[data-pre=zagrozenia]'); p2.click('#osmGet'); p2.wait_for_timeout(1200)
+    assert not over2, 'poszło do Overpass mimo danych na serwerze'
+    assert 'kolej.json' in local and 'manifest.json' in local, local
+    n2 = p2.locator('.osmk').count(); assert n2 == 1, n2
+    p2.click('#osmBtn'); t2 = p2.inner_text('#sheet'); assert 'serwer MeSAR' in t2, t2
+    p2.screenshot(path=f'{OUT}/osm_lokalnie.png')
     assert not errs, errs
 srv.shutdown(); print('OSM OK')

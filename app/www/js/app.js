@@ -394,7 +394,7 @@ function osmSheet() {
         <div class="sec">Szybki wybór</div><div class="row" style="flex-wrap:wrap;gap:6px">
           <button class="chipsel" data-pre="${prof}">Pod profil: ${esc(profName)}</button><button class="chipsel" data-pre="zagrozenia">Zagrożenia dla ratowników</button><button class="chipsel" data-pre="logistyka">Logistyka</button><button class="chipsel" data-pre="all">Wszystko</button><button class="chipsel" data-pre="none">Nic</button></div>
         ${groups.map((g) => `<div class="sec">${esc(g)}</div><div class="row" style="flex-wrap:wrap;gap:6px">${OSM_CATS.filter((c) => c[2] === g).map((c) => `<button class="chipsel ${OS.cats.includes(c[0]) ? 'on' : ''}" data-oc="${c[0]}"><span class="osmk sm" style="background:${c[4]}">${esc(c[5])}</span> ${esc(c[1])}${cnt(c[0]) ? ' · ' + cnt(c[0]) : ''}</button>`).join('')}</div>`).join('')}
-        ${OS.err ? `<div class="t13 bad">${esc(OS.err)}</div>` : ''}
+        ${OS.err ? `<div class="t13 bad">${esc(OS.err)}</div>` : ''}${OS.list.length && OS.src ? `<div class="t12 muted">Źródło: ${esc(OS.src)}</div>` : ''}
         <div class="row" style="gap:8px"><button class="btn small" id="osmClr" ${OS.list.length ? '' : 'disabled'}>Wyczyść</button><button class="btn small ${OS.on ? 'on' : ''}" id="osmShow" ${OS.list.length ? '' : 'disabled'}>${OS.on ? 'Ukryj' : 'Pokaż'}</button><button class="btn acc grow" id="osmGet" ${OS.busy ? 'disabled' : ''}>${OS.busy ? 'Pobieram…' : 'Pobierz dla widoku'}</button></div>
         <div class="t12 muted">Dane © współtwórcy OpenStreetMap (ODbL). Błąd w danych? Otwórz obiekt i popraw go w OSM.</div>`;
       box.querySelector('[data-x]').onclick = close;

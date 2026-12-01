@@ -18,7 +18,7 @@ const BDL = 'https://mapserver.bdl.lasy.gov.pl/ArcGIS/services'; // Bank Danych 
 /* własny serwer podkładów (api.<domena>/tiles): ortofotomapa i mapa topograficzna GUGiK dla obszaru działania grupy;
  * poza tym obszarem kafelek bierzemy prosto z GUGiK */
 const DOM = /^app\./.test(location.hostname) ? location.hostname.replace(/^app\./, '') : (NET_URL.match(/^wss?:\/\/api\.([^/]+)/) || [])[1] || 'mesar.pl';
-const MESAR_TILES = `https://api.${DOM}/tiles`;
+export const MESAR_TILES = `https://api.${DOM}/tiles`;
 const wms = (url, layers, extra = {}) => ({ kind: 'wms', url, opts: { layers, format: 'image/png', transparent: !!extra.transparent, version: '1.3.0', crs: extra.crs || L.CRS.EPSG4326, ...extra } });
 export const BASES = {
   osm: { name: 'OpenStreetMap', kind: 'xyz', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', max: 19, dark: true, attr: '© OpenStreetMap' },

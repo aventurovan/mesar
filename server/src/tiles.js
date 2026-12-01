@@ -20,7 +20,14 @@ class R2Source {
   }
 }
 
+const OSM_RE = /^\/tiles\/osm\/([a-z_]{1,24})\.json$/;
 export async function tilesRoute(req, env, url, ctx) {
+  const om = url.pathname.match(OSM_RE);
+  if (om) { // obiekty OSM dla obszaru grupy (workflow „Obiekty OSM na serwer”), gzip
+    const o = env.TILES && await env.TILES.get(`osm/${om[1]}.json.gz`);
+    if (!o) return new Response('{}', { status: 404, headers: { ...cors, 'content-type': 'application/json' } });
+    return new Response(o.body, { encodeBody: 'manual', headers: { ...cors, 'content-type': 'application/json', 'content-encoding': 'gzip', 'cache-control': 'public, max-age=3600' } });
+  }
   const m = url.pathname.match(LAYER_RE);
   if (!m || !env.TILES) return new Response('nie ma takiego kafelka', { status: 404, headers: cors });
   const layer = m[1];
