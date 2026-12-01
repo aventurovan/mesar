@@ -7,7 +7,7 @@ Stan na 2026-12-01.
 | Co | Gdzie |
 |---|---|
 | Rejestrator | AfterMarket.pl (panel: Domeny → mesar.pl → Serwery DNS) |
-| Serwery nazw (NS) | `brenda.ns.cloudflare.com`, `david.ns.cloudflare.com` (zmiana zgłoszona 2026-12-01, wcześniej `ns1/ns2.kylos.pl`) |
+| Serwery nazw (NS) | `brenda.ns.cloudflare.com`, `david.ns.cloudflare.com` (od 2026-12-01, strefa aktywna; wcześniej `ns1/ns2.kylos.pl`) |
 | DNS | Cloudflare, strefa `mesar.pl`, plan Free |
 | Konto Cloudflare | `Kontakt@mesar.pl`, Account ID `4c09ead94d98af7de76261450db97616` |
 | Poczta i stary hosting | Kylos (DirectAdmin), IP `94.154.117.247` — **poczta zostaje tam** |
@@ -34,8 +34,8 @@ Settings → Secrets and variables → Actions:
 | Nazwa | Typ | Stan |
 |---|---|---|
 | `MESAR_DOMAIN` = `mesar.pl` | zmienna | ustawiona |
-| `CLOUDFLARE_ACCOUNT_ID` | sekret | do dodania |
-| `CLOUDFLARE_API_TOKEN` | sekret | do dodania (token tworzony w CF) |
+| `CLOUDFLARE_ACCOUNT_ID` | sekret | ustawiony |
+| `CLOUDFLARE_API_TOKEN` | sekret | ustawiony (token „MeSAR GitHub deploy”, bez wygasania) |
 | `SARIA_KEY`, `SARIA_PROXY_TOKEN` | sekrety | później, gdy SARIA udostępni API |
 | `SARIA_URL` | zmienna (opcjonalna) | później |
 
@@ -55,3 +55,15 @@ Actions → „Wdróż na Cloudflare” → Run workflow. Workflow:
 3. ustawia sekrety SARIA w Workerze, jeśli są w repo.
 
 Kontrola po wdrożeniu: `https://api.mesar.pl/health`, `https://app.mesar.pl`, wysłanie i odebranie maila na `@mesar.pl`.
+
+## Stan wdrożenia (2026-12-01)
+
+- `https://app.mesar.pl` — działa (Pages `mesar`, także `https://mesar.pages.dev`).
+- `https://api.mesar.pl/health` — zwraca `ok` (Worker `mesar-api`, custom domain).
+- Subdomena workers.dev konta: `kontakt-c09.workers.dev` (Cloudflare wymaga jej do wdrażania Workerów, nawet gdy używamy tylko własnej domeny; tworzy się przy pierwszym wejściu w Workers & Pages).
+- Pośrednik SARIA wyłączony do czasu dodania sekretów `SARIA_KEY` / `SARIA_PROXY_TOKEN`.
+
+## Znane pułapki
+
+- Token API nie da się utworzyć, dopóki e-mail konta CF nie jest potwierdzony („An unknown error occurred… Please verify your email”).
+- „Workers Routes” to uprawnienie **strefy** (Zone policy), nie konta.
