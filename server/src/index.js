@@ -44,7 +44,7 @@ async function sariaProxy(req, env, url) {
   if (tok.length !== env.SARIA_PROXY_TOKEN.length || !timingSafe(tok, env.SARIA_PROXY_TOKEN)) return new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401, headers: { ...SARIA_CORS, 'content-type': 'application/json' } });
   const path = url.pathname.slice('/saria'.length);
   if (!SARIA_ROUTES.some(([m, re]) => m === req.method && re.test(path))) return new Response(JSON.stringify({ error: 'not_allowed' }), { status: 404, headers: { ...SARIA_CORS, 'content-type': 'application/json' } });
-  const base = (env.SARIA_URL || 'https://test.saria.one/api/v1').replace(/\/$/, '');
+  const base = (env.SARIA_URL || 'https://test.saria.one/api/mesar/v1').replace(/\/$/, '');
   const h = { Authorization: 'Bearer ' + env.SARIA_KEY, Accept: 'application/json' };
   if (req.headers.get('If-None-Match')) h['If-None-Match'] = req.headers.get('If-None-Match');
   let body;

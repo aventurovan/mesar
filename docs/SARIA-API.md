@@ -90,6 +90,25 @@ Nagłówki: `ETag` = `plan_version`; `If-None-Match` → 304.
   - przepuszcza tylko ścieżki z umowy;
   - dokłada klucz SARIA z sekretu `SARIA_KEY`;
   - wymaga tokena dowódcy `X-MeSAR-Token` (sekret `SARIA_PROXY_TOKEN`);
-  - adres API w zmiennej `SARIA_URL` (domyślnie `https://test.saria.one/api/v1`).
+  - adres API w zmiennej `SARIA_URL` (domyślnie `https://test.saria.one/api/mesar/v1`).
   Sekrety dodaje się w GitHub → Settings → Secrets and variables → Actions. Workflow „Wdróż na Cloudflare” wgrywa je do Workera.
 - W aplikacji: Ustawienia → SARIA (tryb „Przez serwer MeSAR” z tokenem albo „Bezpośrednio (test)”). Wywiad → „Plan z SARIA”, Sektory → „Sektory ze stref SARIA”.
+
+---
+
+## Umowa 0.1.0-draft od SARIA (1.12.2026, wieczór) — wdrożona w MeSAR
+
+`docs/saria-api.openapi.yaml` jest teraz **kopią pliku SARIA** (źródło prawdy: repo `lczernik/saria-app`, zmiany przez pull request do SARIA). Nasz wcześniejszy szkic jest w historii gita.
+
+Co się zmieniło względem naszego szkicu i jak to obsługuje MeSAR:
+- Adres: `https://test.saria.one/api/mesar/v1` (domyślny `SARIA_URL` w Workerze i w workflow); produkcja `https://saria.one/api/mesar/v1`.
+- `GET /actions` zwraca `{actions:[…]}`, pole `profile_category`.
+- Plan: nagłówek `saria` (wersja, `notices`, `blocked`, `twin_track`). **`notices` pokazujemy dowódcy w całości** (karta „Plan z SARIA”). `blocked` → komunikat, brak stref.
+- Strefy to wielokąty-pierścienie z `percentile_min/max`, `poa`, `poa_residual`, `track`. MeSAR rysuje geometrię z SARIA i pokazuje POA — nic nie przelicza.
+- Zadania (`kind: task`) mają wielokąt i stałe `id` (np. `T-0001`). Sektory → „Zadania SARIA” → „→ sektor”: kształt upraszczany do 5 narożników (`simplifyRing` w `saria.js`, tylko transport), sektor pamięta `sariaTask`.
+- Meldunki z zadań (`POST …/tasks/{id}/status`): `przydzielone` przy przydziale zespołu do sektora z zadaniem SARIA; `zakonczone` po raporcie zespołu — `coverage_pct`, `pod` (0–1 = % × skuteczność warunków 0,8/0,6/0,4), `note`. Idempotentne (`external_id`).
+- Obserwacje: typy `znalezisko | slad | swiadek | zagrozenie | inne`, pola `observed_at`, `description`, `team_name`. Rodzaj znaleziska z MeSAR (odzież, przedmiot, ślady stóp, pies…) idzie na początku opisu. „Odnaleziono” idzie jako `inne` z opisem „ODNALEZIONO OSOBĘ”.
+- „Obszary dowódcy ze stref SARIA” (podział pierścienia na wycinki) zostają, ale bez POA i nie wracają do SARIA (zasada 3 umowy).
+- Atrapa `tools/saria-mock` i test `app/tests/saria_test.py` są przepisane na tę umowę (walidacja pól, 422, duplikaty).
+
+Uwagi do przekazania SARIA: patrz rozmowa z 1.12.2026 (przykład w `getPlan`, liczba wierzchołków stref, typ „odnaleziono”, limit zapytań).

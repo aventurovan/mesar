@@ -20,7 +20,7 @@ import { net, NS, netSend, netOn, startNet, stopNet, setNet, netUrl, netEnabled 
 import { loadConditions, lastConditions, windChill, dirName, sunInfo } from './imgw.js';
 import { loadMeteo, lastMeteo, nowRow, next as meteoNext, bsp, BSP_LVL, wmo } from './meteo.js';
 import { simulate, weatherFn, CLO, THRESH } from './hypo.js';
-import { saria, SP, sariaCfg, setSariaCfg, sariaOn, listActions, loadPlan, planFeatures, planPls, planZones, sendObservation, zoneSectors } from './saria.js';
+import { saria, SP, sariaCfg, setSariaCfg, sariaOn, listActions, loadPlan, planFeatures, planPls, planZones, planInfo, planTasks, planPoints, simplifyRing, sendObservation, sendTaskStatus, zoneSectors } from './saria.js';
 import { ACC, canCommand, refreshAccount, logout, onAccount, hasAccountPin, verifyAccountPin, setAccountPin, groupChannel, needLogin, isDevice, accountLabel, loginPassword, pairDevice, forgotPassword, updateMe, whoIs } from './account.js';
 import { guests, GS, startGuestDemo, guestsOn, guestsAvailable, openGuests, closeGuests, decide as guestDecide, pushPoints as guestPoints, photoUrl as guestPhoto, guestName, startPolling as guestPoll } from './guests.js';
 import QR from '../vendor/qrcode.js';
@@ -826,27 +826,38 @@ const ZONE_COL = { 25: '--red', 50: '--warn', 75: '--acc', 95: '--blue' };
 function sariaCard() {
   const c = sariaCfg();
   if (!sariaOn()) return `<div class="card" style="grid-column:1/-1"><div class="sec">Plan z SARIA</div><div class="t13 muted">Nie połączono. Ustawienia → SARIA (przez serwer MeSAR po uruchomieniu domeny albo bezpośrednio do atrapy testowej).</div></div>`;
-  const pls = planPls(), zones = planZones(), tasks = planFeatures('task'), pts = planFeatures('point');
-  const acts = SP.actions;
+  const pls = planPls(), zones = planZones(), tasks = planTasks(), pts = planPoints(), info = planInfo();
+  const acts = SP.actions, pct = (v) => (v == null ? '—' : Math.round(v * 100) + '%');
   return `<div class="card" style="grid-column:1/-1"><div class="row between" style="flex-wrap:wrap"><div class="sec">Plan z SARIA${SP.version ? ' · wersja ' + SP.version : ''}${SP.at ? ' · ' + hhmm(SP.at) : ''}</div>
       <div class="row" style="gap:6px"><button class="btn small" id="srList">${acts ? 'Odśwież listę' : 'Pokaż aktywne akcje'}</button>${c.actionId ? '<button class="btn small" id="srLoad">Pobierz plan</button>' : ''}<button class="btn small ${c.show ? 'on' : ''}" id="srShow">${c.show ? 'Na mapie: tak' : 'Na mapie: nie'}</button></div></div>
     ${SP.err ? `<div class="t13 bad">${esc(SP.err)}</div>` : ''}
-    ${acts ? `<div class="row" style="flex-wrap:wrap;gap:6px">${acts.map((a) => `<button class="chipsel ${c.actionId === a.id ? 'on' : ''}" data-sract="${esc(a.id)}">${esc(a.name)}${a.test ? ' · test' : ''} · ${esc(a.profile)}</button>`).join('') || '<span class="t13 muted">Brak aktywnych akcji w SARIA.</span>'}</div>` : ''}
-    ${SP.plan && c.actionId ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">
-        <div class="kpi"><span>Punkt odniesienia</span><b>${pls ? (pls.source === 'obserwacja' ? 'obserwacja' : 'PLS') : '—'}</b><div class="t12 muted">${pls ? pls.lat.toFixed(5) + ', ' + pls.lon.toFixed(5) : ''}</div></div>
-        ${zones.map((z) => `<div class="kpi"><span>${z.percentile}% · ${esc(z.name || z.id)}</span><b>${kmTxt(z.radius_m)}</b>${z.poa != null ? `<div class="t12 muted">POA ${Math.round(z.poa * 100)}%</div>` : ''}</div>`).join('')}</div>
-      ${tasks.length ? `<div class="t13"><b>Zadania SARIA:</b> ${tasks.map((t) => `${esc(t.properties.name)} (P${t.properties.priority}, ${esc(t.properties.status)}${t.properties.team ? ', ' + esc(t.properties.team) : ''})`).join(' · ')}</div>` : ''}
-      ${pts.length ? `<div class="t13"><b>Punkty:</b> ${pts.map((f) => f.properties.sensitive ? '<span class="warn">punkt istotny (tylko dowódca)</span>' : esc(f.properties.name || f.properties.subtype)).join(' · ')}</div>` : ''}
-      <div class="row" style="flex-wrap:wrap;gap:6px">${pls ? '<button class="btn small" id="srPls">Ustaw jako ostatnie znane miejsce</button>' : ''}<button class="btn small" data-go="sektory">Sektory ze stref SARIA →</button></div>
-      <div class="t12 muted">Plan zmienia dowódca w SARIA; MeSAR sprawdza nową wersję co 90 s. Znaleziska z terenu ${c.auto ? 'idą automatycznie' : 'nie idą'} do skrzynki obserwacji SARIA (do zatwierdzenia). Punkty istotne nie są wysyłane ratownikom.</div>` : ''}
+    ${acts ? `<div class="row" style="flex-wrap:wrap;gap:6px">${acts.map((a) => `<button class="chipsel ${c.actionId === a.id ? 'on' : ''}" data-sract="${esc(a.id)}">${esc(a.name)}${a.test ? ' · test' : ''} · ${esc(a.profile_category || a.profile || '')}</button>`).join('') || '<span class="t13 muted">Brak aktywnych akcji w SARIA.</span>'}</div>` : ''}
+    ${SP.plan && c.actionId ? `
+      ${info && info.blocked ? `<div class="t13 bad"><b>Plan zablokowany w SARIA</b>${info.blocked_reason ? ': ' + esc(info.blocked_reason) : ''} — brak stref i klina.</div>` : ''}
+      ${info && info.notices && info.notices.length ? `<div class="ditem" style="flex-direction:column;align-items:stretch;gap:4px;border-color:var(--warn)"><b class="warn">Uwagi metodyczne SARIA</b>${info.notices.map((n) => `<div class="t13">${esc(n)}</div>`).join('')}</div>` : ''}
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">
+        <div class="kpi"><span>Ostatnio widziany (PLS)</span><b>${pls && pls.time ? hhmm(Date.parse(pls.time)) : '—'}</b><div class="t12 muted">${pls ? pls.lat.toFixed(5) + ', ' + pls.lon.toFixed(5) : ''}</div></div>
+        ${zones.map((z) => `<div class="kpi"><span>${z.percentile_min != null ? z.percentile_min + '–' : ''}${z.percentile}%${info && info.twin_track ? ' · ' + esc(z.track_label || z.track) : ''}</span><b>${kmTxt(z.radius_m)}</b><div class="t12 muted">POA ${pct(z.poa)}${z.poa_residual != null ? ' · resztkowe ' + pct(z.poa_residual) : ''}</div></div>`).join('')}</div>
+      ${tasks.length ? `<div class="t13"><b>Zadania SARIA:</b> ${tasks.map((t) => `${esc(t.id)} ${esc(t.name)} (P${t.priority}, ${esc(String(t.status).replace('_', ' '))}${t.area_ha ? ', ' + t.area_ha + ' ha' : ''}${t.poa_residual != null ? ', POA ' + pct(t.poa_residual) : ''})`).join(' · ')}</div>` : ''}
+      ${pts.length ? `<div class="t13"><b>Punkty:</b> ${pts.map((p) => (p.sensitive ? '<span class="warn">punkt istotny (tylko dowódca)</span>' : esc(p.label || p.category))).join(' · ')}</div>` : ''}
+      <div class="row" style="flex-wrap:wrap;gap:6px">${pls ? '<button class="btn small" id="srPls">Ustaw jako ostatnie znane miejsce</button>' : ''}<button class="btn small" data-go="sektory">Zadania SARIA → sektory →</button></div>
+      <div class="t12 muted">Strefy, klin i POA liczy wyłącznie SARIA — MeSAR je tylko pokazuje. Plan zmienia dowódca w SARIA; MeSAR sprawdza nową wersję co 90 s. Znaleziska ${c.auto ? 'idą automatycznie' : 'nie idą'} do skrzynki SARIA „do zatwierdzenia”, raporty z sektorów powiązanych z zadaniem SARIA też. Punkty istotne nie są wysyłane ratownikom.</div>` : ''}
   </div>`;
 }
+const PT_COL = { woda: '--blue', cel: '--acc', koncentracja: '--ok', istotny: '--warn' };
 function drawSaria(light) {
   if (!sariaCfg().show || !SP.plan || !sariaCfg().actionId) return;
-  for (const z of planZones()) { const col = cssv(ZONE_COL[z.percentile] || '--muted'); L.circle([z.lat, z.lon], { radius: z.radius_m, color: col, weight: light ? 1.5 : 2, dashArray: '2 6', fill: false, interactive: false }).addTo(layers); tip(L.circleMarker([z.lat + z.radius_m / 111320, z.lon], { radius: 0, opacity: 0, interactive: false }).addTo(layers), `SARIA ${z.percentile}%`, 'ml', 'top', [0, -2]); }
+  for (const z of [...planZones()].reverse()) {
+    const col = cssv(ZONE_COL[z.percentile] || '--muted');
+    if (z.geometry) L.geoJSON(z.geometry, { style: { color: col, weight: light ? 1.5 : 2, dashArray: '2 6', fill: false }, interactive: false }).addTo(layers);
+    else if (z.lat != null) L.circle([z.lat, z.lon], { radius: z.radius_m, color: col, weight: light ? 1.5 : 2, dashArray: '2 6', fill: false, interactive: false }).addTo(layers);
+    if (z.lat != null) tip(L.circleMarker([z.lat + z.radius_m / 111320, z.lon], { radius: 0, opacity: 0, interactive: false }).addTo(layers), `SARIA ${z.percentile}%${z.poa_residual != null ? ' · POA ' + Math.round(z.poa_residual * 100) + '%' : ''}`, 'ml', 'top', [0, -2]);
+  }
   for (const f of planFeatures('wedge')) L.geoJSON(f.geometry, { style: { color: cssv('--acc'), weight: 1.5, fillOpacity: 0.08, dashArray: '4 4' }, interactive: false }).addTo(layers);
-  for (const f of planFeatures('point')) { const [lo, la] = f.geometry.coordinates, p = f.properties, col = p.sensitive ? cssv('--warn') : p.subtype === 'woda' ? cssv('--blue') : cssv('--muted'); L.circleMarker([la, lo], { radius: 6, color: col, weight: 3, fillColor: cssv('--bg'), fillOpacity: 1 }).addTo(layers).bindTooltip(p.sensitive ? 'Punkt istotny (SARIA, tylko dowódca)' : `SARIA: ${p.name || p.subtype}`, { className: 'mlbox' }); }
-  const pls = planPls(); if (pls) L.circleMarker([pls.lat, pls.lon], { radius: 8, color: '#fff', weight: 3, fillColor: cssv('--acc'), fillOpacity: 1 }).addTo(layers).bindTooltip(`SARIA: ${pls.source === 'obserwacja' ? 'ostatnia obserwacja' : 'PLS'}`, { className: 'mlbox' });
+  const linked = new Set([...A.sectors.values()].map((x) => x.sariaTask).filter(Boolean));
+  for (const t of planTasks()) if (t.geometry && !linked.has(t.id)) { const g = L.geoJSON(t.geometry, { style: { color: cssv('--purple') || '#c06bff', weight: 2, dashArray: '6 4', fillOpacity: 0.06 }, interactive: false }).addTo(layers); tip(g, `SARIA ${esc(t.id)} · ${esc(t.name)} · P${t.priority}`, 'ml', 'center'); }
+  for (const p of planPoints()) { const col = cssv(PT_COL[p.category] || '--muted'); L.circleMarker([p.lat, p.lon], { radius: 6, color: col, weight: 3, fillColor: cssv('--bg'), fillOpacity: 1 }).addTo(layers).bindTooltip(p.sensitive ? 'Punkt istotny (SARIA, tylko dowódca)' : `SARIA: ${esc(p.label || p.category)}`, { className: 'mlbox' }); }
+  const pls = planPls(); if (pls) L.circleMarker([pls.lat, pls.lon], { radius: 8, color: '#fff', weight: 3, fillColor: cssv('--acc'), fillOpacity: 1 }).addTo(layers).bindTooltip(`SARIA: PLS${pls.time ? ' · ' + hhmm(Date.parse(pls.time)) : ''}`, { className: 'mlbox' });
 }
 /* pierścienie ISRID wokół ostatniego znanego miejsca; light = na mapie akcji (cienkie, bez dopasowania widoku) */
 function drawLkp(light) {
@@ -1105,10 +1116,19 @@ function renderSide() {
   if (drawPts) { const btn = $('drawBtn'); if (btn) btn.textContent = `Rysuję… ${drawPts.length}/5`; }
   if (!drawing && !s) {
     el.innerHTML = `<div class="sec">Sektory</div><div class="list">${[...A.sectors.values()].map((x) => `<button class="item" data-selsec="${x.no}"><span class="row" style="gap:10px"><span class="sq" style="background:${secCol(x.status)}"></span><b>${secName(x.no)}</b></span><span class="s">${(SECTOR_STATUS[x.status] || '').toLowerCase()}</span></button>`).join('') || '<div class="t13 muted">Brak sektorów.</div>'}</div><div class="t13 muted">„Rysuj wielokąt” i dotknij mapy 3–5 razy. Istniejący sektor wybierzesz dotykając go na mapie.</div>
-      ${planZones().length && sariaCfg().actionId ? `<div class="sec">Sektory ze stref SARIA</div><div class="row" style="flex-wrap:wrap;gap:6px">${planZones().map((z) => `<button class="chipsel ${genZone === z.id ? 'on' : ''}" data-genz="${esc(z.id)}">${z.percentile}%</button>`).join('')}</div>
+      ${planTasks().length && sariaCfg().actionId ? `<div class="sec">Zadania SARIA</div><div class="list">${planTasks().map((t) => { const sx = [...A.sectors.values()].find((x) => x.sariaTask === t.id); return `<div class="item"><span class="col"><b>${esc(t.id)} · ${esc(t.name)}</b><span class="s">P${t.priority} · ${esc(String(t.status).replace('_', ' '))}${t.area_ha ? ' · ' + t.area_ha + ' ha' : ''}</span></span>${sx ? `<span class="s ok">sektor ${secName(sx.no)}</span>` : t.geometry ? `<button class="btn small" data-srtask="${esc(t.id)}">→ sektor</button>` : '<span class="s muted">bez kształtu</span>'}</div>`; }).join('')}</div>
+        <div class="t12 muted">Kształt zadania upraszczany do 5 narożników tylko na potrzeby radia; pełny zostaje w SARIA. Raport zespołu z tego sektora idzie do SARIA jako meldunek z zadania (do zatwierdzenia).</div>` : ''}
+      ${planZones().length && sariaCfg().actionId ? `<div class="sec">Obszary dowódcy ze stref SARIA (bez POA)</div><div class="row" style="flex-wrap:wrap;gap:6px">${planZones().map((z) => `<button class="chipsel ${genZone === z.id ? 'on' : ''}" data-genz="${esc(z.id)}">${z.percentile}%</button>`).join('')}</div>
         <div class="row" style="gap:6px;align-items:center"><span class="t13 muted">Wycinków:</span>${[4, 6, 8, 12].map((n) => `<button class="chipsel ${genN === n ? 'on' : ''}" data-genn="${n}">${n}</button>`).join('')}</div>
         <button class="btn small acc" id="genGo" ${genZone ? '' : 'disabled'}>Utwórz sektory (podgląd na mapie)</button>
-        <div class="t12 muted">Pierścień między poprzednią a wybraną strefą dzielony na wycinki od północy; każdy do 5 narożników, jak w ramce SEKTOR. Duże pierścienie (95%) to bardzo duże sektory — lepiej dzielić rdzeń.</div>` : ''}`;
+        <div class="t12 muted">Pierścień między poprzednią a wybraną strefą dzielony na wycinki od północy; każdy do 5 narożników, jak w ramce SEKTOR. To obszary dowódcy: nie mają POA i nie wracają do SARIA jako zadania.</div>` : ''}`;
+    el.querySelectorAll('[data-srtask]').forEach((b) => (b.onclick = () => act(async () => {
+      const t = planTasks().find((x) => x.id === b.dataset.srtask); if (!t) return;
+      const pts = simplifyRing(t.geometry, 5); if (pts.length < 3) throw new Error('Zadanie SARIA bez poprawnego kształtu');
+      const no = Math.max(0, ...A.sectors.keys()) + 1;
+      await sendSector({ no, team: 0, points: pts, sariaTask: t.id, sariaName: t.name });
+      toast(`Sektor ${no} z zadania SARIA ${t.id}`, 2000); render(true);
+    })));
     el.querySelectorAll('[data-genz]').forEach((b) => (b.onclick = () => { genZone = b.dataset.genz; renderSide(); }));
     el.querySelectorAll('[data-genn]').forEach((b) => (b.onclick = () => { genN = +b.dataset.genn; renderSide(); }));
     if (el.querySelector('#genGo')) el.querySelector('#genGo').onclick = () => act(async () => {
@@ -1877,6 +1897,14 @@ saria.on('change', () => { if (me.isCmd && ['wywiad', 'ustawienia', 'mapa', 'sek
 sar.on('log', (e) => { if (me.isCmd && sariaCfg().auto && (isClue(e.code) || e.code === REPORT.FOUND) && e.lat != null && e.seq != null) sendObservation(e, teamOf(e.id) ? teamName(teamOf(e.id)) : '').catch(() => {}); });
 photos.on('change', () => { if (me.isCmd && dtab === 'znaleziska') render(true); });
 osm.on('change', () => { if (me.isCmd && ['mapa', 'sektory'].includes(dtab)) { updateMap(); const b = $('osmBtn'); if (b) { const n = OS.on ? OS.list.length : 0; b.classList.toggle('on', !!n); b.textContent = 'Obiekty OSM' + (n ? ' · ' + n : ''); } } });
+/* meldunki z zadań SARIA: przydział zespołu i raport po powrocie (do skrzynki „do zatwierdzenia” w SARIA) */
+const COND_EFF = [0.8, 0.6, 0.4];
+sar.on('assigned', (x) => { if (me.isCmd && x && x.sariaTask && sariaCfg().auto) sendTaskStatus(x.sariaTask, { external_id: `mesar-${x.sariaTask}-p${x.team}-${A.action ? A.action.startedAt : 0}`, status: 'przydzielone', team_name: teamName(x.team) }); });
+sar.on('debrief', (d) => {
+  const x = A.sectors.get(d.no); if (!me.isCmd || !x || !x.sariaTask || !sariaCfg().auto) return;
+  const cond = (DEBRIEF_COND[d.cond] || '').toLowerCase();
+  sendTaskStatus(x.sariaTask, { external_id: `mesar-${x.sariaTask}-r${d.id}-${d.seq}`, status: 'zakonczone', coverage_pct: d.pct, pod: (d.pct / 100) * (COND_EFF[d.cond] ?? 0.6), team_name: x.team ? teamName(x.team) : label(d.id), note: [`warunki ${cond}`, d.clues ? `znalezisk ${d.clues}` : '', d.text].filter(Boolean).join(' · ') });
+});
 guests.on('change', () => { if (me.isCmd && ['zespoly', 'mapa'].includes(dtab)) render(dtab === 'zespoly'); });
 guests.on('pending', (gid) => { if (me.isCmd) { toast(`Zgłoszenie gościa: ${guestName(gid)} — zatwierdź w Zespołach`, 6000); beep(1); } });
 guests.on('event', (e) => { if (me.isCmd) toast(`Gość ${guestName(e.gid)}: ${e.kind === 'znalezisko' ? 'ZNALEZISKO ' : ''}${e.text || ''}`, 6000); });

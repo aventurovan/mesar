@@ -315,8 +315,10 @@ export async function apel() {
 
 /* ---------- sektory (dowódca) ---------- */
 export async function sendSector(sec) {
+  const prevTeam = (A.sectors.get(sec.no) || {}).team || 0;
   A.sectors.set(sec.no, { status: 0, pct: 0, ...A.sectors.get(sec.no), ...sec });
   changed();
+  if ((sec.team || 0) && (sec.team || 0) !== prevTeam) sar.emit('assigned', A.sectors.get(sec.no));
   await tx({ type: T.SECTOR, no: sec.no, team: sec.team || 0, points: sec.points });
 }
 export async function sectorStatus(no, status, pct = 0) {
@@ -565,6 +567,7 @@ export function onText(fromName, text, meta = {}) {
         tx({ type: T.ACK, ackId: f.id, ackSeq: f.seq }).catch(() => {});
         const st = f.pct >= 90 && f.cond === 0 ? 2 : 1, s = A.sectors.get(f.no);
         if (s && s.status !== 5) sectorStatus(f.no, st, f.pct).catch(() => {});
+        sar.emit('debrief', { no: f.no, id: f.id, seq: f.seq, pct: f.pct, cond: f.cond, clues: f.clues, text: f.text });
         sar.emit('alert', `${label(f.id)}: raport z sektora ${f.no} (${f.pct}%)`);
       }
       break;

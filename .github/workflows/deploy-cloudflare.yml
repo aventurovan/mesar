@@ -67,7 +67,7 @@ jobs:
           if [ -n "$SARIA_KEY" ] && [ -n "$SARIA_PROXY_TOKEN" ]; then
             printf '%s' "$SARIA_KEY" | npx wrangler secret put SARIA_KEY
             printf '%s' "$SARIA_PROXY_TOKEN" | npx wrangler secret put SARIA_PROXY_TOKEN
-            printf '%s' "${SARIA_URL:-https://test.saria.one/api/v1}" | npx wrangler secret put SARIA_URL
+            printf '%s' "${SARIA_URL:-https://test.saria.one/api/mesar/v1}" | npx wrangler secret put SARIA_URL
           else echo "::notice::Pośrednik SARIA wyłączony (brak sekretów SARIA_KEY / SARIA_PROXY_TOKEN)"; fi
           if [ -n "$SMTP_PASS" ]; then printf '%s' "$SMTP_PASS" | npx wrangler secret put SMTP_PASS
           else echo "::warning::Brak sekretu SMTP_PASS — linki do ustawienia hasła nie pójdą e-mailem (admin zobaczy je w panelu)."; fi
