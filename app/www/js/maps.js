@@ -18,8 +18,8 @@ const wms = (url, layers, extra = {}) => ({ kind: 'wms', url, opts: { layers, fo
 export const BASES = {
   osm: { name: 'OpenStreetMap', kind: 'xyz', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', max: 19, dark: true, attr: '© OpenStreetMap' },
   topo: { name: 'Topograficzna GUGiK', ...wms(`${GUGIK}/img/guest/TOPO/MapServer/WMSServer`, 'Raster'), max: 18, dark: false, gugik: true, attr: 'GUGiK' },
-  orto: { name: 'Ortofotomapa', ...wms(`${GUGIK}/PZGIK/ORTO/WMS/StandardResolution`, 'Raster'), max: 19, dark: false, gugik: true, attr: 'GUGiK' },
-  ortohr: { name: 'Orto – wysoka rozdz.', ...wms(`${GUGIK}/PZGIK/ORTO/WMS/HighResolution`, 'Raster'), max: 20, dark: false, gugik: true, attr: 'GUGiK' },
+  orto: { name: 'Ortofotomapa', ...wms(`${GUGIK}/PZGIK/ORTO/WMS/StandardResolution`, 'Raster', { crs: L.CRS.EPSG3857 }), max: 19, dark: false, gugik: true, attr: 'GUGiK' },
+  ortohr: { name: 'Orto – wysoka rozdz.', ...wms(`${GUGIK}/PZGIK/ORTO/WMS/HighResolution`, 'Raster', { crs: L.CRS.EPSG3857 }), max: 20, dark: false, gugik: true, attr: 'GUGiK' },
   otm: { name: 'OpenTopoMap', kind: 'xyz', url: 'https://tile.opentopomap.org/{z}/{x}/{y}.png', max: 17, dark: true, attr: '© OpenTopoMap (CC-BY-SA)' },
   mapycz: { name: 'Mapy.com turystyczna', kind: 'xyz', url: 'https://api.mapy.com/v1/maptiles/outdoor/256/{z}/{x}/{y}?apikey={key}', max: 19, dark: true, needsKey: true, attr: '© Seznam.cz, OpenStreetMap' },
   none: { name: 'Bez podkładu', kind: 'none' },
@@ -72,16 +72,25 @@ async function fetchTile(url) {
   if (!/^image\//.test(b.type) || b.size < 80) throw new Error('to nie obraz');
   return b;
 }
-/* kafelek: najpierw pamięć, potem sieć (i zapis); bez CORS — zwykły obrazek bez zapisu */
+/* kafelek: najpierw pamięć, potem sieć (i zapis). Serwery GUGiK bywają wolne i gubią pojedyncze kafelki —
+ * nieudane pobranie ponawiamy (do 3 razy, z przerwą), a na końcu ładujemy zwykły obrazek bez CORS (bez zapisu offline).
+ * Wcześniej awaryjny obrazek miał crossOrigin, więc przy serwerze bez nagłówków CORS też się nie wczytywał — zostawały dziury. */
 function cachedCreateTile(coords, done) {
   const img = document.createElement('img');
   img.alt = ''; img.setAttribute('role', 'presentation');
   const url = this.getTileUrl(coords), k = keyOf(url);
   (async () => {
     let b = await tileGet(k);
-    if (!b && navigator.onLine !== false) { try { b = await fetchTile(url); tilePut(k, b); } catch { b = null; } }
+    for (let i = 0; !b && navigator.onLine !== false && i < 3; i++) {
+      try { b = await fetchTile(url); tilePut(k, b); } catch { b = null; await new Promise((r) => setTimeout(r, 800 + i * 1500)); }
+    }
     if (b) { img.onload = () => { URL.revokeObjectURL(img.src); done(null, img); }; img.onerror = () => done(new Error('kafelek'), img); img.src = URL.createObjectURL(b); }
-    else { img.onload = () => done(null, img); img.onerror = () => done(new Error('kafelek'), img); img.crossOrigin = ''; img.src = url; }
+    else {
+      let tries = 0;
+      img.onload = () => done(null, img);
+      img.onerror = () => { if (++tries < 3) setTimeout(() => { img.src = url + (url.includes('?') ? '&' : '?') + '_r=' + tries; }, 1500 * tries); else done(new Error('kafelek'), img); };
+      img.src = url;
+    }
   })();
   return img;
 }
