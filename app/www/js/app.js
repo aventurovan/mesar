@@ -5,9 +5,9 @@ import {
   sar, A, me, pos, setMyPos, setTransport, onText, startAction, joinOffered, endAction, report, setStatus,
   sos, cancelSos, ack, apel, sendSector, sectorStatus, membersList, silentFor, label, roster, setRoster, setMySector, myAirPct,
   broadcast, teamList, teamOf, teamName, teamSectors, nextTeamNo, saveTeam, removeTeam, setTeamStatus, teamStatus, hello, APEL_WAIT,
-  sendDrone, sendTask, saveTaskDraft, myTask, myClues, debrief, setClueMeta, clues, watchMin, setWatchMin, ackAlarm, activeAlarms, czuwak, czuwakOk, poke,
+  sendDrone, savePoint, removePoint, nextPointNo, sendTask, saveTaskDraft, myTask, myClues, debrief, setClueMeta, clues, watchMin, setWatchMin, ackAlarm, activeAlarms, czuwak, czuwakOk, poke,
 } from './sar.js';
-import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TASK_KIND, DEBRIEF_COND, cutText, TEAM_TYPE, MAX_ID } from './sarproto.js';
+import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TASK_KIND, DEBRIEF_COND, cutText, TEAM_TYPE, MAX_ID, POINT_KIND } from './sarproto.js';
 import { PROFILES, HINTS, rings, parseOwn, normProfile, RING_PCT } from './isrid.js';
 import { drones, DR, connectUsb as droneUsb, connectBle as droneBle, disconnectDrones, droneName, setDroneName, activeDrones, usbAvailable as droneUsbOk, bleAvailable as droneBleOk, tooHigh } from './drones.js';
 import { photos, shrink, putPhoto, sendPhoto, hasPhoto, photoSync, warmPhotos, pendingPhotos } from './photos.js';
@@ -15,7 +15,7 @@ import { demo, startDemo, stopDemo } from './demo.js';
 import { gps, G, startPhone, setMode as setGpsMode, enableWioGps, openSettings, status as gpsStatus } from './gps.js';
 import { store, esc, ago, distBearing, fmtDist } from './util.js';
 import { exportMyGpx, exportAllGpx, exportReport, exportTaskCard } from './export.js';
-import { BASES, OVERLAYS, mapCfg, setMapCfg, mapyKey, applyLayers, tileCount, tileClear, downloadArea, estimateTiles, OFFLINE_KEYS } from './maps.js';
+import { BASES, OVERLAYS, mapCfg, setMapCfg, mapyKey, applyLayers, tileCount, tileClear, downloadArea, estimateTiles, OFFLINE_KEYS, SLOPE_LEGEND, userLayers, addUserLayer, removeUserLayer, parseGeoFile } from './maps.js';
 import { net, NS, netSend, netOn, startNet, setNet, netUrl, netEnabled } from './net.js';
 import { loadConditions, lastConditions, windChill, dirName, sunInfo } from './imgw.js';
 import { loadMeteo, lastMeteo, nowRow, next as meteoNext, bsp, BSP_LVL, wmo } from './meteo.js';
@@ -212,7 +212,8 @@ function ensureMap(el) {
   applyLayers(map, mapLayers);
   layers = L.layerGroup().addTo(map);
   map.on('click', (e) => {
-    if (drawPts && drawPts.length < 5) { drawPts.push({ lat: e.latlng.lat, lon: e.latlng.lng }); updateMap(); renderSide(); }
+    if (pointMode && me.isCmd) { pointMode = false; const b = $('ptBtn'); if (b) b.classList.remove('on'); pointSheet(null, { lat: e.latlng.lat, lon: e.latlng.lng }); }
+    else if (drawPts && drawPts.length < 5) { drawPts.push({ lat: e.latlng.lat, lon: e.latlng.lng }); updateMap(); renderSide(); }
     else if (me.isCmd && dtab === 'wywiad') { wyw.lkp = { lat: e.latlng.lat, lon: e.latlng.lng }; store.set('wywiad', wyw); updateMap(); }
   });
   if (!me.isCmd && pos.lat != null && !A.action) map.setView([pos.lat, pos.lon], 16);
@@ -225,8 +226,10 @@ function layerSheet() {
     const c = mapCfg();
     el.innerHTML = `<div class="sheetbox"><div class="row between"><div class="t17">Mapa</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
       <div class="sec">Podkład</div><div class="grid2" style="gap:8px">${Object.entries(BASES).map(([k, b]) => `<button class="stbtn ${c.base === k ? 'on' : ''}" style="font-size:13px" data-base="${k}" ${b.needsKey && !key ? 'disabled title="wpisz klucz w Ustawieniach"' : ''}>${b.name}${b.needsKey && !key ? ' (klucz)' : ''}</button>`).join('')}</div>
-      <div class="sec">Nakładki</div><div class="grid2" style="gap:8px">${Object.entries(OVERLAYS).map(([k, o]) => `<button class="stbtn ${(c.over || []).includes(k) ? 'on' : ''}" style="font-size:13px" data-over="${k}">${o.name}</button>`).join('')}</div>
-      <div class="t12 muted">GUGiK, Bank Danych o Lasach, OpenStreetMap, OpenTopoMap, RainViewer, Seznam (Mapy.com). Obejrzane kafelki zostają w telefonie i działają bez zasięgu.</div></div>`;
+      <div class="sec">Nakładki</div><div class="grid2" style="gap:8px">${Object.entries(OVERLAYS).map(([k, o]) => { const nokey = o.needsKey && !store.get(o.needsKey, ''); return `<button class="stbtn ${(c.over || []).includes(k) ? 'on' : ''}" style="font-size:13px" data-over="${k}" ${nokey ? 'disabled title="wpisz klucz w Ustawieniach"' : ''}>${o.name}${nokey ? ' (klucz)' : ''}</button>`; }).join('')}</div>
+      ${(c.over || []).includes('slope') ? `<div class="row" style="gap:10px;flex-wrap:wrap;font-size:12px">${SLOPE_LEGEND.map(([n, col]) => `<span class="row" style="gap:4px"><span class="sq" style="background:${col}"></span>${n}</span>`).join('')}<span class="muted">model ok. 30 m — urwiska mogą być bardziej strome</span></div>` : ''}
+      ${userLayers().length ? `<div class="sec">Własne warstwy</div><div class="grid2" style="gap:8px">${userLayers().map((u) => `<button class="stbtn ${(c.over || []).includes('user:' + u.id) ? 'on' : ''}" style="font-size:13px;border-left:6px solid ${u.color}" data-over="user:${u.id}">${esc(u.name)}</button>`).join('')}</div>` : ''}
+      <div class="t12 muted">GUGiK, Bank Danych o Lasach, OpenStreetMap, Waymarked Trails, model wysokości AWS Terrain (EU-DEM), openAIP, OpenTopoMap, RainViewer, Seznam (Mapy.com). Obejrzane kafelki zostają w telefonie i działają bez zasięgu.</div></div>`;
     el.querySelector('[data-x]').onclick = () => el.remove();
     el.querySelectorAll('[data-base]').forEach((b) => (b.onclick = () => { const x = mapCfg(); x.base = b.dataset.base; setMapCfg(x); if (map) applyLayers(map, mapLayers); draw(); }));
     el.querySelectorAll('[data-over]').forEach((b) => (b.onclick = () => { const x = mapCfg(); const o = new Set(x.over || []); o.has(b.dataset.over) ? o.delete(b.dataset.over) : o.add(b.dataset.over); x.over = [...o]; setMapCfg(x); if (map) applyLayers(map, mapLayers); draw(); }));
@@ -313,6 +316,41 @@ function drawClues(sel) {
     L.circleMarker([e.lat, e.lon], { radius: 6, color: muted, weight: 3, fillColor: cssv('--bg'), fillOpacity: 1 }).addTo(layers).bindTooltip(esc(e.text), { className: 'mlbox' });
 }
 let clueSel = null;
+/* punkty akcji (sztab, dom, pustostan…): znacznik z literą rodzaju i okrąg promienia */
+const POINT_IC = ['S', 'D', 'B', 'K', 'H', '!', 'W', '•'];
+const POINT_COL = ['--acc', '--red', '--warn', '--ok', '--blue', '--sos', '--muted', '--muted'];
+let pointMode = false;
+function drawPoints() {
+  for (const p of A.points.values()) {
+    const col = cssv(POINT_COL[p.kind] || '--muted');
+    if (p.radius) L.circle([p.lat, p.lon], { radius: p.radius, color: col, weight: 2, dashArray: '5 5', fillColor: col, fillOpacity: 0.08, interactive: false }).addTo(layers);
+    const mk = L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', iconSize: [28, 28], iconAnchor: [14, 14], html: `<div style="width:28px;height:28px;border-radius:7px;background:${col};color:${cssv('--bg')};font:800 14px/28px Inter,sans-serif;text-align:center;border:2px solid ${cssv('--bg')}">${POINT_IC[p.kind] || '•'}</div>` }), zIndexOffset: 400 }).addTo(layers);
+    tip(mk, esc(p.name || POINT_KIND[p.kind] || ''), 'ml', 'right', [14, 0]);
+    if (me.isCmd) mk.on('click', (e) => { L.DomEvent.stop(e); pointSheet(p.no); });
+  }
+}
+function pointSheet(no, at) {
+  const isNew = no == null;
+  const p = isNew ? { no: nextPointNo(), kind: 0, lat: at.lat, lon: at.lon, radius: 0, name: '', note: '' } : { ...A.points.get(no) };
+  const el = openSheet('', () => {});
+  const draw = () => {
+    const box = el.querySelector('.sheetbox');
+    box.innerHTML = `<div class="row between"><div class="t17">${isNew ? 'Nowy punkt' : 'Punkt ' + esc(p.name)}</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+      <div class="t13 muted">${p.lat.toFixed(5)} N, ${p.lon.toFixed(5)} E</div>
+      <div class="sec">Rodzaj</div><div class="row" style="flex-wrap:wrap;gap:6px">${POINT_KIND.map((n, i) => `<button class="chipsel ${p.kind === i ? 'on' : ''}" data-pk="${i}">${n}</button>`).join('')}</div>
+      <div class="row"><div class="field grow"><label for="ptName">Nazwa (radio: 12 znaków)</label><input id="ptName" maxlength="24" value="${esc(p.name)}" placeholder="${esc(POINT_KIND[p.kind])}"></div><div class="field" style="width:34%"><label for="ptRad">Promień (m)</label><input id="ptRad" type="number" min="0" max="5000" step="10" value="${p.radius || 0}"></div></div>
+      <div class="row" style="gap:6px;flex-wrap:wrap">${[0, 50, 100, 200, 500].map((r) => `<button class="chipsel ${p.radius === r ? 'on' : ''}" data-pr="${r}">${r ? r + ' m' : 'bez okręgu'}</button>`).join('')}</div>
+      <div class="field"><label for="ptNote">Notatka (tylko u dowódcy)</label><input id="ptNote" value="${esc(p.note || '')}"></div>
+      <div class="row">${isNew ? '' : '<button class="btn small" id="ptDel">Usuń</button>'}<button class="btn acc grow" id="ptSave">${A.action ? 'Zapisz i wyślij do zespołów' : 'Zapisz'}</button></div>`;
+    const keep = () => { p.name = box.querySelector('#ptName').value.trim(); p.radius = Math.max(0, +box.querySelector('#ptRad').value || 0); p.note = box.querySelector('#ptNote').value.trim(); };
+    box.querySelector('[data-x]').onclick = () => el.remove();
+    box.querySelectorAll('[data-pk]').forEach((b) => (b.onclick = () => { keep(); p.kind = +b.dataset.pk; draw(); }));
+    box.querySelectorAll('[data-pr]').forEach((b) => (b.onclick = () => { keep(); p.radius = +b.dataset.pr; draw(); }));
+    if (box.querySelector('#ptDel')) box.querySelector('#ptDel').onclick = () => act(async () => { await removePoint(p.no); el.remove(); render(true); });
+    box.querySelector('#ptSave').onclick = () => act(async () => { keep(); if (!p.name) p.name = POINT_KIND[p.kind]; box.querySelector('#ptSave').disabled = true; await savePoint(p); el.remove(); toast(`Punkt ${p.name}${A.action ? ' wysłany' : ' zapisany'}`, 1800); render(true); });
+  };
+  draw();
+}
 /* drony: u dowódcy z odbiornika Remote ID (ślad + pilot), u ratownika z ramki DRON */
 const droneIcon = (col, txt) => L.divIcon({ className: '', iconSize: [30, 30], iconAnchor: [15, 15], html: `<svg width="30" height="30" viewBox="0 0 30 30"><g stroke="${col}" stroke-width="2.5" fill="none"><path d="M9 9l12 12M21 9L9 21"/><circle cx="7" cy="7" r="4"/><circle cx="23" cy="7" r="4"/><circle cx="7" cy="23" r="4"/><circle cx="23" cy="23" r="4"/></g><rect x="11" y="11" width="8" height="8" rx="2" fill="${col}"/></svg>` });
 function drawDrones() {
@@ -360,7 +398,7 @@ function updateMap() {
     L.polygon(drawPts.map((p) => [p.lat, p.lon]), { color: c, weight: 2, fillColor: cssv('--red'), fillOpacity: 0.15 }).addTo(layers);
     drawPts.forEach((p) => L.circleMarker([p.lat, p.lon], { radius: 7, color: '#fff', weight: 3, fillColor: cssv('--red'), fillOpacity: 1 }).addTo(layers));
   }
-  drawMembers(); drawClues(); drawDrones();
+  drawPoints(); drawMembers(); drawClues(); drawDrones();
   if (!me.isCmd) { drawMe(); fitMySector(); } else fitAll();
 }
 let fittedAll = 0;
@@ -470,6 +508,7 @@ function targets() {
   const car = A.members.get(0), acc = cssv('--acc');
   if (car && car.lat != null) t.push({ key: 'w', name: 'Wóz dowódcy', sub: 'miejsce zbiórki', lat: car.lat, lon: car.lon, col: acc });
   else if (A.action) t.push({ key: 'w', name: 'Punkt bazowy akcji', sub: 'baza', lat: A.action.baseLat, lon: A.action.baseLon, col: acc });
+  for (const p of A.points.values()) t.push({ key: 'p' + p.no, name: p.name || POINT_KIND[p.kind], sub: POINT_KIND[p.kind] + (p.radius ? ' · promień ' + p.radius + ' m' : ''), lat: p.lat, lon: p.lon, col: cssv(POINT_COL[p.kind] || '--muted') });
   A.log.forEach((e, i) => { if ((isClue(e.code) || e.code === REPORT.NO_ACCESS || e.code === REPORT.FOUND) && e.lat != null) t.push({ key: 'l' + i, name: e.text, sub: `${e.code === REPORT.NO_ACCESS ? 'niedostępne' : 'znalezisko'} · ${label(e.id)} · ${hhmm(e.ts)}`, lat: e.lat, lon: e.lon, col: e.code === REPORT.NO_ACCESS ? cssv('--muted') : cssv('--warn') }); });
   for (const m of A.members.values()) if (m.id && m.id !== me.id && m.lat != null) t.push({ key: 'm' + m.id, name: label(m.id), sub: m.sos ? 'SOS' : 'słyszany ' + heardTxt(m) + ' temu', lat: m.lat, lon: m.lon, col: m.sos ? cssv('--sos') : cssv('--ok') });
   return t;
@@ -574,6 +613,7 @@ function settingsBody() {
       <div class="t13 muted">ESP32 z firmware MeSAR-RID odbiera Remote ID dronów (DJI i inne klasy C1/C2) — bez internetu, zasięg zwykle kilkaset metrów od wozu. Laptop: przez USB; tablet: przez Bluetooth.</div>
       <div class="t13">Stan: <b class="${DR.state === 'on' ? 'ok' : ''}">${DR.state === 'on' ? 'połączono · ' + esc(DR.name) : 'rozłączony'}</b>${DR.hb ? ` · kanał Wi-Fi ${DR.hb.ch} · drony w zasięgu: ${DR.hb.n} · firmware ${esc(DR.hb.v || '')}` : ''}${DR.err ? ` · <span class="bad">${esc(DR.err)}</span>` : ''}</div>
       ${DR.state === 'on' ? '<button class="btn small" id="drOff">Rozłącz odbiornik</button>' : `<div class="row">${droneUsbOk() ? '<button class="btn small grow" id="drUsb">Połącz przez USB</button>' : ''}${droneBleOk() ? '<button class="btn small grow" id="drBle">Połącz przez Bluetooth</button>' : ''}</div>`}
+      <div class="t13">Przed lotem sprawdź strefy: <a href="https://dronemap.pansa.pl/" target="_blank" rel="noopener">DroneMap PAŻP</a>. Akcje ratownicze mogą latać w strefach na zasadach z wytycznych ULC — zgłoszenie w DroneTower.</div>
       <label class="row" style="gap:10px;align-items:center"><input type="checkbox" id="drRelay" ${store.get('droneRelay', false) ? 'checked' : ''} style="width:22px;height:22px;min-height:0"><span class="t13">Wysyłaj pozycję drona zespołom co minutę (radio + internet, ok. 14 B)</span></label>
       ${[...DR.list.values()].map((d) => `<div class="row"><span class="t13" style="min-width:110px">${esc(d.id || d.mac)}</span><input data-drname="${esc(d.mac)}" value="${esc(droneName(d))}" placeholder="nazwa, np. BSP-1"></div>`).join('')}
     </div>` : ''}
@@ -597,6 +637,11 @@ function settingsBody() {
       <div class="field"><label>Pobierz obszar akcji offline (topograficzna, orto, cieniowanie GUGiK)</label><div class="row"><select id="offR" style="width:40%"><option value="1">1 km</option><option value="2" selected>2 km</option><option value="3">3 km</option><option value="5">5 km</option></select><button class="btn small grow" id="offGet">Pobierz (~${estimateTiles(2, OFFLINE_KEYS)} kafelków)</button></div></div>
       <div class="t12 muted">Pobieraj na Wi-Fi przed wyjazdem albo w wozie. OpenStreetMap i Mapy.com nie pozwalają pobierać obszarów — tylko to, co obejrzysz.</div>
       <div class="field"><label for="mapyKey">Klucz API Mapy.com (mapa turystyczna, opcjonalnie)</label><div class="row"><input id="mapyKey" value="${esc(mapyKey())}" placeholder="z developer.mapy.com"><button class="btn small" id="mapyKeySave">Zapisz</button></div></div>
+      <div class="field"><label for="aipKey">Klucz API openAIP (przestrzeń powietrzna: CTR, ATZ, strefy R/D/P — bezpłatny z openaip.net)</label><div class="row"><input id="aipKey" value="${esc(store.get('openaipKey', ''))}" placeholder="z openaip.net → konto → API"><button class="btn small" id="aipKeySave">Zapisz</button></div></div>
+      <div class="sec">Własne warstwy (KML, GPX, GeoJSON)</div>
+      <div class="t12 muted">Np. strefy dla dronów zapisane z DroneMap, plan z SARIA, trasy, granice gmin. Warstwa zostaje w telefonie i działa bez sieci.</div>
+      ${userLayers().map((u) => `<div class="row between"><span class="row" style="gap:8px"><span class="sq" style="background:${u.color}"></span><span class="t13">${esc(u.name)} · ${u.gj.features.length} obiektów</span></span><button class="btn small" data-ulrm="${u.id}">Usuń</button></div>`).join('')}
+      <label class="btn small" style="display:inline-flex;align-items:center;justify-content:center;cursor:pointer">Wczytaj plik…<input type="file" id="ulFile" accept=".kml,.gpx,.geojson,.json,application/vnd.google-earth.kml+xml,application/gpx+xml,application/geo+json,application/json" hidden></label>
       <button class="btn small" id="offClear">Usuń zapisane mapy</button>
     </div>
     <div class="card"><div class="sec">Wygląd</div><div class="grid4" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[['auto', 'Auto (słońce)'], ['noc', 'Noc'], ['dzien', 'Dzień']].map(([k, n]) => `<button class="stbtn ${store.get('theme', 'auto') === k ? 'on' : ''}" style="font-size:13px" data-thm="${k}">${n}</button>`).join('')}</div></div>
@@ -690,7 +735,11 @@ function logItem(e) {
   return `<div class="ditem ${sosWait ? 'sos' : ''}" style="justify-content:flex-start"><div class="t13"><b>${hhmm(e.ts)}${e.id ? ' ' + esc(label(e.id)) : ''}</b> · ${esc(e.text)}</div>${sosWait && me.isCmd ? `<button class="btn sos small" style="margin-left:auto;font-size:12px;letter-spacing:0;min-height:34px" data-ack="${e.id}:${e.seq}">Przyjmij</button>` : ''}</div>`;
 }
 const secChips = () => [...A.sectors.values()].map((s) => `<span class="chip ${SEC_CLS[s.status] || ''}" style="${SEC_CLS[s.status] ? '' : `border-color:${secCol(s.status)}`}">${secName(s.no)} · ${(SECTOR_STATUS[s.status] || '').toLowerCase()}${s.pct ? ' · ' + s.pct + '%' : ''}</span>`).join('');
-const droneListHtml = () => { const l = activeDrones(5 * 60e3); return l.length ? `<div class="sec" style="margin-top:6px">Drony · ${l.length}${store.get('droneRelay', false) ? ' · do zespołów' : ''}</div><div class="list">${l.map(droneItem).join('')}</div>` : ''; };
+const droneListHtml = () => {
+  const l = activeDrones(5 * 60e3), pts = [...A.points.values()];
+  return (l.length ? `<div class="sec" style="margin-top:6px">Drony · ${l.length}${store.get('droneRelay', false) ? ' · do zespołów' : ''}</div><div class="list">${l.map(droneItem).join('')}</div>` : '')
+    + (pts.length ? `<div class="sec" style="margin-top:6px">Punkty · ${pts.length}</div><div class="list">${pts.map((p) => `<button class="ditem" data-ptedit="${p.no}" style="text-align:left"><div class="col"><b>${esc(p.name)}</b><span class="s">${esc(POINT_KIND[p.kind] || '')}${p.radius ? ' · ' + p.radius + ' m' : ''}</span></div><span class="sq" style="background:var(${POINT_COL[p.kind] || '--muted'})"></span></button>`).join('')}</div>` : '');
+};
 const apelTxt = (list) => (A.apel ? `Ostatni apel ${hhmm(A.apel.at)} · ${A.apel.replies.size}/${list.filter((m) => m.heard).length} odpowiedzi` : 'Apel: jeszcze nie było');
 function scrMapaD() {
   const list = membersList().filter((m) => m.id !== 0);
@@ -700,7 +749,7 @@ function scrMapaD() {
       <div style="flex:1"></div><div class="t12 muted" id="apelInfo" style="border:1px dashed var(--bord);border-radius:12px;padding:10px 12px">${apelTxt(list)}</div></div>
     <div class="dmap"><div id="map" class="map"></div>
       <div class="chips" id="secChips">${secChips()}</div>
-      <div style="position:absolute;right:12px;top:12px;z-index:601;display:flex;flex-direction:column;gap:8px;align-items:flex-end"><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button>${wyw.lkp ? `<button class="btn small ${store.get('ringsOn', true) ? 'on' : ''}" id="ringsBtn" style="background:var(--surf)">Kręgi ISRID</button>` : ''}</div>
+      <div style="position:absolute;right:12px;top:12px;z-index:601;display:flex;flex-direction:column;gap:8px;align-items:flex-end"><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button>${wyw.lkp ? `<button class="btn small ${store.get('ringsOn', true) ? 'on' : ''}" id="ringsBtn" style="background:var(--surf)">Kręgi ISRID</button>` : ''}<button class="btn small ${pointMode ? 'on' : ''}" id="ptBtn" style="background:var(--surf)">${pointMode ? 'Dotknij mapy…' : '+ Punkt'}</button></div>
       <div class="br"><span class="chip" id="airChip" style="border-radius:10px;padding:8px 12px">Kanał zajęty ${myAirPct().toFixed(1)}% · ostatnia godzina</span></div>
     </div>
     <div class="dcol r"><div class="sec">Dziennik</div><div class="list" id="dziennik">${A.log.slice(-40).reverse().map(logItem).join('') || '<div class="t13 muted">Pusto</div>'}</div>
@@ -1056,7 +1105,8 @@ function bspCard(kpi) {
       <div class="t13 muted">Profil wiatru</div>
       <div style="display:grid;grid-template-columns:56px 1fr 64px;gap:6px 10px;align-items:center;font-size:13px">${[['120 m', b.w120], ['80 m', b.w80], ['10 m', b.w10]].map(([n, v]) => `<span class="muted">${n}</span>${bar(v)}<b>${ms(v)}</b>`).join('')}</div>
       ${b.why.length ? `<div class="t13" style="line-height:1.6">${b.why.map((w) => '• ' + esc(w)).join('<br>')}</div>` : '<div class="t13 ok">Bez przeciwwskazań z prognozy.</div>'}
-      <div class="t12 muted">Ocena orientacyjna (wiatr na 120 m: ≥ 8 m/s ograniczenia, ≥ 12 m/s nie lot; porywy 11/15 m/s). Decyduje operator wg instrukcji drona. Pobrano ${hhmm(m.at)}.</div>`
+      <div class="t12 muted">Ocena orientacyjna (wiatr na 120 m: ≥ 8 m/s ograniczenia, ≥ 12 m/s nie lot; porywy 11/15 m/s). Decyduje operator wg instrukcji drona. Pobrano ${hhmm(m.at)}.</div>
+      <div class="t13">Strefy dla dronów: <a href="https://dronemap.pansa.pl/" target="_blank" rel="noopener">DroneMap PAŻP</a> (aktualne strefy i aktywacje) · na mapie: warstwa „Przestrzeń powietrzna (openAIP)” lub własny plik KML ze strefami.</div>`
       : `<div class="t13 muted">${m && m.err ? esc(m.err) : 'Pobierz dane („Pobierz” u góry), gdy jest internet.'}</div>`}</div>`;
 }
 function hourlyCard() {
@@ -1239,7 +1289,7 @@ function render(force) {
       if ($('airChip')) $('airChip').textContent = `Kanał zajęty ${myAirPct().toFixed(1)}% · ostatnia godzina`;
       const d = $('dziennik'); if (d) d.innerHTML = A.log.slice(-40).reverse().map(logItem).join('');
       if ($('alarmBar')) $('alarmBar').innerHTML = alarmBar();
-      if ($('droneList')) $('droneList').innerHTML = droneListHtml();
+      if ($('droneList')) { $('droneList').innerHTML = droneListHtml(); bindPoints(); }
       bindAcks(); bindAlarm();
     } else if (!focus) {
       const keep = app.querySelector('.ov-top'), fresh = document.createElement('div'); fresh.innerHTML = scrMapaR();
@@ -1272,6 +1322,7 @@ setInterval(() => { // zegar akcji i licznik SOS co sekundę, bez przebudowy ekr
 }, 1000);
 
 async function act(fn) { try { await fn(); } catch (e) { toast(e.message || String(e)); } }
+function bindPoints() { app.querySelectorAll('[data-ptedit]').forEach((b) => (b.onclick = () => { const p = A.points.get(+b.dataset.ptedit); if (!p) return; pointSheet(p.no); if (map) map.setView([p.lat, p.lon], Math.max(map.getZoom(), 16)); })); }
 function bindAlarm() {
   app.querySelectorAll('[data-alack]').forEach((b) => (b.onclick = () => { const [k, id] = b.dataset.alack.split(':'); ackAlarm(k, +id); }));
   app.querySelectorAll('[data-call]').forEach((b) => (b.onclick = () => act(async () => { const n = label(+b.dataset.call); await broadcast(cutText(`${n} odezwij`)); ackAlarm('kontakt', +b.dataset.call); toast(`Wywołano ${n}`, 2000); })));
@@ -1290,12 +1341,13 @@ function bind() {
   }));
   app.querySelectorAll('[data-st]').forEach((b) => (b.onclick = () => { const c = +b.dataset.st; if (c === A.myStatus) return; confirmAct('Status: ' + REPORT_LABEL[c], () => act(() => setStatus(c))); }));
   app.querySelectorAll('[data-tg]').forEach((b) => (b.onclick = () => { target = b.dataset.tg; render(true); }));
-  bindAcks(); bindAlarm();
+  bindAcks(); bindAlarm(); bindPoints();
   app.querySelectorAll('[data-debrief]').forEach((b) => (b.onclick = () => debriefSheet()));
   app.querySelectorAll('[data-czon]').forEach((b) => (b.onclick = () => { czuwak.on = b.dataset.czon === '1'; render(true); }));
   app.querySelectorAll('[data-czmin]').forEach((b) => (b.onclick = () => { czuwak.min = +b.dataset.czmin; render(true); }));
   app.querySelectorAll('[data-watch]').forEach((b) => (b.onclick = () => setWatchMin(+b.dataset.watch)));
   app.querySelectorAll('[data-teren]').forEach((b) => (b.onclick = () => { wyw.teren = b.dataset.teren; store.set('wywiad', wyw); render(true); }));
+  if ($('ptBtn')) $('ptBtn').onclick = () => { pointMode = !pointMode; $('ptBtn').classList.toggle('on', pointMode); $('ptBtn').textContent = pointMode ? 'Dotknij mapy…' : '+ Punkt'; };
   if ($('ringsBtn')) $('ringsBtn').onclick = () => { store.set('ringsOn', !store.get('ringsOn', true)); render(true); };
   // zadania
   app.querySelectorAll('[data-tkind]').forEach((b) => (b.onclick = () => { taskDraft.kind = +b.dataset.tkind; render(true); }));
@@ -1381,6 +1433,14 @@ function bind() {
     await exportAllGpx();
   })));
   app.querySelectorAll('[data-layers]').forEach((b) => (b.onclick = () => layerSheet()));
+  if ($('aipKeySave')) $('aipKeySave').onclick = () => { store.set('openaipKey', $('aipKey').value.trim()); toast('Klucz openAIP zapisany', 2000); render(true); };
+  app.querySelectorAll('[data-ulrm]').forEach((b) => (b.onclick = () => { removeUserLayer(b.dataset.ulrm); render(true); }));
+  if ($('ulFile')) $('ulFile').onchange = (ev) => act(async () => {
+    const f = ev.target.files && ev.target.files[0]; if (!f) return;
+    if (f.size > 3e6) throw new Error('Plik za duży (maks. 3 MB)');
+    const gj = parseGeoFile(f.name, await f.text());
+    addUserLayer(f.name.replace(/\.[^.]+$/, ''), gj); toast(`Wczytano ${gj.features.length} obiektów — warstwa włączona`, 2500); render(true);
+  });
   if ($('mapyKeySave')) $('mapyKeySave').onclick = () => { store.set('mapyKey', $('mapyKey').value.trim()); toast('Klucz Mapy.com zapisany', 2000); render(true); };
   if ($('offClear')) $('offClear').onclick = () => act(async () => { if (!confirm('Usunąć wszystkie zapisane kafelki map?')) return; await tileClear(); offN = 0; render(true); });
   if ($('offGet')) $('offGet').onclick = () => act(async () => {

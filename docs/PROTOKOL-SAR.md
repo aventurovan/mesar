@@ -169,6 +169,10 @@ Wysyłana przy zmianie składu i po każdej ramce AKCJA, co 2 s na zespół. Pus
 Nagłówek 4 + zespół 1 + flagi 1 (bit 0: GPS z radia) + znacznik urządzenia 2 (losowy, stały) + kryptonim do 12 B.
 Wysyłane po dołączeniu do akcji, po zmianie numeru i co 10 min. Dowódca uzupełnia listę osób. Gdy radio zgłasza zespół inny niż w składzie dowódcy, dowódca ponawia ramkę ZESPÓŁ.
 
+### 0x12 PUNKT (≤ 26 B, dowódca)
+Nagłówek 4 + nr punktu 1 + rodzaj 1 (0 sztab, 1 dom zaginionego, 2 pustostan/budynek, 3 punkt koncentracji, 4 lądowisko LPR, 5 zagrożenie, 6 punkt wywiadu, 7 inny; **255 = usuń**) + dLat/dLon 6 + promień uint16 (m, 0 = bez okręgu) + nazwa ≤ 12 B.
+Wysyłany po utworzeniu lub zmianie punktu i powtarzany po ramce AKCJA (za zespołami, co 2 s). U ratownika punkt jest na mapie i na liście „Prowadź do punktu”.
+
 ### Apel (protokół 0.2)
 Okno odpowiedzi: (numer mod 20) × 3 s + losowo 0–2 s. Dowódca czeka 65 s.
 

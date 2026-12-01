@@ -39,8 +39,17 @@ Zakładki: Wywiad · Mapa · Zespoły · Sektory · Zadania · Znaleziska · Pok
 4. **Nowy sektor:** rysowanie wielokąta, podział obszaru, import GPX, nazwa, powierzchnia w ha, podpowiedź rozmiaru (~5 ha na trójkę w trudnym lesie, do 20 ha dla drona), 6 statusów, przydział zespołu, wysyłka (maks. 5 narożników przez radio).
 5. **Zadania:** karta zadania dla każdego sektora: rodzaj przeszukania, priorytet, cel (do 18 bajtów przez radio), godzina powrotu, uwagi na odprawę (tylko wydruk). „Wyślij zadanie” → potwierdzenia od ratowników ✓. Raport po powrocie z POD ≈ %×skuteczność; status sektora ustawia się sam. „Drukuj kartę” → A4 z narożnikami sektora, opisem zaginionego i polami na raport.
 6. **Znaleziska:** rejestr numerowany jak na mapie: rodzaj, kto, kiedy, sektor, odległość od ostatniego znanego miejsca, zdjęcie (gdy doszło internetem), ocena: do sprawdzenia / ważne / odrzucone. Wszystko trafia do raportu końcowego.
-7. **Hipotermia (Warunki):** szacunek, kiedy temperatura głęboka może spaść do 35 / 32 / 28 °C. Bierze pod uwagę wiek, masę, wzrost, płeć, ubranie (clo), przemoczenie, alkohol/leki, teren, godziny w ruchu i od zaginięcia oraz pogodę godzinową z Open-Meteo (48 h wstecz i 72 h naprzód). Pokazuje wykres. **Bez „procentu przeżycia”**: wynik mówi o pilności i sprzęcie, nie jest podstawą do zakończenia poszukiwań. Model: `app/www/js/hypo.js`.
-8. **Kontrola czasu:** pasek alarmów pod zakładkami: **brak kontaktu** z ratownikiem po ustalonym progu (Zespoły → 5/10/15/20/30 min) i **spóźniony powrót** zespołu bez raportu. Sygnał dźwiękowy co 30 s do przyjęcia; „Wywołaj” wysyła „<kryptonim> odezwij”.
+7. **Punkty akcji (Mapa → „+ Punkt”, dotknij mapy):** sztab, dom zaginionego, pustostan/budynek, punkt koncentracji, lądowisko LPR, zagrożenie, punkt wywiadu. Każdy ma nazwę i promień (okrąg na mapie) i idzie radiem do zespołów (ramka PUNKT). U ratowników punkty są na mapie i w „Prowadź do punktu”. Lista punktów jest w lewej kolumnie mapy, a punkty trafiają do raportu.
+8. **Warstwy mapy (przycisk warstw):**
+   - **Nachylenie terenu:** 15–25° żółte, 25–35° pomarańczowe, 35–45° czerwone, > 45° fioletowe.
+   - **Poziomice:** co 10/20/50/100 m zależnie od zbliżenia.
+   - Obie liczone w telefonie z modelu wysokości AWS Terrain (EU-DEM ok. 25–30 m) i zapamiętywane offline. Skarpy i urwiska mogą być bardziej strome niż na mapie.
+   - **Szlaki** piesze, rowerowe i narciarskie (Waymarked Trails, OSM).
+   - **Przestrzeń powietrzna openAIP** (CTR, ATZ, strefy R/D/P; wymaga darmowego klucza openAIP w Ustawieniach).
+   - **Własne warstwy** z plików KML/GPX/GeoJSON (Ustawienia → Mapy), np. strefy dla dronów, plan z SARIA, granice.
+   - **Strefy dla dronów PAŻP:** PAŻP nie udostępnia otwartych danych stref (DroneMap działa na wewnętrznym API). W aplikacji jest link do DroneMap (karta BSP i ustawienia odbiornika dronów) i warstwa openAIP. Docelowo zapytamy PAŻP (drony@pansa.pl) o dostęp do danych dla OSP.
+9. **Hipotermia (Warunki):** szacunek, kiedy temperatura głęboka może spaść do 35 / 32 / 28 °C. Bierze pod uwagę wiek, masę, wzrost, płeć, ubranie (clo), przemoczenie, alkohol/leki, teren, godziny w ruchu i od zaginięcia oraz pogodę godzinową z Open-Meteo (48 h wstecz i 72 h naprzód). Pokazuje wykres. **Bez „procentu przeżycia”**: wynik mówi o pilności i sprzęcie, nie jest podstawą do zakończenia poszukiwań. Model: `app/www/js/hypo.js`.
+10. **Kontrola czasu:** pasek alarmów pod zakładkami: **brak kontaktu** z ratownikiem po ustalonym progu (Zespoły → 5/10/15/20/30 min) i **spóźniony powrót** zespołu bez raportu. Sygnał dźwiękowy co 30 s do przyjęcia; „Wywołaj” wysyła „<kryptonim> odezwij”.
 8. **Pokrycie i raport:** promień wykrywania 2–100 m, zakres czasu, pokrycie per sektor, **luki na czerwono**, „Luki jako nowy sektor do ponownego”, „Zakończ akcję · raport PDF + GPX”.
 
 ### Jak działa dowódca

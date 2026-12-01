@@ -1,6 +1,6 @@
 /* MeSAR — logika akcji: pozycje, meldunki z potwierdzeniem, SOS, apel, sektory (docs/PROTOKOL-SAR.md).
  * Transport podawany z zewnątrz (radio albo tryb demo): setTransport({send(text)}); odbiór: onText(from, text, meta). */
-import { T, REPORT, REPORT_LABEL, isStatus, isClue, toText, fromText, isSarText, ACTION_FLAG, POS_FLAG, inRange, TASK_KIND, DEBRIEF_COND, MAX_ID, cutText } from './sarproto.js';
+import { T, REPORT, REPORT_LABEL, isStatus, isClue, toText, fromText, isSarText, ACTION_FLAG, POS_FLAG, inRange, TASK_KIND, DEBRIEF_COND, MAX_ID, cutText, POINT_KIND, POINT_DEL } from './sarproto.js';
 import { Emitter, store } from './util.js';
 
 export const sar = new Emitter(); // zdarzenia: change, log(entry), sos(member), alert(text), alarm({kind,id}), czuwak
@@ -39,11 +39,12 @@ export const A = {
   tasks: new Map(store.get('tasks', [])), // nr sektora → {no, kind, prio, due, goal, notes, seq, sentAt, acks:[id], debrief, overdue}
   clueMeta: store.get('clueMeta', {}), // „id:seq” znaleziska → {rating: 0 do sprawdzenia | 1 ważne | 2 odrzucone, note}
   teams: new Map(store.get('teams', [])), // nr → {no, name, kind, unit, phone, comment, ids:[numery z radiem], nav, extra (osoby bez radia), status, statusAt, sectors}
+  points: new Map(store.get('points', [])), // nr → {no, kind, lat, lon, radius, name, note}
   drones: new Map(), // u ratownika: nr → {no, lat, lon, h, spd, at} z ramki DRON
   alarms: [], // dowódca: {kind: 'kontakt'|'powrot', id (ratownik albo nr sektora), at, acked}
 };
 const base = () => (A.action ? { lat: A.action.baseLat, lon: A.action.baseLon } : null);
-const save = () => { store.set('action', A.action); store.set('log', A.log.slice(-400)); store.set('sectors', [...A.sectors]); store.set('myStatus', A.myStatus); store.set('mySector', A.mySector); store.set('tasks', [...A.tasks]); store.set('clueMeta', A.clueMeta); store.set('teams', [...A.teams]); };
+const save = () => { store.set('action', A.action); store.set('log', A.log.slice(-400)); store.set('sectors', [...A.sectors]); store.set('myStatus', A.myStatus); store.set('mySector', A.mySector); store.set('tasks', [...A.tasks]); store.set('clueMeta', A.clueMeta); store.set('teams', [...A.teams]); store.set('points', [...A.points]); };
 const changed = () => { save(); sar.emit('change'); };
 
 /* ---------- transport ---------- */
@@ -125,13 +126,28 @@ export async function announce(end = false) {
   await tx({ type: T.ACTION, action: A.action.id, baseLat: A.action.baseLat, baseLon: A.action.baseLon, interval: A.action.interval, flags: end ? ACTION_FLAG.END : ACTION_FLAG.ACTIVE });
   if (end || !me.isCmd) return;
   // przypomnienie składu zespołów (dla radiów, które dołączyły później) — co 2 s, żeby nie zapchać kanału
-  teamList().filter((t) => (t.ids || []).length).forEach((t, i) => setTimeout(() => sendTeamFrame(t).catch(() => {}), 2000 * (i + 1)));
+  const tl = teamList().filter((t) => (t.ids || []).length);
+  tl.forEach((t, i) => setTimeout(() => sendTeamFrame(t).catch(() => {}), 2000 * (i + 1)));
+  [...A.points.values()].forEach((p, i) => setTimeout(() => sendPointFrame(p).catch(() => {}), 2000 * (tl.length + i + 1)));
+}
+/* ---------- punkty akcji z promieniem (sztab, dom, pustostan…) ---------- */
+export const nextPointNo = () => { for (let n = 1; n < 255; n++) if (!A.points.has(n)) return n; return 254; };
+async function sendPointFrame(p) { await tx({ type: T.POINT, no: p.no, kind: p.kind, lat: p.lat, lon: p.lon, radius: p.radius, name: p.name }); }
+export async function savePoint(p) {
+  const np = { ...A.points.get(p.no), ...p };
+  A.points.set(np.no, np); changed();
+  if (A.action) { await sendPointFrame(np); logEntry({ id: me.id, kind: 'punkt', text: `Punkt: ${POINT_KIND[np.kind] || ''} „${np.name}”${np.radius ? ' · ' + np.radius + ' m' : ''}` }); changed(); }
+}
+export async function removePoint(no) {
+  const p = A.points.get(no); if (!p) return;
+  A.points.delete(no); changed();
+  if (A.action) await tx({ type: T.POINT, no, kind: POINT_DEL, lat: p.lat, lon: p.lon, radius: 0, name: '' }).catch(() => {});
 }
 setInterval(() => { if (me.isCmd && A.action) announce().catch(() => {}); }, 10 * 60e3);
 export function joinOffered() {
   if (!A.offered) return;
   A.action = { ...A.offered, joined: true, startedAt: now() };
-  A.offered = null; A.log = []; A.members.clear(); A.tasks.clear(); A.alarms = []; keepMe();
+  A.offered = null; A.log = []; A.members.clear(); A.tasks.clear(); A.alarms = []; A.points.clear(); keepMe();
   logEntry({ id: me.id, kind: 'akcja', text: 'Dołączono do akcji' });
   changed();
   hello().catch(() => {});
@@ -140,6 +156,7 @@ export function joinOffered() {
 }
 export async function endAction() {
   if (me.isCmd) await announce(true).catch(() => {});
+  A.points.clear();
   A.action = null; A.mySos = null; changed();
 }
 
@@ -461,6 +478,10 @@ export function onText(fromName, text, meta = {}) {
       break;
     }
     case T.SECTOR_STATUS: { const s = A.sectors.get(f.no) || { no: f.no, points: [] }; s.status = f.status; s.pct = f.pct; A.sectors.set(f.no, s); break; }
+    case T.POINT:
+      if (f.kind === POINT_DEL) A.points.delete(f.no);
+      else { const isNew = !A.points.has(f.no); A.points.set(f.no, { no: f.no, kind: f.kind, lat: f.lat, lon: f.lon, radius: f.radius, name: f.name }); if (isNew && !me.isCmd) sar.emit('alert', `Nowy punkt: ${f.name || POINT_KIND[f.kind]}`); }
+      break;
     case T.DRONE: A.drones.set(f.no, { no: f.no, lat: f.lat, lon: f.lon, h: f.h, spd: f.spd, at: now() }); break;
     case T.TASK: {
       const old = A.tasks.get(f.no) || {};

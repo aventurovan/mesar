@@ -33,12 +33,19 @@ export const OVERLAYS = {
   bdlTur: { name: 'Las: parkingi, szlaki, wiaty (BDL)', kind: 'wmsauto', url: `${BDL}/WMS_BDL_Mapa_turystyczna/MapServer/WMSServer`, minZoom: 12, opacity: 0.9 },
   bdlZakaz: { name: 'Zakazy wstępu do lasu (BDL)', kind: 'wmsauto', url: `${BDL}/WMS_zakazy_wstepu_do_lasu/MapServer/WMSServer`, minZoom: 9, opacity: 0.6 },
   water: { name: 'Hydranty, punkty czerpania wody', kind: 'water' },
+  slope: { name: 'Nachylenie terenu (strome stoki)', kind: 'dem', mode: 'slope' },
+  contour: { name: 'Poziomice', kind: 'dem', mode: 'contour' },
+  hike: { name: 'Szlaki piesze', kind: 'xyz', url: 'https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png', max: 18, overlay: true },
+  mtb: { name: 'Szlaki rowerowe / MTB', kind: 'xyz', url: 'https://tile.waymarkedtrails.org/mtb/{z}/{x}/{y}.png', max: 18, overlay: true },
+  ski: { name: 'Trasy narciarskie', kind: 'xyz', url: 'https://tile.waymarkedtrails.org/slopes/{z}/{x}/{y}.png', max: 18, overlay: true },
+  air: { name: 'Przestrzeń powietrzna (openAIP)', kind: 'xyz', url: 'https://api.tiles.openaip.net/api/data/openaip/{z}/{x}/{y}.png?apiKey={aip}', max: 14, overlay: true, needsKey: 'openaipKey' },
   radar: { name: 'Radar opadów', kind: 'radar' },
   rpt: { name: 'Repeatery SF6', kind: 'rpt' },
 };
 export const mapCfg = () => store.get('mapcfg', { base: 'osm', over: [] });
 export const setMapCfg = (c) => store.set('mapcfg', c);
 export const mapyKey = () => store.get('mapyKey', '');
+export const aipKey = () => store.get('openaipKey', '');
 
 /* ---------- IndexedDB: kafelki ---------- */
 let dbp = null;
@@ -48,7 +55,7 @@ export const tileGet = (k) => tx('readonly', (s) => s.get(k)).catch(() => null);
 export const tilePut = (k, blob) => tx('readwrite', (s) => s.put(blob, k)).catch(() => null);
 export const tileCount = () => tx('readonly', (s) => s.count()).catch(() => 0);
 export const tileClear = () => tx('readwrite', (s) => s.clear());
-const keyOf = (url) => url.replace(/apikey=[^&]+/, 'apikey=');
+const keyOf = (url) => url.replace(/apikey=[^&]+/i, 'apikey=');
 const natHttp = () => window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins?.CapacitorHttp;
 async function fetchTile(url) {
   if (natHttp()) { // w aplikacji natywnej: pobranie przez warstwę natywną (bez ograniczeń CORS serwerów map)
@@ -82,7 +89,7 @@ const CachedXYZ = L.TileLayer.extend({ createTile: cachedCreateTile });
 const CachedWMS = L.TileLayer.WMS.extend({ createTile: cachedCreateTile });
 
 function makeTileLayer(def, extra = {}) {
-  if (def.kind === 'xyz') return new CachedXYZ(def.url.replace('{key}', mapyKey()), { maxZoom: 20, maxNativeZoom: def.max, ...extra });
+  if (def.kind === 'xyz') return new CachedXYZ(def.url.replace('{key}', mapyKey()).replace('{aip}', aipKey()), { maxZoom: 20, maxNativeZoom: def.max, ...extra });
   if (def.kind === 'wms') return new CachedWMS(def.url, { ...def.opts, maxZoom: 20, maxNativeZoom: def.max || 19, minZoom: def.minZoom || 0, ...extra });
   return null;
 }
@@ -177,6 +184,105 @@ function waterLayer(map) {
   return g;
 }
 
+/* ---------- nachylenie i poziomice z modelu wysokości (tile Terrarium: AWS Open Data, w Polsce EU-DEM ok. 25–30 m) ----------
+ * Liczone w telefonie z kafelka wysokości (zapamiętanego offline jak inne kafelki). Rozdzielczość ok. 30 m wygładza
+ * skarpy i urwiska — strome miejsca mogą być bardziej strome niż na mapie. */
+const DEM = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+const SLOPE_COL = [[15, null], [25, [255, 214, 0, 120]], [35, [255, 140, 0, 150]], [45, [230, 30, 30, 170]], [90, [140, 0, 170, 190]]];
+export const SLOPE_LEGEND = [['15–25°', '#ffd600'], ['25–35°', '#ff8c00'], ['35–45°', '#e61e1e'], ['> 45°', '#8c00aa']];
+const DemLayer = L.GridLayer.extend({
+  createTile(coords, done) {
+    const c = document.createElement('canvas'); c.width = c.height = 256;
+    const z = Math.min(coords.z, 15), k = 2 ** (coords.z - z), px = Math.floor(coords.x / k), py = Math.floor(coords.y / k);
+    const url = DEM.replace('{z}', z).replace('{x}', px).replace('{y}', py);
+    (async () => {
+      try {
+        let b = await tileGet(url);
+        if (!b && navigator.onLine !== false) { b = await fetchTile(url); tilePut(url, b); }
+        if (!b) throw new Error('brak kafelka');
+        const bmp = await createImageBitmap(b), sc = document.createElement('canvas'); sc.width = sc.height = 256;
+        const sx = sc.getContext('2d'); sx.drawImage(bmp, 0, 0);
+        const src = sx.getImageData(0, 0, 256, 256).data, E = new Float32Array(256 * 256);
+        for (let i = 0; i < E.length; i++) E[i] = src[i * 4] * 256 + src[i * 4 + 1] + src[i * 4 + 2] / 256 - 32768;
+        const lat = (Math.atan(Math.sinh(Math.PI * (1 - 2 * (py + 0.5) / 2 ** z))) * 180) / Math.PI;
+        const mpp = (40075016 * Math.cos(lat * Math.PI / 180)) / (256 * 2 ** z); // metrów na piksel kafelka źródłowego
+        const ctx = c.getContext('2d'), out = ctx.createImageData(256, 256), o = out.data;
+        const ox = (coords.x % k) * (256 / k), oy = (coords.y % k) * (256 / k);
+        const at = (x, y) => E[Math.max(0, Math.min(255, y)) * 256 + Math.max(0, Math.min(255, x))];
+        const iv = this.options.mode === 'contour' ? (z >= 15 ? 10 : z >= 14 ? 20 : z >= 12 ? 50 : 100) : 0;
+        for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
+          const sx2 = Math.floor(ox + x / k), sy2 = Math.floor(oy + y / k), j = (y * 256 + x) * 4;
+          if (this.options.mode === 'slope') {
+            const dzx = (at(sx2 + 1, sy2) - at(sx2 - 1, sy2)) / (2 * mpp), dzy = (at(sx2, sy2 + 1) - at(sx2, sy2 - 1)) / (2 * mpp);
+            const deg = (Math.atan(Math.hypot(dzx, dzy)) * 180) / Math.PI;
+            const col = SLOPE_COL.find(([lim]) => deg < lim)[1];
+            if (col) { o[j] = col[0]; o[j + 1] = col[1]; o[j + 2] = col[2]; o[j + 3] = col[3]; }
+          } else {
+            // poziomica: piksel, w którym przekraczamy wielokrotność cięcia względem sąsiada w prawo lub w dół
+            const fx = ox + x / k, fy = oy + y / k, step = 1 / k;
+            const e0 = at(Math.floor(fx), Math.floor(fy)), e1 = at(Math.floor(fx + step), Math.floor(fy)), e2 = at(Math.floor(fx), Math.floor(fy + step));
+            const b0 = Math.floor(e0 / iv), b1 = Math.floor(e1 / iv), b2 = Math.floor(e2 / iv);
+            if (b0 !== b1 || b0 !== b2) { const main = Math.max(b0, b1, b2) % 5 === 0; o[j] = 140; o[j + 1] = 80; o[j + 2] = 20; o[j + 3] = main ? 230 : 150; }
+          }
+        }
+        ctx.putImageData(out, 0, 0);
+        if (this.options.mode === 'contour' && coords.z >= 13) { // opis wysokości grubych poziomic co kilka kafelków
+          ctx.font = '600 11px Inter, sans-serif'; ctx.fillStyle = 'rgba(140,80,20,.95)';
+          const e = at(Math.floor(ox + 128 / k), Math.floor(oy + 128 / k)); ctx.fillText(Math.round(e) + ' m', 110, 132);
+        }
+        done(null, c);
+      } catch (e) { done(e, c); }
+    })();
+    return c;
+  },
+});
+function demLayer(def) { return new DemLayer({ mode: def.mode, maxNativeZoom: 18, maxZoom: 20, opacity: def.mode === 'slope' ? 0.85 : 1, className: 'ovl' }); }
+
+/* ---------- własne warstwy dowódcy (KML, GeoJSON, GPX): strefy z DroneMap, plany z SARIA itp. ---------- */
+export const userLayers = () => store.get('userLayers', []); // [{id, name, gj, color}]
+export function addUserLayer(name, gj) {
+  const l = userLayers(); const id = 'u' + Date.now().toString(36);
+  const COLS = ['#e5484d', '#5aa9ff', '#ffb224', '#30a46c', '#a463f2'];
+  l.push({ id, name, gj, color: COLS[l.length % COLS.length] });
+  store.set('userLayers', l);
+  const c = mapCfg(); c.over = [...new Set([...(c.over || []), 'user:' + id])]; setMapCfg(c);
+  return id;
+}
+export function removeUserLayer(id) { store.set('userLayers', userLayers().filter((x) => x.id !== id)); const c = mapCfg(); c.over = (c.over || []).filter((k) => k !== 'user:' + id); setMapCfg(c); }
+function userLayer(u) {
+  return L.geoJSON(u.gj, {
+    style: () => ({ color: u.color, weight: 2, fillOpacity: 0.12, dashArray: '6 4' }),
+    pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 5, color: u.color, weight: 2, fillColor: '#fff', fillOpacity: 1 }),
+    onEachFeature: (f, l) => { const p = f.properties || {}; const t = p.name || p.Name || p.title || p.description || ''; if (t) l.bindTooltip(String(t).slice(0, 120), { className: 'mlbox' }); },
+  });
+}
+/* KML / GPX / GeoJSON → GeoJSON */
+export function parseGeoFile(name, text) {
+  const t = text.trim();
+  if (/\.(geo)?json$/i.test(name) || t.startsWith('{')) { const j = JSON.parse(t); return j.type === 'FeatureCollection' ? j : j.type === 'Feature' ? { type: 'FeatureCollection', features: [j] } : { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: j }] }; }
+  const doc = new DOMParser().parseFromString(t, 'text/xml'), feats = [];
+  const num = (s) => s.trim().split(/\s+/).map((c) => c.split(',').map(Number)).filter((a) => a.length >= 2 && isFinite(a[0]) && isFinite(a[1])).map((a) => [a[0], a[1]]);
+  const txt = (el, sel) => el.querySelector(sel)?.textContent?.trim() || '';
+  if (doc.querySelector('kml, Placemark')) {
+    for (const pm of doc.querySelectorAll('Placemark')) {
+      const props = { name: txt(pm, 'name'), description: txt(pm, 'description') };
+      for (const g of pm.querySelectorAll('Point')) feats.push({ type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: num(txt(g, 'coordinates'))[0] } });
+      for (const g of pm.querySelectorAll('LineString')) feats.push({ type: 'Feature', properties: props, geometry: { type: 'LineString', coordinates: num(txt(g, 'coordinates')) } });
+      for (const g of pm.querySelectorAll('Polygon')) feats.push({ type: 'Feature', properties: props, geometry: { type: 'Polygon', coordinates: [num(txt(g, 'outerBoundaryIs coordinates') || txt(g, 'coordinates'))] } });
+    }
+  } else if (doc.querySelector('gpx')) {
+    const pt = (e) => [+e.getAttribute('lon'), +e.getAttribute('lat')];
+    for (const w of doc.querySelectorAll('wpt')) feats.push({ type: 'Feature', properties: { name: txt(w, 'name'), description: txt(w, 'desc') }, geometry: { type: 'Point', coordinates: pt(w) } });
+    for (const r of doc.querySelectorAll('trk, rte')) {
+      const pts = [...r.querySelectorAll('trkpt, rtept')].map(pt); if (pts.length < 2) continue;
+      const closed = pts.length > 3 && Math.abs(pts[0][0] - pts[pts.length - 1][0]) + Math.abs(pts[0][1] - pts[pts.length - 1][1]) < 1e-5;
+      feats.push({ type: 'Feature', properties: { name: txt(r, 'name') }, geometry: closed ? { type: 'Polygon', coordinates: [pts] } : { type: 'LineString', coordinates: pts } });
+    }
+  } else throw new Error('Nieznany format — obsługuję KML, GPX i GeoJSON');
+  if (!feats.length) throw new Error('W pliku nie ma punktów, linii ani obszarów');
+  return { type: 'FeatureCollection', features: feats };
+}
+
 /* ---------- zastosowanie do mapy ---------- */
 export function applyLayers(map, holder) {
   for (const l of holder.list || []) map.removeLayer(l);
@@ -188,8 +294,10 @@ export function applyLayers(map, holder) {
   if (bl) { bl.addTo(map); holder.list.push(bl); }
   document.documentElement.dataset.basemap = base.dark ? 'dark' : 'photo';
   for (const k of cfg.over || []) {
+    if (k.startsWith('user:')) { const u = userLayers().find((x) => 'user:' + x.id === k); if (u) { const l = userLayer(u); l.addTo(map); holder.list.push(l); } continue; }
     const d = OVERLAYS[k]; if (!d) continue;
-    const l = d.kind === 'grid' ? gridLayer(map, d.step) : d.kind === 'radar' ? radarLayer() : d.kind === 'rpt' ? rptLayer() : d.kind === 'wmsauto' ? wmsAutoLayer(d) : d.kind === 'water' ? waterLayer(map) : makeTileLayer(d, { opacity: d.opts.opacity ?? 0.8, className: 'ovl' });
+    if (d.needsKey && !store.get(d.needsKey, '')) continue;
+    const l = d.kind === 'grid' ? gridLayer(map, d.step) : d.kind === 'radar' ? radarLayer() : d.kind === 'rpt' ? rptLayer() : d.kind === 'wmsauto' ? wmsAutoLayer(d) : d.kind === 'water' ? waterLayer(map) : d.kind === 'dem' ? demLayer(d) : makeTileLayer(d, { opacity: d.opts?.opacity ?? 0.9, className: 'ovl' });
     if (l) { l.addTo(map); holder.list.push(l); }
   }
 }

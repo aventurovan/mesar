@@ -80,6 +80,11 @@ ok('PRZEDSTAWIENIE (HELLO)', () => {
   const d = rt({ type: T.HELLO, id: 201, seq: 62, team: 12, flags: 1, tag: 0xBEEF, name: 'Żbik-3' });
   assert.equal(d.id, 201); assert.equal(d.team, 12); assert.equal(d.tag, 0xBEEF); assert.equal(d.name, 'Żbik-3');
 });
+ok('PUNKT ≤ 26 B z promieniem', () => {
+  const f = { type: T.POINT, id: 0, seq: 70, no: 4, kind: 2, lat: 49.8237, lon: 19.0158, radius: 150, name: 'Pustostan przy torach' };
+  const b = encode(f, base); assert.ok(b.length <= 26, 'długość ' + b.length);
+  const d = decode(b, base); assert.equal(d.no, 4); assert.equal(d.kind, 2); assert.equal(d.radius, 150); assert.equal(d.name, cutText(f.name)); assert.ok(Math.abs(d.lat - f.lat) < 1e-5);
+});
 ok('kody znalezisk', () => { assert.ok(isClue(REPORT.CLUE) && isClue(REPORT.CL_CLOTH) && isClue(REPORT.CL_OTHER)); assert.ok(!isClue(REPORT.FOUND) && !isClue(REPORT.ST_READY)); });
 ok('base64url w obie strony', () => {
   for (let len = 0; len < 30; len++) { const b = Uint8Array.from({ length: len }, (_, i) => (i * 37 + len) & 255); assert.deepEqual(unb64u(b64u(b)), b); }

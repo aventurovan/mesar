@@ -2,7 +2,7 @@
  * W aplikacji natywnej plik trafia do pamięci podręcznej i otwiera się systemowe „Udostępnij”
  * (zapis w Plikach, mail, AirDrop, drukowanie do PDF). W przeglądarce plik się pobiera. */
 import { A, me, label, teamList, teamSectors, teamStatus, clues } from './sar.js';
-import { REPORT, REPORT_LABEL, SECTOR_STATUS, TASK_KIND, DEBRIEF_COND, TEAM_TYPE } from './sarproto.js';
+import { REPORT, REPORT_LABEL, SECTOR_STATUS, TASK_KIND, DEBRIEF_COND, TEAM_TYPE, POINT_KIND } from './sarproto.js';
 import { getPhoto } from './photos.js';
 import { esc } from './util.js';
 
@@ -89,6 +89,7 @@ export async function exportReport({ wywiad = {}, coverage = () => 0, secName = 
 <h2>Osoba zaginiona</h2><table>${rows([['Imię / kryptonim', wywiad.kto], ['Wiek', wywiad.wiek], ['Ubiór i wygląd', wywiad.ubior], ['Zdrowie', wywiad.zdrowie], ['Profil', wywiad.profileName], ['Ostatnio widziany', wywiad.kiedy], ['Kto widział', wywiad.ktoWidzial], ['Kierunek / cel', wywiad.kierunek], ['Ostatnie znane miejsce', wywiad.lkp && `${wywiad.lkp.lat.toFixed(5)} N, ${wywiad.lkp.lon.toFixed(5)} E`], ['Kręgi ISRID', wywiad.rings], ['Zgłaszający', wywiad.zglaszajacy]]) || '<tr><td>—</td></tr>'}</table>
 <h2>Zespoły</h2><table><tr><th>Kryptonim</th><th>Rodzaj</th><th>Sektory</th><th>Skład</th><th>Status</th><th>Telefon / uwagi</th></tr>${team || '<tr><td colspan="6">brak</td></tr>'}</table>
 <h2>Sektory</h2><table><tr><th>Sektor</th><th>Status</th><th>Pokrycie (szac.)</th></tr>${secs || '<tr><td colspan="3">brak</td></tr>'}</table>
+<h2>Punkty</h2><table><tr><th>Nazwa</th><th>Rodzaj</th><th>Pozycja</th><th>Promień</th><th>Notatka</th></tr>${[...A.points.values()].map((p) => `<tr><td>${esc(p.name)}</td><td>${esc(POINT_KIND[p.kind] || '')}</td><td>${p.lat.toFixed(5)} N, ${p.lon.toFixed(5)} E</td><td>${p.radius ? p.radius + ' m' : '—'}</td><td>${esc(p.note || '')}</td></tr>`).join('') || '<tr><td colspan="5">brak</td></tr>'}</table>
 <h2>Zadania</h2><table><tr><th>Sektor</th><th>Zadanie</th><th>Wydano → powrót</th><th>Raport po powrocie</th></tr>${tasks || '<tr><td colspan="4">brak</td></tr>'}</table>
 <h2>Znaleziska</h2><table><tr><th>Nr</th><th>Czas</th><th>Kto</th><th>Opis</th><th>Ocena</th></tr>${cl || '<tr><td colspan="5">brak</td></tr>'}</table>
 <h2>Dziennik</h2><table><tr><th>Czas</th><th>Kto</th><th>Zdarzenie</th></tr>${log || '<tr><td colspan="3">pusty</td></tr>'}</table>
