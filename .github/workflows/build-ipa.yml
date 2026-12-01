@@ -33,7 +33,8 @@ jobs:
         run: node tests/sarproto.test.mjs
       - name: Adres serwera łącza internetowego
         if: ${{ vars.MESAR_DOMAIN != '' }}
-        run: sed -i "s#export const NET_URL = '';#export const NET_URL = 'wss://api.${{ vars.MESAR_DOMAIN }}';#" www/js/config.js
+        # perl zamiast sed -i: na macOS (BSD sed) „-i” bierze następny argument jako rozszerzenie kopii
+        run: perl -pi -e "s#export const NET_URL = '';#export const NET_URL = 'wss://api.${{ vars.MESAR_DOMAIN }}';#" www/js/config.js && grep NET_URL www/js/config.js
       - name: Zależności i synchronizacja Capacitora
         run: |
           npm install --no-audit --no-fund
