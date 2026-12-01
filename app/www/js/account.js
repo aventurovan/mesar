@@ -20,11 +20,20 @@ const subs = new Set();
 export const onAccount = (f) => subs.add(f);
 const token = () => store.get('authToken', '');
 
-async function call(path, { method = 'GET', body } = {}) {
+/** zapytanie do serwera MeSAR (api.<domena>) z sesją konta — także poza /auth (np. /guest) */
+export async function apiCall(path, opts = {}) { return call(path, opts, true); }
+export const apiReady = () => !!API && !needLogin();
+/** obraz z serwera (np. zdjęcie znaleziska gościa) jako adres obiektu — z nagłówkiem tokenu w aplikacji natywnej */
+export async function apiBlobUrl(path) {
+  const r = await fetch(API.replace(/\/auth$/, '') + path, { headers: TOKEN_MODE && token() ? { Authorization: 'Bearer ' + token() } : {}, credentials: TOKEN_MODE ? 'omit' : 'include' });
+  if (!r.ok) throw new Error('Brak zdjęcia');
+  return URL.createObjectURL(await r.blob());
+}
+async function call(path, { method = 'GET', body } = {}, root = false) {
   const h = {};
   if (body) h['Content-Type'] = 'application/json';
   if (TOKEN_MODE && token()) h.Authorization = 'Bearer ' + token();
-  const r = await fetch(API + path, { method, headers: h, body: body ? JSON.stringify(body) : undefined, credentials: TOKEN_MODE ? 'omit' : 'include', cache: 'no-store' });
+  const r = await fetch((root ? API.replace(/\/auth$/, '') : API) + path, { method, headers: h, body: body ? JSON.stringify(body) : undefined, credentials: TOKEN_MODE ? 'omit' : 'include', cache: 'no-store' });
   const j = await r.json().catch(() => ({}));
   return { ok: r.ok, status: r.status, ...j };
 }

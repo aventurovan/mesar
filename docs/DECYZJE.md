@@ -52,7 +52,7 @@ Stan na 30.11.2026.
 - Promienie pokrycia i rozmiary sektorów używane przez grupę.
 - Szczegóły aplikacji dowódcy.
 
-## Uczestnicy akcji i dostęp (ustalenia 1.12.2026, do potwierdzenia przed budową)
+## Uczestnicy akcji i dostęp (ustalenia 1.12.2026, zbudowane)
 
 Trzy rodzaje uczestników:
 

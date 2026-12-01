@@ -13,6 +13,10 @@ class_name = "Room"
 name = "ACCOUNTS"
 class_name = "Accounts"
 
+[[durable_objects.bindings]]
+name = "GUESTS"
+class_name = "Guests"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
@@ -20,6 +24,10 @@ new_sqlite_classes = ["Room"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["Accounts"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["Guests"]
 
 # workflow dopisuje DOMAIN i ADMIN_EMAIL; SMTP_PASS (i opcjonalnie SMTP_USER/SMTP_HOST/SMTP_PORT) to sekrety
 [vars]

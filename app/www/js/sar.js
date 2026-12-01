@@ -364,6 +364,9 @@ export const clues = () => A.log.filter((e) => isClue(e.code) || e.code === REPO
 export const watchMin = () => store.get('watchMin', 10);
 export const setWatchMin = (v) => { store.set('watchMin', v); changed(); };
 const alarmOf = (kind, id) => A.alarms.find((a) => a.kind === kind && a.id === id);
+export function raiseAlarm(kind, id, text, extra = {}) { raise(kind, id, text, extra); changed(); }
+export function clearAlarm(kind, id, text) { clear(kind, id, text); changed(); }
+export function addLog(e) { logEntry(e); changed(); }
 function raise(kind, id, text, extra = {}) {
   if (alarmOf(kind, id)) return;
   A.alarms.push({ kind, id, at: now(), acked: false, ...extra });

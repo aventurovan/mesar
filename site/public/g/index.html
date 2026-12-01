@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MeSAR · dołącz do akcji</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/icon-192.png">
+<link rel="stylesheet" href="leaflet.css">
+<style>
+@font-face{font-family:Inter;font-weight:400;font-display:swap;src:url(/fonts/inter-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:Inter;font-weight:400;font-display:swap;src:url(/fonts/inter-latin-ext-400-normal.woff2) format('woff2');unicode-range:U+0100-02AF}
+@font-face{font-family:Inter;font-weight:600;font-display:swap;src:url(/fonts/inter-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:Inter;font-weight:600;font-display:swap;src:url(/fonts/inter-latin-ext-600-normal.woff2) format('woff2');unicode-range:U+0100-02AF}
+@font-face{font-family:Inter;font-weight:800;font-display:swap;src:url(/fonts/inter-latin-800-normal.woff2) format('woff2')}
+@font-face{font-family:Inter;font-weight:800;font-display:swap;src:url(/fonts/inter-latin-ext-800-normal.woff2) format('woff2');unicode-range:U+0100-02AF}
+/* kolory jak w aplikacji MeSAR (noc: czerń + żółty) */
+:root{--bg:#000;--surf:#141414;--bord:#3a3a3a;--text:#fff;--muted:#c8c8c8;--acc:#ffd400;--on-acc:#000;--ok:#46c37b;--warn:#e8b339;--red:#e5484d;--sos:#ff2d2d}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:16px/1.45 Inter,system-ui,-apple-system,sans-serif}
+.hidden{display:none!important}
+.wrap{max-width:440px;margin:0 auto;padding:24px 16px calc(24px + env(safe-area-inset-bottom))}
+h1{font-size:24px;font-weight:800;margin:6px 0 4px}
+.muted{color:var(--muted);font-size:14px}
+.card{background:var(--surf);border:1px solid var(--bord);border-radius:14px;padding:16px;margin-top:14px}
+label{display:block;font-size:13px;font-weight:600;color:var(--muted);margin:12px 0 5px}
+input,select,textarea{width:100%;padding:13px;border-radius:10px;border:1px solid var(--bord);background:#0c0c0c;color:#fff;font:inherit;font-size:16px}
+textarea{min-height:80px;resize:vertical}
+.btn{display:block;width:100%;margin-top:14px;padding:14px;border:0;border-radius:12px;background:var(--acc);color:var(--on-acc);font:800 17px Inter,system-ui,sans-serif;text-align:center;cursor:pointer}
+.btn.sec{background:#222;color:#fff;border:1px solid var(--bord);font-weight:600}
+.btn[disabled]{opacity:.55}
+.err{color:#ff8a8a;font-size:14px;margin-top:10px;min-height:1px}
+.ok{color:#7fe0a8}
+.logo{display:flex;align-items:center;gap:10px}
+.logo img{width:40px;height:40px;border-radius:9px}
+.spin{width:38px;height:38px;border:4px solid #333;border-top-color:var(--acc);border-radius:50%;animation:s 1s linear infinite;margin:18px auto}
+@keyframes s{to{transform:rotate(360deg)}}
+/* widok w terenie */
+#field{position:fixed;inset:0;display:flex;flex-direction:column}
+#map{flex:1;background:#0b0b0b}
+.top{position:absolute;top:calc(8px + env(safe-area-inset-top));left:8px;right:8px;z-index:500;display:flex;flex-direction:column;gap:6px;pointer-events:none}
+.top>*{pointer-events:auto}
+.bar{background:rgba(10,10,10,.9);border:1px solid var(--bord);border-radius:12px;padding:10px 12px}
+.bar b{color:var(--acc)}
+.bottom{background:var(--bg);border-top:1px solid var(--bord);padding:10px 10px calc(10px + env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.bottom button{padding:12px 6px;border-radius:12px;border:1px solid var(--bord);background:var(--surf);color:#fff;font:700 14px Inter,system-ui,sans-serif}
+.bottom .sos{background:var(--sos);border-color:var(--sos);font-weight:800;font-size:17px}
+.sheet{position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.6);display:flex;align-items:flex-end}
+.sheet>div{background:var(--surf);border-top:1px solid var(--bord);border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));width:100%;max-height:85vh;overflow:auto}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{padding:9px 12px;border-radius:99px;border:1px solid var(--bord);background:#0c0c0c;color:#fff;font:600 14px Inter,system-ui,sans-serif}
+.chip.on{background:var(--acc);color:#000;border-color:var(--acc)}
+#sosOn{position:fixed;inset:0;z-index:1100;background:#2a0000;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px}
+#sosOn h2{font-size:42px;color:var(--sos);margin:0}
+.arrow{font-size:64px;line-height:1;text-align:center;transition:transform .3s}
+.leaflet-container{background:#0b0b0b}
+.ml{background:rgba(0,0,0,.75);color:#fff;border:0;box-shadow:none;font:700 12px Inter,sans-serif;padding:2px 6px}
+.ml:before{display:none}
+</style>
+</head>
+<body>
+<!-- 1. zgłoszenie -->
+<div class="wrap hidden" id="vJoin">
+  <div class="logo"><img src="/icon-192.png" alt=""><div><div class="muted">MeSAR · GPR OSP Stare Bielsko</div><h1 id="jAct">Dołącz do akcji</h1></div></div>
+  <p class="muted">Bez instalowania aplikacji. Dowódca zobaczy Twoje zgłoszenie i przydzieli zespół oraz sektor. Twoje dane widzi tylko dowódca i są usuwane po akcji.</p>
+  <form class="card" id="fJoin">
+    <label for="jName">Imię i nazwisko</label><input id="jName" autocomplete="name" required maxlength="30">
+    <label for="jPhone">Numer telefonu</label><input id="jPhone" type="tel" inputmode="tel" autocomplete="tel" required placeholder="600 000 000">
+    <label for="jUnit">Jednostka / grupa</label>
+    <select id="jUnit"><option value="">— wybierz —</option><option>OSP</option><option>PSP</option><option>Policja</option><option>GOPR</option><option>PCK</option><option>WOPR</option><option>Straż Gminna/Miejska</option><option>Wolontariusz</option><option value="__">Inna…</option></select>
+    <input id="jUnitOther" class="hidden" placeholder="np. OSP Lipnik" maxlength="40" style="margin-top:8px">
+    <button class="btn" type="submit">Zgłoś się do akcji</button>
+    <div class="err" id="eJoin"></div>
+  </form>
+</div>
+
+<!-- 2. czekanie -->
+<div class="wrap hidden" id="vWait">
+  <div class="logo"><img src="/icon-192.png" alt=""><h1 id="wAct">Akcja</h1></div>
+  <div class="card" style="text-align:center"><div class="spin"></div><b>Czekasz na zatwierdzenie dowódcy</b><p class="muted">Zostaw tę stronę otwartą. Gdy dowódca Cię zatwierdzi, zobaczysz mapę i swój sektor.</p></div>
+  <button class="btn sec" id="wSos" style="background:var(--sos);border-color:var(--sos);color:#fff;font-weight:800">SOS — potrzebuję pomocy</button>
+</div>
+
+<!-- 3. komunikat (odrzucony, zamknięta akcja) -->
+<div class="wrap hidden" id="vMsg"><div class="logo"><img src="/icon-192.png" alt=""><h1>MeSAR</h1></div><div class="card"><b id="mTitle"></b><p class="muted" id="mText"></p></div></div>
+
+<!-- 4. w terenie -->
+<div id="field" class="hidden">
+  <div id="map"></div>
+  <div class="top">
+    <div class="bar"><div class="muted" style="font-size:12px" id="fAct"></div><div><b id="fTeam"></b> <span id="fSector"></span></div><div class="muted" id="fTask"></div></div>
+    <div class="bar muted" id="fGps" style="font-size:13px">GPS…</div>
+  </div>
+  <div class="bottom">
+    <button id="bMeld">Meldunek</button><button id="bClue">Znalezisko</button><button id="bGo">Prowadź</button>
+    <button class="sos" id="bSos" style="grid-column:1/4">SOS (przytrzymaj 2 s)</button>
+  </div>
+</div>
+<div id="sosOn" class="hidden"><h2>SOS</h2><p>Dowódca dostał alarm z Twoją pozycją.<br>Zostań na miejscu, jeśli możesz.</p><button class="btn sec" id="sosOff" style="max-width:320px">Odwołaj SOS (przytrzymaj 3 s)</button></div>
+
+<script src="leaflet.js"></script>
+<script>
+(() => {
+  const host = location.hostname.endsWith('.pages.dev') || location.hostname === 'localhost' || location.hostname === '127.0.0.1' ? 'mesar.pl' : location.hostname.replace(/^www\./, '');
+  const API = (window.MESAR_GUEST_API || `https://api.${host}/guest`);
+  const q = new URLSearchParams(location.search);
+  const code = (q.get('k') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const $ = (id) => document.getElementById(id);
+  const KEY = 'mesar.guest.' + code;
+  let me = JSON.parse(localStorage.getItem(KEY) || 'null');   // {gid, token}
+  let st = null, pos = null, map = null, layers = null, meMk = null, fitted = false, target = null;
+  const views = ['vJoin', 'vWait', 'vMsg', 'field'];
+  const show = (v) => views.forEach((x) => $(x).classList.toggle('hidden', x !== v));
+  const msg = (t, d) => { $('mTitle').textContent = t; $('mText').textContent = d || ''; show('vMsg'); };
+  const call = async (path, body) => {
+    const h = {}; if (body) h['Content-Type'] = 'application/json'; if (me) h.Authorization = 'Bearer ' + me.token;
+    const r = await fetch(`${API}/${code}${path}`, { method: body ? 'POST' : 'GET', headers: h, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
+    const j = await r.json().catch(() => ({})); return { ok: r.ok, status: r.status, ...j };
+  };
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  /* ---------- zgłoszenie ---------- */
+  $('jUnit').onchange = () => $('jUnitOther').classList.toggle('hidden', $('jUnit').value !== '__');
+  $('fJoin').onsubmit = async (e) => {
+    e.preventDefault(); const b = e.target.querySelector('button'); b.disabled = true; $('eJoin').textContent = '';
+    const unit = $('jUnit').value === '__' ? $('jUnitOther').value.trim() : $('jUnit').value;
+    try {
+      const r = await call('/join', { name: $('jName').value.trim(), phone: $('jPhone').value.trim(), unit });
+      if (!r.ok) { $('eJoin').textContent = r.message || 'Nie udało się zgłosić.'; b.disabled = false; return; }
+      me = { gid: r.gid, token: r.token }; localStorage.setItem(KEY, JSON.stringify(me));
+      startGps(); poll();
+    } catch { $('eJoin').textContent = 'Brak internetu — spróbuj ponownie.'; b.disabled = false; }
+  };
+
+  /* ---------- stan ---------- */
+  let pollT = 0;
+  async function poll() {
+    clearTimeout(pollT);
+    try {
+      const r = await call('/me');
+      if (r.status === 410) { localStorage.removeItem(KEY); return msg('Akcja zakończona', 'Dostęp do tej akcji jest już zamknięty. Dziękujemy za pomoc!'); }
+      if (r.status === 401) { localStorage.removeItem(KEY); me = null; show('vJoin'); return; }
+      if (r.ok) {
+        st = r;
+        $('wAct').textContent = r.action; $('fAct').textContent = r.action;
+        if (r.status === 'pending') show('vWait');
+        else if (r.status === 'rejected') return msg('Zgłoszenie odrzucone', 'Dowódca nie przyjął zgłoszenia. W razie pytań zadzwoń do dowódcy akcji.');
+        else if (r.status === 'revoked') { localStorage.removeItem(KEY); return msg('Dostęp zakończony', 'Dowódca zakończył Twój udział w akcji. Dziękujemy!'); }
+        else { show('field'); drawField(); }
+      }
+    } catch { /* bez sieci — spróbuj za chwilę */ }
+    pollT = setTimeout(poll, st && st.status === 'approved' ? 15000 : 5000);
+  }
+
+  /* ---------- GPS ---------- */
+  let lastSent = 0, wake = null;
+  function startGps() {
+    if (!navigator.geolocation) { $('fGps').textContent = 'Telefon nie udostępnia GPS w przeglądarce.'; return; }
+    navigator.geolocation.watchPosition((p) => {
+      pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: Math.round(p.coords.accuracy) };
+      $('fGps').textContent = `GPS ±${pos.acc} m · nie wygaszaj ekranu, inaczej przeglądarka przestanie wysyłać pozycję`;
+      if (st && st.status === 'approved' && Date.now() - lastSent > 30000) { lastSent = Date.now(); call('/pos', pos).catch(() => {}); }
+      if (map) drawMe(); if (target) guide();
+    }, (e) => { $('fGps').textContent = 'Brak GPS: ' + (e.code === 1 ? 'zezwól przeglądarce na lokalizację' : e.message); }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+    try { navigator.wakeLock && navigator.wakeLock.request('screen').then((w) => { wake = w; }).catch(() => {}); } catch { /* brak */ }
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && navigator.wakeLock) navigator.wakeLock.request('screen').then((w) => { wake = w; }).catch(() => {}); });
+
+  /* ---------- mapa ---------- */
+  function drawField() {
+    $('fTeam').textContent = st.team || 'Zespół jeszcze nieprzydzielony';
+    $('fSector').textContent = st.sector ? '· sektor ' + st.sector.name : '';
+    $('fTask').textContent = st.task || '';
+    if (!map) {
+      map = L.map('map', { zoomControl: false, attributionControl: false }).setView(pos ? [pos.lat, pos.lon] : [49.8, 19.05], 15);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+      layers = L.layerGroup().addTo(map);
+    }
+    layers.clearLayers();
+    if (st.sector && st.sector.points.length > 2) {
+      const pg = L.polygon(st.sector.points.map((p) => [p.lat, p.lon]), { color: '#ffd400', weight: 3, fillOpacity: 0.12 }).addTo(layers);
+      if (!fitted) { map.fitBounds(pg.getBounds(), { padding: [30, 30] }); fitted = true; }
+    }
+    for (const p of st.points || []) {
+      if (p.radius) L.circle([p.lat, p.lon], { radius: p.radius, color: '#5aa9ff', weight: 2, fillOpacity: 0.08 }).addTo(layers);
+      L.circleMarker([p.lat, p.lon], { radius: 7, color: '#000', weight: 2, fillColor: '#5aa9ff', fillOpacity: 1 }).addTo(layers).bindTooltip(esc(p.name), { permanent: true, direction: 'right', className: 'ml' });
+    }
+    drawMe();
+  }
+  function drawMe() {
+    if (!pos || !map) return;
+    if (!meMk) meMk = L.circleMarker([pos.lat, pos.lon], { radius: 9, color: '#000', weight: 3, fillColor: '#ffd400', fillOpacity: 1 }).addTo(map);
+    else meMk.setLatLng([pos.lat, pos.lon]);
+    if (!fitted && !(st && st.sector)) { map.setView([pos.lat, pos.lon], 16); fitted = true; }
+  }
+
+  /* ---------- arkusze ---------- */
+  function sheet(html) {
+    const el = document.createElement('div'); el.className = 'sheet'; el.innerHTML = `<div>${html}</div>`;
+    el.onclick = (e) => { if (e.target === el) el.remove(); };
+    document.body.appendChild(el); return el;
+  }
+  async function sendEvent(kind, text, photo) {
+    const r = await call('/event', { kind, text, lat: pos && pos.lat, lon: pos && pos.lon, photo });
+    if (!r.ok) throw new Error(r.message || 'Nie wysłano — sprawdź internet');
+  }
+  $('bMeld').onclick = () => {
+    const opts = ['Wchodzę do sektora', 'Sektor sprawdzony', 'Wracam', 'Potrzebuję wsparcia', 'Teren nieprzejezdny', 'Bateria słaba'];
+    let pick = '';
+    const el = sheet(`<b>Meldunek do dowódcy</b><div class="chips">${opts.map((o) => `<button class="chip" data-o="${esc(o)}">${esc(o)}</button>`).join('')}</div>
+      <label for="mText">Opis (opcjonalnie)</label><textarea id="mText" maxlength="200"></textarea><button class="btn" id="mSend">Wyślij</button><div class="err" id="mErr"></div>`);
+    el.querySelectorAll('[data-o]').forEach((b) => (b.onclick = () => { pick = b.dataset.o; el.querySelectorAll('[data-o]').forEach((x) => x.classList.toggle('on', x === b)); }));
+    el.querySelector('#mSend').onclick = async () => {
+      const t = [pick, el.querySelector('#mText').value.trim()].filter(Boolean).join(' — ');
+      if (!t) return (el.querySelector('#mErr').textContent = 'Wybierz albo wpisz meldunek');
+      try { await sendEvent('meldunek', t); el.remove(); toast('Meldunek wysłany'); } catch (e) { el.querySelector('#mErr').textContent = e.message; }
+    };
+  };
+  $('bClue').onclick = () => {
+    const kinds = ['Odzież', 'Przedmiot', 'Ślady stóp', 'Świadek', 'Ślady pobytu', 'Inne'];
+    let pick = 'Inne', photo = null;
+    const el = sheet(`<b>Znalezisko</b><div class="muted">Nie ruszaj znaleziska. Pozycja dołączy się sama.</div><div class="chips">${kinds.map((o) => `<button class="chip ${o === pick ? 'on' : ''}" data-k="${o}">${o}</button>`).join('')}</div>
+      <label for="cText">Opis</label><textarea id="cText" maxlength="200"></textarea>
+      <label for="cPhoto">Zdjęcie</label><input id="cPhoto" type="file" accept="image/*" capture="environment">
+      <button class="btn" id="cSend">Wyślij do dowódcy</button><div class="err" id="cErr"></div>`);
+    el.querySelectorAll('[data-k]').forEach((b) => (b.onclick = () => { pick = b.dataset.k; el.querySelectorAll('[data-k]').forEach((x) => x.classList.toggle('on', x === b)); }));
+    el.querySelector('#cPhoto').onchange = async (e) => { const f = e.target.files[0]; if (f) photo = await shrink(f); };
+    el.querySelector('#cSend').onclick = async (e) => {
+      e.target.disabled = true;
+      try { await sendEvent('znalezisko', `${pick}: ${el.querySelector('#cText').value.trim()}`, photo); el.remove(); toast('Znalezisko wysłane'); }
+      catch (x) { el.querySelector('#cErr').textContent = x.message; e.target.disabled = false; }
+    };
+  };
+  async function shrink(file) {
+    const img = await createImageBitmap(file);
+    const s = Math.min(1, 1280 / Math.max(img.width, img.height));
+    const c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.7);
+  }
+  $('bGo').onclick = () => {
+    const pts = (st.points || []).slice();
+    const el = sheet(`<b>Prowadź do punktu</b>${pts.length ? pts.map((p, i) => `<button class="btn sec" data-p="${i}">${esc(p.name)}</button>`).join('') : '<p class="muted">Dowódca nie wyznaczył punktów.</p>'}
+      ${target ? '<button class="btn sec" data-p="-1">Zakończ prowadzenie</button>' : ''}`);
+    el.querySelectorAll('[data-p]').forEach((b) => (b.onclick = () => { target = +b.dataset.p >= 0 ? pts[+b.dataset.p] : null; el.remove(); guide(); }));
+  };
+  let guideEl = null;
+  function guide() {
+    if (!target) { if (guideEl) guideEl.remove(); guideEl = null; return; }
+    if (!guideEl) { guideEl = document.createElement('div'); guideEl.className = 'bar'; document.querySelector('.top').appendChild(guideEl); }
+    if (!pos) { guideEl.textContent = `Do: ${target.name} — czekam na GPS`; return; }
+    const R = 6371000, r = Math.PI / 180, dLat = (target.lat - pos.lat) * r, dLon = (target.lon - pos.lon) * r;
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(pos.lat * r) * Math.cos(target.lat * r) * Math.sin(dLon / 2) ** 2;
+    const d = 2 * R * Math.asin(Math.sqrt(a));
+    const y = Math.sin(dLon) * Math.cos(target.lat * r), x = Math.cos(pos.lat * r) * Math.sin(target.lat * r) - Math.sin(pos.lat * r) * Math.cos(target.lat * r) * Math.cos(dLon);
+    const brg = (Math.atan2(y, x) / r + 360) % 360;
+    guideEl.innerHTML = `Do: <b>${esc(target.name)}</b> · ${d < 1000 ? Math.round(d) + ' m' : (d / 1000).toFixed(1) + ' km'} · azymut ${Math.round(brg)}°`;
+  }
+
+  /* ---------- SOS: przytrzymanie ---------- */
+  function hold(btn, ms, fn) {
+    let t = 0;
+    const start = (e) => { e.preventDefault(); btn.style.opacity = .6; t = setTimeout(() => { btn.style.opacity = 1; fn(); }, ms); };
+    const stop = () => { clearTimeout(t); btn.style.opacity = 1; };
+    btn.addEventListener('pointerdown', start); ['pointerup', 'pointerleave', 'pointercancel'].forEach((x) => btn.addEventListener(x, stop));
+  }
+  async function sos() {
+    $('sosOn').classList.remove('hidden'); navigator.vibrate && navigator.vibrate([300, 100, 300]);
+    for (let i = 0; i < 5; i++) { try { await sendEvent('sos', 'SOS'); break; } catch { await new Promise((r) => setTimeout(r, 4000)); } }
+  }
+  hold($('bSos'), 2000, sos); hold($('wSos'), 2000, sos);
+  hold($('sosOff'), 3000, async () => { $('sosOn').classList.add('hidden'); try { await sendEvent('sos_end', 'Odwołanie SOS'); } catch { /* */ } });
+
+  let toastT = 0;
+  function toast(t) { let el = $('toast'); if (!el) { el = document.createElement('div'); el.id = 'toast'; el.style.cssText = 'position:fixed;left:50%;bottom:120px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;z-index:1200;font-weight:600'; document.body.appendChild(el); } el.textContent = t; el.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => (el.style.display = 'none'), 2500); }
+
+  /* ---------- start ---------- */
+  if (!/^[A-Z0-9]{8}$/.test(code)) { msg('Brak kodu akcji', 'Zeskanuj kod QR od dowódcy akcji.'); return; }
+  if (me) { startGps(); poll(); return; }
+  call('/info').then((r) => {
+    if (!r.ok) return msg('Nie ma takiej akcji', 'Sprawdź kod QR u dowódcy.');
+    if (!r.open) return msg('Akcja zakończona', 'Dostęp do tej akcji jest już zamknięty.');
+    $('jAct').textContent = r.name; show('vJoin');
+  }).catch(() => msg('Brak internetu', 'Do dołączenia potrzebny jest internet. Spróbuj ponownie.'));
+})();
+</script>
+</body>
+</html>

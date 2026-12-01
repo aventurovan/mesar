@@ -1,0 +1,184 @@
+/* MeSAR — goście akcji (osoby z zewnątrz, bez konta i bez aplikacji; przeglądarka na https://<domena>/g/?k=<kod>).
+ *
+ * Dowódca (zalogowany, rola dowódca/admin) zakłada dostęp gości dla akcji i dostaje kod (QR). Gość podaje imię, telefon i jednostkę,
+ * czeka na zatwierdzenie, potem dostaje zespół, sektor (wielokąt), zadanie i punkty akcji, wysyła swoją pozycję, meldunki, znaleziska
+ * (ze zdjęciem) i SOS. Goście NIE dostają klucza kanału grupy — wszystko idzie przez ten serwer (osobny Durable Object na akcję).
+ * Dostęp wygasa przy „Zakończ” albo po 24 h; wtedy dane gości (imiona, telefony, pozycje, zdjęcia) są kasowane.
+ *
+ *   dowódca:  POST /guest/new {name}                      → {code, url, expires}
+ *             GET  /guest/<kod>/state?since=<id>          → {guests:[…], events:[…], last}
+ *             POST /guest/<kod>/decide {gid, ok, team, sector:{name, points}, task, points}
+ *             POST /guest/<kod>/points {points:[…]}        → punkty akcji dla wszystkich gości
+ *             GET  /guest/<kod>/photo/<eid>                → zdjęcie znaleziska (image/jpeg)
+ *             POST /guest/<kod>/end                        → koniec dostępu, kasowanie danych
+ *   gość:     GET  /guest/<kod>/info                       → {name, open}
+ *             POST /guest/<kod>/join {name, phone, unit}   → {gid, token}
+ *             GET  /guest/<kod>/me          (Bearer)       → stan gościa: status, zespół, sektor, zadanie, punkty
+ *             POST /guest/<kod>/pos {lat, lon, acc} (Bearer)
+ *             POST /guest/<kod>/event {kind, text, lat, lon, photo} (Bearer) — kind: sos | sos_end | meldunek | znalezisko
+ */
+const CODE_RE = /^[A-HJ-NP-Z2-9]{8}$/;
+const HOURS = 24;
+const enc = new TextEncoder();
+const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+const rnd = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
+const sha = async (s) => hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
+function newCode() {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const b = crypto.getRandomValues(new Uint8Array(8));
+  return [...b].map((x) => A[x % A.length]).join('');
+}
+const json = (o, status = 200, h = {}) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...h } });
+const num = (v, lo, hi) => { const n = Number(v); return Number.isFinite(n) && n >= lo && n <= hi ? n : null; };
+const txt = (v, n) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
+
+/* CORS: strona gościa (dowolny telefon — przeglądarka) i aplikacja dowódcy */
+function cors(req) {
+  const o = req.headers.get('Origin') || '';
+  return { 'Access-Control-Allow-Origin': o || '*', 'Access-Control-Allow-Credentials': 'true', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', Vary: 'Origin' };
+}
+
+export async function guestRoute(req, env, url) {
+  const ch = cors(req);
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: ch });
+  const parts = url.pathname.split('/').filter(Boolean); // ['guest', kod|'new', …]
+  const isCmdPath = parts[1] === 'new' || ['state', 'decide', 'points', 'photo', 'end'].includes(parts[2]);
+  let cmd = null;
+  if (isCmdPath) {
+    // dowódca: sesja konta (ciasteczko albo Bearer) sprawdzana przez Accounts
+    const acc = env.ACCOUNTS.get(env.ACCOUNTS.idFromName('main'));
+    const h = new Headers(); for (const k of ['Cookie', 'Authorization']) if (req.headers.get(k)) h.set(k, req.headers.get(k));
+    const r = await acc.fetch(new Request('https://x/auth/check?role=dowodca', { headers: h }));
+    if (r.status !== 204) return json({ error: r.status === 403 ? 'forbidden' : 'unauthorized', message: 'Dostęp gości prowadzi zalogowany dowódca.' }, r.status === 403 ? 403 : 401, ch);
+    cmd = r.headers.get('x-role') || 'dowodca';
+  }
+  let code;
+  if (parts[1] === 'new') {
+    if (req.method !== 'POST') return json({ error: 'method' }, 405, ch);
+    code = newCode();
+  } else {
+    code = parts[1] || '';
+    if (!CODE_RE.test(code)) return json({ error: 'bad_code', message: 'Nieprawidłowy kod akcji.' }, 400, ch);
+  }
+  const stub = env.GUESTS.get(env.GUESTS.idFromName(code));
+  const h = new Headers(req.headers);
+  h.set('x-code', code); h.set('x-cmd', cmd ? '1' : ''); h.set('x-domain', env.DOMAIN || 'mesar.pl');
+  const r = await stub.fetch(new Request(url.toString(), { method: req.method, headers: h, body: req.method === 'GET' ? undefined : await req.arrayBuffer() }));
+  const out = new Headers(r.headers); for (const [k, v] of Object.entries(ch)) out.set(k, v);
+  return new Response(r.body, { status: r.status, headers: out });
+}
+
+export class Guests {
+  constructor(state) {
+    this.state = state;
+    this.sql = state.storage.sql;
+    this.sql.exec('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)');
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS g (gid INTEGER PRIMARY KEY AUTOINCREMENT, th TEXT UNIQUE, name TEXT, phone TEXT, unit TEXT, status TEXT,
+      team TEXT, sector TEXT, task TEXT, lat REAL, lon REAL, acc REAL, pos_at INTEGER, joined INTEGER, sos INTEGER DEFAULT 0)`);
+    this.sql.exec('CREATE TABLE IF NOT EXISTS ev (id INTEGER PRIMARY KEY AUTOINCREMENT, gid INTEGER, ts INTEGER, kind TEXT, text TEXT, lat REAL, lon REAL, photo TEXT)');
+  }
+  meta(k) { const r = [...this.sql.exec('SELECT v FROM meta WHERE k = ?', k)][0]; return r ? JSON.parse(r.v) : null; }
+  setMeta(k, v) { this.sql.exec('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)', k, JSON.stringify(v)); }
+  open() { const m = this.meta('action'); return m && !m.ended && m.expires > Date.now() ? m : null; }
+  async alarm() { await this.wipe(); }
+  async wipe() { this.sql.exec('DELETE FROM g'); this.sql.exec('DELETE FROM ev'); const m = this.meta('action'); if (m) this.setMeta('action', { ...m, ended: true }); this.setMeta('points', []); }
+  async guest(req) {
+    const a = req.headers.get('Authorization') || ''; const t = a.startsWith('Bearer ') ? a.slice(7).trim() : '';
+    if (!/^[0-9a-f]{48}$/.test(t)) return null;
+    return [...this.sql.exec('SELECT * FROM g WHERE th = ?', await sha(t))][0] || null;
+  }
+  pubG(g) { return { gid: g.gid, name: g.name, phone: g.phone, unit: g.unit, status: g.status, team: g.team || '', sector: g.sector ? JSON.parse(g.sector) : null, task: g.task || '', lat: g.lat, lon: g.lon, acc: g.acc, posAt: g.pos_at, joined: g.joined, sos: !!g.sos }; }
+
+  async fetch(req) {
+    const url = new URL(req.url);
+    const parts = url.pathname.split('/').filter(Boolean);
+    const code = req.headers.get('x-code'), isCmd = req.headers.get('x-cmd') === '1', domain = req.headers.get('x-domain');
+    const op = parts[1] === 'new' ? 'new' : parts[2] || '';
+    let body = {};
+    if (req.method === 'POST') { const t = await req.text(); if (t.length > 600000) return json({ error: 'too_large' }, 413); try { body = JSON.parse(t || '{}'); } catch { return json({ error: 'bad_json' }, 400); } }
+
+    if (op === 'new' && isCmd) {
+      const expires = Date.now() + HOURS * 3600e3;
+      this.setMeta('action', { code, name: txt(body.name, 60) || 'Akcja', created: Date.now(), expires, ended: false });
+      this.setMeta('points', []);
+      await this.state.storage.setAlarm(expires);
+      return json({ code, url: `https://${domain}/g/?k=${code}`, expires });
+    }
+    const act = this.meta('action');
+    if (!act) return json({ error: 'not_found', message: 'Nie ma takiej akcji.' }, 404);
+
+    /* ---------- dowódca ---------- */
+    if (isCmd) {
+      if (op === 'state') {
+        const since = Number(url.searchParams.get('since')) || 0;
+        const guests = [...this.sql.exec('SELECT * FROM g ORDER BY gid')].map((g) => this.pubG(g));
+        const events = [...this.sql.exec('SELECT id, gid, ts, kind, text, lat, lon, photo IS NOT NULL AS hasPhoto FROM ev WHERE id > ? ORDER BY id LIMIT 200', since)].map((e) => ({ ...e, hasPhoto: !!e.hasPhoto }));
+        return json({ action: act, open: !!this.open(), guests, events, last: events.length ? events[events.length - 1].id : since });
+      }
+      if (op === 'decide' && req.method === 'POST') {
+        const g = [...this.sql.exec('SELECT * FROM g WHERE gid = ?', Number(body.gid))][0];
+        if (!g) return json({ error: 'not_found' }, 404);
+        const status = body.ok === false ? (g.status === 'pending' ? 'rejected' : 'revoked') : 'approved';
+        const sector = body.sector && Array.isArray(body.sector.points) ? JSON.stringify({ name: txt(body.sector.name, 20), points: body.sector.points.slice(0, 40).map((p) => ({ lat: num(p.lat, -90, 90), lon: num(p.lon, -180, 180) })).filter((p) => p.lat != null && p.lon != null) }) : body.sector === null ? null : g.sector;
+        this.sql.exec('UPDATE g SET status = ?, team = ?, sector = ?, task = ? WHERE gid = ?', status, body.team != null ? txt(body.team, 30) : g.team, sector, body.task != null ? txt(body.task, 200) : g.task, g.gid);
+        return json({ guest: this.pubG([...this.sql.exec('SELECT * FROM g WHERE gid = ?', g.gid)][0]) });
+      }
+      if (op === 'points' && req.method === 'POST') {
+        const pts = (Array.isArray(body.points) ? body.points : []).slice(0, 60).map((p) => ({ name: txt(p.name, 30), kind: txt(p.kind, 30), lat: num(p.lat, -90, 90), lon: num(p.lon, -180, 180), radius: num(p.radius, 0, 50000) || 0 })).filter((p) => p.lat != null && p.lon != null);
+        this.setMeta('points', pts);
+        return json({ ok: true, n: pts.length });
+      }
+      if (op === 'photo') {
+        const e = [...this.sql.exec('SELECT photo FROM ev WHERE id = ?', Number(parts[3]))][0];
+        if (!e || !e.photo) return new Response('brak', { status: 404 });
+        const b64 = e.photo.replace(/^data:image\/\w+;base64,/, '');
+        return new Response(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=3600' } });
+      }
+      if (op === 'end' && req.method === 'POST') { await this.wipe(); await this.state.storage.deleteAlarm(); return json({ ok: true }); }
+      return json({ error: 'not_found' }, 404);
+    }
+
+    /* ---------- gość ---------- */
+    if (op === 'info') { const o = this.open(); return json({ name: act.name, open: !!o, expires: act.expires }); }
+    if (!this.open()) return json({ error: 'closed', message: 'Dostęp do tej akcji jest zamknięty.' }, 410);
+    if (op === 'join' && req.method === 'POST') {
+      const name = txt(body.name, 30), phone = txt(body.phone, 20).replace(/[^\d+ ]/g, ''), unit = txt(body.unit, 40);
+      if (name.length < 2) return json({ error: 'name', message: 'Podaj imię (i nazwisko).' }, 400);
+      if (phone.replace(/\D/g, '').length < 9) return json({ error: 'phone', message: 'Podaj numer telefonu (co najmniej 9 cyfr).' }, 400);
+      if ([...this.sql.exec('SELECT COUNT(*) AS n FROM g')][0].n >= 200) return json({ error: 'full', message: 'Lista gości tej akcji jest pełna.' }, 409);
+      const token = rnd(24);
+      this.sql.exec("INSERT INTO g (th, name, phone, unit, status, joined) VALUES (?, ?, ?, ?, 'pending', ?)", await sha(token), name, phone, unit, Date.now());
+      const gid = [...this.sql.exec('SELECT last_insert_rowid() AS id')][0].id;
+      this.sql.exec("INSERT INTO ev (gid, ts, kind, text) VALUES (?, ?, 'zgloszenie', ?)", gid, Date.now(), `${name}${unit ? ' · ' + unit : ''}`);
+      return json({ gid, token });
+    }
+    const g = await this.guest(req);
+    if (!g) return json({ error: 'unauthorized', message: 'Zgłoś się ponownie kodem od dowódcy.' }, 401);
+    if (op === 'me') {
+      const pub = this.pubG(g);
+      return json({ action: act.name, expires: act.expires, status: g.status, name: g.name, team: pub.team, sector: g.status === 'approved' ? pub.sector : null, task: g.status === 'approved' ? pub.task : '', points: g.status === 'approved' ? this.meta('points') || [] : [] });
+    }
+    if (g.status !== 'approved' && op !== 'event') return json({ error: 'not_approved', message: 'Czekasz na zatwierdzenie dowódcy.' }, 403);
+    if (op === 'pos' && req.method === 'POST') {
+      const lat = num(body.lat, -90, 90), lon = num(body.lon, -180, 180);
+      if (lat == null || lon == null) return json({ error: 'pos' }, 400);
+      this.sql.exec('UPDATE g SET lat = ?, lon = ?, acc = ?, pos_at = ? WHERE gid = ?', lat, lon, num(body.acc, 0, 100000), Date.now(), g.gid);
+      return json({ ok: true });
+    }
+    if (op === 'event' && req.method === 'POST') {
+      const kind = ['sos', 'sos_end', 'meldunek', 'znalezisko'].includes(body.kind) ? body.kind : null;
+      if (!kind) return json({ error: 'kind' }, 400);
+      if (g.status !== 'approved' && kind !== 'sos') return json({ error: 'not_approved', message: 'Czekasz na zatwierdzenie dowódcy.' }, 403); // SOS zawsze przechodzi
+      let photo = null;
+      if (kind === 'znalezisko' && typeof body.photo === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(body.photo) && body.photo.length < 550000) {
+        if ([...this.sql.exec('SELECT COUNT(*) AS n FROM ev WHERE photo IS NOT NULL')][0].n < 80) photo = body.photo;
+      }
+      const lat = num(body.lat, -90, 90), lon = num(body.lon, -180, 180);
+      this.sql.exec('INSERT INTO ev (gid, ts, kind, text, lat, lon, photo) VALUES (?, ?, ?, ?, ?, ?, ?)', g.gid, Date.now(), kind, txt(body.text, 200), lat, lon, photo);
+      if (kind === 'sos' || kind === 'sos_end') this.sql.exec('UPDATE g SET sos = ? WHERE gid = ?', kind === 'sos' ? 1 : 0, g.gid);
+      if (lat != null && lon != null) this.sql.exec('UPDATE g SET lat = ?, lon = ?, pos_at = ? WHERE gid = ?', lat, lon, Date.now(), g.gid);
+      return json({ ok: true });
+    }
+    return json({ error: 'not_found' }, 404);
+  }
+}

@@ -22,6 +22,8 @@ import { loadMeteo, lastMeteo, nowRow, next as meteoNext, bsp, BSP_LVL, wmo } fr
 import { simulate, weatherFn, CLO, THRESH } from './hypo.js';
 import { saria, SP, sariaCfg, setSariaCfg, sariaOn, listActions, loadPlan, planFeatures, planPls, planZones, sendObservation, zoneSectors } from './saria.js';
 import { ACC, canCommand, refreshAccount, logout, onAccount, hasAccountPin, verifyAccountPin, setAccountPin, groupChannel, needLogin, isDevice, accountLabel, loginPassword, pairDevice, forgotPassword, updateMe, whoIs } from './account.js';
+import { guests, GS, guestsOn, guestsAvailable, openGuests, closeGuests, decide as guestDecide, pushPoints as guestPoints, photoUrl as guestPhoto, guestName, startPolling as guestPoll } from './guests.js';
+import QR from '../vendor/qrcode.js';
 import { car, C, setCarRpt, loadRepeaters, pingCar, startCarLink, snrClass, fmtDb } from './carlink.js';
 
 const $ = (id) => document.getElementById(id);
@@ -145,7 +147,7 @@ function beep(n = 3, f = 880) {
     }
   } catch { /* brak dźwięku */ }
 }
-const alarmText = (a) => (a.kind === 'kontakt' ? `Brak kontaktu: ${label(a.id)} · ${shortAgo(Date.now() - (A.members.get(a.id)?.heard || a.at))}` : `Sektor ${secName(a.id)}: po czasie powrotu ${hhmm(A.tasks.get(a.id)?.due || a.at)}`);
+const alarmText = (a) => (a.kind === 'gsos' ? `SOS — gość ${guestName(a.id)}` : a.kind === 'kontakt' ? `Brak kontaktu: ${label(a.id)} · ${shortAgo(Date.now() - (A.members.get(a.id)?.heard || a.at))}` : `Sektor ${secName(a.id)}: po czasie powrotu ${hhmm(A.tasks.get(a.id)?.due || a.at)}`);
 sar.on('alarm', (a) => { const x = A.alarms.find((y) => y.kind === a.kind && y.id === a.id); if (x) toast(alarmText(x), 8000); beep(4); navigator.vibrate?.([400, 150, 400, 150, 400]); });
 setInterval(() => { if (me.isCmd && activeAlarms().length) { beep(2); navigator.vibrate?.([300, 150, 300]); } }, 30000);
 document.addEventListener('pointerdown', () => { if (!me.isCmd) poke(); }, { passive: true });
@@ -363,6 +365,15 @@ function pointSheet(no, at) {
 }
 /* drony: u dowódcy z odbiornika Remote ID (ślad + pilot), u ratownika z ramki DRON */
 const droneIcon = (col, txt) => L.divIcon({ className: '', iconSize: [30, 30], iconAnchor: [15, 15], html: `<svg width="30" height="30" viewBox="0 0 30 30"><g stroke="${col}" stroke-width="2.5" fill="none"><path d="M9 9l12 12M21 9L9 21"/><circle cx="7" cy="7" r="4"/><circle cx="23" cy="7" r="4"/><circle cx="7" cy="23" r="4"/><circle cx="23" cy="23" r="4"/></g><rect x="11" y="11" width="8" height="8" rx="2" fill="${col}"/></svg>` });
+function drawGuests() {
+  const col = '#c06bff', sosC = cssv('--sos'), bg = cssv('--bg');
+  for (const g of GS.list) {
+    if (g.status !== 'approved' || g.lat == null) continue;
+    if (g.sos) L.circleMarker([g.lat, g.lon], { radius: 14, color: sosC, weight: 3, fill: false }).addTo(layers);
+    const mk = L.circleMarker([g.lat, g.lon], { radius: 7, color: bg, weight: 2, fillColor: g.sos ? sosC : col, fillOpacity: 1 }).addTo(layers);
+    tip(mk, `${esc(g.name)} (gość)${g.sos ? ' · SOS' : ''}${g.posAt ? ' · ' + shortAgo(Date.now() - g.posAt) : ''}`, `ml ${g.sos ? 'bad' : ''}`);
+  }
+}
 function drawDrones() {
   const blue = cssv('--blue') || '#3b82f6';
   if (me.isCmd) {
@@ -409,7 +420,7 @@ function updateMap() {
     L.polygon(drawPts.map((p) => [p.lat, p.lon]), { color: c, weight: 2, fillColor: cssv('--red'), fillOpacity: 0.15 }).addTo(layers);
     drawPts.forEach((p) => L.circleMarker([p.lat, p.lon], { radius: 7, color: '#fff', weight: 3, fillColor: cssv('--red'), fillOpacity: 1 }).addTo(layers));
   }
-  drawPoints(); drawMembers(); drawClues(); drawDrones();
+  drawPoints(); drawMembers(); drawClues(); drawDrones(); if (me.isCmd) drawGuests();
   if (!me.isCmd) { drawMe(); fitMySector(); } else fitAll();
 }
 let fittedAll = 0;
@@ -701,7 +712,7 @@ function dHeader() {
 function alarmBar() {
   const act = activeAlarms();
   if (!act.length) return '';
-  return `<div class="alarms">${act.map((a) => `<div class="alarm"><span class="d"></span><b>${esc(alarmText(a))}</b><span style="flex:1"></span>${a.kind === 'kontakt' ? `<button class="btn small" data-call="${a.id}">Wywołaj</button>` : `<button class="btn small" data-go="zadania" data-tsel="${a.id}">Karta</button>`}<button class="btn small acc" data-alack="${a.kind}:${a.id}">Przyjmij</button></div>`).join('')}</div>`;
+  return `<div class="alarms">${act.map((a) => `<div class="alarm"><span class="d"></span><b>${esc(alarmText(a))}</b><span style="flex:1"></span>${a.kind === 'gsos' ? `<button class="btn small" data-go="mapa">Mapa</button>` : a.kind === 'kontakt' ? `<button class="btn small" data-call="${a.id}">Wywołaj</button>` : `<button class="btn small" data-go="zadania" data-tsel="${a.id}">Karta</button>`}<button class="btn small acc" data-alack="${a.kind}:${a.id}">Przyjmij</button></div>`).join('')}</div>`;
 }
 
 /* ---------- dowódca: Wywiad ---------- */
@@ -856,6 +867,7 @@ function scrZespoly() {
   const persons = teams.reduce((n, t) => n + (t.ids || []).length + (t.extra || 0), 0);
   return `${dHeader()}<div class="dgrid" style="grid-template-columns:minmax(0,1fr) minmax(0,2fr);grid-template-rows:auto auto 1fr">
     ${approvalCard()}
+    ${guestsCard()}
     <div class="card" style="grid-column:1/3"><div class="row between" style="flex-wrap:wrap"><div class="row" style="gap:12px"><div class="sec">Zespoły · ${teams.length} · osób ${persons}</div><button class="btn acc small" id="teamAdd">+ Nowy zespół</button></div>
         <div class="row" style="gap:6px;flex-wrap:wrap"><span class="t13 muted">Alarm braku kontaktu po</span>${[5, 10, 15, 20, 30].map((v) => `<button class="chipsel ${watchMin() === v ? 'on' : ''}" data-watch="${v}">${v} min</button>`).join('')}</div></div>
       <div style="overflow-x:auto"><table class="tbl"><tr><th></th><th>Kryptonim</th><th>Sektory</th><th>Nawigator</th><th>Osób</th><th>Tel.</th><th>Status</th><th>Słyszany</th><th>Powrót</th><th>Komentarz</th><th></th></tr>${teams.map(teamRow).join('') || '<tr><td colspan="11" class="muted">Brak zespołów. Dodaj zespół i przypisz do niego ratowników słyszanych w sieci albo podaj liczbę osób bez radia (np. PSP, policja).</td></tr>'}</table></div>
@@ -886,6 +898,67 @@ function approvalCard() {
     <div class="row" style="gap:8px;align-items:center"><button class="btn small" id="apprList">${showApproved ? 'Ukryj' : 'Pokaż'} zatwierdzonych (${appr.length})</button></div>
     ${showApproved ? `<div class="row" style="flex-wrap:wrap;gap:6px">${appr.map((id) => `<span class="chip">${esc(label(id))} · nr ${id} · kod ${A.approved.get(id).code} <button class="btn small" style="min-height:28px;padding:0 8px" data-revoke="${id}">Odbierz dostęp</button></span>`).join('') || '<span class="t13 muted">Brak</span>'}</div>` : ''}
   </div>`;
+}
+function guestsCard() {
+  if (!GS.act) return `<div class="card" style="grid-column:1/3"><div class="row between" style="flex-wrap:wrap"><div class="sec">Goście (bez aplikacji)</div>
+      <button class="btn small ${guestsAvailable() ? 'acc' : ''}" id="gOpen" ${guestsAvailable() ? '' : 'disabled'}>Otwórz dostęp gości · kod QR</button></div>
+    <div class="t13 muted">Osoby z zewnątrz (inne OSP, PCK, policja, wolontariusze) dołączają telefonem przez przeglądarkę: skanują QR, podają imię, telefon i jednostkę, a Ty zatwierdzasz. Widzą tylko swój sektor, punkty i zadanie; mają SOS, meldunki i znaleziska ze zdjęciem. ${guestsAvailable() ? 'Dostęp wygasa przy zakończeniu (najpóźniej po 24 h), dane gości są wtedy kasowane.' : '<b>Wymaga internetu i zalogowania kontem dowódcy.</b>'}</div></div>`;
+  const pend = GS.list.filter((g) => g.status === 'pending'), ok = GS.list.filter((g) => g.status === 'approved');
+  const teams = teamList(), secs = [...A.sectors.values()];
+  const tel = (p) => `<a href="tel:${esc((p || '').replace(/\s/g, ''))}">${esc(p)}</a>`;
+  return `<div class="card" style="grid-column:1/3"><div class="row between" style="flex-wrap:wrap"><div class="sec">Goście · kod ${esc(GS.act.code)}${pend.length ? ` · <span class="bad">${pend.length} czeka</span>` : ''} · zatwierdzonych ${ok.length}</div>
+      <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn small acc" id="gQr">Pokaż QR</button><button class="btn small" id="gPrint">Drukuj</button><button class="btn small" id="gShare">Wyślij link</button><button class="btn small" id="gClose">Zakończ dostęp gości</button></div></div>
+    ${GS.err ? `<div class="t13 warn">${esc(GS.err)}</div>` : ''}
+    ${pend.map((g) => `<div class="row" style="flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--bord);padding-top:8px">
+        <span class="t13 grow"><b>${esc(g.name)}</b> · ${esc(g.unit || '—')} · ${tel(g.phone)}</span>
+        <select data-gtm="${g.gid}" style="max-width:170px"><option value="">— zespół —</option>${teams.map((t) => `<option>${esc(t.name)}</option>`).join('')}<option value="__">+ wpisz nazwę</option></select>
+        <select data-gsec="${g.gid}" style="max-width:150px"><option value="">— sektor —</option>${secs.map((x) => `<option value="${x.no}">${secName(x.no)}</option>`).join('')}</select>
+        <button class="btn acc small" data-gok="${g.gid}">Zatwierdź</button><button class="btn small" data-gno="${g.gid}">Odrzuć</button></div>`).join('')}
+    ${ok.length ? `<div style="overflow-x:auto"><table class="tbl"><tr><th>Gość</th><th>Jednostka</th><th>Tel.</th><th>Zespół</th><th>Sektor</th><th>Pozycja</th><th></th></tr>${ok.map((g) => `<tr><td><b>${esc(g.name)}</b>${g.sos ? ' <span class="bad">SOS</span>' : ''}</td><td>${esc(g.unit || '')}</td><td>${tel(g.phone)}</td><td>${esc(g.team || '—')}</td><td>${g.sector ? esc(g.sector.name) : '—'}</td><td class="t12">${g.posAt ? shortAgo(Date.now() - g.posAt) : 'brak'}</td><td style="white-space:nowrap"><button class="btn small" data-gedit="${g.gid}">Zmień</button><button class="btn small" data-grev="${g.gid}">Odbierz dostęp</button></td></tr>`).join('')}</table></div>` : ''}
+    ${(() => { const ev = GS.events.filter((e) => e.kind === 'znalezisko' || e.kind === 'meldunek').slice(-6).reverse(); return ev.length ? `<div class="sec" style="margin-top:6px">Ostatnie od gości</div>${ev.map((e) => `<div class="t13">${hhmm(e.ts)} · <b>${esc(guestName(e.gid))}</b>: ${e.kind === 'znalezisko' ? '<span class="warn">znalezisko</span> ' : ''}${esc(e.text || '')}${e.hasPhoto ? ` <button class="btn small" style="min-height:28px" data-gph="${e.id}">Zdjęcie</button>` : ''}</div>`).join('')}` : ''; })()}
+  </div>`;
+}
+function qrSvg(text, px = 280) {
+  const q = QR(0, 'M'); q.addData(text); q.make();
+  const n = q.getModuleCount(), c = px / (n + 8); let d = '';
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${((x + 4) * c).toFixed(2)} ${((y + 4) * c).toFixed(2)}h${c.toFixed(2)}v${c.toFixed(2)}h-${c.toFixed(2)}z`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 ${px} ${px}"><rect width="${px}" height="${px}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+}
+function guestQrSheet() {
+  const el = openSheet('', () => {}); const box = el.querySelector('.sheetbox');
+  box.innerHTML = `<div class="row between"><div class="t17">Dołącz do akcji — goście</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+    <div style="display:flex;justify-content:center;padding:8px;background:#fff;border-radius:12px">${qrSvg(GS.act.url, Math.min(420, innerWidth - 80))}</div>
+    <div class="t13" style="text-align:center;word-break:break-all">${esc(GS.act.url)}</div>
+    <div class="t13 muted" style="text-align:center">Zeskanuj aparatem telefonu · bez instalowania aplikacji · kod <b>${esc(GS.act.code)}</b></div>`;
+  box.querySelector('[data-x]').onclick = () => el.remove();
+}
+function guestPrint() {
+  const w = window.open('', '_blank'); if (!w) return toast('Przeglądarka zablokowała okno wydruku', 3000);
+  w.document.write(`<!doctype html><html lang="pl"><head><meta charset="utf-8"><title>MeSAR — QR dla gości</title><style>body{font-family:system-ui,sans-serif;text-align:center;padding:30px}h1{font-size:30px;margin:0 0 6px}p{font-size:18px}</style></head><body>
+    <h1>Dołącz do akcji poszukiwawczej</h1><p><b>${esc(GS.act.name || '')}</b></p>${qrSvg(GS.act.url, 480)}
+    <p>Zeskanuj kod aparatem telefonu.<br>Podaj imię, numer telefonu i jednostkę — dowódca zatwierdzi zgłoszenie.</p><p style="font-size:14px">${esc(GS.act.url)}</p>
+    <p style="font-size:13px;color:#555">Bez instalowania aplikacji. Dane widzi tylko dowódca i są usuwane po akcji. Nie wygaszaj ekranu w terenie.</p></body></html>`);
+  w.document.close(); setTimeout(() => w.print(), 400);
+}
+async function guestShare() {
+  const text = `Dołącz do akcji „${GS.act.name || ''}”: otwórz link, podaj imię, telefon i jednostkę.`;
+  if (navigator.share) { try { await navigator.share({ title: 'MeSAR — dołącz do akcji', text, url: GS.act.url }); return; } catch { /* anulowano */ } }
+  location.href = `sms:?&body=${encodeURIComponent(text + ' ' + GS.act.url)}`;
+}
+function guestAssignSheet(gid) {
+  const g = GS.list.find((x) => x.gid === gid); if (!g) return;
+  const el = openSheet('', () => {}); const box = el.querySelector('.sheetbox');
+  box.innerHTML = `<div class="row between"><div class="t17">${esc(g.name)} · ${esc(g.unit || '')}</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+    <div class="field"><label for="gaTeam">Zespół</label><input id="gaTeam" list="gaTeams" value="${esc(g.team || '')}"><datalist id="gaTeams">${teamList().map((t) => `<option value="${esc(t.name)}">`).join('')}</datalist></div>
+    <div class="field"><label for="gaSec">Sektor</label><select id="gaSec"><option value="">— brak —</option>${[...A.sectors.values()].map((x) => `<option value="${x.no}" ${g.sector && g.sector.name === secName(x.no) ? 'selected' : ''}>${secName(x.no)}</option>`).join('')}</select></div>
+    <div class="field"><label for="gaTask">Zadanie</label><input id="gaTask" maxlength="200" value="${esc(g.task || '')}" placeholder="np. przeszukaj brzeg potoku do mostu"></div>
+    <button class="btn acc big" id="gaSave">Zapisz</button>`;
+  box.querySelector('[data-x]').onclick = () => el.remove();
+  box.querySelector('#gaSave').onclick = () => act(async () => { await guestDecide(gid, guestFields(box.querySelector('#gaTeam').value, box.querySelector('#gaSec').value, box.querySelector('#gaTask').value)); el.remove(); render(true); });
+}
+function guestFields(team, secNo, task) {
+  const x = secNo ? A.sectors.get(+secNo) : null;
+  return { ok: true, team: team || '', sector: x ? { name: secName(x.no), points: x.points } : null, task: task ?? undefined };
 }
 async function approveTo(id, teamV, secV) {
   await approve(id);
@@ -1556,6 +1629,20 @@ function bind() {
   app.querySelectorAll('[data-w]').forEach((i) => (i.oninput = () => { wyw[i.dataset.w] = i.value; store.set('wywiad', wyw); }));
   if ($('teamAdd')) $('teamAdd').onclick = () => teamSheet(null);
   app.querySelectorAll('[data-tedit]').forEach((b) => (b.onclick = () => teamSheet(+b.dataset.tedit)));
+  if ($('gOpen')) $('gOpen').onclick = () => act(async () => { await openGuests(A.action ? A.action.name : 'Akcja'); guestQrSheet(); render(true); });
+  if ($('gQr')) $('gQr').onclick = () => guestQrSheet();
+  if ($('gPrint')) $('gPrint').onclick = () => guestPrint();
+  if ($('gShare')) $('gShare').onclick = () => guestShare();
+  if ($('gClose')) $('gClose').onclick = () => { if (confirm('Zakończyć dostęp gości? Ich telefony przestaną działać w akcji, a dane gości (imiona, telefony, pozycje, zdjęcia) zostaną skasowane z serwera.')) act(async () => { await closeGuests(); render(true); }); };
+  app.querySelectorAll('[data-gok]').forEach((b) => (b.onclick = () => act(async () => {
+    const gid = +b.dataset.gok; let team = (app.querySelector(`[data-gtm="${gid}"]`) || {}).value || '';
+    if (team === '__') { team = prompt('Nazwa zespołu gościa', '') || ''; }
+    await guestDecide(gid, guestFields(team, (app.querySelector(`[data-gsec="${gid}"]`) || {}).value, undefined)); toast(`Zatwierdzono gościa ${guestName(gid)}`, 2000); render(true);
+  })));
+  app.querySelectorAll('[data-gno]').forEach((b) => (b.onclick = () => act(async () => { await guestDecide(+b.dataset.gno, { ok: false }); render(true); })));
+  app.querySelectorAll('[data-grev]').forEach((b) => (b.onclick = () => { if (confirm(`Odebrać dostęp ${guestName(+b.dataset.grev)}?`)) act(async () => { await guestDecide(+b.dataset.grev, { ok: false }); render(true); }); }));
+  app.querySelectorAll('[data-gedit]').forEach((b) => (b.onclick = () => guestAssignSheet(+b.dataset.gedit)));
+  app.querySelectorAll('[data-gph]').forEach((b) => (b.onclick = () => act(async () => { const u = await guestPhoto(+b.dataset.gph); const el = openSheet('', () => {}); el.querySelector('.sheetbox').innerHTML = `<div class="row between"><div class="t17">Zdjęcie od gościa</div><button class="ibtn" data-x>✕</button></div><img src="${u}" style="width:100%;border-radius:10px">`; el.querySelector('[data-x]').onclick = () => el.remove(); })));
   if ($('autoAppr')) $('autoAppr').onchange = () => { setAutoApprove($('autoAppr').checked); setTimeout(() => render(true), 300); };
   if ($('apprList')) $('apprList').onclick = () => { showApproved = !showApproved; render(true); };
   app.querySelectorAll('[data-appr]').forEach((b) => (b.onclick = () => act(async () => { const id = +b.dataset.appr; await approveTo(id, (app.querySelector(`[data-aptm="${id}"]`) || {}).value, (app.querySelector(`[data-apsec="${id}"]`) || {}).value); render(true); })));
@@ -1576,6 +1663,7 @@ function bind() {
     if (!confirm(me.isCmd ? 'Zakończyć akcję dla wszystkich?\n\nZapisz najpierw „Raport + GPX” — po zakończeniu dane osoby zaginionej zostaną usunięte z telefonu.' : 'Opuścić akcję?')) return;
     act(async () => {
       await endAction();
+      if (me.isCmd && guestsOn()) await closeGuests().catch(() => {});
       if (me.isCmd) { for (const k of Object.keys(wyw)) if (k !== 'profile') delete wyw[k]; store.set('wywiad', wyw); render(true); }
     });
   };
@@ -1682,6 +1770,11 @@ saria.on('plan', (v) => toast(`SARIA: nowa wersja planu (${v})`, 5000));
 saria.on('change', () => { if (me.isCmd && ['wywiad', 'ustawienia', 'mapa', 'sektory'].includes(dtab)) render(); });
 sar.on('log', (e) => { if (me.isCmd && sariaCfg().auto && (isClue(e.code) || e.code === REPORT.FOUND) && e.lat != null && e.seq != null) sendObservation(e, teamOf(e.id) ? teamName(teamOf(e.id)) : '').catch(() => {}); });
 photos.on('change', () => { if (me.isCmd && dtab === 'znaleziska') render(true); });
+guests.on('change', () => { if (me.isCmd && ['zespoly', 'mapa'].includes(dtab)) render(dtab === 'zespoly'); });
+guests.on('pending', (gid) => { if (me.isCmd) { toast(`Zgłoszenie gościa: ${guestName(gid)} — zatwierdź w Zespołach`, 6000); beep(1); } });
+guests.on('event', (e) => { if (me.isCmd) toast(`Gość ${guestName(e.gid)}: ${e.kind === 'znalezisko' ? 'ZNALEZISKO ' : ''}${e.text || ''}`, 6000); });
+if (me.isCmd && guestsOn()) guestPoll();
+setInterval(() => { if (me.isCmd && guestsOn()) guestPoints().catch(() => {}); }, 60e3);
 sar.on('pending', (id) => { if (!me.isCmd) return; toast(`Zgłoszenie do akcji: ${label(id)} · nr ${id} — zatwierdź w Zespołach`, 5000); if (dtab === 'zespoly') render(true); });
 render(true);
 if (needLogin()) loginScreen(); else { if (ACC.web && ACC.user && !canCommand()) store.set('roleChosen', true); roleChooser(); }
