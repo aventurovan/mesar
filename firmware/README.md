@@ -69,3 +69,26 @@ Plik `MeSAR-Companion-XiaoNRF52-USB-<wersja>.uf2` jest dla XIAO nRF52840 z modu�
 2. Podłącz radio do laptopa i otwórz wersję przeglądarkową MeSAR w Chrome albo Edge.
 3. Kliknij **Ustawienia → Połącz przez USB** i wybierz port radia. Za następnym razem aplikacja połączy się sama.
 4. W pasku adresu Chrome wybierz „Zainstaluj aplikację”. MeSAR będzie wtedy działał jak program w Windows, w osobnym oknie, także bez internetu.
+
+## Odbiornik Remote ID dronów (ESP32) — `rid_esp32/`
+
+Odbiera Remote ID, który drony nadają same (UE: klasy C1–C6, rozporządzenie 2019/945; DJI Mini 3/4 Pro, Mavic 3, Air 3, Matrice 30/350 i inne). Nie potrzebuje internetu, ATAK ani konfiguracji kontrolera.
+
+- **Wi-Fi beacon** (DJI w UE), **Wi-Fi NAN** i **Bluetooth LE** (reklamy klasyczne, UUID 0xFFFA). Kanały Wi-Fi: głównie 6, co jakiś czas 1/3/9/11/13.
+- Wyjście: linie JSON przez **USB** (115200) i **Bluetooth LE** (Nordic UART, nazwa `MeSAR-RID`). Dowódca łączy się w Ustawieniach → „Odbiornik dronów”.
+- Dane z drona: numer seryjny, ID operatora, pozycja, wysokość nad startem i n.p.m., prędkość, kierunek, pozycja pilota, RSSI.
+- Zasięg zależy od drona i anteny. Typowo kilkaset metrów, w otwartym terenie więcej. Odbiornik trzymaj na zewnątrz wozu, wysoko.
+
+Płytki (plik w wydaniu `fw-latest`):
+
+| Plik | Płytka |
+|---|---|
+| `MeSAR-RID-esp32dev-*.bin` | dowolny ESP32 (DevKit, WROOM) |
+| `MeSAR-RID-xiao_esp32c3-*.bin` | Seeed XIAO ESP32-C3 |
+| `MeSAR-RID-xiao_esp32s3-*.bin` | Seeed XIAO ESP32-S3 (zalecany, z anteną zewnętrzną) |
+
+Wgrywanie: Chrome → https://espressif.github.io/esptool-js/ → Connect → plik `.bin` od adresu **0x0** → Program.
+
+W aplikacji dowódca widzi drona na mapie (ikona, ślad przelotu, pilot), na liście „Drony” obok obsady i w nagłówku („BSP · n”). Opcja „Wysyłaj pozycję drona zespołom” nadaje co minutę ramkę DRON (0x0F, 14 B) przez radio i internet — ratownicy widzą drona na swojej mapie.
+
+Ograniczenia: Bluetooth 5 Long Range (Coded PHY) jeszcze nie jest odbierany (tylko reklamy klasyczne). Drony bez Remote ID (stare, klasa C0 bez modułu) nie będą widoczne. Firmware nie był jeszcze sprawdzony na sprzęcie.

@@ -65,6 +65,11 @@ ok('RAPORT PO POWROCIE ≤ 21 B', () => {
   const b = encode(f, base); assert.ok(b.length <= 21, 'długość ' + b.length);
   const d = decode(b, base); assert.equal(d.pct, 85); assert.equal(d.cond, 2); assert.equal(d.clues, 2); assert.equal(d.text, cutText(f.text));
 });
+ok('DRON 14 B', () => {
+  const f = { type: T.DRONE, id: 0, seq: 50, no: 2, lat: 49.8301, lon: 19.0511, h: 87, spd: 6.5 };
+  const b = encode(f, base); assert.equal(b.length, 14);
+  const d = decode(b, base); assert.equal(d.no, 2); assert.equal(d.h, 87); assert.equal(d.spd, 6.5); assert.ok(Math.abs(d.lat - f.lat) < 1e-5);
+});
 ok('kody znalezisk', () => { assert.ok(isClue(REPORT.CLUE) && isClue(REPORT.CL_CLOTH) && isClue(REPORT.CL_OTHER)); assert.ok(!isClue(REPORT.FOUND) && !isClue(REPORT.ST_READY)); });
 ok('base64url w obie strony', () => {
   for (let len = 0; len < 30; len++) { const b = Uint8Array.from({ length: len }, (_, i) => (i * 37 + len) & 255); assert.deepEqual(unb64u(b64u(b)), b); }

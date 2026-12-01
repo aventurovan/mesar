@@ -2,8 +2,9 @@
  *
  * Podkłady: OpenStreetMap, mapa topograficzna GUGiK, ortofotomapa GUGiK (standard i wysoka rozdzielczość),
  * OpenTopoMap, Mapy.com turystyczna (wymaga własnego klucza API), bez podkładu.
- * Nakładki: cieniowanie terenu (NMT GUGiK), działki ewidencyjne (KIEG), siatka 250 m / 1 km, radar opadów (RainViewer),
- * repeatery sieci SF6 (stats.meshcoresouth.pl).
+ * Nakładki: cieniowanie terenu (NMT GUGiK), działki ewidencyjne (KIEG), Bank Danych o Lasach (oddziały i drogi leśne,
+ * mapa turystyczna z parkingami i wiatami, zakazy wstępu), hydranty i punkty czerpania wody (OpenStreetMap / Overpass),
+ * siatka 250 m / 1 km, radar opadów (RainViewer), repeatery sieci SF6 (stats.meshcoresouth.pl).
  *
  * Offline: każdy obejrzany kafelek trafia do IndexedDB (działa bez sieci w tych samych miejscach).
  * „Pobierz obszar” zapisuje z góry tylko warstwy GUGiK (otwarte dane państwowe). Serwery OSM, OpenTopoMap i Mapy.com
@@ -12,6 +13,7 @@ import { store } from './util.js';
 
 const L = window.L;
 const GUGIK = 'https://mapy.geoportal.gov.pl/wss/service';
+const BDL = 'https://mapserver.bdl.lasy.gov.pl/ArcGIS/services'; // Bank Danych o Lasach (usługi OGC, dane publiczne)
 const wms = (url, layers, extra = {}) => ({ kind: 'wms', url, opts: { layers, format: 'image/png', transparent: !!extra.transparent, version: '1.3.0', crs: extra.crs || L.CRS.EPSG4326, ...extra } });
 export const BASES = {
   osm: { name: 'OpenStreetMap', kind: 'xyz', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', max: 19, dark: true, attr: '© OpenStreetMap' },
@@ -27,6 +29,10 @@ export const OVERLAYS = {
   parcels: { name: 'Działki ewidencyjne', ...wms('https://integracja.gugik.gov.pl/cgi-bin/KrajowaIntegracjaEwidencjiGruntow', 'dzialki,numery_dzialek', { transparent: true, crs: L.CRS.EPSG3857, version: '1.1.1' }), minZoom: 15 },
   grid250: { name: 'Siatka 250 m', kind: 'grid', step: 250 },
   grid1k: { name: 'Siatka 1 km', kind: 'grid', step: 1000 },
+  bdl: { name: 'Las: oddziały, drogi (BDL)', kind: 'wmsauto', url: `${BDL}/WMS_BDL/MapServer/WMSServer`, minZoom: 12, opacity: 0.85 },
+  bdlTur: { name: 'Las: parkingi, szlaki, wiaty (BDL)', kind: 'wmsauto', url: `${BDL}/WMS_BDL_Mapa_turystyczna/MapServer/WMSServer`, minZoom: 12, opacity: 0.9 },
+  bdlZakaz: { name: 'Zakazy wstępu do lasu (BDL)', kind: 'wmsauto', url: `${BDL}/WMS_zakazy_wstepu_do_lasu/MapServer/WMSServer`, minZoom: 9, opacity: 0.6 },
+  water: { name: 'Hydranty, punkty czerpania wody', kind: 'water' },
   radar: { name: 'Radar opadów', kind: 'radar' },
   rpt: { name: 'Repeatery SF6', kind: 'rpt' },
 };
@@ -121,6 +127,56 @@ function rptLayer() {
   return g;
 }
 
+/* ---------- WMS ArcGIS (BDL): nazwy warstw z GetCapabilities (zapamiętane), w razie braku — warstwa „0” ---------- */
+async function getText(url) {
+  if (natHttp()) { const r = await natHttp().get({ url, responseType: 'text' }); return String(r.data); }
+  const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status); return r.text();
+}
+function wmsAutoLayer(def) {
+  const g = L.layerGroup(), key = 'wmsLayers:' + def.url;
+  const add = (layers) => { const l = new CachedWMS(def.url, { layers, format: 'image/png', transparent: true, version: '1.1.1', crs: L.CRS.EPSG3857, maxZoom: 20, minZoom: def.minZoom || 0, opacity: def.opacity ?? 0.8, className: 'ovl' }); g.addLayer(l); };
+  const known = store.get(key, null);
+  if (known) add(known);
+  else getText(def.url + '?SERVICE=WMS&REQUEST=GetCapabilities&VERSION=1.1.1').then((x) => {
+    const doc = new DOMParser().parseFromString(x, 'text/xml');
+    const names = [...doc.querySelectorAll('Layer')].filter((l) => !l.querySelector('Layer')).map((l) => l.querySelector(':scope > Name')?.textContent).filter(Boolean);
+    const v = names.length ? names.join(',') : '0'; store.set(key, v); add(v);
+  }).catch(() => add('0'));
+  return g;
+}
+/* ---------- hydranty i punkty czerpania wody z OpenStreetMap (Overpass), od zbliżenia 13 ---------- */
+const waterCache = new Map(); // klucz siatki 0,05° → lista punktów
+function waterLayer(map) {
+  const g = L.layerGroup();
+  const KIND = { fire_hydrant: 'Hydrant', water_tank: 'Zbiornik wody', suction_point: 'Punkt czerpania wody', fire_water_pond: 'Staw ppoż.' };
+  const draw = async () => {
+    g.clearLayers();
+    if (map.getZoom() < 13) return;
+    const b = map.getBounds(), S = 0.05, out = [];
+    for (let la = Math.floor(b.getSouth() / S) * S; la < b.getNorth(); la += S) for (let lo = Math.floor(b.getWest() / S) * S; lo < b.getEast(); lo += S) {
+      const k = la.toFixed(2) + ',' + lo.toFixed(2);
+      if (!waterCache.has(k)) {
+        const saved = store.get('water:' + k, null);
+        if (saved) waterCache.set(k, saved);
+        else {
+          try {
+            const q = `[out:json][timeout:20];node["emergency"~"^(fire_hydrant|water_tank|suction_point|fire_water_pond)$"](${la.toFixed(4)},${lo.toFixed(4)},${(la + S).toFixed(4)},${(lo + S).toFixed(4)});out;`;
+            const j = JSON.parse(await getText('https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(q)));
+            const pts = (j.elements || []).map((e) => ({ lat: e.lat, lon: e.lon, k: e.tags?.emergency, d: e.tags?.['fire_hydrant:diameter'] || e.tags?.diameter || '', t: e.tags?.['fire_hydrant:type'] || '' }));
+            waterCache.set(k, pts); store.set('water:' + k, pts);
+          } catch { continue; }
+        }
+      }
+      out.push(...waterCache.get(k));
+    }
+    const c = getComputedStyle(document.documentElement).getPropertyValue('--blue').trim();
+    for (const p of out) L.circleMarker([p.lat, p.lon], { radius: p.k === 'fire_hydrant' ? 4 : 6, color: c, weight: 2, fillColor: '#fff', fillOpacity: 1 }).bindTooltip(`${KIND[p.k] || p.k}${p.t ? ' · ' + p.t : ''}${p.d ? ' · DN' + p.d : ''}`, { className: 'mlbox' }).addTo(g);
+  };
+  g.onAdd = function (m) { L.LayerGroup.prototype.onAdd.call(this, m); m.on('moveend', draw); draw(); };
+  g.onRemove = function (m) { m.off('moveend', draw); L.LayerGroup.prototype.onRemove.call(this, m); };
+  return g;
+}
+
 /* ---------- zastosowanie do mapy ---------- */
 export function applyLayers(map, holder) {
   for (const l of holder.list || []) map.removeLayer(l);
@@ -133,7 +189,7 @@ export function applyLayers(map, holder) {
   document.documentElement.dataset.basemap = base.dark ? 'dark' : 'photo';
   for (const k of cfg.over || []) {
     const d = OVERLAYS[k]; if (!d) continue;
-    const l = d.kind === 'grid' ? gridLayer(map, d.step) : d.kind === 'radar' ? radarLayer() : d.kind === 'rpt' ? rptLayer() : makeTileLayer(d, { opacity: d.opts.opacity ?? 0.8, className: 'ovl' });
+    const l = d.kind === 'grid' ? gridLayer(map, d.step) : d.kind === 'radar' ? radarLayer() : d.kind === 'rpt' ? rptLayer() : d.kind === 'wmsauto' ? wmsAutoLayer(d) : d.kind === 'water' ? waterLayer(map) : makeTileLayer(d, { opacity: d.opts.opacity ?? 0.8, className: 'ovl' });
     if (l) { l.addTo(map); holder.list.push(l); }
   }
 }

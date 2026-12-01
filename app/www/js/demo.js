@@ -3,6 +3,7 @@
 import { T, REPORT, toText, fromText, isSarText, ACTION_FLAG } from './sarproto.js';
 import { sar, A, me, onText, setTransport, setMyPos, sendSector } from './sar.js';
 import { store } from './util.js';
+import { onLine as droneLine } from './drones.js';
 
 const BASE = { lat: 49.7838, lon: 19.0581 }; // okolice Bielska-Białej (Beskidy) — tylko do pokazu
 let timer = null, t0 = 0, seqs = {};
@@ -52,6 +53,10 @@ function tick() {
     }
     if (s.silentAfter && t > s.silentAfter) continue; // R4 traci zasięg po 2 min
     inject({ type: T.POS, id: s.id, lat: s.lat, lon: s.lon, alt: 520 + s.id * 10, acc: 4 + s.id, bat: Math.round(s.bat), flags: 1, sector: s.id <= 3 ? 1 : 2 });
+  }
+  if (me.isCmd) { // symulowany dron z odbiornika Remote ID: krąży nad sektorami
+    const a = t / 40;
+    droneLine(JSON.stringify({ t: 'rid', mac: '60601F00D3M0', id: '1581F5FKD23A0012', lat: BASE.lat + 0.0045 + 0.003 * Math.sin(a), lon: BASE.lon - 0.002 + 0.004 * Math.cos(a), h: 85, alt: 610, spd: 6.5, dir: 90, rssi: -71, src: 'wifi', plat: A.action.baseLat, plon: A.action.baseLon }));
   }
   if (t > 4 && !tick.secs) { // sektory od dowódcy: S-01 dla Z1, S-02 dla Z2
     tick.secs = true;

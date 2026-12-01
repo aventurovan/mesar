@@ -31,6 +31,7 @@ export const A = {
   air: [], // {ts, ms} — własne nadawanie (szacunek)
   tasks: new Map(store.get('tasks', [])), // nr sektora → {no, kind, prio, due, goal, notes, seq, sentAt, acks:[id], debrief, overdue}
   clueMeta: store.get('clueMeta', {}), // „id:seq” znaleziska → {rating: 0 do sprawdzenia | 1 ważne | 2 odrzucone, note}
+  drones: new Map(), // u ratownika: nr → {no, lat, lon, h, spd, at} z ramki DRON
   alarms: [], // dowódca: {kind: 'kontakt'|'powrot', id (ratownik albo nr sektora), at, acked}
 };
 const base = () => (A.action ? { lat: A.action.baseLat, lon: A.action.baseLon } : null);
@@ -307,6 +308,12 @@ function czuwakTick() {
 export function czuwakOk() { czuwak.asked = 0; poke(); }
 setInterval(czuwakTick, 10000);
 
+/* ---------- dron: dowódca przekazuje pozycję BSP zespołom ---------- */
+export async function sendDrone(d) {
+  if (!A.action) return;
+  await tx({ type: T.DRONE, no: d.no, lat: d.lat, lon: d.lon, h: d.h, spd: d.spd });
+}
+
 /* ---------- odbiór ---------- */
 const seen = new Set();
 export function onText(fromName, text, meta = {}) {
@@ -371,6 +378,7 @@ export function onText(fromName, text, meta = {}) {
       if (f.mask & (1 << me.id)) { A.mySector = f.no; sar.emit('alert', `Przydział: sektor ${f.no}`); }
       break;
     case T.SECTOR_STATUS: { const s = A.sectors.get(f.no) || { no: f.no, points: [] }; s.status = f.status; s.pct = f.pct; A.sectors.set(f.no, s); break; }
+    case T.DRONE: A.drones.set(f.no, { no: f.no, lat: f.lat, lon: f.lon, h: f.h, spd: f.spd, at: now() }); break;
     case T.TASK: {
       const old = A.tasks.get(f.no) || {};
       const t = { ...old, no: f.no, kind: f.kind, prio: f.prio, goal: f.goal, due: dueTs(f.dueH, f.dueM), seq: f.seq, sentAt: now(), acks: [], debrief: null };

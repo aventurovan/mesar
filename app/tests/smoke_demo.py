@@ -25,6 +25,7 @@ def run(page, role, theme):
         page.fill('#acName', 'Ćwiczenie Beskidy')
         page.click('#startBtn')
         page.wait_for_timeout(9000); shot('mapa')
+        assert 'BSP' in page.inner_text('#app') or page.locator('#droneList .ditem').count() > 0, 'brak drona na mapie dowódcy'
         page.click('#apelBtn'); page.wait_for_timeout(5000)
         assert 'Apel nr 1' in page.inner_text('#app'), 'brak wpisu apelu'
         page.wait_for_timeout(12000)

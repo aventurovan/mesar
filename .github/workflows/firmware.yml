@@ -42,7 +42,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.platformio
-          key: pio-mesar-${{ env.MESHCORE_REF }}
+          key: pio-mesar-${{ env.MESHCORE_REF }}-esp32
       - run: pip install -U platformio
       - name: Buduj
         working-directory: MeshCore
@@ -50,6 +50,19 @@ jobs:
           pio run -e WioTrackerL1_companion_sar_ble -e Xiao_nrf52_companion_sar_usb -e RAK_4631_repeater
           for E in WioTrackerL1_companion_sar_ble Xiao_nrf52_companion_sar_usb RAK_4631_repeater; do
             python3 bin/uf2conv/uf2conv.py .pio/build/$E/firmware.hex -c -o .pio/build/$E/firmware.uf2 -f 0xADA52840
+          done
+      - name: Buduj odbiornik Remote ID (ESP32)
+        working-directory: mesar/firmware/rid_esp32
+        run: |
+          pio run -e esp32dev -e xiao_esp32c3 -e xiao_esp32s3
+          BA=$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin
+          ESPT="python3 $HOME/.platformio/packages/tool-esptoolpy/esptool.py"
+          mkdir -p ../../../out
+          V=$(grep -oP 'MESAR_RID_VERSION=\\"\K[^\\]+' platformio.ini)
+          for E in esp32dev:esp32:0x1000 xiao_esp32c3:esp32c3:0x0 xiao_esp32s3:esp32s3:0x0; do
+            IFS=: read ENV CHIP BL <<< "$E"; B=.pio/build/$ENV
+            $ESPT --chip $CHIP merge_bin -o ../../../out/MeSAR-RID-$ENV-$V.bin --flash_mode dio --flash_size keep \
+              $BL $B/bootloader.bin 0x8000 $B/partitions.bin 0xe000 $BA 0x10000 $B/firmware.bin
           done
       - name: Zbierz pliki
         run: |
@@ -69,7 +82,7 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           cd mesar
-          NOTES="Automatyczny build firmware MeSAR (commit ${GITHUB_SHA::7}): companion SAR dla Wio Tracker L1 / L1 Pro, companion USB dla XIAO nRF52840 (dowódca na laptopie) i repeater SAR dla RAK4631, preset SF6. Plik .uf2 przeciągnij na dysk urządzenia po podwójnym resecie."
+          NOTES="Automatyczny build firmware MeSAR (commit ${GITHUB_SHA::7}): companion SAR dla Wio Tracker L1 / L1 Pro, companion USB dla XIAO nRF52840 (dowódca na laptopie), repeater SAR dla RAK4631 (preset SF6) i odbiornik Remote ID dronów dla ESP32 / XIAO ESP32-C3 / XIAO ESP32-S3. Plik .uf2 przeciągnij na dysk urządzenia po podwójnym resecie. Plik MeSAR-RID-*.bin wgraj od adresu 0x0 (https://espressif.github.io/esptool-js/)."
           if ! gh release view fw-latest >/dev/null 2>&1; then
             gh release create fw-latest --prerelease --title "Firmware – najnowszy build" --notes "$NOTES" --target "$GITHUB_SHA"
           else

@@ -5,7 +5,7 @@
 
 export const T = {
   POS: 0x01, REPORT: 0x02, ACK: 0x03, APEL: 0x04, APEL_REPLY: 0x05, SOS: 0x06, SOS_END: 0x07,
-  SECTOR: 0x08, SECTOR_STATUS: 0x09, ACTION: 0x0a, PRESET: 0x0b, SETTING: 0x0c, TASK: 0x0d, DEBRIEF: 0x0e,
+  SECTOR: 0x08, SECTOR_STATUS: 0x09, ACTION: 0x0a, PRESET: 0x0b, SETTING: 0x0c, TASK: 0x0d, DEBRIEF: 0x0e, DRONE: 0x0f,
 };
 export const TYPE_NAME = Object.fromEntries(Object.entries(T).map(([k, v]) => [v, k]));
 
@@ -96,6 +96,8 @@ export function encode(f, base) {
     case T.TASK: w.u8(f.no).u8(f.kind || 0).u8(f.prio || 2).u8(f.dueH ?? 255).u8(f.dueM ?? 0).bytes(te.encode(cutText(f.goal, 18))); break;
     /* RAPORT PO POWROCIE (≤ 21 B): sektor, przeszukane %, warunki, liczba znalezisk, uwagi do 12 B */
     case T.DEBRIEF: w.u8(f.no).u8(Math.min(100, f.pct || 0)).u8(f.cond || 0).u8(Math.min(255, f.clues || 0)).bytes(te.encode(cutText(f.text))); break;
+    /* DRON (14 B, dowódca): nr drona, pozycja, wysokość nad startem (m), prędkość (0,5 m/s) */
+    case T.DRONE: w.u8(f.no); pos(w, f, base).i16(Math.round(f.h || 0)).u8(Math.min(255, Math.round((f.spd || 0) * 2))); break;
     case T.ACTION:
       w.u16(f.action).i32(Math.round(f.baseLat * 1e6)).i32(Math.round(f.baseLon * 1e6)).u8(f.interval || 60).u8(f.flags || 0).u16(0);
       break;
@@ -131,6 +133,7 @@ export function decode(bytes, base) {
     case T.SECTOR_STATUS: f.no = r.u8(); f.status = r.u8(); f.pct = r.u8(); break;
     case T.TASK: { f.no = r.u8(); f.kind = r.u8(); f.prio = r.u8(); const h = r.u8(), m = r.u8(); f.dueH = h === 255 ? null : h; f.dueM = h === 255 ? null : m; f.goal = td.decode(r.rest()); break; }
     case T.DEBRIEF: f.no = r.u8(); f.pct = r.u8(); f.cond = r.u8(); f.clues = r.u8(); f.text = td.decode(r.rest()); break;
+    case T.DRONE: f.no = r.u8(); rpos(); f.h = r.i16(); f.spd = r.u8() / 2; break;
     case T.ACTION: f.action = r.u16(); f.baseLat = r.i32() / 1e6; f.baseLon = r.i32() / 1e6; f.interval = r.u8(); f.flags = r.u8(); r.u16(); break;
     default: throw new Error('nieznany typ ramki ' + f.type);
   }

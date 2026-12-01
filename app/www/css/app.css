@@ -206,6 +206,7 @@ input[type=range] { min-height: 0; padding: 0; accent-color: var(--acc); }
   .dcol, .dcol.r { width: auto; border: 0 !important; overflow: visible; }
   .dmap { min-height: 420px; flex: none; }
   .dgrid.c3 { grid-template-columns: 1fr; }
+  .dgrid.c3 > .card { grid-column: auto !important; }
   .scols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dhead { flex-wrap: wrap; }
 }

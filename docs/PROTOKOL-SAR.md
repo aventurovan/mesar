@@ -157,6 +157,9 @@ Ratownicy przypisani do sektora odpowiadają ACK (seq ramki ZADANIE) — dowódc
 Nagłówek 4 + nr sektora 1 + przeszukane % 1 + warunki 1 (0 dobre, 1 średnie, 2 słabe) + liczba znalezisk 1 + uwagi do 12 B. Z ACK jak meldunek.
 Dowódca ustawia status sektora sam: ≥ 90% i dobre warunki → przeszukany, inaczej → do ponownego (i rozsyła STATUS SEKTORA). POD w aplikacji ≈ przeszukane % × 0,8 / 0,6 / 0,4 (szacunek).
 
+### 0x0F DRON (14 B, dowódca)
+Pozycja drona z odbiornika Remote ID (ESP32 w wozie). Nagłówek 4 + nr drona 1 + dLat/dLon 6 + wysokość nad startem int16 (m) 2 + prędkość 1 (0,5 m/s). Co 60 s na drona, tylko gdy włączone „Wysyłaj pozycję drona zespołom”. Bez ACK.
+
 ### 0x0A AKCJA (18 B, dowódca, podpisana)
 Przy starcie i co 10 min. Nagłówek 4 + ID akcji 2 + baza lat/lon int32 1e-6 (8 B) + interwał pozycji 1 + flagi 1 (bit 0: tryb akcji, bit 1: koniec akcji) + rezerwa 2. Podpis: rozdz. 5.
 
