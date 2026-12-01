@@ -82,3 +82,11 @@ Kontrola po wdrożeniu: `https://api.mesar.pl/health`, `https://app.mesar.pl`, w
 - **PIN dowódcy** jest przypisany do konta: dowódca ustala 4 cyfry przy pierwszym przejściu na rolę dowódcy (`POST /auth/pin`), aplikacja sprawdza go potem także bez internetu. Zapomniany PIN kasuje admin w panelu kont.
 - **Kanał MeshCore grupy „mesar” jest zawsze prywatny**: stały losowy klucz 16 B trzymany na serwerze (`GET /auth/channel`), dostają go tylko zalogowani; kanały #hashtag są wyłączone. Dowódca może pokazać klucz do ręcznego wpisania w radiach bez aplikacji. Wymiana klucza tylko awaryjnie przez admina (`POST /auth/channel {rotate:true}`). Aplikacja przy połączeniu z radiem usuwa stare kanały MeSAR (`#mesar…`, `MeSAR-GPR`, duplikaty).
 - Ratownik łączy się z radiem tylko przez Bluetooth; USB zostaje dla dowódcy (laptop w wozie).
+
+## Własne podkłady (od 2026-12-01)
+
+- Ortofotomapa (do przybliżenia 18, ok. 0,4 m) i mapa topograficzna GUGiK (do 17) dla powiatu bielskiego z Bielskiem-Białą (prostokąt 18.82,49.66 – 19.27,49.96) leżą w Cloudflare R2, kosz `mesar-tiles`, klucze `tiles/<orto|topo>/…`.
+- Paczki PMTiles: `base.pmtiles` (z8–z11) i `12-<x>-<y>.pmtiles` (jeden kafelek z12 → z12–z18), spis w `manifest.json`. Tworzy je `tools/tiles/harvest.py` w workflow **„Podkłady na serwer”** (ręcznie: Actions → Run workflow; warstwa, obszar, przybliżenie). Pobiera z WMS GUGiK bloki 1024 px w EPSG:3857, najwyżej 3 zadania naraz, jedno zapytanie naraz w zadaniu.
+- Serwuje Worker: `https://api.mesar.pl/tiles/<orto|topo>/<z>/<x>/<y>.jpg` (publiczne, cache 30 dni), `…/manifest.json`. Poza obszarem 404 — aplikacja bierze wtedy kafelek prosto z GUGiK.
+- W aplikacji podkłady „Ortofotomapa MeSAR (szybka)” i „Topograficzna MeSAR (szybka)”; „Pobierz obszar” zapisuje je na urządzeniu.
+- Dane GUGiK: ortofotomapa „dostępna bezpłatnie do pobrania i możliwa do dowolnego wykorzystania” (geoportal.gov.pl). Aktualizacja: uruchomić workflow ponownie (GUGiK odnawia zdjęcia co ok. 2 lata).

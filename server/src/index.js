@@ -9,6 +9,7 @@
  *   GET  /ws?room=<64 hex>&since=<ms>   → WebSocket; po połączeniu serwer wysyła ramki z ostatnich 12 h nowsze niż „since”
  *   /auth/…                            → konta i logowanie (src/auth.js)
  *   /guest/…                           → goście akcji przez kod QR (src/guests.js)
+ *   /tiles/<warstwa>/<z>/<x>/<y>.jpg   → własne podkłady z R2 (src/tiles.js)
  *   /saria/…                           → pośrednik do API SARIA (docs/saria-api.openapi.yaml); klucz SARIA zostaje tutaj
  *                                        (sekret SARIA_KEY), aplikacja dowódcy podaje token X-MeSAR-Token (sekret SARIA_PROXY_TOKEN)
  *
@@ -18,6 +19,7 @@
  */
 import { authRoute, Accounts } from './auth.js';
 import { guestRoute, Guests } from './guests.js';
+import { tilesRoute } from './tiles.js';
 export { Accounts, Guests };
 
 const ROOM_RE = /^[0-9a-f]{64}$/;
@@ -55,11 +57,12 @@ async function sariaProxy(req, env, url) {
 function timingSafe(a, b) { let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     if (url.pathname === '/health') return new Response('ok', { headers: cors });
     if (url.pathname.startsWith('/auth/')) return authRoute(req, env, url);
     if (url.pathname.startsWith('/guest/')) return guestRoute(req, env, url);
+    if (url.pathname.startsWith('/tiles/')) return tilesRoute(req, env, url, ctx);
     if (url.pathname.startsWith('/saria/')) return sariaProxy(req, env, url);
     if (url.pathname === '/ws') {
       const room = url.searchParams.get('room') || '';

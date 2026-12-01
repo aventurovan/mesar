@@ -56,6 +56,7 @@ jobs:
             printf 'ADMIN_EMAIL = "%s"\n' "${ADMIN_EMAIL:-kontakt@$DOMAIN}" >> wrangler.toml
           fi
           for V in SMTP_USER SMTP_HOST SMTP_PORT; do if [ -n "${!V}" ]; then printf '%s = "%s"\n' "$V" "${!V}" >> wrangler.toml; fi; done
+          npx wrangler r2 bucket create mesar-tiles 2>/dev/null || true   # podkłady (workflow „Podkłady na serwer”)
           set -o pipefail
           npx wrangler deploy 2>&1 | tee deploy.log
           grep -oE 'https://[a-z0-9.-]+workers\.dev' deploy.log | head -1 > ../workers-url.txt || true

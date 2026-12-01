@@ -1,0 +1,83 @@
+# Podkłady na serwer MeSAR: ściąga z GUGiK (otwarte dane) ortofotomapę albo mapę topograficzną dla obszaru działania grupy,
+# pakuje w PMTiles (tools/tiles/harvest.py) i wgrywa do Cloudflare R2 (kosz mesar-tiles). Serwuje je Worker: api.<domena>/tiles/…
+# Uruchamiane ręcznie (Actions → Podkłady na serwer → Run workflow). Kilka zadań naraz, każde jedno zapytanie do GUGiK naraz.
+name: Podkłady na serwer
+
+on:
+  workflow_dispatch:
+    inputs:
+      layer: { description: 'Warstwa (orto / topo)', default: 'orto', type: choice, options: [orto, topo] }
+      bbox: { description: 'Obszar lon_min,lat_min,lon_max,lat_max (domyślnie powiat bielski + Bielsko-Biała)', default: '18.82,49.66,19.27,49.96' }
+      zmax: { description: 'Najwyższe przybliżenie (orto 18 ≈ 0,4 m; topo 17)', default: '18' }
+      groups: { description: 'Na ile zadań podzielić', default: '12' }
+
+concurrency:
+  group: tiles-${{ inputs.layer }}
+  cancel-in-progress: false
+
+env:
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      groups: ${{ steps.p.outputs.groups }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet pillow pmtiles
+      - id: p
+        run: echo "groups=$(python3 tools/tiles/harvest.py plan --bbox '${{ inputs.bbox }}' --groups ${{ inputs.groups }})" >> $GITHUB_OUTPUT
+      - name: Kosz R2
+        run: npx --yes wrangler@4 r2 bucket create mesar-tiles || true
+
+  shard:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        shards: ${{ fromJSON(needs.plan.outputs.groups) }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet pillow pmtiles
+      - name: Pobieranie z GUGiK i paczki PMTiles
+        run: python3 tools/tiles/harvest.py shard --layer ${{ inputs.layer }} --bbox '${{ inputs.bbox }}' --zmax ${{ inputs.zmax }} --shards '${{ matrix.shards }}' --out out
+      - name: Wgranie do R2
+        run: |
+          for f in out/${{ inputs.layer }}/*.pmtiles; do
+            [ -f "$f" ] || continue
+            npx --yes wrangler@4 r2 object put "mesar-tiles/tiles/${{ inputs.layer }}/$(basename $f)" --file "$f" --content-type application/octet-stream --remote
+          done
+      - id: name
+        run: echo "n=$(echo '${{ matrix.shards }}' | cut -d, -f1)" >> $GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: z12-${{ steps.name.outputs.n }}
+          path: out/${{ inputs.layer }}/z12/
+          if-no-files-found: ignore
+          retention-days: 3
+
+  base:
+    needs: shard
+    if: always() && needs.shard.result != 'cancelled'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet pillow pmtiles
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: z12-*
+          path: out/${{ inputs.layer }}/z12
+          merge-multiple: true
+      - name: Niższe przybliżenia i spis
+        run: python3 tools/tiles/harvest.py base --layer ${{ inputs.layer }} --bbox '${{ inputs.bbox }}' --zmax ${{ inputs.zmax }} --out out
+      - name: Wgranie do R2
+        run: |
+          for f in base.pmtiles manifest.json; do
+            npx --yes wrangler@4 r2 object put "mesar-tiles/tiles/${{ inputs.layer }}/$f" --file "out/${{ inputs.layer }}/$f" --remote
+          done
+          echo "Gotowe: $(python3 -c "import json;m=json.load(open('out/${{ inputs.layer }}/manifest.json'));print(len(m['files']),'paczek')")" >> $GITHUB_STEP_SUMMARY

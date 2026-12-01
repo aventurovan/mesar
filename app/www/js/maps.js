@@ -10,14 +10,21 @@
  * „Pobierz obszar” zapisuje z góry tylko warstwy GUGiK (otwarte dane państwowe). Serwery OSM, OpenTopoMap i Mapy.com
  * zabraniają hurtowego pobierania — dla nich zostaje pamięć obejrzanych kafelków albo własne paczki PMTiles (etap 2). */
 import { store } from './util.js';
+import { NET_URL } from './config.js';
 
 const L = window.L;
 const GUGIK = 'https://mapy.geoportal.gov.pl/wss/service';
 const BDL = 'https://mapserver.bdl.lasy.gov.pl/ArcGIS/services'; // Bank Danych o Lasach (usługi OGC, dane publiczne)
+/* własny serwer podkładów (api.<domena>/tiles): ortofotomapa i mapa topograficzna GUGiK dla obszaru działania grupy;
+ * poza tym obszarem kafelek bierzemy prosto z GUGiK */
+const DOM = /^app\./.test(location.hostname) ? location.hostname.replace(/^app\./, '') : (NET_URL.match(/^wss?:\/\/api\.([^/]+)/) || [])[1] || 'mesar.pl';
+const MESAR_TILES = `https://api.${DOM}/tiles`;
 const wms = (url, layers, extra = {}) => ({ kind: 'wms', url, opts: { layers, format: 'image/png', transparent: !!extra.transparent, version: '1.3.0', crs: extra.crs || L.CRS.EPSG4326, ...extra } });
 export const BASES = {
   osm: { name: 'OpenStreetMap', kind: 'xyz', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', max: 19, dark: true, attr: '© OpenStreetMap' },
   topo: { name: 'Topograficzna GUGiK', ...wms(`${GUGIK}/img/guest/TOPO/MapServer/WMSServer`, 'Raster'), max: 18, dark: false, gugik: true, attr: 'GUGiK' },
+  ortom: { name: 'Ortofotomapa MeSAR (szybka)', kind: 'xyz', url: `${MESAR_TILES}/orto/{z}/{x}/{y}.jpg`, max: 18, dark: false, gugik: true, fallback: 'orto', attr: 'GUGiK' },
+  topom: { name: 'Topograficzna MeSAR (szybka)', kind: 'xyz', url: `${MESAR_TILES}/topo/{z}/{x}/{y}.jpg`, max: 17, dark: false, gugik: true, fallback: 'topo', attr: 'GUGiK' },
   orto: { name: 'Ortofotomapa', ...wms(`${GUGIK}/PZGIK/ORTO/WMS/StandardResolution`, 'Raster', { crs: L.CRS.EPSG3857 }), max: 19, dark: false, gugik: true, attr: 'GUGiK' },
   ortohr: { name: 'Orto – wysoka rozdz.', ...wms(`${GUGIK}/PZGIK/ORTO/WMS/HighResolution`, 'Raster', { crs: L.CRS.EPSG3857 }), max: 20, dark: false, gugik: true, attr: 'GUGiK' },
   otm: { name: 'OpenTopoMap', kind: 'xyz', url: 'https://tile.opentopomap.org/{z}/{x}/{y}.png', max: 17, dark: true, attr: '© OpenTopoMap (CC-BY-SA)' },
@@ -94,15 +101,25 @@ function cachedCreateTile(coords, done) {
       try { b = await limited(url, () => fetchTile(url)); tilePut(k, b); } catch { b = null; if (i === 0) await new Promise((r) => setTimeout(r, 2000)); }
     }
     if (b) { img.onload = () => { URL.revokeObjectURL(img.src); done(null, img); }; img.onerror = () => done(new Error('kafelek'), img); img.src = URL.createObjectURL(b); }
+    else if (this.options.fallback) { // poza obszarem własnego serwera — kafelek z GUGiK
+      const fb = wmsTileUrl(BASES[this.options.fallback], coords);
+      img.onload = () => done(null, img); img.onerror = () => done(new Error('kafelek'), img);
+      img.src = (await tileGet(keyOf(fb))) ? URL.createObjectURL(await tileGet(keyOf(fb))) : fb;
+    }
     else { img.onload = () => done(null, img); img.onerror = () => done(new Error('kafelek'), img); img.src = url; }
   })();
   return img;
+}
+/* adres kafelka WMS (EPSG:3857) bez warstwy Leaflet — dla zastępczego kafelka GUGiK */
+function wmsTileUrl(def, c) {
+  const O = 20037508.342789244, size = 2 * O / 2 ** c.z, minx = -O + c.x * size, maxy = O - c.y * size;
+  return `${def.url}?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&LAYERS=${def.opts.layers}&STYLES=&CRS=EPSG:3857&BBOX=${minx},${maxy - size},${minx + size},${maxy}&WIDTH=256&HEIGHT=256&FORMAT=image/png&TRANSPARENT=false`;
 }
 const CachedXYZ = L.TileLayer.extend({ createTile: cachedCreateTile });
 const CachedWMS = L.TileLayer.WMS.extend({ createTile: cachedCreateTile });
 
 function makeTileLayer(def, extra = {}) {
-  if (def.kind === 'xyz') return new CachedXYZ(def.url.replace('{key}', mapyKey()).replace('{aip}', aipKey()), { maxZoom: 20, maxNativeZoom: def.max, ...extra });
+  if (def.kind === 'xyz') return new CachedXYZ(def.url.replace('{key}', mapyKey()).replace('{aip}', aipKey()), { maxZoom: 20, maxNativeZoom: def.max, fallback: def.fallback, ...extra });
   if (def.kind === 'wms') return new CachedWMS(def.url, { ...def.opts, maxZoom: 20, maxNativeZoom: def.max || 19, minZoom: def.minZoom || 0, ...extra });
   return null;
 }
@@ -326,7 +343,7 @@ export function tilesFor(bounds, zmin, zmax) {
   }
   return out;
 }
-export const OFFLINE_KEYS = ['topo', 'orto', 'relief'];
+export const OFFLINE_KEYS = ['ortom', 'topom', 'relief'];
 export async function downloadArea(center, radiusKm, keys, onProgress) {
   const k = 111.32, kx = k * Math.cos(center.lat * Math.PI / 180);
   const b = { n: center.lat + radiusKm / k, s: center.lat - radiusKm / k, w: center.lon - radiusKm / kx, e: center.lon + radiusKm / kx };

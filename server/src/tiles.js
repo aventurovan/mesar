@@ -1,0 +1,43 @@
+/* MeSAR — własne podkłady (ortofotomapa i mapa topograficzna GUGiK dla obszaru działania grupy), z paczek PMTiles w R2.
+ *   GET /tiles/<warstwa>/<z>/<x>/<y>.jpg   → kafelek (404 poza obszarem)
+ *   GET /tiles/<warstwa>/manifest.json     → obszar, przybliżenia, lista paczek
+ * Paczki tworzy tools/tiles/harvest.py w workflow „Podkłady na serwer” (z12 → paczka 12-x-y.pmtiles, niżej → base.pmtiles).
+ * Dane GUGiK są otwarte („dowolne wykorzystanie”); kafelki są publiczne, z długim cache. */
+import { PMTiles } from 'pmtiles';
+
+const SHARD = 12;
+const LAYER_RE = /^\/tiles\/(orto|topo)\/(?:(manifest\.json)|(\d{1,2})\/(\d{1,7})\/(\d{1,7})\.(jpg|jpeg|png))$/;
+const cors = { 'Access-Control-Allow-Origin': '*' };
+const files = new Map();   // klucz R2 → PMTiles (nagłówek i katalog w pamięci Workera)
+
+class R2Source {
+  constructor(bucket, key) { this.bucket = bucket; this.key = key; }
+  getKey() { return this.key; }
+  async getBytes(offset, length) {
+    const o = await this.bucket.get(this.key, { range: { offset, length } });
+    if (!o) throw new Error('missing');
+    return { data: await o.arrayBuffer(), etag: o.etag };
+  }
+}
+
+export async function tilesRoute(req, env, url, ctx) {
+  const m = url.pathname.match(LAYER_RE);
+  if (!m || !env.TILES) return new Response('nie ma takiego kafelka', { status: 404, headers: cors });
+  const layer = m[1];
+  if (m[2]) {
+    const o = await env.TILES.get(`tiles/${layer}/manifest.json`);
+    return o ? new Response(o.body, { headers: { ...cors, 'content-type': 'application/json', 'cache-control': 'public, max-age=3600' } }) : new Response('{}', { status: 404, headers: { ...cors, 'content-type': 'application/json' } });
+  }
+  const cache = caches.default;
+  const hit = await cache.match(req); if (hit) return hit;
+  const z = +m[3], x = +m[4], y = +m[5];
+  const key = z < SHARD ? `tiles/${layer}/base.pmtiles` : `tiles/${layer}/${SHARD}-${x >> (z - SHARD)}-${y >> (z - SHARD)}.pmtiles`;
+  let p = files.get(key);
+  if (!p) { p = new PMTiles(new R2Source(env.TILES, key)); files.set(key, p); if (files.size > 200) files.delete(files.keys().next().value); }
+  let t;
+  try { t = await p.getZxy(z, x, y); } catch { files.delete(key); t = null; }
+  if (!t || !t.data) return new Response('poza obszarem', { status: 404, headers: { ...cors, 'cache-control': 'public, max-age=86400' } });
+  const res = new Response(t.data, { headers: { ...cors, 'content-type': m[6] === 'png' ? 'image/png' : 'image/jpeg', 'cache-control': 'public, max-age=2592000, immutable' } });
+  ctx && ctx.waitUntil(cache.put(req, res.clone()));
+  return res;
+}
