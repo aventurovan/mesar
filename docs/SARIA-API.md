@@ -46,3 +46,39 @@ Każdy obiekt ma `properties.kind`:
 
 ## Do czasu API
 Import ręczny: w SARIA „📡 Eksport GPX” lub „💾 Pobierz JSON” → w MeSAR (Wywiad lub Sektory) „Import planu SARIA”. Do zrobienia po otrzymaniu przykładowych plików.
+
+
+---
+
+## Wersja 1 uzgodniona z autorem SARIA (1.12.2026)
+
+Odpowiedź SARIA: API zrobią na swoich funkcjach w Vercelu i bazie Supabase, ale z ograniczeniami:
+- Trwające akcje nie są dziś w chmurze (tabela `operations` dostaje akcję dopiero po „Zamknij akcję”). Trzeba dodać zapis w trakcie ze statusem „aktywna”.
+- SARIA **nie liczy wielokątnych sektorów**. Ma strefy-okręgi wokół punktu (percentyl 50/75/95 + POA), klin kierunku i punkty z OSM.
+- Stałe ID są do wprowadzenia (dziś zadania mają numery w rodzaju `t0s0`).
+- Obserwacje z MeSAR trafiają do skrzynki do zatwierdzenia. Plan przelicza dowódca w SARIA, a nie przeliczenie automatyczne.
+- Statusy zadań z MeSAR trafiają do osobnej tabeli, którą SARIA scala w panelu dowódcy.
+- Klucze: osobny dla każdej jednostki, w bazie tylko skrót, z możliwością odwołania. Klucz testowy widzi tylko akcje testowe.
+
+### Stanowisko MeSAR (propozycja)
+1. **Zapis trwających akcji w chmurze: tak.** Bez tego API nie ma sensu.
+2. **Dom i praca:** przychodzą jako `point` z `subtype: "istotny"`, bez opisu i adresu, z flagą `sensitive: true`.
+   - W MeSAR trafiają tylko do aplikacji dowódcy (przez serwer MeSAR) i **nie są wysyłane automatycznie** na telefony ratowników.
+   - Dowódca sam decyduje, czy zrobić z nich punkt akcji (ramka PUNKT z nazwą, którą sam nada).
+3. **Na start strefy-okręgi w obecnym kształcie.** Sektory dzieli MeSAR po stronie dowódcy: strefa (pierścień 50/75/95%) → wycinki wg kierunku, wielokąty do 5 narożników do radia. Wielokątne sektory z terenem w SARIA to temat na później.
+
+### Format v1 (propozycja do odpowiedzi)
+`GET /api/v1/actions?status=active` → `[{id, name, profile, created_at, updated_at, plan_version, test}]`
+
+`GET /api/v1/actions/{id}/plan` → GeoJSON FeatureCollection, `properties.kind`:
+- `pls`: `{time, source: "pls" | "obserwacja"}` (aktualny punkt odniesienia po re-kotwiczeniu);
+- `zone`: Point + `{id, percentile, radius_m, poa}`, okrąg wokół punktu;
+- `wedge`: Polygon + `{id, bearing_deg, spread_deg}`, klin kierunku ruchu;
+- `task`: `{id (stały), zone_id, name, priority, status, pod, team}`, jeśli zadania są w panelu dowódcy;
+- `point`: Point + `{id, subtype: woda | cel | istotny | koncentracja, name?, sensitive?}`.
+
+Nagłówki: `ETag` = `plan_version`; `If-None-Match` → 304.
+
+`POST /api/v1/actions/{id}/observations` → do skrzynki „do zatwierdzenia”: `{type, lat, lon, time, text, team, source: "MeSAR", photo_url?}`.
+
+`POST /api/v1/actions/{id}/tasks/{task_id}/status` → `{status, coverage_pct, pod, team, time, note}` (osobna tabela, scalana w panelu).
