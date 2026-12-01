@@ -4,25 +4,25 @@ import { session, S, sendChannel, battPct, channelCfg, setChannelCfg, pushSarVar
 import {
   sar, A, me, pos, setMyPos, setTransport, onText, startAction, joinOffered, endAction, report, setStatus,
   sos, cancelSos, ack, apel, sendSector, sectorStatus, membersList, silentFor, label, roster, setRoster, setMySector, myAirPct,
-  broadcast, teamList, teamOf, teamName, teamSectors, nextTeamNo, saveTeam, removeTeam, setTeamStatus, teamStatus, hello, APEL_WAIT, approve, revoke, isApproved, amApproved, autoApprove, setAutoApprove,
+  broadcast, teamList, teamOf, teamName, teamSectors, nextTeamNo, saveTeam, removeTeam, setTeamStatus, teamStatus, hello, APEL_WAIT, resetLocal, approve, revoke, isApproved, amApproved, autoApprove, setAutoApprove,
   sendDrone, savePoint, removePoint, nextPointNo, sendTask, saveTaskDraft, myTask, myClues, debrief, setClueMeta, clues, watchMin, setWatchMin, ackAlarm, activeAlarms, czuwak, czuwakOk, poke,
 } from './sar.js';
 import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TASK_KIND, DEBRIEF_COND, cutText, TEAM_TYPE, MAX_ID, POINT_KIND } from './sarproto.js';
 import { PROFILES, HINTS, rings, parseOwn, normProfile, RING_PCT } from './isrid.js';
 import { drones, DR, connectUsb as droneUsb, connectBle as droneBle, disconnectDrones, droneName, setDroneName, activeDrones, usbAvailable as droneUsbOk, bleAvailable as droneBleOk, tooHigh } from './drones.js';
 import { photos, shrink, putPhoto, sendPhoto, hasPhoto, photoSync, warmPhotos, pendingPhotos } from './photos.js';
-import { demo, startDemo, stopDemo } from './demo.js';
+import { demo, startDemo, stopDemo, DEMO_BASE } from './demo.js';
 import { gps, G, startPhone, setMode as setGpsMode, enableWioGps, openSettings, status as gpsStatus } from './gps.js';
 import { store, esc, ago, distBearing, fmtDist } from './util.js';
 import { exportMyGpx, exportAllGpx, exportReport, exportTaskCard } from './export.js';
 import { BASES, OVERLAYS, mapCfg, setMapCfg, mapyKey, applyLayers, tileCount, tileClear, downloadArea, estimateTiles, OFFLINE_KEYS, SLOPE_LEGEND, userLayers, addUserLayer, removeUserLayer, parseGeoFile } from './maps.js';
-import { net, NS, netSend, netOn, startNet, setNet, netUrl, netEnabled } from './net.js';
+import { net, NS, netSend, netOn, startNet, stopNet, setNet, netUrl, netEnabled } from './net.js';
 import { loadConditions, lastConditions, windChill, dirName, sunInfo } from './imgw.js';
 import { loadMeteo, lastMeteo, nowRow, next as meteoNext, bsp, BSP_LVL, wmo } from './meteo.js';
 import { simulate, weatherFn, CLO, THRESH } from './hypo.js';
 import { saria, SP, sariaCfg, setSariaCfg, sariaOn, listActions, loadPlan, planFeatures, planPls, planZones, sendObservation, zoneSectors } from './saria.js';
 import { ACC, canCommand, refreshAccount, logout, onAccount, hasAccountPin, verifyAccountPin, setAccountPin, groupChannel, needLogin, isDevice, accountLabel, loginPassword, pairDevice, forgotPassword, updateMe, whoIs } from './account.js';
-import { guests, GS, guestsOn, guestsAvailable, openGuests, closeGuests, decide as guestDecide, pushPoints as guestPoints, photoUrl as guestPhoto, guestName, startPolling as guestPoll } from './guests.js';
+import { guests, GS, startGuestDemo, guestsOn, guestsAvailable, openGuests, closeGuests, decide as guestDecide, pushPoints as guestPoints, photoUrl as guestPhoto, guestName, startPolling as guestPoll } from './guests.js';
 import QR from '../vendor/qrcode.js';
 import { car, C, setCarRpt, loadRepeaters, pingCar, startCarLink, snrClass, fmtDb } from './carlink.js';
 
@@ -584,6 +584,7 @@ function scrStart() {
     ${offer}${action}
     <button class="menuitem" data-go="mapa">${svg(IC.map)}MAPA</button>
     <button class="menuitem" data-go="slady">${svg(IC.route)}MOJE ŚLADY</button>
+    ${A.action && !demo.full ? '' : `<button class="menuitem" id="fullDemoBtn">${svg(IC.map)}${demo.full ? 'ZAKOŃCZ DEMO AKCJI' : 'DEMO AKCJI (ĆWICZENIE)'}</button>`}
     <button class="menuitem" data-go="ustawienia">${svg(IC.gear)}USTAWIENIA</button>
   </div></div>
   ${android ? `<div style="padding:12px 16px 16px"><div class="banner">${svg(IC.warn).replace('<svg', '<svg width="18" height="18" style="fill:none;stroke:currentColor;stroke-width:2;flex:none"')}Android: wyłącz optymalizację baterii dla MeSAR, inaczej telefon zatrzyma śledzenie</div></div>` : ''}`;
@@ -615,7 +616,8 @@ function settingsBody() {
       <div class="t13 muted">${S.connected ? `Połączono: ${esc(ble.device?.name || '')}${S.self ? ' · ' + esc(S.self.name) : ''} · bateria ${batTxt(battPct())}` : demo.on ? 'Tryb demo (bez radia)' : 'Nie połączono'}</div>
       ${S.connected ? '<button class="btn small" id="discBtn">Rozłącz</button>' : `<div class="row">${me.isCmd && ble.serialAvailable() ? '<button class="btn acc grow" id="usbBtn">Połącz przez USB</button>' : ''}<button class="btn ${me.isCmd && ble.serialAvailable() ? '' : 'acc'} grow" id="connBtn">${ble.native ? 'Szukaj radia' : 'Bluetooth'}</button></div>`}
       ${scanList.map((d) => `<button class="item" data-dev="${esc(d.id)}"><b>${esc(d.name || d.id)}</b></button>`).join('')}
-      <button class="btn small" id="demoBtn">${demo.on ? 'Wyłącz demo' : 'Tryb demo (bez radia)'}</button>
+      <div class="row"><button class="btn small grow ${demo.full ? '' : 'acc'}" id="fullDemoBtn">${demo.full ? 'Zakończ demo akcji' : 'Demo akcji — ćwiczenie ze wszystkim'}</button>${demo.full ? '' : `<button class="btn small grow" id="demoBtn">${demo.on ? 'Wyłącz demo' : 'Tryb demo (bez radia)'}</button>`}</div>
+      <div class="t12 muted">Demo akcji działa tylko w tym urządzeniu: symulowani ratownicy, zespoły, sektory, zgłoszenia do zatwierdzenia, znaleziska, dron, SOS, raport z sektora, goście. Nic nie idzie radiem ani internetem.</div>
     </div>
     ${ACC.web && ACC.user ? `<div class="card"><div class="sec">Konto</div>
       <div class="t13">${esc(ACC.user.name || ACC.user.email)} · <span class="muted">${isDevice() ? 'telefon z wozu' : esc({ admin: 'administrator', dowodca: 'dowódca', ratownik: 'ratownik' }[ACC.user.role] || ACC.user.role)}</span></div>
@@ -749,7 +751,8 @@ function scrWywiad() {
       ${A.action ? `<div class="note-ok">Akcja „${esc(A.action.name)}” trwa od ${hhmm(A.action.startedAt)}.</div><button class="btn big" data-go="mapa">Przejdź do mapy</button>`
         : `<div class="row"><div class="field grow"><label for="acName">Nazwa akcji</label><input id="acName" placeholder="[Nazwa akcji]" value="${esc(wyw.nazwa || '')}"></div><div class="field" style="width:34%"><label for="acIv">Pozycja co</label><select id="acIv"><option value="30">30 s</option><option value="60" selected>60 s</option><option value="120">120 s</option></select></div></div>
         <div class="t12 muted">Dane osobowe usuwane po zamknięciu akcji. Do radiów idzie tylko punkt bazowy${wyw.lkp ? ' (ostatnie znane miejsce)' : ' (pozycja wozu)'} i numer akcji.</div>
-        <button class="btn acc big" id="startBtn" style="font-size:17px">Utwórz akcję i wyślij do zespołów</button>`}
+        <button class="btn acc big" id="startBtn" style="font-size:17px">Utwórz akcję i wyślij do zespołów</button>
+        <button class="btn small" id="fullDemoBtn">albo: Demo akcji — przećwicz obsługę bez radia</button>`}
     </div>${sariaCard()}</div>`;
 }
 /* ---------- plan z SARIA (strefy-okręgi, klin, punkty, zadania) ---------- */
@@ -1392,6 +1395,34 @@ function applyAccountIdentity() {
   if (n && r[u.netno] !== n) { r[u.netno] = n; setRoster(r); }
   if (!me.isCmd && me.id !== u.netno) { me.id = u.netno; pushSarVars(me.id, me.team); hello().catch(() => {}); render(true); }
 }
+/* ---------- Demo akcji: całe ćwiczenie w jednym urządzeniu, bez radia i internetu ---------- */
+async function startFullDemo() {
+  if (A.action && !demo.on && !confirm('Demo zastąpi bieżącą akcję w tym urządzeniu (nic nie zostanie wysłane do innych). Dalej?')) return;
+  if (demo.on) stopDemo();
+  stopNet(); resetLocal();
+  startDemo(true);
+  if (me.isCmd) {
+    const B = DEMO_BASE;
+    Object.assign(wyw, { profile: 'demencja', teren: 'gory', kto: 'Pan Jan (DEMO)', wiek: '78', ubior: 'czerwona kurtka, laska', zdrowie: 'demencja, cukrzyca', lkp: { lat: B.lat + 0.0012, lon: B.lon - 0.0068 } });
+    store.set('wywiad', wyw);
+    await startAction({ name: 'DEMO — ćwiczenie Beskidy', lat: B.lat, lon: B.lon, interval: 30 });
+    await savePoint({ no: nextPointNo(), kind: 0, lat: B.lat - 0.0005, lon: B.lon - 0.0002, radius: 0, name: 'Sztab' });
+    await savePoint({ no: nextPointNo(), kind: 1, lat: B.lat + 0.0012, lon: B.lon - 0.0068, radius: 150, name: 'Dom' });
+    await savePoint({ no: nextPointNo(), kind: 2, lat: B.lat + 0.0062, lon: B.lon - 0.0041, radius: 80, name: 'Szałas' });
+    startGuestDemo('DEMO — ćwiczenie Beskidy', B);
+    toast('Demo akcji: za chwilę zgłoszą się ratownicy (Zespoły), potem znaleziska, brak kontaktu, SOS i raport z sektora', 7000);
+    go('mapa');
+  } else {
+    toast('Demo akcji: za chwilę dowódca ogłosi akcję — dołącz na ekranie startowym', 6000);
+    go('start');
+  }
+}
+async function stopFullDemo() {
+  if (A.action) await endAction().catch(() => {});
+  if (guestsOn()) await closeGuests().catch(() => {});
+  resetLocal(); stopDemo(); updTransport(); startNet(channelCfg().secret);
+  toast('Demo zakończone', 2500); render(true);
+}
 let lastPin = '';
 let showKey = false;
 async function newAccountPin(title, sub, current) {
@@ -1678,6 +1709,7 @@ function bind() {
   if ($('connBtn')) $('connBtn').onclick = () => act(async () => { if (ble.native) { scanList = []; await startScan(); render(true); } else await connect(); });
   if ($('usbBtn')) $('usbBtn').onclick = () => act(() => connectSerial());
   if ($('discBtn')) $('discBtn').onclick = () => act(() => disconnect());
+  if ($('fullDemoBtn')) $('fullDemoBtn').onclick = () => act(() => (demo.full ? stopFullDemo() : startFullDemo()));
   if ($('demoBtn')) $('demoBtn').onclick = () => { if (demo.on) { stopDemo(); updTransport(); } else startDemo(); render(true); };
   if ($('logoutBtn')) $('logoutBtn').onclick = () => { if (confirm(isDevice() ? 'Odłączyć ten telefon? Ponowne użycie wymaga kodu parowania od admina.' : 'Wylogować?')) logout(); };
   if ($('accPhone')) $('accPhone').onclick = () => askPhone(true);

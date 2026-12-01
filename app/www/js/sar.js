@@ -364,6 +364,12 @@ export const clues = () => A.log.filter((e) => isClue(e.code) || e.code === REPO
 export const watchMin = () => store.get('watchMin', 10);
 export const setWatchMin = (v) => { store.set('watchMin', v); changed(); };
 const alarmOf = (kind, id) => A.alarms.find((a) => a.kind === kind && a.id === id);
+/** demo: czyści cały stan akcji w tym urządzeniu (nic nie wysyła) */
+export function resetLocal() {
+  A.action = null; A.offered = null; A.log = []; A.sectors.clear(); A.members.clear(); A.tasks.clear(); A.teams.clear(); A.points.clear();
+  A.approved.clear(); A.pending.clear(); A.alarms = []; A.myApproval = null; A.mySos = null; A.mySector = 0; A.clueMeta = {}; me.team = 0;
+  changed();
+}
 export function raiseAlarm(kind, id, text, extra = {}) { raise(kind, id, text, extra); changed(); }
 export function clearAlarm(kind, id, text) { clear(kind, id, text); changed(); }
 export function addLog(e) { logEntry(e); changed(); }
