@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Obiekty OSM dla obszaru działania grupy → osm/<kategoria>.json.gz + osm/manifest.json.gz (do kosza R2 mesar-tiles).
-Kategorie i filtry są przepisane z app/www/js/osm.js (OSM_CATS) — trzymaj je w zgodzie.
-Użycie: export.py --bbox 18.82,49.66,19.27,49.96 --out out/osm [--mock plik.json]"""
+Kategorie i filtry czyta z app/www/js/osm.js (OSM_CATS), więc są zawsze zgodne z aplikacją.
+Źródło: pliki .osm.pbf z Geofabrik (--pbf, można kilka; szybkie i pewne) albo Overpass (bez --pbf; publiczny serwer bywa przeciążony).
+Użycie: export.py --bbox 18.82,49.66,19.27,49.96 --out out/osm --pbf slaskie.osm.pbf malopolskie.osm.pbf"""
 import argparse, gzip, json, os, re, sys, time, urllib.parse, urllib.request
 
 def cats_from_js(path):
@@ -23,13 +24,67 @@ def overpass(q, tries=4):
                 print('  ', host, e, file=sys.stderr); time.sleep(10 * (i + 1))
     raise SystemExit('Overpass nie odpowiada')
 
+FILTER_RE = re.compile(r'^(nwr|node|way|rel)((?:\["[^"]+"(?:(?:=|!=|~)"[^"]*")?\])+)$')
+COND_RE = re.compile(r'\["([^"]+)"(?:(=|!=|~)"([^"]*)")?\]')
+
+def compile_filters(filters):
+    out = []
+    for f in filters:
+        m = FILTER_RE.match(f); assert m, f
+        conds = []
+        for k, op, v in COND_RE.findall(m[2]):
+            conds.append((k, op, re.compile(v) if op == '~' else v))
+        out.append(({'nwr': 'nw', 'node': 'n', 'way': 'w', 'rel': ''}[m[1]], conds))
+    return out
+
+def matches(kind, tags, compiled):
+    for types, conds in compiled:
+        if kind not in types: continue
+        ok = True
+        for k, op, v in conds:
+            t = tags.get(k)
+            if op == '': ok = t is not None
+            elif op == '=': ok = t == v
+            elif op == '!=': ok = t != v
+            else: ok = t is not None and v.search(t) is not None
+            if not ok: break
+        if ok: return True
+    return False
+
+def from_pbf(paths, cats, w, s, e, n):
+    import osmium
+    comp = {k: compile_filters(f) for k, f in cats.items()}
+    keys = {c[0] for fl in comp.values() for _, conds in fl for c in conds}
+    res = {k: {} for k in cats}
+    def put(kind, oid, lat, lon, tags):
+        if not (s <= lat <= n and w <= lon <= e): return
+        for k, fl in comp.items():
+            if matches(kind, tags, fl): res[k][kind + str(oid)] = {'type': 'node' if kind == 'n' else 'way', 'id': oid, 'lat': round(lat, 6), 'lon': round(lon, 6), 'tags': tags}
+    class H(osmium.SimpleHandler):
+        def node(self, o):
+            if not any(k in o.tags for k in keys): return
+            put('n', o.id, o.location.lat, o.location.lon, {t.k: t.v for t in o.tags})
+        def way(self, o):
+            if not any(k in o.tags for k in keys): return
+            pts = [(nd.lat, nd.lon) for nd in o.nodes if nd.location.valid()]
+            if not pts: return
+            put('w', o.id, sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts), {t.k: t.v for t in o.tags})
+    for p in paths:
+        print('czytam', p, flush=True); H().apply_file(p, locations=True)
+    return {k: list(v.values()) for k, v in res.items()}
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--bbox', default='18.82,49.66,19.27,49.96'); ap.add_argument('--out', default='out/osm')
-    ap.add_argument('--js', default=os.path.join(os.path.dirname(__file__), '..', '..', 'app', 'www', 'js', 'osm.js')); ap.add_argument('--mock')
+    ap.add_argument('--js', default=os.path.join(os.path.dirname(__file__), '..', '..', 'app', 'www', 'js', 'osm.js')); ap.add_argument('--mock'); ap.add_argument('--pbf', nargs='*')
     a = ap.parse_args(); w, s, e, n = map(float, a.bbox.split(',')); os.makedirs(a.out, exist_ok=True)
     cats = cats_from_js(a.js); assert len(cats) >= 10, cats.keys()
     bb = f'({s},{w},{n},{e})'; counts = {}
+    pre = from_pbf(a.pbf, cats, w, s, e, n) if a.pbf else None
     for k, filters in cats.items():
+        if pre is not None:
+            rows = pre[k]; counts[k] = len(rows); print(k, len(rows), flush=True)
+            with gzip.open(os.path.join(a.out, k + '.json.gz'), 'wt', encoding='utf-8') as f: json.dump(rows, f, ensure_ascii=False, separators=(',', ':'))
+            continue
         q = f"[out:json][timeout:180];({''.join(f + bb + ';' for f in filters)});out center tags;"
         j = json.load(open(a.mock)) if a.mock else overpass(q)
         rows = []
@@ -37,10 +92,10 @@ def main():
             lat = el.get('lat', (el.get('center') or {}).get('lat')); lon = el.get('lon', (el.get('center') or {}).get('lon'))
             if lat is None: continue
             rows.append({'type': el['type'], 'id': el['id'], 'lat': round(lat, 6), 'lon': round(lon, 6), 'tags': el.get('tags', {})})
-        counts[k] = len(rows); print(k, len(rows))
+        counts[k] = len(rows); print(k, len(rows), flush=True)
         with gzip.open(os.path.join(a.out, k + '.json.gz'), 'wt', encoding='utf-8') as f: json.dump(rows, f, ensure_ascii=False, separators=(',', ':'))
         if not a.mock: time.sleep(5)
-    man = {'bbox': [w, s, e, n], 'date': time.strftime('%Y-%m-%d'), 'counts': counts}
+    man = {'bbox': [w, s, e, n], 'date': time.strftime('%Y-%m-%d'), 'source': 'Geofabrik' if a.pbf else 'Overpass', 'counts': counts}
     with gzip.open(os.path.join(a.out, 'manifest.json.gz'), 'wt', encoding='utf-8') as f: json.dump(man, f)
     print(json.dumps(man))
 
