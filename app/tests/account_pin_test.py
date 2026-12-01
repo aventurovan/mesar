@@ -19,7 +19,7 @@ def api(route):
     cors = {'access-control-allow-origin': 'https://app.mesar.pl', 'access-control-allow-credentials': 'true', 'access-control-allow-headers': 'Content-Type', 'content-type': 'application/json'}
     if route.request.method == 'OPTIONS': return route.fulfill(status=204, headers=cors)
     if u.endswith('/auth/me'): return route.fulfill(status=200, body=json.dumps({'user': user}), headers=cors)
-    if u.endswith('/auth/channel'): return route.fulfill(status=200, body=json.dumps({'channel': {'name': 'MeSAR-GPR', 'secret': 'c0' * 16, 'ver': 1}}), headers=cors)
+    if u.endswith('/auth/channel'): return route.fulfill(status=200, body=json.dumps({'channel': {'name': 'mesar', 'secret': 'c0' * 16, 'ver': 1}}), headers=cors)
     if u.endswith('/auth/pin'):
         d = json.loads(route.request.post_data); posted.append(d)
         salt = 'ab' * 16; h = hashlib.pbkdf2_hmac('sha256', d['pin'].encode(), salt.encode(), 100000).hex()

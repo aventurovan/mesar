@@ -21,7 +21,7 @@ import { loadConditions, lastConditions, windChill, dirName, sunInfo } from './i
 import { loadMeteo, lastMeteo, nowRow, next as meteoNext, bsp, BSP_LVL, wmo } from './meteo.js';
 import { simulate, weatherFn, CLO, THRESH } from './hypo.js';
 import { saria, SP, sariaCfg, setSariaCfg, sariaOn, listActions, loadPlan, planFeatures, planPls, planZones, sendObservation, zoneSectors } from './saria.js';
-import { ACC, canCommand, refreshAccount, logout, onAccount, hasAccountPin, verifyAccountPin, setAccountPin, groupChannel, refreshChannel } from './account.js';
+import { ACC, canCommand, refreshAccount, logout, onAccount, hasAccountPin, verifyAccountPin, setAccountPin, groupChannel } from './account.js';
 import { car, C, setCarRpt, loadRepeaters, pingCar, startCarLink, snrClass, fmtDb } from './carlink.js';
 
 const $ = (id) => document.getElementById(id);
@@ -641,9 +641,9 @@ function settingsBody() {
     <div class="card"><div class="sec">Kanał akcji (prywatny)</div>
       <div class="t13">${cfg.secret ? `<b>${esc(cfg.name)}</b>${S.channelOk ? ' · w radiu' : ''}` : '<span class="bad">Brak klucza kanału</span>'}</div>
       <div class="t12 muted">Ramki SAR idą tylko kanałem prywatnym z losowym kluczem. ${ACC.web && ACC.user ? 'Klucz przychodzi z Twojego konta.' : 'Klucz podaje dowódca (32 znaki) — po zalogowaniu w aplikacji przyjdzie sam.'}</div>
-      ${ACC.web && ACC.user ? (canCommand() ? `<div class="row"><button class="btn small grow" id="chShow">${showKey ? 'Ukryj klucz' : 'Pokaż klucz (dla radia bez aplikacji)'}</button><button class="btn small grow" id="chRotate">Nowy klucz</button></div>
+      ${ACC.web && ACC.user ? (canCommand() ? `<div class="row"><button class="btn small grow" id="chShow">${showKey ? 'Ukryj klucz' : 'Pokaż klucz (dla radia bez aplikacji)'}</button></div>
         ${showKey && cfg.secret ? `<div class="t13" style="word-break:break-all;font-family:monospace">${esc(cfg.secret)}</div>` : ''}` : '')
-        : `<div class="field"><label for="chName">Nazwa kanału</label><input id="chName" value="${esc(cfg.name || 'MeSAR-GPR')}"></div>
+        : `<div class="field"><label for="chName">Nazwa kanału</label><input id="chName" value="${esc(cfg.name || 'mesar')}"></div>
       <div class="field"><label for="chKey">Klucz kanału (32 znaki 0–9 a–f)</label><input id="chKey" placeholder="od dowódcy" autocomplete="off"></div>
       <button class="btn small" id="chSave">Zapisz kanał</button>`}
     </div>
@@ -1517,10 +1517,6 @@ function bind() {
   if ($('myName')) $('myName').onchange = () => { const r = roster(); r[me.id] = $('myName').value.trim() || r[me.id]; setRoster(r); };
   if ($('myNo')) $('myNo').onchange = () => { const v = Math.round(+$('myNo').value); if (!(v >= 1 && v <= MAX_ID)) { $('myNo').value = me.id; return toast(`Numer 1–${MAX_ID}`, 2000); } const r = roster(); if (r[me.id] && !r[v]) { r[v] = r[me.id]; setRoster(r); } me.id = v; pushSarVars(v, me.team); hello().catch(() => {}); render(true); };
   if ($('chShow')) $('chShow').onclick = () => { showKey = !showKey; render(true); };
-  if ($('chRotate')) $('chRotate').onclick = () => act(async () => {
-    if (!confirm('Wygenerować nowy klucz kanału grupy? Wszyscy zalogowani dostaną go przy następnym połączeniu z internetem, a radia bez aplikacji trzeba przestawić ręcznie. Nie rób tego w trakcie akcji.')) return;
-    await refreshChannel(true); await applyGroupChannel();
-  });
   if ($('chSave')) $('chSave').onclick = () => act(async () => { await setChannelCfg($('chName').value.trim(), $('chKey').value.trim().toLowerCase() || null); startNet(channelCfg().secret); toast('Kanał zapisany', 2000); render(true); });
   if ($('netOnBtn')) $('netOnBtn').onclick = () => { setNet(!netEnabled(), null); render(true); };
   if ($('netSave')) $('netSave').onclick = () => { setNet(true, $('netUrlIn').value); toast('Adres serwera zapisany', 2000); render(true); };

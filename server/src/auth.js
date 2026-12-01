@@ -13,7 +13,7 @@
  *   POST /auth/reset   {token, password}             → {ok:true} + logowanie
  *   GET  /auth/check?role=dowodca                    → 204 | 401 | 403  (dla bramek Pages)
  *   GET  /auth/channel                               → {channel:{name, secret, ver}} — prywatny kanał MeshCore grupy (tylko zalogowani)
- *   POST /auth/channel {rotate:true}                 → nowy klucz kanału (dowódca/admin)
+ *   POST /auth/channel {rotate:true}                 → nowy klucz kanału (tylko admin, awaryjnie)
  *   POST /auth/pin     {pin, current|password}       → PIN dowódcy (4 cyfry); /auth/me zwraca jego weryfikator do sprawdzania offline
  *   admin: GET /auth/users · POST /auth/users {email,name,role} · PATCH /auth/users/<id> {name,role,active} · POST /auth/users/<id>/link
  *
@@ -192,18 +192,19 @@ export class Accounts {
       return u ? this.login(u) : json({ error: 'inactive', message: 'Konto jest wyłączone.' }, 403);
     }
 
-    /* Kanał MeshCore grupy: zawsze prywatny (losowy klucz 16 B), dostają go tylko zalogowani członkowie.
-       Dowódca/admin może wygenerować nowy klucz (np. gdy ktoś odszedł z grupy). */
+    /* Kanał MeshCore grupy „mesar”: zawsze prywatny, stały losowy klucz 16 B; dostają go tylko zalogowani.
+       Wymiana klucza tylko awaryjnie przez admina (POST {rotate:true}). */
     if (p === '/channel') {
       const s = await this.session(req);
       if (!s) return json({ error: 'unauthorized' }, 401);
       const get = () => { const r = [...this.sql.exec("SELECT v FROM settings WHERE k = 'channel'")][0]; return r ? JSON.parse(r.v) : null; };
       let ch = get();
       const rotate = req.method === 'POST' && body.rotate;
-      if (rotate && s.u.role === 'ratownik') return json({ error: 'forbidden', message: 'Nowy klucz kanału generuje dowódca.' }, 403);
+      if (rotate && s.u.role !== 'admin') return json({ error: 'forbidden', message: 'Klucz kanału zmienia tylko administrator.' }, 403);
+      if (ch && ch.name !== 'mesar' && !rotate) { ch = { ...ch, name: 'mesar' }; this.sql.exec("INSERT OR REPLACE INTO settings (k, v) VALUES ('channel', ?)", JSON.stringify(ch)); }
       if (!ch || rotate) {
-        const name = String(body.name || (ch && ch.name) || 'MeSAR-GPR').replace(/[^\w .-]/g, '').slice(0, 30) || 'MeSAR-GPR';
-        ch = { name: name.replace(/^#+/, ''), secret: rnd(16), ver: ((ch && ch.ver) || 0) + 1, ts: Date.now() };
+        const name = 'mesar';
+        ch = { name, secret: rnd(16), ver: ((ch && ch.ver) || 0) + 1, ts: Date.now() };
         this.sql.exec("INSERT OR REPLACE INTO settings (k, v) VALUES ('channel', ?)", JSON.stringify(ch));
       }
       return json({ channel: ch });

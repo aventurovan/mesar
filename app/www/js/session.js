@@ -50,7 +50,7 @@ export async function hashtagSecret(name) {
 /* Kanał akcji jest zawsze prywatny (losowy klucz 16 B). Kanały #hashtag — klucz wynika z nazwy, więc odczyta je każdy — są wyłączone. */
 export const channelCfg = () => { const c = store.get('channel', null); return c && c.secret && !c.name.startsWith('#') ? c : { name: '', secret: null }; };
 export async function setChannelCfg(name, secret) {
-  name = String(name || '').trim().replace(/^#+/, '') || 'MeSAR-GPR';
+  name = String(name || '').trim().replace(/^#+/, '') || 'mesar';
   if (!secret || !/^[0-9a-f]{32}$/.test(secret)) throw new Error('Kanał prywatny wymaga klucza (32 znaki hex)');
   store.set('channel', { name, secret });
   if (S.connected) await ensureChannel();
@@ -63,24 +63,36 @@ async function readSlot(i) {
   }
   return null;
 }
-/* znajdź kanał akcji w radiu; gdy go nie ma — dodaj w pierwszym wolnym miejscu */
+/* stare kanały MeSAR do usunięcia z radia: testowe #hashtagi i poprzednie nazwy kanału grupy z innym kluczem */
+const OLD_CH = (name) => /^#mesar/i.test(name) || /^(mesar|mesar-gpr|mesar-nettest)$/i.test(name);
+async function writeSlot(i, name, secretHex) {
+  const f = new Uint8Array(50);
+  f[0] = 32; f[1] = i; f.set(enc.encode(name).subarray(0, 31), 2);
+  if (secretHex) f.set(secretHex.match(/../g).map((x) => parseInt(x, 16)), 34);
+  const r = await ask(f, [RESP.OK, RESP.ERR], 4000);
+  if (r[0] !== RESP.OK) throw new Error('Radio odrzuciło zmianę kanału');
+}
+/* znajdź kanał akcji w radiu; usuń stare kanały MeSAR; gdy kanału nie ma — dodaj w pierwszym wolnym miejscu */
 export async function ensureChannel() {
   const cfg = channelCfg();
   if (!cfg.secret) { S.channelOk = false; changed(); throw new Error('Brak klucza kanału grupy — zaloguj się albo wpisz klucz od dowódcy (Ustawienia → Kanał akcji)'); }
   const max = (S.dev && S.dev.maxChannels) || 8;
-  let free = -1;
+  let free = -1, found = -1;
   for (let i = 0; i < max; i++) {
     const s = await readSlot(i);
     if (!s) break;
-    if (s.secret === cfg.secret) { S.channelIdx = i; S.channelOk = true; changed(); return i; }
+    if (s.secret === cfg.secret) {
+      if (found >= 0) { await writeSlot(i, '', null); log(`Usunięto zdublowany kanał w miejscu ${i}`); if (free < 0) free = i; continue; }
+      found = i;
+      if (s.name !== cfg.name) await writeSlot(i, cfg.name, cfg.secret);
+      continue;
+    }
+    if (s.name && OLD_CH(s.name)) { await writeSlot(i, '', null); log(`Usunięto stary kanał ${s.name} (miejsce ${i})`); if (free < 0) free = i; continue; }
     if (free < 0 && !s.name && /^0+$/.test(s.secret)) free = i;
   }
+  if (found >= 0) { S.channelIdx = found; S.channelOk = true; changed(); return found; }
   if (free < 0) { S.channelOk = false; changed(); throw new Error('Brak wolnego miejsca na kanał akcji w radiu'); }
-  const f = new Uint8Array(50);
-  f[0] = 32; f[1] = free; f.set(enc.encode(cfg.name).subarray(0, 31), 2);
-  f.set(cfg.secret.match(/../g).map((x) => parseInt(x, 16)), 34);
-  const r = await ask(f, [RESP.OK, RESP.ERR], 4000);
-  if (r[0] !== RESP.OK) throw new Error('Radio odrzuciło kanał akcji');
+  await writeSlot(free, cfg.name, cfg.secret);
   S.channelIdx = free; S.channelOk = true; changed();
   log(`Dodano kanał ${cfg.name} w miejscu ${free}`);
   return free;
