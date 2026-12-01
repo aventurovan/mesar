@@ -163,8 +163,11 @@ export class Accounts {
       }
       if (u) {
         const link = await this.newLink(u.id);
-        try { await sendMail(this.env, u.email, 'MeSAR — ustaw hasło', mailText(u, link, false)); } catch (e) { console.log('smtp', String(e)); }
+        let err = '';
+        try { await sendMail(this.env, u.email, 'MeSAR — ustaw hasło', mailText(u, link, false)); } catch (e) { err = String(e && e.message || e); console.log('smtp', err); }
         if (this.env.DEBUG_LINKS === '1') return json({ ok: true, link });   // tylko testy lokalne (wrangler dev)
+        // diagnostyka poczty tylko przy zakładaniu pierwszego admina (konto bez hasła): błąd SMTP, nigdy link
+        if (err && u.role === 'admin' && !u.hash) return json({ ok: true, mailError: err });
       }
       return json({ ok: true });
     }
