@@ -71,3 +71,6 @@ Wspólne:
 - **Numer telefonu obowiązkowy dla wszystkich** (członkowie w koncie, goście przy dołączeniu); widzi go tylko dowódca i raport.
 - **Zgłoszenie i zatwierdzenie:** każde urządzenie zgłasza się do akcji (radiem i internetem), dowódca widzi listę „Oczekujące”, zatwierdza (kod zatwierdzenia idzie radiem i internetem), potem przypisuje zespół i sektor. Przełącznik „zatwierdzaj automatycznie” na duże akcje. Niezatwierdzeni są na mapie szarzy, ich meldunki osobno.
 - Dane osobowe gości (imię, telefon) usuwane razem z danymi akcji po jej zamknięciu i eksporcie raportu.
+
+## Do zrobienia później
+- **ThinkNode M5 (Elecrow) jako companion SAR**: firmware MeSAR companion (jak dla Wio Tracker L1 Pro) na ThinkNode M5 — Paweł kupuje urządzenie (1.12.2026). Sprawdzić wariant MeshCore dla M5, GPS, przycisk SOS, ekran.
