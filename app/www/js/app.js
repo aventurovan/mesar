@@ -24,6 +24,7 @@ import { saria, SP, sariaCfg, setSariaCfg, sariaOn, listActions, loadPlan, planF
 import { ACC, canCommand, refreshAccount, logout, onAccount, hasAccountPin, verifyAccountPin, setAccountPin, groupChannel, needLogin, isDevice, accountLabel, loginPassword, pairDevice, forgotPassword, updateMe, whoIs } from './account.js';
 import { guests, GS, startGuestDemo, guestsOn, guestsAvailable, openGuests, closeGuests, decide as guestDecide, pushPoints as guestPoints, photoUrl as guestPhoto, guestName, startPolling as guestPoll } from './guests.js';
 import QR from '../vendor/qrcode.js';
+import { osm, OS, OSM_CATS, OSM_PRESETS, presetFor, catOf, setOsmCats, setOsmOn, clearOsm, loadOsm, osmTitle, TAG_PL, osmUrl, osmEditUrl } from './osm.js';
 import { car, C, setCarRpt, loadRepeaters, pingCar, startCarLink, snrClass, fmtDb } from './carlink.js';
 
 const $ = (id) => document.getElementById(id);
@@ -347,7 +348,7 @@ function drawPoints() {
 }
 function pointSheet(no, at) {
   const isNew = no == null;
-  const p = isNew ? { no: nextPointNo(), kind: 0, lat: at.lat, lon: at.lon, radius: 0, name: '', note: '' } : { ...A.points.get(no) };
+  const p = isNew ? { no: nextPointNo(), kind: at.kind ?? 0, lat: at.lat, lon: at.lon, radius: at.radius || 0, name: at.name || '', note: at.note || '' } : { ...A.points.get(no) };
   const el = openSheet('', () => {});
   const draw = () => {
     const box = el.querySelector('.sheetbox');
@@ -363,12 +364,72 @@ function pointSheet(no, at) {
     box.querySelectorAll('[data-pk]').forEach((b) => (b.onclick = () => { keep(); p.kind = +b.dataset.pk; draw(); }));
     box.querySelectorAll('[data-pr]').forEach((b) => (b.onclick = () => { keep(); p.radius = +b.dataset.pr; draw(); }));
     if (box.querySelector('#ptDel')) box.querySelector('#ptDel').onclick = () => act(async () => { await removePoint(p.no); el.remove(); render(true); });
-    box.querySelector('#ptSave').onclick = () => act(async () => { keep(); if (!p.name) p.name = POINT_KIND[p.kind]; box.querySelector('#ptSave').disabled = true; await savePoint(p); el.remove(); toast(`Punkt ${p.name}${A.action ? ' wysłany' : ' zapisany'}`, 1800); render(true); });
+    box.querySelector('#ptSave').onclick = () => act(async () => { keep(); if (!p.name) p.name = POINT_KIND[p.kind]; box.querySelector('#ptSave').disabled = true; await savePoint(p); if (at && at.osmId) { const sent = store.get('osmSent', []); if (!sent.includes(at.osmId)) store.set('osmSent', [...sent, at.osmId].slice(-500)); } el.remove(); toast(`Punkt ${p.name}${A.action ? ' wysłany' : ' zapisany'}`, 1800); render(true); });
   };
   draw();
 }
 /* drony: u dowódcy z odbiornika Remote ID (ślad + pilot), u ratownika z ramki DRON */
 const droneIcon = (col, txt) => L.divIcon({ className: '', iconSize: [30, 30], iconAnchor: [15, 15], html: `<svg width="30" height="30" viewBox="0 0 30 30"><g stroke="${col}" stroke-width="2.5" fill="none"><path d="M9 9l12 12M21 9L9 21"/><circle cx="7" cy="7" r="4"/><circle cx="23" cy="7" r="4"/><circle cx="7" cy="23" r="4"/><circle cx="23" cy="23" r="4"/></g><rect x="11" y="11" width="8" height="8" rx="2" fill="${col}"/></svg>` });
+/* obiekty OSM (tylko dowódca): małe kolorowe znaczniki; wysłane do zespołów — z obwódką */
+function drawOsm() {
+  if (!OS.on || !OS.list.length) return;
+  const sent = new Set(store.get('osmSent', [])), bg = cssv('--bg');
+  for (const o of OS.list) {
+    const c = catOf(o.cat); if (!c || !OS.cats.includes(o.cat)) continue;
+    const on = sent.has(o.id);
+    const mk = L.marker([o.lat, o.lon], { icon: L.divIcon({ className: '', iconSize: [22, 22], iconAnchor: [11, 11], html: `<div class="osmk${c[3] ? ' dng' : ''}${on ? ' sent' : ''}" style="background:${c[4]};border-color:${on ? cssv('--text') : bg}">${esc(c[5])}</div>` }), zIndexOffset: -100 }).addTo(layers);
+    mk.on('click', () => osmObjSheet(o));
+    mk.bindTooltip(esc(osmTitle(o)), { className: 'mlbox', direction: 'top', offset: [0, -10] });
+  }
+}
+function osmSheet() {
+  openSheet('', (el, close) => {
+    const box = el.querySelector('.sheetbox');
+    const draw = () => {
+      const groups = [...new Set(OSM_CATS.map((c) => c[2]))];
+      const cnt = (k) => OS.list.filter((o) => o.cat === k).length;
+      const prof = presetFor(wyw.profile), profName = (PROFILES.find((x) => x[0] === wyw.profile) || [])[1] || '';
+      box.innerHTML = `<div class="row between"><div class="t17">Obiekty z OpenStreetMap</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+        <div class="t13 muted">Pobieram dla widocznego fragmentu mapy. Widzisz je tylko Ty — do ratowników idą te, które wyślesz jako punkt.</div>
+        <div class="sec">Szybki wybór</div><div class="row" style="flex-wrap:wrap;gap:6px">
+          <button class="chipsel" data-pre="${prof}">Pod profil: ${esc(profName)}</button><button class="chipsel" data-pre="zagrozenia">Zagrożenia dla ratowników</button><button class="chipsel" data-pre="logistyka">Logistyka</button><button class="chipsel" data-pre="all">Wszystko</button><button class="chipsel" data-pre="none">Nic</button></div>
+        ${groups.map((g) => `<div class="sec">${esc(g)}</div><div class="row" style="flex-wrap:wrap;gap:6px">${OSM_CATS.filter((c) => c[2] === g).map((c) => `<button class="chipsel ${OS.cats.includes(c[0]) ? 'on' : ''}" data-oc="${c[0]}"><span class="osmk sm" style="background:${c[4]}">${esc(c[5])}</span> ${esc(c[1])}${cnt(c[0]) ? ' · ' + cnt(c[0]) : ''}</button>`).join('')}</div>`).join('')}
+        ${OS.err ? `<div class="t13 bad">${esc(OS.err)}</div>` : ''}
+        <div class="row" style="gap:8px"><button class="btn small" id="osmClr" ${OS.list.length ? '' : 'disabled'}>Wyczyść</button><button class="btn small ${OS.on ? 'on' : ''}" id="osmShow" ${OS.list.length ? '' : 'disabled'}>${OS.on ? 'Ukryj' : 'Pokaż'}</button><button class="btn acc grow" id="osmGet" ${OS.busy ? 'disabled' : ''}>${OS.busy ? 'Pobieram…' : 'Pobierz dla widoku'}</button></div>
+        <div class="t12 muted">Dane © współtwórcy OpenStreetMap (ODbL). Błąd w danych? Otwórz obiekt i popraw go w OSM.</div>`;
+      box.querySelector('[data-x]').onclick = close;
+      box.querySelectorAll('[data-oc]').forEach((b) => (b.onclick = () => { const k = b.dataset.oc; setOsmCats(OS.cats.includes(k) ? OS.cats.filter((x) => x !== k) : [...OS.cats, k]); draw(); }));
+      box.querySelectorAll('[data-pre]').forEach((b) => (b.onclick = () => { const k = b.dataset.pre; setOsmCats(k === 'all' ? OSM_CATS.map((c) => c[0]) : k === 'none' ? [] : OSM_PRESETS[k]); draw(); }));
+      box.querySelector('#osmClr').onclick = () => { clearOsm(); draw(); };
+      box.querySelector('#osmShow').onclick = () => { setOsmOn(!OS.on); draw(); };
+      box.querySelector('#osmGet').onclick = () => act(async () => {
+        if (!map) throw new Error('Brak mapy');
+        if (map.getZoom() < 12) throw new Error('Przybliż mapę (obszar do ok. 15 × 15 km)');
+        const b = map.getBounds(); const p = loadOsm({ s: b.getSouth(), w: b.getWest(), n: b.getNorth(), e: b.getEast() }); draw();
+        try { const n = await p; toast(n ? `Pobrano ${n} obiektów` : 'Brak obiektów w tym widoku', 2500); close(); } finally { if (document.body.contains(el)) draw(); }
+      });
+    };
+    draw();
+  });
+}
+function osmObjSheet(o) {
+  const c = catOf(o.cat) || [], t = o.tags, sent = store.get('osmSent', []).includes(o.id);
+  const keys = Object.keys(t).sort((a, b) => (TAG_PL[b] ? 1 : 0) - (TAG_PL[a] ? 1 : 0));
+  const phone = t.phone || t['contact:phone'];
+  const rows = keys.map((k) => `<tr><td class="muted" style="padding:2px 10px 2px 0;vertical-align:top">${esc(TAG_PL[k] || k)}</td><td style="word-break:break-word">${/phone/.test(k) ? `<a href="tel:${esc(t[k].replace(/[^+\d]/g, ''))}">${esc(t[k])}</a>` : esc(t[k])}</td></tr>`).join('');
+  openSheet(`<div class="row between"><div class="t17">${esc(osmTitle(o))}</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+    <div class="t13 muted">${esc(c[1] || '')} · ${o.lat.toFixed(5)} N, ${o.lon.toFixed(5)} E${sent ? ' · <b>wysłany do zespołów</b>' : ''}</div>
+    ${o.cat === 'kolej' ? `<div class="card" style="margin:0"><b>Przejazd kolejowy${t.ref ? ' nr ' + esc(t.ref) : ''}</b><div class="t13">Zagrożenie na torach: dzwoń 112 i podaj numer z żółtej naklejki PLK na przejeździe.${t.ref ? '' : ' W OSM brak numeru — odczytaj go na miejscu.'}</div></div>` : ''}
+    ${phone ? `<a class="btn small" href="tel:${esc(phone.replace(/[^+\d]/g, ''))}">Zadzwoń ${esc(phone)}</a>` : ''}
+    <div style="max-height:38vh;overflow:auto"><table class="t13" style="border-collapse:collapse;width:100%">${rows || '<tr><td class="muted">Brak opisu w OSM</td></tr>'}</table></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><a class="btn small" href="${osmUrl(o)}" target="_blank" rel="noopener">Pokaż w OSM</a><a class="btn small" href="${osmEditUrl(o)}" target="_blank" rel="noopener">Edytuj w OSM</a><button class="btn acc grow" id="osmSend">${A.action ? 'Wyślij do zespołów' : 'Dodaj jako punkt'}</button></div>`, (el, close) => {
+    el.querySelector('#osmSend').onclick = () => {
+      close();
+      const name = osmTitle(o), details = [t.ref && 'nr ' + t.ref, t.height && 'wys. ' + t.height + ' m', t.material, phone && 'tel. ' + phone].filter(Boolean).join(', ');
+      pointSheet(null, { lat: o.lat, lon: o.lon, kind: c[3] ? 5 : 7, name, note: `OSM: ${c[1] || ''}${details ? ' — ' + details : ''}`, radius: c[3] ? 50 : 0, osmId: o.id });
+    };
+  });
+}
 function drawGuests() {
   const col = '#c06bff', sosC = cssv('--sos'), bg = cssv('--bg');
   for (const g of GS.list) {
@@ -424,6 +485,7 @@ function updateMap() {
     L.polygon(drawPts.map((p) => [p.lat, p.lon]), { color: c, weight: 2, fillColor: cssv('--red'), fillOpacity: 0.15 }).addTo(layers);
     drawPts.forEach((p) => L.circleMarker([p.lat, p.lon], { radius: 7, color: '#fff', weight: 3, fillColor: cssv('--red'), fillOpacity: 1 }).addTo(layers));
   }
+  if (me.isCmd && ['mapa', 'sektory'].includes(dtab)) drawOsm();
   drawPoints(); drawMembers(); drawClues(); drawDrones(); if (me.isCmd) drawGuests();
   if (!me.isCmd) { drawMe(); fitMySector(); } else fitAll();
 }
@@ -828,7 +890,7 @@ function scrMapaD() {
       <div style="flex:1"></div><div class="t12 muted" id="apelInfo" style="border:1px dashed var(--bord);border-radius:12px;padding:10px 12px">${apelTxt(list)}</div></div>
     <div class="dmap"><div id="map" class="map"></div>
       <div class="chips" id="secChips">${secChips()}</div>
-      <div style="position:absolute;right:12px;top:12px;z-index:601;display:flex;flex-direction:column;gap:8px;align-items:flex-end"><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button>${wyw.lkp ? `<button class="btn small ${store.get('ringsOn', true) ? 'on' : ''}" id="ringsBtn" style="background:var(--surf)">Kręgi ISRID</button>` : ''}<button class="btn small ${pointMode ? 'on' : ''}" id="ptBtn" style="background:var(--surf)">${pointMode ? 'Dotknij mapy…' : '+ Punkt'}</button></div>
+      <div style="position:absolute;right:12px;top:12px;z-index:601;display:flex;flex-direction:column;gap:8px;align-items:flex-end"><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button>${wyw.lkp ? `<button class="btn small ${store.get('ringsOn', true) ? 'on' : ''}" id="ringsBtn" style="background:var(--surf)">Kręgi ISRID</button>` : ''}<button class="btn small ${pointMode ? 'on' : ''}" id="ptBtn" style="background:var(--surf)">${pointMode ? 'Dotknij mapy…' : '+ Punkt'}</button><button class="btn small ${OS.on && OS.list.length ? 'on' : ''}" id="osmBtn" style="background:var(--surf)">Obiekty OSM${OS.on && OS.list.length ? ' · ' + OS.list.length : ''}</button></div>
       <div class="br"><span class="chip" id="airChip" style="border-radius:10px;padding:8px 12px">Kanał zajęty ${myAirPct().toFixed(1)}% · ostatnia godzina</span></div>
     </div>
     <div class="dcol r"><div class="sec">Dziennik</div><div class="list" id="dziennik">${A.log.slice(-40).reverse().map(logItem).join('') || '<div class="t13 muted">Pusto</div>'}</div>
@@ -1644,6 +1706,7 @@ function bind() {
   app.querySelectorAll('[data-czmin]').forEach((b) => (b.onclick = () => { czuwak.min = +b.dataset.czmin; render(true); }));
   app.querySelectorAll('[data-watch]').forEach((b) => (b.onclick = () => setWatchMin(+b.dataset.watch)));
   app.querySelectorAll('[data-teren]').forEach((b) => (b.onclick = () => { wyw.teren = b.dataset.teren; store.set('wywiad', wyw); render(true); }));
+  if ($('osmBtn')) $('osmBtn').onclick = () => osmSheet();
   if ($('ptBtn')) $('ptBtn').onclick = () => { pointMode = !pointMode; $('ptBtn').classList.toggle('on', pointMode); $('ptBtn').textContent = pointMode ? 'Dotknij mapy…' : '+ Punkt'; };
   if ($('ringsBtn')) $('ringsBtn').onclick = () => { store.set('ringsOn', !store.get('ringsOn', true)); render(true); };
   // zadania
@@ -1813,6 +1876,7 @@ saria.on('plan', (v) => toast(`SARIA: nowa wersja planu (${v})`, 5000));
 saria.on('change', () => { if (me.isCmd && ['wywiad', 'ustawienia', 'mapa', 'sektory'].includes(dtab)) render(); });
 sar.on('log', (e) => { if (me.isCmd && sariaCfg().auto && (isClue(e.code) || e.code === REPORT.FOUND) && e.lat != null && e.seq != null) sendObservation(e, teamOf(e.id) ? teamName(teamOf(e.id)) : '').catch(() => {}); });
 photos.on('change', () => { if (me.isCmd && dtab === 'znaleziska') render(true); });
+osm.on('change', () => { if (me.isCmd && ['mapa', 'sektory'].includes(dtab)) { updateMap(); const b = $('osmBtn'); if (b) { const n = OS.on ? OS.list.length : 0; b.classList.toggle('on', !!n); b.textContent = 'Obiekty OSM' + (n ? ' · ' + n : ''); } } });
 guests.on('change', () => { if (me.isCmd && ['zespoly', 'mapa'].includes(dtab)) render(dtab === 'zespoly'); });
 guests.on('pending', (gid) => { if (me.isCmd) { toast(`Zgłoszenie gościa: ${guestName(gid)} — zatwierdź w Zespołach`, 6000); beep(1); } });
 guests.on('event', (e) => { if (me.isCmd) toast(`Gość ${guestName(e.gid)}: ${e.kind === 'znalezisko' ? 'ZNALEZISKO ' : ''}${e.text || ''}`, 6000); });

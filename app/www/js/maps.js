@@ -165,7 +165,7 @@ function rptLayer() {
 }
 
 /* ---------- WMS ArcGIS (BDL): nazwy warstw z GetCapabilities (zapamiętane), w razie braku — warstwa „0” ---------- */
-async function getText(url) {
+export async function getText(url) {
   if (natHttp()) { const r = await natHttp().get({ url, responseType: 'text' }); return String(r.data); }
   const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status); return r.text();
 }

@@ -62,6 +62,19 @@ Zakładki: Wywiad · Mapa · Zespoły · Sektory · Zadania · Znaleziska · Pok
 7. Udostępnij służbom link tylko do podglądu.
 8. Koniec: Zakończ akcję, raport PDF i GPX.
 
+## Obiekty OpenStreetMap (dowódca)
+
+Przycisk **Obiekty OSM** na mapie dowódcy (zakładki Mapa i Sektory). Kategorie: ławki/wiaty/schrony, punkty widokowe i szczyty,
+cmentarze, kościoły i kapliczki, przystanki; zagrożenia — ruiny i pustostany, bunkry, jaskinie/sztolnie/szyby, urwiska
+i kamieniołomy, maszty/wieże/kominy/słupy WN, zbiorniki/jazy/mosty, przejazdy kolejowe; logistyka — stacje paliw i sklepy, parkingi.
+Szybki wybór: „pod profil” (profil ISRID z wywiadu, np. osoba w kryzysie → widoki, mosty, tory, urwiska, maszty),
+„zagrożenia dla ratowników”, „logistyka”. **Pobierz dla widoku** pyta Overpass o widoczny fragment (zoom ≥ 12, do ok. 15 × 15 km).
+
+Po dotknięciu znacznika: wszystkie znaczniki OSM (numer przejazdu PLK z naklejki, telefon stacji, wysokość i materiał masztu…),
+dla przejazdu przypomnienie „112 + numer z żółtej naklejki”, linki *Pokaż / Edytuj w OSM*. **Wyślij do zespołów** otwiera arkusz
+punktu z podpowiedzianą nazwą, rodzajem (zagrożenie / inny) i notatką — po zapisaniu punkt idzie radiem i internetem
+(i do gości), a znacznik OSM dostaje grubszą obwódkę. Obiekty OSM widzi tylko dowódca; ratownicy dostają wyłącznie wybrane punkty.
+
 ## PIN dowódcy
 
 Przełączenie roli na **Dowódca (wóz)** wymaga PIN-u (Ustawienia → Kim jestem → Rola). Domyślny PIN testowy: **7896**. Dowódca zmienia go w Ustawieniach przyciskiem „Zmień PIN dowódcy”. Po trzech błędnych próbach rola zostaje bez zmian.
