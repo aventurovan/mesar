@@ -1,9 +1,9 @@
 /* MeSAR — logika akcji: pozycje, meldunki z potwierdzeniem, SOS, apel, sektory (docs/PROTOKOL-SAR.md).
  * Transport podawany z zewnątrz (radio albo tryb demo): setTransport({send(text)}); odbiór: onText(from, text, meta). */
-import { T, REPORT, REPORT_LABEL, isStatus, toText, fromText, isSarText, ACTION_FLAG, POS_FLAG, inRange } from './sarproto.js';
+import { T, REPORT, REPORT_LABEL, isStatus, isClue, toText, fromText, isSarText, ACTION_FLAG, POS_FLAG, inRange, TASK_KIND, DEBRIEF_COND } from './sarproto.js';
 import { Emitter, store } from './util.js';
 
-export const sar = new Emitter(); // zdarzenia: change, log(entry), sos(member), alert(text)
+export const sar = new Emitter(); // zdarzenia: change, log(entry), sos(member), alert(text), alarm({kind,id}), czuwak
 const now = () => Date.now();
 
 /* rola i tożsamość: id 0 = dowódca/wóz, 1–6 = ratownicy */
@@ -29,9 +29,12 @@ export const A = {
   apel: null, // {no, at, replies:Set}
   mySector: store.get('mySector', 0),
   air: [], // {ts, ms} — własne nadawanie (szacunek)
+  tasks: new Map(store.get('tasks', [])), // nr sektora → {no, kind, prio, due, goal, notes, seq, sentAt, acks:[id], debrief, overdue}
+  clueMeta: store.get('clueMeta', {}), // „id:seq” znaleziska → {rating: 0 do sprawdzenia | 1 ważne | 2 odrzucone, note}
+  alarms: [], // dowódca: {kind: 'kontakt'|'powrot', id (ratownik albo nr sektora), at, acked}
 };
 const base = () => (A.action ? { lat: A.action.baseLat, lon: A.action.baseLon } : null);
-const save = () => { store.set('action', A.action); store.set('log', A.log.slice(-400)); store.set('sectors', [...A.sectors]); store.set('myStatus', A.myStatus); store.set('mySector', A.mySector); };
+const save = () => { store.set('action', A.action); store.set('log', A.log.slice(-400)); store.set('sectors', [...A.sectors]); store.set('myStatus', A.myStatus); store.set('mySector', A.mySector); store.set('tasks', [...A.tasks]); store.set('clueMeta', A.clueMeta); };
 const changed = () => { save(); sar.emit('change'); };
 
 /* ---------- transport ---------- */
@@ -101,7 +104,7 @@ function logEntry(e) { A.log.push({ ts: now(), ...e }); sar.emit('log', e); }
 export async function startAction({ name, lat, lon, interval = 60 }) {
   const id = Math.floor(Math.random() * 65535) + 1;
   A.action = { id, name, baseLat: +lat.toFixed(6), baseLon: +lon.toFixed(6), interval, joined: true, startedAt: now() };
-  A.log = []; A.sectors.clear(); A.members.clear(); keepMe();
+  A.log = []; A.sectors.clear(); A.members.clear(); A.tasks.clear(); A.clueMeta = {}; A.alarms = []; keepMe();
   changed();
   await announce();
   logEntry({ id: me.id, kind: 'akcja', text: `Start akcji „${name}”` });
@@ -115,7 +118,7 @@ setInterval(() => { if (me.isCmd && A.action) announce().catch(() => {}); }, 10 
 export function joinOffered() {
   if (!A.offered) return;
   A.action = { ...A.offered, joined: true, startedAt: now() };
-  A.offered = null; A.log = []; A.members.clear(); keepMe();
+  A.offered = null; A.log = []; A.members.clear(); A.tasks.clear(); A.alarms = []; keepMe();
   logEntry({ id: me.id, kind: 'akcja', text: 'Dołączono do akcji' });
   changed();
   setStatus(REPORT.ST_READY).catch(() => {});
@@ -148,7 +151,8 @@ function markLog(seqNo, ack) { const e = A.log.find((x) => x.id === me.id && x.s
 
 export async function report(code, text = '') {
   const f = await sendWithAck({ type: T.REPORT, lat: pos.lat ?? base()?.lat, lon: pos.lon ?? base()?.lon, code, ref: A.mySector, text });
-  logEntry({ id: me.id, kind: isStatus(code) ? 'status' : 'meldunek', code, text: REPORT_LABEL[code] + (text ? ` „${text}”` : ''), lat: pos.lat, lon: pos.lon, seq: f.seq, ack: me.isCmd ? 'dowódca' : 'czeka' });
+  logEntry({ id: me.id, kind: isStatus(code) ? 'status' : 'meldunek', code, text: REPORT_LABEL[code] + (text ? ` „${text}”` : ''), note: f.text || '', lat: pos.lat, lon: pos.lon, acc: pos.acc, seq: f.seq, sector: A.mySector, ack: me.isCmd ? 'dowódca' : 'czeka' });
+  poke();
   changed();
   return f;
 }
@@ -216,6 +220,93 @@ export async function sectorStatus(no, status, pct = 0) {
   await tx({ type: T.SECTOR_STATUS, no, status, pct });
 }
 
+/* ---------- karty zadań (dowódca → zespół) i raport po powrocie (zespół → dowódca) ---------- */
+const hm = (ts) => new Date(ts).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
+/* godzina powrotu „HH:MM” → najbliższy taki moment (dziś albo jutro, jeśli minął ponad 6 h temu) */
+export function dueTs(h, m) {
+  if (h == null) return null;
+  const d = new Date(); d.setHours(h, m || 0, 0, 0);
+  if (d.getTime() < now() - 6 * 3600e3) d.setDate(d.getDate() + 1);
+  return d.getTime();
+}
+export async function sendTask(t) {
+  const due = t.due ? new Date(t.due) : null;
+  const f = await tx({ type: T.TASK, no: t.no, kind: t.kind || 0, prio: t.prio || 2, dueH: due ? due.getHours() : null, dueM: due ? due.getMinutes() : null, goal: t.goal || '' });
+  const old = A.tasks.get(t.no) || {};
+  A.tasks.set(t.no, { ...old, ...t, seq: f.seq, sentAt: now(), acks: [], overdue: null });
+  A.alarms = A.alarms.filter((a) => !(a.kind === 'powrot' && a.id === t.no));
+  logEntry({ id: me.id, kind: 'zadanie', text: `Zadanie dla sektora ${t.no}: ${TASK_KIND[t.kind] || ''}${t.goal ? ' – ' + f.goal : ''}${t.due ? ' · powrót ' + hm(t.due) : ''}` });
+  changed();
+}
+export const saveTaskDraft = (t) => { A.tasks.set(t.no, { acks: [], ...A.tasks.get(t.no), ...t }); changed(); };
+export const myTask = () => (A.mySector ? A.tasks.get(A.mySector) || null : null);
+export const myClues = (no) => A.log.filter((e) => e.id === me.id && isClue(e.code) && (!no || e.sector === no));
+export async function debrief({ pct, cond, text = '' }) {
+  const no = A.mySector;
+  if (!no) throw new Error('Brak przydzielonego sektora');
+  const clues = myClues(no).length;
+  const f = await sendWithAck({ type: T.DEBRIEF, no, pct, cond, clues, text });
+  const t = A.tasks.get(no) || { no, acks: [] };
+  t.debrief = { id: me.id, ts: now(), pct, cond, clues, text: f.text, seq: f.seq };
+  A.tasks.set(no, t);
+  logEntry({ id: me.id, kind: 'raport', text: `Raport z sektora ${no}: ${pct}% · warunki ${(DEBRIEF_COND[cond] || '').toLowerCase()} · znalezisk ${clues}`, seq: f.seq, ack: 'czeka' });
+  changed();
+}
+export const setClueMeta = (key, v) => { A.clueMeta[key] = { ...(A.clueMeta[key] || {}), ...v }; changed(); };
+export const clues = () => A.log.filter((e) => isClue(e.code) || e.code === REPORT.FOUND);
+
+/* ---------- kontrola czasu (dowódca): brak kontaktu z ratownikiem i spóźniony powrót zespołu ---------- */
+export const watchMin = () => store.get('watchMin', 10);
+export const setWatchMin = (v) => { store.set('watchMin', v); changed(); };
+const alarmOf = (kind, id) => A.alarms.find((a) => a.kind === kind && a.id === id);
+function raise(kind, id, text, extra = {}) {
+  if (alarmOf(kind, id)) return;
+  A.alarms.push({ kind, id, at: now(), acked: false, ...extra });
+  logEntry({ id: kind === 'kontakt' ? id : 0, kind: 'alarm', text });
+  sar.emit('alarm', { kind, id });
+}
+function clear(kind, id, text) {
+  if (!alarmOf(kind, id)) return;
+  A.alarms = A.alarms.filter((a) => !(a.kind === kind && a.id === id));
+  if (text) logEntry({ id: kind === 'kontakt' ? id : 0, kind: 'alarm', text });
+}
+export function ackAlarm(kind, id) { const a = alarmOf(kind, id); if (a) { a.acked = true; a.ackedAt = now(); changed(); } }
+export const activeAlarms = () => A.alarms.filter((a) => !a.acked);
+function watchTick() {
+  if (!me.isCmd || !A.action) return;
+  const thr = watchMin() * 60e3, t = now();
+  let ch = false;
+  for (const m of A.members.values()) {
+    if (!m.id || !m.heard || m.status === REPORT.ST_DONE) { if (m.id && alarmOf('kontakt', m.id)) { clear('kontakt', m.id); ch = true; } continue; }
+    const s = t - m.heard, a = alarmOf('kontakt', m.id);
+    if (s > thr && !a) { raise('kontakt', m.id, `Brak kontaktu: ${label(m.id)} od ${Math.max(1, Math.round(s / 60e3))} min`, { since: m.heard }); ch = true; }
+    else if (s <= thr && a) { clear('kontakt', m.id, `${label(m.id)} znów w kontakcie (cisza ${Math.max(1, Math.round((m.heard - a.since) / 60e3))} min)`); ch = true; }
+    else if (a && a.acked && t - a.ackedAt > thr) { a.acked = false; a.at = t; sar.emit('alarm', { kind: 'kontakt', id: m.id }); ch = true; } // przypomnienie po kolejnym progu ciszy
+  }
+  for (const k of A.tasks.values()) {
+    if (!k.due || k.debrief || !k.sentAt) continue;
+    if (t > k.due && !alarmOf('powrot', k.no)) { k.overdue = { at: t }; raise('powrot', k.no, `Sektor ${k.no}: minął czas powrotu ${hm(k.due)}, brak raportu`); ch = true; }
+  }
+  if (ch) changed();
+}
+setInterval(watchTick, 5000);
+
+/* ---------- czuwak (ratownik): brak ruchu i brak obsługi telefonu w trakcie przeszukania ---------- */
+export const czuwak = { get on() { return store.get('czuwakOn', true); }, set on(v) { store.set('czuwakOn', !!v); }, get min() { return store.get('czuwakMin', 20); }, set min(v) { store.set('czuwakMin', v); }, asked: 0 };
+let anchor = null, lastPoke = now();
+export function poke() { lastPoke = now(); if (pos.lat != null) anchor = { lat: pos.lat, lon: pos.lon, at: now() }; }
+function czuwakTick() {
+  if (me.isCmd || !A.action || !A.action.joined || A.mySos || !czuwak.on || czuwak.asked) return;
+  if (A.myStatus !== REPORT.ST_SEARCHING || pos.lat == null) return;
+  if (!anchor) { anchor = { lat: pos.lat, lon: pos.lon, at: now() }; return; }
+  const dy = (pos.lat - anchor.lat) * 111320, dx = (pos.lon - anchor.lon) * 111320 * Math.cos(pos.lat * Math.PI / 180);
+  if (Math.hypot(dx, dy) > Math.max(25, (pos.acc || 0) * 1.5)) { anchor = { lat: pos.lat, lon: pos.lon, at: now() }; return; }
+  const lim = czuwak.min * 60e3;
+  if (now() - anchor.at > lim && now() - lastPoke > lim) { czuwak.asked = now(); sar.emit('czuwak'); }
+}
+export function czuwakOk() { czuwak.asked = 0; poke(); }
+setInterval(czuwakTick, 10000);
+
 /* ---------- odbiór ---------- */
 const seen = new Set();
 export function onText(fromName, text, meta = {}) {
@@ -241,12 +332,14 @@ export function onText(fromName, text, meta = {}) {
     case T.REPORT:
       if (isStatus(f.code)) m.status = f.code;
       if (f.lat != null) { m.lat = m.lat ?? f.lat; m.lon = m.lon ?? f.lon; }
-      logEntry({ id: f.id, kind: isStatus(f.code) ? 'status' : 'meldunek', code: f.code, text: REPORT_LABEL[f.code] + (f.text ? ` „${f.text}”` : ''), lat: f.lat, lon: f.lon, seq: f.seq, ack: me.isCmd ? 'przyjęte' : undefined });
+      logEntry({ id: f.id, kind: isStatus(f.code) ? 'status' : 'meldunek', code: f.code, text: REPORT_LABEL[f.code] + (f.text ? ` „${f.text}”` : ''), note: f.text || '', lat: f.lat, lon: f.lon, seq: f.seq, sector: f.ref, ack: me.isCmd ? 'przyjęte' : undefined });
+      if (me.isCmd && isClue(f.code)) sar.emit('alert', `${label(f.id)}: ${REPORT_LABEL[f.code]}${f.text ? ' „' + f.text + '”' : ''}`);
       if (me.isCmd) tx({ type: T.ACK, ackId: f.id, ackSeq: f.seq }).catch(() => {}); // dowódca potwierdza meldunki od razu
       if (f.code === REPORT.TEXT && f.id === 0) sar.emit('alert', `Dowódca: ${f.text}`);
       if (f.code === REPORT.FOUND || f.code === REPORT.NEED_HELP) sar.emit('alert', `${label(f.id)}: ${REPORT_LABEL[f.code]}`);
       break;
     case T.ACK:
+      if (f.ackId === me.id && me.isCmd) for (const t of A.tasks.values()) if (t.seq === f.ackSeq && !t.acks.includes(f.id)) t.acks.push(f.id);
       if (f.ackId === me.id) {
         const p = pending.get(f.ackSeq);
         if (A.mySos && A.mySos.seq === f.ackSeq) { A.mySos.acked = true; logEntry({ id: f.id, kind: 'sos', text: 'Dowódca przyjął SOS' }); sar.emit('alert', 'Dowódca przyjął SOS – pomoc w drodze'); }
@@ -278,6 +371,32 @@ export function onText(fromName, text, meta = {}) {
       if (f.mask & (1 << me.id)) { A.mySector = f.no; sar.emit('alert', `Przydział: sektor ${f.no}`); }
       break;
     case T.SECTOR_STATUS: { const s = A.sectors.get(f.no) || { no: f.no, points: [] }; s.status = f.status; s.pct = f.pct; A.sectors.set(f.no, s); break; }
+    case T.TASK: {
+      const old = A.tasks.get(f.no) || {};
+      const t = { ...old, no: f.no, kind: f.kind, prio: f.prio, goal: f.goal, due: dueTs(f.dueH, f.dueM), seq: f.seq, sentAt: now(), acks: [], debrief: null };
+      A.tasks.set(f.no, t);
+      const sec = A.sectors.get(f.no), mine = A.mySector === f.no || (sec && sec.mask & (1 << me.id));
+      if (mine && !me.isCmd) {
+        tx({ type: T.ACK, ackId: f.id, ackSeq: f.seq }).catch(() => {});
+        logEntry({ id: f.id, kind: 'zadanie', text: `Zadanie ${f.no}: ${TASK_KIND[f.kind] || ''}${f.goal ? ' – ' + f.goal : ''}${t.due ? ' · powrót ' + hm(t.due) : ''}` });
+        sar.emit('alert', `Zadanie: sektor ${f.no}${t.due ? ', powrót ' + hm(t.due) : ''}`);
+      }
+      break;
+    }
+    case T.DEBRIEF: {
+      const t = A.tasks.get(f.no) || { no: f.no, kind: 0, prio: 2, goal: '', acks: [] };
+      t.debrief = { id: f.id, ts: now(), pct: f.pct, cond: f.cond, clues: f.clues, text: f.text, seq: f.seq };
+      t.overdue = null; A.alarms = A.alarms.filter((a) => !(a.kind === 'powrot' && a.id === f.no));
+      A.tasks.set(f.no, t);
+      logEntry({ id: f.id, kind: 'raport', text: `Raport z sektora ${f.no}: ${f.pct}% · warunki ${(DEBRIEF_COND[f.cond] || '').toLowerCase()} · znalezisk ${f.clues}${f.text ? ' · „' + f.text + '”' : ''}`, seq: f.seq, ack: me.isCmd ? 'przyjęte' : undefined });
+      if (me.isCmd) {
+        tx({ type: T.ACK, ackId: f.id, ackSeq: f.seq }).catch(() => {});
+        const st = f.pct >= 90 && f.cond === 0 ? 2 : 1, s = A.sectors.get(f.no);
+        if (s && s.status !== 5) sectorStatus(f.no, st, f.pct).catch(() => {});
+        sar.emit('alert', `${label(f.id)}: raport z sektora ${f.no} (${f.pct}%)`);
+      }
+      break;
+    }
   }
   changed();
   return true;

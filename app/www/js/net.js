@@ -83,7 +83,11 @@ function connect() {
     if (m.t === 'hello' || m.t === 'n') { NS.peers = Math.max(0, (m.n || 1) - 1); changed(); return; }
     if (m.t !== 'm') return;
     if (m.ts) { lastTs = Math.max(lastTs, m.ts); store.set('netTs:' + NS.room.slice(0, 16), lastTs); }
-    try { const o = await open(m.d); if (o && typeof o.x === 'string') { NS.lastRx = Date.now(); net.emit('text', { from: o.f || 'internet', text: o.x }); changed(); } }
+    try {
+      const o = await open(m.d);
+      if (o && typeof o.x === 'string') { NS.lastRx = Date.now(); net.emit('text', { from: o.f || 'internet', text: o.x }); changed(); }
+      else if (o && o.k === 'ph') net.emit('photo', o); // kawałek zdjęcia znaleziska
+    }
     catch { /* inny klucz albo uszkodzone — pomijamy */ }
   };
   s.onclose = () => { clearInterval(ping); ws = null; if (want) { NS.state = 'reconnecting'; changed(); retry(); } };
@@ -99,3 +103,16 @@ export async function netSend(text, from = '') {
   catch { return false; }
 }
 export const netOn = () => NS.state === 'on';
+
+/* zdjęcie znaleziska: tylko internetem (przez radio się nie mieści), w kawałkach po ~1,2 kB (limit serwera 2 kB na wiadomość) */
+export async function netSendPhoto(clueKey, dataUrl) {
+  if (!ws || NS.state !== 'on' || !key) return false;
+  const CH = 1200, n = Math.ceil(dataUrl.length / CH);
+  if (n > 60) return false;
+  for (let i = 0; i < n; i++) {
+    try { ws.send(JSON.stringify({ t: 'm', d: await seal({ k: 'ph', id: clueKey, i, n, c: dataUrl.slice(i * CH, (i + 1) * CH) }) })); } catch { return false; }
+    await new Promise((r) => setTimeout(r, 120));
+  }
+  NS.lastTx = Date.now(); changed();
+  return true;
+}

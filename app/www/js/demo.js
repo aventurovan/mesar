@@ -2,6 +2,7 @@
  * Ramki idą tą samą drogą co z radia (tekst kanału → sar.onText), więc demo sprawdza też kodek i logikę. */
 import { T, REPORT, toText, fromText, isSarText, ACTION_FLAG } from './sarproto.js';
 import { sar, A, me, onText, setTransport, setMyPos, sendSector } from './sar.js';
+import { store } from './util.js';
 
 const BASE = { lat: 49.7838, lon: 19.0581 }; // okolice Bielska-Białej (Beskidy) — tylko do pokazu
 let timer = null, t0 = 0, seqs = {};
@@ -18,7 +19,7 @@ export function startDemo() {
   for (let id = 0; id <= 6; id++) {
     if (id === me.id) continue;
     const lane = id - 3;
-    sims.push({ id, lat: BASE.lat + 0.004 + lane * 0.0006, lon: BASE.lon - 0.0054 + id * 0.0008, dir: 1, bat: 95 - id * 7, silentAfter: id === 4 ? 120 : 0 });
+    sims.push({ id, lat: BASE.lat + 0.004 + lane * 0.0006, lon: BASE.lon - 0.0054 + id * 0.0008, dir: 1, bat: 95 - id * 7, silentAfter: id === 4 ? store.get('demoSilent', 120) : 0 });
   }
   // transport demo: wysłane przez nas ramki „słyszy” symulowana obsada
   setTransport({
@@ -27,7 +28,9 @@ export function startDemo() {
       let f; try { f = fromText(text, base()); } catch { return; }
       if (f.type === T.REPORT && !me.isCmd) setTimeout(() => inject({ type: T.ACK, id: 0, ackId: me.id, ackSeq: f.seq }), 1500);
       if (f.type === T.SOS && !me.isCmd) setTimeout(() => inject({ type: T.ACK, id: 0, ackId: me.id, ackSeq: f.seq }), 6000);
-      if (f.type === T.APEL) for (const s of sims) if (s.id !== 0 && !s.gone) setTimeout(() => inject({ type: T.APEL_REPLY, id: s.id, apel: f.apel, lat: s.lat, lon: s.lon, bat: s.bat }), s.id * 600);
+      if (f.type === T.TASK && me.isCmd) { const sec = A.sectors.get(f.no); for (const x of sims) if (x.id && sec && sec.mask & (1 << x.id)) setTimeout(() => inject({ type: T.ACK, id: x.id, ackId: 0, ackSeq: f.seq }), 800 + x.id * 400); }
+      if (f.type === T.DEBRIEF && !me.isCmd) setTimeout(() => inject({ type: T.ACK, id: 0, ackId: me.id, ackSeq: f.seq }), 1500);
+      if (f.type === T.APEL) for (const s of sims) if (s.id !== 0 && !s.gone && !(s.silentAfter && (Date.now() - t0) / 1000 > s.silentAfter)) setTimeout(() => inject({ type: T.APEL_REPLY, id: s.id, apel: f.apel, lat: s.lat, lon: s.lon, bat: s.bat }), s.id * 600);
     },
   });
   // ratownik: dowódca ogłasza akcję; dowódca: sam ją zakłada w aplikacji
@@ -56,8 +59,13 @@ function tick() {
     const s1 = { no: 1, mask: 14, points: q([-0.0003, -0.0062], [0.0085, -0.0058], [0.0087, -0.0024], [0.0000, -0.0027]) };
     const s2 = { no: 2, mask: 112, points: q([0.0000, -0.0027], [0.0087, -0.0024], [0.0090, 0.0012], [0.0003, 0.0009]) };
     if (me.isCmd) { sendSector(s1).catch(() => {}); sendSector(s2).catch(() => {}); }
-    else { inject({ type: T.SECTOR, id: 0, ...s1 }); inject({ type: T.SECTOR, id: 0, ...s2 }); }
+    else {
+      inject({ type: T.SECTOR, id: 0, ...s1 }); inject({ type: T.SECTOR, id: 0, ...s2 });
+      const due = new Date(Date.now() + 90 * 60e3);
+      inject({ type: T.TASK, id: 0, no: 1, kind: 1, prio: 1, dueH: due.getHours(), dueM: due.getMinutes(), goal: 'potok i ambony' });
+    }
   }
-  if (Math.round(t) % 45 < 3 && t > 10 && !tick.done1) { tick.done1 = true; const s = sims.find((x) => x.id === 2); if (s) inject({ type: T.REPORT, id: 2, lat: s.lat, lon: s.lon, code: REPORT.CLUE, ref: 1, text: 'but, rozm. 42' }); }
-  if (t > 25 && !tick.done2) { tick.done2 = true; for (const s of sims) if (s.id) inject({ type: T.REPORT, id: s.id, lat: s.lat, lon: s.lon, code: REPORT.ST_SEARCHING, ref: s.id <= 3 ? 1 : 2, text: '' }); }
+  if (Math.round(t) % 45 < 3 && t > 10 && !tick.done1) { tick.done1 = true; const s = sims.find((x) => x.id === 2); if (s) inject({ type: T.REPORT, id: 2, lat: s.lat, lon: s.lon, code: REPORT.CL_CLOTH, ref: 1, text: 'but, rozm. 42' }); }
+  if (t > 18 && !tick.done3) { tick.done3 = true; const s = sims.find((x) => x.id === 5); if (s) inject({ type: T.REPORT, id: 5, lat: s.lat, lon: s.lon, code: REPORT.CL_PRINT, ref: 2, text: 'ślady w błocie' }); }
+  if (t > 25 && !tick.done2) { tick.done2 = true; for (const s of sims) if (s.id && !(s.silentAfter && t > s.silentAfter)) inject({ type: T.REPORT, id: s.id, lat: s.lat, lon: s.lon, code: REPORT.ST_SEARCHING, ref: s.id <= 3 ? 1 : 2, text: '' }); }
 }

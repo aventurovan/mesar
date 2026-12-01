@@ -24,6 +24,14 @@ const char* sar::codeLabel(uint8_t c) {
     case FOUND: return "ODNALEZIONO";
     case CALL_ME: return "Wezwij do mnie";
     case LOW_BATT: return "Niska bateria";
+    case 0x08: return "Wszystko OK";
+    case 0x30: return "Znalezisko: odzież";
+    case 0x31: return "Znalezisko: przedmiot";
+    case 0x32: return "Znalezisko: ślady stóp";
+    case 0x33: return "Znalezisko: świadek";
+    case 0x34: return "Znalezisko: pies";
+    case 0x35: return "Znalezisko: ślady pobytu";
+    case 0x36: return "Znalezisko: inne";
     case TEXT: return "Wiadomość";
     case ST_READY: return "W gotowości";
     case ST_SEARCHING: return "Sprawdzanie sektora";

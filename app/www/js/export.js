@@ -1,8 +1,9 @@
 /* MeSAR — eksport plików: ślad GPX i raport z akcji (HTML do wydruku jako PDF).
  * W aplikacji natywnej plik trafia do pamięci podręcznej i otwiera się systemowe „Udostępnij”
  * (zapis w Plikach, mail, AirDrop, drukowanie do PDF). W przeglądarce plik się pobiera. */
-import { A, me, label, TEAMS } from './sar.js';
-import { REPORT_LABEL, SECTOR_STATUS } from './sarproto.js';
+import { A, me, label, TEAMS, clues } from './sar.js';
+import { REPORT, REPORT_LABEL, SECTOR_STATUS, TASK_KIND, DEBRIEF_COND } from './sarproto.js';
+import { getPhoto } from './photos.js';
 import { esc } from './util.js';
 
 const native = () => window.Capacitor?.isNativePlatform?.();
@@ -44,20 +45,52 @@ export async function exportAllGpx() {
 }
 
 /* raport dowódcy: dane akcji, obsada, sektory z pokryciem, dziennik. Otwórz i „Drukuj → Zapisz jako PDF”. */
-export async function exportReport({ wywiad = {}, coverage = () => 0, secName = (n) => 'S-' + n } = {}) {
+const CSS = `body{font:14px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;margin:24px;color:#111}h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:22px 0 6px;border-bottom:2px solid #111;padding-bottom:4px}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:5px 8px;border-bottom:1px solid #ccc;vertical-align:top}th{width:180px;color:#444;font-weight:600}small{color:#666}.m{color:#555}img{max-width:220px;border-radius:6px}.line{border-bottom:1px solid #999;height:28px}@media print{body{margin:12mm}}`;
+const PRIO = { 1: 'wysoki', 2: 'normalny', 3: 'niski' };
+const RATING = ['do sprawdzenia', 'WAŻNE', 'odrzucone'];
+
+/* karta zadania na odprawę (A4): sektor, cel, powrót, opis zaginionego, miejsce na raport po powrocie */
+export async function exportTaskCard({ sector, task = {}, secName, teams = [], wywiad = {}, area = 0, profileName = '' }) {
+  const a = A.action || {}, t = task || {};
+  const pts = (sector.points || []).map((p, i) => `<tr><td>${String.fromCharCode(65 + i)}</td><td>${p.lat.toFixed(5)} N</td><td>${p.lon.toFixed(5)} E</td></tr>`).join('');
+  const html = `<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Karta zadania ${secName(sector.no)}</title><style>${CSS}</style></head><body>
+<h1>Karta zadania · ${secName(sector.no)}</h1><div class="m">${esc(a.name || 'Akcja')} · wydano ${new Date().toLocaleString('pl-PL')} · MeSAR</div>
+<h2>Zadanie</h2><table>
+<tr><th>Zespół</th><td>${esc(teams.join(', ') || '—')}${teams.length ? ' · ' + teams.map((x) => (TEAMS[x] || []).map((i) => esc(label(i))).join(', ')).join(' / ') : ''}</td></tr>
+<tr><th>Rodzaj przeszukania</th><td>${esc(TASK_KIND[t.kind] || '—')}</td></tr><tr><th>Priorytet</th><td>${esc(PRIO[t.prio] || '—')}</td></tr>
+<tr><th>Cel</th><td>${esc(t.goal || '—')}</td></tr><tr><th>Powrót do</th><td><b>${t.due ? hhmm(t.due) : '—'}</b></td></tr>
+<tr><th>Uwagi</th><td>${esc(t.notes || '—').replace(/\n/g, '<br>')}</td></tr>
+<tr><th>Powierzchnia</th><td>${area.toLocaleString('pl-PL', { maximumFractionDigits: 1 })} ha</td></tr></table>
+<h2>Narożniki sektora</h2><table><tr><th>Pkt</th><th>Szerokość</th><th>Długość</th></tr>${pts}</table>
+<h2>Osoba zaginiona</h2><table>${[['Kto', wywiad.kto], ['Wiek', wywiad.wiek], ['Ubiór i wygląd', wywiad.ubior], ['Zdrowie', wywiad.zdrowie], ['Profil', profileName], ['Ostatnio widziany', wywiad.kiedy], ['Kierunek / cel', wywiad.kierunek]].filter(([, v]) => v).map(([k, v]) => `<tr><th>${k}</th><td>${esc(v)}</td></tr>`).join('') || '<tr><td>—</td></tr>'}</table>
+<h2>Łączność i bezpieczeństwo</h2><table><tr><th>Brak kontaktu</th><td>Dowódca alarmuje po kilku minutach ciszy. Co jakiś czas sprawdź, czy radio i telefon mają zasięg.</td></tr><tr><th>Po odnalezieniu</th><td>Meldunek ODNALEZIONO, nie zostawiać osoby samej, pierwsza pomoc, czekać na decyzję dowódcy.</td></tr></table>
+<h2>Raport po powrocie (wypełnij)</h2><table><tr><th>Przeszukano (%)</th><td class="line"></td></tr><tr><th>Warunki</th><td>dobre / średnie / słabe</td></tr><tr><th>Znaleziska</th><td class="line"></td></tr><tr><th>Miejsca nieprzeszukane</th><td class="line"></td></tr><tr><th>Uwagi</th><td class="line"></td></tr><tr><th>Godzina powrotu, podpis</th><td class="line"></td></tr></table>
+</body></html>`;
+  await saveFile(`MeSAR-karta-${secName(sector.no)}-${stamp()}.html`, html, 'text/html');
+}
+
+export async function exportReport({ wywiad = {}, coverage = () => 0, secName = (n) => 'S-' + n, clueNo = () => 0 } = {}) {
   const a = A.action || {};
   const start = a.startedAt ? new Date(a.startedAt) : null;
   const rows = (pairs) => pairs.filter(([, v]) => v).map(([k, v]) => `<tr><th>${k}</th><td>${esc(v)}</td></tr>`).join('');
   const team = Object.entries(TEAMS).map(([t, ids]) => `<tr><th>${t}</th><td>${ids.map((i, n) => esc(label(i)) + (n === 0 ? ' (nawigator)' : '')).join(', ')}</td></tr>`).join('');
   const secs = [...A.sectors.values()].map((s) => `<tr><td>${secName(s.no)}</td><td>${esc(SECTOR_STATUS[s.status] || '')}</td><td>${coverage(s)}%</td></tr>`).join('');
+  const tasks = [...A.tasks.values()].filter((t) => t.sentAt).sort((x, y) => x.no - y.no).map((t) => `<tr><td>${secName(t.no)}</td><td>${esc(TASK_KIND[t.kind] || '')}${t.goal ? '<br><small>' + esc(t.goal) + '</small>' : ''}</td><td>${hhmm(t.sentAt)}${t.due ? ' → ' + hhmm(t.due) : ''}</td><td>${t.debrief ? `${esc(label(t.debrief.id))} ${hhmm(t.debrief.ts)}: ${t.debrief.pct}%, warunki ${esc((DEBRIEF_COND[t.debrief.cond] || '').toLowerCase())}, znalezisk ${t.debrief.clues}${t.debrief.text ? ', „' + esc(t.debrief.text) + '”' : ''}` : '<small>brak raportu</small>'}</td></tr>`).join('');
+  let cl = '';
+  for (const e of clues()) {
+    const k = e.id + ':' + e.seq, ph = await getPhoto(k), meta = A.clueMeta[k] || {};
+    cl += `<tr><td>${e.code === REPORT.FOUND ? '!' : clueNo(e)}</td><td>${hhmm(e.ts)}</td><td>${esc(label(e.id))}</td><td>${esc(e.text)}${e.lat != null ? `<br><small>${e.lat.toFixed(5)} N, ${e.lon.toFixed(5)} E${e.sector ? ' · ' + secName(e.sector) : ''}</small>` : ''}${ph ? `<br><img src="${ph}" alt="zdjęcie">` : ''}</td><td>${e.code === REPORT.FOUND ? '' : RATING[meta.rating || 0]}</td></tr>`;
+  }
   const log = A.log.map((e) => `<tr><td>${hhmm(e.ts)}</td><td>${esc(label(e.id))}</td><td>${esc(e.text)}${e.ack ? ` <small>(${esc(e.ack)})</small>` : ''}</td></tr>`).join('');
   const html = `<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Raport – ${esc(a.name || 'akcja')}</title>
-<style>body{font:14px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;margin:24px;color:#111}h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:22px 0 6px;border-bottom:2px solid #111;padding-bottom:4px}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:5px 8px;border-bottom:1px solid #ccc;vertical-align:top}th{width:180px;color:#444;font-weight:600}small{color:#666}.m{color:#555}@media print{body{margin:12mm}}</style></head><body>
+<style>${CSS}</style></head><body>
 <h1>Raport z akcji: ${esc(a.name || '—')}</h1><div class="m">Wygenerowano ${new Date().toLocaleString('pl-PL')} · MeSAR</div>
 <h2>Akcja</h2><table>${rows([['Start', start && start.toLocaleString('pl-PL')], ['Czas trwania', start && Math.round((Date.now() - start) / 60000) + ' min'], ['Punkt bazowy', a.baseLat != null && `${a.baseLat.toFixed(5)} N, ${a.baseLon.toFixed(5)} E`], ['Pozycja co', a.interval && a.interval + ' s'], ['Nr zdarzenia / SWD', wywiad.swd]])}</table>
-<h2>Osoba zaginiona</h2><table>${rows([['Imię / kryptonim', wywiad.kto], ['Wiek', wywiad.wiek], ['Ubiór i wygląd', wywiad.ubior], ['Zdrowie', wywiad.zdrowie], ['Profil', wywiad.profileName], ['Ostatnio widziany', wywiad.kiedy], ['Kto widział', wywiad.ktoWidzial], ['Kierunek / cel', wywiad.kierunek], ['Ostatnie znane miejsce', wywiad.lkp && `${wywiad.lkp.lat.toFixed(5)} N, ${wywiad.lkp.lon.toFixed(5)} E`], ['Zgłaszający', wywiad.zglaszajacy]]) || '<tr><td>—</td></tr>'}</table>
+<h2>Osoba zaginiona</h2><table>${rows([['Imię / kryptonim', wywiad.kto], ['Wiek', wywiad.wiek], ['Ubiór i wygląd', wywiad.ubior], ['Zdrowie', wywiad.zdrowie], ['Profil', wywiad.profileName], ['Ostatnio widziany', wywiad.kiedy], ['Kto widział', wywiad.ktoWidzial], ['Kierunek / cel', wywiad.kierunek], ['Ostatnie znane miejsce', wywiad.lkp && `${wywiad.lkp.lat.toFixed(5)} N, ${wywiad.lkp.lon.toFixed(5)} E`], ['Kręgi ISRID', wywiad.rings], ['Zgłaszający', wywiad.zglaszajacy]]) || '<tr><td>—</td></tr>'}</table>
 <h2>Obsada</h2><table>${team}<tr><th>Dowódca</th><td>${esc(label(0))} (wóz)</td></tr></table>
 <h2>Sektory</h2><table><tr><th>Sektor</th><th>Status</th><th>Pokrycie (szac.)</th></tr>${secs || '<tr><td colspan="3">brak</td></tr>'}</table>
+<h2>Zadania</h2><table><tr><th>Sektor</th><th>Zadanie</th><th>Wydano → powrót</th><th>Raport po powrocie</th></tr>${tasks || '<tr><td colspan="4">brak</td></tr>'}</table>
+<h2>Znaleziska</h2><table><tr><th>Nr</th><th>Czas</th><th>Kto</th><th>Opis</th><th>Ocena</th></tr>${cl || '<tr><td colspan="5">brak</td></tr>'}</table>
 <h2>Dziennik</h2><table><tr><th>Czas</th><th>Kto</th><th>Zdarzenie</th></tr>${log || '<tr><td colspan="3">pusty</td></tr>'}</table>
 <p class="m">Pokrycie liczone z punktów pozycji, które doszły przez radio. Ślady wszystkich osób w osobnym pliku GPX.</p>
 </body></html>`;

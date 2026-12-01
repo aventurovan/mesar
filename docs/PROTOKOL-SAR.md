@@ -92,7 +92,20 @@ Kody meldunków:
 | 0x05 | **ODNALEZIONO** |
 | 0x06 | Wezwij do mnie |
 | 0x07 | Niska bateria |
+| 0x08 | Wszystko OK (odpowiedź na wywołanie dowódcy) |
 | 0x10 | Wolny tekst |
+
+Rodzaje znalezisk (meldunek z pozycją, tekst = opis do 12 B; zdjęcie tylko łączem internetowym):
+
+| Kod | Znalezisko |
+|---|---|
+| 0x30 | Odzież |
+| 0x31 | Przedmiot |
+| 0x32 | Ślady stóp |
+| 0x33 | Świadek |
+| 0x34 | Wskazanie psa |
+| 0x35 | Ślady pobytu (ognisko, opakowania) |
+| 0x36 | Inne |
 
 Kody statusu zespołu (jak w SIRON):
 
@@ -136,10 +149,23 @@ Statusy sektora (kolory jak w SIRON):
 | 5 | Zakaz wejścia | czarny |
 | 6 | W trakcie | (kolor zespołu) |
 
+### 0x0D ZADANIE (≤ 27 B, dowódca)
+Karta zadania dla sektora. Nagłówek 4 + nr sektora 1 + rodzaj 1 (0 szybkie, 1 szczegółowe, 2 wzdłuż linii, 3 punkt/obiekt) + priorytet 1 (1 wysoki, 2 normalny, 3 niski) + godzina powrotu 1 (0–23, 255 = brak) + minuta 1 + cel do 18 B UTF-8.
+Ratownicy przypisani do sektora odpowiadają ACK (seq ramki ZADANIE) — dowódca widzi, kto potwierdził. Godzina powrotu jest lokalna (czas telefonu); po jej upływie bez raportu dowódca dostaje alarm.
+
+### 0x0E RAPORT PO POWROCIE (≤ 21 B)
+Nagłówek 4 + nr sektora 1 + przeszukane % 1 + warunki 1 (0 dobre, 1 średnie, 2 słabe) + liczba znalezisk 1 + uwagi do 12 B. Z ACK jak meldunek.
+Dowódca ustawia status sektora sam: ≥ 90% i dobre warunki → przeszukany, inaczej → do ponownego (i rozsyła STATUS SEKTORA). POD w aplikacji ≈ przeszukane % × 0,8 / 0,6 / 0,4 (szacunek).
+
 ### 0x0A AKCJA (18 B, dowódca, podpisana)
 Przy starcie i co 10 min. Nagłówek 4 + ID akcji 2 + baza lat/lon int32 1e-6 (8 B) + interwał pozycji 1 + flagi 1 (bit 0: tryb akcji, bit 1: koniec akcji) + rezerwa 2. Podpis: rozdz. 5.
 
 ---
+
+### Kontrola czasu (logika w aplikacji dowódcy, bez nowych ramek)
+- **Brak kontaktu:** brak jakiejkolwiek ramki od ratownika przez ustawiony próg (5–30 min, domyślnie 10) → alarm dźwiękowy, wpis w dzienniku, przycisk „Wywołaj” (wiadomość „<kryptonim> odezwij”). Przyjęty alarm przypomina się po kolejnym progu ciszy. Ratownik ze statusem „Praca zakończona” nie jest pilnowany.
+- **Spóźniony powrót:** minęła godzina powrotu z ramki ZADANIE, a nie ma RAPORTU PO POWROCIE.
+- **Czuwak (telefon ratownika):** w statusie „Sprawdzanie sektora”, gdy przez 10–30 min (domyślnie 20) pozycja nie zmienia się o więcej niż 25 m i nikt nie dotyka telefonu — pytanie „Wszystko w porządku?”; bez odpowiedzi w 60 s → SOS z przyczyną 2 (brak ruchu).
 
 ## 4. Przekazywanie (firmware MeSAR RPT i repeater w aucie)
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { T, encode, decode, toText, fromText, isSarText, b64u, unb64u, cutText, airtimeMs, REPORT } from '../www/js/sarproto.js';
+import { T, encode, decode, toText, fromText, isSarText, b64u, unb64u, cutText, airtimeMs, REPORT, isClue } from '../www/js/sarproto.js';
 const base = { lat: 49.8225, lon: 19.0444 };
 let n = 0;
 const ok = (name, fn) => { fn(); n++; console.log('ok', name); };
@@ -53,6 +53,19 @@ ok('AKCJA 18 B', () => {
   const d = decode(encode(f));
   assert.equal(d.action, 4242); assert.equal(d.interval, 45); assert.ok(Math.abs(d.baseLat - 49.8225) < 1e-6);
 });
+ok('ZADANIE ≤ 27 B z godziną powrotu i celem', () => {
+  const f = { type: T.TASK, id: 0, seq: 40, no: 3, kind: 1, prio: 1, dueH: 14, dueM: 30, goal: 'potok i ambony, żółta kurtka' };
+  const b = encode(f, base); assert.ok(b.length <= 27, 'długość ' + b.length);
+  const d = decode(b, base);
+  assert.equal(d.no, 3); assert.equal(d.kind, 1); assert.equal(d.prio, 1); assert.equal(d.dueH, 14); assert.equal(d.dueM, 30); assert.equal(d.goal, cutText(f.goal, 18));
+  assert.equal(rt({ type: T.TASK, id: 0, seq: 41, no: 2, goal: '' }).dueH, null);
+});
+ok('RAPORT PO POWROCIE ≤ 21 B', () => {
+  const f = { type: T.DEBRIEF, id: 1, seq: 42, no: 3, pct: 85, cond: 2, clues: 2, text: 'gęste jeżyny' };
+  const b = encode(f, base); assert.ok(b.length <= 21, 'długość ' + b.length);
+  const d = decode(b, base); assert.equal(d.pct, 85); assert.equal(d.cond, 2); assert.equal(d.clues, 2); assert.equal(d.text, cutText(f.text));
+});
+ok('kody znalezisk', () => { assert.ok(isClue(REPORT.CLUE) && isClue(REPORT.CL_CLOTH) && isClue(REPORT.CL_OTHER)); assert.ok(!isClue(REPORT.FOUND) && !isClue(REPORT.ST_READY)); });
 ok('base64url w obie strony', () => {
   for (let len = 0; len < 30; len++) { const b = Uint8Array.from({ length: len }, (_, i) => (i * 37 + len) & 255); assert.deepEqual(unb64u(b64u(b)), b); }
 });

@@ -5,24 +5,33 @@
 
 export const T = {
   POS: 0x01, REPORT: 0x02, ACK: 0x03, APEL: 0x04, APEL_REPLY: 0x05, SOS: 0x06, SOS_END: 0x07,
-  SECTOR: 0x08, SECTOR_STATUS: 0x09, ACTION: 0x0a, PRESET: 0x0b, SETTING: 0x0c,
+  SECTOR: 0x08, SECTOR_STATUS: 0x09, ACTION: 0x0a, PRESET: 0x0b, SETTING: 0x0c, TASK: 0x0d, DEBRIEF: 0x0e,
 };
 export const TYPE_NAME = Object.fromEntries(Object.entries(T).map(([k, v]) => [v, k]));
 
 /* kody meldunków i statusów zespołu */
 export const REPORT = {
-  SECTOR_DONE: 0x01, NO_ACCESS: 0x02, CLUE: 0x03, NEED_HELP: 0x04, FOUND: 0x05, CALL_ME: 0x06, LOW_BATT: 0x07, TEXT: 0x10,
+  SECTOR_DONE: 0x01, NO_ACCESS: 0x02, CLUE: 0x03, NEED_HELP: 0x04, FOUND: 0x05, CALL_ME: 0x06, LOW_BATT: 0x07, OK: 0x08, TEXT: 0x10,
   ST_READY: 0x20, ST_SEARCHING: 0x21, ST_RETURN: 0x22, ST_DONE: 0x23,
+  CL_CLOTH: 0x30, CL_ITEM: 0x31, CL_PRINT: 0x32, CL_WITNESS: 0x33, CL_DOG: 0x34, CL_SIGN: 0x35, CL_OTHER: 0x36,
 };
+/* rodzaje znalezisk (meldunek z kodem 0x30–0x36; 0x03 = znalezisko bez rodzaju) */
+export const CLUE_KINDS = [[0x30, 'Odzież'], [0x31, 'Przedmiot'], [0x32, 'Ślady stóp'], [0x33, 'Świadek'], [0x34, 'Wskazanie psa'], [0x35, 'Ślady pobytu'], [0x36, 'Inne']];
+export const isClue = (code) => code === 0x03 || (code >= 0x30 && code <= 0x36);
 export const REPORT_LABEL = {
   0x01: 'Sektor zakończony', 0x02: 'Miejsce niedostępne', 0x03: 'Ślad / przedmiot', 0x04: 'Potrzebuję wsparcia',
-  0x05: 'ODNALEZIONO', 0x06: 'Wezwij do mnie', 0x07: 'Niska bateria', 0x10: 'Wiadomość',
+  0x05: 'ODNALEZIONO', 0x06: 'Wezwij do mnie', 0x07: 'Niska bateria', 0x08: 'Wszystko OK', 0x10: 'Wiadomość',
+  0x30: 'Znalezisko: odzież', 0x31: 'Znalezisko: przedmiot', 0x32: 'Znalezisko: ślady stóp', 0x33: 'Znalezisko: świadek',
+  0x34: 'Znalezisko: wskazanie psa', 0x35: 'Znalezisko: ślady pobytu', 0x36: 'Znalezisko: inne',
   0x20: 'W gotowości', 0x21: 'Sprawdzanie sektora', 0x22: 'Powrót', 0x23: 'Praca zakończona',
 };
 export const isStatus = (code) => code >= 0x20 && code <= 0x23;
 
 export const SECTOR_STATUS = ['Do przeszukania', 'Do ponownego', 'Przeszukany', 'Nad wodą', 'Dron / śmigłowiec', 'Zakaz wejścia', 'W trakcie'];
 export const SOS_REASON = ['Przycisk w aplikacji', 'Przycisk na radiu', 'Brak ruchu'];
+/* karta zadania: rodzaj przeszukania i warunki w raporcie po powrocie */
+export const TASK_KIND = ['Szybkie (hasty)', 'Szczegółowe', 'Wzdłuż linii', 'Punkt / obiekt'];
+export const DEBRIEF_COND = ['Dobre', 'Średnie', 'Słabe'];
 
 /* pozycja względem bazy akcji: 1e-5° na jednostkę, int24 (±0,83°) */
 const RES = 1e-5;
@@ -83,6 +92,10 @@ export function encode(f, base) {
       break;
     }
     case T.SECTOR_STATUS: w.u8(f.no).u8(f.status).u8(f.pct || 0); break;
+    /* ZADANIE (≤ 27 B): sektor, rodzaj, priorytet, godzina powrotu (255 = brak), cel do 18 B */
+    case T.TASK: w.u8(f.no).u8(f.kind || 0).u8(f.prio || 2).u8(f.dueH ?? 255).u8(f.dueM ?? 0).bytes(te.encode(cutText(f.goal, 18))); break;
+    /* RAPORT PO POWROCIE (≤ 21 B): sektor, przeszukane %, warunki, liczba znalezisk, uwagi do 12 B */
+    case T.DEBRIEF: w.u8(f.no).u8(Math.min(100, f.pct || 0)).u8(f.cond || 0).u8(Math.min(255, f.clues || 0)).bytes(te.encode(cutText(f.text))); break;
     case T.ACTION:
       w.u16(f.action).i32(Math.round(f.baseLat * 1e6)).i32(Math.round(f.baseLon * 1e6)).u8(f.interval || 60).u8(f.flags || 0).u16(0);
       break;
@@ -116,6 +129,8 @@ export function decode(bytes, base) {
       break;
     }
     case T.SECTOR_STATUS: f.no = r.u8(); f.status = r.u8(); f.pct = r.u8(); break;
+    case T.TASK: { f.no = r.u8(); f.kind = r.u8(); f.prio = r.u8(); const h = r.u8(), m = r.u8(); f.dueH = h === 255 ? null : h; f.dueM = h === 255 ? null : m; f.goal = td.decode(r.rest()); break; }
+    case T.DEBRIEF: f.no = r.u8(); f.pct = r.u8(); f.cond = r.u8(); f.clues = r.u8(); f.text = td.decode(r.rest()); break;
     case T.ACTION: f.action = r.u16(); f.baseLat = r.i32() / 1e6; f.baseLon = r.i32() / 1e6; f.interval = r.u8(); f.flags = r.u8(); r.u16(); break;
     default: throw new Error('nieznany typ ramki ' + f.type);
   }

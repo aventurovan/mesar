@@ -234,3 +234,25 @@ input, textarea { -webkit-user-select: text; user-select: text; -webkit-touch-ca
 .confbox { width: 100%; max-width: 340px; background: var(--surf); border: 1px solid var(--acc); border-radius: 22px; padding: 18px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .confbar { width: 100%; height: 4px; border-radius: 4px; background: color-mix(in srgb, var(--text) 12%, transparent); overflow: hidden; }
 .confbar > div { width: 100%; height: 100%; background: var(--acc); transition: width 3s linear; }
+/* kontrola czasu: pasek alarmów dowódcy */
+.alarms { display: flex; flex-direction: column; gap: 6px; padding: 8px 20px; background: var(--red-bg); border-bottom: 2px solid var(--red); flex: none; }
+.alarm { display: flex; align-items: center; gap: 10px; color: var(--red-t); font-size: 15px; }
+.alarm .d { width: 12px; height: 12px; border-radius: 50%; background: var(--sos); flex: none; animation: blink 1s steps(2) infinite; }
+.alarm .btn { min-height: 38px; }
+@keyframes blink { 50% { opacity: .25; } }
+.badge { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--acc); color: var(--on-acc); font-size: 12px; line-height: 20px; margin-left: 4px; }
+.t12.acc, b.acc { color: var(--acc); }
+/* wywiad: wskazówki i pierścienie ISRID */
+.hints { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.55; color: var(--dim); }
+.hints li { margin-bottom: 4px; }
+.rings { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.rings > div { border: 1px solid var(--bord); border-radius: 12px; padding: 6px 8px; display: flex; flex-direction: column; }
+.rings span { font-size: 12px; color: var(--muted); } .rings b { font-size: 15px; }
+/* znaleziska */
+.thumb { width: 64px; height: 48px; object-fit: cover; border-radius: 8px; border: 1px solid var(--bord); flex: none; cursor: pointer; }
+.num { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--acc); display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 12px; flex: none; }
+.num.bad { border-color: var(--red); }
+.ditem.sel { border-color: var(--acc); }
+/* czuwak: jak potwierdzenie, ale nad wszystkim i bez zamykania kliknięciem w tło */
+#czuwak { position: fixed; inset: 0; z-index: 2700; background: rgba(120,0,0,.7); display: flex; align-items: center; justify-content: center; padding: 20px; }
+#czuwak .confbox { border-color: var(--red); }

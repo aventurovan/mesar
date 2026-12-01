@@ -5,12 +5,15 @@ import {
   sar, A, me, pos, setMyPos, setTransport, onText, startAction, joinOffered, endAction, report, setStatus,
   sos, cancelSos, ack, apel, sendSector, sectorStatus, membersList, silentFor, label, roster, setRoster, setMySector, myAirPct,
   broadcast, TEAMS, teamOf, teamMask,
+  sendTask, saveTaskDraft, myTask, myClues, debrief, setClueMeta, clues, watchMin, setWatchMin, ackAlarm, activeAlarms, czuwak, czuwakOk, poke,
 } from './sar.js';
-import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON } from './sarproto.js';
+import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TASK_KIND, DEBRIEF_COND, cutText } from './sarproto.js';
+import { PROFILES, HINTS, rings, parseOwn, normProfile, RING_PCT } from './isrid.js';
+import { photos, shrink, putPhoto, sendPhoto, hasPhoto, photoSync, warmPhotos, pendingPhotos } from './photos.js';
 import { demo, startDemo, stopDemo } from './demo.js';
 import { gps, G, startPhone, setMode as setGpsMode, enableWioGps, openSettings, status as gpsStatus } from './gps.js';
 import { store, esc, ago, distBearing, fmtDist } from './util.js';
-import { exportMyGpx, exportAllGpx, exportReport } from './export.js';
+import { exportMyGpx, exportAllGpx, exportReport, exportTaskCard } from './export.js';
 import { BASES, OVERLAYS, mapCfg, setMapCfg, mapyKey, applyLayers, tileCount, tileClear, downloadArea, estimateTiles, OFFLINE_KEYS } from './maps.js';
 import { net, NS, netSend, netOn, startNet, setNet, netUrl, netEnabled } from './net.js';
 import { loadConditions, lastConditions, windChill, dirName, sunInfo } from './imgw.js';
@@ -117,6 +120,22 @@ function toast(text, ms = 4000) {
   navigator.vibrate?.([200, 100, 200]);
 }
 sar.on('alert', (t) => { if (!A.mySos) toast(t); });
+/* sygnał dźwiękowy (alarmy dowódcy, czuwak) — WebAudio, bez plików */
+let actx = null;
+function beep(n = 3, f = 880) {
+  try {
+    actx ||= new (window.AudioContext || window.webkitAudioContext)();
+    for (let i = 0; i < n; i++) {
+      const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + i * 0.35;
+      o.frequency.value = f; o.type = 'square'; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+      o.connect(g).connect(actx.destination); o.start(t); o.stop(t + 0.3);
+    }
+  } catch { /* brak dźwięku */ }
+}
+const alarmText = (a) => (a.kind === 'kontakt' ? `Brak kontaktu: ${label(a.id)} · ${shortAgo(Date.now() - (A.members.get(a.id)?.heard || a.at))}` : `Sektor ${secName(a.id)}: po czasie powrotu ${hhmm(A.tasks.get(a.id)?.due || a.at)}`);
+sar.on('alarm', (a) => { const x = A.alarms.find((y) => y.kind === a.kind && y.id === a.id); if (x) toast(alarmText(x), 8000); beep(4); navigator.vibrate?.([400, 150, 400, 150, 400]); });
+setInterval(() => { if (me.isCmd && activeAlarms().length) { beep(2); navigator.vibrate?.([300, 150, 300]); } }, 30000);
+document.addEventListener('pointerdown', () => { if (!me.isCmd) poke(); }, { passive: true });
 sar.on('sos', (m) => { toast(`SOS: ${label(m.id)}`, 10000); navigator.vibrate?.([500, 200, 500, 200, 500]); });
 
 
@@ -137,6 +156,9 @@ const IC = {
   [REPORT.NEED_HELP]: '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M19 8v6M16 11h6"/>',
   [REPORT.CALL_ME]: '<path d="M3 13h13l3-4h2v8h-2"/><circle cx="7" cy="17" r="2"/><circle cx="16" cy="17" r="2"/>',
   [REPORT.LOW_BATT]: '<rect x="2" y="7" width="18" height="10" rx="2"/><path d="M22 11v2M6 11v2"/>',
+  [REPORT.OK]: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>',
+  clip: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M8.5 10h7M8.5 14h7M8.5 18h4"/>',
+  cam: '<path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/>',
 };
 const svg = (p) => `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
 const batTxt = (b) => (b == null ? '—' : Math.round(b) + '%');
@@ -165,7 +187,7 @@ function holdButton(el, ms, fn) {
 
 /* ---------- nawigacja ---------- */
 const TABS_R = [['mapa', 'Mapa', IC.map], ['meldunki', 'Meldunki', IC.msg], ['punkt', 'Punkty', IC.pin], ['start', 'Menu', IC.menu]];
-const DTABS = [['wywiad', 'Wywiad'], ['mapa', 'Mapa'], ['zespoly', 'Zespoły'], ['sektory', 'Sektory'], ['pokrycie', 'Pokrycie'], ['warunki', 'Warunki']];
+const DTABS = [['wywiad', 'Wywiad'], ['mapa', 'Mapa'], ['zespoly', 'Zespoły'], ['sektory', 'Sektory'], ['zadania', 'Zadania'], ['znaleziska', 'Znaleziska'], ['pokrycie', 'Pokrycie'], ['warunki', 'Warunki']];
 function go(s) { if (me.isCmd) { dtab = s; store.set('dtab', s); } else { screen = s; store.set('screen', s); } destroyMap(); render(true); }
 function renderTabs() {
   // pasek dolny tylko na mapie ratownika (podstrony mają przycisk „wstecz”, jak na makiecie)
@@ -252,11 +274,12 @@ function drawMembers() {
     const mine = m.id === me.id;
     if (mine && !me.isCmd) continue; // ja: osobny znacznik
     if (m.id === 0) { tip(L.marker([m.lat, m.lon], { icon: carIcon() }).addTo(layers), me.isCmd ? 'Wóz (Ty)' : 'Wóz', 'ml acc', 'bottom', [0, 10]); continue; }
-    const silent = isSilent(m);
-    const col = m.sos ? sosC : silent ? warn : ok;
+    const lost = me.isCmd && A.alarms.some((x) => x.kind === 'kontakt' && x.id === m.id);
+    const silent = isSilent(m) || lost;
+    const col = m.sos || lost ? sosC : silent ? warn : ok;
     if (m.sos) L.circleMarker([m.lat, m.lon], { radius: 14, color: sosC, weight: 3, fill: false }).addTo(layers);
     const mk = L.circleMarker([m.lat, m.lon], { radius: 7, color: bg, weight: 2, fillColor: col, fillOpacity: 1 }).addTo(layers);
-    tip(mk, `${esc(label(m.id))}${m.sos ? ' · SOS' : silent ? ' · ' + heardTxt(m) : ''}`, `ml ${m.sos ? 'bad' : silent ? 'warn' : ''}`);
+    tip(mk, `${esc(label(m.id))}${m.sos ? ' · SOS' : lost ? ' · brak kontaktu ' + heardTxt(m) : silent ? ' · ' + heardTxt(m) : ''}`, `ml ${m.sos || lost ? 'bad' : silent ? 'warn' : ''}`);
   }
 }
 function drawMe() {
@@ -269,16 +292,30 @@ function drawMe() {
   }
   L.marker([pos.lat, pos.lon], { icon: meIcon(), interactive: false }).addTo(layers);
 }
-function drawClues() {
-  const acc = cssv('--acc');
-  for (const e of A.log) if ((e.code === REPORT.CLUE || e.code === REPORT.NO_ACCESS || e.code === REPORT.FOUND) && e.lat != null)
-    L.circleMarker([e.lat, e.lon], { radius: 6, color: acc, weight: 3, fillColor: cssv('--bg'), fillOpacity: 1 }).addTo(layers).bindTooltip(esc(e.text), { className: 'mlbox' });
+/* znaleziska: numerowane znaczniki (numer jak w rejestrze dowódcy); odrzucone przygaszone */
+const clueKey = (e) => e.id + ':' + e.seq;
+const clueIcon = (n, col, dim) => L.divIcon({ className: '', iconSize: [26, 26], iconAnchor: [13, 13], html: `<div style="width:26px;height:26px;border-radius:50%;background:${cssv('--bg')};border:3px solid ${col};color:${cssv('--text')};font:800 12px/20px Inter,sans-serif;text-align:center;opacity:${dim ? 0.45 : 1}">${n}</div>` });
+function drawClues(sel) {
+  const acc = cssv('--acc'), sos = cssv('--sos'), muted = cssv('--muted');
+  clues().forEach((e, i) => {
+    if (e.lat == null) return;
+    const meta = A.clueMeta[clueKey(e)] || {}, found = e.code === REPORT.FOUND;
+    const col = found ? sos : meta.rating === 1 ? cssv('--red') : meta.rating === 2 ? muted : acc;
+    const mk = L.marker([e.lat, e.lon], { icon: clueIcon(found ? '!' : i + 1, col, meta.rating === 2), zIndexOffset: sel === clueKey(e) ? 1000 : 0 }).addTo(layers);
+    mk.bindTooltip(`${found ? '' : '#' + (i + 1) + ' '}${esc(e.text)} · ${esc(label(e.id))} ${hhmm(e.ts)}`, { className: 'mlbox', permanent: sel === clueKey(e), direction: 'top', offset: [0, -12] });
+    if (me.isCmd) mk.on('click', () => { clueSel = clueKey(e); if (dtab === 'znaleziska') render(true); });
+  });
+  for (const e of A.log) if (e.code === REPORT.NO_ACCESS && e.lat != null)
+    L.circleMarker([e.lat, e.lon], { radius: 6, color: muted, weight: 3, fillColor: cssv('--bg'), fillOpacity: 1 }).addTo(layers).bindTooltip(esc(e.text), { className: 'mlbox' });
 }
+let clueSel = null;
 function updateMap() {
   if (!map) return;
   layers.clearLayers();
   if (me.isCmd && dtab === 'wywiad') return drawLkp();
   if (me.isCmd && dtab === 'pokrycie') return drawCoverage();
+  if (me.isCmd && dtab === 'znaleziska') { drawSectors(false); drawLkp(true); drawClues(clueSel); return fitClues(); }
+  if (me.isCmd && dtab === 'mapa' && store.get('ringsOn', true)) drawLkp(true);
   drawSectors(!me.isCmd);
   if (me.isCmd) for (const m of A.members.values()) if (m.id && m.track.length > 1) L.polyline(m.track.map((x) => [x[0], x[1]]), { color: cssv('--muted'), weight: 10, opacity: 0.28, lineCap: 'round', lineJoin: 'round' }).addTo(layers);
   if (!me.isCmd) { // ślady innych ratowników: cienkie i przygaszone, własny zespół wyraźniej
@@ -351,7 +388,7 @@ function scrMapaR() {
     </div>
     <div class="ov-right"><button class="ibtn" id="meBtn" aria-label="Centruj na mnie">${svg(IC.me)}</button><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button></div>
     <div class="ov-bottom">
-      <div class="row between"><div class="col"><div class="t16">${esc(me.team)} · ${A.myStatus === REPORT.ST_SEARCHING && A.mySector ? 'Sprawdzanie sektora ' + A.mySector : esc(status) + (A.mySector ? ' · sektor ' + A.mySector : '')}</div><div class="t12 muted">${esc(myTeamLine())}${sec ? ' · pokrycie ' + pct + '%' : ''}</div></div>${sec ? `<div class="prog"><div style="width:${pct}%"></div></div>` : ''}</div>
+      <div class="row between"><div class="col"><div class="t16">${esc(me.team)} · ${A.myStatus === REPORT.ST_SEARCHING && A.mySector ? 'Sprawdzanie sektora ' + A.mySector : esc(status) + (A.mySector ? ' · sektor ' + A.mySector : '')}</div><div class="t12 muted">${esc(myTeamLine())}${sec ? ' · pokrycie ' + pct + '%' : ''}</div>${taskLine()}</div>${sec ? `<div class="prog"><div style="width:${pct}%"></div></div>` : ''}</div>
       <div class="row" style="align-items:stretch">
         <button class="btn tint grow" data-rep="${REPORT.CLUE}">Ślad</button>
         <button class="btn tint grow" data-rep="${REPORT.NEED_HELP}">Wsparcie</button>
@@ -361,16 +398,34 @@ function scrMapaR() {
     </div>
   </div>`;
 }
+/* zadanie od dowódcy: jedna linia na mapie i karta w Meldunkach */
+function taskLine() {
+  const t = myTask(); if (!t || !t.sentAt) return '';
+  const late = t.due && Date.now() > t.due && !t.debrief;
+  return `<div class="t12" style="margin-top:2px"><b>${esc(TASK_KIND[t.kind] || 'Zadanie')}</b>${t.due ? ` · <b class="${late ? 'bad' : ''}">powrót ${hhmm(t.due)}${late ? ' – po czasie' : ''}</b>` : ''}${t.goal ? ' · ' + esc(t.goal) : ''}</div>`;
+}
+const PRIO = { 1: 'wysoki', 2: 'normalny', 3: 'niski' };
+function taskCardR() {
+  const t = myTask();
+  if (!A.mySector) return '';
+  if (!t || !t.sentAt) return `<div class="card"><div class="sec">Zadanie · sektor ${A.mySector}</div><div class="t13 muted">Dowódca nie przesłał jeszcze karty zadania.</div></div>`;
+  const late = t.due && Date.now() > t.due && !t.debrief;
+  return `<div class="card" ${late ? 'style="border-color:var(--warn)"' : ''}><div class="row between"><div class="sec">Zadanie · sektor ${t.no}</div><span class="t12 muted">priorytet ${PRIO[t.prio] || '—'}</span></div>
+    <div class="t17">${esc(TASK_KIND[t.kind] || '')}</div>${t.goal ? `<div class="t13">${esc(t.goal)}</div>` : ''}
+    <div class="t13 ${late ? 'bad' : 'muted'}">${t.due ? 'Powrót do ' + hhmm(t.due) + (late ? ' — minął czas, zgłoś się do dowódcy' : '') : 'Bez godziny powrotu'}</div>
+    ${t.debrief ? `<div class="t13 ok">Raport wysłany ${hhmm(t.debrief.ts)}: ${t.debrief.pct}% · ${esc((DEBRIEF_COND[t.debrief.cond] || '').toLowerCase())}</div>` : ''}</div>`;
+}
 function scrMeldunki() {
   const st = [REPORT.ST_READY, REPORT.ST_SEARCHING, REPORT.ST_RETURN, REPORT.ST_DONE];
-  const mine = A.log.filter((e) => e.id === me.id && (e.kind === 'meldunek' || e.kind === 'status')).slice(-6).reverse();
+  const mine = A.log.filter((e) => e.id === me.id && (e.kind === 'meldunek' || e.kind === 'status' || e.kind === 'raport')).slice(-6).reverse();
   const ackTxt = (e) => (e.ack === 'dowódca' || e.ack === 'przyjęte' ? '<span class="ok t13" style="font-weight:700">✓ Dowódca</span>' : e.ack === 'brak potwierdzenia' ? '<span class="bad t13" style="font-weight:700">Brak ACK</span>' : '<span class="warn t13" style="font-weight:700">Czeka na ACK</span>');
   return `${subHeader('Meldunek', `Do dowódcy · pozycja dołączona${pos.acc != null ? ' ±' + Math.round(pos.acc) + ' m' : ''}`)}
   <div class="scroll"><div class="pad">
     <div class="sec">Status zespołu ${esc(me.team)}</div>
     <div class="grid4">${st.map((c) => `<button class="stbtn ${A.myStatus === c ? 'on' : ''}" data-st="${c}">${REPORT_LABEL[c]}</button>`).join('')}</div>
+    ${taskCardR()}
     <button class="found" data-rep="${REPORT.FOUND}">ODNALEZIONO<span>pozycja idzie do dowódcy</span></button>
-    <div class="grid2">${[REPORT.SECTOR_DONE, REPORT.NO_ACCESS, REPORT.CLUE, REPORT.NEED_HELP, REPORT.CALL_ME, REPORT.LOW_BATT].map((c) => `<button class="repbtn" data-rep="${c}">${svg(IC[c])}${REPORT_LABEL[c]}</button>`).join('')}</div>
+    <div class="grid2">${[REPORT.CLUE, REPORT.NO_ACCESS, REPORT.NEED_HELP, REPORT.CALL_ME, REPORT.SECTOR_DONE, REPORT.LOW_BATT, REPORT.OK].map((c) => `<button class="repbtn" data-rep="${c}">${svg(IC[c])}${c === REPORT.CLUE ? 'Znalezisko…' : REPORT_LABEL[c]}</button>`).join('')}<button class="repbtn" data-debrief>${svg(IC.clip)}Raport z sektora…</button></div>
     <label for="repText">Krótki opis (opcjonalnie, do 12 znaków)</label>
     <input id="repText" maxlength="24" placeholder="np. but, rozm. 42">
     <div class="sec" style="margin-top:6px">Ostatnie</div>
@@ -383,7 +438,7 @@ function targets() {
   const car = A.members.get(0), acc = cssv('--acc');
   if (car && car.lat != null) t.push({ key: 'w', name: 'Wóz dowódcy', sub: 'miejsce zbiórki', lat: car.lat, lon: car.lon, col: acc });
   else if (A.action) t.push({ key: 'w', name: 'Punkt bazowy akcji', sub: 'baza', lat: A.action.baseLat, lon: A.action.baseLon, col: acc });
-  A.log.forEach((e, i) => { if ((e.code === REPORT.CLUE || e.code === REPORT.NO_ACCESS || e.code === REPORT.FOUND) && e.lat != null) t.push({ key: 'l' + i, name: e.text, sub: `${e.code === REPORT.NO_ACCESS ? 'niedostępne' : 'znalezisko'} · ${label(e.id)} · ${hhmm(e.ts)}`, lat: e.lat, lon: e.lon, col: e.code === REPORT.NO_ACCESS ? cssv('--muted') : cssv('--warn') }); });
+  A.log.forEach((e, i) => { if ((isClue(e.code) || e.code === REPORT.NO_ACCESS || e.code === REPORT.FOUND) && e.lat != null) t.push({ key: 'l' + i, name: e.text, sub: `${e.code === REPORT.NO_ACCESS ? 'niedostępne' : 'znalezisko'} · ${label(e.id)} · ${hhmm(e.ts)}`, lat: e.lat, lon: e.lon, col: e.code === REPORT.NO_ACCESS ? cssv('--muted') : cssv('--warn') }); });
   for (const m of A.members.values()) if (m.id && m.id !== me.id && m.lat != null) t.push({ key: 'm' + m.id, name: label(m.id), sub: m.sos ? 'SOS' : 'słyszany ' + heardTxt(m) + ' temu', lat: m.lat, lon: m.lon, col: m.sos ? cssv('--sos') : cssv('--ok') });
   return t;
 }
@@ -479,7 +534,7 @@ function settingsBody() {
     </div>
     <div class="card"><div class="sec">Łącze internetowe</div>
       <div class="t13 muted">Drugie łącze obok radia: gdy jest zasięg komórkowy, ramki idą też przez internet (szyfrowane kluczem kanału akcji). ${me.isCmd ? 'Dowódca przekazuje ramki między radiem a internetem (most w wozie).' : ''}</div>
-      <div class="t13">Stan: <b class="${NS.state === 'on' ? 'ok' : NS.state === 'off' ? '' : 'warn'}">${{ on: 'połączono', off: 'wyłączone', connecting: 'łączę…', reconnecting: 'łączę ponownie…', offline: 'brak internetu', 'brak serwera': 'brak adresu serwera' }[NS.state] || NS.state}</b>${NS.state === 'on' ? ` · w akcji online: ${NS.peers}` : ''}${NS.lastRx ? ' · ostatnia ramka ' + hhmm(NS.lastRx) : ''}</div>
+      <div class="t13">Stan: <b class="${NS.state === 'on' ? 'ok' : NS.state === 'off' ? '' : 'warn'}">${{ on: 'połączono', off: 'wyłączone', connecting: 'łączę…', reconnecting: 'łączę ponownie…', offline: 'brak internetu', 'brak serwera': 'brak adresu serwera' }[NS.state] || NS.state}</b>${NS.state === 'on' ? ` · w akcji online: ${NS.peers}` : ''}${NS.lastRx ? ' · ostatnia ramka ' + hhmm(NS.lastRx) : ''}${pendingPhotos() ? ' · zdjęcia w kolejce: ' + pendingPhotos() : ''}</div>
       ${channelCfg().name.startsWith('#') ? '<div class="t12 warn">Kanał #hashtag: każdy, kto zna jego nazwę, odczyta ramki (radiem i internetem). Na akcje użyj kanału prywatnego z kluczem.</div>' : ''}
       <div class="field"><label for="netUrlIn">Adres serwera</label><div class="row"><input id="netUrlIn" value="${esc(store.get('netUrl', ''))}" placeholder="${esc(netUrl() || 'wss://api.<domena>')}"><button class="btn small" id="netSave">Zapisz</button></div></div>
       <button class="btn small ${netEnabled() ? '' : 'acc'}" id="netOnBtn">${netEnabled() ? 'Wyłącz łącze internetowe' : 'Włącz łącze internetowe'}</button>
@@ -495,6 +550,10 @@ function settingsBody() {
       ${S.connected && G.mode !== 'telefon' && G.wioGpsOn === false ? '<button class="btn small acc" id="wioGpsOn">Włącz GPS w radiu</button>' : ''}
       ${G.err ? `<div class="t13 bad">${esc(G.err)}</div>${ble.native ? '<button class="btn small" id="gpsSettings">Ustawienia lokalizacji</button>' : ''}` : ''}
     </div>
+    ${me.isCmd ? '' : `<div class="card"><div class="sec">Czuwak (brak ruchu)</div>
+      <div class="t13 muted">Podczas „Sprawdzania sektora”: gdy przez ustalony czas nie ruszasz się i nie dotykasz telefonu, aplikacja pyta „Wszystko w porządku?”. Bez odpowiedzi przez 60 s wysyła SOS z przyczyną „brak ruchu”.</div>
+      <div class="row" style="gap:6px;flex-wrap:wrap"><button class="stbtn ${czuwak.on ? 'on' : ''}" style="font-size:13px;flex:1" data-czon="1">Włączony</button><button class="stbtn ${czuwak.on ? '' : 'on'}" style="font-size:13px;flex:1" data-czon="0">Wyłączony</button></div>
+      ${czuwak.on ? `<div class="row" style="gap:6px;flex-wrap:wrap">${[10, 15, 20, 30].map((v) => `<button class="chipsel ${czuwak.min === v ? 'on' : ''}" data-czmin="${v}">${v} min</button>`).join('')}</div>` : ''}</div>`}
     <div class="card"><div class="sec">Mapy</div>
       <div class="t13 muted">Podkład i nakładki wybierasz przyciskiem warstw na mapie. Obejrzane kafelki zostają w telefonie (teraz: ${offN == null ? '…' : offN}).</div>
       <div class="field"><label>Pobierz obszar akcji offline (topograficzna, orto, cieniowanie GUGiK)</label><div class="row"><select id="offR" style="width:40%"><option value="1">1 km</option><option value="2" selected>2 km</option><option value="3">3 km</option><option value="5">5 km</option></select><button class="btn small grow" id="offGet">Pobierz (~${estimateTiles(2, OFFLINE_KEYS)} kafelków)</button></div></div>
@@ -508,7 +567,7 @@ function settingsBody() {
 function scrUstawienia() { return `${subHeader('Ustawienia', '', 'start')}<div class="scroll"><div class="pad">${settingsBody()}</div></div>`; }
 
 /* ---------- dowódca: wspólny nagłówek ---------- */
-const DSUB = { warunki: 'pogoda IMGW, słońce, ostrzeżenia', wywiad: 'przygotowanie akcji', zespoly: 'zespoły i sektory', sektory: 'rysowanie sektora', pokrycie: 'pokrycie terenu ze śladów', ustawienia: 'ustawienia' };
+const DSUB = { warunki: 'pogoda IMGW, słońce, ostrzeżenia', wywiad: 'przygotowanie akcji', zespoly: 'zespoły i kontrola czasu', sektory: 'rysowanie sektora', zadania: 'karty zadań i raporty po powrocie', znaleziska: 'rejestr znalezisk', pokrycie: 'pokrycie terenu ze śladów', ustawienia: 'ustawienia' };
 function dHeader() {
   const act = A.action;
   const sub = dtab === 'mapa' && act ? `<span data-clock="${act.startedAt}">${fmtClock(Date.now() - act.startedAt)}</span> · ${S.self?.sf ? 'SF' + S.self.sf : 'SF6'} · ${esc(channelCfg().name)} · tryb akcji` : act && dtab !== 'wywiad' ? DSUB[dtab] || '' : DSUB[dtab] || 'brak akcji';
@@ -517,12 +576,21 @@ function dHeader() {
   const inet = netEnabled() ? `<span class="chip ${NS.state === 'on' ? 'ok' : 'warn'}"><span class="d"></span>${NS.state === 'on' ? 'Internet' + (NS.peers ? ' · ' + NS.peers : '') : 'Internet —'}</span>` : '';
   return `<div class="dhead"><div class="row" style="gap:14px;min-width:0"><h1>${act ? esc(act.name) : '[Nazwa akcji]'}</h1><span class="t13 muted" style="white-space:nowrap">${sub}</span></div>
     <div class="row">${noise}${inet}${radio}<button class="ibtn" data-go="ustawienia" aria-label="Ustawienia">${svg(IC.gear)}</button><button class="btn small" id="sf9Btn" style="min-height:44px">Tryb awaryjny SF9</button><button class="btn acc small" id="apelBtn" style="min-height:44px;min-width:80px">Apel</button></div></div>
-    <div class="dtabs">${DTABS.map(([k, n]) => `<button data-go="${k}" class="${dtab === k ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+    <div class="dtabs">${DTABS.map(([k, n]) => `<button data-go="${k}" class="${dtab === k ? 'on' : ''}">${n}${k === 'znaleziska' && clues().length ? ` <span class="badge">${clues().length}</span>` : ''}</button>`).join('')}</div>
+    <div id="alarmBar">${alarmBar()}</div>`;
+}
+/* pasek alarmów kontroli czasu: brak kontaktu z ratownikiem, spóźniony powrót */
+function alarmBar() {
+  const act = activeAlarms();
+  if (!act.length) return '';
+  return `<div class="alarms">${act.map((a) => `<div class="alarm"><span class="d"></span><b>${esc(alarmText(a))}</b><span style="flex:1"></span>${a.kind === 'kontakt' ? `<button class="btn small" data-call="${a.id}">Wywołaj</button>` : `<button class="btn small" data-go="zadania" data-tsel="${a.id}">Karta</button>`}<button class="btn small acc" data-alack="${a.kind}:${a.id}">Przyjmij</button></div>`).join('')}</div>`;
 }
 
 /* ---------- dowódca: Wywiad ---------- */
-const wyw = store.get('wywiad', { profile: 'senior' });
-const PROFILES = [['senior', 'Senior / demencja'], ['dziecko', 'Dziecko'], ['turysta', 'Grzybiarz / turysta'], ['kryzys', 'Osoba w kryzysie'], ['inny', 'Inny']];
+const wyw = store.get('wywiad', { profile: 'demencja' });
+wyw.profile = normProfile(wyw.profile); wyw.teren ||= 'gory';
+const myRings = () => rings(wyw.profile, wyw.teren, wyw.own);
+const kmTxt = (m) => (m / 1000).toLocaleString('pl-PL', { maximumFractionDigits: m < 1000 ? 2 : 1 }) + ' km';
 const wf = (k, lbl, ph) => `<div class="field"><label for="w_${k}">${lbl}</label><input id="w_${k}" data-w="${k}" value="${esc(wyw[k] || '')}" placeholder="${ph}"></div>`;
 function scrWywiad() {
   const obsada = Object.entries(TEAMS).map(([t, ids]) => `${t}: ${ids.map((i, n) => esc(label(i)) + (n === 0 ? ' (nawigator)' : '')).join(', ')}`).join('<br>');
@@ -530,11 +598,18 @@ function scrWywiad() {
     <div class="card"><div class="sec">Osoba zaginiona</div>
       <div class="row" style="align-items:flex-end">${wf('kto', 'Imię lub kryptonim', 'np. Pan Jan').replace('class="field"', 'class="field grow"')}${wf('wiek', 'Wiek', 'np. 78').replace('class="field"', 'class="field" style="width:40%"')}</div>
       ${wf('ubior', 'Ubiór i wygląd', 'kurtka czerwona, czapka, laska')}${wf('zdrowie', 'Zdrowie, leki, ograniczenia', 'np. demencja, cukrzyca')}${wf('tel', 'Telefon zaginionego', 'przekazać Policji (lokalizacja)')}
-      <div class="sec" style="margin-top:4px">Profil</div>
-      <div class="row" style="flex-wrap:wrap">${PROFILES.map(([k, n]) => `<button class="chipsel ${wyw.profile === k ? 'on' : ''}" data-prof="${k}">${n}</button>`).join('')}</div>
+      <div class="sec" style="margin-top:4px">Profil (statystyki ISRID)</div>
+      <div class="row" style="flex-wrap:wrap;gap:6px">${PROFILES.map(([k, n]) => `<button class="chipsel ${wyw.profile === k ? 'on' : ''}" data-prof="${k}">${n}</button>`).join('')}</div>
+      <div class="sec" style="margin-top:4px">Gdzie szukać · ${esc((PROFILES.find((x) => x[0] === wyw.profile) || [])[1] || '')}</div>
+      <ul class="hints">${(HINTS[wyw.profile] || []).map((h) => `<li>${esc(h)}</li>`).join('')}</ul>
     </div>
     <div class="card"><div class="sec">Ostatnie znane miejsce</div>
-      <div style="height:260px;border-radius:14px;overflow:hidden;position:relative"><div id="map" class="map"></div><div style="position:absolute;left:10px;bottom:10px;z-index:600" class="chip">${wyw.lkp ? 'Kręgi: promienie z profilu (do ustalenia z OSP)' : 'Dotknij mapy, by wskazać miejsce'}</div></div>
+      <div style="height:260px;border-radius:14px;overflow:hidden;position:relative"><div id="map" class="map"></div><div style="position:absolute;left:10px;bottom:10px;z-index:600" class="chip">${wyw.lkp ? 'Dotknij mapy, by przesunąć punkt' : 'Dotknij mapy, by wskazać miejsce'}</div></div>
+      <div class="row" style="gap:6px">${[['gory', 'Teren górzysty'], ['plaski', 'Teren płaski']].map(([k, n]) => `<button class="chipsel ${wyw.teren === k ? 'on' : ''}" data-teren="${k}">${n}</button>`).join('')}</div>
+      <div class="rings">${myRings().map((r, i) => `<div><span>${RING_PCT[i]}%</span><b>${kmTxt(r)}</b></div>`).join('')}</div>
+      <div class="field"><label for="w_own">Własne promienie, km (25/50/75/95%) — puste = z profilu</label><input id="w_own" data-w="own" value="${esc(wyw.own || '')}" placeholder="np. 0,3 / 0,8 / 1,9 / 8,3"></div>
+      ${wyw.own && !parseOwn(wyw.own) ? '<div class="t12 warn">Wpisz 4 rosnące liczby, np. 0,3 / 0,8 / 1,9 / 8,3</div>' : ''}
+      <div class="t12 muted">Odległość w linii prostej od miejsca ostatniego widzenia, w której odnaleziono 25/50/75/95% osób z tej grupy (ISRID, Koester). Wartości orientacyjne — sprawdźcie je z podręcznikiem; kręgi nie zastępują rozpoznania terenu.</div>
       <div class="row">${wf('kiedy', 'Kiedy widziany', 'dziś 08:30').replace('class="field"', 'class="field grow"')}${wf('ktoWidzial', 'Kto widział', 'sąsiadka').replace('class="field"', 'class="field grow"')}</div>
       ${wf('kierunek', 'Kierunek / cel wyjścia', 'do lasu na grzyby')}
     </div>
@@ -548,21 +623,26 @@ function scrWywiad() {
         <button class="btn acc big" id="startBtn" style="font-size:17px">Utwórz akcję i wyślij do zespołów</button>`}
     </div></div>`;
 }
-const LKP_R = { senior: [800, 1600], dziecko: [500, 1000], turysta: [1500, 3000], kryzys: [1000, 2000], inny: [1000, 2000] };
-function drawLkp() {
+/* pierścienie ISRID wokół ostatniego znanego miejsca; light = na mapie akcji (cienkie, bez dopasowania widoku) */
+function drawLkp(light) {
   if (!wyw.lkp) return;
-  const p = [wyw.lkp.lat, wyw.lkp.lon], acc = cssv('--acc');
-  const [r1, r2] = LKP_R[wyw.profile] || LKP_R.inny;
-  L.circle(p, { radius: r2, color: acc, weight: 1.5, dashArray: '6 6', fill: false }).addTo(layers);
-  L.circle(p, { radius: r1, color: acc, weight: 2, dashArray: '6 6', fillColor: acc, fillOpacity: 0.1 }).addTo(layers);
-  L.circleMarker(p, { radius: 10, color: '#fff', weight: 3, fillColor: cssv('--red'), fillOpacity: 1 }).addTo(layers);
-  if (!drawLkp.fit) { drawLkp.fit = true; map.fitBounds(L.circle(p, { radius: r2 }).addTo(layers).getBounds()); }
+  const p = [wyw.lkp.lat, wyw.lkp.lon], acc = cssv('--acc'), R = myRings();
+  R.forEach((r, i) => {
+    const c = L.circle(p, { radius: r, color: acc, weight: light ? 1 : i === 1 ? 2.5 : 1.5, opacity: light ? 0.55 : 0.9, dashArray: i === 1 ? null : '6 6', fill: !light && i < 2, fillColor: acc, fillOpacity: i === 0 ? 0.12 : 0.06, interactive: false }).addTo(layers);
+    const ang = (-30 + i * 25) * Math.PI / 180; // etykiety pierścieni rozłożone po łuku, żeby się nie nakładały
+    const lab = L.circleMarker([p[0] + r * Math.cos(ang) / 111320, p[1] + r * Math.sin(ang) / (111320 * Math.cos(p[0] * Math.PI / 180))], { radius: 0, opacity: 0, interactive: false }).addTo(layers);
+    tip(lab, `${RING_PCT[i]}% · ${kmTxt(r)}`, 'ml', 'top', [0, -2]); void c;
+  });
+  L.circleMarker(p, { radius: light ? 7 : 10, color: '#fff', weight: 3, fillColor: cssv('--red'), fillOpacity: 1 }).addTo(layers).bindTooltip('Ostatnie znane miejsce', { className: 'mlbox' });
+  if (!light && drawLkp.fit !== R.join()) { drawLkp.fit = R.join(); map.fitBounds(L.latLng(p).toBounds(R[2] * 2), { padding: [10, 10] }); }
 }
 
 /* ---------- dowódca: Mapa ---------- */
 function obsadaItem(m) {
   const sec = m.sector ? ` · sektor ${secName(m.sector)}` : '';
   if (m.sos) return `<div class="ditem sos"><div class="col"><b>${esc(label(m.id))} · SOS</b><span class="s">${esc((SOS_REASON[m.sos.reason] || 'SOS').toLowerCase())} · ${shortAgo(Date.now() - m.sos.since)} temu</span></div>${m.sos.acked ? '<span class="t12 ok" style="font-weight:700">przyjęte</span>' : `<button class="btn sos small" style="font-size:13px;letter-spacing:0" data-ack="${m.id}:${m.sos.seq}">Przyjmij</button>`}</div>`;
+  const lost = A.alarms.find((a) => a.kind === 'kontakt' && a.id === m.id);
+  if (lost) return `<div class="ditem sos"><div class="col"><b>${esc(label(m.id))} · brak kontaktu</b><span class="s">${heardTxt(m)} cisza · ${batTxt(m.bat)}${lost.acked ? ' · przyjęte' : ''}</span></div><button class="btn small" style="font-size:12px;min-height:34px" data-call="${m.id}">Wywołaj</button></div>`;
   if (isSilent(m)) return `<div class="ditem warn"><div class="col"><b>${esc(label(m.id))}${sec}</b><span class="s">${heardTxt(m)} bez sygnału · ${batTxt(m.bat)}</span></div><span class="dot warn"></span></div>`;
   return `<div class="ditem"><div class="col"><b>${esc(label(m.id))}${sec}</b><span class="s">${m.heard ? heardTxt(m) : 'nie słyszany'} · ${batTxt(m.bat)}${m.hops != null ? ' · ' + hopTxt(m.hops) : ''}</span></div><span class="dot ${m.heard ? '' : 'off'}"></span></div>`;
 }
@@ -579,7 +659,7 @@ function scrMapaD() {
       <div style="flex:1"></div><div class="t12 muted" id="apelInfo" style="border:1px dashed var(--bord);border-radius:12px;padding:10px 12px">${apelTxt(list)}</div></div>
     <div class="dmap"><div id="map" class="map"></div>
       <div class="chips" id="secChips">${secChips()}</div>
-      <div style="position:absolute;right:12px;top:12px;z-index:601"><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button></div>
+      <div style="position:absolute;right:12px;top:12px;z-index:601;display:flex;flex-direction:column;gap:8px;align-items:flex-end"><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button>${wyw.lkp ? `<button class="btn small ${store.get('ringsOn', true) ? 'on' : ''}" id="ringsBtn" style="background:var(--surf)">Kręgi ISRID</button>` : ''}</div>
       <div class="br"><span class="chip" id="airChip" style="border-radius:10px;padding:8px 12px">Kanał zajęty ${myAirPct().toFixed(1)}% · ostatnia godzina</span></div>
     </div>
     <div class="dcol r"><div class="sec">Dziennik</div><div class="list" id="dziennik">${A.log.slice(-40).reverse().map(logItem).join('') || '<div class="t13 muted">Pusto</div>'}</div>
@@ -604,18 +684,23 @@ function scrZespoly() {
     const silentOne = ms.find(isSilent);
     const st = nav && nav.status ? REPORT_LABEL[nav.status] : 'W gotowości';
     const stCls = nav && nav.status === REPORT.ST_SEARCHING ? 'color:var(--acc)' : 'color:var(--ok-t)';
-    const comment = silentOne ? `${label(silentOne.id)} bez sygnału` : lastRep ? `${lastRep.text.replace(/^Ślad \/ przedmiot /, '')} ${hhmm(lastRep.ts)}` : '—';
+    const lostOne = ms.find((m) => A.alarms.some((a) => a.kind === 'kontakt' && a.id === m.id));
+    const comment = lostOne ? `${label(lostOne.id)}: BRAK KONTAKTU` : silentOne ? `${label(silentOne.id)} bez sygnału` : lastRep ? `${lastRep.text.replace(/^Ślad \/ przedmiot /, '')} ${hhmm(lastRep.ts)}` : '—';
+    const task = sec && A.tasks.get(sec.no), late = task && task.due && Date.now() > task.due && !task.debrief;
+    const due = task && task.sentAt ? (task.debrief ? `<span class="ok">raport ${hhmm(task.debrief.ts)}</span>` : task.due ? `<span class="${late ? 'bad' : ''}" style="font-weight:700">${hhmm(task.due)}${late ? ' · po czasie' : ''}</span>` : 'bez godziny') : '—';
     const unassigned = [...A.sectors.values()];
     return `<tr><td><b>${t}</b><div class="t12 muted">pieszy</div></td><td>${sec ? `<span class="stag">${secName(sec.no)}</span>` : '—'}</td><td>${esc(label(ids[0]))}</td><td>${ids.map((i) => esc(label(i))).join(', ')}</td>
-      <td style="font-weight:700;${stCls}">${esc(st)}</td><td>${minAgo == null ? '—' : shortAgo(minAgo)}</td><td class="t13">${esc(comment)}</td>
+      <td style="font-weight:700;${stCls}">${esc(st)}</td><td class="${lostOne ? 'bad' : minAgo != null && minAgo > 3 * 60e3 ? 'warn' : ''}" style="font-weight:700">${minAgo == null ? '—' : shortAgo(minAgo)}</td><td>${due}</td><td class="t13 ${lostOne ? 'bad' : ''}">${esc(comment)}</td>
       <td>${assignFor === t ? `<select data-assign="${t}" style="min-height:40px;width:auto"><option value="">wybierz…</option>${unassigned.map((s) => `<option value="${s.no}">${secName(s.no)}</option>`).join('')}<option value="0">zdejmij</option></select>` : `<button class="btn small" data-assignbtn="${t}" ${A.sectors.size ? '' : 'disabled'}>Przydziel</button>`}</td></tr>`;
   }).join('');
   const free = [...A.sectors.values()].filter((s) => !s.mask);
   const groups = [[[2], 'przeszukane', '--ok'], [[1], 'do ponownego', '--warn'], [[0], 'do przeszukania', '--red'], [[6], 'w trakcie', '--acc'], [[3, 4, 5], 'dron / woda / zakaz', '--blue']];
   const teamsOf = (s) => Object.keys(TEAMS).filter((t) => s.mask && (s.mask & teamMask(t)) === teamMask(t));
   return `${dHeader()}<div class="dgrid" style="grid-template-columns:minmax(0,1fr) minmax(0,2fr);grid-template-rows:auto 1fr">
-    <div class="card" style="grid-column:1/3"><div class="sec">Zespoły</div>
-      <div style="overflow-x:auto"><table class="tbl"><tr><th>Kryptonim</th><th>Sektor</th><th>Nawigator</th><th>Skład</th><th>Status</th><th>Ostatnio słyszany</th><th>Komentarz</th><th>Akcja</th></tr>${rows}</table></div></div>
+    <div class="card" style="grid-column:1/3"><div class="row between" style="flex-wrap:wrap"><div class="sec">Zespoły</div>
+        <div class="row" style="gap:6px;flex-wrap:wrap"><span class="t13 muted">Alarm braku kontaktu po</span>${[5, 10, 15, 20, 30].map((v) => `<button class="chipsel ${watchMin() === v ? 'on' : ''}" data-watch="${v}">${v} min</button>`).join('')}</div></div>
+      <div style="overflow-x:auto"><table class="tbl"><tr><th>Kryptonim</th><th>Sektor</th><th>Nawigator</th><th>Skład</th><th>Status</th><th>Ostatnio słyszany</th><th>Powrót</th><th>Komentarz</th><th>Akcja</th></tr>${rows}</table></div>
+      <div class="t12 muted">Kontrola czasu: po ${watchMin()} min bez żadnej ramki od ratownika (pozycja, meldunek, odpowiedź na apel) — alarm dźwiękowy i wpis w dzienniku. Po godzinie powrotu bez raportu z sektora — alarm dla zespołu. Przyjęty alarm przypomni się po kolejnych ${watchMin()} min ciszy.</div></div>
     <div class="card"><div class="sec">Sektory nieprzypisane</div>
       <div class="row" style="flex-wrap:wrap">${free.map((s) => `<span class="stag" style="padding:8px 12px">${secName(s.no)}</span>`).join('') || '<span class="t13 muted">Brak</span>'}</div>
       <div class="t13 muted">Użyj „Przydziel” przy zespole. Zespół dostaje ramkę SEKTOR przez radio.</div></div>
@@ -672,6 +757,88 @@ function renderSide() {
     else if (drawing && st) await sectorStatus(no, st);
     selSector = null; edit = null; toast(`Wysłano ${secName(no)}`, 2000); render(true);
   });
+}
+
+/* ---------- dowódca: Zadania (karta zadania dla sektora + raport po powrocie) ---------- */
+let taskSel = null, taskDraft = null;
+const teamsOfSec = (s) => Object.keys(TEAMS).filter((t) => s && s.mask && (s.mask & teamMask(t)) === teamMask(t));
+const bytes = (t) => new TextEncoder().encode(t || '').length;
+const timeVal = (ts) => (ts ? new Date(ts).toTimeString().slice(0, 5) : '');
+function taskState(t) {
+  if (!t || !t.sentAt) return ['szkic', ''];
+  if (t.debrief) return [`raport ${hhmm(t.debrief.ts)} · ${t.debrief.pct}%`, 'ok'];
+  if (t.due && Date.now() > t.due) return [`po czasie (${hhmm(t.due)})`, 'bad'];
+  return [`w terenie${t.due ? ' · do ' + hhmm(t.due) : ''}`, 'acc'];
+}
+function scrZadania() {
+  const secs = [...A.sectors.values()].sort((a, b) => a.no - b.no);
+  if (taskSel == null || !A.sectors.has(taskSel)) taskSel = secs[0] ? secs[0].no : null;
+  const s = taskSel != null ? A.sectors.get(taskSel) : null;
+  const t = s ? A.tasks.get(s.no) : null;
+  if (!taskDraft || taskDraft.no !== taskSel) taskDraft = s ? { no: s.no, kind: t?.kind ?? 1, prio: t?.prio ?? 2, goal: t?.goal || '', due: t?.due || null, notes: t?.notes || '' } : null;
+  const d = taskDraft;
+  const list = secs.map((x) => { const k = A.tasks.get(x.no), [st, cls] = taskState(k); return `<button class="item ${x.no === taskSel ? 'sel' : ''}" data-tsel="${x.no}"><span class="row" style="gap:10px;min-width:0"><span class="sq" style="background:${secCol(x.status)}"></span><span class="col"><b>${secName(x.no)}${teamsOfSec(x).length ? ' · ' + teamsOfSec(x).join(', ') : ''}</b><span class="s">${k && k.sentAt ? esc(TASK_KIND[k.kind] || '') + (k.goal ? ' · ' + esc(k.goal) : '') : 'brak karty'}</span></span></span><b class="t12 ${cls}">${st}</b></button>`; }).join('');
+  let right = '<div class="t13 muted">Najpierw narysuj sektor w zakładce Sektory.</div>';
+  if (s && d) {
+    const assigned = [...Array(7).keys()].filter((i) => i && s.mask & (1 << i));
+    const acks = t && t.sentAt ? assigned.map((i) => `<span class="${t.acks.includes(i) ? 'ok' : 'warn'}" style="font-weight:700">${esc(label(i))} ${t.acks.includes(i) ? '✓' : '…'}</span>`).join(' · ') : '';
+    const db = t && t.debrief;
+    const pod = db ? Math.round(db.pct * [0.8, 0.6, 0.4][db.cond || 0]) : null;
+    right = `<div class="row between"><div class="t20">${secName(s.no)}</div><span class="t13 muted">${areaHa(s.points).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} ha · ${teamsOfSec(s).join(', ') || 'nieprzydzielony'}</span></div>
+      <div class="sec">Rodzaj przeszukania</div>
+      <div class="grid2" style="gap:8px">${TASK_KIND.map((n, i) => `<button class="stbtn ${d.kind === i ? 'on' : ''}" style="font-size:13px" data-tkind="${i}">${n}</button>`).join('')}</div>
+      <div class="row" style="align-items:flex-end;flex-wrap:wrap">
+        <div class="field"><label>Priorytet</label><div class="row" style="gap:6px">${[1, 2, 3].map((p) => `<button class="chipsel ${d.prio === p ? 'on' : ''}" data-tprio="${p}">${PRIO[p]}</button>`).join('')}</div></div>
+        <div class="field"><label for="tDue">Powrót do</label><input id="tDue" type="time" value="${timeVal(d.due)}" style="width:130px"></div>
+        <div class="row" style="gap:6px">${[60, 120, 180].map((m) => `<button class="chipsel" data-tdue="${m}">+${m / 60} h</button>`).join('')}</div>
+      </div>
+      <div class="field"><label for="tGoal">Cel zadania — idzie przez radio (<span id="tGoalN">${bytes(d.goal)}</span>/18 bajtów)</label><input id="tGoal" maxlength="40" value="${esc(d.goal)}" placeholder="np. potok i ambony, wołać"></div>
+      <div class="field"><label for="tNotes">Uwagi na odprawę — tylko na wydruku karty</label><textarea id="tNotes" rows="3" placeholder="zagrożenia, punkty kontrolne, kanał, co robić po odnalezieniu">${esc(d.notes)}</textarea></div>
+      ${t && t.sentAt ? `<div class="ditem" style="flex-direction:column;align-items:flex-start;gap:4px"><b>Wysłano ${hhmm(t.sentAt)}</b><span class="t13">${acks || '<span class="muted">sektor bez przydziału — nikt nie potwierdzi</span>'}</span></div>` : ''}
+      ${db ? `<div class="ditem" style="flex-direction:column;align-items:stretch;gap:6px;border-color:var(--ok)"><div class="row between"><b>Raport po powrocie · ${esc(label(db.id))} ${hhmm(db.ts)}</b><b class="ok">POD ≈ ${pod}%</b></div>
+        <div class="kv"><span>Przeszukane <b>${db.pct}%</b></span><span>Warunki <b>${esc((DEBRIEF_COND[db.cond] || '').toLowerCase())}</b></span><span>Znaleziska <b>${db.clues}</b></span><span>Uwagi <b>${esc(db.text || '—')}</b></span></div>
+        <span class="t12 muted">POD = przeszukane % × skuteczność (dobre 0,8 · średnie 0,6 · słabe 0,4) — szacunek do decyzji o ponownym przeszukaniu.</span></div>` : ''}
+      <div style="flex:1"></div>
+      <div class="row"><button class="btn small" id="tPrint">Drukuj kartę</button><button class="btn small" id="tSave">Zapisz</button><button class="btn acc grow" id="tSend">${t && t.sentAt ? 'Wyślij ponownie' : 'Wyślij zadanie do zespołu'}</button></div>`;
+  }
+  return `${dHeader()}<div class="dgrid" style="grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)">
+    <div class="card"><div class="sec">Sektory i karty zadań</div><div class="list">${list || '<div class="t13 muted">Brak sektorów</div>'}</div>
+      <div class="t12 muted">Karta idzie przez radio jedną ramką: rodzaj, priorytet, godzina powrotu i cel (do 18 bajtów). Zespół potwierdza odbiór, a po zakończeniu wysyła raport — status sektora ustawia się sam (≥ 90% i dobre warunki = przeszukany, inaczej do ponownego).</div></div>
+    <div class="card" id="taskEd">${right}</div></div>`;
+}
+
+/* ---------- dowódca: Znaleziska (rejestr śladów i przedmiotów) ---------- */
+const RATING = [['Do sprawdzenia', ''], ['Ważne', 'bad'], ['Odrzucone', 'muted']];
+function fitClues() {
+  const pts = clues().filter((e) => e.lat != null).map((e) => [e.lat, e.lon]);
+  if (wyw.lkp) pts.push([wyw.lkp.lat, wyw.lkp.lon]);
+  const key = pts.length + ':' + clueSel;
+  if (!pts.length || fitClues.k === key) return;
+  fitClues.k = key;
+  const sel = clues().find((e) => clueKey(e) === clueSel);
+  if (sel && sel.lat != null) map.setView([sel.lat, sel.lon], Math.max(map.getZoom(), 16));
+  else if (pts.length === 1) map.setView(pts[0], 16); else map.fitBounds(L.latLngBounds(pts), { padding: [50, 50], maxZoom: 17 });
+}
+function scrZnaleziska() {
+  const list = clues();
+  warmPhotos(list.map(clueKey)).then(() => { if (dtab === 'znaleziska' && list.some((e) => hasPhoto(clueKey(e)) && !document.querySelector(`[data-ph="${clueKey(e)}"] img`))) render(true); });
+  const items = list.map((e, i) => {
+    const k = clueKey(e), meta = A.clueMeta[k] || {}, found = e.code === REPORT.FOUND;
+    const dist = wyw.lkp && e.lat != null ? fmtDist(distBearing(wyw.lkp, e).dist) + ' od LKP' : '';
+    const ph = hasPhoto(k) ? `<span data-ph="${k}"><img class="thumb" src="${photoSync(k)}" alt="Zdjęcie znaleziska" data-big="${k}"></span>` : e.photo ? '<span class="t12 muted">zdjęcie w drodze…</span>' : '';
+    return `<div class="ditem ${found ? 'sos' : k === clueSel ? 'sel' : ''}" style="flex-direction:column;align-items:stretch;gap:6px">
+      <div class="row between" style="gap:10px"><button class="row" style="gap:10px;background:none;border:0;color:inherit;padding:0;text-align:left;min-width:0" data-csel="${k}"><span class="num ${meta.rating === 1 ? 'bad' : ''}">${found ? '!' : i + 1}</span><span class="col"><b>${esc(e.text)}</b><span class="s">${esc(label(e.id))} · ${hhmm(e.ts)}${e.sector ? ' · ' + secName(e.sector) : ''}${dist ? ' · ' + dist : ''}</span></span></button>${ph}</div>
+      ${found ? '' : `<div class="row" style="gap:6px">${RATING.map(([n], r) => `<button class="chipsel ${(meta.rating || 0) === r ? 'on' : ''}" data-rate="${k}:${r}">${n}</button>`).join('')}</div>`}</div>`;
+  }).join('');
+  const nImp = list.filter((e) => (A.clueMeta[clueKey(e)] || {}).rating === 1).length;
+  return `${dHeader()}<div class="dbody">
+    <div class="dmap"><div id="map" class="map"></div>
+      <div style="position:absolute;right:12px;top:12px;z-index:601"><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button></div></div>
+    <div class="dcol r" style="width:380px"><div class="row between"><div class="sec">Rejestr · ${list.length}</div><span class="t12 muted">${nImp ? 'ważne: ' + nImp : ''}</span></div>
+      <div class="list">${items || '<div class="t13 muted">Brak znalezisk. Ratownicy zgłaszają je przyciskiem „Ślad” na mapie albo „Znalezisko…” w Meldunkach.</div>'}</div>
+      <div style="flex:1"></div>
+      <div class="t12 muted">Numery jak na mapie. Rodzaj, pozycja i opis idą przez radio; zdjęcie tylko przez internet (gdy telefon ratownika ma zasięg).</div>
+      <div class="row"><button class="btn grow" data-report ${A.action ? '' : 'disabled'}>Raport + GPX</button></div></div></div>`;
 }
 
 /* ---------- dowódca: Pokrycie (szacunek ze śladów) ---------- */
@@ -800,6 +967,97 @@ async function changeCmdPin() {
   store.set('cmdPin', await pinHash(a)); toast('PIN dowódcy zmieniony', 2500);
 }
 
+/* ---------- ratownik: znalezisko (rodzaj, opis, zdjęcie) ---------- */
+function openSheet(html, onBind) {
+  document.getElementById('sheet')?.remove();
+  const el = document.createElement('div'); el.id = 'sheet';
+  el.innerHTML = `<div class="sheetbox">${html}</div>`;
+  el.onclick = (e) => { if (e.target === el) el.remove(); };
+  document.body.appendChild(el);
+  el.querySelector('[data-x]')?.addEventListener('click', () => el.remove());
+  onBind(el, () => el.remove());
+  return el;
+}
+function clueSheet(preText = '') {
+  let kind = preText ? REPORT.CL_OTHER : null, photo = null;
+  const el = openSheet(`<div class="row between"><div class="t17">Znalezisko</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+    <div class="t13 muted">Pozycja ${pos.acc != null ? '±' + Math.round(pos.acc) + ' m ' : ''}dołączona automatycznie${A.mySector ? ' · sektor ' + A.mySector : ''}</div>
+    <div class="grid2" style="gap:8px" id="clKinds"></div>
+    <div class="field"><label for="clText">Opis (przez radio do 12 znaków)</label><input id="clText" maxlength="24" value="${esc(preText)}" placeholder="np. czapka czerwona"></div>
+    <div class="row" style="align-items:center"><label class="btn small" style="display:inline-flex;align-items:center;gap:8px;cursor:pointer">${svg(IC.cam).replace('<svg', '<svg width="20" height="20" style="fill:none;stroke:currentColor;stroke-width:2"')}<span id="clPhLbl">Zdjęcie</span><input type="file" accept="image/*" capture="environment" id="clPhoto" hidden></label><span id="clPrev"></span></div>
+    <div class="t12 muted">Zdjęcie idzie tylko przez internet${netOn() ? '' : ' — teraz brak, wyślę, gdy wróci zasięg'}. Nie ruszaj znaleziska, oznacz miejsce.</div>
+    <button class="btn acc big" id="clSend" style="width:100%;font-size:17px" disabled>WYŚLIJ ZNALEZISKO</button>`, (el, close) => {
+    const kinds = () => { el.querySelector('#clKinds').innerHTML = CLUE_KINDS.map(([c, n]) => `<button class="stbtn ${kind === c ? 'on' : ''}" style="font-size:14px" data-ck="${c}">${n}</button>`).join(''); el.querySelectorAll('[data-ck]').forEach((b) => (b.onclick = () => { kind = +b.dataset.ck; kinds(); el.querySelector('#clSend').disabled = false; })); };
+    kinds(); if (kind) el.querySelector('#clSend').disabled = false;
+    el.querySelector('#clPhoto').onchange = (ev) => act(async () => {
+      const f = ev.target.files && ev.target.files[0]; if (!f) return;
+      el.querySelector('#clPhLbl').textContent = 'Zmniejszam…';
+      photo = await shrink(f);
+      el.querySelector('#clPhLbl').textContent = 'Zmień zdjęcie';
+      el.querySelector('#clPrev').innerHTML = `<img class="thumb" src="${photo}" alt="Podgląd zdjęcia">`;
+    });
+    el.querySelector('#clSend').onclick = () => act(async () => {
+      if (!kind) return;
+      const text = el.querySelector('#clText').value.trim();
+      el.querySelector('#clSend').disabled = true;
+      const f = await report(kind, text);
+      if (photo) {
+        const key = me.id + ':' + f.seq, e = A.log.find((x) => x.id === me.id && x.seq === f.seq);
+        if (e) e.photo = true;
+        await putPhoto(key, photo); sendPhoto(key, photo);
+      }
+      close(); toast('Wysłano: ' + REPORT_LABEL[kind] + (photo && !netOn() ? ' · zdjęcie czeka na internet' : ''), 2500);
+    });
+  });
+  void el;
+}
+/* ---------- ratownik: raport z sektora po powrocie ---------- */
+function debriefSheet() {
+  if (!A.mySector) return toast('Nie masz przydzielonego sektora', 2500);
+  const t = myTask(), prev = t && t.debrief;
+  let pct = prev ? prev.pct : null, cond = prev ? prev.cond : 0;
+  const n = myClues(A.mySector).length;
+  openSheet(`<div class="row between"><div class="t17">Raport z sektora ${A.mySector}</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+    <div class="sec">Ile sektora przeszukaliście?</div><div class="grid4" id="dbPct" style="grid-template-columns:repeat(5,minmax(0,1fr))"></div>
+    <div class="sec">Warunki (widoczność, teren)</div><div class="grid4" id="dbCond" style="grid-template-columns:repeat(3,minmax(0,1fr))"></div>
+    <div class="t13">Znaleziska w tym sektorze: <b>${n}</b></div>
+    <div class="field"><label for="dbText">Uwagi (do 12 znaków)</label><input id="dbText" maxlength="24" value="${esc(prev?.text || '')}" placeholder="np. jeżyny, bagno"></div>
+    <label class="row" style="gap:10px;align-items:center"><input type="checkbox" id="dbRet" ${A.myStatus === REPORT.ST_SEARCHING ? 'checked' : ''} style="width:22px;height:22px"><span class="t13">Ustaw status „Powrót”</span></label>
+    <button class="btn acc big" id="dbSend" style="width:100%;font-size:17px" ${pct == null ? 'disabled' : ''}>WYŚLIJ RAPORT</button>`, (el, close) => {
+    const draw = () => {
+      el.querySelector('#dbPct').innerHTML = [25, 50, 75, 90, 100].map((v) => `<button class="stbtn ${pct === v ? 'on' : ''}" data-p="${v}">${v}%</button>`).join('');
+      el.querySelector('#dbCond').innerHTML = DEBRIEF_COND.map((nm, i) => `<button class="stbtn ${cond === i ? 'on' : ''}" data-c="${i}">${nm}</button>`).join('');
+      el.querySelectorAll('[data-p]').forEach((b) => (b.onclick = () => { pct = +b.dataset.p; el.querySelector('#dbSend').disabled = false; draw(); }));
+      el.querySelectorAll('[data-c]').forEach((b) => (b.onclick = () => { cond = +b.dataset.c; draw(); }));
+    };
+    draw();
+    el.querySelector('#dbSend').onclick = () => act(async () => {
+      el.querySelector('#dbSend').disabled = true;
+      await debrief({ pct, cond, text: el.querySelector('#dbText').value.trim() });
+      if (el.querySelector('#dbRet').checked && A.myStatus !== REPORT.ST_RETURN) await setStatus(REPORT.ST_RETURN);
+      close(); toast('Raport wysłany do dowódcy', 2500);
+    });
+  });
+}
+/* ---------- ratownik: czuwak — brak ruchu i obsługi telefonu ---------- */
+sar.on('czuwak', () => {
+  document.getElementById('czuwak')?.remove();
+  const el = document.createElement('div'); el.id = 'czuwak';
+  let left = 60;
+  el.innerHTML = `<div class="confbox"><div class="t20" style="text-align:center">Wszystko w porządku?</div><div class="t13 muted" style="text-align:center">Od ${czuwak.min} min nie ruszasz się i nie dotykasz telefonu.</div>
+    <div style="font-size:44px;font-weight:800;text-align:center" id="czLeft">60</div><div class="t13" style="text-align:center">Po tym czasie wyślę <b>SOS (brak ruchu)</b></div>
+    <button class="btn acc big" style="width:100%;font-size:20px" id="czOk">JESTEM OK</button></div>`;
+  document.body.appendChild(el);
+  const stop = () => { clearInterval(iv); el.remove(); };
+  const iv = setInterval(() => {
+    left--; const n = el.querySelector('#czLeft'); if (n) n.textContent = left;
+    if (left % 5 === 0) { beep(2, 1200); navigator.vibrate?.([500, 200, 500]); }
+    if (left <= 0) { stop(); czuwakOk(); act(() => sos(2)); }
+  }, 1000);
+  beep(3, 1200); navigator.vibrate?.([500, 200, 500]);
+  el.querySelector('#czOk').onclick = () => { stop(); czuwakOk(); toast('Czuwak: OK', 1500); };
+});
+
 /* ---------- ekran SOS ---------- */
 function renderSos() {
   const el = $('sosScreen');
@@ -820,7 +1078,7 @@ function renderSos() {
 
 /* ---------- render ---------- */
 const SCR_R = { mapa: scrMapaR, meldunki: scrMeldunki, punkt: scrPunkt, start: scrStart, ustawienia: scrUstawienia, slady: scrSlady };
-const SCR_D = { warunki: scrWarunki, wywiad: scrWywiad, mapa: scrMapaD, zespoly: scrZespoly, sektory: scrSektory, pokrycie: scrPokrycie, ustawienia: scrDUst };
+const SCR_D = { warunki: scrWarunki, wywiad: scrWywiad, mapa: scrMapaD, zespoly: scrZespoly, sektory: scrSektory, zadania: scrZadania, znaleziska: scrZnaleziska, pokrycie: scrPokrycie, ustawienia: scrDUst };
 let lastFull = 0, sosShown = false;
 function render(force) {
   applyTheme(); renderTabs();
@@ -836,7 +1094,8 @@ function render(force) {
       if ($('secChips')) $('secChips').innerHTML = secChips();
       if ($('airChip')) $('airChip').textContent = `Kanał zajęty ${myAirPct().toFixed(1)}% · ostatnia godzina`;
       const d = $('dziennik'); if (d) d.innerHTML = A.log.slice(-40).reverse().map(logItem).join('');
-      bindAcks();
+      if ($('alarmBar')) $('alarmBar').innerHTML = alarmBar();
+      bindAcks(); bindAlarm();
     } else if (!focus) {
       const keep = app.querySelector('.ov-top'), fresh = document.createElement('div'); fresh.innerHTML = scrMapaR();
       const nt = fresh.querySelector('.ov-top'), nb = fresh.querySelector('.ov-bottom'), ob = app.querySelector('.ov-bottom');
@@ -868,11 +1127,17 @@ setInterval(() => { // zegar akcji i licznik SOS co sekundę, bez przebudowy ekr
 }, 1000);
 
 async function act(fn) { try { await fn(); } catch (e) { toast(e.message || String(e)); } }
+function bindAlarm() {
+  app.querySelectorAll('[data-alack]').forEach((b) => (b.onclick = () => { const [k, id] = b.dataset.alack.split(':'); ackAlarm(k, +id); }));
+  app.querySelectorAll('[data-call]').forEach((b) => (b.onclick = () => act(async () => { const n = label(+b.dataset.call); await broadcast(cutText(`${n} odezwij`)); ackAlarm('kontakt', +b.dataset.call); toast(`Wywołano ${n}`, 2000); })));
+  app.querySelectorAll('[data-tsel]').forEach((b) => (b.onclick = () => { taskSel = +b.dataset.tsel; taskDraft = null; if (dtab !== 'zadania') go('zadania'); else render(true); }));
+}
 function bindAcks() { app.querySelectorAll('[data-ack]').forEach((b) => (b.onclick = () => { const [id, s] = b.dataset.ack.split(':').map(Number); act(() => ack(id, s)); })); }
 function bind() {
   app.querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => go(b.dataset.go)));
   app.querySelectorAll('[data-rep]').forEach((b) => (b.onclick = () => {
     const code = +b.dataset.rep, t = b.dataset.text || ($('repText') ? $('repText').value : '');
+    if (code === REPORT.CLUE) { clueSheet(t); if ($('repText')) $('repText').value = ''; return; }
     confirmAct(REPORT_LABEL[code] + (t ? ` „${t}”` : ''), () => act(async () => {
       await report(code, t); if ($('repText')) $('repText').value = '';
       toast('Wysłano: ' + REPORT_LABEL[code], 2000);
@@ -880,7 +1145,31 @@ function bind() {
   }));
   app.querySelectorAll('[data-st]').forEach((b) => (b.onclick = () => { const c = +b.dataset.st; if (c === A.myStatus) return; confirmAct('Status: ' + REPORT_LABEL[c], () => act(() => setStatus(c))); }));
   app.querySelectorAll('[data-tg]').forEach((b) => (b.onclick = () => { target = b.dataset.tg; render(true); }));
-  bindAcks();
+  bindAcks(); bindAlarm();
+  app.querySelectorAll('[data-debrief]').forEach((b) => (b.onclick = () => debriefSheet()));
+  app.querySelectorAll('[data-czon]').forEach((b) => (b.onclick = () => { czuwak.on = b.dataset.czon === '1'; render(true); }));
+  app.querySelectorAll('[data-czmin]').forEach((b) => (b.onclick = () => { czuwak.min = +b.dataset.czmin; render(true); }));
+  app.querySelectorAll('[data-watch]').forEach((b) => (b.onclick = () => setWatchMin(+b.dataset.watch)));
+  app.querySelectorAll('[data-teren]').forEach((b) => (b.onclick = () => { wyw.teren = b.dataset.teren; store.set('wywiad', wyw); render(true); }));
+  if ($('ringsBtn')) $('ringsBtn').onclick = () => { store.set('ringsOn', !store.get('ringsOn', true)); render(true); };
+  // zadania
+  app.querySelectorAll('[data-tkind]').forEach((b) => (b.onclick = () => { taskDraft.kind = +b.dataset.tkind; render(true); }));
+  app.querySelectorAll('[data-tprio]').forEach((b) => (b.onclick = () => { taskDraft.prio = +b.dataset.tprio; render(true); }));
+  app.querySelectorAll('[data-tdue]').forEach((b) => (b.onclick = () => { taskDraft.due = Math.ceil((Date.now() + +b.dataset.tdue * 60e3) / 300e3) * 300e3; render(true); }));
+  if ($('tDue')) $('tDue').onchange = () => { const v = $('tDue').value; if (!v) { taskDraft.due = null; return; } const [h, m] = v.split(':').map(Number); const d = new Date(); d.setHours(h, m, 0, 0); if (d.getTime() < Date.now() - 6 * 3600e3) d.setDate(d.getDate() + 1); taskDraft.due = d.getTime(); };
+  if ($('tGoal')) $('tGoal').oninput = () => { taskDraft.goal = $('tGoal').value; const n = bytes(taskDraft.goal); $('tGoalN').textContent = n; $('tGoalN').className = n > 18 ? 'bad' : ''; };
+  if ($('tNotes')) $('tNotes').oninput = () => { taskDraft.notes = $('tNotes').value; };
+  if ($('tSave')) $('tSave').onclick = () => { saveTaskDraft({ ...taskDraft }); toast('Zapisano kartę ' + secName(taskDraft.no), 1500); };
+  if ($('tSend')) $('tSend').onclick = () => act(async () => {
+    const d = { ...taskDraft };
+    if (bytes(d.goal) > 18) toast(`Cel zostanie skrócony do „${cutText(d.goal, 18)}”`, 3000);
+    await sendTask(d); toast(`Wysłano zadanie ${secName(d.no)}`, 2000); render(true);
+  });
+  if ($('tPrint')) $('tPrint').onclick = () => act(async () => { saveTaskDraft({ ...taskDraft }); const s = A.sectors.get(taskDraft.no); await exportTaskCard({ sector: s, task: A.tasks.get(taskDraft.no), secName, teams: teamsOfSec(s), wywiad: wyw, area: areaHa(s.points), profileName: (PROFILES.find((x) => x[0] === wyw.profile) || [])[1] }); });
+  // znaleziska
+  app.querySelectorAll('[data-csel]').forEach((b) => (b.onclick = () => { clueSel = clueSel === b.dataset.csel ? null : b.dataset.csel; render(true); }));
+  app.querySelectorAll('[data-rate]').forEach((b) => (b.onclick = () => { const [k1, k2, r] = b.dataset.rate.split(':'); setClueMeta(k1 + ':' + k2, { rating: +r }); }));
+  app.querySelectorAll('[data-big]').forEach((b) => (b.onclick = () => openSheet(`<div class="row between"><div class="t17">Zdjęcie znaleziska</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div><img src="${photoSync(b.dataset.big)}" alt="Zdjęcie znaleziska" style="width:100%;border-radius:12px">`, () => {})));
   app.querySelectorAll('[data-thm]').forEach((b) => (b.onclick = () => { store.set('theme', b.dataset.thm); render(true); }));
   app.querySelectorAll('[data-dev]').forEach((b) => (b.onclick = () => act(async () => { const d = scanList.find((x) => x.id === b.dataset.dev); await stopScan(); await connect(d); scanList = []; })));
   app.querySelectorAll('[data-gps]').forEach((b) => (b.onclick = () => { setGpsMode(b.dataset.gps); render(true); }));
@@ -942,7 +1231,7 @@ function bind() {
   app.querySelectorAll('[data-rpt]').forEach((b) => (b.onclick = () => { const c = rptList.find((x) => x.pubKey === b.dataset.rpt); setCarRpt(c); rptList = null; toast('Przekaźnik wozu: ' + c.name, 2000); pingCar(); render(true); }));
   if ($('gpxBtn')) $('gpxBtn').onclick = () => act(() => exportMyGpx());
   app.querySelectorAll('[data-report]').forEach((b) => (b.onclick = () => act(async () => {
-    await exportReport({ wywiad: { ...wyw, profileName: (PROFILES.find((x) => x[0] === wyw.profile) || [])[1] }, coverage, secName });
+    await exportReport({ wywiad: { ...wyw, profileName: (PROFILES.find((x) => x[0] === wyw.profile) || [])[1], rings: wyw.lkp ? myRings().map((r, i) => RING_PCT[i] + '% ' + kmTxt(r)).join(' · ') : '' }, coverage, secName, clueNo: (e) => clues().indexOf(e) + 1 });
     await exportAllGpx();
   })));
   app.querySelectorAll('[data-layers]').forEach((b) => (b.onclick = () => layerSheet()));
@@ -981,6 +1270,7 @@ applyTheme();
 startPhone();
 startCarLink(() => !!A.action && !me.isCmd);
 car.on('change', () => render());
+photos.on('change', () => { if (me.isCmd && dtab === 'znaleziska') render(true); });
 render(true);
 roleChooser();
 const last = store.get('device', null);
