@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Atrapa API SARIA dla MeSAR wg umowy docs/saria-api.openapi.yaml (0.1.0-draft; źródło prawdy: repo SARIA).
+/* Atrapa API SARIA dla MeSAR wg umowy 0.2.0-draft (źródło prawdy: repo lczernik/saria-mesar, plik saria-api.openapi.yaml).
  * Bez zależności:   node tools/saria-mock/server.mjs [port]      (domyślnie 8790)
  * Adres:            http://127.0.0.1:<port>/api/mesar/v1
  * Klucz testowy:    Authorization: Bearer test-key-mesar
@@ -14,7 +14,6 @@ const START = new Date(Date.now() - 2 * 3600e3);
 const PLS = [19.0183, 49.8233]; // [lon, lat] — okolice Bielska-Białej (dane fikcyjne)
 const action = { id: 'act_TEST_BESKIDY', name: 'Ćwiczenie Beskidy (test)', profile_category: 'demencja', status: 'active', plan_version: 1, test: true, started_at: START.toISOString() };
 const inbox = { observations: [], task_status: [] };
-let residual = 1;
 
 const pt = (lon, lat) => ({ type: 'Point', coordinates: [lon, lat] });
 const off = ([lon, lat], dE, dN) => [+(lon + dE / (111320 * Math.cos(lat * Math.PI / 180))).toFixed(6), +(lat + dN / 111320).toFixed(6)];
@@ -25,21 +24,23 @@ function wedge(c, bearing, half, r) {
   ring.push(c); return { type: 'Polygon', coordinates: [ring] };
 }
 const poly = (c, pts) => ({ type: 'Polygon', coordinates: [[...pts.map(([e, n]) => off(c, e, n)), off(c, ...pts[0])]] });
+const ringZone = (c, rIn, rOut) => { const g = disk(c, rOut, 48); if (rIn > 0) g.coordinates.push(disk(c, rIn, 48).coordinates[0].slice().reverse()); return g; };
+const taskState = {}; // task_id → {status, pod_pct} po „zatwierdzeniu” (/_bump)
 function plan() {
   const c = PLS, zones = [[0, 50, 800, 0.45], [50, 75, 1900, 0.25], [75, 95, 8200, 0.2]];
+  const st = (id) => (taskState[id] || { status: 'nowe', pod_pct: 0 });
   return {
     type: 'FeatureCollection',
     saria: { action_id: action.id, plan_version: action.plan_version, generated_at: new Date().toISOString(), engine: 'atrapa', twin_track: false, blocked: false,
       notices: ['Krzywe z regionu UK (GRAMPIAN_2007) użyte w warunkach polskich — przybliżenie, weryfikować lokalnie.', 'NIEZWALIDOWANY na danych PL — narzędzie wspomagające, obszar zatwierdza dowódca akcji.'] },
     features: [
       { type: 'Feature', id: 'pls', geometry: pt(...c), properties: { kind: 'pls', last_seen_at: START.toISOString() } },
-      ...zones.map(([a, b, r, poa]) => ({ type: 'Feature', id: `zone-t1-${b}`, geometry: disk(c, r), properties: { kind: 'zone', track: 't1', percentile_min: a, percentile_max: b, radius_m: r, poa, poa_residual: +(poa * residual).toFixed(2), source: 'GRAMPIAN_2007 / UK' } })),
-      { type: 'Feature', id: 'wedge-1', geometry: wedge(c, 215, 35, 1900), properties: { kind: 'wedge', bearing_deg: 215, half_angle_deg: 35, length_m: 1900, basis: 'cel z wywiadu' } },
-      { type: 'Feature', id: 'T-0001', geometry: poly(c, [[-300, 100], [0, 350], [300, 150], [380, -200], [100, -420], [-250, -300], [-380, -50]]), properties: { kind: 'task', name: 'Rdzeń: zabudowania i rowy', priority: 1, status: 'w_toku', area_ha: 52, poa_residual: +(0.3 * residual).toFixed(2), vertex_count: 7 } },
-      { type: 'Feature', id: 'T-0002', geometry: poly(c, [[-500, -600], [-200, -700], [-400, -1500], [-800, -1300]]), properties: { kind: 'task', name: 'Klin SW wzdłuż potoku', priority: 2, status: 'nowe', area_ha: 31, poa_residual: 0.12, vertex_count: 4 } },
+      ...zones.map(([a, b, r, poa], i) => ({ type: 'Feature', id: `zone-t0s${i}`, geometry: ringZone(c, i ? zones[i - 1][2] : 0, r), properties: { kind: 'zone', task_id: `t0s${i}`, code: `S${i + 1}`, ...st(`t0s${i}`), track: 't0', percentile_min: a, percentile_max: b, radius_m: r, poa, poa_residual: +(poa * (1 - st(`t0s${i}`).pod_pct / 100)).toFixed(2), source: 'GRAMPIAN_2007 / UK' } })),
+      { type: 'Feature', id: 'wedge-1', geometry: wedge(c, 215, 45, 1900), properties: { kind: 'wedge', bearing_deg: 215, half_angle_deg: 45, length_m: 1900, basis: 'drzwi_wyjscia' } },
       { type: 'Feature', id: 'pt-woda-1', geometry: pt(...off(c, -420, -610)), properties: { kind: 'point', category: 'woda', sensitive: false, label: 'Potok' } },
+      { type: 'Feature', id: 'pt-cel-0', geometry: pt(...off(c, 900, -300)), properties: { kind: 'point', category: 'cel', sensitive: false, label: 'Dawne miejsce pracy (cel z wywiadu)', task_id: 'cel0', radius_m: 150, ...{ status: st('cel0').status } } },
       { type: 'Feature', id: 'pt-koncentracja-1', geometry: pt(...off(c, -60, 200)), properties: { kind: 'point', category: 'koncentracja', sensitive: false, label: 'Punkt koncentracji' } },
-      { type: 'Feature', id: 'pt-istotny-1', geometry: pt(...off(c, 120, 90)), properties: { kind: 'point', category: 'istotny', sensitive: true, label: null } },
+      { type: 'Feature', id: 'pt-istotny-1', geometry: pt(...off(c, 120, 90)), properties: { kind: 'point', category: 'istotny', sensitive: true, label: null, task_id: 's0', status: st('s0').status } },
     ],
   };
 }
@@ -54,7 +55,7 @@ http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
   if (req.method === 'OPTIONS') return send(res, 204, null);
   if (u.pathname === '/_inbox') return send(res, 200, inbox);
-  if (u.pathname === '/_bump' && req.method === 'POST') { residual *= 0.7; action.plan_version++; return send(res, 200, { plan_version: action.plan_version }); }
+  if (u.pathname === '/_bump' && req.method === 'POST') { for (const m of inbox.task_status) taskState[m.task_id] = { status: m.status, pod_pct: m.pod_pct ?? (taskState[m.task_id] || {}).pod_pct ?? 0 }; action.plan_version++; return send(res, 200, { plan_version: action.plan_version }); }
   if ((req.headers.authorization || '') !== 'Bearer ' + KEY) return send(res, 401, { error: 'unauthorized', details: 'Zły klucz API' });
   const m = u.pathname.match(/^\/api\/mesar\/v1\/actions(?:\/([^/]+)(\/plan|\/observations|\/tasks\/([^/]+)\/status)?)?$/);
   if (!m) return send(res, 404, { error: 'not_found' });
@@ -76,10 +77,10 @@ http.createServer(async (req, res) => {
     return send(res, 201, { id: rec.id, status: 'do_zatwierdzenia', duplicate: false });
   }
   if (taskId && req.method === 'POST') {
-    if (!plan().features.some((f) => f.id === taskId && f.properties.kind === 'task')) return send(res, 404, { error: 'not_found', details: 'Nie ma takiego zadania' });
+    if (!/^(s0|t[0-9]+s[0-9]+|cel[0-9]+)$/.test(taskId) || !plan().features.some((f) => f.properties.task_id === taskId)) return send(res, 404, { error: 'not_found', details: 'Nie ma takiego zadania' });
     const s = await readJson(req);
-    const bad = !s || !s.external_id || !['przydzielone', 'w_toku', 'zakonczone', 'przerwane'].includes(s.status) || !s.team_name || !iso(s.reported_at) || s.source !== 'MeSAR' || (s.pod != null && (s.pod < 0 || s.pod > 1));
-    if (bad) return send(res, 422, { error: 'invalid', details: 'Wymagane: external_id, status (enum), team_name, reported_at, source=MeSAR; pod 0–1' });
+    const bad = !s || !s.external_id || !['w_toku', 'zakonczone', 'do_ponowienia'].includes(s.status) || !s.team_name || !iso(s.reported_at) || s.source !== 'MeSAR' || s.pod != null || (s.pod_pct != null && (s.pod_pct < 0 || s.pod_pct > 100));
+    if (bad) return send(res, 422, { error: 'invalid', details: 'Wymagane: external_id, status (enum), team_name, reported_at, source=MeSAR; pod_pct 0–100' });
     const old = inbox.task_status.find((x) => x.external_id === s.external_id);
     if (old) return send(res, 200, { id: old.id, status: 'do_zatwierdzenia', duplicate: true });
     const rec = { task_id: taskId, ...s, id: 'tst_' + (inbox.task_status.length + 1) }; inbox.task_status.push(rec);

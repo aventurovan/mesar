@@ -1,4 +1,4 @@
-/* MeSAR — połączenie z SARIA (planowanie akcji). Umowa: docs/saria-api.openapi.yaml (kopia; źródło prawdy: repo SARIA lczernik/saria-app).
+/* MeSAR — połączenie z SARIA (planowanie akcji). Umowa: docs/saria-api.openapi.yaml (źródło prawdy: repo lczernik/saria-mesar, wersja 0.2-draft).
  * Zasady umowy: strefy, klin i POA liczy wyłącznie SARIA — MeSAR je tylko wyświetla; uproszczenie zadania do 5 narożników to transport;
  * obszary dowódcy z MeSAR nie mają POA i nie wracają do SARIA; wszystko z MeSAR trafia do skrzynki „do zatwierdzenia”.
  *
@@ -79,8 +79,14 @@ export const planZones = () => {
     return { ...p, id: f.id || p.id, percentile: p.percentile_max ?? p.percentile, track: p.track || 't1', geometry: f.geometry && f.geometry.type !== 'Point' ? f.geometry : null, lat: c.lat, lon: c.lon };
   }).sort((a, b) => (a.track > b.track ? 1 : a.track < b.track ? -1 : a.radius_m - b.radius_m));
 };
-/* zadania SARIA: stałe id, wielokąt, priorytet, status, resztkowe POA */
-export const planTasks = () => planFeatures('task').map((f) => ({ id: f.id || f.properties.id, ...f.properties, geometry: f.geometry })).sort((a, b) => (a.priority || 9) - (b.priority || 9));
+/* Zadania SARIA (umowa 0.2): zadania panelu dowódcy — strefy (`t{tor}s{nr}`) i punkty (`s0` dom/praca, `cel{nr}`) z polem task_id.
+ * Zadania o własnym kształcie (kind: task) są zarezerwowane na wersję 2 — obsługujemy je, gdy się pojawią. */
+export const planTasks = () => [
+  ...planZones().filter((z) => z.task_id).map((z) => ({ id: z.task_id, kind: 'zone', zoneId: z.id, name: `${z.code ? z.code + ' · ' : ''}strefa ${z.percentile_min != null ? z.percentile_min + '–' : ''}${z.percentile}%`, status: z.status, pod_pct: z.pod_pct, poa_residual: z.poa_residual })),
+  ...planPoints().filter((p) => p.task_id).map((p) => ({ id: p.task_id, kind: 'point', name: p.sensitive ? 'punkt istotny (tylko dowódca)' : p.label || p.category, status: p.status, sensitive: !!p.sensitive, lat: p.lat, lon: p.lon, radius_m: p.radius_m })),
+  ...planFeatures('task').filter((f) => f.geometry).map((f) => ({ id: f.id || f.properties.id, kind: 'shape', ...f.properties, geometry: f.geometry })),
+];
+export const TASK_ID_RE = /^(s0|t[0-9]+s[0-9]+|cel[0-9]+|T-[\w-]+)$/;
 export const planPoints = () => planFeatures('point').map((f) => ({ id: f.id || f.properties.id, ...f.properties, category: f.properties.category || f.properties.subtype, label: f.properties.label ?? f.properties.name ?? null, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] }));
 /** uproszczenie wielokąta do ≤ n narożników (tylko na potrzeby ramki SEKTOR — transport, nie zmiana planu): usuwa wierzchołki o najmniejszym polu trójkąta */
 export function simplifyRing(geom, n = 5) {
@@ -114,14 +120,14 @@ export async function sendObservation(e, team = '') {
     return true;
   } catch (err) { SP.err = err.message; changed(); return false; }
 }
-/** meldunek z zadania SARIA (status, % pokrycia, POD 0–1) — do skrzynki „do zatwierdzenia”; POA przelicza dopiero SARIA */
+/** meldunek z zadania SARIA (status: w_toku | zakonczone | do_ponowienia, % pokrycia, POD w %) — do skrzynki „do zatwierdzenia”; POA przelicza dopiero SARIA */
 const sentTask = new Set(store.get('sariaTaskSent', []));
 export async function sendTaskStatus(taskId, s) {
-  const c = sariaCfg(); if (!c.actionId || !sariaOn() || !taskId) return false;
+  const c = sariaCfg(); if (!c.actionId || !sariaOn() || !taskId || !TASK_ID_RE.test(taskId)) return false;
   const external_id = String(s.external_id).slice(0, 64); if (sentTask.has(external_id)) return true;
   const body = { external_id, status: s.status, team_name: (s.team_name || 'MeSAR').slice(0, 40), reported_at: new Date(s.at || Date.now()).toISOString(), source: 'MeSAR' };
   if (s.coverage_pct != null) body.coverage_pct = Math.max(0, Math.min(100, s.coverage_pct));
-  if (s.pod != null) body.pod = Math.max(0, Math.min(1, +s.pod.toFixed(2)));
+  if (s.pod_pct != null) body.pod_pct = Math.max(0, Math.min(100, Math.round(s.pod_pct)));
   if (s.note) body.note = s.note.slice(0, 280);
   try {
     await call(`/actions/${encodeURIComponent(c.actionId)}/tasks/${encodeURIComponent(taskId)}/status`, { method: 'POST', body });

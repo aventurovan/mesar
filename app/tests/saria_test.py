@@ -23,20 +23,20 @@ try:
         t = pg.inner_text('#app')
         assert 'wersja 1' in t.lower() and '50%' in t and 'tylko dowódca' in t, t[-800:]
         assert 'NIEZWALIDOWANY na danych PL' in t, 'brak uwag metodycznych SARIA'
-        assert 'resztkowe' in t and 'T-0001' in t, t[-800:]
+        assert 'resztkowe' in t and 't0s0' in t and 'cel0' in t, t[-800:]
         pg.click('#srPls'); pg.wait_for_timeout(300)
         pg.fill('#acName', 'Test SARIA'); pg.click('#startBtn'); pg.wait_for_timeout(1500)
         pg.click('.dtabs [data-go=sektory]'); pg.wait_for_timeout(800)
-        pg.click('[data-srtask="T-0001"]'); pg.wait_for_timeout(800)
-        secs = pg.evaluate("JSON.parse(localStorage.getItem('mesar.sectors'))")
-        st = [v for k, v in secs if v.get('sariaTask') == 'T-0001']
-        assert st and len(st[0]['points']) == 5, secs
-        task_no = st[0]['no']
         pg.once('dialog', lambda d: d.accept())
-        pg.click('[data-genz="zone-t1-50"]'); pg.click('[data-genn="4"]'); pg.click('#genGo'); pg.wait_for_timeout(1200)
+        pg.click('[data-srzone="zone-t0s0"]'); pg.click('[data-genn="4"]'); pg.click('#genGo'); pg.wait_for_timeout(1200)
         pg.screenshot(path=f'{OUT}/dowodca_saria_sektory.png')
         n = pg.evaluate("JSON.parse(localStorage.getItem('mesar.sectors')).length")
-        assert n >= 5, f'sektory ze strefy: {n}'
+        assert n >= 4, f'sektory ze strefy: {n}'
+        secs = pg.evaluate("JSON.parse(localStorage.getItem('mesar.sectors'))")
+        st = [v for k, v in secs if v.get('sariaTask') == 't0s0']
+        assert len(st) == 4, secs
+        task_no = st[0]['no']
+        pg.select_option('[data-srst="cel0"]', 'zakonczone'); pg.wait_for_timeout(600)
         # raport zespołu z sektora powiązanego z zadaniem SARIA → meldunek z zadania
         pg.evaluate(f"""async () => {{ const m = await import('./js/sar.js'); const P = await import('./js/sarproto.js');
           m.onText('x', P.toText({{ type: P.T.DEBRIEF, id: 3, seq: 901, no: {task_no}, pct: 80, cond: 1, clues: 1, text: 'potok' }}, {{ lat: m.A.action.baseLat, lon: m.A.action.baseLon }})); }}""")
@@ -46,8 +46,9 @@ try:
         assert inbox['observations'], 'znalezisko nie dotarło do SARIA'
         o = inbox['observations'][0]
         assert o['source'] == 'MeSAR' and o['type'] in ('znalezisko', 'slad', 'swiadek', 'zagrozenie', 'inne') and o['team_name'], o
-        ts = [x for x in inbox['task_status'] if x['task_id'] == 'T-0001' and x['status'] == 'zakonczone']
-        assert ts and ts[0]['coverage_pct'] == 80 and abs(ts[0]['pod'] - 0.48) < 0.01, inbox['task_status']
+        ts = [x for x in inbox['task_status'] if x['task_id'] == 't0s0' and 'coverage_pct' in x]
+        assert ts and ts[0]['status'] == 'w_toku' and ts[0]['coverage_pct'] == 20 and ts[0]['pod_pct'] == 12, inbox['task_status']
+        assert any(x['task_id'] == 'cel0' and x['status'] == 'zakonczone' for x in inbox['task_status']), inbox['task_status']
         urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8790/_bump', method='POST')).read()
         pg.click('.dtabs [data-go=wywiad]'); pg.click('#srLoad'); pg.wait_for_timeout(800)
         assert 'wersja 2' in pg.inner_text('#app').lower(), 'brak nowej wersji planu'

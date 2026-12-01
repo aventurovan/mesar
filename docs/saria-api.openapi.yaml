@@ -1,3 +1,5 @@
+# UWAGA: to kopia wersji 0.1.0-draft. Aktualna umowa (0.2.0-draft) i jedyne źródło prawdy: repo lczernik/saria-mesar,
+# plik saria-api.openapi.yaml. Różnice 0.1 → 0.2 opisuje docs/SARIA-API.md. MeSAR jest zrobiony pod 0.2.
 openapi: 3.1.0
 info:
   title: SARIA API dla MeSAR

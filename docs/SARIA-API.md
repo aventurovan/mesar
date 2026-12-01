@@ -112,3 +112,18 @@ Co się zmieniło względem naszego szkicu i jak to obsługuje MeSAR:
 - Atrapa `tools/saria-mock` i test `app/tests/saria_test.py` są przepisane na tę umowę (walidacja pól, 422, duplikaty).
 
 Uwagi do przekazania SARIA: patrz rozmowa z 1.12.2026 (przykład w `getPlan`, liczba wierzchołków stref, typ „odnaleziono”, limit zapytań).
+
+---
+
+## Umowa 0.2.0-draft (1.12.2026, 21:00) — wdrożona w MeSAR
+
+Źródło prawdy: prywatne repo **`lczernik/saria-mesar`** (plik `saria-api.openapi.yaml`, issue #1 „Integracja SARIA ↔ MeSAR (API v1)” — tam pytania; zmiany przez pull request). Konto `aventurovan` jest współpracownikiem. Kod SARIA (`saria-app`) pozostaje zamknięty.
+
+Różnice względem 0.1 i obsługa w MeSAR:
+- **Zadania = zadania panelu dowódcy SARIA**, bez własnych kształtów: strefy mają `task_id` (`t{tor}s{nr}`), `code` (S1…), `status`, `pod_pct`; punkty-zadania: `s0` (dom/praca, `sensitive`), `cel{nr}`. `kind: task` zarezerwowane na wersję 2.
+- MeSAR: Sektory → „Zadania SARIA” → **Podziel** (strefa → obszary dowódcy, każdy pamięta `sariaTask`). Raport zespołu z obszaru → **zbiorczy meldunek z zadania strefy**: `coverage_pct` i `pod_pct` = średnia po obszarach strefy (brak raportu = 0), status `w_toku` dopóki nie ma raportów ze wszystkich obszarów, potem `zakonczone`. Przydział zespołu do obszaru → `w_toku` (raz na zadanie).
+- Meldunek ręczny z listy zadań (w toku / zakończone / do ponowienia) — także dla `cel{nr}` i `s0`.
+- `pod_pct` w % (było `pod` 0–1); statusy meldunku: `w_toku | zakonczone | do_ponowienia`.
+- Klin ±45°, `basis`: `obserwacje | drzwi_wyjscia`.
+- Atrapa `tools/saria-mock` i `app/tests/saria_test.py` są na 0.2.
+- Status SARIA: test.saria.one jeszcze nie odpowiada (osobna baza → API → panel); dadzą znać w issue #1.
