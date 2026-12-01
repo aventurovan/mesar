@@ -35,7 +35,7 @@ Zakładki: Wywiad · Mapa · Zespoły · Sektory · Zadania · Znaleziska · Pok
    - Ratownicy z radiem są wybierani z listy słyszanych w sieci (numer + kryptonim z ramki PRZEDSTAWIENIE). Osoby bez radia wpisuje się jako liczbę.
    - Do zespołu można przypisać kilka sektorów. Status zespołu z radiem przychodzi z telefonów, a zespołu bez radia ustawia się strzałkami.
    - Ratownik nie wybiera zespołu sam: ma numer w sieci (losowy, do zmiany w Ustawieniach) i kryptonim, a zespół przydziela dowódca.
-   Dawny opis: **Zespoły i sektory:** tabela zespołów (kryptonim, typ, sektor, nawigator, skład, status, ostatnio słyszany, komentarz, przydział), sektory nieprzypisane, tablica statusów sektorów.
+   Pod tabelą: sektory nieprzypisane i tablica statusów sektorów.
 4. **Nowy sektor:** rysowanie wielokąta, podział obszaru, import GPX, nazwa, powierzchnia w ha, podpowiedź rozmiaru (~5 ha na trójkę w trudnym lesie, do 20 ha dla drona), 6 statusów, przydział zespołu, wysyłka (maks. 5 narożników przez radio).
 5. **Zadania:** karta zadania dla każdego sektora: rodzaj przeszukania, priorytet, cel (do 18 bajtów przez radio), godzina powrotu, uwagi na odprawę (tylko wydruk). „Wyślij zadanie” → potwierdzenia od ratowników ✓. Raport po powrocie z POD ≈ %×skuteczność; status sektora ustawia się sam. „Drukuj kartę” → A4 z narożnikami sektora, opisem zaginionego i polami na raport.
 6. **Znaleziska:** rejestr numerowany jak na mapie: rodzaj, kto, kiedy, sektor, odległość od ostatniego znanego miejsca, zdjęcie (gdy doszło internetem), ocena: do sprawdzenia / ważne / odrzucone. Wszystko trafia do raportu końcowego.
