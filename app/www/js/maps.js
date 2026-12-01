@@ -72,25 +72,29 @@ async function fetchTile(url) {
   if (!/^image\//.test(b.type) || b.size < 80) throw new Error('to nie obraz');
   return b;
 }
-/* kafelek: najpierw pamięć, potem sieć (i zapis). Serwery GUGiK bywają wolne i gubią pojedyncze kafelki —
- * nieudane pobranie ponawiamy (do 3 razy, z przerwą), a na końcu ładujemy zwykły obrazek bez CORS (bez zapisu offline).
- * Wcześniej awaryjny obrazek miał crossOrigin, więc przy serwerze bez nagłówków CORS też się nie wczytywał — zostawały dziury. */
+/* Ogranicznik zapytań na serwer: GUGiK przy zbyt wielu naraz odrzuca zapytania (a ponowienia tylko pogarszają sprawę).
+ * Najwyżej 4 pobrania naraz na host, reszta czeka w kolejce. */
+const slots = new Map();
+async function limited(url, fn) {
+  const h = (url.match(/^https?:\/\/([^/]+)/) || [])[1] || '';
+  const q = slots.get(h) || { n: 0, wait: [] }; slots.set(h, q);
+  if (q.n >= 4) await new Promise((r) => q.wait.push(r));
+  q.n++;
+  try { return await fn(); } finally { q.n--; const nx = q.wait.shift(); if (nx) nx(); }
+}
+/* kafelek: najpierw pamięć, potem sieć (i zapis); nieudane pobranie ponawiamy raz po 2 s.
+ * Gdy pobranie z CORS się nie uda — zwykły obrazek bez CORS (jedna próba, bez zapisu offline). */
 function cachedCreateTile(coords, done) {
   const img = document.createElement('img');
   img.alt = ''; img.setAttribute('role', 'presentation');
   const url = this.getTileUrl(coords), k = keyOf(url);
   (async () => {
     let b = await tileGet(k);
-    for (let i = 0; !b && navigator.onLine !== false && i < 3; i++) {
-      try { b = await fetchTile(url); tilePut(k, b); } catch { b = null; await new Promise((r) => setTimeout(r, 800 + i * 1500)); }
+    for (let i = 0; !b && navigator.onLine !== false && i < 2; i++) {
+      try { b = await limited(url, () => fetchTile(url)); tilePut(k, b); } catch { b = null; if (i === 0) await new Promise((r) => setTimeout(r, 2000)); }
     }
     if (b) { img.onload = () => { URL.revokeObjectURL(img.src); done(null, img); }; img.onerror = () => done(new Error('kafelek'), img); img.src = URL.createObjectURL(b); }
-    else {
-      let tries = 0;
-      img.onload = () => done(null, img);
-      img.onerror = () => { if (++tries < 3) setTimeout(() => { img.src = url + (url.includes('?') ? '&' : '?') + '_r=' + tries; }, 1500 * tries); else done(new Error('kafelek'), img); };
-      img.src = url;
-    }
+    else { img.onload = () => done(null, img); img.onerror = () => done(new Error('kafelek'), img); img.src = url; }
   })();
   return img;
 }
