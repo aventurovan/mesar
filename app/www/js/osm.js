@@ -78,6 +78,8 @@ export async function loadOsm(b) {
   OS.busy = true; OS.err = ''; osm.emit('change');
   try {
     const loc = await localObjs(b, cats.map((c) => c[0])).catch(() => null);
+    OS.err = '';
+    if (loc && loc.length > 1500) { OS.err = `Za dużo obiektów w widoku (${loc.length}) — przybliż mapę albo wybierz mniej kategorii`; throw new Error(OS.err); }
     if (loc) return keep(loc.map((e) => ({ type: e.type, id: e.id, lat: e.lat, lon: e.lon, tags: e.tags })));
   } finally { OS.busy = false; }
   const area = (b.n - b.s) * 111 * (b.e - b.w) * 111 * Math.cos(((b.n + b.s) / 2) * Math.PI / 180);
