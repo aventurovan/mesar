@@ -41,8 +41,11 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           if [ -n "$DOMAIN" ]; then
-            sed -i "s/^workers_dev = true$/workers_dev = true\nroutes = [{ pattern = \"api.$DOMAIN\", custom_domain = true }]/" wrangler.toml
+            # z własną domeną nie potrzebujemy *.workers.dev (konto nie musi mieć zarejestrowanej subdomeny)
+            sed -i "s/^workers_dev = true$/workers_dev = false\nroutes = [{ pattern = \"api.$DOMAIN\", custom_domain = true }]/" wrangler.toml
+            grep -q "api.$DOMAIN" wrangler.toml || { echo "::error::Nie udało się dopisać trasy api.$DOMAIN"; exit 1; }
           fi
+          set -o pipefail
           npx wrangler deploy 2>&1 | tee deploy.log
           grep -oE 'https://[a-z0-9.-]+workers\.dev' deploy.log | head -1 > ../workers-url.txt || true
           # pośrednik SARIA (opcjonalnie): sekrety repozytorium SARIA_KEY i SARIA_PROXY_TOKEN, zmienna SARIA_URL
