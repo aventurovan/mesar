@@ -166,12 +166,17 @@ Nagłówek 4 + nr zespołu 1 + rodzaj 1 (0 pieszy, 1 pies, 2 dron, 3 quad, 4 kon
 Wysyłana przy zmianie składu i po każdej ramce AKCJA, co 2 s na zespół. Pusta lista i pusta nazwa oznaczają usunięcie zespołu. Radio/telefon, którego numer jest na liście, przyjmuje ten zespół. Gdy numeru nie ma, a był w tym zespole, radio zostaje bez zespołu. Zespoły bez radia (np. PSP) zna tylko dowódca.
 
 ### 0x11 PRZEDSTAWIENIE (≤ 20 B, ratownik)
-Nagłówek 4 + zespół 1 + flagi 1 (bit 0: GPS z radia) + znacznik urządzenia 2 (losowy, stały) + kryptonim do 12 B.
-Wysyłane po dołączeniu do akcji, po zmianie numeru i co 10 min. Dowódca uzupełnia listę osób. Gdy radio zgłasza zespół inny niż w składzie dowódcy, dowódca ponawia ramkę ZESPÓŁ.
+Nagłówek 4 + zespół 1 + flagi 1 (bit 0: GPS z radia, bit 1: czekam na zatwierdzenie) + znacznik urządzenia 2 (losowy, stały) + kryptonim do 12 B.
+Wysyłane po dołączeniu do akcji, po zmianie numeru i co 10 min; **dopóki dowódca nie zatwierdzi — co minutę** (zgłoszenie do akcji).
+Numer z konta (telefony z wozu 1–6, konta osobowe 7–199) jest stały: przy kolizji aplikacja tylko ostrzega, nie losuje nowego. Dowódca uzupełnia listę osób. Gdy radio zgłasza zespół inny niż w składzie dowódcy, dowódca ponawia ramkę ZESPÓŁ.
 
 ### 0x12 PUNKT (≤ 26 B, dowódca)
 Nagłówek 4 + nr punktu 1 + rodzaj 1 (0 sztab, 1 dom zaginionego, 2 pustostan/budynek, 3 punkt koncentracji, 4 lądowisko LPR, 5 zagrożenie, 6 punkt wywiadu, 7 inny; **255 = usuń**) + dLat/dLon 6 + promień uint16 (m, 0 = bez okręgu) + nazwa ≤ 12 B.
 Wysyłany po utworzeniu lub zmianie punktu i powtarzany po ramce AKCJA (za zespołami, co 2 s). U ratownika punkt jest na mapie i na liście „Prowadź do punktu”.
+
+### 0x13 ZATWIERDZENIE (10 B, dowódca)
+Nagłówek 4 + numer ratownika 1 + znacznik urządzenia 2 (z PRZEDSTAWIENIA; 0 = dowolne) + kod 2 (1000–9999) + tak/nie 1 (1 zatwierdzony, 0 odebrany dostęp).
+Dowódca wysyła po zatwierdzeniu (ręcznie albo automatycznie) i ponawia, gdy dostaje PRZEDSTAWIENIE z flagą „czekam” od już zatwierdzonego (nie częściej niż co 30 s). Ratownik przyjmuje ramkę tylko ze swoim numerem i znacznikiem. Niezatwierdzeni są u dowódcy na mapie szarzy; ich ramki (pozycja, meldunki, **SOS**) są normalnie obsługiwane.
 
 ### Apel (protokół 0.2)
 Okno odpowiedzi: (numer mod 20) × 3 s + losowo 0–2 s. Dowódca czeka 65 s.

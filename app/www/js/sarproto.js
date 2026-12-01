@@ -5,7 +5,7 @@
 
 export const T = {
   POS: 0x01, REPORT: 0x02, ACK: 0x03, APEL: 0x04, APEL_REPLY: 0x05, SOS: 0x06, SOS_END: 0x07,
-  SECTOR: 0x08, SECTOR_STATUS: 0x09, ACTION: 0x0a, PRESET: 0x0b, SETTING: 0x0c, TASK: 0x0d, DEBRIEF: 0x0e, DRONE: 0x0f, TEAM: 0x10, HELLO: 0x11, POINT: 0x12,
+  SECTOR: 0x08, SECTOR_STATUS: 0x09, ACTION: 0x0a, PRESET: 0x0b, SETTING: 0x0c, TASK: 0x0d, DEBRIEF: 0x0e, DRONE: 0x0f, TEAM: 0x10, HELLO: 0x11, POINT: 0x12, APPROVE: 0x13,
 };
 export const TYPE_NAME = Object.fromEntries(Object.entries(T).map(([k, v]) => [v, k]));
 
@@ -109,6 +109,7 @@ export function encode(f, base) {
     /* PRZEDSTAWIENIE (≤ 20 B, ratownik): zespół, flagi, znacznik urządzenia (wykrywanie dwóch radiów z tym samym numerem), kryptonim ≤ 12 B */
     case T.HELLO: w.u8(f.team || 0).u8(f.flags || 0).u16(f.tag || 0).bytes(te.encode(cutText(f.name))); break;
     /* PUNKT (≤ 26 B, dowódca): nr, rodzaj (255 = usuń), pozycja, promień w m (0 = bez okręgu), nazwa ≤ 12 B */
+    case T.APPROVE: w.u8(f.target).u16(f.tag || 0).u16(f.code || 0).u8(f.ok ? 1 : 0); break;
     case T.POINT: w.u8(f.no).u8(f.kind ?? 7); pos(w, f, base).u16(Math.min(65535, Math.round(f.radius || 0))).bytes(te.encode(cutText(f.name))); break;
     case T.ACTION:
       w.u16(f.action).i32(Math.round(f.baseLat * 1e6)).i32(Math.round(f.baseLon * 1e6)).u8(f.interval || 60).u8(f.flags || 0).u16(0);
@@ -148,6 +149,7 @@ export function decode(bytes, base) {
     case T.DRONE: f.no = r.u8(); rpos(); f.h = r.i16(); f.spd = r.u8() / 2; break;
     case T.TEAM: { f.no = r.u8(); f.kind = r.u8(); f.nav = r.u8(); const k = Math.min(8, r.u8()); f.ids = []; for (let i = 0; i < k; i++) f.ids.push(r.u8()); f.name = td.decode(r.rest()); break; }
     case T.HELLO: f.team = r.u8(); f.flags = r.u8(); f.tag = r.u16(); f.name = td.decode(r.rest()); break;
+    case T.APPROVE: f.target = r.u8(); f.tag = r.u16(); f.code = r.u16(); f.ok = !!r.u8(); break;
     case T.POINT: f.no = r.u8(); f.kind = r.u8(); rpos(); f.radius = r.u16(); f.name = td.decode(r.rest()); break;
     case T.ACTION: f.action = r.u16(); f.baseLat = r.i32() / 1e6; f.baseLon = r.i32() / 1e6; f.interval = r.u8(); f.flags = r.u8(); r.u16(); break;
     default: throw new Error('nieznany typ ramki ' + f.type);

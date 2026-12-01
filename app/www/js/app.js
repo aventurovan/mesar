@@ -4,7 +4,7 @@ import { session, S, sendChannel, battPct, channelCfg, setChannelCfg, pushSarVar
 import {
   sar, A, me, pos, setMyPos, setTransport, onText, startAction, joinOffered, endAction, report, setStatus,
   sos, cancelSos, ack, apel, sendSector, sectorStatus, membersList, silentFor, label, roster, setRoster, setMySector, myAirPct,
-  broadcast, teamList, teamOf, teamName, teamSectors, nextTeamNo, saveTeam, removeTeam, setTeamStatus, teamStatus, hello, APEL_WAIT,
+  broadcast, teamList, teamOf, teamName, teamSectors, nextTeamNo, saveTeam, removeTeam, setTeamStatus, teamStatus, hello, APEL_WAIT, approve, revoke, isApproved, amApproved, autoApprove, setAutoApprove,
   sendDrone, savePoint, removePoint, nextPointNo, sendTask, saveTaskDraft, myTask, myClues, debrief, setClueMeta, clues, watchMin, setWatchMin, ackAlarm, activeAlarms, czuwak, czuwakOk, poke,
 } from './sar.js';
 import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TASK_KIND, DEBRIEF_COND, cutText, TEAM_TYPE, MAX_ID, POINT_KIND } from './sarproto.js';
@@ -213,7 +213,7 @@ const subHeader = (title, sub, to = null) => `<div class="hdr">${to ? `<button c
 
 /* ---------- mapa (wspólna) ---------- */
 let map = null, layers = null, drawPts = null, mapLayers = {}, selSector = null;
-function destroyMap() { if (map) { map.remove(); map = null; layers = null; mapLayers = {}; fittedSector = null; fittedAll = 0; } }
+function destroyMap() { if (map) { map.stop(); map._animatingZoom = false; map.remove(); map = null; layers = null; mapLayers = {}; fittedSector = null; fittedAll = 0; } } // _animatingZoom: zaplanowane zakończenie animacji zoomu nie sięga do usuniętej mapy
 function ensureMap(el) {
   if (map) return;
   const c = A.action ? [A.action.baseLat, A.action.baseLon] : pos.lat != null ? [pos.lat, pos.lon] : [49.8, 19.05];
@@ -292,10 +292,11 @@ function drawMembers() {
     if (m.id === 0) { tip(L.marker([m.lat, m.lon], { icon: carIcon() }).addTo(layers), me.isCmd ? 'Wóz (Ty)' : 'Wóz', 'ml acc', 'bottom', [0, 10]); continue; }
     const lost = me.isCmd && A.alarms.some((x) => x.kind === 'kontakt' && x.id === m.id);
     const silent = isSilent(m) || lost;
-    const col = m.sos || lost ? sosC : silent ? warn : ok;
+    const unapp = me.isCmd && !isApproved(m.id);
+    const col = m.sos || lost ? sosC : unapp ? cssv('--muted') : silent ? warn : ok;
     if (m.sos) L.circleMarker([m.lat, m.lon], { radius: 14, color: sosC, weight: 3, fill: false }).addTo(layers);
     const mk = L.circleMarker([m.lat, m.lon], { radius: 7, color: bg, weight: 2, fillColor: col, fillOpacity: 1 }).addTo(layers);
-    tip(mk, `${esc(label(m.id))}${m.sos ? ' · SOS' : lost ? ' · brak kontaktu ' + heardTxt(m) : silent ? ' · ' + heardTxt(m) : ''}`, `ml ${m.sos || lost ? 'bad' : silent ? 'warn' : ''}`);
+    tip(mk, `${esc(label(m.id))}${unapp && !m.sos ? ' · niezatwierdzony' : ''}${m.sos ? ' · SOS' : lost ? ' · brak kontaktu ' + heardTxt(m) : silent ? ' · ' + heardTxt(m) : ''}`, `ml ${m.sos || lost ? 'bad' : silent ? 'warn' : ''}`);
   }
 }
 function drawMe() {
@@ -464,6 +465,7 @@ function scrMapaR() {
     <div class="mapfull"><div id="map" class="map"></div></div>
     <div class="ov-top">
       <div class="card row between" style="padding:12px 14px;flex-direction:row;align-items:center">${head}${carChip()}</div>
+      ${act && !amApproved() ? `<div class="card" style="padding:10px 14px;border-color:var(--warn)">${approvalLine()}</div>` : ''}
       <div class="row"><div class="pill">${esc(radioName())} · <b>${batTxt(bat)}</b></div><div class="pill">Szum · <b>${demo.on ? "−112" : C.noise != null ? String(C.noise).replace("-", "−") : "—"}</b></div><div class="pill">${pos.src === 'wio' ? 'GPS Wio' : 'GPS'} · <b>${pos.acc != null ? '±' + Math.round(pos.acc) + ' m' : '—'}</b></div></div>
     </div>
     <div class="ov-right"><button class="ibtn" id="meBtn" aria-label="Centruj na mnie">${svg(IC.me)}</button><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button></div>
@@ -549,11 +551,16 @@ function drawCompass() {
   $('arrow').setAttribute('transform', `rotate(${rot} 100 100)`);
   $('tgHint').textContent = heading == null ? 'Brak kompasu — strzałka względem północy' : 'Kompas telefonu · trzymaj płasko';
 }
+function approvalLine() {
+  if (!A.action) return '';
+  return amApproved() ? `<div class="t13 ok">Zatwierdzony przez dowódcę · kod <b>${A.myApproval.code}</b></div>`
+    : '<div class="t13 warn"><b>Czekasz na zatwierdzenie dowódcy.</b> Zgłoszenie idzie co minutę radiem i internetem.</div>';
+}
 function scrStart() {
   const bat = battPct() ?? pos.bat ?? phoneBatt;
   const car = A.members.get(0);
   const offer = A.offered && !A.action ? `<div class="card acc"><div class="sec" style="color:var(--acc)">Nowa akcja od dowódcy</div><div class="t20">${esc(A.offered.name)}</div><div class="t13 muted">Pozycja co ${A.offered.interval} s · Twój numer: ${me.id}${me.team ? ' · zespół: ' + esc(myTeamTxt()) : ' · zespół przydzieli dowódca'}</div><button class="btn acc big" id="joinBtn" style="font-size:17px">Dołącz do akcji</button></div>` : '';
-  const action = A.action ? `<div class="card"><div class="sec">Akcja</div><div class="t17">${esc(A.action.name)}</div><div class="t13 muted">Start ${hhmm(A.action.startedAt)} · pozycja co ${A.action.interval} s</div><button class="btn small" id="endBtn">Opuść akcję</button></div>` : '';
+  const action = A.action ? `<div class="card"><div class="sec">Akcja</div><div class="t17">${esc(A.action.name)}</div><div class="t13 muted">Start ${hhmm(A.action.startedAt)} · pozycja co ${A.action.interval} s</div>${approvalLine()}<button class="btn small" id="endBtn">Opuść akcję</button></div>` : '';
   const android = window.Capacitor?.getPlatform?.() === 'android';
   return `<div class="scroll"><div class="pad" style="padding-top:16px">
     <div class="row between"><div class="t20" style="font-size:24px;font-weight:800">MeSAR</div><span class="t13 muted">${esc(label(me.id))} · nr ${me.id} · ${esc(myTeamTxt())}</span></div>
@@ -847,7 +854,8 @@ function scrZespoly() {
   const freeSec = [...A.sectors.values()].filter((s) => !s.team);
   const groups = [[[2], 'przeszukane', '--ok'], [[1], 'do ponownego', '--warn'], [[0], 'do przeszukania', '--red'], [[6], 'w trakcie', '--acc'], [[3, 4, 5], 'dron / woda / zakaz', '--blue']];
   const persons = teams.reduce((n, t) => n + (t.ids || []).length + (t.extra || 0), 0);
-  return `${dHeader()}<div class="dgrid" style="grid-template-columns:minmax(0,1fr) minmax(0,2fr);grid-template-rows:auto 1fr">
+  return `${dHeader()}<div class="dgrid" style="grid-template-columns:minmax(0,1fr) minmax(0,2fr);grid-template-rows:auto auto 1fr">
+    ${approvalCard()}
     <div class="card" style="grid-column:1/3"><div class="row between" style="flex-wrap:wrap"><div class="row" style="gap:12px"><div class="sec">Zespoły · ${teams.length} · osób ${persons}</div><button class="btn acc small" id="teamAdd">+ Nowy zespół</button></div>
         <div class="row" style="gap:6px;flex-wrap:wrap"><span class="t13 muted">Alarm braku kontaktu po</span>${[5, 10, 15, 20, 30].map((v) => `<button class="chipsel ${watchMin() === v ? 'on' : ''}" data-watch="${v}">${v} min</button>`).join('')}</div></div>
       <div style="overflow-x:auto"><table class="tbl"><tr><th></th><th>Kryptonim</th><th>Sektory</th><th>Nawigator</th><th>Osób</th><th>Tel.</th><th>Status</th><th>Słyszany</th><th>Powrót</th><th>Komentarz</th><th></th></tr>${teams.map(teamRow).join('') || '<tr><td colspan="11" class="muted">Brak zespołów. Dodaj zespół i przypisz do niego ratowników słyszanych w sieci albo podaj liczbę osób bez radia (np. PSP, policja).</td></tr>'}</table></div>
@@ -859,6 +867,33 @@ function scrZespoly() {
     <div class="card"><div class="sec">Status sektorów</div>
       <div class="scols">${groups.map(([sts, name, v]) => `<div class="scol" style="border-color:var(${v});color:var(--text)"><div>${[...A.sectors.values()].filter((x) => sts.includes(x.status)).map((x) => `<div>${secName(x.no)}${x.team ? ' · ' + esc(teamName(x.team)) : ''}</div>`).join('')}</div><div class="f" style="color:var(${v})">${name}</div></div>`).join('')}</div></div>
   </div>`;
+}
+/* zgłoszenia do akcji: oczekujący z przydziałem zespołu i sektora, zatwierdzeni z możliwością odebrania dostępu */
+let showApproved = false;
+function approvalCard() {
+  const pend = [...A.pending.entries()].sort((a, b) => a[1].ts - b[1].ts);
+  const appr = [...A.approved.keys()].sort((a, b) => a - b);
+  const teams = teamList(), secs = [...A.sectors.values()];
+  const who = (id) => { const w = whoIs(id); return `${esc(label(id))} · nr ${id}${w && w.name && w.name !== label(id) ? ` · <span class="muted">${esc(w.name)}</span>` : ''}${w && w.phone ? ` · <a href="tel:${esc(w.phone.replace(/\s/g, ''))}">${esc(w.phone)}</a>` : ''}`; };
+  return `<div class="card" style="grid-column:1/3"><div class="row between" style="flex-wrap:wrap"><div class="sec">Zgłoszenia do akcji${pend.length ? ` · <span class="bad">${pend.length} czeka</span>` : ''}</div>
+      <label class="row" style="gap:8px;align-items:center"><input type="checkbox" id="autoAppr" ${autoApprove() ? 'checked' : ''} style="width:22px;height:22px;min-height:0"><span class="t13">Zatwierdzaj automatycznie (duże akcje)</span></label></div>
+    ${pend.length ? pend.map(([id]) => `<div class="row" style="flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--bord);padding-top:8px">
+        <span class="t13 grow">${who(id)}</span>
+        <select data-aptm="${id}" style="max-width:170px"><option value="">— zespół —</option>${teams.map((t) => `<option value="${t.no}">${esc(t.name)}</option>`).join('')}<option value="new">+ nowy zespół</option></select>
+        <select data-apsec="${id}" style="max-width:150px"><option value="">— sektor —</option>${secs.map((x) => `<option value="${x.no}">${secName(x.no)}${x.team ? ' (' + esc(teamName(x.team)) + ')' : ''}</option>`).join('')}</select>
+        <button class="btn acc small" data-appr="${id}">Zatwierdź</button><button class="btn small" data-rej="${id}">Odrzuć</button></div>`).join('')
+      : '<div class="t13 muted">Nikt nie czeka. Ratownik po dołączeniu do akcji zgłasza się sam (radiem i internetem) — tu go zatwierdzasz i przydzielasz.</div>'}
+    <div class="row" style="gap:8px;align-items:center"><button class="btn small" id="apprList">${showApproved ? 'Ukryj' : 'Pokaż'} zatwierdzonych (${appr.length})</button></div>
+    ${showApproved ? `<div class="row" style="flex-wrap:wrap;gap:6px">${appr.map((id) => `<span class="chip">${esc(label(id))} · nr ${id} · kod ${A.approved.get(id).code} <button class="btn small" style="min-height:28px;padding:0 8px" data-revoke="${id}">Odbierz dostęp</button></span>`).join('') || '<span class="t13 muted">Brak</span>'}</div>` : ''}
+  </div>`;
+}
+async function approveTo(id, teamV, secV) {
+  await approve(id);
+  let teamNo = teamV ? +teamV : 0;
+  if (teamV === 'new') { teamNo = nextTeamNo(); await saveTeam({ no: teamNo, name: `STP-${String(teamNo).padStart(2, '0')}`, kind: 0, ids: [id], nav: id }); }
+  else if (teamNo) { const t = A.teams.get(teamNo); await saveTeam({ ...t, ids: [...new Set([...(t.ids || []), id])] }); }
+  if (secV && teamNo) { const x = A.sectors.get(+secV); if (x) await sendSector({ ...x, team: teamNo }); }
+  toast(`Zatwierdzono ${label(id)}${teamNo ? ' → ' + teamName(teamNo) : ''}`, 2500);
 }
 /* edycja zespołu (arkusz): nazwa, rodzaj, jednostka, telefon, ratownicy z radiem, nawigator, osoby bez radia, sektory, komentarz */
 function teamSheet(no) {
@@ -1521,6 +1556,11 @@ function bind() {
   app.querySelectorAll('[data-w]').forEach((i) => (i.oninput = () => { wyw[i.dataset.w] = i.value; store.set('wywiad', wyw); }));
   if ($('teamAdd')) $('teamAdd').onclick = () => teamSheet(null);
   app.querySelectorAll('[data-tedit]').forEach((b) => (b.onclick = () => teamSheet(+b.dataset.tedit)));
+  if ($('autoAppr')) $('autoAppr').onchange = () => { setAutoApprove($('autoAppr').checked); setTimeout(() => render(true), 300); };
+  if ($('apprList')) $('apprList').onclick = () => { showApproved = !showApproved; render(true); };
+  app.querySelectorAll('[data-appr]').forEach((b) => (b.onclick = () => act(async () => { const id = +b.dataset.appr; await approveTo(id, (app.querySelector(`[data-aptm="${id}"]`) || {}).value, (app.querySelector(`[data-apsec="${id}"]`) || {}).value); render(true); })));
+  app.querySelectorAll('[data-rej]').forEach((b) => (b.onclick = () => { A.pending.delete(+b.dataset.rej); render(true); }));
+  app.querySelectorAll('[data-revoke]').forEach((b) => (b.onclick = () => act(async () => { if (confirm(`Odebrać dostęp ${label(+b.dataset.revoke)}?`)) { await revoke(+b.dataset.revoke); render(true); } })));
   app.querySelectorAll('[data-tst]').forEach((b) => (b.onclick = () => { const [no, d] = b.dataset.tst.split(':').map(Number); const t = A.teams.get(no); const cur = teamStatus(t).status; const i = Math.max(0, Math.min(ST_ORDER.length - 1, ST_ORDER.indexOf(cur) + d)); setTeamStatus(no, ST_ORDER[i]); }));
   app.querySelectorAll('[data-selsec]').forEach((b) => (b.onclick = () => { selSector = +b.dataset.selsec; edit = null; render(true); }));
   app.querySelectorAll('[data-covt]').forEach((b) => (b.onclick = () => { covT = +b.dataset.covt; store.set('covT', covT); render(true); }));
@@ -1642,6 +1682,7 @@ saria.on('plan', (v) => toast(`SARIA: nowa wersja planu (${v})`, 5000));
 saria.on('change', () => { if (me.isCmd && ['wywiad', 'ustawienia', 'mapa', 'sektory'].includes(dtab)) render(); });
 sar.on('log', (e) => { if (me.isCmd && sariaCfg().auto && (isClue(e.code) || e.code === REPORT.FOUND) && e.lat != null && e.seq != null) sendObservation(e, teamOf(e.id) ? teamName(teamOf(e.id)) : '').catch(() => {}); });
 photos.on('change', () => { if (me.isCmd && dtab === 'znaleziska') render(true); });
+sar.on('pending', (id) => { if (!me.isCmd) return; toast(`Zgłoszenie do akcji: ${label(id)} · nr ${id} — zatwierdź w Zespołach`, 5000); if (dtab === 'zespoly') render(true); });
 render(true);
 if (needLogin()) loginScreen(); else { if (ACC.web && ACC.user && !canCommand()) store.set('roleChosen', true); roleChooser(); }
 onAccount(() => {

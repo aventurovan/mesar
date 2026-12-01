@@ -80,6 +80,11 @@ ok('PRZEDSTAWIENIE (HELLO)', () => {
   const d = rt({ type: T.HELLO, id: 201, seq: 62, team: 12, flags: 1, tag: 0xBEEF, name: 'Żbik-3' });
   assert.equal(d.id, 201); assert.equal(d.team, 12); assert.equal(d.tag, 0xBEEF); assert.equal(d.name, 'Żbik-3');
 });
+ok('ZATWIERDZENIE do akcji', () => {
+  const f = { type: T.APPROVE, id: 0, seq: 63, target: 37, tag: 0xBEEF, code: 4821, ok: true };
+  const b = encode(f, base); assert.ok(b.length <= 12, 'długość ' + b.length);
+  const d = rt(f); assert.equal(d.target, 37); assert.equal(d.tag, 0xBEEF); assert.equal(d.code, 4821); assert.equal(d.ok, true);
+});
 ok('PUNKT ≤ 26 B z promieniem', () => {
   const f = { type: T.POINT, id: 0, seq: 70, no: 4, kind: 2, lat: 49.8237, lon: 19.0158, radius: 150, name: 'Pustostan przy torach' };
   const b = encode(f, base); assert.ok(b.length <= 26, 'długość ' + b.length);

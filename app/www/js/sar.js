@@ -42,9 +42,12 @@ export const A = {
   points: new Map(store.get('points', [])), // nr → {no, kind, lat, lon, radius, name, note}
   drones: new Map(), // u ratownika: nr → {no, lat, lon, h, spd, at} z ramki DRON
   alarms: [], // dowódca: {kind: 'kontakt'|'powrot', id (ratownik albo nr sektora), at, acked}
+  approved: new Map(store.get('approved', [])), // dowódca: numer → {tag, code, ts} — zatwierdzeni do akcji
+  pending: new Map(), // dowódca: numer → {tag, name, ts} — zgłoszeni, czekają na zatwierdzenie
+  myApproval: store.get('myApproval', null), // ratownik: {code, ts, action} — zatwierdzenie od dowódcy
 };
 const base = () => (A.action ? { lat: A.action.baseLat, lon: A.action.baseLon } : null);
-const save = () => { store.set('action', A.action); store.set('log', A.log.slice(-400)); store.set('sectors', [...A.sectors]); store.set('myStatus', A.myStatus); store.set('mySector', A.mySector); store.set('tasks', [...A.tasks]); store.set('clueMeta', A.clueMeta); store.set('teams', [...A.teams]); store.set('points', [...A.points]); };
+const save = () => { store.set('action', A.action); store.set('log', A.log.slice(-400)); store.set('sectors', [...A.sectors]); store.set('myStatus', A.myStatus); store.set('mySector', A.mySector); store.set('tasks', [...A.tasks]); store.set('clueMeta', A.clueMeta); store.set('teams', [...A.teams]); store.set('points', [...A.points]); store.set('approved', [...A.approved]); store.set('myApproval', A.myApproval); };
 const changed = () => { save(); sar.emit('change'); };
 
 /* ---------- transport ---------- */
@@ -114,7 +117,7 @@ function logEntry(e) { const x = { ts: now(), ...e }; A.log.push(x); sar.emit('l
 export async function startAction({ name, lat, lon, interval = 60 }) {
   const id = Math.floor(Math.random() * 65535) + 1;
   A.action = { id, name, baseLat: +lat.toFixed(6), baseLon: +lon.toFixed(6), interval, joined: true, startedAt: now() };
-  A.log = []; A.sectors.clear(); A.members.clear(); A.tasks.clear(); A.clueMeta = {}; A.alarms = []; keepMe();
+  A.log = []; A.sectors.clear(); A.members.clear(); A.tasks.clear(); A.clueMeta = {}; A.alarms = []; A.approved.clear(); A.pending.clear(); keepMe();
   for (const t of A.teams.values()) { t.status = REPORT.ST_READY; t.statusAt = now(); } // skład zespołów zostaje z poprzedniej akcji / odprawy
   changed();
   await announce();
@@ -147,7 +150,7 @@ setInterval(() => { if (me.isCmd && A.action) announce().catch(() => {}); }, 10 
 export function joinOffered() {
   if (!A.offered) return;
   A.action = { ...A.offered, joined: true, startedAt: now() };
-  A.offered = null; A.log = []; A.members.clear(); A.tasks.clear(); A.alarms = []; A.points.clear(); keepMe();
+  A.offered = null; A.log = []; A.members.clear(); A.tasks.clear(); A.alarms = []; A.points.clear(); A.myApproval = null; keepMe();
   logEntry({ id: me.id, kind: 'akcja', text: 'Dołączono do akcji' });
   changed();
   hello().catch(() => {});
@@ -259,9 +262,38 @@ export function teamStatus(t) {
 /* ratownik przedstawia się dowódcy: numer, zespół, kryptonim, znacznik urządzenia */
 export async function hello() {
   if (me.isCmd || !A.action) return;
-  await tx({ type: T.HELLO, team: me.team || 0, flags: pos.src === 'wio' ? 1 : 0, tag: me.tag, name: roster()[me.id] || me.name || '' });
+  await tx({ type: T.HELLO, team: me.team || 0, flags: (pos.src === 'wio' ? 1 : 0) | (amApproved() ? 0 : 2), tag: me.tag, name: roster()[me.id] || me.name || '' });
 }
-setInterval(() => { if (!me.isCmd && A.action && A.action.joined) hello().catch(() => {}); }, 10 * 60e3);
+/* przedstawienie co 10 min; dopóki dowódca nie zatwierdzi — co minutę (zgłoszenie do akcji) */
+let helloAt = 0;
+setInterval(() => {
+  if (me.isCmd || !A.action || !A.action.joined) return;
+  if (now() - helloAt > (amApproved() ? 10 * 60e3 : 60e3)) { helloAt = now(); hello().catch(() => {}); }
+}, 15e3);
+
+/* ---------- zgłoszenie i zatwierdzenie do akcji ----------
+ * Ratownik po dołączeniu wysyła PRZEDSTAWIENIE z flagą „czekam” (bit 2). Dowódca widzi go na liście oczekujących i zatwierdza
+ * (ramka ZATWIERDZENIE: numer, znacznik urządzenia, 4-cyfrowy kod) albo zatwierdza automatycznie. Niezatwierdzeni są na mapie
+ * szarzy, ale ich ramki (pozycja, meldunki, SOS) są normalnie obsługiwane — SOS nigdy nie jest pomijany. */
+export const amApproved = () => !!(A.myApproval && A.action && A.myApproval.action === A.action.id);
+export const isApproved = (id) => id === 0 || A.approved.has(id);
+export const autoApprove = () => store.get('autoApprove', false);
+export const setAutoApprove = (v) => { store.set('autoApprove', !!v); if (v) for (const id of [...A.pending.keys()]) approve(id).catch(() => {}); changed(); };
+export async function approve(id) {
+  const p = A.pending.get(id), m = A.members.get(id) || {};
+  const tag = (p && p.tag) || m.tag || 0, code = 1000 + Math.floor(Math.random() * 9000);
+  A.approved.set(id, { tag, code, ts: now() }); A.pending.delete(id);
+  logEntry({ id, kind: 'zatwierdzenie', text: `Zatwierdzono ${label(id)} do akcji (kod ${code})` });
+  changed();
+  await tx({ type: T.APPROVE, target: id, tag, code, ok: true });
+}
+export async function revoke(id) {
+  const a = A.approved.get(id); A.approved.delete(id); A.pending.delete(id);
+  logEntry({ id, kind: 'zatwierdzenie', text: `Odebrano dostęp: ${label(id)}` });
+  changed();
+  await tx({ type: T.APPROVE, target: id, tag: (a && a.tag) || 0, code: 0, ok: false });
+}
+const reApproveAt = new Map();
 
 /* ---------- apel ----------
  * Każdy odpowiada w swoim oknie: (numer mod 20) × 3 s + losowo do 2 s — przy wielu ratownikach odpowiedzi się nie zderzają. */
@@ -476,9 +508,24 @@ export function onText(fromName, text, meta = {}) {
       if (f.name && r[f.id] !== f.name) { r[f.id] = f.name; store.set('roster', r); }
       m.tag = f.tag; m.helloTeam = f.team;
       if (me.isCmd) {
+        const ap = A.approved.get(f.id);
+        if (ap && ap.tag && f.tag && ap.tag !== f.tag) { A.approved.delete(f.id); }            // inne urządzenie z tym numerem — od nowa
+        if (A.approved.has(f.id)) {
+          if ((f.flags & 2) && now() - (reApproveAt.get(f.id) || 0) > 30e3) { reApproveAt.set(f.id, now()); const a = A.approved.get(f.id); tx({ type: T.APPROVE, target: f.id, tag: a.tag || f.tag, code: a.code, ok: true }).catch(() => {}); }
+        } else if (autoApprove()) { A.pending.set(f.id, { tag: f.tag, name: f.name, ts: now() }); approve(f.id).catch(() => {}); }
+        else { const isNew = !A.pending.has(f.id); A.pending.set(f.id, { tag: f.tag, name: f.name, ts: now() }); if (isNew) sar.emit('pending', f.id); }
         const t = teamOf(f.id);
         if (f.team && t && t !== f.team) { const tt = A.teams.get(t); if (tt) sendTeamFrame(tt).catch(() => {}); } // radio ma stary skład — przypomnij
       }
+      break;
+    }
+    case T.APPROVE: {
+      if (me.isCmd || f.target !== me.id || (f.tag && f.tag !== me.tag)) break;
+      if (f.ok) {
+        const was = amApproved();
+        A.myApproval = { code: f.code, ts: now(), action: A.action.id };
+        if (!was) { logEntry({ id: f.id, kind: 'zatwierdzenie', text: `Dowódca zatwierdził Cię do akcji · kod ${f.code}` }); sar.emit('alert', `Zatwierdzony do akcji · kod ${f.code}`); }
+      } else if (amApproved()) { A.myApproval = null; logEntry({ id: f.id, kind: 'zatwierdzenie', text: 'Dowódca odebrał dostęp do akcji' }); sar.emit('alert', 'Dowódca odebrał Ci dostęp do akcji'); }
       break;
     }
     case T.SECTOR_STATUS: { const s = A.sectors.get(f.no) || { no: f.no, points: [] }; s.status = f.status; s.pct = f.pct; A.sectors.set(f.no, s); break; }
