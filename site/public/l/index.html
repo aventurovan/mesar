@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ratownicy Cię szukają · wyślij lokalizację</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/icon-192.png">
+<style>
+/* Strona dla osoby zaginionej: jedna rzecz na ekranie, duże przyciski, prosty język. Bez czcionek z sieci — ma się otworzyć przy słabym zasięgu. */
+:root{--bg:#000;--surf:#141414;--bord:#3a3a3a;--acc:#ffd400;--ok:#46c37b;--red:#ff2d2d}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%;background:var(--bg);color:#fff;font:18px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:460px;margin:0 auto;padding:20px 16px calc(24px + env(safe-area-inset-bottom))}
+h1{font-size:26px;font-weight:800;margin:4px 0 8px}
+.muted{color:#c8c8c8;font-size:16px}
+.btn{display:block;width:100%;margin-top:12px;padding:18px 12px;border:0;border-radius:14px;background:var(--acc);color:#000;font:800 20px system-ui,sans-serif;text-align:center}
+.btn.sec{background:#1c1c1c;color:#fff;border:2px solid var(--bord);font-weight:700;font-size:18px}
+.btn.on{border-color:var(--acc);background:#2a2400}
+.btn.red{background:var(--red);color:#fff}
+.card{background:var(--surf);border:1px solid var(--bord);border-radius:14px;padding:14px;margin-top:14px}
+.big{font-size:22px;font-weight:800}
+.ok{color:#7fe0a8}.warn{color:#ffd400}.err{color:#ff8a8a}
+.msg{background:#2a2400;border:2px solid var(--acc);border-radius:14px;padding:14px;margin-top:14px;font-size:21px;font-weight:700}
+.hidden{display:none!important}
+ul{margin:8px 0 0;padding-left:22px}li{margin:4px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="start">
+    <h1>Ratownicy Cię szukają</h1>
+    <div class="muted">Naciśnij przycisk, a telefon wyśle im, gdzie jesteś. Nie trzeba nic instalować. Gdy telefon zapyta o lokalizację — wybierz <b>Zezwól</b>.</div>
+    <button class="btn" id="go">Wyślij moją lokalizację</button>
+    <div class="card muted">W nagłym zagrożeniu życia dzwoń <b>112</b>.</div>
+    <div class="err" id="err0"></div>
+  </div>
+  <div id="live" class="hidden">
+    <h1 id="head">Wysyłam lokalizację…</h1>
+    <div class="card"><div class="big" id="st">Szukam sygnału GPS…</div><div class="muted" id="st2"></div></div>
+    <div id="msgs"></div>
+    <div class="card">
+      <div class="muted">Powiedz ratownikom, co u Ciebie:</div>
+      <button class="btn sec" data-s="ok">Nic mi nie jest, czekam</button>
+      <button class="btn sec" data-s="nie_moge_isc">Nie mogę iść dalej</button>
+      <button class="btn sec" data-s="ranny">Jestem ranny / ranna</button>
+      <button class="btn sec" data-s="slysze">Słyszę lub widzę ratowników</button>
+    </div>
+    <div class="card muted"><b>Co teraz:</b><ul><li>Zostań w miejscu, w którym jesteś.</li><li>Nie zamykaj tej strony i nie wyłączaj telefonu.</li><li>Oszczędzaj baterię: nie dzwoń bez potrzeby, zmniejsz jasność ekranu.</li><li>Jeśli możesz — stań na otwartej przestrzeni, załóż coś jasnego.</li><li>Zagrożenie życia: dzwoń <b>112</b>.</li></ul></div>
+  </div>
+  <div id="closed" class="hidden"><h1>Ten link już nie działa</h1><div class="muted">Poszukiwania zostały zakończone albo link wygasł. W razie zagrożenia dzwoń <b>112</b>.</div></div>
+</div>
+<script>
+(() => {
+  const q = new URLSearchParams(location.search), code = (q.get('k') || '').toUpperCase(), token = (q.get('t') || '').toLowerCase();
+  const host = location.hostname.replace(/^www\./, '');
+  const API = (window.MESAR_GUEST_API || `https://api.${host}/guest`) + `/${code}/lp/${token}`;
+  const $ = (id) => document.getElementById(id);
+  let pos = null, state = '', batt = null, sentAt = 0, lastMsgTs = 0, watch = 0;
+  const show = (id) => { for (const x of ['start', 'live', 'closed']) $(x).classList.toggle('hidden', x !== id); };
+  async function call(body) {
+    const r = await fetch(API, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+    if (r.status === 410 || r.status === 400 || r.status === 404) { show('closed'); stop(); throw new Error('closed'); }
+    return r.json();
+  }
+  function stop() { if (watch) navigator.geolocation.clearWatch(watch); watch = 0; clearInterval(tick); }
+  function onReply(j) {
+    if (j.stopped) { $('head').textContent = 'Ratownicy mają Twoją lokalizację'; }
+    const box = $('msgs'); box.innerHTML = '';
+    for (const m of j.msgs || []) { const d = document.createElement('div'); d.className = 'msg'; d.textContent = 'Ratownicy: ' + m.text; box.appendChild(d); }
+    const newest = (j.msgs || []).reduce((a, m) => Math.max(a, m.ts), 0);
+    if (newest > lastMsgTs) { if (lastMsgTs && navigator.vibrate) navigator.vibrate([300, 150, 300]); lastMsgTs = newest; }
+  }
+  async function send(extra) {
+    try {
+      const j = await call({ ...(pos ? { lat: pos.lat, lon: pos.lon, acc: pos.acc } : {}), ...(batt != null ? { batt } : {}), ...(state ? { state } : {}), ...(extra || {}) });
+      sentAt = Date.now(); onReply(j); paint();
+    } catch (e) { if (e.message !== 'closed') { $('st2').textContent = 'Brak internetu — spróbuję ponownie. Nie zamykaj strony.'; } }
+  }
+  function paint() {
+    if (!pos) return;
+    $('head').textContent = 'Ratownicy wiedzą, gdzie jesteś';
+    $('st').innerHTML = '<span class="ok">Lokalizacja wysłana</span>';
+    $('st2').textContent = `Dokładność ok. ${Math.round(pos.acc)} m${pos.acc > 100 ? ' — wyjdź na otwartą przestrzeń, będzie dokładniej' : ''}. Wysyłam ponownie co chwilę.`;
+  }
+  let tick = 0;
+  function start() {
+    if (!navigator.geolocation) { $('err0').textContent = 'Ten telefon nie udostępnia lokalizacji w przeglądarce. Zadzwoń 112.'; return; }
+    show('live');
+    watch = navigator.geolocation.watchPosition((p) => {
+      const first = !pos; pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy || 0 };
+      if (first || Date.now() - sentAt > 15000) send();
+    }, (e) => {
+      $('st').innerHTML = '<span class="err">Nie mam dostępu do lokalizacji</span>';
+      $('st2').textContent = e.code === 1 ? 'Zezwól tej stronie na lokalizację (ustawienia przeglądarki → Lokalizacja) i naciśnij Odśwież.' : 'Wyjdź na otwartą przestrzeń i poczekaj chwilę.';
+    }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+    tick = setInterval(() => { if (Date.now() - sentAt > 20000) send(); }, 5000);
+    if (navigator.getBattery) navigator.getBattery().then((b) => { batt = Math.round(b.level * 100); b.onlevelchange = () => (batt = Math.round(b.level * 100)); }).catch(() => {});
+    if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {});
+  }
+  document.querySelectorAll('[data-s]').forEach((b) => (b.onclick = () => {
+    state = b.dataset.s; document.querySelectorAll('[data-s]').forEach((x) => x.classList.toggle('on', x === b)); send();
+  }));
+  $('go').onclick = start;
+  if (!/^[A-HJ-NP-Z2-9]{8}$/.test(code) || !/^[0-9a-f]{32}$/.test(token)) show('closed');
+  else call().then(onReply).catch(() => {});
+})();
+</script>
+</body>
+</html>

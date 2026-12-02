@@ -11,6 +11,10 @@
  *             POST /guest/<kod>/points {points:[…]}        → punkty akcji dla wszystkich gości
  *             GET  /guest/<kod>/photo/<eid>                → zdjęcie znaleziska (image/jpeg)
  *             POST /guest/<kod>/end                        → koniec dostępu, kasowanie danych
+ *             POST /guest/<kod>/loc {name}                 → lokalizator osoby zaginionej: {lid, url} (link do wysłania SMS-em)
+ *             POST /guest/<kod>/loc/<lid>/say {text} · POST /guest/<kod>/loc/<lid>/stop
+ *   zaginiony: GET  /guest/<kod>/lp/<token>                → {name, msgs, stopped}   (bez konta; sam link jest uprawnieniem)
+ *             POST /guest/<kod>/lp/<token> {lat, lon, acc, batt, state, text}
  *   gość:     GET  /guest/<kod>/info                       → {name, open}
  *             POST /guest/<kod>/join {name, phone, unit}   → {gid, token}
  *             GET  /guest/<kod>/me          (Bearer)       → stan gościa: status, zespół, sektor, zadanie, punkty
@@ -42,7 +46,7 @@ export async function guestRoute(req, env, url) {
   const ch = cors(req);
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: ch });
   const parts = url.pathname.split('/').filter(Boolean); // ['guest', kod|'new', …]
-  const isCmdPath = parts[1] === 'new' || ['state', 'decide', 'points', 'photo', 'end'].includes(parts[2]);
+  const isCmdPath = parts[1] === 'new' || ['state', 'decide', 'points', 'photo', 'end', 'loc'].includes(parts[2]);
   let cmd = null;
   if (isCmdPath) {
     // dowódca: sesja konta (ciasteczko albo Bearer) sprawdzana przez Accounts
@@ -75,18 +79,22 @@ export class Guests {
     this.sql.exec('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)');
     this.sql.exec(`CREATE TABLE IF NOT EXISTS g (gid INTEGER PRIMARY KEY AUTOINCREMENT, th TEXT UNIQUE, name TEXT, phone TEXT, unit TEXT, status TEXT,
       team TEXT, sector TEXT, task TEXT, lat REAL, lon REAL, acc REAL, pos_at INTEGER, joined INTEGER, sos INTEGER DEFAULT 0)`);
+    this.sql.exec('CREATE TABLE IF NOT EXISTS loc (lid INTEGER PRIMARY KEY AUTOINCREMENT, token TEXT UNIQUE, name TEXT, created INTEGER, opened INTEGER, lat REAL, lon REAL, acc REAL, batt INTEGER, pos_at INTEGER, state TEXT, stopped INTEGER DEFAULT 0)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS lmsg (id INTEGER PRIMARY KEY AUTOINCREMENT, lid INTEGER, ts INTEGER, dir TEXT, text TEXT)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS ev (id INTEGER PRIMARY KEY AUTOINCREMENT, gid INTEGER, ts INTEGER, kind TEXT, text TEXT, lat REAL, lon REAL, photo TEXT)');
   }
   meta(k) { const r = [...this.sql.exec('SELECT v FROM meta WHERE k = ?', k)][0]; return r ? JSON.parse(r.v) : null; }
   setMeta(k, v) { this.sql.exec('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)', k, JSON.stringify(v)); }
   open() { const m = this.meta('action'); return m && !m.ended && m.expires > Date.now() ? m : null; }
   async alarm() { await this.wipe(); }
-  async wipe() { this.sql.exec('DELETE FROM g'); this.sql.exec('DELETE FROM ev'); const m = this.meta('action'); if (m) this.setMeta('action', { ...m, ended: true }); this.setMeta('points', []); }
+  async wipe() { this.sql.exec('DELETE FROM g'); this.sql.exec('DELETE FROM ev'); this.sql.exec('DELETE FROM loc'); this.sql.exec('DELETE FROM lmsg'); const m = this.meta('action'); if (m) this.setMeta('action', { ...m, ended: true }); this.setMeta('points', []); }
   async guest(req) {
     const a = req.headers.get('Authorization') || ''; const t = a.startsWith('Bearer ') ? a.slice(7).trim() : '';
     if (!/^[0-9a-f]{48}$/.test(t)) return null;
     return [...this.sql.exec('SELECT * FROM g WHERE th = ?', await sha(t))][0] || null;
   }
+  pubL(l, domain, code) { return { lid: l.lid, name: l.name, url: `https://${domain}/l/?k=${code}&t=${l.token}`, created: l.created, opened: l.opened || 0, lat: l.lat, lon: l.lon, acc: l.acc, batt: l.batt, posAt: l.pos_at || 0, state: l.state || '', stopped: !!l.stopped,
+    msgs: [...this.sql.exec('SELECT ts, dir, text FROM lmsg WHERE lid = ? ORDER BY id DESC LIMIT 20', l.lid)].reverse() }; }
   pubG(g) { return { gid: g.gid, name: g.name, phone: g.phone, unit: g.unit, status: g.status, team: g.team || '', sector: g.sector ? JSON.parse(g.sector) : null, task: g.task || '', lat: g.lat, lon: g.lon, acc: g.acc, posAt: g.pos_at, joined: g.joined, sos: !!g.sos }; }
 
   async fetch(req) {
@@ -113,7 +121,8 @@ export class Guests {
         const since = Number(url.searchParams.get('since')) || 0;
         const guests = [...this.sql.exec('SELECT * FROM g ORDER BY gid')].map((g) => this.pubG(g));
         const events = [...this.sql.exec('SELECT id, gid, ts, kind, text, lat, lon, photo IS NOT NULL AS hasPhoto FROM ev WHERE id > ? ORDER BY id LIMIT 200', since)].map((e) => ({ ...e, hasPhoto: !!e.hasPhoto }));
-        return json({ action: act, open: !!this.open(), guests, events, last: events.length ? events[events.length - 1].id : since });
+        const locators = [...this.sql.exec('SELECT * FROM loc ORDER BY lid')].map((l) => this.pubL(l, domain, code));
+        return json({ action: act, open: !!this.open(), guests, events, locators, last: events.length ? events[events.length - 1].id : since });
       }
       if (op === 'decide' && req.method === 'POST') {
         const g = [...this.sql.exec('SELECT * FROM g WHERE gid = ?', Number(body.gid))][0];
@@ -122,6 +131,21 @@ export class Guests {
         const sector = body.sector && Array.isArray(body.sector.points) ? JSON.stringify({ name: txt(body.sector.name, 20), points: body.sector.points.slice(0, 40).map((p) => ({ lat: num(p.lat, -90, 90), lon: num(p.lon, -180, 180) })).filter((p) => p.lat != null && p.lon != null) }) : body.sector === null ? null : g.sector;
         this.sql.exec('UPDATE g SET status = ?, team = ?, sector = ?, task = ? WHERE gid = ?', status, body.team != null ? txt(body.team, 30) : g.team, sector, body.task != null ? txt(body.task, 200) : g.task, g.gid);
         return json({ guest: this.pubG([...this.sql.exec('SELECT * FROM g WHERE gid = ?', g.gid)][0]) });
+      }
+      if (op === 'loc' && req.method === 'POST') {
+        if (!parts[3]) {
+          if ([...this.sql.exec('SELECT COUNT(*) AS n FROM loc')][0].n >= 20) return json({ error: 'full', message: 'Za dużo lokalizatorów w tej akcji.' }, 409);
+          const token = rnd(16);
+          this.sql.exec('INSERT INTO loc (token, name, created) VALUES (?, ?, ?)', token, txt(body.name, 30) || 'Osoba', Date.now());
+          const l = [...this.sql.exec('SELECT * FROM loc WHERE token = ?', token)][0];
+          return json({ locator: this.pubL(l, domain, code) });
+        }
+        const l = [...this.sql.exec('SELECT * FROM loc WHERE lid = ?', Number(parts[3]))][0];
+        if (!l) return json({ error: 'not_found' }, 404);
+        if (parts[4] === 'say') { const t = txt(body.text, 160); if (!t) return json({ error: 'text' }, 400); this.sql.exec("INSERT INTO lmsg (lid, ts, dir, text) VALUES (?, ?, 'cmd', ?)", l.lid, Date.now(), t); }
+        else if (parts[4] === 'stop') this.sql.exec('UPDATE loc SET stopped = 1 WHERE lid = ?', l.lid);
+        else return json({ error: 'not_found' }, 404);
+        return json({ locator: this.pubL([...this.sql.exec('SELECT * FROM loc WHERE lid = ?', l.lid)][0], domain, code) });
       }
       if (op === 'points' && req.method === 'POST') {
         const pts = (Array.isArray(body.points) ? body.points : []).slice(0, 60).map((p) => ({ name: txt(p.name, 30), kind: txt(p.kind, 30), lat: num(p.lat, -90, 90), lon: num(p.lon, -180, 180), radius: num(p.radius, 0, 50000) || 0 })).filter((p) => p.lat != null && p.lon != null);
@@ -136,6 +160,24 @@ export class Guests {
       }
       if (op === 'end' && req.method === 'POST') { await this.wipe(); await this.state.storage.deleteAlarm(); return json({ ok: true }); }
       return json({ error: 'not_found' }, 404);
+    }
+
+    /* ---------- osoba zaginiona (lokalizator): bez konta, link z losowym tokenem ---------- */
+    if (op === 'lp') {
+      if (!/^[0-9a-f]{32}$/.test(parts[3] || '')) return json({ error: 'bad_link', message: 'Nieprawidłowy link.' }, 400);
+      const l = [...this.sql.exec('SELECT * FROM loc WHERE token = ?', parts[3])][0];
+      if (!l || !this.open()) return json({ error: 'closed', message: 'Ten link już nie działa. W razie zagrożenia dzwoń 112.' }, 410);
+      if (req.method === 'POST' && !l.stopped) {
+        const lat = num(body.lat, -90, 90), lon = num(body.lon, -180, 180), now = Date.now();
+        if (lat != null && lon != null) this.sql.exec('UPDATE loc SET lat = ?, lon = ?, acc = ?, pos_at = ? WHERE lid = ?', lat, lon, num(body.acc, 0, 100000), now, l.lid);
+        const batt = num(body.batt, 0, 100); if (batt != null) this.sql.exec('UPDATE loc SET batt = ? WHERE lid = ?', Math.round(batt), l.lid);
+        const st = ['ranny', 'nie_moge_isc', 'slysze', 'ok'].includes(body.state) ? body.state : null;
+        if (st && st !== l.state) { this.sql.exec('UPDATE loc SET state = ? WHERE lid = ?', st, l.lid); this.sql.exec("INSERT INTO lmsg (lid, ts, dir, text) VALUES (?, ?, 'p', ?)", l.lid, now, '[' + st + ']'); }
+        const t = txt(body.text, 160); if (t) this.sql.exec("INSERT INTO lmsg (lid, ts, dir, text) VALUES (?, ?, 'p', ?)", l.lid, now, t);
+      }
+      if (!l.opened) this.sql.exec('UPDATE loc SET opened = ? WHERE lid = ?', Date.now(), l.lid);
+      const msgs = [...this.sql.exec("SELECT ts, text FROM lmsg WHERE lid = ? AND dir = 'cmd' ORDER BY id DESC LIMIT 5", l.lid)].reverse();
+      return json({ ok: true, name: l.name, unit: act.name ? 'grupa poszukiwawcza' : '', stopped: !!l.stopped, msgs });
     }
 
     /* ---------- gość ---------- */

@@ -7,7 +7,7 @@ import { apiCall, apiReady, apiBlobUrl } from './account.js';
 import { A, raiseAlarm, clearAlarm, addLog } from './sar.js';
 
 export const guests = new Emitter();
-export const GS = { act: store.get('guestAction', null), list: [], events: [], last: 0, err: '', polling: false };
+export const GS = { act: store.get('guestAction', null), list: [], events: [], locs: [], last: 0, err: '', polling: false };
 const changed = () => guests.emit('change');
 
 export const guestsOn = () => !!GS.act;
@@ -25,6 +25,7 @@ export function startGuestDemo(name, base) {
 }
 export function guestDemoTick(t, base) {
   if (!GS.act || !GS.act.demo) return;
+  locDemoTick(base);
   for (const g of GS.list) if (g.status === 'approved') { g.lat = (g.lat ?? base.lat + 0.006) + 0.00012 * Math.sin(t / 20 + g.gid); g.lon = (g.lon ?? base.lon) + 0.00015; g.posAt = Date.now(); }
   if (t > 50 && !GS.events.some((e) => e.id === 1)) {
     const g = GS.list.find((x) => x.gid === 902), e = { id: 1, gid: 902, ts: Date.now(), kind: 'znalezisko', text: 'Przedmiot: plecak przy ścieżce', lat: g.lat, lon: g.lon, hasPhoto: false };
@@ -45,7 +46,8 @@ export async function closeGuests() {
   if (!GS.act.demo) await apiCall(`/guest/${GS.act.code}/end`, { method: 'POST', body: {} }).catch(() => {});
   for (const g of GS.list) clearAlarm('gsos', g.gid);
   addLog({ id: 0, kind: 'goście', text: `Zakończono dostęp gości (${GS.list.filter((g) => g.status === 'approved').length} zatwierdzonych)` });
-  GS.act = null; GS.list = []; GS.events = []; store.set('guestAction', null); changed();
+  for (const l of GS.locs) clearAlarm('loc', l.lid);
+  GS.act = null; GS.list = []; GS.events = []; GS.locs = []; store.set('guestAction', null); changed();
 }
 export async function decide(gid, fields) {
   if (GS.act && GS.act.demo) {
@@ -70,6 +72,39 @@ export async function pushPoints() {
 export const photoUrl = (eid) => GS.act.demo ? Promise.reject(new Error('Demo bez zdjęć')) : apiBlobUrl(`/guest/${GS.act.code}/photo/${eid}`);
 export const guestName = (gid) => { const g = GS.list.find((x) => x.gid === gid); return g ? g.name : 'Gość ' + gid; };
 
+/* ---------- lokalizator osoby zaginionej: link → strona w przeglądarce wysyła pozycję, stan i odbiera polecenia ---------- */
+export const LOC_STATE = { ok: 'nic mi nie jest, czekam', nie_moge_isc: 'NIE MOGĘ IŚĆ', ranny: 'JESTEM RANNY/A', slysze: 'słyszę / widzę ratowników' };
+export const locName = (lid) => { const l = GS.locs.find((x) => x.lid === lid); return l ? l.name : 'osoba'; };
+function putLoc(l) { const i = GS.locs.findIndex((x) => x.lid === l.lid); if (i >= 0) GS.locs[i] = l; else GS.locs.push(l); changed(); return l; }
+export async function newLocator(name) {
+  if (!GS.act) await openGuests(A.action ? A.action.name : 'Akcja');
+  if (GS.act.demo) return putLoc({ lid: 900 + GS.locs.length, name: name || 'Osoba', url: 'https://mesar.pl/l/?k=DEMO2026&t=demo', created: Date.now(), opened: 0, lat: null, lon: null, acc: null, batt: null, posAt: 0, state: '', stopped: false, msgs: [], demo: true });
+  const r = await apiCall(`/guest/${GS.act.code}/loc`, { method: 'POST', body: { name } });
+  if (!r.ok) throw new Error(r.message || 'Nie udało się utworzyć lokalizatora (potrzebny internet)');
+  return putLoc(r.locator);
+}
+export async function locSay(lid, text) {
+  const l = GS.locs.find((x) => x.lid === lid); if (!l) return;
+  if (l.demo) { l.msgs.push({ ts: Date.now(), dir: 'cmd', text }); changed(); return; }
+  const r = await apiCall(`/guest/${GS.act.code}/loc/${lid}/say`, { method: 'POST', body: { text } });
+  if (!r.ok) throw new Error(r.message || 'Nie wysłano'); putLoc(r.locator);
+}
+export async function locStop(lid) {
+  const l = GS.locs.find((x) => x.lid === lid); if (!l) return;
+  clearAlarm('loc', lid);
+  if (l.demo) { l.stopped = true; changed(); return; }
+  const r = await apiCall(`/guest/${GS.act.code}/loc/${lid}/stop`, { method: 'POST', body: {} });
+  if (r.ok) putLoc(r.locator);
+}
+/* demo: osoba „otwiera link” po 20 s, potem zgłasza, że nie może iść */
+export function locDemoTick(base) {
+  for (const l of GS.locs) if (l.demo && !l.stopped) {
+    const age = (Date.now() - l.created) / 1000;
+    if (age > 20 && !l.posAt) { Object.assign(l, { opened: Date.now(), lat: base.lat - 0.004, lon: base.lon + 0.006, acc: 18, batt: 34, posAt: Date.now() }); raiseAlarm('loc', l.lid, `Lokalizator: ${l.name} wysłał(a) pozycję`); guests.emit('loc', l); changed(); }
+    else if (l.posAt) { l.posAt = Date.now(); if (age > 40 && !l.state) { l.state = 'nie_moge_isc'; l.msgs.push({ ts: Date.now(), dir: 'p', text: '[nie_moge_isc]' }); addLog({ id: 0, kind: 'lokalizator', text: `${l.name}: NIE MOGĘ IŚĆ`, lat: l.lat, lon: l.lon }); changed(); } }
+  }
+}
+
 let timer = 0;
 async function poll() {
   if (!GS.act) { GS.polling = false; return; }
@@ -78,6 +113,15 @@ async function poll() {
     if (r.ok) {
       GS.err = '';
       if (!r.open) { GS.err = 'Dostęp gości wygasł'; }
+      const locBefore = new Map(GS.locs.map((l) => [l.lid, l])), locJson = JSON.stringify(GS.locs);
+      GS.locs = r.locators || [];
+      for (const l of GS.locs) {
+        const b = locBefore.get(l.lid);
+        if (l.posAt && !(b && b.posAt)) { raiseAlarm('loc', l.lid, `Lokalizator: ${l.name} wysłał(a) pozycję`); guests.emit('loc', l); }
+        const seen = b ? b.msgs.length ? b.msgs[b.msgs.length - 1].ts : 0 : Date.now();
+        for (const m of l.msgs) if (m.dir === 'p' && m.ts > seen) addLog({ id: 0, kind: 'lokalizator', text: `${l.name}: ${LOC_STATE[m.text.replace(/[\[\]]/g, '')] || m.text}`, lat: l.lat, lon: l.lon });
+      }
+      if (JSON.stringify(GS.locs) !== locJson) changed();
       const before = new Map(GS.list.map((g) => [g.gid, g]));
       GS.list = r.guests;
       for (const e of r.events) {

@@ -22,7 +22,7 @@ import { loadMeteo, lastMeteo, nowRow, next as meteoNext, bsp, BSP_LVL, wmo } fr
 import { simulate, weatherFn, CLO, THRESH } from './hypo.js';
 import { saria, SP, sariaCfg, setSariaCfg, sariaOn, listActions, loadPlan, planFeatures, planPls, planZones, planInfo, planTasks, planPoints, simplifyRing, sendObservation, sendTaskStatus, zoneSectors } from './saria.js';
 import { ACC, canCommand, refreshAccount, logout, onAccount, hasAccountPin, verifyAccountPin, setAccountPin, groupChannel, needLogin, isDevice, accountLabel, loginPassword, pairDevice, forgotPassword, updateMe, whoIs } from './account.js';
-import { guests, GS, startGuestDemo, guestsOn, guestsAvailable, openGuests, closeGuests, decide as guestDecide, pushPoints as guestPoints, photoUrl as guestPhoto, guestName, startPolling as guestPoll } from './guests.js';
+import { guests, GS, startGuestDemo, guestsOn, guestsAvailable, openGuests, closeGuests, decide as guestDecide, pushPoints as guestPoints, photoUrl as guestPhoto, guestName, startPolling as guestPoll, newLocator, locSay, locStop, locName, LOC_STATE } from './guests.js';
 import QR from '../vendor/qrcode.js';
 import { osm, OS, OSM_CATS, OSM_PRESETS, presetFor, catOf, setOsmCats, setOsmOn, clearOsm, loadOsm, osmTitle, TAG_PL, osmUrl, osmEditUrl } from './osm.js';
 import { car, C, setCarRpt, loadRepeaters, pingCar, startCarLink, snrClass, fmtDb } from './carlink.js';
@@ -152,7 +152,7 @@ function beep(n = 3, f = 880) {
     }
   } catch { /* brak dźwięku */ }
 }
-const alarmText = (a) => (a.kind === 'gsos' ? `SOS — gość ${guestName(a.id)}` : a.kind === 'kontakt' ? `Brak kontaktu: ${label(a.id)} · ${shortAgo(Date.now() - (A.members.get(a.id)?.heard || a.at))}` : `Sektor ${secName(a.id)}: po czasie powrotu ${hhmm(A.tasks.get(a.id)?.due || a.at)}`);
+const alarmText = (a) => (a.kind === 'loc' ? `Lokalizator: ${locName(a.id)} wysłał(a) pozycję` : a.kind === 'gsos' ? `SOS — gość ${guestName(a.id)}` : a.kind === 'kontakt' ? `Brak kontaktu: ${label(a.id)} · ${shortAgo(Date.now() - (A.members.get(a.id)?.heard || a.at))}` : `Sektor ${secName(a.id)}: po czasie powrotu ${hhmm(A.tasks.get(a.id)?.due || a.at)}`);
 sar.on('alarm', (a) => { const x = A.alarms.find((y) => y.kind === a.kind && y.id === a.id); if (x) toast(alarmText(x), 8000); beep(4); navigator.vibrate?.([400, 150, 400, 150, 400]); });
 setInterval(() => { if (me.isCmd && activeAlarms().length) { beep(2); navigator.vibrate?.([300, 150, 300]); } }, 30000);
 document.addEventListener('pointerdown', () => { if (!me.isCmd) poke(); }, { passive: true });
@@ -432,6 +432,13 @@ function osmObjSheet(o) {
 }
 function drawGuests() {
   const col = '#c06bff', sosC = cssv('--sos'), bg = cssv('--bg');
+  for (const l of GS.locs) {   // lokalizator osoby zaginionej: różowy znacznik z okręgiem dokładności
+    if (l.lat == null) continue;
+    if (l.acc) L.circle([l.lat, l.lon], { radius: l.acc, color: '#ff4fa3', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(layers);
+    const mk = L.circleMarker([l.lat, l.lon], { radius: 10, color: '#fff', weight: 3, fillColor: '#ff4fa3', fillOpacity: 1 }).addTo(layers);
+    tip(mk, `${esc(l.name)} (lokalizator)${l.state ? ' · ' + esc(LOC_STATE[l.state] || l.state) : ''}${l.posAt ? ' · ' + shortAgo(Date.now() - l.posAt) : ''}`, 'ml bad');
+    mk.on('click', () => locSheet(l.lid));
+  }
   for (const g of GS.list) {
     if (g.status !== 'approved' || g.lat == null) continue;
     if (g.sos) L.circleMarker([g.lat, g.lon], { radius: 14, color: sosC, weight: 3, fill: false }).addTo(layers);
@@ -780,7 +787,7 @@ function dHeader() {
 function alarmBar() {
   const act = activeAlarms();
   if (!act.length) return '';
-  return `<div class="alarms">${act.map((a) => `<div class="alarm"><span class="d"></span><b>${esc(alarmText(a))}</b><span style="flex:1"></span>${a.kind === 'gsos' ? `<button class="btn small" data-go="mapa">Mapa</button>` : a.kind === 'kontakt' ? `<button class="btn small" data-call="${a.id}">Wywołaj</button>` : `<button class="btn small" data-go="zadania" data-tsel="${a.id}">Karta</button>`}<button class="btn small acc" data-alack="${a.kind}:${a.id}">Przyjmij</button></div>`).join('')}</div>`;
+  return `<div class="alarms">${act.map((a) => `<div class="alarm"><span class="d"></span><b>${esc(alarmText(a))}</b><span style="flex:1"></span>${a.kind === 'gsos' || a.kind === 'loc' ? `<button class="btn small" data-go="mapa">Mapa</button>` : a.kind === 'kontakt' ? `<button class="btn small" data-call="${a.id}">Wywołaj</button>` : `<button class="btn small" data-go="zadania" data-tsel="${a.id}">Karta</button>`}<button class="btn small acc" data-alack="${a.kind}:${a.id}">Przyjmij</button></div>`).join('')}</div>`;
 }
 
 /* ---------- dowódca: Wywiad ---------- */
@@ -947,6 +954,7 @@ function scrZespoly() {
   const persons = teams.reduce((n, t) => n + (t.ids || []).length + (t.extra || 0), 0);
   return `${dHeader()}<div class="dgrid" style="grid-template-columns:minmax(0,1fr) minmax(0,2fr);grid-template-rows:auto auto 1fr">
     ${approvalCard()}
+    ${locatorCard()}
     ${guestsCard()}
     <div class="card" style="grid-column:1/3"><div class="row between" style="flex-wrap:wrap"><div class="row" style="gap:12px"><div class="sec">Zespoły · ${teams.length} · osób ${persons}</div><button class="btn acc small" id="teamAdd">+ Nowy zespół</button></div>
         <div class="row" style="gap:6px;flex-wrap:wrap"><span class="t13 muted">Alarm braku kontaktu po</span>${[5, 10, 15, 20, 30].map((v) => `<button class="chipsel ${watchMin() === v ? 'on' : ''}" data-watch="${v}">${v} min</button>`).join('')}</div></div>
@@ -978,6 +986,46 @@ function approvalCard() {
     <div class="row" style="gap:8px;align-items:center"><button class="btn small" id="apprList">${showApproved ? 'Ukryj' : 'Pokaż'} zatwierdzonych (${appr.length})</button></div>
     ${showApproved ? `<div class="row" style="flex-wrap:wrap;gap:6px">${appr.map((id) => `<span class="chip">${esc(label(id))} · nr ${id} · kod ${A.approved.get(id).code} <button class="btn small" style="min-height:28px;padding:0 8px" data-revoke="${id}">Odbierz dostęp</button></span>`).join('') || '<span class="t13 muted">Brak</span>'}</div>` : ''}
   </div>`;
+}
+const LOC_SAY = ['Zostań w miejscu, idziemy do Ciebie', 'Włącz latarkę w telefonie', 'Krzyknij lub zagwiżdż co minutę', 'Jesteśmy blisko — odezwij się', 'Oszczędzaj baterię, nie zamykaj strony'];
+function locatorCard() {
+  const on = guestsAvailable() || (GS.act && GS.act.demo);
+  return `<div class="card" style="grid-column:1/3"><div class="row between" style="flex-wrap:wrap"><div class="sec">Lokalizator osoby zaginionej</div>
+      <button class="btn small ${on ? 'acc' : ''}" id="locNew" ${on ? '' : 'disabled'}>+ Nowy link</button></div>
+    ${GS.locs.length ? GS.locs.map((l) => `<div class="row" style="flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--bord);padding-top:8px">
+        <span class="t13 grow"><b>${esc(l.name)}</b> · ${l.stopped ? 'zatrzymany' : l.posAt ? `<span class="ok">pozycja ${shortAgo(Date.now() - l.posAt)} temu</span> · ±${Math.round(l.acc || 0)} m${l.batt != null ? ' · bateria ' + l.batt + '%' : ''}` : l.opened ? '<span class="warn">link otwarty, czekam na pozycję</span>' : 'link jeszcze nieotwarty'}${l.state ? ` · <b class="${l.state === 'ok' || l.state === 'slysze' ? '' : 'bad'}">${esc(LOC_STATE[l.state] || l.state)}</b>` : ''}</span>
+        <button class="btn small acc" data-loc="${l.lid}">Otwórz</button></div>`).join('') : `<div class="t13 muted">Gdy masz kontakt telefoniczny z zaginionym (albo jego numer): utwórz link i wyślij go SMS-em ze swojego telefonu. Osoba otwiera link w przeglądarce, naciska jeden przycisk i jej pozycja pojawia się na mapie. Może też dać znać, że jest ranna albo nie może iść, a Ty odsyłasz krótkie polecenia. ${on ? '' : 'Wymaga internetu i konta dowódcy.'}</div>`}
+  </div>`;
+}
+function locSheet(lid) {
+  openSheet('', (el, close) => {
+    const box = el.querySelector('.sheetbox');
+    const draw = () => {
+      const l = GS.locs.find((x) => x.lid === lid); if (!l) return close();
+      const sms = `Tu ratownicy OSP. Szukamy Cię. Otwórz link i naciśnij przycisk, wyślesz nam swoją lokalizację: ${l.url}`;
+      box.innerHTML = `<div class="row between"><div class="t17">Lokalizator · ${esc(l.name)}</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+        <div class="t13">${l.posAt ? `<b class="ok">Pozycja ${shortAgo(Date.now() - l.posAt)} temu</b> · ${l.lat.toFixed(5)}, ${l.lon.toFixed(5)} · dokładność ±${Math.round(l.acc || 0)} m${l.batt != null ? ' · bateria ' + l.batt + '%' : ''}` : l.opened ? '<b class="warn">Link otwarty — czekam na pozycję</b> (osoba musi zezwolić na lokalizację)' : 'Link jeszcze nieotwarty.'}${l.state ? `<br>Stan: <b>${esc(LOC_STATE[l.state] || l.state)}</b>` : ''}</div>
+        <div class="sec">Wyślij link</div>
+        <div class="row" style="gap:6px;flex-wrap:wrap"><a class="btn small acc" href="sms:?&body=${encodeURIComponent(sms)}">SMS z tego telefonu</a><button class="btn small" id="lCopy">Kopiuj link</button><button class="btn small" id="lCopySms">Kopiuj treść SMS</button></div>
+        <div class="t12 muted" style="word-break:break-all">${esc(l.url)}</div>
+        <div class="sec">Polecenie dla osoby (pokaże się na jej ekranie)</div>
+        <div class="row" style="gap:6px;flex-wrap:wrap">${LOC_SAY.map((t, i) => `<button class="chipsel" data-say="${i}">${esc(t)}</button>`).join('')}</div>
+        <div class="row" style="gap:6px"><input id="lTxt" maxlength="160" placeholder="własna treść…" class="grow"><button class="btn small" id="lSend">Wyślij</button></div>
+        ${l.msgs.length ? `<div style="max-height:22vh;overflow:auto">${l.msgs.slice().reverse().map((m) => `<div class="t13">${hhmm(m.ts)} · ${m.dir === 'cmd' ? 'Ty' : '<b>' + esc(l.name) + '</b>'}: ${esc(LOC_STATE[m.text.replace(/[\[\]]/g, '')] || m.text)}</div>`).join('')}</div>` : ''}
+        <div class="row" style="gap:8px;flex-wrap:wrap">${l.posAt ? '<button class="btn acc grow" id="lPoint">Punkt dla zespołów (radio)</button><button class="btn small" id="lLkp">Ustaw jako ostatnie znane miejsce</button>' : ''}<button class="btn small" id="lStop" ${l.stopped ? 'disabled' : ''}>Zatrzymaj</button></div>`;
+      box.querySelector('[data-x]').onclick = close;
+      const copy = (t) => navigator.clipboard.writeText(t).then(() => toast('Skopiowano', 1500)).catch(() => toast('Nie udało się skopiować', 2000));
+      box.querySelector('#lCopy').onclick = () => copy(l.url);
+      box.querySelector('#lCopySms').onclick = () => copy(sms);
+      box.querySelectorAll('[data-say]').forEach((b) => (b.onclick = () => act(async () => { await locSay(lid, LOC_SAY[+b.dataset.say]); toast('Wysłano', 1500); draw(); })));
+      box.querySelector('#lSend').onclick = () => act(async () => { const t = box.querySelector('#lTxt').value.trim(); if (!t) return; await locSay(lid, t); draw(); });
+      box.querySelector('#lStop').onclick = () => act(async () => { await locStop(lid); draw(); });
+      if (box.querySelector('#lPoint')) box.querySelector('#lPoint').onclick = () => { close(); pointSheet(null, { lat: l.lat, lon: l.lon, kind: 7, name: ('Os. ' + l.name).slice(0, 12), note: `Lokalizator: ${l.name}${l.state ? ' · ' + (LOC_STATE[l.state] || l.state) : ''} · ±${Math.round(l.acc || 0)} m`, radius: Math.max(50, Math.min(500, Math.round((l.acc || 0) / 50) * 50)) }); };
+      if (box.querySelector('#lLkp')) box.querySelector('#lLkp').onclick = () => { wyw.lkp = { lat: l.lat, lon: l.lon }; store.set('wywiad', wyw); close(); toast('Ustawiono ostatnie znane miejsce', 2000); render(true); };
+    };
+    draw();
+    const off = guests.on('change', () => { if (document.body.contains(el)) draw(); else off(); });
+  });
 }
 function guestsCard() {
   if (!GS.act) return `<div class="card" style="grid-column:1/3"><div class="row between" style="flex-wrap:wrap"><div class="sec">Goście (bez aplikacji)</div>
@@ -1760,6 +1808,8 @@ function bind() {
   app.querySelectorAll('[data-w]').forEach((i) => (i.oninput = () => { wyw[i.dataset.w] = i.value; store.set('wywiad', wyw); }));
   if ($('teamAdd')) $('teamAdd').onclick = () => teamSheet(null);
   app.querySelectorAll('[data-tedit]').forEach((b) => (b.onclick = () => teamSheet(+b.dataset.tedit)));
+  if ($('locNew')) $('locNew').onclick = () => act(async () => { const n = prompt('Imię osoby (do opisu na mapie):', ''); if (n === null) return; const l = await newLocator(n.trim() || 'Osoba'); render(true); locSheet(l.lid); });
+  document.querySelectorAll('[data-loc]').forEach((b) => (b.onclick = () => locSheet(+b.dataset.loc)));
   if ($('gOpen')) $('gOpen').onclick = () => act(async () => { await openGuests(A.action ? A.action.name : 'Akcja'); guestQrSheet(); render(true); });
   if ($('gQr')) $('gQr').onclick = () => guestQrSheet();
   if ($('gPrint')) $('gPrint').onclick = () => guestPrint();
