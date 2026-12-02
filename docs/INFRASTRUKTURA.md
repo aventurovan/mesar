@@ -96,3 +96,9 @@ Kontrola po wdrożeniu: `https://api.mesar.pl/health`, `https://app.mesar.pl`, w
 - Darmowy limit R2: 10 GB/mies., 1 mln zapisów, 10 mln odczytów, ruch wychodzący bez opłat. Mapy powiatu (orto z18 + topo z17) ≈ 5 GB.
 - `tiles/<orto|topo>/…pmtiles` — workflow „Podkłady na serwer”. Stan 2.12.2026: orto z18 i topo z17 kompletne (42 paczki każda, `missing` puste w `manifest.json`).
 - `osm/<kategoria>.json.gz` + `osm/manifest.json.gz` — workflow „Obiekty OSM na serwer” (`tools/osm/export.py`, dane z wyciągów Geofabrik śląskie + małopolskie, bo publiczny Overpass nie wyrabia z całym powiatem; ręcznie i co tydzień w poniedziałek 2:17 UTC). Worker podaje je jako `api.mesar.pl/tiles/osm/<kategoria>.json` (gzip). Aplikacja dowódcy czyta je zamiast Overpass, gdy widok mieści się w obszarze z manifestu, i trzyma kopię w pamięci podręcznej (`mesar-osm-v1`) do pracy bez internetu.
+
+## Zrzuty ekranu do instrukcji
+
+- Instrukcje: `site/public/instrukcja/{ratownik,dowodca}.html`, obrazy w `site/public/instrukcja/img/*.webp`.
+- Obrazy robi workflow **„Zrzuty do instrukcji”** (Actions → Run workflow, „zapisz” = tak): `tools/instrukcja/shots.py` uruchamia aplikację w trybie „Demo akcji” przeniesionym nad zaporę w Wapienicy (`store 'demoBase'` = lat, lon, sy, name) i fotografuje ekrany dowódcy i ratownika z prawdziwą ortofotomapą; `pack.py` zamienia PNG na WebP i zapisuje w repozytorium, strona wdraża się sama. Po zmianie wyglądu aplikacji wystarczy uruchomić workflow ponownie.
+- Akcja, osoby i kody na zrzutach są wymyślone (demo). Lokalnie bez dostępu do serwerów map zrzuty mają puste mapy — pełne powstają w Actions.
