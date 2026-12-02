@@ -7,8 +7,9 @@ a{color:#f2a46f}h1{font-size:28px;font-weight:800;margin:18px 0 6px}h2{font-size
 .n{color:#999;font-size:14px}li{margin:6px 0}b{color:#fff}.toc{columns:2;column-gap:28px;padding-left:20px;margin:10px 0}.toc li{margin:3px 0}
 .box{background:#14171d;border:1px solid #2a2d33;border-radius:12px;padding:12px 14px;margin:12px 0}.warn{border-color:#e8b339}.red{border-color:#e5484d}
 kbd{background:#1c2027;border:1px solid #3a3d44;border-radius:6px;padding:1px 7px;font:inherit;font-size:14px;white-space:nowrap}
-@media(max-width:560px){.toc{columns:1}}@media print{body{background:#fff;color:#000}b,h3{color:#000}a{color:#000}.box{background:#fff}}</style></head>
-<body><div class="w"><a href="/">← MeSAR</a> · <a href="/instrukcja/dowodca">Instrukcja dowódcy</a><h1>Instrukcja ratownika</h1><p class="n">Telefon (Android, iPhone albo przeglądarka) i radio LoRa. MeSAR uzupełnia łączność radiową PSP/OSP — nie zastępuje jej ani numeru 112.</p><ol class="toc"><li><a href="#przed">Przed wyjazdem</a></li><li><a href="#logowanie">Logowanie i telefon z wozu</a></li><li><a href="#radio">Radio</a></li><li><a href="#dolacz">Dołączenie do akcji</a></li><li><a href="#mapa">Mapa w terenie</a></li><li><a href="#status">Status i meldunki</a></li><li><a href="#znalezisko">Znalezisko</a></li><li><a href="#zadanie">Zadanie i raport z sektora</a></li><li><a href="#prowadz">Prowadzenie do punktu</a></li><li><a href="#sos">SOS i czuwak</a></li><li><a href="#apel">Apel i wiadomości</a></li><li><a href="#bezzasiegu">Bez zasięgu</a></li><li><a href="#gosc">Gość bez aplikacji</a></li><li><a href="#problemy">Gdy coś nie działa</a></li></ol>
+.fig{margin:14px 0}.fig img{display:block;width:100%;height:auto;border:1px solid #2a2d33;border-radius:12px}.fig.ph{display:flex;flex-wrap:wrap;gap:10px}.fig.ph a{flex:0 1 240px}.fig.ph figcaption{flex-basis:100%}.fig figcaption{color:#999;font-size:13px;margin-top:6px}.fig a+a{margin-top:10px;display:block}.fig.ph a+a{margin-top:0}
+@media(max-width:560px){.toc{columns:1}}@media print{.fig img{max-width:60%;border-color:#999}.fig.ph a{flex-basis:150px}body{background:#fff;color:#000}b,h3{color:#000}a{color:#000}.box{background:#fff}}</style></head>
+<body><div class="w"><a href="/">← MeSAR</a> · <a href="/instrukcja/dowodca">Instrukcja dowódcy</a><h1>Instrukcja ratownika</h1><p class="n">Telefon (Android, iPhone albo przeglądarka) i radio LoRa. MeSAR uzupełnia łączność radiową PSP/OSP — nie zastępuje jej ani numeru 112.</p><p class="n">Zrzuty ekranu pochodzą z ćwiczenia „Demo akcji” przy zaporze w Wapienicy. Akcja, osoba i nazwiska są wymyślone; mapy są prawdziwe. Dotknij obrazka, żeby go powiększyć.</p><ol class="toc"><li><a href="#przed">Przed wyjazdem</a></li><li><a href="#logowanie">Logowanie i telefon z wozu</a></li><li><a href="#radio">Radio</a></li><li><a href="#dolacz">Dołączenie do akcji</a></li><li><a href="#mapa">Mapa w terenie</a></li><li><a href="#status">Status i meldunki</a></li><li><a href="#znalezisko">Znalezisko</a></li><li><a href="#zadanie">Zadanie i raport z sektora</a></li><li><a href="#prowadz">Prowadzenie do punktu</a></li><li><a href="#sos">SOS i czuwak</a></li><li><a href="#apel">Apel i wiadomości</a></li><li><a href="#bezzasiegu">Bez zasięgu</a></li><li><a href="#gosc">Gość bez aplikacji</a></li><li><a href="#problemy">Gdy coś nie działa</a></li></ol>
 <h2 id="przed">1. Przed wyjazdem</h2>
 <ul><li>Radio naładowane i włączone. Telefon naładowany, najlepiej z powerbankiem.</li>
 <li>Android: w ustawieniach telefonu wyłącz oszczędzanie baterii dla MeSAR i zezwól na lokalizację „zawsze”. Aplikacja ostrzega, gdy tego brakuje.</li>
@@ -23,35 +24,43 @@ kbd{background:#1c2027;border:1px solid #3a3d44;border-radius:6px;padding:1px 7p
 <li>Aplikacja sama ustawia w radiu prywatny kanał grupy „mesar”. Nie zmieniaj go ręcznie.</li>
 <li>Noś radio wysoko: szelka plecaka albo ramię kurtki, antena pionowo. W kieszeni spodni zasięg spada kilkukrotnie.</li>
 <li>Radio z ekranem (Wio Tracker, ThinkNode M1) działa też <b>bez telefonu</b>: samo wysyła pozycję, odpowiada na apel i ma przycisk SOS.</li></ul>
+<figure class="fig ph"><a href="img/r-ustawienia.webp"><img src="img/r-ustawienia.webp" alt="Ustawienia: połączenie z radiem, rola i kryptonim." loading="lazy"></a><figcaption>Ustawienia: połączenie z radiem, rola i kryptonim.</figcaption></figure>
 <h2 id="dolacz">4. Dołączenie do akcji</h2>
 <ol><li>Dowódca ogłasza akcję — na ekranie startowym pojawia się karta <b>„Nowa akcja od dowódcy”</b>. Naciśnij <b>Dołącz</b>.</li>
 <li>Czekasz na <b>zatwierdzenie</b>. Dowódca widzi Cię na liście, zatwierdza i przydziela zespół oraz sektor. Dostajesz kod potwierdzenia.</li>
 <li>Do czasu zatwierdzenia jesteś na mapie dowódcy szary. SOS działa zawsze.</li></ol>
+<figure class="fig ph"><a href="img/r-start.webp"><img src="img/r-start.webp" alt="Karta „Nowa akcja od dowódcy” i oczekiwanie na zatwierdzenie." loading="lazy"></a><a href="img/r-czeka.webp"><img src="img/r-czeka.webp" alt="Karta „Nowa akcja od dowódcy” i oczekiwanie na zatwierdzenie." loading="lazy"></a><figcaption>Karta „Nowa akcja od dowódcy” i oczekiwanie na zatwierdzenie.</figcaption></figure>
 <h2 id="mapa">5. Mapa w terenie</h2>
 <ul><li>Twoja pozycja i ślad, pozostali ratownicy, wóz, Twój sektor, punkty od dowódcy.</li>
 <li>Przyciski szybkie: <b>Ślad</b> (znalezisko), <b>Wsparcie</b>, <b>Meldunek</b> i czerwony <b>SOS</b>.</li>
 <li>Przycisk ☀ / ☾ u góry przełącza tryb dzienny i nocny. Przycisk warstw zmienia mapę (ortofotomapa, topograficzna, nachylenie, szlaki).</li>
 <li>Pozycja wysyła się sama co ustalony czas. Nie musisz nic naciskać.</li></ul>
+<figure class="fig ph"><a href="img/r-mapa.webp"><img src="img/r-mapa.webp" alt="Mapa ratownika: sektor, zespół, punkty od dowódcy, zadanie i przyciski szybkie." loading="lazy"></a><figcaption>Mapa ratownika: sektor, zespół, punkty od dowódcy, zadanie i przyciski szybkie.</figcaption></figure>
 <h2 id="status">6. Status i meldunki</h2>
 <ul><li>Status zespołu: <b>W gotowości → Sprawdzanie sektora → Powrót → Praca zakończona</b>. Zmieniaj go, gdy faktycznie zmieniasz czynność — dowódca planuje według statusów.</li>
 <li>Meldunki jednym dotknięciem: sektor zakończony, miejsce niedostępne, potrzebuję wsparcia, wezwij do mnie, wszystko OK. Można dopisać krótki opis.</li>
 <li>Duży przycisk <b>ODNALEZIONO</b> wysyła pozycję do dowódcy. Używaj tylko, gdy widzisz osobę.</li>
 <li>Przy każdym meldunku czekaj na <b>„✓ Dowódca”</b>. Radio ponawia meldunek samo; jeśli potwierdzenia nie ma — powtórz głosem przez radiotelefon.</li></ul>
+<figure class="fig ph"><a href="img/r-meldunki.webp"><img src="img/r-meldunki.webp" alt="Meldunki: status zespołu, zadanie, ODNALEZIONO i meldunki jednym dotknięciem — każdy wymaga potwierdzenia." loading="lazy"></a><a href="img/r-potwierdz.webp"><img src="img/r-potwierdz.webp" alt="Meldunki: status zespołu, zadanie, ODNALEZIONO i meldunki jednym dotknięciem — każdy wymaga potwierdzenia." loading="lazy"></a><figcaption>Meldunki: status zespołu, zadanie, ODNALEZIONO i meldunki jednym dotknięciem — każdy wymaga potwierdzenia.</figcaption></figure>
 <h2 id="znalezisko">7. Znalezisko</h2>
 <ol><li><b>Ślad</b> na mapie albo <b>Meldunek → Znalezisko…</b></li>
 <li>Wybierz rodzaj: odzież, przedmiot, ślady stóp, świadek, wskazanie psa, ślady pobytu, inne.</li>
 <li>Opis do 12 znaków (tyle mieści radio). Opcjonalnie zdjęcie — idzie tylko internetem, bez zasięgu czeka w kolejce.</li>
 <li><b>Nie ruszaj znaleziska.</b> Oznacz miejsce i czekaj na decyzję dowódcy.</li></ol>
+<figure class="fig ph"><a href="img/r-znalezisko.webp"><img src="img/r-znalezisko.webp" alt="Znalezisko: rodzaj, krótki opis, opcjonalnie zdjęcie." loading="lazy"></a><figcaption>Znalezisko: rodzaj, krótki opis, opcjonalnie zdjęcie.</figcaption></figure>
 <h2 id="zadanie">8. Zadanie i raport z sektora</h2>
 <ul><li>Dowódca wysyła <b>kartę zadania</b>: rodzaj przeszukania, cel, godzina powrotu. Widzisz ją w Meldunkach i w jednej linii na mapie. Potwierdź odbiór.</li>
 <li>Po przejściu sektora: <b>Raport z sektora…</b> — ile procent przeszukane, warunki (dobre / średnie / słabe), liczba znalezisk, uwagi. To z tych raportów dowódca wie, gdzie szukać dalej, więc podawaj uczciwie.</li>
 <li>Nie wracasz o czasie? Dowódca dostaje alarm „spóźniony powrót”. Zgłoś opóźnienie meldunkiem.</li></ul>
+<figure class="fig ph"><a href="img/r-raport-sektor.webp"><img src="img/r-raport-sektor.webp" alt="Raport z sektora po przejściu." loading="lazy"></a><figcaption>Raport z sektora po przejściu.</figcaption></figure>
 <h2 id="prowadz">9. Prowadzenie do punktu</h2>
 <ul><li><b>Prowadź</b> pokazuje strzałkę, odległość i azymut do wozu, znaleziska, punktu od dowódcy albo miejsca SOS.</li>
 <li>„Oznacz punkt w moim miejscu” zapisuje Twoją pozycję jako punkt.</li></ul>
+<figure class="fig ph"><a href="img/r-prowadz.webp"><img src="img/r-prowadz.webp" alt="Prowadzenie do punktu: strzałka, odległość, azymut." loading="lazy"></a><figcaption>Prowadzenie do punktu: strzałka, odległość, azymut.</figcaption></figure>
 <h2 id="sos">10. SOS i czuwak</h2>
 <div class="box red"><b>SOS:</b> przytrzymaj czerwony przycisk ok. 2 s (albo przycisk na radiu). Alarm z pozycją idzie do dowódcy i zespołów, radio ponawia go samo. Odwołanie: przytrzymaj 3 s. <b>Zagrożenie życia — równolegle radiotelefon i 112.</b></div>
 <ul><li><b>Czuwak</b> (Ustawienia): podczas „Sprawdzania sektora” brak ruchu i dotyku przez 10–30 min → pytanie „Wszystko w porządku?”. Brak odpowiedzi w 60 s → SOS wysyła się sam.</li></ul>
+<figure class="fig ph"><a href="img/r-sos.webp"><img src="img/r-sos.webp" alt="Ekran po wysłaniu SOS." loading="lazy"></a><figcaption>Ekran po wysłaniu SOS.</figcaption></figure>
 <h2 id="apel">11. Apel i wiadomości</h2>
 <ul><li><b>Apel:</b> dowódca wywołuje wszystkich, telefon (albo samo radio) odpowiada automatycznie.</li>
 <li>Wiadomość dowódcy do wszystkich pojawia się w okienku z dźwiękiem.</li>

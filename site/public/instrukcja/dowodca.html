@@ -7,8 +7,9 @@ a{color:#f2a46f}h1{font-size:28px;font-weight:800;margin:18px 0 6px}h2{font-size
 .n{color:#999;font-size:14px}li{margin:6px 0}b{color:#fff}.toc{columns:2;column-gap:28px;padding-left:20px;margin:10px 0}.toc li{margin:3px 0}
 .box{background:#14171d;border:1px solid #2a2d33;border-radius:12px;padding:12px 14px;margin:12px 0}.warn{border-color:#e8b339}.red{border-color:#e5484d}
 kbd{background:#1c2027;border:1px solid #3a3d44;border-radius:6px;padding:1px 7px;font:inherit;font-size:14px;white-space:nowrap}
-@media(max-width:560px){.toc{columns:1}}@media print{body{background:#fff;color:#000}b,h3{color:#000}a{color:#000}.box{background:#fff}}</style></head>
-<body><div class="w"><a href="/">← MeSAR</a> · <a href="/instrukcja/ratownik">Instrukcja ratownika</a><h1>Instrukcja dowódcy</h1><p class="n">Tablet albo laptop przy wozie. Zakładki: Wywiad · Mapa · Zespoły · Sektory · Zadania · Tropy · Pokrycie · Warunki. MeSAR wspiera dowodzenie — decyzje i odpowiedzialność zostają u kierującego działaniem.</p><ol class="toc"><li><a href="#start">Stanowisko dowódcy</a></li><li><a href="#wywiad">Wywiad i start akcji</a></li><li><a href="#saria">Plan z SARIA</a></li><li><a href="#zatw">Zatwierdzanie ratowników</a></li><li><a href="#zespoly">Zespoły</a></li><li><a href="#goscie">Goście przez kod QR</a></li><li><a href="#lok">Lokalizator zaginionego</a></li><li><a href="#sektory">Sektory</a></li><li><a href="#zadania">Zadania</a></li><li><a href="#mapa">Mapa akcji i punkty</a></li><li><a href="#osm">Obiekty OSM</a></li><li><a href="#tropy">Tropy</a></li><li><a href="#pokrycie">Pokrycie</a></li><li><a href="#warunki">Warunki</a></li><li><a href="#alarmy">Alarmy, apel, SF9</a></li><li><a href="#drony">Drony</a></li><li><a href="#koniec">Koniec akcji</a></li><li><a href="#konta">Konta i PIN</a></li></ol>
+.fig{margin:14px 0}.fig img{display:block;width:100%;height:auto;border:1px solid #2a2d33;border-radius:12px}.fig.ph{display:flex;flex-wrap:wrap;gap:10px}.fig.ph a{flex:0 1 240px}.fig.ph figcaption{flex-basis:100%}.fig figcaption{color:#999;font-size:13px;margin-top:6px}.fig a+a{margin-top:10px;display:block}.fig.ph a+a{margin-top:0}
+@media(max-width:560px){.toc{columns:1}}@media print{.fig img{max-width:60%;border-color:#999}.fig.ph a{flex-basis:150px}body{background:#fff;color:#000}b,h3{color:#000}a{color:#000}.box{background:#fff}}</style></head>
+<body><div class="w"><a href="/">← MeSAR</a> · <a href="/instrukcja/ratownik">Instrukcja ratownika</a><h1>Instrukcja dowódcy</h1><p class="n">Tablet albo laptop przy wozie. Zakładki: Wywiad · Mapa · Zespoły · Sektory · Zadania · Tropy · Pokrycie · Warunki. MeSAR wspiera dowodzenie — decyzje i odpowiedzialność zostają u kierującego działaniem.</p><p class="n">Zrzuty ekranu pochodzą z ćwiczenia „Demo akcji” przy zaporze w Wapienicy. Akcja, osoba i nazwiska są wymyślone; mapy są prawdziwe. Dotknij obrazka, żeby go powiększyć.</p><ol class="toc"><li><a href="#start">Stanowisko dowódcy</a></li><li><a href="#wywiad">Wywiad i start akcji</a></li><li><a href="#saria">Plan z SARIA</a></li><li><a href="#zatw">Zatwierdzanie ratowników</a></li><li><a href="#zespoly">Zespoły</a></li><li><a href="#goscie">Goście przez kod QR</a></li><li><a href="#lok">Lokalizator zaginionego</a></li><li><a href="#sektory">Sektory</a></li><li><a href="#zadania">Zadania</a></li><li><a href="#mapa">Mapa akcji i punkty</a></li><li><a href="#osm">Obiekty OSM</a></li><li><a href="#tropy">Tropy</a></li><li><a href="#pokrycie">Pokrycie</a></li><li><a href="#warunki">Warunki</a></li><li><a href="#alarmy">Alarmy, apel, SF9</a></li><li><a href="#drony">Drony</a></li><li><a href="#koniec">Koniec akcji</a></li><li><a href="#konta">Konta i PIN</a></li></ol>
 <h2 id="start">1. Stanowisko dowódcy</h2>
 <ul><li>Repeater na maszcie wozu, radio dowódcy z anteną zewnętrzną (Bluetooth albo USB), tablet / laptop, w miarę możliwości router LTE.</li>
 <li>Zaloguj się na mesar.pl kontem z rolą dowódcy i przełącz rolę na <b>Dowódca (wóz)</b> — wymaga PIN-u.</li>
@@ -19,6 +20,7 @@ kbd{background:#1c2027;border:1px solid #3a3d44;border-radius:6px;padding:1px 7p
 <li><b>Ostatnie znane miejsce</b> — dotknij mapy. <b>Profil</b> (13 grup wg statystyk ISRID) i teren dają kręgi 25 / 50 / 75 / 95%. Możesz wpisać własne promienie.</li>
 <li><b>Utwórz akcję i wyślij do zespołów.</b> Do radiów idzie tylko nazwa akcji i punkt bazowy — bez danych osobowych.</li></ol>
 <div class="box warn">Kręgi ISRID to statystyka z innych krajów. Traktuj je jako podpowiedź, nie granicę poszukiwań.</div>
+<figure class="fig"><a href="img/d-wywiad.webp"><img src="img/d-wywiad.webp" alt="Wywiad: dane osoby, ostatnie znane miejsce, profil i kręgi prawdopodobieństwa." loading="lazy"></a><figcaption>Wywiad: dane osoby, ostatnie znane miejsce, profil i kręgi prawdopodobieństwa.</figcaption></figure>
 <h2 id="saria">3. Plan z SARIA</h2>
 <ul><li>Jeśli akcja jest prowadzona w SARIA: karta „Plan z SARIA” w Wywiadzie → wybierz akcję → Pobierz plan. Strefy, klin i prawdopodobieństwa liczy <b>wyłącznie SARIA</b>; MeSAR je pokazuje.</li>
 <li>Uwagi metodyczne SARIA czytaj w całości.</li>
@@ -27,6 +29,7 @@ kbd{background:#1c2027;border:1px solid #3a3d44;border-radius:6px;padding:1px 7p
 <ul><li>Zakładka <b>Zespoły → Zgłoszenia do akcji</b>: każdy, kto nacisnął „Dołącz”, czeka tu na zatwierdzenie. Wybierz zespół i sektor, naciśnij <b>Zatwierdź</b>.</li>
 <li>Przy dużych akcjach: „Zatwierdzaj automatycznie”.</li>
 <li>Niezatwierdzeni są na mapie szarzy. Zatwierdzenie można cofnąć.</li></ul>
+<figure class="fig"><a href="img/d-zespoly.webp"><img src="img/d-zespoly.webp" alt="Zespoły: zgłoszenia do akcji czekające na zatwierdzenie, lokalizator i goście." loading="lazy"></a><figcaption>Zespoły: zgłoszenia do akcji czekające na zatwierdzenie, lokalizator i goście.</figcaption></figure>
 <h2 id="zespoly">5. Zespoły</h2>
 <ul><li>Kryptonim, rodzaj (pieszy, pies, dron, quad, konny, łódź), jednostka, telefon. Osoby bez radia wpisujesz jako liczbę.</li>
 <li>Zespół może mieć kilka sektorów. Status zespołu przychodzi z telefonów.</li>
@@ -35,6 +38,7 @@ kbd{background:#1c2027;border:1px solid #3a3d44;border-radius:6px;padding:1px 7p
 <ul><li><b>Otwórz dostęp gości</b> → pokaż, wydrukuj albo wyślij kod QR. Gość podaje imię, telefon i jednostkę; Ty zatwierdzasz i przydzielasz zespół, sektor i zadanie.</li>
 <li>Gość widzi tylko swój sektor i punkty. Nie dostaje klucza kanału radiowego. Działa tylko z internetem.</li>
 <li><b>Zakończ dostęp gości</b> kasuje ich dane; najpóźniej dzieje się to samo po 24 h.</li></ul>
+<figure class="fig"><a href="img/d-goscie-qr.webp"><img src="img/d-goscie-qr.webp" alt="Kod QR dla gości (tu kod demonstracyjny)." loading="lazy"></a><figcaption>Kod QR dla gości (tu kod demonstracyjny).</figcaption></figure>
 <h2 id="lok">7. Lokalizator zaginionego</h2>
 <ol><li>Masz numer osoby albo rozmawiasz z nią: <b>Zespoły → Lokalizator osoby zaginionej → + Nowy link</b>.</li>
 <li>Wyślij link SMS-em ze swojego telefonu (przycisk „SMS z tego telefonu” albo „Kopiuj treść SMS”).</li>
@@ -42,38 +46,51 @@ kbd{background:#1c2027;border:1px solid #3a3d44;border-radius:6px;padding:1px 7p
 <li>Odsyłasz krótkie polecenia („Zostań w miejscu”, „Włącz latarkę”) — pokażą się na jej ekranie.</li>
 <li><b>Punkt dla zespołów</b> wysyła pozycję radiem do ratowników. „Ustaw jako ostatnie znane miejsce” przesuwa kręgi.</li></ol>
 <div class="box warn">Wymaga, żeby telefon osoby miał internet i baterię. Dokładność zależy od jej telefonu — patrz na okrąg.</div>
+<figure class="fig"><a href="img/d-lokalizator-link.webp"><img src="img/d-lokalizator-link.webp" alt="Lokalizator: wysłanie linku, a potem pozycja, stan osoby i polecenia dla niej." loading="lazy"></a><a href="img/d-lokalizator.webp"><img src="img/d-lokalizator.webp" alt="Lokalizator: wysłanie linku, a potem pozycja, stan osoby i polecenia dla niej." loading="lazy"></a><figcaption>Lokalizator: wysłanie linku, a potem pozycja, stan osoby i polecenia dla niej.</figcaption></figure>
 <h2 id="sektory">8. Sektory</h2>
 <ul><li><b>Nowy sektor:</b> dotykaj mapy (do 5 narożników — tyle mieści ramka radiowa), nadaj zespół, wyślij. Powierzchnia liczy się sama; orientacyjnie ok. 5 ha na trójkę w trudnym lesie, do 20 ha dla drona.</li>
 <li>Gotowe granice (KML, GPX, GeoJSON) wczytasz jako podkład: Ustawienia → Mapy → „Wczytaj plik…”.</li>
 <li>Z planu SARIA: <b>Zadania SARIA → Podziel</b>, potem „Utwórz sektory” — strefa dzieli się na obszary dla zespołów (podgląd na mapie przed wysłaniem). Raporty z tych obszarów idą do SARIA zbiorczo.</li>
 <li>Statusy sektora i kolory na mapie ustawiają się z raportów zespołów.</li></ul>
+<figure class="fig"><a href="img/d-sektory.webp"><img src="img/d-sektory.webp" alt="Sektory na ortofotomapie." loading="lazy"></a><figcaption>Sektory na ortofotomapie.</figcaption></figure>
 <h2 id="zadania">9. Zadania</h2>
 <ul><li>Karta zadania dla sektora: rodzaj przeszukania, priorytet, cel, godzina powrotu, uwagi na odprawę. <b>Wyślij zadanie</b> — czekaj na ✓ od ratowników.</li>
 <li><b>Drukuj kartę</b>: A4 z narożnikami sektora i polami na raport.</li>
 <li>Raport po powrocie: % przeszukania × skuteczność według warunków daje POD.</li></ul>
+<figure class="fig"><a href="img/d-zadania.webp"><img src="img/d-zadania.webp" alt="Karta zadania z potwierdzeniami od ratowników." loading="lazy"></a><figcaption>Karta zadania z potwierdzeniami od ratowników.</figcaption></figure>
 <h2 id="mapa">10. Mapa akcji i punkty</h2>
 <ul><li>Obsada z alarmami, pozycje, ślady, dziennik, wiadomość do wszystkich.</li>
 <li><b>+ Punkt</b> → dotknij mapy: sztab, dom zaginionego, pustostan, punkt koncentracji, lądowisko LPR, zagrożenie, punkt wywiadu. Nazwa do 12 znaków i promień. Punkt idzie radiem do zespołów i do gości.</li>
 <li>Warstwy: ortofotomapa i topo MeSAR (szybkie, z naszego serwera), nachylenie, poziomice, szlaki, przestrzeń powietrzna, własne pliki KML/GPX.</li></ul>
+<figure class="fig"><a href="img/d-mapa.webp"><img src="img/d-mapa.webp" alt="Mapa akcji: obsada, sektory, punkty, dziennik." loading="lazy"></a><figcaption>Mapa akcji: obsada, sektory, punkty, dziennik.</figcaption></figure>
+<figure class="fig"><a href="img/d-punkt.webp"><img src="img/d-punkt.webp" alt="Punkt: rodzaj, nazwa do 12 znaków, promień." loading="lazy"></a><figcaption>Punkt: rodzaj, nazwa do 12 znaków, promień.</figcaption></figure>
+<figure class="fig"><a href="img/d-warstwy.webp"><img src="img/d-warstwy.webp" alt="Wybór podkładu i nakładek." loading="lazy"></a><figcaption>Wybór podkładu i nakładek.</figcaption></figure>
 <h2 id="osm">11. Obiekty OSM</h2>
 <ul><li><b>Obiekty OSM</b> na mapie: wiaty, punkty widokowe, cmentarze, ruiny, bunkry, jaskinie, maszty, mosty, przejazdy kolejowe (z numerem PLK), stacje paliw, parkingi.</li>
 <li>„Pod profil” dobiera kategorie do profilu osoby. „Pobierz dla widoku” — dla powiatu bielskiego dane są na naszym serwerze, więc działa od razu.</li>
 <li>Widzisz je tylko Ty. Wybrany obiekt wysyłasz zespołom przyciskiem <b>Wyślij do zespołów</b>.</li></ul>
+<figure class="fig"><a href="img/d-osm.webp"><img src="img/d-osm.webp" alt="Obiekty OSM: kategorie i szybki wybór pod profil." loading="lazy"></a><figcaption>Obiekty OSM: kategorie i szybki wybór pod profil.</figcaption></figure>
+<figure class="fig"><a href="img/d-osm-mapa.webp"><img src="img/d-osm-mapa.webp" alt="Obiekty na mapie akcji." loading="lazy"></a><figcaption>Obiekty na mapie akcji.</figcaption></figure>
 <h2 id="tropy">12. Tropy</h2>
 <ul><li>Jedna oś czasu: znaleziska ratowników, zgłoszenia gości i tropy, które wpisujesz sam.</li>
 <li><b>+ Trop</b> → dotknij mapy: osoba widziana (z kierunkiem ruchu), świadek, nagranie z kamery, wskazanie psa. Podaj <b>godzinę zdarzenia</b>, nie wpisania.</li>
 <li>Dotknij tropu, żeby ustawić <b>status</b> (nowy / sprawdzany / potwierdzony / wykluczony) i <b>wiarygodność</b>.</li>
 <li>Różowa linia łączy miejsca, gdzie osobę widziano. Z tropu: „Ustaw jako ostatnie znane miejsce” albo „Punkt dla zespołów”.</li></ul>
+<figure class="fig"><a href="img/d-trop-nowy.webp"><img src="img/d-trop-nowy.webp" alt="Nowy trop: rodzaj, godzina zdarzenia, kierunek ruchu." loading="lazy"></a><figcaption>Nowy trop: rodzaj, godzina zdarzenia, kierunek ruchu.</figcaption></figure>
+<figure class="fig"><a href="img/d-tropy.webp"><img src="img/d-tropy.webp" alt="Tablica tropów: status i wiarygodność wybranego tropu." loading="lazy"></a><figcaption>Tablica tropów: status i wiarygodność wybranego tropu.</figcaption></figure>
 <h2 id="pokrycie">13. Pokrycie</h2>
 <ul><li>Pokrycie każdego sektora liczone ze śladów zespołów. <b>Promień wykrywania</b> dobierz do terenu i pory dnia; „Zakres czasu” pozwala zobaczyć tylko ostatnie godziny.</li>
 <li>Sektor z niskim pokryciem ustaw na „do ponownego” i wyślij tam zespół jeszcze raz.</li></ul>
+<figure class="fig"><a href="img/d-pokrycie.webp"><img src="img/d-pokrycie.webp" alt="Pokrycie sektorów liczone ze śladów." loading="lazy"></a><figcaption>Pokrycie sektorów liczone ze śladów.</figcaption></figure>
 <h2 id="warunki">14. Warunki</h2>
 <ul><li>Pogoda i ostrzeżenia IMGW, wschód i zmierzch, warunki dla lotów.</li>
 <li><b>Hipotermia:</b> szacunek, kiedy osobie grozi wychłodzenie. Mówi o pilności i sprzęcie — <b>nie jest podstawą do zakończenia poszukiwań</b>.</li></ul>
+<figure class="fig"><a href="img/d-warunki.webp"><img src="img/d-warunki.webp" alt="Warunki: pogoda, słońce, hipotermia." loading="lazy"></a><figcaption>Warunki: pogoda, słońce, hipotermia.</figcaption></figure>
 <h2 id="alarmy">15. Alarmy, apel, SF9</h2>
 <ul><li>Pasek pod zakładkami: <b>SOS</b>, <b>brak kontaktu</b>, <b>spóźniony powrót</b>, SOS gościa, lokalizator. Dźwięk co 30 s do naciśnięcia „Przyjmij”.</li>
 <li><b>Apel</b> co 30–60 min: telefony odpowiadają same, braki widać od razu.</li>
 <li><b>Tryb awaryjny SF9</b>: większy zasięg kosztem częstotliwości pozycji. Przełączasz wszystkie radia jednym przyciskiem; wracaj do SF6, gdy łączność się poprawi.</li></ul>
+<figure class="fig"><a href="img/d-alarm-sos.webp"><img src="img/d-alarm-sos.webp" alt="Alarm SOS ratownika i alarm lokalizatora na pasku." loading="lazy"></a><figcaption>Alarm SOS ratownika i alarm lokalizatora na pasku.</figcaption></figure>
 <h2 id="drony">16. Drony</h2>
 <ul><li>Odbiornik Remote ID (mała płytka ESP32 przy tablecie) pokazuje drony i pilotów w okolicy. Pozycja drona idzie radiem do zespołów.</li></ul>
 <h2 id="koniec">17. Koniec akcji</h2>

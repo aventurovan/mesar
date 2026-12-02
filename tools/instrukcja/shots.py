@@ -70,7 +70,7 @@ def dowodca(b):
     at(26); c.click('[data-go=zespoly]'); c.wait_for_timeout(600); shot(c, 'd-zespoly')
     step('lokalizator', lambda: (c.click('#locNew'), c.wait_for_selector('#sheet', timeout=5000)))
     shot(c, 'd-lokalizator-link', '#sheet .sheetbox', wait=600); close_sheet(c)
-    step('goscie', lambda: c.get_by_text('Pokaż QR', exact=True).click()); shot(c, 'd-goscie-qr', wait=700); close_sheet(c)
+    step('goscie', lambda: c.get_by_text('Pokaż QR', exact=True).click()); shot(c, 'd-goscie-qr', '#sheet .sheetbox', wait=700); close_sheet(c)
     c.click('.dtabs [data-go=sektory]'); shot(c, 'd-sektory')
     def zad():
         c.click('.dtabs [data-go=zadania]'); c.wait_for_timeout(500)
@@ -117,7 +117,7 @@ def ratownik(b):
     r.goto(f'http://127.0.0.1:{PORT}/index.html'); r.wait_for_timeout(800)
     t0 = time.time(); r.click('#fullDemoBtn'); r.wait_for_selector('#joinBtn', timeout=10000)
     at = lambda s: r.wait_for_timeout(max(0, int((t0 + s - time.time()) * 1000)))
-    shot(r, 'r-start', wait=600)
+    shot(r, 'r-start', wait=600)  # (r-apel i r-meldunek-ack nie są używane w instrukcji)
     r.click('#joinBtn'); r.wait_for_timeout(1500); shot(r, 'r-czeka', wait=300)
     step('zatwierdzenie', lambda: r.wait_for_function("(localStorage.getItem('mesar.myApproval') || '').includes('4821')", timeout=25000))
     at(22); step('mapa', lambda: r.click('[data-go=mapa]')); shot(r, 'r-mapa')

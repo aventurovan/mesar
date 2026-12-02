@@ -45,8 +45,8 @@ export function startDemo(full = false) {
   });
   // ratownik: dowódca ogłasza akcję; dowódca: sam ją zakłada w aplikacji
   if (!me.isCmd && !A.action) setTimeout(() => inject({ type: T.ACTION, id: 0, action: 777, baseLat: BASE.lat, baseLon: BASE.lon, interval: 30, flags: ACTION_FLAG.ACTIVE }), 800);
-  // moja pozycja: telefon bez GPS w przeglądarce — stoimy w środku obszaru
-  setMyPos({ lat: BASE.lat + SY * 0.0035, lon: BASE.lon - 0.003, acc: 5, bat: 88 });
+  // moja pozycja: telefon bez GPS w przeglądarce — ratownik stoi w środku obszaru, dowódca w demo akcji przy wozie
+  setMyPos(me.isCmd && full ? { lat: BASE.lat, lon: BASE.lon, acc: 5, bat: 88 } : { lat: BASE.lat + SY * 0.0035, lon: BASE.lon - 0.003, acc: 5, bat: 88 });
   timer = setInterval(tick, 3000);
 }
 export function stopDemo() { demo.on = false; demo.full = false; clearInterval(timer); }
