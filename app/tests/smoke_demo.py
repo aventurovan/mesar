@@ -42,7 +42,7 @@ def run(page, role, theme):
         assert '✓' in page.inner_text('#taskEd'), 'zadanie bez potwierdzenia zespołu'
         page.click('.dtabs [data-go=znaleziska]'); page.wait_for_timeout(800); shot('znaleziska')
         assert 'znalezisko: ślady stóp' in page.inner_text('#app').lower(), 'brak znaleziska w rejestrze'
-        page.click('[data-rate$=":1"]'); page.wait_for_timeout(300)
+        page.click('[data-csel]'); page.wait_for_timeout(300); page.click('[data-rate$=":1"]'); page.wait_for_timeout(300)
         page.click('[data-go=sektory]'); page.wait_for_timeout(800); shot('sektory')
         page.click('[data-go=pokrycie]'); page.wait_for_timeout(800); shot('pokrycie')
         page.click('[data-go=warunki]'); page.wait_for_timeout(500); shot('warunki')
