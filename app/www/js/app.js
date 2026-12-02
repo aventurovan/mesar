@@ -15,7 +15,7 @@ import { demo, startDemo, stopDemo, DEMO_BASE } from './demo.js';
 import { gps, G, startPhone, setMode as setGpsMode, enableWioGps, openSettings, status as gpsStatus } from './gps.js';
 import { store, esc, ago, distBearing, fmtDist } from './util.js';
 import { exportMyGpx, exportAllGpx, exportReport, exportTaskCard } from './export.js';
-import { BASES, OVERLAYS, mapCfg, setMapCfg, mapyKey, applyLayers, tileCount, tileClear, downloadArea, estimateTiles, OFFLINE_KEYS, SLOPE_LEGEND, userLayers, addUserLayer, removeUserLayer, parseGeoFile } from './maps.js';
+import { BASES, OVERLAYS, mapCfg, setMapCfg, mapyKey, applyLayers, setSimpleMaps, tileCount, tileClear, downloadArea, estimateTiles, OFFLINE_KEYS, SLOPE_LEGEND, userLayers, addUserLayer, removeUserLayer, parseGeoFile } from './maps.js';
 import { net, NS, netSend, netOn, startNet, stopNet, setNet, netUrl, netEnabled } from './net.js';
 import { loadConditions, lastConditions, windChill, dirName, sunInfo } from './imgw.js';
 import { loadMeteo, lastMeteo, nowRow, next as meteoNext, bsp, BSP_LVL, wmo } from './meteo.js';
@@ -230,7 +230,7 @@ function ensureMap(el) {
   if (map) return;
   const c = A.action ? [A.action.baseLat, A.action.baseLon] : pos.lat != null ? [pos.lat, pos.lon] : [49.8, 19.05];
   map = L.map(el, { zoomControl: false, attributionControl: false }).setView(keepView ? keepView.c : c, keepView ? keepView.z : me.isCmd ? 15 : 16);
-  applyLayers(map, mapLayers);
+  setSimpleMaps(!me.isCmd); applyLayers(map, mapLayers);
   layers = L.layerGroup().addTo(map);
   map.on('click', (e) => {
     if (tropMode && me.isCmd) { tropMode = false; tropSheet({ lat: e.latlng.lat, lon: e.latlng.lng }); }
@@ -247,11 +247,11 @@ function layerSheet() {
   const draw = () => {
     const c = mapCfg();
     el.innerHTML = `<div class="sheetbox"><div class="row between"><div class="t17">Mapa</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
-      <div class="sec">Podkład</div><div class="grid2" style="gap:8px">${Object.entries(BASES).map(([k, b]) => `<button class="stbtn ${c.base === k ? 'on' : ''}" style="font-size:13px" data-base="${k}" ${b.needsKey && !key ? 'disabled title="wpisz klucz w Ustawieniach"' : ''}>${b.name}${b.needsKey && !key ? ' (klucz)' : ''}</button>`).join('')}</div>
+      <div class="sec">Podkład</div>${me.isCmd ? '' : '<div class="t13 muted">OpenStreetMap z serwera MeSAR — jasna w dzień, ciemna w nocy, działa bez zasięgu po pobraniu obszaru. Inne podkłady ma dowódca.</div>'}<div class="grid2" style="gap:8px">${Object.entries(BASES).filter(() => me.isCmd).map(([k, b]) => `<button class="stbtn ${c.base === k ? 'on' : ''}" style="font-size:13px" data-base="${k}" ${b.needsKey && !key ? 'disabled title="wpisz klucz w Ustawieniach"' : ''}>${b.name}${b.needsKey && !key ? ' (klucz)' : ''}</button>`).join('')}</div>
       <div class="sec">Nakładki</div><div class="grid2" style="gap:8px">${Object.entries(OVERLAYS).map(([k, o]) => { const nokey = o.needsKey && !store.get(o.needsKey, ''); return `<button class="stbtn ${(c.over || []).includes(k) ? 'on' : ''}" style="font-size:13px" data-over="${k}" ${nokey ? 'disabled title="wpisz klucz w Ustawieniach"' : ''}>${o.name}${nokey ? ' (klucz)' : ''}</button>`; }).join('')}</div>
       ${(c.over || []).includes('slope') ? `<div class="row" style="gap:10px;flex-wrap:wrap;font-size:12px">${SLOPE_LEGEND.map(([n, col]) => `<span class="row" style="gap:4px"><span class="sq" style="background:${col}"></span>${n}</span>`).join('')}<span class="muted">model ok. 30 m — urwiska mogą być bardziej strome</span></div>` : ''}
       ${userLayers().length ? `<div class="sec">Własne warstwy</div><div class="grid2" style="gap:8px">${userLayers().map((u) => `<button class="stbtn ${(c.over || []).includes('user:' + u.id) ? 'on' : ''}" style="font-size:13px;border-left:6px solid ${u.color}" data-over="user:${u.id}">${esc(u.name)}</button>`).join('')}</div>` : ''}
-      <div class="t12 muted">GUGiK, Bank Danych o Lasach, OpenStreetMap, Waymarked Trails, model wysokości AWS Terrain (EU-DEM), openAIP, OpenTopoMap, RainViewer, Seznam (Mapy.com). Obejrzane kafelki zostają w telefonie i działają bez zasięgu.</div></div>`;
+      <div class="t12 muted">GUGiK, Bank Danych o Lasach, OpenStreetMap, Esri, CyclOSM, HOT, Waymarked Trails, model wysokości AWS Terrain (EU-DEM), openAIP, OpenTopoMap, RainViewer, Seznam (Mapy.com). Obejrzane kafelki zostają w telefonie i działają bez zasięgu.</div></div>`;
     el.querySelector('[data-x]').onclick = () => el.remove();
     el.querySelectorAll('[data-base]').forEach((b) => (b.onclick = () => { const x = mapCfg(); x.base = b.dataset.base; setMapCfg(x); if (map) applyLayers(map, mapLayers); draw(); }));
     el.querySelectorAll('[data-over]').forEach((b) => (b.onclick = () => { const x = mapCfg(); const o = new Set(x.over || []); o.has(b.dataset.over) ? o.delete(b.dataset.over) : o.add(b.dataset.over); x.over = [...o]; setMapCfg(x); if (map) applyLayers(map, mapLayers); draw(); }));
@@ -765,7 +765,7 @@ function settingsBody() {
       ${czuwak.on ? `<div class="row" style="gap:6px;flex-wrap:wrap">${[10, 15, 20, 30].map((v) => `<button class="chipsel ${czuwak.min === v ? 'on' : ''}" data-czmin="${v}">${v} min</button>`).join('')}</div>` : ''}</div>`}
     <div class="card"><div class="sec">Mapy</div>
       <div class="t13 muted">Podkład i nakładki wybierasz przyciskiem warstw na mapie. Obejrzane kafelki zostają w telefonie (teraz: ${offN == null ? '…' : offN}).</div>
-      <div class="field"><label>Pobierz obszar akcji offline (ortofotomapa, topograficzna i mapa OpenStreetMap z serwera MeSAR, cieniowanie GUGiK)</label><div class="row"><select id="offR" style="width:40%"><option value="1">1 km</option><option value="2" selected>2 km</option><option value="3">3 km</option><option value="5">5 km</option></select><button class="btn small grow" id="offGet">Pobierz (~${estimateTiles(2, OFFLINE_KEYS)} kafelków)</button></div></div>
+      <div class="field"><label>${me.isCmd ? 'Pobierz obszar akcji offline (ortofotomapa, topograficzna i mapa OpenStreetMap z serwera MeSAR, cieniowanie GUGiK)' : 'Pobierz obszar akcji offline (mapa OpenStreetMap z serwera MeSAR)'}</label><div class="row"><select id="offR" style="width:40%"><option value="1">1 km</option><option value="2" selected>2 km</option><option value="3">3 km</option><option value="5">5 km</option></select><button class="btn small grow" id="offGet">Pobierz (~${estimateTiles(2, OFFLINE_KEYS)} kafelków)</button></div></div>
       <div class="t12 muted">Pobieraj na Wi-Fi przed wyjazdem albo w wozie. OpenStreetMap i Mapy.com nie pozwalają pobierać obszarów — tylko to, co obejrzysz.</div>
       <div class="field"><label for="mapyKey">Klucz API Mapy.com (mapa turystyczna, opcjonalnie)</label><div class="row"><input id="mapyKey" value="${esc(mapyKey())}" placeholder="z developer.mapy.com"><button class="btn small" id="mapyKeySave">Zapisz</button></div></div>
       <div class="field"><label for="aipKey">Klucz API openAIP (przestrzeń powietrzna: CTR, ATZ, strefy R/D/P — bezpłatny z openaip.net)</label><div class="row"><input id="aipKey" value="${esc(store.get('openaipKey', ''))}" placeholder="z openaip.net → konto → API"><button class="btn small" id="aipKeySave">Zapisz</button></div></div>
@@ -1982,7 +1982,7 @@ function bind() {
     const r = +$('offR').value, c = A.action ? { lat: A.action.baseLat, lon: A.action.baseLon } : pos.lat != null ? { lat: pos.lat, lon: pos.lon } : null;
     if (!c) throw new Error('Brak punktu: dołącz do akcji albo poczekaj na GPS');
     const b = $('offGet'); b.disabled = true;
-    const res = await downloadArea(c, r, OFFLINE_KEYS, (d, n, f) => { b.textContent = `Pobieram ${d}/${n}${f ? ' · błędy ' + f : ''}`; });
+    const res = await downloadArea(c, r, me.isCmd ? OFFLINE_KEYS : ['osmm'], (d, n, f) => { b.textContent = `Pobieram ${d}/${n}${f ? ' · błędy ' + f : ''}`; });
     offN = await tileCount(); toast(`Zapisano ${res.ok} kafelków${res.fail ? ', nie udało się ' + res.fail : ''}`, 3500); render(true);
   });
   app.querySelectorAll('[data-hy]').forEach((i) => (i.onchange = () => { const h = store.get('hypo', {}); const k = i.dataset.hy; h[k] = i.type === 'checkbox' ? i.checked : ['sex', 'shelter'].includes(k) ? i.value : k === 'cm' ? i.value : +i.value; store.set('hypo', h); render(true); }));

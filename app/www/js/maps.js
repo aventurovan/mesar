@@ -30,6 +30,11 @@ export const BASES = {
   ortohr: { name: 'Orto – wysoka rozdz.', ...wms(`${GUGIK}/PZGIK/ORTO/WMS/HighResolution`, 'Raster', { crs: L.CRS.EPSG3857 }), max: 20, dark: false, gugik: true, attr: 'GUGiK' },
   otm: { name: 'OpenTopoMap', kind: 'xyz', url: 'https://tile.opentopomap.org/{z}/{x}/{y}.png', max: 17, dark: true, attr: '© OpenTopoMap (CC-BY-SA)' },
   mapycz: { name: 'Mapy.com turystyczna', kind: 'xyz', url: 'https://api.mapy.com/v1/maptiles/outdoor/256/{z}/{x}/{y}?apikey={key}', max: 19, dark: true, needsKey: true, attr: '© Seznam.cz, OpenStreetMap' },
+  mapyzima: { name: 'Mapy.com zimowa', kind: 'xyz', url: 'https://api.mapy.com/v1/maptiles/winter/256/{z}/{x}/{y}?apikey={key}', max: 19, dark: true, needsKey: true, attr: '© Seznam.cz, OpenStreetMap' },
+  esri: { name: 'Zdjęcia satelitarne Esri', kind: 'xyz', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', max: 19, dark: false, attr: 'Esri, Maxar, Earthstar Geographics' },
+  esritopo: { name: 'Esri Topo', kind: 'xyz', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', max: 19, dark: true, attr: 'Esri' },
+  cyclosm: { name: 'CyclOSM (ścieżki, drogi leśne)', kind: 'xyz', url: 'https://a.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', max: 20, dark: true, attr: '© CyclOSM, OpenStreetMap' },
+  hot: { name: 'OSM Humanitarian (miasto)', kind: 'xyz', url: 'https://a.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', max: 19, dark: true, attr: '© OpenStreetMap, HOT' },
   none: { name: 'Bez podkładu', kind: 'none' },
 };
 export const OVERLAYS = {
@@ -43,6 +48,8 @@ export const OVERLAYS = {
   water: { name: 'Hydranty, punkty czerpania wody', kind: 'water' },
   slope: { name: 'Nachylenie terenu (strome stoki)', kind: 'dem', mode: 'slope' },
   contour: { name: 'Poziomice', kind: 'dem', mode: 'contour' },
+  esrinames: { name: 'Nazwy miejscowości na zdjęciu (Esri)', kind: 'xyz', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', max: 19, overlay: true },
+  esriroads: { name: 'Drogi na zdjęciu (Esri)', kind: 'xyz', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', max: 19, overlay: true },
   hike: { name: 'Szlaki piesze', kind: 'xyz', url: 'https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png', max: 18, overlay: true },
   mtb: { name: 'Szlaki rowerowe / MTB', kind: 'xyz', url: 'https://tile.waymarkedtrails.org/mtb/{z}/{x}/{y}.png', max: 18, overlay: true },
   ski: { name: 'Trasy narciarskie', kind: 'xyz', url: 'https://tile.waymarkedtrails.org/slopes/{z}/{x}/{y}.png', max: 18, overlay: true },
@@ -50,6 +57,9 @@ export const OVERLAYS = {
   radar: { name: 'Radar opadów', kind: 'radar' },
   rpt: { name: 'Repeatery SF6', kind: 'rpt' },
 };
+/* ratownik ma jeden podkład (OSM z serwera MeSAR, jasny w dzień i ciemny w nocy); wybór podkładów jest dla dowódcy */
+let simpleMaps = false;
+export const setSimpleMaps = (v) => { simpleMaps = !!v; };
 export const mapCfg = () => store.get('mapcfg', { base: 'osm', over: [] });
 export const setMapCfg = (c) => store.set('mapcfg', c);
 export const mapyKey = () => store.get('mapyKey', '');
@@ -319,7 +329,7 @@ export function applyLayers(map, holder) {
   for (const l of holder.list || []) map.removeLayer(l);
   holder.list = [];
   const cfg = mapCfg();
-  let base = BASES[cfg.base] || BASES.osm;
+  let base = simpleMaps ? BASES.osmm : BASES[cfg.base] || BASES.osm; // ratownik: zawsze mapa OSM z naszego serwera
   if (base.needsKey && !mapyKey()) base = BASES.osm;
   const bl = makeTileLayer(base);
   if (bl) { bl.addTo(map); holder.list.push(bl); }
