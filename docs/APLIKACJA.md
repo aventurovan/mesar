@@ -99,6 +99,15 @@ punktu z podpowiedzianą nazwą, rodzajem (zagrożenie / inny) i notatką — po
 - Na mapie pole „współrzędne albo adres”: współrzędne dziesiętne, z N/E, w stopniach-minutach(-sekundach) — działają bez internetu; adres szuka Nominatim (OSM), wymaga internetu, wynik wybiera się z listy.
 - „Cały ekran” powiększa mapę do wskazania punktu; „Gotowe” wraca do wywiadu. Pod mapą widać współrzędne punktu. Test: `app/tests/lkp_test.py`.
 
+## Narzędzia mapy dowódcy (2.12.2026)
+
+- **Pas wzdłuż linii** (Sektory → „Pas wzdłuż linii”): linia po drodze, potoku albo szlaku, szerokość pasa 20–400 m, odcinki do 150–1000 m. Pas dzieli się w wierzchołkach linii i co zadaną długość na czworokąty o wspólnych bokach — każdy to zwykły sektor (ramka radiowa mieści 5 narożników). Geometria: `corridorSectors()` w `app/www/js/maptools.js`.
+- **Pomiar** (Mapa → „Pomiar”): długość linii, azymut ostatniego odcinka, profil wysokości z podejściami i zejściami. Wysokości z tego samego modelu co nachylenie (ok. 30 m, kafelki zapamiętane offline), więc profil jest orientacyjny.
+- **Nakładki** są pogrupowane (Teren, Las, Adresy i drogi, Szlaki, Woda i pożar, Kolej, Lotnictwo, Pogoda i sieć). Włączone mają suwak przezroczystości i strzałki kolejności (`mapcfg.op`, kolejność w `mapcfg.over`). Ratownik widzi tylko krótką listę (bez `cmd: true`).
+- Nowe nakładki dowódcy: ekspozycja stoków, zagłębienia terenu (nasz serwer, `tiles/doly`), szczyty, obwody łowieckie, adresy (KINA), drogi i pikietaż, obszary zagrożenia powodzią (ISOK), dojazdy pożarowe i zagrożenie pożarowe (BDL), linie, przejazdy i stacje PLK, strefy i przeszkody PANSA. Poza zagłębieniami wszystkie są cudzymi usługami WMS i wymagają internetu.
+- **Obiekty OSM**: doszły ambony, ogródki działkowe, pomniki, bagna, przepusty, stacje energetyczne i wiatraki (20 kategorii). Rzek i linii energetycznych jako linii nie pokazujemy — obiekty to punkty.
+- **Format współrzędnych** (Ustawienia): DD, DMS, UTM, MGRS — do wyświetlania; wpisywać można w każdym. Przeliczenia sprawdzone względem pyproj i biblioteki mgrs (`app/tests/maptools.test.mjs`). Test ekranów: `app/tests/maptools_ui_test.py`.
+
 ## PIN dowódcy
 
 Przełączenie roli na **Dowódca (wóz)** wymaga PIN-u (Ustawienia → Kim jestem → Rola). Domyślny PIN testowy: **7896**. Dowódca zmienia go w Ustawieniach przyciskiem „Zmień PIN dowódcy”. Po trzech błędnych próbach rola zostaje bez zmian.

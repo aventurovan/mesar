@@ -107,3 +107,8 @@ Kontrola po wdrożeniu: `https://api.mesar.pl/health`, `https://app.mesar.pl`, w
 
 - `tiles/mapa/…pmtiles` w R2 (z8–z17, PNG): standardowy styl OpenStreetMap (OSM Carto) dla obszaru grupy. Workflow **„Mapa OSM na serwer”** (`osm-mapa.yml`, ręcznie i 3. dnia miesiąca): wyciągi Geofabrik przycięte do obszaru → kontener `overv/openstreetmap-tile-server` (PostGIS + Mapnik) → `tools/tiles/osm_render.py` → R2. Całość ok. godziny, ok. 0,6 GB.
 - Worker: `https://api.mesar.pl/tiles/mapa/<z>/<x>/<y>.png`, `…/manifest.json`. Poza obszarem aplikacja bierze kafelek z publicznego serwera OSM.
+
+## Zagłębienia terenu na własnym serwerze
+
+- `tiles/doly/…pmtiles` w R2 (z12–z16, przezroczyste PNG): doły, rowy, wyrobiska i wąskie jary wykryte w modelu terenu GUGiK 1 m. Workflow **„Zagłębienia terenu na serwer”** (`doly.yml`, ręcznie): `tools/tiles/depressions.py` pobiera model przez WCS `…/PZGIK/NMT/GRID1/WCS/DigitalTerrainModelFormatTIFF` (pokrycie `DTM_PL-KRON86-NH_TIFF`, GDAL, blokami 1024 px, czas odpowiedzi 600 s — domyślne 30 s nie wystarcza), liczy głębokość względem otoczenia (domknięcie morfologiczne oknem ok. 30 m) i klasy 0,3 / 0,6 / 1 / 2 m.
+- Worker: `https://api.mesar.pl/tiles/doly/<z>/<x>/<y>.png`. Zrzuty kontrolne nakładek: `tools/instrukcja/kontrola/` (robi je workflow „Zrzuty do instrukcji”, plik `wynik.txt` wymienia usługi, które odpowiedziały błędem).
