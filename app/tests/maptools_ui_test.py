@@ -1,0 +1,64 @@
+"""Narzędzia mapy dowódcy: nakładki (grupy, przezroczystość, kolejność), format współrzędnych, pas wzdłuż linii, pomiar z profilem; ratownik ma krótką listę."""
+import http.server, threading, functools, os, io, json
+from playwright.sync_api import sync_playwright
+from PIL import Image
+WWW = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'www'); OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'out'); os.makedirs(OUT, exist_ok=True)
+class Q(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): pass
+srv = http.server.ThreadingHTTPServer(('127.0.0.1', 8796), functools.partial(Q, directory=WWW)); threading.Thread(target=srv.serve_forever, daemon=True).start()
+# kafelek wysokości Terrarium: teren rośnie na południe od 400 do 655 m
+im = Image.new('RGB', (256, 256))
+for y in range(256):
+    v = 400 + y + 32768
+    for x in range(256): im.putpixel((x, y), (v // 256, v % 256, 0))
+buf = io.BytesIO(); im.save(buf, 'PNG'); DEM = buf.getvalue()
+INIT = "if(!sessionStorage.getItem('x')){sessionStorage.setItem('x','1');localStorage.clear(); localStorage.setItem('mesar.roleChosen','true'); localStorage.setItem('mesar.myId','%d'); localStorage.setItem('mesar.dtab','\"ustawienia\"'); localStorage.setItem('mesar.screen','\"start\"');}"
+with sync_playwright() as p:
+    b = p.chromium.launch(); errs = []
+    c = b.new_page(viewport={'width': 1280, 'height': 820}); c.on('pageerror', lambda e: errs.append('cmd ' + str(e)))
+    c.on('dialog', lambda d: d.accept())
+    c.route('**/elevation-tiles-prod/**', lambda r: r.fulfill(body=DEM, content_type='image/png', headers={'access-control-allow-origin': '*'}))
+    c.add_init_script(INIT % 0); c.goto('http://127.0.0.1:8796/index.html'); c.wait_for_timeout(600)
+    # format współrzędnych
+    c.click('[data-cfmt="mgrs"]'); c.wait_for_timeout(300)
+    assert c.evaluate("localStorage.getItem('mesar.coordFmt')") == '"mgrs"'
+    c.click('#fullDemoBtn'); c.wait_for_timeout(8000)
+    c.click('.dtabs [data-go=wywiad]'); c.wait_for_timeout(600)
+    assert c.inner_text('#lkpHint').startswith('34U '), c.inner_text('#lkpHint')
+    c.fill('#lkpQ', '34U CA 54000 16000'); c.click('#lkpGo'); c.wait_for_timeout(400)
+    lk = c.evaluate("JSON.parse(localStorage.getItem('mesar.wywiad')).lkp"); assert 49.7 < lk['lat'] < 49.85 and 18.9 < lk['lon'] < 19.05, lk
+    # nakładki
+    c.click('.dtabs [data-go=mapa]'); c.wait_for_timeout(800); c.click('[data-layers]'); c.wait_for_selector('#sheet')
+    tx = c.inner_text('#sheet')
+    for g in ['TEREN', 'LAS', 'KOLEJ', 'LOTNICTWO', 'WODA I POŻAR']: assert g in tx.upper(), g
+    n_cmd = c.locator('#sheet [data-over]').count(); assert n_cmd >= 30, n_cmd
+    c.click('#sheet [data-over="slope"]'); c.click('#sheet [data-over="aspect"]'); c.click('#sheet [data-over="plkPrzej"]'); c.wait_for_timeout(300)
+    assert c.locator('#sheet [data-op]').count() == 3 and 'Stok opada na' in c.inner_text('#sheet')
+    c.locator('#sheet [data-op="aspect"]').evaluate("e => { e.value = 35; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); }"); c.wait_for_timeout(300)
+    cfg = c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg'))"); assert cfg['op']['aspect'] == 0.35 and cfg['over'] == ['slope', 'aspect', 'plkPrzej'], cfg
+    c.click('#sheet [data-ovup="slope"]'); c.wait_for_timeout(300)
+    cfg = c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg'))"); assert cfg['over'] == ['aspect', 'slope', 'plkPrzej'], cfg
+    c.screenshot(path=f'{OUT}/narzedzia_warstwy.png'); c.click('#sheet [data-x]')
+    # pomiar z profilem
+    c.click('#measBtn'); c.wait_for_timeout(300); box = c.locator('#map').bounding_box()
+    for fx, fy in ((0.35, 0.3), (0.45, 0.6), (0.6, 0.7)): c.mouse.click(box['x'] + box['width'] * fx, box['y'] + box['height'] * fy); c.wait_for_timeout(250)
+    c.wait_for_selector('#measProf svg', timeout=8000); mt = c.inner_text('#measBox')
+    assert 'Długość' in mt and 'Azymut' in mt and 'maks' in mt and '↑' in mt, mt
+    c.screenshot(path=f'{OUT}/narzedzia_pomiar.png'); c.click('#measX'); c.wait_for_timeout(300)
+    # pas wzdłuż linii
+    c.click('.dtabs [data-go=sektory]'); c.wait_for_timeout(800); before = c.evaluate("JSON.parse(localStorage.getItem('mesar.sectors')||'[]').length")
+    c.click('#lineBtn'); c.wait_for_timeout(300); box = c.locator('#map').bounding_box()
+    for fx, fy in ((0.2, 0.8), (0.4, 0.75), (0.5, 0.9)): c.mouse.click(box['x'] + box['width'] * fx, box['y'] + box['height'] * fy); c.wait_for_timeout(250)
+    c.click('[data-lw="100"]'); c.click('[data-ls="150"]'); c.wait_for_timeout(300)
+    st = c.inner_text('#side'); assert 'Sektorów' in st and ' ha' in st, st
+    c.screenshot(path=f'{OUT}/narzedzia_pas.png')
+    n = int(c.locator('#lineGo').inner_text().split()[1]); assert n >= 2, n
+    c.click('#lineGo'); c.wait_for_timeout(1500 + 400 * n)
+    after = c.evaluate("JSON.parse(localStorage.getItem('mesar.sectors')||'[]').length"); assert after == before + n, (before, n, after)
+    # ratownik: krótka lista nakładek, bez wyboru podkładu
+    r = b.new_page(viewport={'width': 390, 'height': 844}); r.on('pageerror', lambda e: errs.append('r ' + str(e)))
+    r.add_init_script((INIT % 37).replace('"start"', '"mapa"')); r.goto('http://127.0.0.1:8796/index.html'); r.wait_for_timeout(1200)
+    r.locator('[data-layers]').first.click(); r.wait_for_selector('#sheet')
+    n_r = r.locator('#sheet [data-over]').count(); assert 8 <= n_r < n_cmd and r.locator('#sheet [data-base]').count() == 0 and r.locator('#sheet [data-over="pansa"]').count() == 0, n_r
+    assert not errs, errs
+srv.shutdown(); print('NARZĘDZIA MAPY OK')

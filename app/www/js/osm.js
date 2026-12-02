@@ -14,6 +14,9 @@ export const OSM_CATS = [
   ['widok', 'Punkty widokowe, szczyty', 'Odpoczynek', false, '#5aa9ff', 'W', ['nwr["tourism"="viewpoint"]', 'node["natural"="peak"]', 'nwr["man_made"="tower"]["tower:type"="observation"]']],
   ['cmentarz', 'Cmentarze', 'Miejsca', false, '#9aa0a6', '†', ['nwr["landuse"="cemetery"]', 'nwr["amenity"="grave_yard"]']],
   ['kult', 'Kościoły, kapliczki, krzyże', 'Miejsca', false, '#c8a2ff', '✝', ['nwr["amenity"="place_of_worship"]', 'nwr["historic"="wayside_shrine"]', 'nwr["historic"="wayside_cross"]']],
+  ['ambona', 'Ambony myśliwskie', 'Miejsca', false, '#8d6e3f', 'A', ['nwr["amenity"="hunting_stand"]']],
+  ['dzialki', 'Ogródki działkowe', 'Miejsca', false, '#46c37b', 'D', ['nwr["landuse"="allotments"]']],
+  ['pomnik', 'Pomniki, miejsca pamięci', 'Miejsca', false, '#9aa0a6', 'T', ['nwr["historic"~"^(memorial|monument)$"]']],
   ['przystanek', 'Przystanki, dworce', 'Miejsca', false, '#ffd400', 'P', ['node["highway"="bus_stop"]', 'nwr["railway"~"^(station|halt)$"]']],
   ['ruiny', 'Ruiny, opuszczone budynki', 'Zagrożenia', true, '#e5484d', 'R', ['nwr["historic"="ruins"]', 'nwr["ruins"="yes"]', 'nwr["abandoned:building"]', 'nwr["building"="ruins"]']],
   ['bunkier', 'Bunkry, schrony wojskowe', 'Zagrożenia', true, '#e5484d', 'B', ['nwr["military"="bunker"]', 'nwr["building"="bunker"]']],
@@ -21,16 +24,19 @@ export const OSM_CATS = [
   ['urwisko', 'Urwiska, kamieniołomy', 'Zagrożenia', true, '#e5484d', 'U', ['way["natural"="cliff"]', 'nwr["landuse"="quarry"]']],
   ['maszt', 'Maszty, wieże, kominy, słupy WN', 'Zagrożenia', true, '#ff8c00', 'M', ['nwr["man_made"~"^(mast|tower|chimney)$"]', 'node["power"="tower"]']],
   ['woda', 'Zbiorniki, jazy, mosty', 'Zagrożenia', true, '#2f6f9f', 'H', ['nwr["waterway"~"^(dam|weir)$"]', 'way["bridge"="yes"]["highway"]', 'nwr["natural"="water"]["water"~"^(pond|reservoir|lake)$"]']],
+  ['bagno', 'Bagna, tereny podmokłe', 'Zagrożenia', true, '#2f6f9f', '≈', ['nwr["natural"="wetland"]']],
+  ['przepust', 'Przepusty pod drogami i torami', 'Zagrożenia', true, '#2f6f9f', 'O', ['way["tunnel"="culvert"]']],
+  ['energia', 'Stacje energetyczne, elektrownie, wiatraki', 'Zagrożenia', true, '#ff8c00', 'E', ['nwr["power"~"^(substation|plant|generator)$"]']],
   ['kolej', 'Przejazdy i przejścia kolejowe', 'Infrastruktura', true, '#ff2d2d', 'K', ['node["railway"~"^(level_crossing|crossing)$"]']],
   ['paliwo', 'Stacje paliw, sklepy', 'Infrastruktura', false, '#ffd400', '⛽', ['nwr["amenity"="fuel"]', 'nwr["shop"~"^(convenience|supermarket)$"]']],
   ['parking', 'Parkingi', 'Infrastruktura', false, '#5aa9ff', 'P', ['nwr["amenity"="parking"]["access"!="private"]']],
 ];
 export const OSM_PRESETS = {
   kryzys: ['widok', 'urwisko', 'kolej', 'cmentarz', 'kult', 'maszt', 'woda', 'ruiny', 'bunkier'],
-  psych: ['ruiny', 'bunkier', 'jaskinia', 'odpoczynek', 'kult', 'przystanek', 'woda'],
-  demencja: ['odpoczynek', 'przystanek', 'kult', 'cmentarz', 'woda', 'paliwo'],
-  dziecko: ['odpoczynek', 'ruiny', 'bunkier', 'jaskinia', 'woda', 'urwisko'],
-  zagrozenia: ['ruiny', 'bunkier', 'jaskinia', 'urwisko', 'maszt', 'woda', 'kolej'],
+  psych: ['ruiny', 'bunkier', 'jaskinia', 'odpoczynek', 'kult', 'przystanek', 'woda', 'ambona', 'dzialki'],
+  demencja: ['odpoczynek', 'przystanek', 'kult', 'cmentarz', 'woda', 'paliwo', 'przepust', 'dzialki', 'bagno'],
+  dziecko: ['odpoczynek', 'ruiny', 'bunkier', 'jaskinia', 'woda', 'urwisko', 'ambona', 'przepust'],
+  zagrozenia: ['ruiny', 'bunkier', 'jaskinia', 'urwisko', 'maszt', 'woda', 'kolej', 'bagno', 'przepust', 'energia'],
   logistyka: ['paliwo', 'parking', 'przystanek'],
 };
 export const presetFor = (profile) => (profile === 'kryzys' ? 'kryzys' : profile === 'psych' || profile === 'autyzm' ? 'psych' : profile === 'demencja' ? 'demencja' : /^dziecko|mlodziez/.test(profile) ? 'dziecko' : 'zagrozenia');

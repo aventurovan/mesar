@@ -37,26 +37,51 @@ export const BASES = {
   hot: { name: 'OSM Humanitarian (miasto)', kind: 'xyz', url: 'https://a.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', max: 19, dark: true, attr: '© OpenStreetMap, HOT' },
   none: { name: 'Bez podkładu', kind: 'none' },
 };
+const wms3 = (url, layers, extra = {}) => ({ kind: 'wms', url, opts: { layers, format: 'image/png', transparent: true, version: '1.1.1', crs: L.CRS.EPSG3857, ...extra } });
+const GEXT = 'https://mapy.geoportal.gov.pl/wss/ext', PLK = 'https://mapa.plk-sa.pl/geoserver/wektory/ows', PANSA = 'https://maps-mp.uav.pansa.pl/utm/wms';
+/* grp = sekcja w arkuszu warstw; cmd = tylko dla dowódcy (ratownik ma krótką listę) */
+export const OVERLAY_GROUPS = ['Teren', 'Las', 'Adresy i drogi', 'Szlaki', 'Woda i pożar', 'Kolej', 'Lotnictwo', 'Pogoda i sieć'];
 export const OVERLAYS = {
-  relief: { name: 'Cieniowanie terenu', ...wms(`${GUGIK}/PZGIK/NMT/GRID1/WMS/ShadedRelief`, 'Raster', { transparent: true, opacity: 0.45 }), gugik: true },
-  parcels: { name: 'Działki ewidencyjne', ...wms('https://integracja.gugik.gov.pl/cgi-bin/KrajowaIntegracjaEwidencjiGruntow', 'dzialki,numery_dzialek', { transparent: true, crs: L.CRS.EPSG3857, version: '1.1.1' }), minZoom: 15 },
-  grid250: { name: 'Siatka 250 m', kind: 'grid', step: 250 },
-  grid1k: { name: 'Siatka 1 km', kind: 'grid', step: 1000 },
-  bdl: { name: 'Las: oddziały, drogi (BDL)', kind: 'wmsauto', url: `${BDL}/WMS_BDL/MapServer/WMSServer`, minZoom: 12, opacity: 0.85 },
-  bdlTur: { name: 'Las: parkingi, szlaki, wiaty (BDL)', kind: 'wmsauto', url: `${BDL}/WMS_BDL_Mapa_turystyczna/MapServer/WMSServer`, minZoom: 12, opacity: 0.9 },
-  bdlZakaz: { name: 'Zakazy wstępu do lasu (BDL)', kind: 'wmsauto', url: `${BDL}/WMS_zakazy_wstepu_do_lasu/MapServer/WMSServer`, minZoom: 9, opacity: 0.6 },
-  water: { name: 'Hydranty, punkty czerpania wody', kind: 'water' },
-  slope: { name: 'Nachylenie terenu (strome stoki)', kind: 'dem', mode: 'slope' },
-  contour: { name: 'Poziomice', kind: 'dem', mode: 'contour' },
-  esrinames: { name: 'Nazwy miejscowości na zdjęciu (Esri)', kind: 'xyz', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', max: 19, overlay: true },
-  esriroads: { name: 'Drogi na zdjęciu (Esri)', kind: 'xyz', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', max: 19, overlay: true },
-  hike: { name: 'Szlaki piesze', kind: 'xyz', url: 'https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png', max: 18, overlay: true },
-  mtb: { name: 'Szlaki rowerowe / MTB', kind: 'xyz', url: 'https://tile.waymarkedtrails.org/mtb/{z}/{x}/{y}.png', max: 18, overlay: true },
-  ski: { name: 'Trasy narciarskie', kind: 'xyz', url: 'https://tile.waymarkedtrails.org/slopes/{z}/{x}/{y}.png', max: 18, overlay: true },
-  air: { name: 'Przestrzeń powietrzna (openAIP)', kind: 'xyz', url: 'https://api.tiles.openaip.net/api/data/openaip/{z}/{x}/{y}.png?apiKey={aip}', max: 14, overlay: true, needsKey: 'openaipKey' },
-  radar: { name: 'Radar opadów', kind: 'radar' },
-  rpt: { name: 'Repeatery SF6', kind: 'rpt' },
+  relief: { grp: 'Teren', name: 'Cieniowanie terenu', ...wms(`${GUGIK}/PZGIK/NMT/GRID1/WMS/ShadedRelief`, 'Raster', { transparent: true, opacity: 0.45 }), gugik: true },
+  slope: { grp: 'Teren', name: 'Nachylenie terenu (strome stoki)', kind: 'dem', mode: 'slope' },
+  aspect: { grp: 'Teren', name: 'Ekspozycja stoków (strona świata)', kind: 'dem', mode: 'aspect', cmd: true },
+  contour: { grp: 'Teren', name: 'Poziomice', kind: 'dem', mode: 'contour' },
+  doly: { grp: 'Teren', name: 'Zagłębienia terenu (doły, rowy, wyrobiska)', kind: 'xyz', url: `${MESAR_TILES}/doly/{z}/{x}/{y}.png`, max: 16, overlay: true, cmd: true, opacity: 0.85, own: true },
+  szczyty: { grp: 'Teren', name: 'Szczyty (Geoportal)', ...wms3(`${GUGIK}/img/guest/WMS/Szczyty`, 'szczyty'), cmd: true },
+  grid250: { grp: 'Teren', name: 'Siatka 250 m', kind: 'grid', step: 250 },
+  grid1k: { grp: 'Teren', name: 'Siatka 1 km', kind: 'grid', step: 1000 },
+  bdl: { grp: 'Las', name: 'Las: oddziały, drogi (BDL)', kind: 'wmsauto', url: `${BDL}/WMS_BDL/MapServer/WMSServer`, minZoom: 12, opacity: 0.85 },
+  bdlTur: { grp: 'Las', name: 'Las: parkingi, szlaki, wiaty (BDL)', kind: 'wmsauto', url: `${BDL}/WMS_BDL_Mapa_turystyczna/MapServer/WMSServer`, minZoom: 12, opacity: 0.9 },
+  bdlZakaz: { grp: 'Las', name: 'Zakazy wstępu do lasu (BDL)', kind: 'wmsauto', url: `${BDL}/WMS_zakazy_wstepu_do_lasu/MapServer/WMSServer`, minZoom: 9, opacity: 0.6 },
+  bdlLow: { grp: 'Las', name: 'Obwody łowieckie (BDL)', kind: 'wmsauto', url: `${BDL}/WMS_Obwody_lowieckie/MapServer/WMSServer`, minZoom: 9, opacity: 0.7, cmd: true },
+  parcels: { grp: 'Adresy i drogi', name: 'Działki ewidencyjne', ...wms('https://integracja.gugik.gov.pl/cgi-bin/KrajowaIntegracjaEwidencjiGruntow', 'dzialki,numery_dzialek', { transparent: true, crs: L.CRS.EPSG3857, version: '1.1.1' }), minZoom: 15 },
+  adresy: { grp: 'Adresy i drogi', name: 'Adresy — numery domów (Geoportal)', kind: 'wmsauto', url: `${GEXT}/KrajowaIntegracjaNumeracjiAdresowej`, minZoom: 16, opacity: 1, cmd: true },
+  pikietaz: { grp: 'Adresy i drogi', name: 'Drogi i pikietaż — słupki kilometrowe (Geoportal)', kind: 'wmsauto', url: `${GEXT}/OSM/SiecDrogowaOSM`, minZoom: 12, opacity: 0.9, cmd: true },
+  esrinames: { grp: 'Adresy i drogi', name: 'Nazwy miejscowości na zdjęciu (Esri)', kind: 'xyz', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', max: 19, overlay: true, cmd: true },
+  esriroads: { grp: 'Adresy i drogi', name: 'Drogi na zdjęciu (Esri)', kind: 'xyz', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', max: 19, overlay: true, cmd: true },
+  hike: { grp: 'Szlaki', name: 'Szlaki piesze', kind: 'xyz', url: 'https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png', max: 18, overlay: true },
+  mtb: { grp: 'Szlaki', name: 'Szlaki rowerowe / MTB', kind: 'xyz', url: 'https://tile.waymarkedtrails.org/mtb/{z}/{x}/{y}.png', max: 18, overlay: true },
+  ski: { grp: 'Szlaki', name: 'Trasy narciarskie', kind: 'xyz', url: 'https://tile.waymarkedtrails.org/slopes/{z}/{x}/{y}.png', max: 18, overlay: true },
+  water: { grp: 'Woda i pożar', name: 'Hydranty, punkty czerpania wody', kind: 'water' },
+  powodz: { grp: 'Woda i pożar', name: 'Obszary zagrożenia powodzią (ISOK)', kind: 'wmsauto', url: 'https://wody.isok.gov.pl/gpservices/KZGW/MZP20_ObszarySzczegolnegoZagrozeniaPowodzia/MapServer/WMSServer', minZoom: 10, opacity: 0.6, cmd: true },
+  bdlPoz: { grp: 'Woda i pożar', name: 'Dojazdy pożarowe w lasach (BDL)', kind: 'xyz', url: 'https://mapserver.bdl.lasy.gov.pl/arcgis/rest/services/Mobile/Mapa_dojazdy_pozarowe_mBDL/MapServer/tile/{z}/{y}/{x}', max: 16, overlay: true, cmd: true },
+  bdlZagr: { grp: 'Woda i pożar', name: 'Zagrożenie pożarowe lasów (BDL)', kind: 'wmsauto', url: `${BDL}/WMS_zagrozenie_pozarowe_w_lasach/MapServer/WMSServer`, minZoom: 6, opacity: 0.6, cmd: true },
+  plkLinie: { grp: 'Kolej', name: 'Linie kolejowe (PLK)', ...wms3(PLK, 'LINIE_UZYTKOWANE'), cmd: true },
+  plkPrzej: { grp: 'Kolej', name: 'Przejazdy kolejowe z numerem (PLK)', ...wms3(PLK, 'PRZEJAZDY112_WSZYSTKIE'), minZoom: 11, cmd: true },
+  plkPkt: { grp: 'Kolej', name: 'Stacje i przystanki (PLK)', ...wms3(PLK, 'PUNKTY_EKSPLOATACYJNE_WSZYSTKIE'), minZoom: 10, cmd: true },
+  air: { grp: 'Lotnictwo', name: 'Przestrzeń powietrzna (openAIP)', kind: 'xyz', url: 'https://api.tiles.openaip.net/api/data/openaip/{z}/{x}/{y}.png?apiKey={aip}', max: 14, overlay: true, needsKey: 'openaipKey' },
+  pansa: { grp: 'Lotnictwo', name: 'Strefy dla dronów (PANSA)', ...wms3('https://maps.uav.pansa.pl/utm/wms', 'dats-airspace', { opacity: 0.6 }), cmd: true },
+  pansaDss: { grp: 'Lotnictwo', name: 'Strefy DSS / CAA (PANSA)', ...wms3(PANSA, 'dss,caa', { opacity: 0.6 }), cmd: true },
+  pansaTwr: { grp: 'Lotnictwo', name: 'Drone Tower (PANSA)', ...wms3(PANSA, 'drone-tower', { opacity: 0.6 }), cmd: true },
+  pansaObst: { grp: 'Lotnictwo', name: 'Przeszkody lotnicze (PANSA)', ...wms3(PANSA, 'obstacles-dtms'), minZoom: 10, cmd: true },
+  radar: { grp: 'Pogoda i sieć', name: 'Radar opadów', kind: 'radar' },
+  rpt: { grp: 'Pogoda i sieć', name: 'Repeatery SF6', kind: 'rpt' },
 };
+/** czy nakładce da się ustawić przezroczystość, i jaka jest teraz (0–1) */
+export const overlayHasOpacity = (k) => { const d = OVERLAYS[k]; return !!d && !['grid', 'water', 'rpt', 'radar'].includes(d.kind); };
+export const overlayOpacity = (k) => { const d = OVERLAYS[k] || {}, o = (mapCfg().op || {})[k]; return o != null ? o : d.opacity ?? d.opts?.opacity ?? (d.mode === 'slope' ? 0.85 : d.mode === 'aspect' ? 0.6 : d.kind === 'dem' ? 1 : 0.9); };
+export const overlaysFor = (isCmd) => Object.entries(OVERLAYS).filter(([, d]) => isCmd || !d.cmd);
+
 /* ratownik ma jeden podkład (OSM z serwera MeSAR, jasny w dzień i ciemny w nocy); wybór podkładów jest dla dowódcy */
 let simpleMaps = false;
 export const setSimpleMaps = (v) => { simpleMaps = !!v; };
@@ -182,7 +207,7 @@ export async function getText(url) {
 }
 function wmsAutoLayer(def) {
   const g = L.layerGroup(), key = 'wmsLayers:' + def.url;
-  const add = (layers) => { const l = new CachedWMS(def.url, { layers, format: 'image/png', transparent: true, version: '1.1.1', crs: L.CRS.EPSG3857, maxZoom: 20, minZoom: def.minZoom || 0, opacity: def.opacity ?? 0.8, className: 'ovl' }); g.addLayer(l); };
+  const add = (layers) => { const l = new CachedWMS(def.url, { layers, format: 'image/png', transparent: true, version: '1.1.1', crs: L.CRS.EPSG3857, maxZoom: 20, minZoom: def.minZoom || 0, opacity: def.opacity ?? 0.8, zIndex: def.zIndex || 1, className: 'ovl' }); g.addLayer(l); };
   const known = store.get(key, null);
   if (known) add(known);
   else getText(def.url + '?SERVICE=WMS&REQUEST=GetCapabilities&VERSION=1.1.1').then((x) => {
@@ -231,6 +256,34 @@ function waterLayer(map) {
 const DEM = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
 const SLOPE_COL = [[15, null], [25, [255, 214, 0, 120]], [35, [255, 140, 0, 150]], [45, [230, 30, 30, 170]], [90, [140, 0, 170, 190]]];
 export const SLOPE_LEGEND = [['15–25°', '#ffd600'], ['25–35°', '#ff8c00'], ['35–45°', '#e61e1e'], ['> 45°', '#8c00aa']];
+// ekspozycja: N, NE, E, SE, S, SW, W, NW — zimne barwy na północy (cień, dłużej leży śnieg), ciepłe na południu
+const ASPECT_COL = [[60, 90, 220], [70, 170, 230], [70, 200, 120], [190, 215, 60], [245, 200, 40], [245, 140, 40], [220, 70, 60], [150, 80, 200]];
+export const ASPECT_LEGEND = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].map((n, i) => [n, `rgb(${ASPECT_COL[i].join(',')})`]);
+/* ---------- wysokość w punkcie (profil pomiaru): ten sam model co nachylenie, kafelki z=13 zapamiętane offline ---------- */
+const demMem = new Map();
+async function demTile(z, x, y) {
+  const url = DEM.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+  if (demMem.has(url)) return demMem.get(url);
+  const p = (async () => {
+    let b = await tileGet(url);
+    if (!b && navigator.onLine !== false) { b = await fetchTile(url); tilePut(url, b); }
+    if (!b) return null;
+    const bmp = await createImageBitmap(b), sc = document.createElement('canvas'); sc.width = sc.height = 256;
+    const cx = sc.getContext('2d'); cx.drawImage(bmp, 0, 0);
+    const src = cx.getImageData(0, 0, 256, 256).data, E = new Float32Array(65536);
+    for (let i = 0; i < 65536; i++) E[i] = src[i * 4] * 256 + src[i * 4 + 1] + src[i * 4 + 2] / 256 - 32768;
+    return E;
+  })().catch(() => null);
+  demMem.set(url, p); if (demMem.size > 40) demMem.delete(demMem.keys().next().value);
+  return p;
+}
+/** wysokość terenu [m n.p.m.] albo null, gdy brak danych (bez internetu i bez zapisanego kafelka) */
+export async function elevAt(lat, lon, z = 13) {
+  const n = 2 ** z, fx = ((lon + 180) / 360) * n, r = lat * Math.PI / 180, fy = ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n;
+  const E = await demTile(z, Math.floor(fx), Math.floor(fy)); if (!E) return null;
+  const px = Math.min(255, Math.floor((fx % 1) * 256)), py = Math.min(255, Math.floor((fy % 1) * 256));
+  return E[py * 256 + px];
+}
 const DemLayer = L.GridLayer.extend({
   createTile(coords, done) {
     const c = document.createElement('canvas'); c.width = c.height = 256;
@@ -253,7 +306,14 @@ const DemLayer = L.GridLayer.extend({
         const iv = this.options.mode === 'contour' ? (z >= 15 ? 10 : z >= 14 ? 20 : z >= 12 ? 50 : 100) : 0;
         for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
           const sx2 = Math.floor(ox + x / k), sy2 = Math.floor(oy + y / k), j = (y * 256 + x) * 4;
-          if (this.options.mode === 'slope') {
+          if (this.options.mode === 'aspect') {
+            // ekspozycja: w którą stronę świata opada stok (tylko stoki powyżej 5°)
+            const dzx = (at(sx2 + 1, sy2) - at(sx2 - 1, sy2)) / (2 * mpp), dzy = (at(sx2, sy2 + 1) - at(sx2, sy2 - 1)) / (2 * mpp);
+            if (Math.hypot(dzx, dzy) > 0.0875) {
+              const az = (Math.atan2(-dzx, dzy) * 180 / Math.PI + 360) % 360, col = ASPECT_COL[Math.round(az / 45) % 8];
+              o[j] = col[0]; o[j + 1] = col[1]; o[j + 2] = col[2]; o[j + 3] = 200;
+            }
+          } else if (this.options.mode === 'slope') {
             const dzx = (at(sx2 + 1, sy2) - at(sx2 - 1, sy2)) / (2 * mpp), dzy = (at(sx2, sy2 + 1) - at(sx2, sy2 - 1)) / (2 * mpp);
             const deg = (Math.atan(Math.hypot(dzx, dzy)) * 180) / Math.PI;
             const col = SLOPE_COL.find(([lim]) => deg < lim)[1];
@@ -277,7 +337,7 @@ const DemLayer = L.GridLayer.extend({
     return c;
   },
 });
-function demLayer(def) { return new DemLayer({ mode: def.mode, maxNativeZoom: 18, maxZoom: 20, opacity: def.mode === 'slope' ? 0.85 : 1, className: 'ovl' }); }
+function demLayer(def) { return new DemLayer({ mode: def.mode, maxNativeZoom: 18, maxZoom: 20, opacity: def.mode === 'slope' ? 0.85 : def.mode === 'aspect' ? 0.6 : 1, className: 'ovl' }); }
 
 /* ---------- własne warstwy dowódcy (KML, GeoJSON, GPX): strefy z DroneMap, plany z SARIA itp. ---------- */
 export const userLayers = () => store.get('userLayers', []); // [{id, name, gj, color}]
@@ -338,8 +398,10 @@ export function applyLayers(map, holder) {
     if (k.startsWith('user:')) { const u = userLayers().find((x) => 'user:' + x.id === k); if (u) { const l = userLayer(u); l.addTo(map); holder.list.push(l); } continue; }
     const d = OVERLAYS[k]; if (!d) continue;
     if (d.needsKey && !store.get(d.needsKey, '')) continue;
-    const l = d.kind === 'grid' ? gridLayer(map, d.step) : d.kind === 'radar' ? radarLayer() : d.kind === 'rpt' ? rptLayer() : d.kind === 'wmsauto' ? wmsAutoLayer(d) : d.kind === 'water' ? waterLayer(map) : d.kind === 'dem' ? demLayer(d) : makeTileLayer(d, { opacity: d.opts?.opacity ?? 0.9, className: 'ovl' });
-    if (l) { l.addTo(map); holder.list.push(l); }
+    if (d.cmd && simpleMaps) continue;
+    const op = overlayOpacity(k), zi = 20 + holder.list.length; // kolejność na liście = kolejność rysowania (późniejsze wyżej)
+    const l = d.kind === 'grid' ? gridLayer(map, d.step) : d.kind === 'radar' ? radarLayer() : d.kind === 'rpt' ? rptLayer() : d.kind === 'wmsauto' ? wmsAutoLayer({ ...d, opacity: op, zIndex: zi }) : d.kind === 'water' ? waterLayer(map) : d.kind === 'dem' ? demLayer(d) : makeTileLayer(d, { opacity: op, className: 'ovl', minZoom: d.minZoom || 0 });
+    if (l) { if (l.setOpacity && overlayHasOpacity(k)) l.setOpacity(op); if (l.setZIndex) l.setZIndex(zi); l.addTo(map); holder.list.push(l); }
   }
 }
 

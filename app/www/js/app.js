@@ -11,11 +11,12 @@ import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TA
 import { PROFILES, HINTS, rings, parseOwn, normProfile, RING_PCT } from './isrid.js';
 import { drones, DR, connectUsb as droneUsb, connectBle as droneBle, disconnectDrones, droneName, setDroneName, activeDrones, usbAvailable as droneUsbOk, bleAvailable as droneBleOk, tooHigh } from './drones.js';
 import { photos, shrink, putPhoto, sendPhoto, hasPhoto, photoSync, warmPhotos, pendingPhotos } from './photos.js';
+import { fmtLL, parseGrid, COORD_FMTS, corridorSectors, areaHa as areaHaM, lineLen, bearing, sampleLine, profileStats } from './maptools.js';
 import { demo, startDemo, stopDemo, DEMO_BASE } from './demo.js';
 import { gps, G, startPhone, setMode as setGpsMode, enableWioGps, openSettings, status as gpsStatus } from './gps.js';
 import { store, esc, ago, distBearing, fmtDist } from './util.js';
 import { exportMyGpx, exportAllGpx, exportReport, exportTaskCard } from './export.js';
-import { BASES, OVERLAYS, mapCfg, setMapCfg, mapyKey, applyLayers, setSimpleMaps, tileCount, tileClear, downloadArea, estimateTiles, OFFLINE_KEYS, SLOPE_LEGEND, userLayers, addUserLayer, removeUserLayer, parseGeoFile } from './maps.js';
+import { BASES, OVERLAYS, mapCfg, setMapCfg, mapyKey, applyLayers, setSimpleMaps, overlaysFor, overlayOpacity, overlayHasOpacity, OVERLAY_GROUPS, ASPECT_LEGEND, elevAt, tileCount, tileClear, downloadArea, estimateTiles, OFFLINE_KEYS, SLOPE_LEGEND, userLayers, addUserLayer, removeUserLayer, parseGeoFile } from './maps.js';
 import { net, NS, netSend, netOn, startNet, stopNet, setNet, netUrl, netEnabled } from './net.js';
 import { loadConditions, lastConditions, windChill, dirName, sunInfo } from './imgw.js';
 import { loadMeteo, lastMeteo, nowRow, next as meteoNext, bsp, BSP_LVL, wmo } from './meteo.js';
@@ -212,9 +213,11 @@ function holdButton(el, ms, fn) {
 /* ---------- nawigacja ---------- */
 const TABS_R = [['mapa', 'Mapa', IC.map], ['meldunki', 'Meldunki', IC.msg], ['punkt', 'Punkty', IC.pin], ['start', 'Menu', IC.menu]];
 const DTABS = [['wywiad', 'Wywiad'], ['mapa', 'Mapa'], ['zespoly', 'Zespoły'], ['sektory', 'Sektory'], ['zadania', 'Zadania'], ['znaleziska', 'Tropy'], ['pokrycie', 'Pokrycie'], ['warunki', 'Warunki']];
+/** współrzędne w formacie wybranym w Ustawieniach (DD / DMS / UTM / MGRS) */
+const ll = (lat, lon) => fmtLL(lat, lon, store.get('coordFmt', 'dd'));
 /* Wywiad: ostatnie znane miejsce — mapa na cały ekran, współrzędne albo adres */
 let lkpFull = false;
-const lkpHint = () => (wyw.lkp ? `${wyw.lkp.lat.toFixed(5)}, ${wyw.lkp.lon.toFixed(5)} · dotknij mapy, by przesunąć punkt` : 'Dotknij mapy, by wskazać miejsce');
+const lkpHint = () => (wyw.lkp ? `${ll(wyw.lkp.lat, wyw.lkp.lon)} · dotknij mapy, by przesunąć punkt` : 'Dotknij mapy, by wskazać miejsce');
 function setLkp(lat, lon, zoom) {
   wyw.lkp = { lat, lon }; store.set('wywiad', wyw); updateMap();
   if (map && zoom) map.setView([lat, lon], Math.max(map.getZoom(), zoom));
@@ -222,6 +225,7 @@ function setLkp(lat, lon, zoom) {
 }
 /** „49.7805, 18.9752”, „49,7805 18,9752”, „N49.7805 E18.9752”, „49°46'49.8"N 18°58'30.7"E” → { lat, lon } albo null */
 function parseCoords(txt) {
+  const grid = parseGrid(txt); if (grid) return grid;   // UTM albo MGRS
   const t = String(txt || '').trim().toUpperCase().replace(/[′’`]/g, "'").replace(/[″”]/g, '"');
   const dms = [...t.matchAll(/([NSEW])?\s*(\d{1,3})\s*°\s*(\d{1,2}(?:[.,]\d+)?)\s*'\s*(?:(\d{1,2}(?:[.,]\d+)?)\s*(?:"|''))?\s*([NSEW])?/g)];
   if (dms.length === 2) {
@@ -245,7 +249,7 @@ function okLL(a, b) {
 async function lkpSearch() {
   const q = ($('lkpQ') || {}).value || '', res = $('lkpRes'); if (!q.trim() || !res) return;
   const c = parseCoords(q);
-  if (c) { res.classList.add('hidden'); setLkp(c.lat, c.lon, 15); toast(`Ustawiono ${c.lat.toFixed(5)}, ${c.lon.toFixed(5)}`, 2500); return; }
+  if (c) { res.classList.add('hidden'); setLkp(c.lat, c.lon, 15); toast(`Ustawiono ${ll(c.lat, c.lon)}`, 2500); return; }
   res.classList.remove('hidden'); res.innerHTML = '<div class="t13 muted" style="padding:8px 10px">Szukam adresu…</div>';
   try {
     const m = map ? map.getCenter() : { lat: 49.8, lng: 19.05 };
@@ -257,7 +261,7 @@ async function lkpSearch() {
     res.querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => { const x = list[+b.dataset.i]; res.classList.add('hidden'); setLkp(+x.lat, +x.lon, 16); }));
   } catch { res.innerHTML = '<div class="t13 muted" style="padding:8px 10px">Wyszukiwanie adresu wymaga internetu. Współrzędne działają zawsze.</div>'; }
 }
-function go(s) { lkpFull = false; if (me.isCmd) { dtab = s; store.set('dtab', s); } else { screen = s; store.set('screen', s); } destroyMap(); render(true); }
+function go(s) { lkpFull = false; linePts = null; measPts = null; if (me.isCmd) { dtab = s; store.set('dtab', s); } else { screen = s; store.set('screen', s); } destroyMap(); render(true); }
 function renderTabs() {
   // pasek dolny tylko na mapie ratownika (podstrony mają przycisk „wstecz”, jak na makiecie)
   if (me.isCmd) { tabsEl.classList.add('hidden'); return; }
@@ -268,6 +272,8 @@ tabsEl.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'
 const subHeader = (title, sub, to = null) => `<div class="hdr">${to ? `<button class="back" data-go="${to}" aria-label="Wróć">${svg(IC.back)}</button>` : ''}<div class="col"><div class="t20">${title}</div>${sub ? `<div class="t12 muted">${sub}</div>` : ''}</div></div>`;
 
 /* ---------- mapa (wspólna) ---------- */
+/* pas wzdłuż linii (Sektory) i pomiar z profilem (Mapa) */
+let linePts = null, lineW = 50, lineSeg = 300, measPts = null, measSeq = 0;
 let map = null, layers = null, drawPts = null, mapLayers = {}, selSector = null;
 let keepView = null; // widok mapy do zachowania przy przebudowie ekranu (zmiana dzień/noc)
 function destroyMap() { if (map) { map.stop(); map._animatingZoom = false; map.remove(); map = null; layers = null; mapLayers = {}; fittedSector = null; fittedAll = 0; } } // _animatingZoom: zaplanowane zakończenie animacji zoomu nie sięga do usuniętej mapy
@@ -280,6 +286,8 @@ function ensureMap(el) {
   map.on('click', (e) => {
     if (tropMode && me.isCmd) { tropMode = false; tropSheet({ lat: e.latlng.lat, lon: e.latlng.lng }); }
     else if (pointMode && me.isCmd) { pointMode = false; const b = $('ptBtn'); if (b) b.classList.remove('on'); pointSheet(null, { lat: e.latlng.lat, lon: e.latlng.lng }); }
+    else if (measPts && me.isCmd && dtab === 'mapa') { measPts.push({ lat: e.latlng.lat, lon: e.latlng.lng }); updateMap(); renderMeas(); }
+    else if (linePts && linePts.length < 40) { linePts.push({ lat: e.latlng.lat, lon: e.latlng.lng }); updateMap(); renderSide(); }
     else if (drawPts && drawPts.length < 5) { drawPts.push({ lat: e.latlng.lat, lon: e.latlng.lng }); updateMap(); renderSide(); }
     else if (me.isCmd && dtab === 'wywiad') setLkp(e.latlng.lat, e.latlng.lng);
   });
@@ -293,12 +301,18 @@ function layerSheet() {
     const c = mapCfg();
     el.innerHTML = `<div class="sheetbox"><div class="row between"><div class="t17">Mapa</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
       <div class="sec">Podkład</div>${me.isCmd ? '' : '<div class="t13 muted">OpenStreetMap z serwera MeSAR — jasna w dzień, ciemna w nocy, działa bez zasięgu po pobraniu obszaru. Inne podkłady ma dowódca.</div>'}<div class="grid2" style="gap:8px">${Object.entries(BASES).filter(() => me.isCmd).map(([k, b]) => `<button class="stbtn ${c.base === k ? 'on' : ''}" style="font-size:13px" data-base="${k}" ${b.needsKey && !key ? 'disabled title="wpisz klucz w Ustawieniach"' : ''}>${b.name}${b.needsKey && !key ? ' (klucz)' : ''}</button>`).join('')}</div>
-      <div class="sec">Nakładki</div><div class="grid2" style="gap:8px">${Object.entries(OVERLAYS).map(([k, o]) => { const nokey = o.needsKey && !store.get(o.needsKey, ''); return `<button class="stbtn ${(c.over || []).includes(k) ? 'on' : ''}" style="font-size:13px" data-over="${k}" ${nokey ? 'disabled title="wpisz klucz w Ustawieniach"' : ''}>${o.name}${nokey ? ' (klucz)' : ''}</button>`; }).join('')}</div>
+      ${(() => { const act = (c.over || []).filter((k) => OVERLAYS[k] && (me.isCmd || !OVERLAYS[k].cmd)); return act.length && me.isCmd ? `<div class="sec">Włączone nakładki — kolejność i przezroczystość</div><div class="col" style="gap:6px">${act.map((k, i) => `<div class="row" style="gap:8px;align-items:center"><span class="t13" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${OVERLAYS[k].name}</span>${overlayHasOpacity(k) ? `<input type="range" min="10" max="100" step="5" value="${Math.round(overlayOpacity(k) * 100)}" data-op="${k}" style="width:110px;min-height:0" aria-label="Przezroczystość: ${OVERLAYS[k].name}"><span class="t12 muted" style="width:36px;text-align:right" data-opv="${k}">${Math.round(overlayOpacity(k) * 100)}%</span>` : '<span class="t12 muted" style="width:154px;text-align:right">—</span>'}<button class="btn small" style="min-height:32px;padding:0 9px" data-ovup="${k}" ${i === act.length - 1 ? 'disabled' : ''} aria-label="Wyżej">↑</button><button class="btn small" style="min-height:32px;padding:0 9px" data-ovdn="${k}" ${i === 0 ? 'disabled' : ''} aria-label="Niżej">↓</button></div>`).reverse().join('')}</div><div class="t12 muted">Na górze listy = na wierzchu mapy.</div>` : ''; })()}
+      ${OVERLAY_GROUPS.map((g) => { const items = overlaysFor(me.isCmd).filter(([, o]) => o.grp === g); return items.length ? `<div class="sec">${me.isCmd ? g : g === 'Teren' ? 'Nakładki' : ''}</div><div class="grid2" style="gap:8px">${items.map(([k, o]) => { const nokey = o.needsKey && !store.get(o.needsKey, ''); return `<button class="stbtn ${(c.over || []).includes(k) ? 'on' : ''}" style="font-size:13px" data-over="${k}" ${nokey ? 'disabled title="wpisz klucz w Ustawieniach"' : ''}>${o.name}${nokey ? ' (klucz)' : ''}</button>`; }).join('')}</div>` : ''; }).join('')}
+      ${(c.over || []).includes('aspect') && me.isCmd ? `<div class="row" style="gap:10px;flex-wrap:wrap;font-size:12px"><span class="muted">Stok opada na:</span>${ASPECT_LEGEND.map(([n, col]) => `<span class="row" style="gap:4px"><span class="sq" style="background:${col}"></span>${n}</span>`).join('')}</div>` : ''}
       ${(c.over || []).includes('slope') ? `<div class="row" style="gap:10px;flex-wrap:wrap;font-size:12px">${SLOPE_LEGEND.map(([n, col]) => `<span class="row" style="gap:4px"><span class="sq" style="background:${col}"></span>${n}</span>`).join('')}<span class="muted">model ok. 30 m — urwiska mogą być bardziej strome</span></div>` : ''}
       ${userLayers().length ? `<div class="sec">Własne warstwy</div><div class="grid2" style="gap:8px">${userLayers().map((u) => `<button class="stbtn ${(c.over || []).includes('user:' + u.id) ? 'on' : ''}" style="font-size:13px;border-left:6px solid ${u.color}" data-over="user:${u.id}">${esc(u.name)}</button>`).join('')}</div>` : ''}
-      <div class="t12 muted">GUGiK, Bank Danych o Lasach, OpenStreetMap, Esri, CyclOSM, HOT, Waymarked Trails, model wysokości AWS Terrain (EU-DEM), openAIP, OpenTopoMap, RainViewer, Seznam (Mapy.com). Obejrzane kafelki zostają w telefonie i działają bez zasięgu.</div></div>`;
+      <div class="t12 muted">GUGiK, Bank Danych o Lasach, Wody Polskie (ISOK), PKP PLK, PANSA, OpenStreetMap, Esri, CyclOSM, HOT, Waymarked Trails, model wysokości AWS Terrain (EU-DEM), openAIP, OpenTopoMap, RainViewer, Seznam (Mapy.com). Obejrzane kafelki zostają w telefonie i działają bez zasięgu.</div></div>`;
     el.querySelector('[data-x]').onclick = () => el.remove();
     el.querySelectorAll('[data-base]').forEach((b) => (b.onclick = () => { const x = mapCfg(); x.base = b.dataset.base; setMapCfg(x); if (map) applyLayers(map, mapLayers); draw(); }));
+    el.querySelectorAll('[data-op]').forEach((r) => { r.oninput = () => { const v = el.querySelector(`[data-opv="${r.dataset.op}"]`); if (v) v.textContent = r.value + '%'; }; r.onchange = () => { const x = mapCfg(); x.op = { ...(x.op || {}), [r.dataset.op]: +r.value / 100 }; setMapCfg(x); if (map) applyLayers(map, mapLayers); }; });
+    const move = (k, d) => { const x = mapCfg(), o = [...(x.over || [])], i = o.indexOf(k), j = i + d; if (i < 0 || j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; x.over = o; setMapCfg(x); if (map) applyLayers(map, mapLayers); draw(); };
+    el.querySelectorAll('[data-ovup]').forEach((b) => (b.onclick = () => move(b.dataset.ovup, 1)));
+    el.querySelectorAll('[data-ovdn]').forEach((b) => (b.onclick = () => move(b.dataset.ovdn, -1)));
     el.querySelectorAll('[data-over]').forEach((b) => (b.onclick = () => { const x = mapCfg(); const o = new Set(x.over || []); o.has(b.dataset.over) ? o.delete(b.dataset.over) : o.add(b.dataset.over); x.over = [...o]; setMapCfg(x); if (map) applyLayers(map, mapLayers); draw(); }));
   };
   el.onclick = (e) => { if (e.target === el) el.remove(); };
@@ -409,7 +423,7 @@ function pointSheet(no, at) {
   const draw = () => {
     const box = el.querySelector('.sheetbox');
     box.innerHTML = `<div class="row between"><div class="t17">${isNew ? 'Nowy punkt' : 'Punkt ' + esc(p.name)}</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
-      <div class="t13 muted">${p.lat.toFixed(5)} N, ${p.lon.toFixed(5)} E</div>
+      <div class="t13 muted">${ll(p.lat, p.lon)}</div>
       <div class="sec">Rodzaj</div><div class="row" style="flex-wrap:wrap;gap:6px">${POINT_KIND.map((n, i) => `<button class="chipsel ${p.kind === i ? 'on' : ''}" data-pk="${i}">${n}</button>`).join('')}</div>
       <div class="row"><div class="field grow"><label for="ptName">Nazwa (radio: 12 znaków)</label><input id="ptName" maxlength="24" value="${esc(p.name)}" placeholder="${esc(POINT_KIND[p.kind])}"></div><div class="field" style="width:34%"><label for="ptRad">Promień (m)</label><input id="ptRad" type="number" min="0" max="5000" step="10" value="${p.radius || 0}"></div></div>
       <div class="row" style="gap:6px;flex-wrap:wrap">${[0, 50, 100, 200, 500].map((r) => `<button class="chipsel ${p.radius === r ? 'on' : ''}" data-pr="${r}">${r ? r + ' m' : 'bez okręgu'}</button>`).join('')}</div>
@@ -474,7 +488,7 @@ function osmObjSheet(o) {
   const phone = t.phone || t['contact:phone'];
   const rows = keys.map((k) => `<tr><td class="muted" style="padding:2px 10px 2px 0;vertical-align:top">${esc(TAG_PL[k] || k)}</td><td style="word-break:break-word">${/phone/.test(k) ? `<a href="tel:${esc(t[k].replace(/[^+\d]/g, ''))}">${esc(t[k])}</a>` : esc(t[k])}</td></tr>`).join('');
   openSheet(`<div class="row between"><div class="t17">${esc(osmTitle(o))}</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
-    <div class="t13 muted">${esc(c[1] || '')} · ${o.lat.toFixed(5)} N, ${o.lon.toFixed(5)} E${sent ? ' · <b>wysłany do zespołów</b>' : ''}</div>
+    <div class="t13 muted">${esc(c[1] || '')} · ${ll(o.lat, o.lon)}${sent ? ' · <b>wysłany do zespołów</b>' : ''}</div>
     ${o.cat === 'kolej' ? `<div class="card" style="margin:0"><b>Przejazd kolejowy${t.ref ? ' nr ' + esc(t.ref) : ''}</b><div class="t13">Zagrożenie na torach: dzwoń 112 i podaj numer z żółtej naklejki PLK na przejeździe.${t.ref ? '' : ' W OSM brak numeru — odczytaj go na miejscu.'}</div></div>` : ''}
     ${phone ? `<a class="btn small" href="tel:${esc(phone.replace(/[^+\d]/g, ''))}">Zadzwoń ${esc(phone)}</a>` : ''}
     <div style="max-height:38vh;overflow:auto"><table class="t13" style="border-collapse:collapse;width:100%">${rows || '<tr><td class="muted">Brak opisu w OSM</td></tr>'}</table></div>
@@ -547,6 +561,16 @@ function updateMap() {
     const c = cssv('--text');
     L.polygon(drawPts.map((p) => [p.lat, p.lon]), { color: c, weight: 2, fillColor: cssv('--red'), fillOpacity: 0.15 }).addTo(layers);
     drawPts.forEach((p) => L.circleMarker([p.lat, p.lon], { radius: 7, color: '#fff', weight: 3, fillColor: cssv('--red'), fillOpacity: 1 }).addTo(layers));
+  }
+  if (linePts && linePts.length) {
+    const c = cssv('--text'), acc = cssv('--acc');
+    for (const q of corridorSectors(linePts, lineW, lineSeg)) L.polygon(q.map((p) => [p.lat, p.lon]), { color: acc, weight: 2, fillColor: acc, fillOpacity: 0.15, interactive: false }).addTo(layers);
+    L.polyline(linePts.map((p) => [p.lat, p.lon]), { color: c, weight: 2, dashArray: '6 5', interactive: false }).addTo(layers);
+    linePts.forEach((p) => L.circleMarker([p.lat, p.lon], { radius: 6, color: '#fff', weight: 3, fillColor: acc, fillOpacity: 1, interactive: false }).addTo(layers));
+  }
+  if (measPts && measPts.length && dtab === 'mapa') {
+    L.polyline(measPts.map((p) => [p.lat, p.lon]), { color: '#5aa9ff', weight: 3, dashArray: '8 6', interactive: false }).addTo(layers);
+    measPts.forEach((p) => L.circleMarker([p.lat, p.lon], { radius: 5, color: '#fff', weight: 2, fillColor: '#5aa9ff', fillOpacity: 1, interactive: false }).addTo(layers));
   }
   if (me.isCmd && ['mapa', 'sektory'].includes(dtab)) drawOsm();
   drawPoints(); drawMembers(); drawClues(); drawDrones(); if (me.isCmd) drawGuests();
@@ -821,6 +845,8 @@ function settingsBody() {
       <button class="btn small" id="offClear">Usuń zapisane mapy</button>
     </div>
     <div class="card"><div class="sec">Wygląd</div><div class="grid4" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[['auto', 'Auto (słońce)'], ['noc', 'Noc'], ['dzien', 'Dzień']].map(([k, n]) => `<button class="stbtn ${store.get('theme', 'auto') === k ? 'on' : ''}" style="font-size:13px" data-thm="${k}">${n}</button>`).join('')}</div></div>
+    <div class="card"><div class="sec">Format współrzędnych</div><div class="grid2" style="gap:8px">${COORD_FMTS.map(([k, n, ex]) => `<button class="stbtn ${store.get('coordFmt', 'dd') === k ? 'on' : ''}" style="font-size:13px" data-cfmt="${k}">${n}<span class="t12 muted" style="display:block;font-weight:400">${ex}</span></button>`).join('')}</div>
+      <div class="t12 muted">Tak aplikacja pokazuje współrzędne punktów, znalezisk i Twojej pozycji. Wpisywać można w każdym z tych formatów.</div></div>
     <div class="t12 muted">MeSAR MVP · protokół 0.1 · transport tekstowy kanału</div>`;
 }
 function scrUstawienia() { return `${subHeader('Ustawienia', '', 'start')}<div class="scroll"><div class="pad">${settingsBody()}</div></div>`; }
@@ -869,7 +895,7 @@ function scrWywiad() {
     </div>
     <div class="card"><div class="sec">Ostatnie znane miejsce</div>
       <div id="lkpBox" class="lkpbox ${lkpFull ? 'full' : ''}"><div id="map" class="map"></div>
-        <div class="lkptop"><input id="lkpQ" placeholder="współrzędne albo adres, np. 49.7805 18.9752 · Tartaczna, Bielsko-Biała" autocomplete="off" aria-label="Współrzędne albo adres"><button class="btn small" id="lkpGo">Pokaż</button><button class="btn small" id="lkpFull" aria-label="Mapa na cały ekran">${lkpFull ? 'Gotowe' : 'Cały ekran'}</button></div>
+        <div class="lkptop"><input id="lkpQ" placeholder="współrzędne (także UTM, MGRS) albo adres, np. 49.7805 18.9752 · Tartaczna, Bielsko-Biała" autocomplete="off" aria-label="Współrzędne albo adres"><button class="btn small" id="lkpGo">Pokaż</button><button class="btn small" id="lkpFull" aria-label="Mapa na cały ekran">${lkpFull ? 'Gotowe' : 'Cały ekran'}</button></div>
         <div id="lkpRes" class="lkpres hidden"></div>
         <div style="position:absolute;left:10px;bottom:10px;z-index:600" class="chip" id="lkpHint">${lkpHint()}</div></div>
       <div class="row" style="gap:6px">${[['gory', 'Teren górzysty'], ['plaski', 'Teren płaski']].map(([k, n]) => `<button class="chipsel ${wyw.teren === k ? 'on' : ''}" data-teren="${k}">${n}</button>`).join('')}</div>
@@ -906,7 +932,7 @@ function sariaCard() {
       ${info && info.blocked ? `<div class="t13 bad"><b>Plan zablokowany w SARIA</b>${info.blocked_reason ? ': ' + esc(info.blocked_reason) : ''} — brak stref i klina.</div>` : ''}
       ${info && info.notices && info.notices.length ? `<div class="ditem" style="flex-direction:column;align-items:stretch;gap:4px;border-color:var(--warn)"><b class="warn">Uwagi metodyczne SARIA</b>${info.notices.map((n) => `<div class="t13">${esc(n)}</div>`).join('')}</div>` : ''}
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">
-        <div class="kpi"><span>Ostatnio widziany (PLS)</span><b>${pls && pls.time ? hhmm(Date.parse(pls.time)) : '—'}</b><div class="t12 muted">${pls ? pls.lat.toFixed(5) + ', ' + pls.lon.toFixed(5) : ''}</div></div>
+        <div class="kpi"><span>Ostatnio widziany (PLS)</span><b>${pls && pls.time ? hhmm(Date.parse(pls.time)) : '—'}</b><div class="t12 muted">${pls ? ll(pls.lat, pls.lon) : ''}</div></div>
         ${zones.map((z) => `<div class="kpi"><span>${z.code ? esc(z.code) + ' · ' : ''}${z.percentile_min != null ? z.percentile_min + '–' : ''}${z.percentile}%${info && info.twin_track ? ' · ' + esc(z.track_label || z.track) : ''}</span><b>${kmTxt(z.radius_m)}</b><div class="t12 muted">POA ${pct(z.poa)}${z.poa_residual != null ? ' · resztkowe ' + pct(z.poa_residual) : ''}</div></div>`).join('')}</div>
       ${tasks.length ? `<div class="t13"><b>Zadania SARIA:</b> ${tasks.map((t) => `${esc(t.id)} ${t.sensitive ? '<span class="warn">' + esc(t.name) + '</span>' : esc(t.name)} (${esc(String(t.status || 'nowe').replace('_', ' '))}${t.pod_pct ? ', POD ' + Math.round(t.pod_pct) + '%' : ''})`).join(' · ')}</div>` : ''}
       ${pts.filter((p) => !p.task_id).length ? `<div class="t13"><b>Punkty:</b> ${pts.filter((p) => !p.task_id).map((p) => (p.sensitive ? '<span class="warn">punkt istotny (tylko dowódca)</span>' : esc(p.label || p.category))).join(' · ')}</div>` : ''}
@@ -971,7 +997,8 @@ function scrMapaD() {
       <div style="flex:1"></div><div class="t12 muted" id="apelInfo" style="border:1px dashed var(--bord);border-radius:12px;padding:10px 12px">${apelTxt(list)}</div></div>
     <div class="dmap"><div id="map" class="map"></div>
       <div class="chips" id="secChips">${secChips()}</div>
-      <div style="position:absolute;right:12px;top:12px;z-index:601;display:flex;flex-direction:column;gap:8px;align-items:flex-end"><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button>${wyw.lkp ? `<button class="btn small ${store.get('ringsOn', true) ? 'on' : ''}" id="ringsBtn" style="background:var(--surf)">Kręgi ISRID</button>` : ''}<button class="btn small ${pointMode ? 'on' : ''}" id="ptBtn" style="background:var(--surf)">${pointMode ? 'Dotknij mapy…' : '+ Punkt'}</button><button class="btn small ${OS.on && OS.list.length ? 'on' : ''}" id="osmBtn" style="background:var(--surf)">Obiekty OSM${OS.on && OS.list.length ? ' · ' + OS.list.length : ''}</button></div>
+      <div style="position:absolute;right:12px;top:12px;z-index:601;display:flex;flex-direction:column;gap:8px;align-items:flex-end"><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button>${wyw.lkp ? `<button class="btn small ${store.get('ringsOn', true) ? 'on' : ''}" id="ringsBtn" style="background:var(--surf)">Kręgi ISRID</button>` : ''}<button class="btn small ${pointMode ? 'on' : ''}" id="ptBtn" style="background:var(--surf)">${pointMode ? 'Dotknij mapy…' : '+ Punkt'}</button><button class="btn small ${OS.on && OS.list.length ? 'on' : ''}" id="osmBtn" style="background:var(--surf)">Obiekty OSM${OS.on && OS.list.length ? ' · ' + OS.list.length : ''}</button><button class="btn small ${measPts ? 'on' : ''}" id="measBtn" style="background:${measPts ? '' : 'var(--surf)'}">Pomiar</button></div>
+      <div id="measBox" class="measbox hidden"></div>
       <div class="br"><span class="chip" id="airChip" style="border-radius:10px;padding:8px 12px">Kanał zajęty ${myAirPct().toFixed(1)}% · ostatnia godzina</span></div>
     </div>
     <div class="dcol r"><div class="sec">Dziennik</div><div class="list" id="dziennik">${A.log.slice(-40).reverse().map(logItem).join('') || '<div class="t13 muted">Pusto</div>'}</div>
@@ -1067,7 +1094,7 @@ function locSheet(lid) {
       const l = GS.locs.find((x) => x.lid === lid); if (!l) return close();
       const sms = `Tu ratownicy OSP. Szukamy Cię. Otwórz link i naciśnij przycisk, wyślesz nam swoją lokalizację: ${l.url}`;
       box.innerHTML = `<div class="row between"><div class="t17">Lokalizator · ${esc(l.name)}</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
-        <div class="t13">${l.posAt ? `<b class="ok">Pozycja ${shortAgo(Date.now() - l.posAt)} temu</b> · ${l.lat.toFixed(5)}, ${l.lon.toFixed(5)} · dokładność ±${Math.round(l.acc || 0)} m${l.batt != null ? ' · bateria ' + l.batt + '%' : ''}` : l.opened ? '<b class="warn">Link otwarty — czekam na pozycję</b> (osoba musi zezwolić na lokalizację)' : 'Link jeszcze nieotwarty.'}${l.state ? `<br>Stan: <b>${esc(LOC_STATE[l.state] || l.state)}</b>` : ''}</div>
+        <div class="t13">${l.posAt ? `<b class="ok">Pozycja ${shortAgo(Date.now() - l.posAt)} temu</b> · ${ll(l.lat, l.lon)} · dokładność ±${Math.round(l.acc || 0)} m${l.batt != null ? ' · bateria ' + l.batt + '%' : ''}` : l.opened ? '<b class="warn">Link otwarty — czekam na pozycję</b> (osoba musi zezwolić na lokalizację)' : 'Link jeszcze nieotwarty.'}${l.state ? `<br>Stan: <b>${esc(LOC_STATE[l.state] || l.state)}</b>` : ''}</div>
         <div class="sec">Wyślij link</div>
         <div class="row" style="gap:6px;flex-wrap:wrap"><a class="btn small acc" href="sms:?&body=${encodeURIComponent(sms)}">SMS z tego telefonu</a><button class="btn small" id="lCopy">Kopiuj link</button><button class="btn small" id="lCopySms">Kopiuj treść SMS</button></div>
         <div class="t12 muted" style="word-break:break-all">${esc(l.url)}</div>
@@ -1217,12 +1244,57 @@ function scrSektory() {
   return `${dHeader()}<div class="dbody">
     <div class="dmap"><div id="map" class="map"></div>
       <div style="position:absolute;right:12px;top:12px;z-index:601"><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button></div>
-      <div class="chips"><button class="btn small ${drawPts ? 'on' : ''}" id="drawBtn" style="background:${drawPts ? '' : 'var(--surf)'}">${drawPts ? `Rysuję… ${drawPts.length}/5` : 'Rysuj wielokąt'}</button>${drawPts && drawPts.length ? '<button class="btn small" id="undoBtn">Cofnij punkt</button>' : ''}</div>
+      <div class="chips"><button class="btn small ${drawPts ? 'on' : ''}" id="drawBtn" style="background:${drawPts ? '' : 'var(--surf)'}">${drawPts ? `Rysuję… ${drawPts.length}/5` : 'Rysuj wielokąt'}</button>${drawPts && drawPts.length ? '<button class="btn small" id="undoBtn">Cofnij punkt</button>' : ''}${drawPts ? '' : `<button class="btn small ${linePts ? 'on' : ''}" id="lineBtn" style="background:${linePts ? '' : 'var(--surf)'}">${linePts ? 'Rysuję linię…' : 'Pas wzdłuż linii'}</button>`}${linePts && linePts.length ? '<button class="btn small" id="lineUndo">Cofnij punkt</button>' : ''}</div>
     </div>
     <div class="dcol r" style="width:330px" id="side"></div></div>`;
 }
+/* Mapa dowódcy: pomiar linią — długość, azymut ostatniego odcinka, profil wysokości (model ok. 30 m, działa z zapisanych kafelków) */
+function renderMeas() {
+  const el = $('measBox'); if (!el) return;
+  if (!measPts) { el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  const n = measPts.length, len = lineLen(measPts), last = n >= 2 ? bearing(measPts[n - 2], measPts[n - 1]) : null;
+  el.innerHTML = `<div class="row between"><b>Pomiar</b><span class="row" style="gap:6px"><button class="btn small" id="measUndo" ${n ? '' : 'disabled'}>Cofnij</button><button class="btn small" id="measClr" ${n ? '' : 'disabled'}>Wyczyść</button><button class="ibtn" id="measX" aria-label="Zamknij pomiar">✕</button></span></div>
+    ${n < 2 ? '<div class="t13 muted">Dotykaj mapy, żeby dodać punkty linii.</div>' : `<div class="rings" style="grid-template-columns:repeat(2,1fr)"><div><span>Długość</span><b>${fmtDist(len)}</b></div><div><span>Azymut ostatniego odcinka</span><b>${Math.round(last)}°</b></div></div><div id="measProf" class="t12 muted">Liczę profil wysokości…</div>`}`;
+  el.querySelector('#measUndo').onclick = () => { measPts.pop(); updateMap(); renderMeas(); };
+  el.querySelector('#measClr').onclick = () => { measPts = []; updateMap(); renderMeas(); };
+  el.querySelector('#measX').onclick = () => { measPts = null; render(true); };
+  if (n < 2) return;
+  const seq = ++measSeq, sm = sampleLine(measPts, 25, 200);
+  Promise.all(sm.map((p) => elevAt(p.lat, p.lon))).then((ev) => {
+    const box = $('measProf'); if (!box || seq !== measSeq) return;
+    const st = profileStats(ev);
+    if (!st) { box.textContent = 'Brak danych wysokości (potrzebny internet albo wcześniej obejrzana nakładka nachylenia w tym miejscu).'; return; }
+    const W = 300, H = 70, span = Math.max(10, st.max - st.min), tot = sm[sm.length - 1].d;
+    const pts = sm.map((p, i) => (ev[i] == null ? null : `${(p.d / tot * W).toFixed(1)},${(H - 4 - (ev[i] - st.min) / span * (H - 10)).toFixed(1)}`)).filter(Boolean).join(' ');
+    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:${H}px;display:block" role="img" aria-label="Profil wysokości"><polyline points="${pts}" fill="none" stroke="var(--acc)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
+      <div class="row between"><span>min ${Math.round(st.min)} m · maks ${Math.round(st.max)} m</span><span>↑ ${Math.round(st.up)} m · ↓ ${Math.round(st.down)} m</span></div>${st.partial ? '<div>Profil częściowy — na części linii brak danych.</div>' : ''}`;
+  });
+}
+/* Sektory: pas wzdłuż linii (droga, potok, szlak) pocięty na odcinki dla zespołów */
+function lineSide(el) {
+  const polys = corridorSectors(linePts, lineW, lineSeg), ha = polys.reduce((a, q) => a + areaHaM(q), 0), len = lineLen(linePts);
+  el.innerHTML = `<div class="sec">Pas wzdłuż linii</div>
+    <div class="t13 muted">Dotykaj mapy wzdłuż drogi, potoku albo szlaku. Pas dzieli się na proste odcinki — każdy to osobny sektor dla zespołu.</div>
+    <div class="sec">Szerokość pasa</div><div class="row" style="gap:6px;flex-wrap:wrap">${[20, 50, 100, 200, 400].map((v) => `<button class="chipsel ${lineW === v ? 'on' : ''}" data-lw="${v}">${v} m</button>`).join('')}</div>
+    <div class="t12 muted">Łącznie, po połowie na każdą stronę linii.</div>
+    <div class="sec">Długość odcinka do</div><div class="row" style="gap:6px;flex-wrap:wrap">${[150, 300, 500, 1000].map((v) => `<button class="chipsel ${lineSeg === v ? 'on' : ''}" data-ls="${v}">${v} m</button>`).join('')}</div>
+    <div class="rings" style="grid-template-columns:repeat(3,1fr)"><div><span>Linia</span><b>${fmtDist(len)}</b></div><div><span>Sektorów</span><b>${polys.length}</b></div><div><span>Razem</span><b>${ha.toFixed(1)} ha</b></div></div>
+    ${polys.length > 20 ? '<div class="t13 warn">Dużo sektorów — każdy idzie osobną ramką radiową. Rozważ dłuższe odcinki.</div>' : ''}
+    <div class="row"><button class="btn grow" id="lineCancel">Anuluj</button><button class="btn acc grow" id="lineGo" ${polys.length ? '' : 'disabled'}>Utwórz ${polys.length || ''} sektorów</button></div>`;
+  el.querySelectorAll('[data-lw]').forEach((b) => (b.onclick = () => { lineW = +b.dataset.lw; updateMap(); renderSide(); }));
+  el.querySelectorAll('[data-ls]').forEach((b) => (b.onclick = () => { lineSeg = +b.dataset.ls; updateMap(); renderSide(); }));
+  el.querySelector('#lineCancel').onclick = () => { linePts = null; render(true); };
+  el.querySelector('#lineGo').onclick = () => act(async () => {
+    if (!confirm(`Utworzyć ${polys.length} sektorów wzdłuż linii i wysłać je radiem?`)) return;
+    let no = Math.max(0, ...A.sectors.keys());
+    for (const q of polys) { no++; await sendSector({ no, team: 0, points: q }); }
+    linePts = null; toast(`Utworzono ${polys.length} sektorów`, 2500); render(true);
+  });
+}
 function renderSide() {
   const el = $('side'); if (!el) return;
+  if (linePts) { lineSide(el); return; }
   const drawing = !!drawPts, s = selSector ? A.sectors.get(selSector) : null;
   if (drawPts) { const btn = $('drawBtn'); if (btn) btn.textContent = `Rysuję… ${drawPts.length}/5`; }
   if (!drawing && !s) {
@@ -1357,7 +1429,7 @@ function tropSheet(at) {
     const keep = () => { for (const k of ['text', 'src', 'time']) { const i = box.querySelector('#tr_' + k); if (i) f[k] = i.value; } };
     const draw = () => {
       box.innerHTML = `<div class="row between"><div class="t17">Nowy trop</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
-        <div class="t13 muted">${at.lat.toFixed(5)} N, ${at.lon.toFixed(5)} E</div>
+        <div class="t13 muted">${ll(at.lat, at.lon)}</div>
         <div class="sec">Rodzaj</div><div class="row" style="flex-wrap:wrap;gap:6px">${Object.entries(TROP_KIND).map(([k, v]) => `<button class="chipsel ${f.kind === k ? 'on' : ''}" data-tk="${k}">${v[0]}</button>`).join('')}</div>
         <div class="row" style="gap:10px"><label class="col" style="width:130px"><span class="t12 muted">Godzina zdarzenia</span><input id="tr_time" type="time" value="${esc(f.time)}"></label>
           <label class="col grow"><span class="t12 muted">Kto zgłosił (bez nazwiska, np. „sąsiadka”, „patrol Policji”)</span><input id="tr_src" maxlength="40" value="${esc(f.src)}"></label></div>
@@ -1796,7 +1868,7 @@ function renderSos() {
     <div style="font-size:15px;font-weight:${s.acked ? 800 : 400};color:${s.acked ? '#7fe0a8' : '#ffd6d8'}">${s.acked ? 'Dowódca przyjął – pomoc w drodze' : 'Czekam na potwierdzenie dowódcy'}</div>
     <div class="srow"><span>Kolejne nadanie</span><b data-sosnext>${next == null ? '—' : 'za ' + next + ' s'}</b></div>
     <div class="srow"><span>Nadano</span><b>${s.sent || 1} ${(s.sent || 1) === 1 ? 'raz' : 'razy'}</b></div>
-    <div class="srow"><span>Pozycja</span><b>${pos.lat != null ? pos.lat.toFixed(5) + ' N · ' + pos.lon.toFixed(5) + ' E' : '—'}</b></div>
+    <div class="srow"><span>Pozycja</span><b>${pos.lat != null ? ll(pos.lat, pos.lon) : '—'}</b></div>
     <div class="srow"><span>Przyczyna</span><b>${esc((SOS_REASON[s.reason || 0] || '').toLowerCase())}</b></div>
     ${s.acked ? '' : '<div class="note">Po potwierdzeniu: „Dowódca przyjął – pomoc w drodze” i nadawanie co 2 min</div>'}
     <div style="flex:1"></div><button class="btn" id="sosCancel" style="width:100%;min-height:60px;background:#2a1414;border-color:#5a3a3a;color:#fff;font-size:16px">Odwołaj SOS – przytrzymaj 3 s</button>`;
@@ -1916,6 +1988,7 @@ function bind() {
   app.querySelectorAll('[data-tpt]').forEach((b) => (b.onclick = () => { const e = clueBy(b.dataset.tpt); if (e) pointSheet(null, { lat: e.lat, lon: e.lon, kind: 7, name: ('Trop ' + (clues().indexOf(e) + 1)).slice(0, 12), note: e.text }); }));
   if ($('tropBtn')) $('tropBtn').onclick = () => { tropMode = !tropMode; $('tropBtn').classList.toggle('on', tropMode); $('tropBtn').textContent = tropMode ? 'Dotknij mapy…' : '+ Trop'; };
   app.querySelectorAll('[data-big]').forEach((b) => (b.onclick = () => openSheet(`<div class="row between"><div class="t17">Zdjęcie znaleziska</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div><img src="${photoSync(b.dataset.big)}" alt="Zdjęcie znaleziska" style="width:100%;border-radius:12px">`, () => {})));
+  app.querySelectorAll('[data-cfmt]').forEach((b) => (b.onclick = () => { store.set('coordFmt', b.dataset.cfmt); render(true); }));
   app.querySelectorAll('[data-thm]').forEach((b) => (b.onclick = () => { store.set('theme', b.dataset.thm); render(true); }));
   app.querySelectorAll('[data-dev]').forEach((b) => (b.onclick = () => act(async () => { const d = scanList.find((x) => x.id === b.dataset.dev); await stopScan(); await connect(d); scanList = []; })));
   app.querySelectorAll('[data-gps]').forEach((b) => (b.onclick = () => { setGpsMode(b.dataset.gps); render(true); }));
@@ -1953,6 +2026,10 @@ function bind() {
   if ($('sf9Btn')) $('sf9Btn').onclick = () => toast('Przełączanie na SF9 wymaga firmware MeSAR RPT (etap 2)', 3500);
   if ($('drawBtn')) $('drawBtn').onclick = () => { drawPts = drawPts ? null : []; selSector = null; edit = null; render(true); };
   if ($('undoBtn')) $('undoBtn').onclick = () => { drawPts.pop(); render(true); };
+  if ($('lineBtn')) $('lineBtn').onclick = () => { linePts = linePts ? null : []; selSector = null; edit = null; render(true); };
+  if ($('lineUndo')) $('lineUndo').onclick = () => { linePts.pop(); render(true); };
+  if ($('measBtn')) $('measBtn').onclick = () => { measPts = measPts ? null : []; pointMode = false; render(true); };
+  renderMeas();
   if ($('bcBtn')) $('bcBtn').onclick = () => act(async () => { const t = $('bcText').value.trim(); if (!t) return; await broadcast(t); $('bcText').value = ''; toast('Wysłano do wszystkich', 2000); });
   if ($('joinBtn')) $('joinBtn').onclick = () => { joinOffered(); go('mapa'); };
   if ($('endBtn')) $('endBtn').onclick = () => {
