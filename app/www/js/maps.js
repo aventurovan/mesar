@@ -212,7 +212,7 @@ function wmsAutoLayer(def) {
   if (known) add(known);
   else getText(def.url + '?SERVICE=WMS&REQUEST=GetCapabilities&VERSION=1.1.1').then((x) => {
     const doc = new DOMParser().parseFromString(x, 'text/xml');
-    const names = [...doc.querySelectorAll('Layer')].filter((l) => !l.querySelector('Layer')).map((l) => l.querySelector(':scope > Name')?.textContent).filter(Boolean);
+    const names = [...doc.querySelectorAll('Layer')].filter((l) => !l.querySelector('Layer')).map((l) => l.querySelector(':scope > Name')?.textContent).filter(Boolean).filter((n) => !/copyright|attribution|licen[cs]/i.test(n)); // bez warstwy z napisem o prawach na każdym kafelku
     const v = names.length ? names.join(',') : '0'; store.set(key, v); add(v);
   }).catch(() => add('0'));
   return g;

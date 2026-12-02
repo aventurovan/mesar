@@ -147,8 +147,8 @@ def ratownik(b):
 
 def kontrola(b):
     """Zrzuty kontrolne (nie do instrukcji): czy nakładki z usług publicznych i nasze warstwy naprawdę się rysują."""
-    sets = [('kolej', 'osmm', ['plkLinie', 'plkPrzej', 'plkPkt'], 0), ('lotnictwo', 'osmm', ['pansa', 'pansaDss', 'pansaTwr', 'pansaObst'], -3), ('woda-pozar', 'osmm', ['powodz', 'bdlPoz', 'bdlZagr'], -1),
-            ('adresy', 'ortom', ['adresy', 'pikietaz', 'esrinames', 'esriroads'], 2), ('las', 'osmm', ['bdlLow', 'szczyty', 'bdl'], -2), ('teren', 'osmm', ['aspect', 'doly'], 0), ('doly', 'ortom', ['doly'], 1),
+    sets = [('kolej', 'osmm', ['plkLinie', 'plkPrzej', 'plkPkt'], 0), ('lotnictwo', 'osmm', ['pansa', 'pansaDss', 'pansaTwr', 'pansaObst'], -1), ('woda-pozar', 'osmm', ['powodz', 'bdlPoz', 'bdlZagr'], 0),
+            ('adresy', 'ortom', ['adresy', 'pikietaz', 'esrinames', 'esriroads'], 1), ('las', 'osmm', ['bdlLow', 'szczyty', 'bdl'], -1), ('teren', 'osmm', ['aspect', 'doly'], 0), ('doly', 'ortom', ['doly'], 0), ('doly-blisko', 'osmm', ['doly'], 1),
             ('esri', 'esri', [], 0), ('cyclosm', 'cyclosm', [], 0), ('hot', 'hot', [], 0), ('esritopo', 'esritopo', [], 0)]
     for name, base, over, dz in sets:
         ctx = b.new_context(viewport={'width': 1100, 'height': 760}, locale='pl-PL', timezone_id='Europe/Warsaw')
@@ -158,7 +158,7 @@ def kontrola(b):
         c.add_init_script("if(!sessionStorage.getItem('x')){sessionStorage.setItem('x','1');localStorage.clear();" + ''.join(f"localStorage.setItem({json.dumps(k)}, {json.dumps(v)});" for k, v in ls.items()) + "}")
         c.goto(f'http://127.0.0.1:{PORT}/index.html'); c.wait_for_timeout(2500)
         box = c.locator('#map').bounding_box(); c.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
-        for _ in range(abs(dz)): c.mouse.wheel(0, -400 if dz > 0 else 400); c.wait_for_timeout(700)
+        for _ in range(abs(dz)): c.mouse.wheel(0, -120 if dz > 0 else 120); c.wait_for_timeout(900)
         shot(c, 'v-' + name, wait=6000)
         if bad: problems.append(f'v-{name}: ' + '; '.join(sorted(set(bad))[:6]))
         ctx.close()

@@ -17,17 +17,31 @@ env:
   CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
 jobs:
-  doly:
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 340
+    outputs:
+      groups: ${{ steps.p.outputs.groups }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet pillow pmtiles
+      - id: p
+        run: |
+          if [ -n "${{ inputs.only }}" ]; then echo 'groups=["${{ inputs.only }}"]' >> $GITHUB_OUTPUT
+          else echo "groups=$(python3 tools/tiles/harvest.py plan --bbox '${{ inputs.bbox }}' --groups 6)" >> $GITHUB_OUTPUT; fi
+
+  doly:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        shards: ${{ fromJSON(needs.plan.outputs.groups) }}
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq gdal-bin && pip install --quiet numpy scipy pillow pmtiles
-      - name: Usługa WCS — dostępne pokrycia
-        run: |
-          gdalinfo --version
-          curl -fsS --max-time 90 "https://mapy.geoportal.gov.pl/wss/service/PZGIK/NMT/GRID1/WCS/DigitalTerrainModelFormatTIFF?SERVICE=WCS&REQUEST=GetCapabilities" | grep -o -i '<[a-z:]*CoverageId>[^<]*' | head -20 || echo "nie udało się odczytać listy pokryć"
       - name: Zagłębienia, paczki PMTiles i wgranie do R2
         run: |
-          python3 tools/tiles/depressions.py --bbox "${{ inputs.bbox }}" --only "${{ inputs.only }}" --coverage "${{ inputs.coverage }}" --out out \
+          python3 tools/tiles/depressions.py --bbox "${{ inputs.bbox }}" --only "${{ matrix.shards }}" --coverage "${{ inputs.coverage }}" --out out \
             --upload 'npx --yes wrangler@4 r2 object put "mesar-tiles/tiles/doly/{name}" --file "{file}" --remote'
