@@ -5,6 +5,7 @@ Dwa firmware na bazie MeshCore 1.18 z ustawieniami sieci MeshCore Południe (pre
 | Plik | Urządzenie | Co to jest |
 |---|---|---|
 | `MeSAR-Companion-WioTrackerL1-<wersja>.uf2` | Seeed Wio Tracker L1 / L1 Pro | Companion MeshCore z ekranem SAR |
+| `MeSAR-Companion-ThinkNodeM1-<wersja>.uf2` | Elecrow ThinkNode M1 | Companion MeshCore z prostym ekranem SAR (e-papier) |
 | `MeSAR-Repeater-RAK4631-<wersja>.uf2` | RAK4631 | Repeater SF6 z trybem akcji SAR |
 
 Wgrywanie: dwa razy szybko reset, pojawi się dysk USB, przeciągnij na niego plik `.uf2`.
@@ -27,6 +28,17 @@ To companion z polskim ekranem MC SF6 i mapperem. Pierwsza strona to **SAR** (jo
 **Ustawienia:** aplikacja MeSAR po połączeniu sama wpisuje do radia rolę (`sar_id`) i numer kanału akcji (`sar_ch`). Bez aplikacji radio bierze pierwszy kanał o nazwie zaczynającej się od `#mesar`.
 
 **Akcja:** radio dołącza samo, gdy usłyszy ramkę AKCJA od dowódcy. Bez akcji nie wysyła meldunków, bo nie zna punktu bazowego.
+
+## Companion SAR (Elecrow ThinkNode M1)
+
+Ta sama logika SAR co w Wio Tracker L1 (`SarCore`), ale osobny, prosty ekran `companion_sar/ui-m1/` — e-papier odświeża się wolno i są tylko dwa przyciski. Nie ma menu MC SF6 ani mappera na ekranie; ustawienia robi aplikacja.
+
+- **Ekran:** rola i sektor (R3 S2), bateria, „AKCJA woz X min”, GPS, „tel OK” albo PIN Bluetooth do parowania, wybrana pozycja listy, komunikat.
+- **Przycisk 1 (główny):** klik = następna pozycja (Ślad / przedmiot, Wsparcie, ODNALEZIONO, Wezwij do mnie, Status, SOS); przytrzymanie = wybierz, **drugie przytrzymanie w 5 s = wyślij**; klik anuluje.
+- **Przycisk 2:** przytrzymanie 3 s = **SOS**; w trakcie SOS przytrzymanie 3 s = odwołanie.
+- **GPS:** suwak GPS na obudowie musi być włączony.
+- Napisy bez polskich znaków (czcionki e-papieru).
+- Stan: buduje się w Actions, **nie sprawdzone na urządzeniu** (1.12.2026) — do weryfikacji: który fizyczny przycisk to „1”, a który „2”, orientacja ekranu, brzęczyk.
 
 ## Repeater SAR (RAK4631)
 
