@@ -88,6 +88,17 @@ punktu z podpowiedzianą nazwą, rodzajem (zagrożenie / inny) i notatką — po
 - Każdy trop ma status (nowy / sprawdzany / potwierdzony / wykluczony) i wiarygodność; trafiają do raportu. Miejsca, gdzie osobę widziano, łączy na mapie różowa linia w kolejności czasu.
 - Tropy dowódcy zostają na jego urządzeniu; do zespołów idzie tylko punkt wysłany ręcznie. Test: `app/tests/tropy_test.py`.
 
+## Podkłady mapy
+
+- **Ratownik** ma jeden podkład: „OpenStreetMap MeSAR (offline)” — standardowa mapa OSM z naszego serwera (`tiles/mapa`, workflow „Mapa OSM na serwer”), jasna w trybie dziennym, ciemna w nocnym (filtr w aplikacji). „Pobierz obszar” u ratownika zapisuje tylko ją.
+- **Dowódca** wybiera: ortofotomapa i topo MeSAR/GUGiK, OSM (nasz i publiczny), OpenTopoMap, CyclOSM, OSM Humanitarian, Esri (zdjęcia, topo; nakładki „nazwy” i „drogi” na zdjęcie), Mapy.com turystyczna i zimowa (klucz). Esri i publiczne serwery OSM działają tylko z internetem i nie są zapisywane „Pobierz obszar”. Map Google nie dodajemy — ich licencja nie pozwala na kafelki poza własnym API Google.
+- Przełączenie dzień/noc nie zmienia położenia mapy.
+
+## Wywiad: ostatnie znane miejsce
+
+- Na mapie pole „współrzędne albo adres”: współrzędne dziesiętne, z N/E, w stopniach-minutach(-sekundach) — działają bez internetu; adres szuka Nominatim (OSM), wymaga internetu, wynik wybiera się z listy.
+- „Cały ekran” powiększa mapę do wskazania punktu; „Gotowe” wraca do wywiadu. Pod mapą widać współrzędne punktu. Test: `app/tests/lkp_test.py`.
+
 ## PIN dowódcy
 
 Przełączenie roli na **Dowódca (wóz)** wymaga PIN-u (Ustawienia → Kim jestem → Rola). Domyślny PIN testowy: **7896**. Dowódca zmienia go w Ustawieniach przyciskiem „Zmień PIN dowódcy”. Po trzech błędnych próbach rola zostaje bez zmian.

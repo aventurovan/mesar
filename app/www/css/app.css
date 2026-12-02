@@ -269,3 +269,13 @@ a, a:visited { color: var(--acc); font-weight: 600; text-underline-offset: 2px; 
 .osmk.sm{display:inline-block;width:16px;height:16px;line-height:13px;font-size:9px;border-width:1px;vertical-align:-3px}
 /* na tablecie / laptopie arkusz wyżej (na środku), na telefonie zostaje przy dolnej krawędzi */
 @media (min-width: 700px) and (min-height: 560px) { #sheet { align-items: center; padding: 24px; } .sheetbox { border-radius: 22px; padding-bottom: 16px; max-height: 88vh; } }
+
+/* Wywiad: mapa ostatniego znanego miejsca — wyszukiwanie i tryb pełnoekranowy */
+.lkpbox { height: 260px; border-radius: 14px; overflow: hidden; position: relative; }
+.lkpbox.full { position: fixed; inset: 0; height: auto; border-radius: 0; z-index: 2300; }
+.lkptop { position: absolute; left: 10px; right: 10px; top: 10px; z-index: 601; display: flex; gap: 6px; }
+.lkptop input { flex: 1; min-width: 0; min-height: 40px; font-size: 14px; background: var(--surf); }
+.lkptop .btn { min-height: 40px; white-space: nowrap; }
+.lkpres { position: absolute; left: 10px; right: 10px; top: 56px; z-index: 602; background: var(--surf); border: 1px solid var(--bord); border-radius: 12px; max-height: 60%; overflow: auto; }
+.lkpitem { display: block; width: 100%; text-align: left; padding: 10px 12px; background: none; border: 0; border-bottom: 1px solid var(--bord); color: inherit; font: inherit; font-size: 14px; cursor: pointer; }
+.lkpitem:hover { background: var(--surf2); }

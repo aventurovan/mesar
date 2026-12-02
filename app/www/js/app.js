@@ -212,7 +212,52 @@ function holdButton(el, ms, fn) {
 /* ---------- nawigacja ---------- */
 const TABS_R = [['mapa', 'Mapa', IC.map], ['meldunki', 'Meldunki', IC.msg], ['punkt', 'Punkty', IC.pin], ['start', 'Menu', IC.menu]];
 const DTABS = [['wywiad', 'Wywiad'], ['mapa', 'Mapa'], ['zespoly', 'Zespoły'], ['sektory', 'Sektory'], ['zadania', 'Zadania'], ['znaleziska', 'Tropy'], ['pokrycie', 'Pokrycie'], ['warunki', 'Warunki']];
-function go(s) { if (me.isCmd) { dtab = s; store.set('dtab', s); } else { screen = s; store.set('screen', s); } destroyMap(); render(true); }
+/* Wywiad: ostatnie znane miejsce — mapa na cały ekran, współrzędne albo adres */
+let lkpFull = false;
+const lkpHint = () => (wyw.lkp ? `${wyw.lkp.lat.toFixed(5)}, ${wyw.lkp.lon.toFixed(5)} · dotknij mapy, by przesunąć punkt` : 'Dotknij mapy, by wskazać miejsce');
+function setLkp(lat, lon, zoom) {
+  wyw.lkp = { lat, lon }; store.set('wywiad', wyw); updateMap();
+  if (map && zoom) map.setView([lat, lon], Math.max(map.getZoom(), zoom));
+  if ($('lkpHint')) $('lkpHint').textContent = lkpHint();
+}
+/** „49.7805, 18.9752”, „49,7805 18,9752”, „N49.7805 E18.9752”, „49°46'49.8"N 18°58'30.7"E” → { lat, lon } albo null */
+function parseCoords(txt) {
+  const t = String(txt || '').trim().toUpperCase().replace(/[′’`]/g, "'").replace(/[″”]/g, '"');
+  const dms = [...t.matchAll(/([NSEW])?\s*(\d{1,3})\s*°\s*(\d{1,2}(?:[.,]\d+)?)\s*'\s*(?:(\d{1,2}(?:[.,]\d+)?)\s*(?:"|''))?\s*([NSEW])?/g)];
+  if (dms.length === 2) {
+    const v = dms.map((m) => { const h = m[1] || m[5] || '', x = +m[2] + +m[3].replace(',', '.') / 60 + (m[4] ? +m[4].replace(',', '.') : 0) / 3600; return { h, x: /[SW]/.test(h) ? -x : x }; });
+    const la = v.find((q) => /[NS]/.test(q.h)) || v[0], lo = v.find((q) => /[EW]/.test(q.h)) || v[1];
+    return okLL(la.x, lo.x);
+  }
+  if (/[°'"]/.test(t)) return null;
+  let u = t.replace(/[NSEW]/g, ' ').trim();
+  if (!/^[-\d.,;\s]+$/.test(u)) return null;
+  let n = u.match(/-?\d+(?:\.\d+)?/g) || [];
+  if (n.length !== 2) n = u.replace(/(\d),(\d)/g, '$1.$2').match(/-?\d+(?:\.\d+)?/g) || [];   // przecinek dziesiętny
+  if (n.length !== 2) return null;
+  return okLL(+n[0], +n[1]);
+}
+function okLL(a, b) {
+  if (!isFinite(a) || !isFinite(b)) return null;
+  if (Math.abs(a) > 90 || (a < 30 && b > 40 && b <= 90)) [a, b] = [b, a];   // podane odwrotnie (długość, szerokość)
+  return Math.abs(a) <= 90 && Math.abs(b) <= 180 ? { lat: a, lon: b } : null;
+}
+async function lkpSearch() {
+  const q = ($('lkpQ') || {}).value || '', res = $('lkpRes'); if (!q.trim() || !res) return;
+  const c = parseCoords(q);
+  if (c) { res.classList.add('hidden'); setLkp(c.lat, c.lon, 15); toast(`Ustawiono ${c.lat.toFixed(5)}, ${c.lon.toFixed(5)}`, 2500); return; }
+  res.classList.remove('hidden'); res.innerHTML = '<div class="t13 muted" style="padding:8px 10px">Szukam adresu…</div>';
+  try {
+    const m = map ? map.getCenter() : { lat: 49.8, lng: 19.05 };
+    const u = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=pl&accept-language=pl&addressdetails=0&viewbox=${m.lng - 0.6},${m.lat + 0.4},${m.lng + 0.6},${m.lat - 0.4}&q=${encodeURIComponent(q.trim())}`;
+    const r = await fetch(u); if (!r.ok) throw new Error('http ' + r.status);
+    const list = await r.json();
+    if (!list.length) { res.innerHTML = '<div class="t13 muted" style="padding:8px 10px">Nie znalazłem takiego adresu. Spróbuj z nazwą miejscowości albo wpisz współrzędne.</div>'; return; }
+    res.innerHTML = list.map((x, i) => `<button class="lkpitem" data-i="${i}">${esc(x.display_name)}</button>`).join('') + '<div class="t12 muted" style="padding:4px 10px">Adresy: © OpenStreetMap (Nominatim)</div>';
+    res.querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => { const x = list[+b.dataset.i]; res.classList.add('hidden'); setLkp(+x.lat, +x.lon, 16); }));
+  } catch { res.innerHTML = '<div class="t13 muted" style="padding:8px 10px">Wyszukiwanie adresu wymaga internetu. Współrzędne działają zawsze.</div>'; }
+}
+function go(s) { lkpFull = false; if (me.isCmd) { dtab = s; store.set('dtab', s); } else { screen = s; store.set('screen', s); } destroyMap(); render(true); }
 function renderTabs() {
   // pasek dolny tylko na mapie ratownika (podstrony mają przycisk „wstecz”, jak na makiecie)
   if (me.isCmd) { tabsEl.classList.add('hidden'); return; }
@@ -236,7 +281,7 @@ function ensureMap(el) {
     if (tropMode && me.isCmd) { tropMode = false; tropSheet({ lat: e.latlng.lat, lon: e.latlng.lng }); }
     else if (pointMode && me.isCmd) { pointMode = false; const b = $('ptBtn'); if (b) b.classList.remove('on'); pointSheet(null, { lat: e.latlng.lat, lon: e.latlng.lng }); }
     else if (drawPts && drawPts.length < 5) { drawPts.push({ lat: e.latlng.lat, lon: e.latlng.lng }); updateMap(); renderSide(); }
-    else if (me.isCmd && dtab === 'wywiad') { wyw.lkp = { lat: e.latlng.lat, lon: e.latlng.lng }; store.set('wywiad', wyw); updateMap(); }
+    else if (me.isCmd && dtab === 'wywiad') setLkp(e.latlng.lat, e.latlng.lng);
   });
   if (!keepView && !me.isCmd && pos.lat != null && !A.action) map.setView([pos.lat, pos.lon], 16);
 }
@@ -823,7 +868,10 @@ function scrWywiad() {
       <ul class="hints">${(HINTS[wyw.profile] || []).map((h) => `<li>${esc(h)}</li>`).join('')}</ul>
     </div>
     <div class="card"><div class="sec">Ostatnie znane miejsce</div>
-      <div style="height:260px;border-radius:14px;overflow:hidden;position:relative"><div id="map" class="map"></div><div style="position:absolute;left:10px;bottom:10px;z-index:600" class="chip">${wyw.lkp ? 'Dotknij mapy, by przesunąć punkt' : 'Dotknij mapy, by wskazać miejsce'}</div></div>
+      <div id="lkpBox" class="lkpbox ${lkpFull ? 'full' : ''}"><div id="map" class="map"></div>
+        <div class="lkptop"><input id="lkpQ" placeholder="współrzędne albo adres, np. 49.7805 18.9752 · Tartaczna, Bielsko-Biała" autocomplete="off" aria-label="Współrzędne albo adres"><button class="btn small" id="lkpGo">Pokaż</button><button class="btn small" id="lkpFull" aria-label="Mapa na cały ekran">${lkpFull ? 'Gotowe' : 'Cały ekran'}</button></div>
+        <div id="lkpRes" class="lkpres hidden"></div>
+        <div style="position:absolute;left:10px;bottom:10px;z-index:600" class="chip" id="lkpHint">${lkpHint()}</div></div>
       <div class="row" style="gap:6px">${[['gory', 'Teren górzysty'], ['plaski', 'Teren płaski']].map(([k, n]) => `<button class="chipsel ${wyw.teren === k ? 'on' : ''}" data-teren="${k}">${n}</button>`).join('')}</div>
       <div class="rings">${myRings().map((r, i) => `<div><span>${RING_PCT[i]}%</span><b>${kmTxt(r)}</b></div>`).join('')}</div>
       <div class="field"><label for="w_own">Własne promienie, km (25/50/75/95%) — puste = z profilu</label><input id="w_own" data-w="own" value="${esc(wyw.own || '')}" placeholder="np. 0,3 / 0,8 / 1,9 / 8,3"></div>
@@ -1839,6 +1887,8 @@ function bind() {
   app.querySelectorAll('[data-czon]').forEach((b) => (b.onclick = () => { czuwak.on = b.dataset.czon === '1'; render(true); }));
   app.querySelectorAll('[data-czmin]').forEach((b) => (b.onclick = () => { czuwak.min = +b.dataset.czmin; render(true); }));
   app.querySelectorAll('[data-watch]').forEach((b) => (b.onclick = () => setWatchMin(+b.dataset.watch)));
+  if ($('lkpFull')) $('lkpFull').onclick = () => { lkpFull = !lkpFull; $('lkpBox').classList.toggle('full', lkpFull); $('lkpFull').textContent = lkpFull ? 'Gotowe' : 'Cały ekran'; if (map) { const c = map.getCenter(); setTimeout(() => { map.invalidateSize(); map.setView(c, map.getZoom(), { animate: false }); }, 50); } };
+  if ($('lkpGo')) { $('lkpGo').onclick = () => lkpSearch(); $('lkpQ').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); lkpSearch(); } }; }
   app.querySelectorAll('[data-teren]').forEach((b) => (b.onclick = () => { wyw.teren = b.dataset.teren; store.set('wywiad', wyw); render(true); }));
   if ($('osmBtn')) $('osmBtn').onclick = () => osmSheet();
   if ($('ptBtn')) $('ptBtn').onclick = () => { pointMode = !pointMode; $('ptBtn').classList.toggle('on', pointMode); $('ptBtn').textContent = pointMode ? 'Dotknij mapy…' : '+ Punkt'; };

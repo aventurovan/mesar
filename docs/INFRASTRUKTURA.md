@@ -102,3 +102,8 @@ Kontrola po wdrożeniu: `https://api.mesar.pl/health`, `https://app.mesar.pl`, w
 - Instrukcje: `site/public/instrukcja/{ratownik,dowodca}.html`, obrazy w `site/public/instrukcja/img/*.webp`.
 - Obrazy robi workflow **„Zrzuty do instrukcji”** (Actions → Run workflow, „zapisz” = tak): `tools/instrukcja/shots.py` uruchamia aplikację w trybie „Demo akcji” przeniesionym nad zaporę w Wapienicy (`store 'demoBase'` = lat, lon, sy, name) i fotografuje ekrany dowódcy i ratownika z prawdziwą ortofotomapą; `pack.py` zamienia PNG na WebP i zapisuje w repozytorium, strona wdraża się sama. Po zmianie wyglądu aplikacji wystarczy uruchomić workflow ponownie.
 - Akcja, osoby i kody na zrzutach są wymyślone (demo). Lokalnie bez dostępu do serwerów map zrzuty mają puste mapy — pełne powstają w Actions.
+
+## Mapa OSM na własnym serwerze
+
+- `tiles/mapa/…pmtiles` w R2 (z8–z17, PNG): standardowy styl OpenStreetMap (OSM Carto) dla obszaru grupy. Workflow **„Mapa OSM na serwer”** (`osm-mapa.yml`, ręcznie i 3. dnia miesiąca): wyciągi Geofabrik przycięte do obszaru → kontener `overv/openstreetmap-tile-server` (PostGIS + Mapnik) → `tools/tiles/osm_render.py` → R2. Całość ok. godziny, ok. 0,6 GB.
+- Worker: `https://api.mesar.pl/tiles/mapa/<z>/<x>/<y>.png`, `…/manifest.json`. Poza obszarem aplikacja bierze kafelek z publicznego serwera OSM.
