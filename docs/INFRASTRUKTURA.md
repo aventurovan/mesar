@@ -94,5 +94,5 @@ Kontrola po wdrożeniu: `https://api.mesar.pl/health`, `https://app.mesar.pl`, w
 ## R2 (podkłady i obiekty OSM) — stan 1.12.2026
 - R2 włączone w panelu Cloudflare (konto kontakt@mesar.pl), kosz **`mesar-tiles`** założony przez workflow „Wdróż na Cloudflare”, podpięty do Workera jako `TILES`.
 - Darmowy limit R2: 10 GB/mies., 1 mln zapisów, 10 mln odczytów, ruch wychodzący bez opłat. Mapy powiatu (orto z18 + topo z17) ≈ 5 GB.
-- `tiles/<orto|topo>/…pmtiles` — workflow „Podkłady na serwer”.
+- `tiles/<orto|topo>/…pmtiles` — workflow „Podkłady na serwer”. Stan 2.12.2026: orto z18 i topo z17 kompletne (42 paczki każda, `missing` puste w `manifest.json`).
 - `osm/<kategoria>.json.gz` + `osm/manifest.json.gz` — workflow „Obiekty OSM na serwer” (`tools/osm/export.py`, dane z wyciągów Geofabrik śląskie + małopolskie, bo publiczny Overpass nie wyrabia z całym powiatem; ręcznie i co tydzień w poniedziałek 2:17 UTC). Worker podaje je jako `api.mesar.pl/tiles/osm/<kategoria>.json` (gzip). Aplikacja dowódcy czyta je zamiast Overpass, gdy widok mieści się w obszarze z manifestu, i trzyma kopię w pamięci podręcznej (`mesar-osm-v1`) do pracy bez internetu.
