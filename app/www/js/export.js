@@ -79,7 +79,7 @@ export async function exportReport({ wywiad = {}, coverage = () => 0, secName = 
   let cl = '';
   for (const e of clues()) {
     const k = e.id + ':' + e.seq, ph = await getPhoto(k), meta = A.clueMeta[k] || {};
-    cl += `<tr><td>${e.code === REPORT.FOUND ? '!' : clueNo(e)}</td><td>${hhmm(e.ts)}</td><td>${esc(label(e.id))}</td><td>${esc(e.text)}${e.lat != null ? `<br><small>${e.lat.toFixed(5)} N, ${e.lon.toFixed(5)} E${e.sector ? ' · ' + secName(e.sector) : ''}</small>` : ''}${ph ? `<br><img src="${ph}" alt="zdjęcie">` : ''}</td><td>${e.code === REPORT.FOUND ? '' : RATING[meta.rating || 0]}</td></tr>`;
+    cl += `<tr><td>${e.code === REPORT.FOUND ? '!' : clueNo(e)}</td><td>${hhmm(e.ts)}</td><td>${esc(label(e.id))}</td><td>${esc(e.text)}${e.lat != null ? `<br><small>${e.lat.toFixed(5)} N, ${e.lon.toFixed(5)} E${e.sector ? ' · ' + secName(e.sector) : ''}</small>` : ''}${ph ? `<br><img src="${ph}" alt="zdjęcie">` : ''}</td><td>${e.code === REPORT.FOUND ? '' : (meta.st != null ? ['nowy', 'sprawdzany', 'potwierdzony', 'wykluczony'][meta.st] + (meta.cred ? ', wiarygodność: ' + ['', 'pewna', 'prawdopodobna', 'niepewna'][meta.cred] : '') : RATING[meta.rating || 0])}</td></tr>`;
   }
   const log = A.log.map((e) => `<tr><td>${hhmm(e.ts)}</td><td>${esc(label(e.id))}</td><td>${esc(e.text)}${e.ack ? ` <small>(${esc(e.ack)})</small>` : ''}</td></tr>`).join('');
   const html = `<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Raport – ${esc(a.name || 'akcja')}</title>

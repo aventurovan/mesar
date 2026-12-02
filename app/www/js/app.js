@@ -5,7 +5,7 @@ import {
   sar, A, me, pos, setMyPos, setTransport, onText, startAction, joinOffered, endAction, report, setStatus,
   sos, cancelSos, ack, apel, sendSector, sectorStatus, membersList, silentFor, label, roster, setRoster, setMySector, myAirPct,
   broadcast, teamList, teamOf, teamName, teamSectors, nextTeamNo, saveTeam, removeTeam, setTeamStatus, teamStatus, hello, APEL_WAIT, resetLocal, approve, revoke, isApproved, amApproved, autoApprove, setAutoApprove,
-  sendDrone, savePoint, removePoint, nextPointNo, sendTask, saveTaskDraft, myTask, myClues, debrief, setClueMeta, clues, watchMin, setWatchMin, ackAlarm, activeAlarms, czuwak, czuwakOk, poke,
+  sendDrone, savePoint, removePoint, nextPointNo, sendTask, saveTaskDraft, myTask, myClues, debrief, setClueMeta, clues, watchMin, setWatchMin, ackAlarm, activeAlarms, czuwak, czuwakOk, poke, addLog,
 } from './sar.js';
 import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TASK_KIND, DEBRIEF_COND, cutText, TEAM_TYPE, MAX_ID, POINT_KIND } from './sarproto.js';
 import { PROFILES, HINTS, rings, parseOwn, normProfile, RING_PCT } from './isrid.js';
@@ -207,7 +207,7 @@ function holdButton(el, ms, fn) {
 
 /* ---------- nawigacja ---------- */
 const TABS_R = [['mapa', 'Mapa', IC.map], ['meldunki', 'Meldunki', IC.msg], ['punkt', 'Punkty', IC.pin], ['start', 'Menu', IC.menu]];
-const DTABS = [['wywiad', 'Wywiad'], ['mapa', 'Mapa'], ['zespoly', 'Zespoły'], ['sektory', 'Sektory'], ['zadania', 'Zadania'], ['znaleziska', 'Znaleziska'], ['pokrycie', 'Pokrycie'], ['warunki', 'Warunki']];
+const DTABS = [['wywiad', 'Wywiad'], ['mapa', 'Mapa'], ['zespoly', 'Zespoły'], ['sektory', 'Sektory'], ['zadania', 'Zadania'], ['znaleziska', 'Tropy'], ['pokrycie', 'Pokrycie'], ['warunki', 'Warunki']];
 function go(s) { if (me.isCmd) { dtab = s; store.set('dtab', s); } else { screen = s; store.set('screen', s); } destroyMap(); render(true); }
 function renderTabs() {
   // pasek dolny tylko na mapie ratownika (podstrony mają przycisk „wstecz”, jak na makiecie)
@@ -228,7 +228,8 @@ function ensureMap(el) {
   applyLayers(map, mapLayers);
   layers = L.layerGroup().addTo(map);
   map.on('click', (e) => {
-    if (pointMode && me.isCmd) { pointMode = false; const b = $('ptBtn'); if (b) b.classList.remove('on'); pointSheet(null, { lat: e.latlng.lat, lon: e.latlng.lng }); }
+    if (tropMode && me.isCmd) { tropMode = false; tropSheet({ lat: e.latlng.lat, lon: e.latlng.lng }); }
+    else if (pointMode && me.isCmd) { pointMode = false; const b = $('ptBtn'); if (b) b.classList.remove('on'); pointSheet(null, { lat: e.latlng.lat, lon: e.latlng.lng }); }
     else if (drawPts && drawPts.length < 5) { drawPts.push({ lat: e.latlng.lat, lon: e.latlng.lng }); updateMap(); renderSide(); }
     else if (me.isCmd && dtab === 'wywiad') { wyw.lkp = { lat: e.latlng.lat, lon: e.latlng.lng }; store.set('wywiad', wyw); updateMap(); }
   });
@@ -321,10 +322,15 @@ const clueKey = (e) => e.id + ':' + e.seq;
 const clueIcon = (n, col, dim) => L.divIcon({ className: '', iconSize: [26, 26], iconAnchor: [13, 13], html: `<div style="width:26px;height:26px;border-radius:50%;background:${cssv('--bg')};border:3px solid ${col};color:${cssv('--text')};font:800 12px/20px Inter,sans-serif;text-align:center;opacity:${dim ? 0.45 : 1}">${n}</div>` });
 function drawClues(sel) {
   const acc = cssv('--acc'), sos = cssv('--sos'), muted = cssv('--muted');
+  if (me.isCmd) {   // trasa obserwacji: „widziany” w kolejności czasu zdarzenia (bez wykluczonych), strzałka kierunku ruchu
+    const seen = clues().filter((e) => e.trop && e.trop.kind === 'widziany' && e.lat != null && (A.clueMeta[clueKey(e)] || {}).st !== 3).sort((a, b) => a.ts - b.ts);
+    if (seen.length > 1) L.polyline(seen.map((e) => [e.lat, e.lon]), { color: '#ff4fa3', weight: 3, dashArray: '8 6', interactive: false }).addTo(layers);
+    for (const e of seen) if (e.trop.dir != null) { const t = e.trop.dir * Math.PI / 180, d = 0.0012; L.polyline([[e.lat, e.lon], [e.lat + d * Math.cos(t), e.lon + d * Math.sin(t) / Math.cos(e.lat * Math.PI / 180)]], { color: '#ff4fa3', weight: 4, interactive: false }).addTo(layers); }
+  }
   clues().forEach((e, i) => {
     if (e.lat == null) return;
     const meta = A.clueMeta[clueKey(e)] || {}, found = e.code === REPORT.FOUND;
-    const col = found ? sos : meta.rating === 1 ? cssv('--red') : meta.rating === 2 ? muted : acc;
+    const col = found ? sos : meta.st === 2 || meta.rating === 1 ? cssv('--red') : meta.st === 3 || meta.rating === 2 ? muted : meta.st === 1 ? cssv('--warn') : acc;
     const mk = L.marker([e.lat, e.lon], { icon: clueIcon(found ? '!' : i + 1, col, meta.rating === 2), zIndexOffset: sel === clueKey(e) ? 1000 : 0 }).addTo(layers);
     mk.bindTooltip(`${found ? '' : '#' + (i + 1) + ' '}${esc(e.text)} · ${esc(label(e.id))} ${hhmm(e.ts)}`, { className: 'mlbox', permanent: sel === clueKey(e), direction: 'top', offset: [0, -12] });
     if (me.isCmd) mk.on('click', () => { clueSel = clueKey(e); if (dtab === 'znaleziska') render(true); });
@@ -336,7 +342,7 @@ let clueSel = null;
 /* punkty akcji (sztab, dom, pustostan…): znacznik z literą rodzaju i okrąg promienia */
 const POINT_IC = ['S', 'D', 'B', 'K', 'H', '!', 'W', '•'];
 const POINT_COL = ['--acc', '--red', '--warn', '--ok', '--blue', '--sos', '--muted', '--muted'];
-let pointMode = false;
+let pointMode = false, tropMode = false;
 function drawPoints() {
   for (const p of A.points.values()) {
     const col = cssv(POINT_COL[p.kind] || '--muted');
@@ -1279,25 +1285,69 @@ function fitClues() {
   if (sel && sel.lat != null) map.setView([sel.lat, sel.lon], Math.max(map.getZoom(), 16));
   else if (pts.length === 1) map.setView(pts[0], 16); else map.fitBounds(L.latLngBounds(pts), { padding: [50, 50], maxZoom: 17 });
 }
+/* Tablica tropów: jedna oś czasu dla znalezisk ratowników, zgłoszeń gości i tropów wpisanych przez dowódcę
+ * (osoba widziana, świadek, nagranie z kamery, wskazanie psa). Każdy trop ma status i wiarygodność.
+ * Trop dowódcy to wpis dziennika z kodem znaleziska — trafia więc do raportu, na mapę i (jeśli włączone) do skrzynki SARIA. */
+const TROP_ST = [['Nowy', ''], ['Sprawdzany', 'warn'], ['Potwierdzony', 'bad'], ['Wykluczony', 'muted']];
+const TROP_CRED = ['—', 'Pewna', 'Prawdopodobna', 'Niepewna'];
+const TROP_KIND = { widziany: ['Osoba widziana', 0x33], swiadek: ['Świadek / informacja', 0x33], kamera: ['Nagranie z kamery', 0x36], pies: ['Wskazanie psa', 0x34], inne: ['Inny trop', 0x36] };
+const DIRS = [['—', null], ['N', 0], ['NE', 45], ['E', 90], ['SE', 135], ['S', 180], ['SW', 225], ['W', 270], ['NW', 315]];
+const tropSt = (m) => (m.st != null ? m.st : m.rating === 1 ? 2 : m.rating === 2 ? 3 : 0);
+function tropSheet(at) {
+  const f = { kind: 'widziany', dir: null, text: '', src: '', time: new Date().toTimeString().slice(0, 5) };
+  openSheet('', (el, close) => {
+    const box = el.querySelector('.sheetbox');
+    const keep = () => { for (const k of ['text', 'src', 'time']) { const i = box.querySelector('#tr_' + k); if (i) f[k] = i.value; } };
+    const draw = () => {
+      box.innerHTML = `<div class="row between"><div class="t17">Nowy trop</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+        <div class="t13 muted">${at.lat.toFixed(5)} N, ${at.lon.toFixed(5)} E</div>
+        <div class="sec">Rodzaj</div><div class="row" style="flex-wrap:wrap;gap:6px">${Object.entries(TROP_KIND).map(([k, v]) => `<button class="chipsel ${f.kind === k ? 'on' : ''}" data-tk="${k}">${v[0]}</button>`).join('')}</div>
+        <div class="row" style="gap:10px"><label class="col" style="width:130px"><span class="t12 muted">Godzina zdarzenia</span><input id="tr_time" type="time" value="${esc(f.time)}"></label>
+          <label class="col grow"><span class="t12 muted">Kto zgłosił (bez nazwiska, np. „sąsiadka”, „patrol Policji”)</span><input id="tr_src" maxlength="40" value="${esc(f.src)}"></label></div>
+        <label class="col"><span class="t12 muted">Opis</span><input id="tr_text" maxlength="120" value="${esc(f.text)}" placeholder="np. szedł w stronę lasu, szara kurtka"></label>
+        ${f.kind === 'widziany' ? `<div class="sec">Kierunek ruchu</div><div class="row" style="flex-wrap:wrap;gap:6px">${DIRS.map(([n, d]) => `<button class="chipsel ${f.dir === d ? 'on' : ''}" data-td="${d}">${n}</button>`).join('')}</div>` : ''}
+        <button class="btn acc" id="trSave">Zapisz trop</button>
+        <div class="t12 muted">Godzina zdarzenia ustawia trop na osi czasu (nie godzina wpisania).${sariaOn() && sariaCfg().auto ? ' Trop trafi też do skrzynki SARIA „do zatwierdzenia”.' : ''}</div>`;
+      box.querySelector('[data-x]').onclick = close;
+      box.querySelectorAll('[data-tk]').forEach((b) => (b.onclick = () => { keep(); f.kind = b.dataset.tk; draw(); }));
+      box.querySelectorAll('[data-td]').forEach((b) => (b.onclick = () => { keep(); f.dir = b.dataset.td === 'null' ? null : +b.dataset.td; draw(); }));
+      box.querySelector('#trSave').onclick = () => {
+        keep();
+        const [hh, mm] = (f.time || '').split(':').map(Number); const d = new Date(); if (!isNaN(hh)) { d.setHours(hh, mm || 0, 0, 0); if (d.getTime() > Date.now() + 60000) d.setDate(d.getDate() - 1); }
+        const K = TROP_KIND[f.kind], dirName = (DIRS.find((x) => x[1] === f.dir) || [])[0];
+        const text = [K[0], f.text.trim(), f.kind === 'widziany' && f.dir != null ? 'kierunek ' + dirName : '', f.src.trim() ? 'zgł.: ' + f.src.trim() : ''].filter(Boolean).join(' · ');
+        const seq = 60000 + Math.floor(Math.random() * 5000);
+        addLog({ id: 0, seq, kind: 'trop', code: K[1], ts: d.getTime(), lat: at.lat, lon: at.lon, text, trop: { kind: f.kind, dir: f.dir, src: f.src.trim(), entered: Date.now() } });
+        clueSel = '0:' + seq; close(); render(true);
+      };
+    };
+    draw();
+  });
+}
 function scrZnaleziska() {
-  const list = clues();
+  const numOf = new Map(clues().map((e, i) => [clueKey(e), i + 1]));   // numery jak na mapie (kolejność zgłoszenia)
+  const list = clues().slice().sort((a, b) => b.ts - a.ts);              // oś czasu: najnowsze zdarzenie na górze
   warmPhotos(list.map(clueKey)).then(() => { if (dtab === 'znaleziska' && list.some((e) => hasPhoto(clueKey(e)) && !document.querySelector(`[data-ph="${clueKey(e)}"] img`))) render(true); });
-  const items = list.map((e, i) => {
-    const k = clueKey(e), meta = A.clueMeta[k] || {}, found = e.code === REPORT.FOUND;
+  const items = list.map((e) => {
+    const k = clueKey(e), meta = A.clueMeta[k] || {}, found = e.code === REPORT.FOUND, st = tropSt(meta), sel = k === clueSel;
     const dist = wyw.lkp && e.lat != null ? fmtDist(distBearing(wyw.lkp, e).dist) + ' od LKP' : '';
     const ph = hasPhoto(k) ? `<span data-ph="${k}"><img class="thumb" src="${photoSync(k)}" alt="Zdjęcie znaleziska" data-big="${k}"></span>` : e.photo ? '<span class="t12 muted">zdjęcie w drodze…</span>' : '';
-    return `<div class="ditem ${found ? 'sos' : k === clueSel ? 'sel' : ''}" style="flex-direction:column;align-items:stretch;gap:6px">
-      <div class="row between" style="gap:10px"><button class="row" style="gap:10px;background:none;border:0;color:inherit;padding:0;text-align:left;min-width:0" data-csel="${k}"><span class="num ${meta.rating === 1 ? 'bad' : ''}">${found ? '!' : i + 1}</span><span class="col"><b>${esc(e.text)}</b><span class="s">${esc(label(e.id))} · ${hhmm(e.ts)}${e.sector ? ' · ' + secName(e.sector) : ''}${dist ? ' · ' + dist : ''}</span></span></button>${ph}</div>
-      ${found ? '' : `<div class="row" style="gap:6px">${RATING.map(([n], r) => `<button class="chipsel ${(meta.rating || 0) === r ? 'on' : ''}" data-rate="${k}:${r}">${n}</button>`).join('')}</div>`}</div>`;
+    const who = e.trop ? 'dowódca' + (e.trop.src ? ' (' + e.trop.src + ')' : '') : label(e.id);
+    return `<div class="ditem ${found ? 'sos' : sel ? 'sel' : ''}" style="flex-direction:column;align-items:stretch;gap:6px${st === 3 ? ';opacity:.6' : ''}">
+      <div class="row between" style="gap:10px"><button class="row" style="gap:10px;background:none;border:0;color:inherit;padding:0;text-align:left;min-width:0" data-csel="${k}"><span class="num ${st === 2 ? 'bad' : ''}">${found ? '!' : numOf.get(k)}</span><span class="col"><b>${esc(e.text)}</b><span class="s">${hhmm(e.ts)} · ${esc(who)}${e.sector ? ' · ' + secName(e.sector) : ''}${dist ? ' · ' + dist : ''}</span>
+        ${found ? '' : `<span class="s"><b class="${TROP_ST[st][1]}">${TROP_ST[st][0]}</b>${meta.cred ? ' · wiarygodność: ' + TROP_CRED[meta.cred].toLowerCase() : ''}</span>`}</span></button>${ph}</div>
+      ${found || !sel ? '' : `<div class="row" style="gap:6px;flex-wrap:wrap">${TROP_ST.map(([n], r) => `<button class="chipsel ${st === r ? 'on' : ''}" data-rate="${k}:${r}">${n}</button>`).join('')}</div>
+        <div class="row" style="gap:6px;flex-wrap:wrap"><span class="t12 muted" style="align-self:center">Wiarygodność:</span>${TROP_CRED.slice(1).map((n, r) => `<button class="chipsel ${meta.cred === r + 1 ? 'on' : ''}" data-cred="${k}:${r + 1}">${n}</button>`).join('')}</div>
+        ${e.lat != null ? `<div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn small" data-tlkp="${k}">Ustaw jako ostatnie znane miejsce</button><button class="btn small" data-tpt="${k}">Punkt dla zespołów</button></div>` : ''}`}</div>`;
   }).join('');
-  const nImp = list.filter((e) => (A.clueMeta[clueKey(e)] || {}).rating === 1).length;
+  const cnt = (n) => list.filter((e) => e.code !== REPORT.FOUND && tropSt(A.clueMeta[clueKey(e)] || {}) === n).length;
   return `${dHeader()}<div class="dbody">
     <div class="dmap"><div id="map" class="map"></div>
-      <div style="position:absolute;right:12px;top:12px;z-index:601"><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button></div></div>
-    <div class="dcol r" style="width:380px"><div class="row between"><div class="sec">Rejestr · ${list.length}</div><span class="t12 muted">${nImp ? 'ważne: ' + nImp : ''}</span></div>
-      <div class="list">${items || '<div class="t13 muted">Brak znalezisk. Ratownicy zgłaszają je przyciskiem „Ślad” na mapie albo „Znalezisko…” w Meldunkach.</div>'}</div>
+      <div style="position:absolute;right:12px;top:12px;z-index:601;display:flex;flex-direction:column;gap:8px;align-items:flex-end"><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button><button class="btn small ${tropMode ? 'on' : ''}" id="tropBtn" style="background:var(--surf)">${tropMode ? 'Dotknij mapy…' : '+ Trop'}</button></div></div>
+    <div class="dcol r" style="width:380px"><div class="row between"><div class="sec">Tropy · ${list.length}</div><span class="t12 muted">nowe ${cnt(0)} · sprawdzane ${cnt(1)} · potwierdzone ${cnt(2)}</span></div>
+      <div class="list">${items || '<div class="t13 muted">Brak tropów. Ratownicy zgłaszają znaleziska przyciskiem „Ślad” albo „Znalezisko…”. Informacje od świadków, z kamer i od przewodnika psa dodajesz przyciskiem „+ Trop” na mapie.</div>'}</div>
       <div style="flex:1"></div>
-      <div class="t12 muted">Numery jak na mapie. Rodzaj, pozycja i opis idą przez radio; zdjęcie tylko przez internet (gdy telefon ratownika ma zasięg).</div>
+      <div class="t12 muted">Oś czasu: najnowsze zdarzenie na górze, numery jak na mapie. Dotknij tropu, żeby ustawić status i wiarygodność. Różowa linia łączy miejsca, gdzie osobę widziano. Znaleziska ratowników idą radiem; zdjęcia tylko przez internet.</div>
       <div class="row"><button class="btn grow" data-report ${A.action ? '' : 'disabled'}>Raport + GPX</button></div></div></div>`;
 }
 
@@ -1799,7 +1849,12 @@ function bind() {
   if ($('tPrint')) $('tPrint').onclick = () => act(async () => { saveTaskDraft({ ...taskDraft }); const s = A.sectors.get(taskDraft.no); await exportTaskCard({ sector: s, task: A.tasks.get(taskDraft.no), secName, teams: teamsOfSec(s), wywiad: wyw, area: areaHa(s.points), profileName: (PROFILES.find((x) => x[0] === wyw.profile) || [])[1] }); });
   // znaleziska
   app.querySelectorAll('[data-csel]').forEach((b) => (b.onclick = () => { clueSel = clueSel === b.dataset.csel ? null : b.dataset.csel; render(true); }));
-  app.querySelectorAll('[data-rate]').forEach((b) => (b.onclick = () => { const [k1, k2, r] = b.dataset.rate.split(':'); setClueMeta(k1 + ':' + k2, { rating: +r }); }));
+  app.querySelectorAll('[data-rate]').forEach((b) => (b.onclick = () => { const [k1, k2, r] = b.dataset.rate.split(':'); setClueMeta(k1 + ':' + k2, { st: +r, rating: +r === 2 ? 1 : +r === 3 ? 2 : 0, stAt: Date.now() }); render(true); }));
+  app.querySelectorAll('[data-cred]').forEach((b) => (b.onclick = () => { const [k1, k2, r] = b.dataset.cred.split(':'); const k = k1 + ':' + k2; setClueMeta(k, { cred: (A.clueMeta[k] || {}).cred === +r ? 0 : +r }); render(true); }));
+  const clueBy = (k) => clues().find((e) => clueKey(e) === k);
+  app.querySelectorAll('[data-tlkp]').forEach((b) => (b.onclick = () => { const e = clueBy(b.dataset.tlkp); if (!e) return; wyw.lkp = { lat: e.lat, lon: e.lon }; store.set('wywiad', wyw); toast('Ustawiono ostatnie znane miejsce', 2000); render(true); }));
+  app.querySelectorAll('[data-tpt]').forEach((b) => (b.onclick = () => { const e = clueBy(b.dataset.tpt); if (e) pointSheet(null, { lat: e.lat, lon: e.lon, kind: 7, name: ('Trop ' + (clues().indexOf(e) + 1)).slice(0, 12), note: e.text }); }));
+  if ($('tropBtn')) $('tropBtn').onclick = () => { tropMode = !tropMode; $('tropBtn').classList.toggle('on', tropMode); $('tropBtn').textContent = tropMode ? 'Dotknij mapy…' : '+ Trop'; };
   app.querySelectorAll('[data-big]').forEach((b) => (b.onclick = () => openSheet(`<div class="row between"><div class="t17">Zdjęcie znaleziska</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div><img src="${photoSync(b.dataset.big)}" alt="Zdjęcie znaleziska" style="width:100%;border-radius:12px">`, () => {})));
   app.querySelectorAll('[data-thm]').forEach((b) => (b.onclick = () => { store.set('theme', b.dataset.thm); render(true); }));
   app.querySelectorAll('[data-dev]').forEach((b) => (b.onclick = () => act(async () => { const d = scanList.find((x) => x.id === b.dataset.dev); await stopScan(); await connect(d); scanList = []; })));
