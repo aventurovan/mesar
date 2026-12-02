@@ -100,7 +100,11 @@ function sunTimes(lat, lon, d = new Date()) {
 /* przełącznik dzień/noc w nagłówku (obok ustawień) i na mapie ratownika */
 const curTheme = () => document.documentElement.dataset.theme || 'noc';
 const themeBtn = () => `<button class="ibtn thm" data-themetg aria-label="${curTheme() === 'dzien' ? 'Przełącz na tryb nocny' : 'Przełącz na tryb dzienny'}" title="${curTheme() === 'dzien' ? 'Noc' : 'Dzień'}">${curTheme() === 'dzien' ? '☾' : '☀'}</button>`;
-document.addEventListener('click', (e) => { if (e.target.closest('[data-themetg]')) { store.set('theme', curTheme() === 'dzien' ? 'noc' : 'dzien'); destroyMap(); render(true); } });
+document.addEventListener('click', (e) => { if (e.target.closest('[data-themetg]')) { store.set('theme', curTheme() === 'dzien' ? 'noc' : 'dzien');
+  // mapa zostaje tam, gdzie była (środek, przybliżenie, bez ponownego dopasowania do sektora)
+  const keep = map ? { c: map.getCenter(), z: map.getZoom(), fs: fittedSector, fa: fittedAll } : null;
+  destroyMap(); if (keep) { fittedSector = keep.fs; fittedAll = keep.fa; keepView = keep; }
+  render(true); keepView = null; } });
 function applyTheme() {
   const mode = store.get('theme', 'auto');
   let t = mode;
@@ -220,11 +224,12 @@ const subHeader = (title, sub, to = null) => `<div class="hdr">${to ? `<button c
 
 /* ---------- mapa (wspólna) ---------- */
 let map = null, layers = null, drawPts = null, mapLayers = {}, selSector = null;
+let keepView = null; // widok mapy do zachowania przy przebudowie ekranu (zmiana dzień/noc)
 function destroyMap() { if (map) { map.stop(); map._animatingZoom = false; map.remove(); map = null; layers = null; mapLayers = {}; fittedSector = null; fittedAll = 0; } } // _animatingZoom: zaplanowane zakończenie animacji zoomu nie sięga do usuniętej mapy
 function ensureMap(el) {
   if (map) return;
   const c = A.action ? [A.action.baseLat, A.action.baseLon] : pos.lat != null ? [pos.lat, pos.lon] : [49.8, 19.05];
-  map = L.map(el, { zoomControl: false, attributionControl: false }).setView(c, me.isCmd ? 15 : 16);
+  map = L.map(el, { zoomControl: false, attributionControl: false }).setView(keepView ? keepView.c : c, keepView ? keepView.z : me.isCmd ? 15 : 16);
   applyLayers(map, mapLayers);
   layers = L.layerGroup().addTo(map);
   map.on('click', (e) => {
@@ -233,7 +238,7 @@ function ensureMap(el) {
     else if (drawPts && drawPts.length < 5) { drawPts.push({ lat: e.latlng.lat, lon: e.latlng.lng }); updateMap(); renderSide(); }
     else if (me.isCmd && dtab === 'wywiad') { wyw.lkp = { lat: e.latlng.lat, lon: e.latlng.lng }; store.set('wywiad', wyw); updateMap(); }
   });
-  if (!me.isCmd && pos.lat != null && !A.action) map.setView([pos.lat, pos.lon], 16);
+  if (!keepView && !me.isCmd && pos.lat != null && !A.action) map.setView([pos.lat, pos.lon], 16);
 }
 /* wybór podkładu i nakładek (arkusz na dole ekranu) */
 function layerSheet() {
@@ -1799,7 +1804,7 @@ function render(force) {
   const newSc = app.querySelector('.scroll, .dgrid'); if (newSc && keepTop) newSc.scrollTop = keepTop;
   app.classList.toggle('cmd', me.isCmd);
   bind();
-  if ($('map')) { ensureMap($('map')); updateMap(); setTimeout(() => { if (!map) return; map.invalidateSize(); fittedAll = 0; fittedSector = null; updateMap(); }, 60); }
+  if ($('map')) { const kv = keepView; ensureMap($('map')); updateMap(); setTimeout(() => { if (!map) return; map.invalidateSize(); if (kv) map.setView(kv.c, kv.z, { animate: false }); else { fittedAll = 0; fittedSector = null; } updateMap(); }, 60); }
   if (me.isCmd && dtab === 'sektory') renderSide();
   if (!me.isCmd && screen === 'punkt') drawCompass();
 }
