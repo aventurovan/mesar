@@ -1,13 +1,13 @@
 /* MeSAR — własne podkłady (ortofotomapa i mapa topograficzna GUGiK dla obszaru działania grupy), z paczek PMTiles w R2.
  *   GET /tiles/<warstwa>/<z>/<x>/<y>.jpg   → kafelek (404 poza obszarem)
- *   warstwy: orto, topo (GUGiK, jpg) i mapa (standardowa mapa OpenStreetMap, png — workflow „Mapa OSM na serwer”)
+ *   warstwy: orto, topo (GUGiK, jpg) i mapa (standardowa mapa OpenStreetMap, png — workflow „Mapa OSM na serwer”), doly (zagłębienia terenu z NMT, png — „Zagłębienia terenu na serwer”)
  *   GET /tiles/<warstwa>/manifest.json     → obszar, przybliżenia, lista paczek
  * Paczki tworzy tools/tiles/harvest.py w workflow „Podkłady na serwer” (z12 → paczka 12-x-y.pmtiles, niżej → base.pmtiles).
  * Dane GUGiK są otwarte („dowolne wykorzystanie”); kafelki są publiczne, z długim cache. */
 import { PMTiles } from 'pmtiles';
 
 const SHARD = 12;
-const LAYER_RE = /^\/tiles\/(orto|topo|mapa)\/(?:(manifest\.json)|(\d{1,2})\/(\d{1,7})\/(\d{1,7})\.(jpg|jpeg|png))$/;
+const LAYER_RE = /^\/tiles\/(orto|topo|mapa|doly)\/(?:(manifest\.json)|(\d{1,2})\/(\d{1,7})\/(\d{1,7})\.(jpg|jpeg|png))$/;
 const cors = { 'Access-Control-Allow-Origin': '*' };
 const files = new Map();   // klucz R2 → PMTiles (nagłówek i katalog w pamięci Workera)
 

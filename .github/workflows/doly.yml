@@ -1,0 +1,33 @@
+# „Zagłębienia terenu” na serwer MeSAR: doły, rowy, wyrobiska i wąskie jary wykryte w numerycznym modelu terenu GUGiK (1 m, dane otwarte).
+# tools/tiles/depressions.py pobiera model przez WCS (GDAL), liczy zagłębienia i wgrywa paczki PMTiles do R2 (tiles/doly/…).
+# Serwuje Worker: api.<domena>/tiles/doly/z/x/y.png. Uruchamiane ręcznie (model terenu zmienia się rzadko).
+name: Zagłębienia terenu na serwer
+
+on:
+  workflow_dispatch:
+    inputs:
+      bbox: { description: 'Obszar lon_min,lat_min,lon_max,lat_max', default: '18.82,49.66,19.27,49.96' }
+      only: { description: 'Test: tylko te paczki, np. 12-2264-1391 (puste = wszystko)', required: false }
+      coverage: { description: 'Identyfikator pokrycia WCS', default: 'DTM_PL-KRON86-NH_TIFF' }
+
+concurrency: { group: tiles-doly, cancel-in-progress: false }
+
+env:
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+jobs:
+  doly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq gdal-bin && pip install --quiet numpy scipy pillow pmtiles
+      - name: Usługa WCS — dostępne pokrycia
+        run: |
+          gdalinfo --version
+          curl -fsS --max-time 90 "https://mapy.geoportal.gov.pl/wss/service/PZGIK/NMT/GRID1/WCS/DigitalTerrainModelFormatTIFF?SERVICE=WCS&REQUEST=GetCapabilities" | grep -o -i '<[a-z:]*CoverageId>[^<]*' | head -20 || echo "nie udało się odczytać listy pokryć"
+      - name: Zagłębienia, paczki PMTiles i wgranie do R2
+        run: |
+          python3 tools/tiles/depressions.py --bbox "${{ inputs.bbox }}" --only "${{ inputs.only }}" --coverage "${{ inputs.coverage }}" --out out \
+            --upload 'npx --yes wrangler@4 r2 object put "mesar-tiles/tiles/doly/{name}" --file "{file}" --remote'

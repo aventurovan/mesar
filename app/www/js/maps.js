@@ -46,7 +46,7 @@ export const OVERLAYS = {
   slope: { grp: 'Teren', name: 'Nachylenie terenu (strome stoki)', kind: 'dem', mode: 'slope' },
   aspect: { grp: 'Teren', name: 'Ekspozycja stoków (strona świata)', kind: 'dem', mode: 'aspect', cmd: true },
   contour: { grp: 'Teren', name: 'Poziomice', kind: 'dem', mode: 'contour' },
-  doly: { grp: 'Teren', name: 'Zagłębienia terenu (doły, rowy, wyrobiska)', kind: 'xyz', url: `${MESAR_TILES}/doly/{z}/{x}/{y}.png`, max: 16, overlay: true, cmd: true, opacity: 0.85, own: true },
+  doly: { grp: 'Teren', name: 'Zagłębienia terenu (doły, rowy, wyrobiska)', kind: 'xyz', url: `${MESAR_TILES}/doly/{z}/{x}/{y}.png`, max: 16, overlay: true, cmd: true, opacity: 0.85, offline: true },
   szczyty: { grp: 'Teren', name: 'Szczyty (Geoportal)', ...wms3(`${GUGIK}/img/guest/WMS/Szczyty`, 'szczyty'), cmd: true },
   grid250: { grp: 'Teren', name: 'Siatka 250 m', kind: 'grid', step: 250 },
   grid1k: { grp: 'Teren', name: 'Siatka 1 km', kind: 'grid', step: 1000 },
@@ -258,6 +258,7 @@ const SLOPE_COL = [[15, null], [25, [255, 214, 0, 120]], [35, [255, 140, 0, 150]
 export const SLOPE_LEGEND = [['15–25°', '#ffd600'], ['25–35°', '#ff8c00'], ['35–45°', '#e61e1e'], ['> 45°', '#8c00aa']];
 // ekspozycja: N, NE, E, SE, S, SW, W, NW — zimne barwy na północy (cień, dłużej leży śnieg), ciepłe na południu
 const ASPECT_COL = [[60, 90, 220], [70, 170, 230], [70, 200, 120], [190, 215, 60], [245, 200, 40], [245, 140, 40], [220, 70, 60], [150, 80, 200]];
+export const DOLY_LEGEND = [['0,3–0,6 m', '#e6d71e'], ['0,6–1 m', '#ff9b14'], ['1–2 m', '#f0321e'], ['2 m i więcej', '#8c23b9']];
 export const ASPECT_LEGEND = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].map((n, i) => [n, `rgb(${ASPECT_COL[i].join(',')})`]);
 /* ---------- wysokość w punkcie (profil pomiaru): ten sam model co nachylenie, kafelki z=13 zapamiętane offline ---------- */
 const demMem = new Map();
@@ -416,7 +417,7 @@ export function tilesFor(bounds, zmin, zmax) {
   }
   return out;
 }
-export const OFFLINE_KEYS = ['ortom', 'topom', 'osmm', 'relief'];
+export const OFFLINE_KEYS = ['ortom', 'topom', 'osmm', 'doly', 'relief'];
 export async function downloadArea(center, radiusKm, keys, onProgress) {
   const k = 111.32, kx = k * Math.cos(center.lat * Math.PI / 180);
   const b = { n: center.lat + radiusKm / k, s: center.lat - radiusKm / k, w: center.lon - radiusKm / kx, e: center.lon + radiusKm / kx };
@@ -429,7 +430,7 @@ export async function downloadArea(center, radiusKm, keys, onProgress) {
   for (const key of keys) {
     const def = BASES[key] || OVERLAYS[key]; if (!def || !(def.gugik || def.offline)) continue;
     const lyr = makeTileLayer(def); lyr.addTo(fake);
-    for (const t of tiles) { const c = L.point(t.x, t.y); c.z = t.z; jobs.push(lyr.getTileUrl(c)); }
+    for (const t of tiles) { if (def.max && t.z > def.max) continue; const c = L.point(t.x, t.y); c.z = t.z; jobs.push(lyr.getTileUrl(c)); }
     fake.removeLayer(lyr);
   }
   fake.remove(); div.remove();
