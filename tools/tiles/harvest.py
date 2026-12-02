@@ -13,7 +13,7 @@ Praca dzielona na paczki (kafelki przybliżenia 12), żeby kilka zadań GitHub A
   python3 harvest.py base  --layer orto --bbox … --zmin 8 --out out            → base.pmtiles z kafelków z12 wszystkich paczek
   --mock: test bez sieci (kolorowe kafelki)
 """
-import argparse, io, json, math, os, sqlite3, sys, time, urllib.request, urllib.error
+import argparse, io, json, math, os, sqlite3, subprocess, sys, time, urllib.request, urllib.error
 from PIL import Image
 from pmtiles.writer import Writer
 from pmtiles.tile import zxy_to_tileid, TileType, Compression
@@ -104,7 +104,21 @@ def cmd_plan(a):
     print(json.dumps(groups))
     print(f'{len(sh)} paczek w {len(groups)} grupach', file=sys.stderr)
 
+def have_tile(base, z, x, y, fmt):
+    """kafelek z naszego serwera (None, gdy go nie ma) — do wznawiania i do budowy niższych przybliżeń"""
+    url = f'{base}/{z}/{x}/{y}.{"jpg" if fmt == "jpeg" else fmt}?t={int(time.time())}'
+    for i in range(3):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'MeSAR-harvest'}), timeout=30) as r:
+                d = r.read(); return d if len(d) > 100 else None
+        except urllib.error.HTTPError as e:
+            if e.code == 404: return None
+        except Exception: pass
+        time.sleep(3)
+    return None
+
 def cmd_shard(a):
+    T0 = time.time(); skipped = failed = done = left = 0
     L = LAYERS[a.layer]; fmt = L['fmt']; z = a.zmax; B = a.block; px = 256 * B
     w, s, e, n = a.bbox
     out = os.path.join(a.out, a.layer); os.makedirs(os.path.join(out, 'z12'), exist_ok=True)
@@ -114,7 +128,9 @@ def cmd_shard(a):
         _, sx, sy = map(int, spec.split('-'))
         x0, x1 = max(X0, sx * f), min(X1, sx * f + f - 1); y0, y1 = max(Y0, sy * f), min(Y1, sy * f + f - 1)
         if x0 > x1 or y0 > y1: continue
-        tiles = {}
+        if a.have and have_tile(a.have, SHARD, sx, sy, fmt): print(f'paczka {spec}: już na serwerze — pomijam', flush=True); skipped += 1; continue
+        if a.budget and (time.time() - T0) / 60 > a.budget: left += 1; continue
+        tiles = {}; bad = False
         blocks = [(bx, by) for by in range(y0 // B, y1 // B + 1) for bx in range(x0 // B, x1 // B + 1)]
         t0 = time.time()
         print(f'paczka {spec}: {len(blocks)} zapytań', flush=True)
@@ -125,7 +141,8 @@ def cmd_shard(a):
             else:
                 q = (f'{L["url"]}?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&LAYERS={L["layers"]}&STYLES=&CRS=EPSG:3857'
                      f'&BBOX={minx:.3f},{miny:.3f},{maxx:.3f},{maxy:.3f}&WIDTH={px}&HEIGHT={px}&FORMAT=image/jpeg')
-                img = Image.open(io.BytesIO(fetch(q))); img.load(); time.sleep(a.pause)
+                try: img = Image.open(io.BytesIO(fetch(q, 8))); img.load(); time.sleep(a.pause)
+                except Exception as ex: print(f'  paczka {spec} PRZERWANA: {ex}', file=sys.stderr, flush=True); bad = True; break
             for j in range(B):
                 for k in range(B):
                     tx, ty = bx * B + k, by * B + j
@@ -134,6 +151,7 @@ def cmd_shard(a):
                     if not blank(part): tiles[(tx, ty)] = encode(part, fmt)
             if (i + 1) % 25 == 0:
                 el = time.time() - t0; print(f'  {i + 1}/{len(blocks)} · {el / 60:.1f} min · zostało ok. {el / (i + 1) * (len(blocks) - i - 1) / 60:.0f} min', flush=True)
+        if bad: failed += 1; time.sleep(60); continue   # niepełnej paczki nie wgrywamy — następne uruchomienie ją powtórzy
         rows = [(z, x, y, d) for (x, y), d in tiles.items()]
         cur = tiles
         for zz in range(z - 1, SHARD - 1, -1):
@@ -143,21 +161,35 @@ def cmd_shard(a):
         name = os.path.join(out, f'{spec}.pmtiles')
         pm_write(name, rows, SHARD, z, a.bbox, fmt, L['name'])
         print(f'  zapisano {name}: {len(rows)} kafelków, {os.path.getsize(name) / 1e6:.0f} MB', flush=True)
+        done += 1
+        if a.upload:   # wgraj od razu i zwolnij dysk — przerwane zadanie nie traci gotowych paczek
+            r = subprocess.run(a.upload.format(file=name, name=os.path.basename(name)), shell=True)
+            if r.returncode == 0: os.remove(name)
+            else: print(f'  wgranie {name} nie powiodło się', file=sys.stderr, flush=True); failed += 1; done -= 1
+    print(f'PODSUMOWANIE: nowe {done}, pominięte (były) {skipped}, nieudane {failed}, nie zdążyłem {left}', flush=True)
+    if os.environ.get('GITHUB_STEP_SUMMARY'): open(os.environ['GITHUB_STEP_SUMMARY'], 'a').write(f'nowe {done} · były {skipped} · nieudane {failed} · zostało {left}\n')
 
 def cmd_base(a):
     L = LAYERS[a.layer]; fmt = L['fmt']
     out = os.path.join(a.out, a.layer); zdir = os.path.join(out, 'z12')
     cur = {}
+    if a.have:   # z12 bierzemy z serwera: obejmuje też paczki z poprzednich uruchomień
+        os.makedirs(zdir, exist_ok=True)
+        for (x, y) in shard_list(a.bbox):
+            d = have_tile(a.have, SHARD, x, y, fmt)
+            if d: open(os.path.join(zdir, f'{x}-{y}.{fmt}'), 'wb').write(d)
+    all_sh = shard_list(a.bbox)
     for fn in os.listdir(zdir) if os.path.isdir(zdir) else []:
         x, y = fn.split('.')[0].split('-'); cur[(int(x), int(y))] = open(os.path.join(zdir, fn), 'rb').read()
+    missing = [f'{SHARD}-{x}-{y}' for (x, y) in all_sh if (x, y) not in cur]
     rows = []
     for zz in range(SHARD - 1, a.zmin - 1, -1):
         cur = downscale(cur, fmt); rows += [(zz, x, y, d) for (x, y), d in cur.items()]
     n = pm_write(os.path.join(out, 'base.pmtiles'), rows, a.zmin, SHARD - 1, a.bbox, fmt, L['name'])
     files = (['base.pmtiles'] if n else []) + sorted(f'{SHARD}-' + fn.split('.')[0] + '.pmtiles' for fn in (os.listdir(zdir) if os.path.isdir(zdir) else []))
-    json.dump({'layer': a.layer, 'format': fmt, 'zmin': a.zmin, 'zmax': a.zmax, 'shard': SHARD, 'bbox': a.bbox, 'files': files, 'updated': time.strftime('%Y-%m-%d')},
+    json.dump({'layer': a.layer, 'format': fmt, 'zmin': a.zmin, 'zmax': a.zmax, 'shard': SHARD, 'bbox': a.bbox, 'files': files, 'missing': missing, 'updated': time.strftime('%Y-%m-%d')},
               open(os.path.join(out, 'manifest.json'), 'w'), indent=1)
-    print(f'base.pmtiles: {n} kafelków; paczek razem: {len(files)}')
+    print(f'base.pmtiles: {n} kafelków; paczek razem: {len(files)}; brakuje: {len(missing)} z {len(all_sh)}')
 
 def main():
     ap = argparse.ArgumentParser()
@@ -169,6 +201,9 @@ def main():
     ap.add_argument('--block', type=int, default=4, help='kafelki w boku jednego zapytania WMS (4 → 1024 px)')
     ap.add_argument('--pause', type=float, default=0.3, help='przerwa między zapytaniami [s]')
     ap.add_argument('--out', default='out'); ap.add_argument('--mock', action='store_true')
+    ap.add_argument('--have', default='', help='adres warstwy na naszym serwerze, np. https://api.mesar.pl/tiles/orto — pomijaj paczki, które już tam są')
+    ap.add_argument('--upload', default='', help='polecenie wgrania jednej paczki; {file} = ścieżka, {name} = nazwa pliku')
+    ap.add_argument('--budget', type=float, default=0, help='po tylu minutach nie zaczynaj kolejnych paczek')
     a = ap.parse_args()
     {'plan': cmd_plan, 'shard': cmd_shard, 'base': cmd_base}[a.cmd](a)
 

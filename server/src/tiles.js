@@ -43,7 +43,7 @@ export async function tilesRoute(req, env, url, ctx) {
   if (!p) { p = new PMTiles(new R2Source(env.TILES, key)); files.set(key, p); if (files.size > 200) files.delete(files.keys().next().value); }
   let t;
   try { t = await p.getZxy(z, x, y); } catch { files.delete(key); t = null; }
-  if (!t || !t.data) return new Response('poza obszarem', { status: 404, headers: { ...cors, 'cache-control': 'public, max-age=86400' } });
+  if (!t || !t.data) return new Response('poza obszarem', { status: 404, headers: { ...cors, 'cache-control': 'public, max-age=3600' } });
   const res = new Response(t.data, { headers: { ...cors, 'content-type': m[6] === 'png' ? 'image/png' : 'image/jpeg', 'cache-control': 'public, max-age=2592000, immutable' } });
   ctx && ctx.waitUntil(cache.put(req, res.clone()));
   return res;

@@ -1,6 +1,7 @@
 # Podkłady na serwer MeSAR: ściąga z GUGiK (otwarte dane) ortofotomapę albo mapę topograficzną dla obszaru działania grupy,
 # pakuje w PMTiles (tools/tiles/harvest.py) i wgrywa do Cloudflare R2 (kosz mesar-tiles). Serwuje je Worker: api.<domena>/tiles/…
-# Uruchamiane ręcznie (Actions → Podkłady na serwer → Run workflow). Kilka zadań naraz, każde jedno zapytanie do GUGiK naraz.
+# Uruchamiane ręcznie (Actions → Podkłady na serwer → Run workflow). Wznawialne: gotowe paczki są pomijane, więc po błędach GUGiK wystarczy uruchomić ponownie.
+# Kilka zadań naraz, każde jedno zapytanie do GUGiK naraz.
 name: Podkłady na serwer
 
 on:
@@ -44,22 +45,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: pip install --quiet pillow pmtiles
-      - name: Pobieranie z GUGiK i paczki PMTiles
-        run: python3 tools/tiles/harvest.py shard --layer ${{ inputs.layer }} --bbox '${{ inputs.bbox }}' --zmax ${{ inputs.zmax }} --shards '${{ matrix.shards }}' --out out
-      - name: Wgranie do R2
+      - name: Pobieranie z GUGiK, paczki PMTiles i wgranie do R2 (paczka po paczce, z pomijaniem gotowych)
         run: |
-          for f in out/${{ inputs.layer }}/*.pmtiles; do
-            [ -f "$f" ] || continue
-            npx --yes wrangler@4 r2 object put "mesar-tiles/tiles/${{ inputs.layer }}/$(basename $f)" --file "$f" --content-type application/octet-stream --remote
-          done
-      - id: name
-        run: echo "n=$(echo '${{ matrix.shards }}' | cut -d, -f1)" >> $GITHUB_OUTPUT
-      - uses: actions/upload-artifact@v4
-        with:
-          name: z12-${{ steps.name.outputs.n }}
-          path: out/${{ inputs.layer }}/z12/
-          if-no-files-found: ignore
-          retention-days: 3
+          python3 tools/tiles/harvest.py shard --layer ${{ inputs.layer }} --bbox '${{ inputs.bbox }}' --zmax ${{ inputs.zmax }} --shards '${{ matrix.shards }}' --out out \
+            --have "https://api.${{ vars.MESAR_DOMAIN }}/tiles/${{ inputs.layer }}" --budget 300 \
+            --upload 'npx --yes wrangler@4 r2 object put "mesar-tiles/tiles/${{ inputs.layer }}/{name}" --file "{file}" --content-type application/octet-stream --remote'
 
   base:
     needs: shard
@@ -68,16 +58,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: pip install --quiet pillow pmtiles
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: z12-*
-          path: out/${{ inputs.layer }}/z12
-          merge-multiple: true
       - name: Niższe przybliżenia i spis
-        run: python3 tools/tiles/harvest.py base --layer ${{ inputs.layer }} --bbox '${{ inputs.bbox }}' --zmax ${{ inputs.zmax }} --out out
+        run: python3 tools/tiles/harvest.py base --layer ${{ inputs.layer }} --bbox '${{ inputs.bbox }}' --zmax ${{ inputs.zmax }} --out out --have "https://api.${{ vars.MESAR_DOMAIN }}/tiles/${{ inputs.layer }}"
       - name: Wgranie do R2
         run: |
           for f in base.pmtiles manifest.json; do
             npx --yes wrangler@4 r2 object put "mesar-tiles/tiles/${{ inputs.layer }}/$f" --file "out/${{ inputs.layer }}/$f" --remote
           done
-          echo "Gotowe: $(python3 -c "import json;m=json.load(open('out/${{ inputs.layer }}/manifest.json'));print(len(m['files']),'paczek')")" >> $GITHUB_STEP_SUMMARY
+          echo "Gotowe: $(python3 -c "import json;m=json.load(open('out/${{ inputs.layer }}/manifest.json'));print(len(m['files']),'paczek na serwerze, brakuje',len(m.get('missing',[])))")" >> $GITHUB_STEP_SUMMARY
