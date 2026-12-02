@@ -15,8 +15,8 @@ import harvest as H
 
 WCS = 'https://mapy.geoportal.gov.pl/wss/service/PZGIK/NMT/GRID1/WCS/DigitalTerrainModelFormatTIFF'
 ZMAX, PAD, WIN = 16, 32, 21          # okno domknięcia 21 px ≈ 32 m
-CLASSES = [(0.3, (230, 215, 30, 150)), (0.6, (255, 155, 20, 185)), (1.0, (240, 50, 30, 205)), (2.0, (140, 35, 185, 225))]
-LEGEND = [['0,3–0,6 m', '#e6d71e'], ['0,6–1 m', '#ff9b14'], ['1–2 m', '#f0321e'], ['2 m i więcej', '#8c23b9']]
+CLASSES = [(0.6, (230, 215, 30, 160)), (1.0, (255, 155, 20, 190)), (2.0, (240, 50, 30, 210)), (3.0, (140, 35, 185, 225))]   # płytsze niż 0,6 m to w zabudowie głównie szum
+LEGEND = [['0,6–1 m', '#e6d71e'], ['1–2 m', '#ff9b14'], ['2–3 m', '#f0321e'], ['3 m i więcej', '#8c23b9']]
 
 def dem_for(sx, sy, cov, tmp):
     f = 2 ** (ZMAX - H.SHARD); n = 256 * f
@@ -46,10 +46,10 @@ def classify(dem):
     depth[ndimage.binary_dilation(bad, iterations=WIN)] = 0
     cls = np.zeros(dem.shape, np.uint8)
     for i, (t, _) in enumerate(CLASSES): cls[depth >= t] = i + 1
-    # pojedyncze piksele to szum modelu — zostają tylko plamy od ok. 6 m² wzwyż
+    # pojedyncze piksele to szum modelu — zostają tylko plamy od ok. 20 m² wzwyż
     lab, n = ndimage.label(cls > 0)
     if n:
-        sizes = ndimage.sum(cls > 0, lab, range(1, n + 1)); cls[np.isin(lab, np.nonzero(sizes < 3)[0] + 1)] = 0
+        sizes = ndimage.sum(cls > 0, lab, range(1, n + 1)); cls[np.isin(lab, np.nonzero(sizes < 8)[0] + 1)] = 0
     return cls[PAD:-PAD, PAD:-PAD]
 
 PAL = np.array([(0, 0, 0, 0)] + [c for _, c in CLASSES], np.uint8)

@@ -46,7 +46,7 @@ export const OVERLAYS = {
   slope: { grp: 'Teren', name: 'Nachylenie terenu (strome stoki)', kind: 'dem', mode: 'slope' },
   aspect: { grp: 'Teren', name: 'Ekspozycja stoków (strona świata)', kind: 'dem', mode: 'aspect', cmd: true },
   contour: { grp: 'Teren', name: 'Poziomice', kind: 'dem', mode: 'contour' },
-  doly: { grp: 'Teren', name: 'Zagłębienia terenu (doły, rowy, wyrobiska)', kind: 'xyz', url: `${MESAR_TILES}/doly/{z}/{x}/{y}.png`, max: 16, overlay: true, cmd: true, opacity: 0.85, offline: true },
+  doly: { grp: 'Teren', name: 'Zagłębienia terenu (doły, rowy, koryta potoków)', kind: 'xyz', url: `${MESAR_TILES}/doly/{z}/{x}/{y}.png`, max: 16, overlay: true, cmd: true, opacity: 0.85, offline: true },
   szczyty: { grp: 'Teren', name: 'Szczyty (Geoportal)', ...wms3(`${GUGIK}/img/guest/WMS/Szczyty`, 'szczyty'), cmd: true },
   grid250: { grp: 'Teren', name: 'Siatka 250 m', kind: 'grid', step: 250 },
   grid1k: { grp: 'Teren', name: 'Siatka 1 km', kind: 'grid', step: 1000 },
@@ -56,7 +56,6 @@ export const OVERLAYS = {
   bdlLow: { grp: 'Las', name: 'Obwody łowieckie (BDL)', kind: 'wmsauto', url: `${BDL}/WMS_Obwody_lowieckie/MapServer/WMSServer`, minZoom: 9, opacity: 0.7, cmd: true },
   parcels: { grp: 'Adresy i drogi', name: 'Działki ewidencyjne', ...wms('https://integracja.gugik.gov.pl/cgi-bin/KrajowaIntegracjaEwidencjiGruntow', 'dzialki,numery_dzialek', { transparent: true, crs: L.CRS.EPSG3857, version: '1.1.1' }), minZoom: 15 },
   adresy: { grp: 'Adresy i drogi', name: 'Adresy — numery domów (Geoportal)', kind: 'wmsauto', url: `${GEXT}/KrajowaIntegracjaNumeracjiAdresowej`, minZoom: 16, opacity: 1, cmd: true },
-  pikietaz: { grp: 'Adresy i drogi', name: 'Drogi i pikietaż — słupki kilometrowe (Geoportal)', kind: 'wmsauto', url: `${GEXT}/OSM/SiecDrogowaOSM`, minZoom: 12, opacity: 0.9, cmd: true },
   esrinames: { grp: 'Adresy i drogi', name: 'Nazwy miejscowości na zdjęciu (Esri)', kind: 'xyz', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', max: 19, overlay: true, cmd: true },
   esriroads: { grp: 'Adresy i drogi', name: 'Drogi na zdjęciu (Esri)', kind: 'xyz', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', max: 19, overlay: true, cmd: true },
   hike: { grp: 'Szlaki', name: 'Szlaki piesze', kind: 'xyz', url: 'https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png', max: 18, overlay: true },
@@ -258,7 +257,7 @@ const SLOPE_COL = [[15, null], [25, [255, 214, 0, 120]], [35, [255, 140, 0, 150]
 export const SLOPE_LEGEND = [['15–25°', '#ffd600'], ['25–35°', '#ff8c00'], ['35–45°', '#e61e1e'], ['> 45°', '#8c00aa']];
 // ekspozycja: N, NE, E, SE, S, SW, W, NW — zimne barwy na północy (cień, dłużej leży śnieg), ciepłe na południu
 const ASPECT_COL = [[60, 90, 220], [70, 170, 230], [70, 200, 120], [190, 215, 60], [245, 200, 40], [245, 140, 40], [220, 70, 60], [150, 80, 200]];
-export const DOLY_LEGEND = [['0,3–0,6 m', '#e6d71e'], ['0,6–1 m', '#ff9b14'], ['1–2 m', '#f0321e'], ['2 m i więcej', '#8c23b9']];
+export const DOLY_LEGEND = [['0,6–1 m', '#e6d71e'], ['1–2 m', '#ff9b14'], ['2–3 m', '#f0321e'], ['3 m i więcej', '#8c23b9']];
 export const ASPECT_LEGEND = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].map((n, i) => [n, `rgb(${ASPECT_COL[i].join(',')})`]);
 /* ---------- wysokość w punkcie (profil pomiaru): ten sam model co nachylenie, kafelki z=13 zapamiętane offline ---------- */
 const demMem = new Map();

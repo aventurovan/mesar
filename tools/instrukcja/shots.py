@@ -148,7 +148,7 @@ def ratownik(b):
 def kontrola(b):
     """Zrzuty kontrolne (nie do instrukcji): czy nakładki z usług publicznych i nasze warstwy naprawdę się rysują."""
     sets = [('kolej', 'osmm', ['plkLinie', 'plkPrzej', 'plkPkt'], 0), ('lotnictwo', 'osmm', ['pansa', 'pansaDss', 'pansaTwr', 'pansaObst'], -1), ('woda-pozar', 'osmm', ['powodz', 'bdlPoz', 'bdlZagr'], 0),
-            ('adresy', 'ortom', ['adresy', 'pikietaz', 'esrinames', 'esriroads'], 1), ('las', 'osmm', ['bdlLow', 'szczyty', 'bdl'], -1), ('teren', 'osmm', ['aspect', 'doly'], 0), ('doly', 'ortom', ['doly'], 0), ('doly-blisko', 'osmm', ['doly'], 1),
+            ('adresy', 'ortom', ['adresy', 'esrinames', 'esriroads'], 1), ('las', 'osmm', ['bdlLow', 'szczyty', 'bdl'], -1), ('teren', 'osmm', ['aspect', 'doly'], 0), ('doly', 'ortom', ['doly'], 0), ('doly-blisko', 'osmm', ['doly'], 1),
             ('esri', 'esri', [], 0), ('cyclosm', 'cyclosm', [], 0), ('hot', 'hot', [], 0), ('esritopo', 'esritopo', [], 0)]
     for name, base, over, dz in sets:
         ctx = b.new_context(viewport={'width': 1100, 'height': 760}, locale='pl-PL', timezone_id='Europe/Warsaw')
