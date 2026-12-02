@@ -30,12 +30,12 @@ jobs:
         env:
           SHOTS_BASE: ${{ inputs.baza }}
           SHOTS_OUT: ${{ runner.temp }}/shots
-        run: python tools/instrukcja/shots.py
+        run: python tools/instrukcja/shots.py | tee "$RUNNER_TEMP/shots.log"; mkdir -p tools/instrukcja/kontrola; cp "$RUNNER_TEMP/shots.log" tools/instrukcja/kontrola/wynik.txt
       - uses: actions/upload-artifact@v4
         with: { name: zrzuty, path: '${{ runner.temp }}/shots' }
       - name: Zapisz w repozytorium
         if: inputs.zapisz == 'tak'
         run: |
-          python tools/instrukcja/pack.py "$RUNNER_TEMP/shots" site/public/instrukcja/img
+          python tools/instrukcja/pack.py "$RUNNER_TEMP/shots" site/public/instrukcja/img tools/instrukcja/kontrola
           git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add site/public/instrukcja/img && git commit -m "Zrzuty do instrukcji (automat)" && git push || echo "bez zmian"
+          git add site/public/instrukcja/img tools/instrukcja/kontrola && git commit -m "Zrzuty do instrukcji (automat)" && git push || echo "bez zmian"

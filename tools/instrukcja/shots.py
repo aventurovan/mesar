@@ -145,10 +145,30 @@ def ratownik(b):
     ctx.close()
 
 
+def kontrola(b):
+    """Zrzuty kontrolne (nie do instrukcji): czy nakładki z usług publicznych i nasze warstwy naprawdę się rysują."""
+    sets = [('kolej', 'osmm', ['plkLinie', 'plkPrzej', 'plkPkt'], 0), ('lotnictwo', 'osmm', ['pansa', 'pansaDss', 'pansaTwr', 'pansaObst'], -3), ('woda-pozar', 'osmm', ['powodz', 'bdlPoz', 'bdlZagr'], -1),
+            ('adresy', 'ortom', ['adresy', 'pikietaz', 'esrinames', 'esriroads'], 2), ('las', 'osmm', ['bdlLow', 'szczyty', 'bdl'], -2), ('teren', 'osmm', ['aspect', 'doly'], 0), ('doly', 'ortom', ['doly'], 1),
+            ('esri', 'esri', [], 0), ('cyclosm', 'cyclosm', [], 0), ('hot', 'hot', [], 0), ('esritopo', 'esritopo', [], 0)]
+    for name, base, over, dz in sets:
+        ctx = b.new_context(viewport={'width': 1100, 'height': 760}, locale='pl-PL', timezone_id='Europe/Warsaw')
+        c = ctx.new_page(); bad = []
+        c.on('response', lambda r: r.status >= 400 and not any(h in r.url for h in ('127.0.0.1', 'api.mesar.pl/tiles/mapa', 'api.mesar.pl/tiles/orto')) and bad.append(f'{r.status} {r.url.split("?")[0][:90]}'))
+        ls = {'mesar.roleChosen': 'true', 'mesar.myId': '0', 'mesar.theme': '"dzien"', 'mesar.dtab': '"mapa"', 'mesar.mapcfg': json.dumps({'base': base, 'over': over})}
+        c.add_init_script("if(!sessionStorage.getItem('x')){sessionStorage.setItem('x','1');localStorage.clear();" + ''.join(f"localStorage.setItem({json.dumps(k)}, {json.dumps(v)});" for k, v in ls.items()) + "}")
+        c.goto(f'http://127.0.0.1:{PORT}/index.html'); c.wait_for_timeout(2500)
+        box = c.locator('#map').bounding_box(); c.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+        for _ in range(abs(dz)): c.mouse.wheel(0, -400 if dz > 0 else 400); c.wait_for_timeout(700)
+        shot(c, 'v-' + name, wait=6000)
+        if bad: problems.append(f'v-{name}: ' + '; '.join(sorted(set(bad))[:6]))
+        ctx.close()
+
+
 with sync_playwright() as p:
     b = p.chromium.launch()
     if ONLY in ('', 'dowodca'): dowodca(b)
     if ONLY in ('', 'ratownik'): ratownik(b)
+    if ONLY in ('', 'kontrola'): kontrola(b)
     b.close()
 srv.shutdown()
 print('zrzuty:', len(made), ' '.join(made))
