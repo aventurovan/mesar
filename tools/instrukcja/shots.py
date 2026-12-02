@@ -107,6 +107,10 @@ def dowodca(b):
     def osm2():
         c.click('#osmGet'); c.wait_for_timeout(6000); close_sheet(c)
     step('osm pobierz', osm2); shot(c, 'd-osm-mapa', wait=2500)
+    def osmbase():
+        c.click('[data-layers]'); c.wait_for_selector('#sheet', timeout=5000); c.click('#sheet [data-base="osmm"]'); c.wait_for_timeout(500); close_sheet(c)
+    step('podkład OSM', osmbase); shot(c, 'd-mapa-osm-noc', wait=3000)
+    step('dzień', lambda: c.locator('[data-themetg]').first.click()); shot(c, 'd-mapa-osm-dzien', wait=3000)
     ctx.close()
 
 
