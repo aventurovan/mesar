@@ -111,4 +111,5 @@ Kontrola po wdrożeniu: `https://api.mesar.pl/health`, `https://app.mesar.pl`, w
 ## Zagłębienia terenu na własnym serwerze
 
 - `tiles/doly/…pmtiles` w R2 (z12–z16, przezroczyste PNG): doły, rowy, wyrobiska i wąskie jary wykryte w modelu terenu GUGiK 1 m. Workflow **„Zagłębienia terenu na serwer”** (`doly.yml`, ręcznie): `tools/tiles/depressions.py` pobiera model przez WCS `…/PZGIK/NMT/GRID1/WCS/DigitalTerrainModelFormatTIFF` (pokrycie `DTM_PL-KRON86-NH_TIFF`, GDAL, blokami 1024 px, czas odpowiedzi 600 s — domyślne 30 s nie wystarcza), liczy głębokość względem otoczenia (domknięcie morfologiczne oknem ok. 30 m) i klasy 0,6 / 1 / 2 / 3 m.
+- Stan 3.12.2026: cały obszar policzony i wgrany (6 grup, ok. 2 h, bez błędów).
 - Worker: `https://api.mesar.pl/tiles/doly/<z>/<x>/<y>.png`. Zrzuty kontrolne nakładek: `tools/instrukcja/kontrola/` (robi je workflow „Zrzuty do instrukcji”, plik `wynik.txt` wymienia usługi, które odpowiedziały błędem).
