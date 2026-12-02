@@ -22,13 +22,17 @@ def dem_for(sx, sy, cov, tmp):
     f = 2 ** (ZMAX - H.SHARD); n = 256 * f
     minx, _, _, maxy = H.tile_bounds_3857(sx * f, sy * f, ZMAX); _, miny, maxx, _ = H.tile_bounds_3857(sx * f + f - 1, sy * f + f - 1, ZMAX)
     px = (maxx - minx) / n; out = os.path.join(tmp, f'dem-{sx}-{sy}.tif')
+    # opis usługi dla sterownika WCS: dłuższy czas na odpowiedź i pobieranie blokami (domyślne 30 s nie wystarcza na cały obszar naraz)
+    svc = os.path.join(tmp, 'nmt-wcs.xml')
+    open(svc, 'w').write(f'<WCS_GDAL><ServiceURL>{WCS}?</ServiceURL><CoverageName>{cov}</CoverageName><Timeout>600</Timeout><BlockXSize>1024</BlockXSize><BlockYSize>1024</BlockYSize></WCS_GDAL>')
     cmd = ['gdalwarp', '-q', '-overwrite', '-t_srs', 'EPSG:3857', '-te', str(minx - PAD * px), str(miny - PAD * px), str(maxx + PAD * px), str(maxy + PAD * px),
            '-ts', str(n + 2 * PAD), str(n + 2 * PAD), '-r', 'bilinear', '-ot', 'Float32', '-of', 'GTiff', '-co', 'COMPRESS=NONE', '-dstnodata', '-9999',
-           '--config', 'GDAL_HTTP_TIMEOUT', '180', '--config', 'GDAL_HTTP_MAX_RETRY', '5', '--config', 'GDAL_HTTP_RETRY_DELAY', '10', f'WCS:{WCS}?coverage={cov}', out]
+           '--config', 'GDAL_HTTP_TIMEOUT', '600', '-wm', '1024', '--config', 'GDAL_HTTP_MAX_RETRY', '5', '--config', 'GDAL_HTTP_RETRY_DELAY', '10', svc, out]
     for i in range(3):
         r = subprocess.run(cmd, capture_output=True, text=True)
         if r.returncode == 0 and os.path.exists(out): break
         print(f'  gdalwarp ({i + 1}/3): {r.stderr.strip()[:300]}', file=sys.stderr, flush=True); time.sleep(20)
+        if os.path.exists(svc): open(svc, 'w').write(f'<WCS_GDAL><ServiceURL>{WCS}?</ServiceURL><CoverageName>{cov}</CoverageName><Timeout>600</Timeout><BlockXSize>1024</BlockXSize><BlockYSize>1024</BlockYSize></WCS_GDAL>')
     else: raise RuntimeError('nie udało się pobrać modelu terenu')
     Image.MAX_IMAGE_PIXELS = None
     a = np.array(Image.open(out), dtype=np.float32); os.remove(out)
