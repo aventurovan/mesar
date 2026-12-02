@@ -283,3 +283,29 @@ a, a:visited { color: var(--acc); font-weight: 600; text-underline-offset: 2px; 
 /* pomiar linią na mapie dowódcy */
 .measbox { position: absolute; left: 12px; bottom: 12px; z-index: 601; width: min(340px, calc(100% - 24px)); background: var(--surf); border: 1px solid var(--bord); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
 .measbox.hidden { display: none; }
+
+/* warstwy mapy: szybki przełącznik, zestawy, paski włączonych nakładek, panel z boku */
+.lyquick { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; position: relative; }
+.lyseg { display: flex; border: 1px solid var(--bord); border-radius: 12px; overflow: hidden; background: var(--surf); }
+.lyseg button { min-height: 44px; padding: 0 12px; border: 0; border-left: 1px solid var(--bord); background: var(--surf); color: var(--text); font: inherit; font-weight: 600; font-size: 13px; cursor: pointer; }
+.lyseg button:first-child { border-left: 0; }
+.lyseg button.on { background: var(--acc); color: var(--on-acc); font-weight: 800; }
+.lymenu { display: flex; flex-direction: column; gap: 6px; width: 250px; background: var(--surf); border: 1px solid var(--bord); border-radius: 14px; padding: 8px; }
+.lypreset { text-align: left; min-height: 48px; padding: 6px 12px; border-radius: 10px; border: 1px solid var(--bord); background: var(--surf2); color: var(--text); font: inherit; cursor: pointer; }
+.lypreset b { display: block; font-size: 14px; } .lypreset span { display: block; font-size: 12px; color: var(--muted); }
+.lypreset.on { border-color: var(--acc); } .lypreset.on b { color: var(--acc); }
+.lychips { position: absolute; left: 12px; bottom: 12px; right: 270px; z-index: 600; display: flex; gap: 6px; flex-wrap: wrap; pointer-events: none; }
+.lychip { pointer-events: auto; display: flex; align-items: center; gap: 6px; padding: 5px 5px 5px 12px; border-radius: 999px; background: var(--surf); border: 1px solid var(--bord); font-size: 13px; font-weight: 600; }
+.lychip button { width: 30px; height: 30px; border-radius: 50%; border: 0; background: var(--surf2); color: var(--text); cursor: pointer; font: inherit; }
+.lybase { display: flex; gap: 4px; } .lybase .stbtn { flex: 1; min-width: 0; }
+.lystar { width: 40px; border-radius: 10px; border: 1px solid var(--bord); background: var(--surf2); color: var(--muted); cursor: pointer; font-size: 16px; }
+.lystar.on { color: var(--acc); border-color: var(--acc); }
+.lygrp { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--bord); background: var(--surf2); color: var(--text); font: inherit; font-weight: 800; font-size: 14px; cursor: pointer; }
+.lycount { padding: 2px 8px; border-radius: 999px; background: var(--acc); color: var(--on-acc); font-size: 12px; }
+.lymini { min-height: 32px; padding: 0 9px; }
+#lyQ { min-height: 44px; font-size: 14px; }
+#sheet.side { background: none; pointer-events: none; justify-content: flex-end; align-items: stretch; padding: 0; }
+#sheet.side .sheetbox { pointer-events: auto; width: 390px; max-width: 390px; max-height: none; height: 100%; border-radius: 0; border-width: 0 0 0 1px; overflow-y: auto; }
+/* panel warstw otwarty: mapa zwęża się do krawędzi panelu, prawa kolumna ekranu chowa się na ten czas */
+body.lyopen .dbody { padding-right: 390px; }
+body.lyopen .dbody > .dcol.r { display: none; }

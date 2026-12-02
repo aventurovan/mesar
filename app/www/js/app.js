@@ -261,7 +261,7 @@ async function lkpSearch() {
     res.querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => { const x = list[+b.dataset.i]; res.classList.add('hidden'); setLkp(+x.lat, +x.lon, 16); }));
   } catch { res.innerHTML = '<div class="t13 muted" style="padding:8px 10px">Wyszukiwanie adresu wymaga internetu. Współrzędne działają zawsze.</div>'; }
 }
-function go(s) { lkpFull = false; linePts = null; measPts = null; if (me.isCmd) { dtab = s; store.set('dtab', s); } else { screen = s; store.set('screen', s); } destroyMap(); render(true); }
+function go(s) { lkpFull = false; linePts = null; measPts = null; presetMenu = false; if (layerDraw && $('sheet')) { $('sheet').remove(); layerDraw = null; } document.body.classList.remove('lyopen'); if (me.isCmd) { dtab = s; store.set('dtab', s); } else { screen = s; store.set('screen', s); } destroyMap(); render(true); }
 function renderTabs() {
   // pasek dolny tylko na mapie ratownika (podstrony mają przycisk „wstecz”, jak na makiecie)
   if (me.isCmd) { tabsEl.classList.add('hidden'); return; }
@@ -293,31 +293,102 @@ function ensureMap(el) {
   });
   if (!keepView && !me.isCmd && pos.lat != null && !A.action) map.setView([pos.lat, pos.lon], 16);
 }
-/* wybór podkładu i nakładek (arkusz na dole ekranu) */
+/* ---------- wybór warstw: szybki przełącznik podkładu i zestawy na mapie, pełna lista w panelu z boku (telefon: arkusz od dołu) ---------- */
+const BASE_SHORT = { ortom: 'Zdjęcie', osmm: 'Mapa', topom: 'Topo', osm: 'OSM', topo: 'Topo GUGiK', orto: 'Orto', ortohr: 'Orto HR', otm: 'OpenTopo', mapycz: 'Mapy.com', mapyzima: 'Zima', esri: 'Esri', esritopo: 'Esri Topo', cyclosm: 'CyclOSM', hot: 'Miasto', none: 'Brak' };
+const favBases = () => { const f = (mapCfg().fav || ['ortom', 'osmm', 'topom']).filter((k) => BASES[k]); return f.length ? f.slice(0, 3) : ['ortom', 'osmm', 'topom']; };
+/* zestawy: podkład + nakładki pod typ działań; własne zestawy dowódcy w store 'mapPresets' */
+const MAP_PRESETS = [
+  { id: 'las', name: 'Las', base: 'ortom', over: ['bdl', 'hike', 'doly'], sub: 'zdjęcie · oddziały leśne · szlaki · zagłębienia' },
+  { id: 'miasto', name: 'Miasto', base: 'osmm', over: ['adresy', 'plkPrzej'], sub: 'mapa OSM · adresy · przejazdy kolejowe' },
+  { id: 'woda', name: 'Woda', base: 'ortom', over: ['powodz', 'doly', 'water'], sub: 'zdjęcie · powódź · zagłębienia · hydranty' },
+  { id: 'dron', name: 'Dron', base: 'ortom', over: ['pansa', 'pansaObst'], sub: 'zdjęcie · strefy PANSA · przeszkody' },
+  { id: 'gory', name: 'Góry', base: 'topom', over: ['slope', 'contour', 'hike'], sub: 'topo · nachylenie · poziomice · szlaki' },
+];
+const userPresets = () => store.get('mapPresets', []);
+const allPresets = () => [...MAP_PRESETS, ...userPresets()];
+const presetSub = (p) => p.sub || [BASE_SHORT[p.base] || '', ...p.over.map((k) => ((OVERLAYS[k] || {}).name || '').replace(/\s*\(.*\)$/, '').split(/[,:—]/)[0].trim().toLowerCase()).filter(Boolean)].join(' · ');
+const samePreset = (p, c) => p.base === c.base && p.over.length === (c.over || []).length && p.over.every((k) => (c.over || []).includes(k));
+function setLayers(fn) { const x = mapCfg(); fn(x); setMapCfg(x); if (map) applyLayers(map, mapLayers); refreshLayerUi(); }
+function applyPreset(p) { setLayers((x) => { x.base = BASES[p.base] && !(BASES[p.base].needsKey && !mapyKey()) ? p.base : x.base; x.over = [...p.over.filter((k) => OVERLAYS[k]), ...(x.over || []).filter((k) => k.startsWith('user:'))]; if (p.op) x.op = { ...(x.op || {}), ...p.op }; }); toast(`Zestaw: ${p.name}`, 1800); }
+let presetMenu = false, layerDraw = null;
+/* przyciski na mapie dowódcy: dokładane obok przycisku warstw po każdym narysowaniu ekranu */
+function mountLayerUi() {
+  if (!me.isCmd) return;
+  const lb = app.querySelector('.dmap [data-layers], .lkpbox [data-layers]'); if (!lb || !$('map')) return;
+  const host = lb.parentElement;
+  let q = host.querySelector('#lyQuick'); if (!q) { q = document.createElement('div'); q.id = 'lyQuick'; q.className = 'lyquick'; lb.insertAdjacentElement('afterend', q); }
+  const c = mapCfg(), fav = favBases();
+  q.innerHTML = `<div class="lyseg" role="group" aria-label="Podkład mapy">${fav.map((k) => `<button class="${c.base === k ? 'on' : ''}" data-qbase="${k}">${BASE_SHORT[k] || BASES[k].name}</button>`).join('')}</div>
+    <button class="btn small ${presetMenu ? 'on' : ''}" id="lyPresetBtn" style="background:${presetMenu ? '' : 'var(--surf)'}">Zestawy</button>
+    ${presetMenu ? `<div class="lymenu">${allPresets().map((p, i) => `<button class="lypreset ${samePreset(p, c) ? 'on' : ''}" data-preset="${i}"><b>${esc(p.name)}</b><span>${esc(presetSub(p))}</span></button>`).join('')}<button class="btn small" id="lyPresetSave" style="border-style:dashed">+ Zapisz obecny układ</button>${userPresets().length ? '<button class="btn small" id="lyPresetDel">Usuń własny zestaw…</button>' : ''}</div>` : ''}`;
+  q.querySelectorAll('[data-qbase]').forEach((b) => (b.onclick = () => setLayers((x) => { x.base = b.dataset.qbase; })));
+  q.querySelector('#lyPresetBtn').onclick = () => { presetMenu = !presetMenu; mountLayerUi(); };
+  q.querySelectorAll('[data-preset]').forEach((b) => (b.onclick = () => { presetMenu = false; applyPreset(allPresets()[+b.dataset.preset]); }));
+  if (q.querySelector('#lyPresetSave')) q.querySelector('#lyPresetSave').onclick = () => {
+    const name = (prompt('Nazwa zestawu (np. „Nocne poszukiwania”):') || '').trim().slice(0, 24); if (!name) return;
+    const x = mapCfg(); store.set('mapPresets', [...userPresets().filter((p) => p.name !== name), { id: 'u' + Date.now().toString(36), name, base: x.base, over: (x.over || []).filter((k) => OVERLAYS[k]), op: x.op || {} }].slice(-8));
+    presetMenu = false; mountLayerUi(); toast(`Zapisano zestaw „${name}”`, 2000);
+  };
+  if (q.querySelector('#lyPresetDel')) q.querySelector('#lyPresetDel').onclick = () => {
+    const name = (prompt('Który własny zestaw usunąć? ' + userPresets().map((p) => p.name).join(', ')) || '').trim(); if (!name) return;
+    store.set('mapPresets', userPresets().filter((p) => p.name.toLowerCase() !== name.toLowerCase())); mountLayerUi();
+  };
+  // włączone nakładki: paski na dole mapy z krzyżykiem
+  const dm = app.querySelector('.dmap'); if (!dm) return;
+  let ch = dm.querySelector('#lyChips'); if (!ch) { ch = document.createElement('div'); ch.id = 'lyChips'; ch.className = 'lychips'; dm.appendChild(ch); }
+  const act = (c.over || []).filter((k) => OVERLAYS[k]);
+  ch.classList.toggle('hidden', !act.length || !!measPts || !!$('sheet'));
+  ch.innerHTML = act.map((k) => `<span class="lychip">${OVERLAYS[k].name.replace(/\s*\(.*\)$/, '')}<button data-choff="${k}" aria-label="Wyłącz: ${OVERLAYS[k].name}">✕</button></span>`).join('');
+  ch.querySelectorAll('[data-choff]').forEach((b) => (b.onclick = () => setLayers((x) => { x.over = (x.over || []).filter((k) => k !== b.dataset.choff); })));
+}
+function refreshLayerUi() { mountLayerUi(); if (layerDraw && $('sheet')) layerDraw(); }
+let lySearch = '', lyOpen = new Set(), lyMoreBases = false;
 function layerSheet() {
-  const cfg = mapCfg(), key = mapyKey();
-  const el = document.createElement('div'); el.id = 'sheet';
+  if ($('sheet') && layerDraw) { $('sheet').remove(); layerDraw = null; document.body.classList.remove('lyopen'); if (map) setTimeout(() => map && map.invalidateSize(), 30); mountLayerUi(); return; }   // drugi raz ten sam przycisk = zamknij
+  const key = mapyKey(), side = me.isCmd && innerWidth >= 900;
+  const el = document.createElement('div'); el.id = 'sheet'; if (side) el.className = 'side';
+  lySearch = ''; lyOpen = new Set(OVERLAY_GROUPS.filter((g) => (mapCfg().over || []).some((k) => (OVERLAYS[k] || {}).grp === g)));
+  const fit = () => { document.body.classList.toggle('lyopen', side && !!$('sheet') && !!layerDraw); const db = app.querySelector('.dbody'); if (side && db) el.style.top = Math.round(db.getBoundingClientRect().top) + 'px';   // pod nagłówkiem: Apel i SF9 zostają pod ręką
+    if (map) setTimeout(() => map && map.invalidateSize(), 30); };
+  const close = () => { el.remove(); layerDraw = null; fit(); mountLayerUi(); };
   const draw = () => {
-    const c = mapCfg();
-    el.innerHTML = `<div class="sheetbox"><div class="row between"><div class="t17">Mapa</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
-      <div class="sec">Podkład</div>${me.isCmd ? '' : '<div class="t13 muted">OpenStreetMap z serwera MeSAR — jasna w dzień, ciemna w nocy, działa bez zasięgu po pobraniu obszaru. Inne podkłady ma dowódca.</div>'}<div class="grid2" style="gap:8px">${Object.entries(BASES).filter(() => me.isCmd).map(([k, b]) => `<button class="stbtn ${c.base === k ? 'on' : ''}" style="font-size:13px" data-base="${k}" ${b.needsKey && !key ? 'disabled title="wpisz klucz w Ustawieniach"' : ''}>${b.name}${b.needsKey && !key ? ' (klucz)' : ''}</button>`).join('')}</div>
-      ${(() => { const act = (c.over || []).filter((k) => OVERLAYS[k] && (me.isCmd || !OVERLAYS[k].cmd)); return act.length && me.isCmd ? `<div class="sec">Włączone nakładki — kolejność i przezroczystość</div><div class="col" style="gap:6px">${act.map((k, i) => `<div class="row" style="gap:8px;align-items:center"><span class="t13" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${OVERLAYS[k].name}</span>${overlayHasOpacity(k) ? `<input type="range" min="10" max="100" step="5" value="${Math.round(overlayOpacity(k) * 100)}" data-op="${k}" style="width:110px;min-height:0" aria-label="Przezroczystość: ${OVERLAYS[k].name}"><span class="t12 muted" style="width:36px;text-align:right" data-opv="${k}">${Math.round(overlayOpacity(k) * 100)}%</span>` : '<span class="t12 muted" style="width:154px;text-align:right">—</span>'}<button class="btn small" style="min-height:32px;padding:0 9px" data-ovup="${k}" ${i === act.length - 1 ? 'disabled' : ''} aria-label="Wyżej">↑</button><button class="btn small" style="min-height:32px;padding:0 9px" data-ovdn="${k}" ${i === 0 ? 'disabled' : ''} aria-label="Niżej">↓</button></div>`).reverse().join('')}</div><div class="t12 muted">Na górze listy = na wierzchu mapy.</div>` : ''; })()}
-      ${OVERLAY_GROUPS.map((g) => { const items = overlaysFor(me.isCmd).filter(([, o]) => o.grp === g); return items.length ? `<div class="sec">${me.isCmd ? g : g === 'Teren' ? 'Nakładki' : ''}</div><div class="grid2" style="gap:8px">${items.map(([k, o]) => { const nokey = o.needsKey && !store.get(o.needsKey, ''); return `<button class="stbtn ${(c.over || []).includes(k) ? 'on' : ''}" style="font-size:13px" data-over="${k}" ${nokey ? 'disabled title="wpisz klucz w Ustawieniach"' : ''}>${o.name}${nokey ? ' (klucz)' : ''}</button>`; }).join('')}</div>` : ''; }).join('')}
-      ${(c.over || []).includes('doly') && me.isCmd ? `<div class="row" style="gap:10px;flex-wrap:wrap;font-size:12px"><span class="muted">Głębokość względem otoczenia:</span>${DOLY_LEGEND.map(([n, col]) => `<span class="row" style="gap:4px"><span class="sq" style="background:${col}"></span>${n}</span>`).join('')}<span class="muted">z modelu terenu GUGiK; nie wykrywa wszystkich dołów — tylko dla naszego obszaru</span></div>` : ''}
+    const c = mapCfg(), fav = favBases(), q = lySearch.trim().toLowerCase(), has = (n) => !q || n.toLowerCase().includes(q);
+    const ovBtn = ([k, o]) => { const nokey = o.needsKey && !store.get(o.needsKey, ''); return `<button class="stbtn ${(c.over || []).includes(k) ? 'on' : ''}" style="font-size:13px" data-over="${k}" ${nokey ? 'disabled title="wpisz klucz w Ustawieniach"' : ''}>${o.name}${nokey ? ' (klucz)' : ''}</button>`; };
+    const baseBtn = ([k, b]) => `<span class="lybase"><button class="stbtn ${c.base === k ? 'on' : ''}" style="font-size:13px" data-base="${k}" ${b.needsKey && !key ? 'disabled title="wpisz klucz w Ustawieniach"' : ''}>${b.name}${b.needsKey && !key ? ' (klucz)' : ''}</button><button class="lystar ${fav.includes(k) ? 'on' : ''}" data-fav="${k}" aria-label="${fav.includes(k) ? 'Zdejmij z szybkiego przełącznika' : 'Dodaj do szybkiego przełącznika'}: ${b.name}">★</button></span>`;
+    const act = (c.over || []).filter((k) => OVERLAYS[k] && (me.isCmd || !OVERLAYS[k].cmd));
+    const bases = Object.entries(BASES).filter(([k, b]) => has(b.name) && (q || lyMoreBases || fav.includes(k) || c.base === k));
+    const rest = Object.keys(BASES).length - bases.length;
+    const focus = document.activeElement && document.activeElement.id === 'lyQ', caret = focus ? document.activeElement.selectionStart : 0;
+    el.innerHTML = `<div class="sheetbox"><div class="row between"><div class="t17">Warstwy</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+      ${me.isCmd ? `<input id="lyQ" value="${esc(lySearch)}" placeholder="Szukaj: kolej, pansa, adresy…" aria-label="Szukaj warstwy" autocomplete="off">` : ''}
+      ${act.length && me.isCmd && !q ? `<div class="sec">Włączone · na górze = na wierzchu</div><div class="col" style="gap:6px">${act.map((k, i) => `<div class="row" style="gap:6px;align-items:center"><span class="t13" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${OVERLAYS[k].name}</span>${overlayHasOpacity(k) ? `<input type="range" min="10" max="100" step="5" value="${Math.round(overlayOpacity(k) * 100)}" data-op="${k}" style="width:84px;min-height:0" aria-label="Przezroczystość: ${OVERLAYS[k].name}"><span class="t12 muted" style="width:34px;text-align:right" data-opv="${k}">${Math.round(overlayOpacity(k) * 100)}%</span>` : '<span style="width:124px"></span>'}<button class="btn small lymini" data-ovup="${k}" ${i === act.length - 1 ? 'disabled' : ''} aria-label="Wyżej">↑</button><button class="btn small lymini" data-ovdn="${k}" ${i === 0 ? 'disabled' : ''} aria-label="Niżej">↓</button><button class="btn small lymini" data-ovoff="${k}" aria-label="Wyłącz: ${OVERLAYS[k].name}">✕</button></div>`).reverse().join('')}</div>` : ''}
+      ${me.isCmd ? `<div class="sec">Podkład${q ? '' : ' · ★ = na szybkim przełączniku'}</div><div class="grid2" style="gap:8px">${bases.map(baseBtn).join('')}${!q && rest > 0 ? `<button class="stbtn" style="font-size:13px;border-style:dashed" id="lyMore">Pozostałe (${rest}) ▸</button>` : ''}${!q && lyMoreBases ? '<button class="stbtn" style="font-size:13px;border-style:dashed" id="lyLess">Zwiń ▴</button>' : ''}</div>`
+        : '<div class="sec">Podkład</div><div class="t13 muted">OpenStreetMap z serwera MeSAR — jasna w dzień, ciemna w nocy, działa bez zasięgu po pobraniu obszaru. Inne podkłady ma dowódca.</div>'}
+      ${me.isCmd ? `<div class="sec">Nakładki</div>${q ? `<div class="grid2" style="gap:8px">${overlaysFor(true).filter(([, o]) => has(o.name) || has(o.grp)).map(ovBtn).join('') || '<span class="t13 muted">Nic nie pasuje.</span>'}</div>`
+          : OVERLAY_GROUPS.map((g) => { const items = overlaysFor(true).filter(([, o]) => o.grp === g), n = items.filter(([k]) => (c.over || []).includes(k)).length, op = lyOpen.has(g); return items.length ? `<button class="lygrp" data-grp="${g}" aria-expanded="${op}"><span>${g}</span><span class="row" style="gap:8px">${n ? `<span class="lycount">${n}</span>` : ''}<span class="muted">${op ? '▾' : '▸'}</span></span></button>${op ? `<div class="grid2" style="gap:8px">${items.map(ovBtn).join('')}</div>` : ''}` : ''; }).join('')}`
+        : `<div class="sec">Nakładki</div><div class="grid2" style="gap:8px">${overlaysFor(false).map(ovBtn).join('')}</div>`}
+      ${(c.over || []).includes('doly') && me.isCmd ? `<div class="row" style="gap:10px;flex-wrap:wrap;font-size:12px"><span class="muted">Zagłębienia — głębokość względem otoczenia:</span>${DOLY_LEGEND.map(([n, col]) => `<span class="row" style="gap:4px"><span class="sq" style="background:${col}"></span>${n}</span>`).join('')}<span class="muted">z modelu terenu GUGiK; nie wykrywa wszystkich dołów — tylko dla naszego obszaru</span></div>` : ''}
       ${(c.over || []).includes('aspect') && me.isCmd ? `<div class="row" style="gap:10px;flex-wrap:wrap;font-size:12px"><span class="muted">Stok opada na:</span>${ASPECT_LEGEND.map(([n, col]) => `<span class="row" style="gap:4px"><span class="sq" style="background:${col}"></span>${n}</span>`).join('')}</div>` : ''}
       ${(c.over || []).includes('slope') ? `<div class="row" style="gap:10px;flex-wrap:wrap;font-size:12px">${SLOPE_LEGEND.map(([n, col]) => `<span class="row" style="gap:4px"><span class="sq" style="background:${col}"></span>${n}</span>`).join('')}<span class="muted">model ok. 30 m — urwiska mogą być bardziej strome</span></div>` : ''}
       ${userLayers().length ? `<div class="sec">Własne warstwy</div><div class="grid2" style="gap:8px">${userLayers().map((u) => `<button class="stbtn ${(c.over || []).includes('user:' + u.id) ? 'on' : ''}" style="font-size:13px;border-left:6px solid ${u.color}" data-over="user:${u.id}">${esc(u.name)}</button>`).join('')}</div>` : ''}
       <div class="t12 muted">GUGiK, Bank Danych o Lasach, Wody Polskie (ISOK), PKP PLK, PANSA, OpenStreetMap, Esri, CyclOSM, HOT, Waymarked Trails, model wysokości AWS Terrain (EU-DEM), openAIP, OpenTopoMap, RainViewer, Seznam (Mapy.com). Obejrzane kafelki zostają w telefonie i działają bez zasięgu.</div></div>`;
-    el.querySelector('[data-x]').onclick = () => el.remove();
-    el.querySelectorAll('[data-base]').forEach((b) => (b.onclick = () => { const x = mapCfg(); x.base = b.dataset.base; setMapCfg(x); if (map) applyLayers(map, mapLayers); draw(); }));
+    el.querySelector('[data-x]').onclick = close;
+    const qi = el.querySelector('#lyQ'); if (qi) { qi.oninput = () => { lySearch = qi.value; draw(); }; if (focus) { qi.focus(); qi.setSelectionRange(caret, caret); } }
+    el.querySelectorAll('[data-base]').forEach((b) => (b.onclick = () => setLayers((x) => { x.base = b.dataset.base; })));
+    el.querySelectorAll('[data-fav]').forEach((b) => (b.onclick = () => setLayers((x) => { const k = b.dataset.fav, f = favBases(); x.fav = f.includes(k) ? (f.length > 1 ? f.filter((y) => y !== k) : f) : [...f, k].slice(-3); })));
+    if (el.querySelector('#lyMore')) el.querySelector('#lyMore').onclick = () => { lyMoreBases = true; draw(); };
+    if (el.querySelector('#lyLess')) el.querySelector('#lyLess').onclick = () => { lyMoreBases = false; draw(); };
+    el.querySelectorAll('[data-grp]').forEach((b) => (b.onclick = () => { const g = b.dataset.grp; lyOpen.has(g) ? lyOpen.delete(g) : lyOpen.add(g); draw(); }));
     el.querySelectorAll('[data-op]').forEach((r) => { r.oninput = () => { const v = el.querySelector(`[data-opv="${r.dataset.op}"]`); if (v) v.textContent = r.value + '%'; }; r.onchange = () => { const x = mapCfg(); x.op = { ...(x.op || {}), [r.dataset.op]: +r.value / 100 }; setMapCfg(x); if (map) applyLayers(map, mapLayers); }; });
-    const move = (k, d) => { const x = mapCfg(), o = [...(x.over || [])], i = o.indexOf(k), j = i + d; if (i < 0 || j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; x.over = o; setMapCfg(x); if (map) applyLayers(map, mapLayers); draw(); };
+    const move = (k, d) => setLayers((x) => { const o = [...(x.over || [])], i = o.indexOf(k), j = i + d; if (i < 0 || j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; x.over = o; });
     el.querySelectorAll('[data-ovup]').forEach((b) => (b.onclick = () => move(b.dataset.ovup, 1)));
     el.querySelectorAll('[data-ovdn]').forEach((b) => (b.onclick = () => move(b.dataset.ovdn, -1)));
-    el.querySelectorAll('[data-over]').forEach((b) => (b.onclick = () => { const x = mapCfg(); const o = new Set(x.over || []); o.has(b.dataset.over) ? o.delete(b.dataset.over) : o.add(b.dataset.over); x.over = [...o]; setMapCfg(x); if (map) applyLayers(map, mapLayers); draw(); }));
+    el.querySelectorAll('[data-ovoff]').forEach((b) => (b.onclick = () => setLayers((x) => { x.over = (x.over || []).filter((k) => k !== b.dataset.ovoff); })));
+    el.querySelectorAll('[data-over]').forEach((b) => (b.onclick = () => setLayers((x) => { const o = [...(x.over || [])], k = b.dataset.over, i = o.indexOf(k); if (i >= 0) o.splice(i, 1); else { o.push(k); if (OVERLAYS[k]) lyOpen.add(OVERLAYS[k].grp); } x.over = o; })));
   };
-  el.onclick = (e) => { if (e.target === el) el.remove(); };
-  draw(); document.body.appendChild(el); void cfg;
+  layerDraw = draw;
+  el.onclick = (e) => { if (e.target === el && !side) close(); };
+  draw(); document.body.appendChild(el); fit(); mountLayerUi();
 }
 
 /* potwierdzenie przycisków meldunków i statusów (łatwo nacisnąć przypadkiem); znika po 3 s */
@@ -2087,6 +2158,7 @@ function bind() {
     await exportAllGpx();
   })));
   app.querySelectorAll('[data-layers]').forEach((b) => (b.onclick = () => layerSheet()));
+  mountLayerUi();
   app.querySelectorAll('[data-srmode]').forEach((b) => (b.onclick = () => { setSariaCfg({ mode: b.dataset.srmode }); render(true); }));
   const srSave = () => setSariaCfg({ ...($('srTok') ? { token: $('srTok').value.trim() } : {}), ...($('srUrl') ? { url: $('srUrl').value.trim(), key: $('srKey').value.trim() } : {}), auto: $('srAuto') ? $('srAuto').checked : true });
   if ($('srSave')) $('srSave').onclick = () => { srSave(); toast('Zapisano ustawienia SARIA', 1500); render(true); };

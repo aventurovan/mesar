@@ -16,7 +16,7 @@ INIT = "if(!sessionStorage.getItem('x')){sessionStorage.setItem('x','1');localSt
 with sync_playwright() as p:
     b = p.chromium.launch(); errs = []
     c = b.new_page(viewport={'width': 1280, 'height': 820}); c.on('pageerror', lambda e: errs.append('cmd ' + str(e)))
-    c.on('dialog', lambda d: d.accept())
+    c.on('dialog', lambda d: d.accept('Nocne') if d.type == 'prompt' else d.accept())
     c.route('**/elevation-tiles-prod/**', lambda r: r.fulfill(body=DEM, content_type='image/png', headers={'access-control-allow-origin': '*'}))
     c.add_init_script(INIT % 0); c.goto('http://127.0.0.1:8796/index.html'); c.wait_for_timeout(600)
     # format współrzędnych
@@ -31,14 +31,31 @@ with sync_playwright() as p:
     c.click('.dtabs [data-go=mapa]'); c.wait_for_timeout(800); c.click('[data-layers]'); c.wait_for_selector('#sheet')
     tx = c.inner_text('#sheet')
     for g in ['TEREN', 'LAS', 'KOLEJ', 'LOTNICTWO', 'WODA I POŻAR']: assert g in tx.upper(), g
-    n_cmd = c.locator('#sheet [data-over]').count(); assert n_cmd >= 30, n_cmd
-    c.click('#sheet [data-over="slope"]'); c.click('#sheet [data-over="aspect"]'); c.click('#sheet [data-over="plkPrzej"]'); c.wait_for_timeout(300)
+    assert c.locator('#sheet.side').count() == 1 and c.locator('#sheet [data-grp]').count() == 8 and c.locator('#sheet [data-over]').count() == 0, 'panel z boku, grupy zwinięte'
+    c.fill('#lyQ', 'pansa'); c.wait_for_timeout(300); assert c.locator('#sheet [data-over]').count() >= 3, 'szukanie'
+    c.fill('#lyQ', ''); c.wait_for_timeout(300)
+    c.click('#sheet [data-grp="Teren"]'); c.click('#sheet [data-over="slope"]'); c.click('#sheet [data-over="aspect"]'); c.click('#sheet [data-grp="Kolej"]'); c.click('#sheet [data-over="plkPrzej"]'); c.wait_for_timeout(300)
     assert c.locator('#sheet [data-op]').count() == 3 and 'Stok opada na' in c.inner_text('#sheet')
+    assert c.locator('#lyChips:not(.hidden) .lychip').count() == 0, 'paski włączonych chowają się, gdy panel jest otwarty'
     c.locator('#sheet [data-op="aspect"]').evaluate("e => { e.value = 35; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); }"); c.wait_for_timeout(300)
     cfg = c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg'))"); assert cfg['op']['aspect'] == 0.35 and cfg['over'] == ['slope', 'aspect', 'plkPrzej'], cfg
     c.click('#sheet [data-ovup="slope"]'); c.wait_for_timeout(300)
     cfg = c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg'))"); assert cfg['over'] == ['aspect', 'slope', 'plkPrzej'], cfg
+    # gwiazdka: OpenTopoMap na szybki przełącznik zamiast najstarszego
+    c.click('#lyMore'); c.click('#sheet [data-fav="otm"]'); c.wait_for_timeout(300)
+    assert c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg')).fav") == ['osmm', 'topom', 'otm']
     c.screenshot(path=f'{OUT}/narzedzia_warstwy.png'); c.click('#sheet [data-x]')
+    # szybki przełącznik, paski włączonych i zestawy na mapie
+    assert c.locator('#lyChips .lychip').count() == 3
+    c.click('#lyChips [data-choff="plkPrzej"]'); c.wait_for_timeout(300); assert c.locator('#lyChips .lychip').count() == 2
+    c.click('[data-qbase="topom"]'); c.wait_for_timeout(300); assert c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg')).base") == 'topom'
+    c.click('#lyPresetBtn'); c.wait_for_timeout(200); assert c.locator('.lypreset').count() == 5
+    c.screenshot(path=f'{OUT}/narzedzia_zestawy.png')
+    c.locator('.lypreset', has_text='Las').click(); c.wait_for_timeout(400)
+    cfg = c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg'))"); assert cfg['base'] == 'ortom' and cfg['over'] == ['bdl', 'hike', 'doly'], cfg
+    c.click('#lyPresetBtn'); c.click('#lyPresetSave'); c.wait_for_timeout(300); c.click('#lyPresetBtn') if c.locator('.lypreset').count() == 0 else None; c.wait_for_timeout(200)
+    assert c.locator('.lypreset').count() == 6, 'własny zestaw zapisany'
+    c.click('#lyPresetBtn'); c.wait_for_timeout(200)
     # pomiar z profilem
     c.click('#measBtn'); c.wait_for_timeout(300); box = c.locator('#map').bounding_box()
     for fx, fy in ((0.35, 0.3), (0.45, 0.6), (0.6, 0.7)): c.mouse.click(box['x'] + box['width'] * fx, box['y'] + box['height'] * fy); c.wait_for_timeout(250)
@@ -59,6 +76,6 @@ with sync_playwright() as p:
     r = b.new_page(viewport={'width': 390, 'height': 844}); r.on('pageerror', lambda e: errs.append('r ' + str(e)))
     r.add_init_script((INIT % 37).replace('"start"', '"mapa"')); r.goto('http://127.0.0.1:8796/index.html'); r.wait_for_timeout(1200)
     r.locator('[data-layers]').first.click(); r.wait_for_selector('#sheet')
-    n_r = r.locator('#sheet [data-over]').count(); assert 8 <= n_r < n_cmd and r.locator('#sheet [data-base]').count() == 0 and r.locator('#sheet [data-over="pansa"]').count() == 0, n_r
+    n_r = r.locator('#sheet [data-over]').count(); assert 8 <= n_r < 20 and r.locator('#sheet.side').count() == 0 and r.locator('#sheet [data-base]').count() == 0 and r.locator('#sheet [data-over="pansa"]').count() == 0, n_r
     assert not errs, errs
 srv.shutdown(); print('NARZĘDZIA MAPY OK')

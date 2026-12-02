@@ -99,6 +99,14 @@ punktu z podpowiedzianą nazwą, rodzajem (zagrożenie / inny) i notatką — po
 - Na mapie pole „współrzędne albo adres”: współrzędne dziesiętne, z N/E, w stopniach-minutach(-sekundach) — działają bez internetu; adres szuka Nominatim (OSM), wymaga internetu, wynik wybiera się z listy.
 - „Cały ekran” powiększa mapę do wskazania punktu; „Gotowe” wraca do wywiadu. Pod mapą widać współrzędne punktu. Test: `app/tests/lkp_test.py`.
 
+## Wybór warstw mapy (dowódca)
+
+- **Szybki przełącznik** pod przyciskiem warstw: trzy podkłady oznaczone gwiazdką (`mapcfg.fav`, domyślnie Zdjęcie / Mapa / Topo).
+- **Zestawy** (przycisk na mapie): Las, Miasto, Woda, Dron, Góry — podkład i nakładki jednym dotknięciem (`MAP_PRESETS` w `app.js`); „Zapisz obecny układ” dodaje własny zestaw (`store 'mapPresets'`, do 8).
+- **Paski włączonych nakładek** na dole mapy, z krzyżykiem do wyłączenia.
+- **Pełna lista** otwiera się jako panel z prawej (ekran ≥ 900 px; mapa zwęża się, prawa kolumna chowa się na ten czas), na telefonie jako arkusz od dołu: szukanie, włączone nakładki (suwak, kolejność, wyłącz), podkłady z gwiazdką, grupy nakładek zwinięte z licznikiem.
+- W trybie dziennym kolor wiodący aplikacji jest czerwony (`--acc` w `app.css`), w nocnym żółty — tak jest ustawione w stylach.
+
 ## Narzędzia mapy dowódcy (2.12.2026)
 
 - **Pas wzdłuż linii** (Sektory → „Pas wzdłuż linii”): linia po drodze, potoku albo szlaku, szerokość pasa 20–400 m, odcinki do 150–1000 m. Pas dzieli się w wierzchołkach linii i co zadaną długość na czworokąty o wspólnych bokach — każdy to zwykły sektor (ramka radiowa mieści 5 narożników). Geometria: `corridorSectors()` w `app/www/js/maptools.js`.
