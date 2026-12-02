@@ -777,15 +777,19 @@ function scrUstawienia() { return `${subHeader('Ustawienia', '', 'start')}<div c
 
 /* ---------- dowódca: wspólny nagłówek ---------- */
 const DSUB = { warunki: 'pogoda IMGW, warunki BSP, prognoza, słońce, ostrzeżenia', wywiad: 'przygotowanie akcji', zespoly: 'zespoły i kontrola czasu', sektory: 'rysowanie sektora', zadania: 'karty zadań i raporty po powrocie', znaleziska: 'rejestr znalezisk', pokrycie: 'pokrycie terenu ze śladów', ustawienia: 'ustawienia' };
-function dHeader() {
-  const act = A.action;
-  const sub = dtab === 'mapa' && act ? `<span data-clock="${act.startedAt}">${fmtClock(Date.now() - act.startedAt)}</span> · ${S.self?.sf ? 'SF' + S.self.sf : 'SF6'} · ${esc(channelCfg().name)} · tryb akcji` : act && dtab !== 'wywiad' ? DSUB[dtab] || '' : DSUB[dtab] || 'brak akcji';
+/* znaczki stanu w nagłówku (Internet, Radio, BSP, szum) — odświeżane także wtedy, gdy reszta ekranu się nie przerysowuje */
+function hdrChips() {
   const radio = demo.on ? '<span class="chip acc">DEMO</span>' : S.connected ? `<span class="chip ${S.channelOk ? 'ok' : 'warn'}"><span class="d"></span>${S.channelOk ? 'Radio · kanał OK' : 'Radio · brak kanału'}</span>` : '<span class="chip bad"><span class="d"></span>Radio rozłączone</span>';
   const noise = S.connected && C.noise != null ? `<span class="chip">Szum ${noiseTxt()}</span>` : '';
   const dchip = DR.state === 'on' ? `<span class="chip ${activeDrones(30e3).length ? 'ok' : ''}"><span class="d"></span>BSP · ${activeDrones(30e3).length}</span>` : '';
   const inet = netEnabled() ? `<span class="chip ${NS.state === 'on' ? 'ok' : 'warn'}"><span class="d"></span>${NS.state === 'on' ? 'Internet' + (NS.peers ? ' · ' + NS.peers : '') : 'Internet —'}</span>` : '';
+  return `${dchip}${noise}${inet}${radio}`;
+}
+function dHeader() {
+  const act = A.action;
+  const sub = dtab === 'mapa' && act ? `<span data-clock="${act.startedAt}">${fmtClock(Date.now() - act.startedAt)}</span> · ${S.self?.sf ? 'SF' + S.self.sf : 'SF6'} · ${esc(channelCfg().name)} · tryb akcji` : act && dtab !== 'wywiad' ? DSUB[dtab] || '' : DSUB[dtab] || 'brak akcji';
   return `<div class="dhead"><div class="row" style="gap:14px;min-width:0"><h1>${act ? esc(act.name) : '[Nazwa akcji]'}</h1><span class="t13 muted" style="white-space:nowrap">${sub}</span></div>
-    <div class="row">${dchip}${noise}${inet}${radio}${themeBtn()}<button class="ibtn" data-go="ustawienia" aria-label="Ustawienia">${svg(IC.gear)}</button><button class="btn small" id="sf9Btn" style="min-height:44px">Tryb awaryjny SF9</button><button class="btn acc small" id="apelBtn" style="min-height:44px;min-width:80px">Apel</button></div></div>
+    <div class="row"><span id="hdrChips" class="row">${hdrChips()}</span>${themeBtn()}<button class="ibtn" data-go="ustawienia" aria-label="Ustawienia">${svg(IC.gear)}</button><button class="btn small" id="sf9Btn" style="min-height:44px">Tryb awaryjny SF9</button><button class="btn acc small" id="apelBtn" style="min-height:44px;min-width:80px">Apel</button></div></div>
     <div class="dtabs">${DTABS.map(([k, n]) => `<button data-go="${k}" class="${dtab === k ? 'on' : ''}">${n}${k === 'znaleziska' && clues().length ? ` <span class="badge">${clues().length}</span>` : ''}</button>`).join('')}</div>
     <div id="alarmBar">${alarmBar()}</div>`;
 }
@@ -1778,6 +1782,7 @@ function render(force) {
   // inne zakładki dowódcy z mapą: częste zdarzenia (pozycje, dron, goście) tylko odświeżają warstwy — mapa nie skacze i nie gubi kafli
   if (map && !force && me.isCmd && ['sektory', 'pokrycie', 'wywiad'].includes(dtab) && !(dtab === 'pokrycie' && Date.now() - lastFull > 60000)) {
     updateMap();
+    if ($('hdrChips')) $('hdrChips').innerHTML = hdrChips();
     if ($('alarmBar')) { $('alarmBar').innerHTML = alarmBar(); bindAlarm(); }
     if (dtab === 'sektory' && !focus) renderSide();
     return;
