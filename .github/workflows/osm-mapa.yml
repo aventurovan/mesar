@@ -1,0 +1,52 @@
+# Standardowa mapa OpenStreetMap (styl z openstreetmap.org) na serwer MeSAR — do pracy bez internetu i bez publicznego serwera OSM.
+# Dane: wyciągi Geofabrik przycięte do obszaru grupy; rysuje kontener overv/openstreetmap-tile-server (PostGIS + Mapnik + OSM Carto);
+# tools/tiles/osm_render.py pakuje kafelki w PMTiles i wgrywa do R2 (tiles/mapa/…). Serwuje Worker: api.<domena>/tiles/mapa/z/x/y.png.
+# Uruchamiane ręcznie i raz w miesiącu (mapa OSM się zmienia). Wersja ciemna to ten sam kafelek z filtrem w aplikacji (tryb nocny).
+name: Mapa OSM na serwer
+
+on:
+  workflow_dispatch:
+    inputs:
+      bbox: { description: 'Obszar lon_min,lat_min,lon_max,lat_max (domyślnie powiat bielski + Bielsko-Biała)', default: '18.82,49.66,19.27,49.96' }
+      zmax: { description: 'Najwyższe przybliżenie (17 ≈ 1 m/px; wyżej aplikacja powiększa)', default: '17' }
+      only: { description: 'Test: tylko te paczki, np. 12-2264-1391 (puste = wszystko)', required: false }
+  schedule:
+    - cron: '41 1 3 * *'
+
+concurrency: { group: tiles-mapa, cancel-in-progress: false }
+
+env:
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+  BBOX: ${{ inputs.bbox || '18.82,49.66,19.27,49.96' }}
+
+jobs:
+  mapa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet pillow pmtiles && sudo apt-get install -y -qq osmium-tool
+      - name: Wyciągi OSM z Geofabrik i przycięcie do obszaru (z zapasem na napisy przy krawędzi)
+        run: |
+          set -e
+          for r in slaskie malopolskie; do curl -fsSL --retry 3 -o $r.osm.pbf https://download.geofabrik.de/europe/poland/$r-latest.osm.pbf; done
+          osmium merge slaskie.osm.pbf malopolskie.osm.pbf -o both.osm.pbf
+          BIG=$(python3 -c "w,s,e,n=map(float,'$BBOX'.split(','));print(f'{w-0.15},{s-0.1},{e+0.15},{n+0.1}')")
+          osmium extract -b "$BIG" --strategy smart both.osm.pbf -o region.osm.pbf
+          rm slaskie.osm.pbf malopolskie.osm.pbf both.osm.pbf; ls -la region.osm.pbf
+      - name: Import do bazy renderera
+        run: |
+          docker volume create osm-data
+          docker run --rm -e THREADS=4 -v "$PWD/region.osm.pbf:/data/region.osm.pbf" -v osm-data:/data/database/ overv/openstreetmap-tile-server:2.3.0 import
+      - name: Start renderera
+        run: |
+          docker run -d --name osm -p 8080:80 -e THREADS=4 --shm-size=512m -v osm-data:/data/database/ overv/openstreetmap-tile-server:2.3.0 run
+          for i in $(seq 1 60); do curl -fs -o /dev/null http://localhost:8080/tile/8/141/87.png && break; sleep 5; done
+          curl -fs -o probe.png http://localhost:8080/tile/12/2264/1391.png && ls -la probe.png
+      - name: Rysowanie, paczki PMTiles i wgranie do R2
+        run: |
+          python3 tools/tiles/osm_render.py --bbox "$BBOX" --zmax "${{ inputs.zmax || '17' }}" --out out --only "${{ inputs.only }}" \
+            --upload 'npx --yes wrangler@4 r2 object put "mesar-tiles/tiles/mapa/{name}" --file "{file}" --remote'
+      - if: failure()
+        run: docker logs --tail 80 osm || true

@@ -22,6 +22,7 @@ export const MESAR_TILES = `https://api.${DOM}/tiles`;
 const wms = (url, layers, extra = {}) => ({ kind: 'wms', url, opts: { layers, format: 'image/png', transparent: !!extra.transparent, version: '1.3.0', crs: extra.crs || L.CRS.EPSG4326, ...extra } });
 export const BASES = {
   osm: { name: 'OpenStreetMap', kind: 'xyz', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', max: 19, dark: true, attr: '© OpenStreetMap' },
+  osmm: { name: 'OpenStreetMap MeSAR (offline)', kind: 'xyz', url: `${MESAR_TILES}/mapa/{z}/{x}/{y}.png`, max: 17, dark: true, offline: true, fallback: 'osm', attr: '© OpenStreetMap' },
   topo: { name: 'Topograficzna GUGiK', ...wms(`${GUGIK}/img/guest/TOPO/MapServer/WMSServer`, 'Raster'), max: 18, dark: false, gugik: true, attr: 'GUGiK' },
   ortom: { name: 'Ortofotomapa MeSAR (szybka)', kind: 'xyz', url: `${MESAR_TILES}/orto/{z}/{x}/{y}.jpg`, max: 18, dark: false, gugik: true, fallback: 'orto', attr: 'GUGiK' },
   topom: { name: 'Topograficzna MeSAR (szybka)', kind: 'xyz', url: `${MESAR_TILES}/topo/{z}/{x}/{y}.jpg`, max: 17, dark: false, gugik: true, fallback: 'topo', attr: 'GUGiK' },
@@ -101,8 +102,8 @@ function cachedCreateTile(coords, done) {
       try { b = await limited(url, () => fetchTile(url)); tilePut(k, b); } catch { b = null; if (i === 0) await new Promise((r) => setTimeout(r, 2000)); }
     }
     if (b) { img.onload = () => { URL.revokeObjectURL(img.src); done(null, img); }; img.onerror = () => done(new Error('kafelek'), img); img.src = URL.createObjectURL(b); }
-    else if (this.options.fallback) { // poza obszarem własnego serwera — kafelek z GUGiK
-      const fb = wmsTileUrl(BASES[this.options.fallback], coords);
+    else if (this.options.fallback) { // poza obszarem własnego serwera — kafelek ze źródła (GUGiK / publiczny OSM)
+      const fd = BASES[this.options.fallback], fb = fd.kind === 'xyz' ? L.Util.template(fd.url, { x: coords.x, y: coords.y, z: coords.z }) : wmsTileUrl(fd, coords);
       img.onload = () => done(null, img); img.onerror = () => done(new Error('kafelek'), img);
       img.src = (await tileGet(keyOf(fb))) ? URL.createObjectURL(await tileGet(keyOf(fb))) : fb;
     }
@@ -343,7 +344,7 @@ export function tilesFor(bounds, zmin, zmax) {
   }
   return out;
 }
-export const OFFLINE_KEYS = ['ortom', 'topom', 'relief'];
+export const OFFLINE_KEYS = ['ortom', 'topom', 'osmm', 'relief'];
 export async function downloadArea(center, radiusKm, keys, onProgress) {
   const k = 111.32, kx = k * Math.cos(center.lat * Math.PI / 180);
   const b = { n: center.lat + radiusKm / k, s: center.lat - radiusKm / k, w: center.lon - radiusKm / kx, e: center.lon + radiusKm / kx };
@@ -354,7 +355,7 @@ export async function downloadArea(center, radiusKm, keys, onProgress) {
   const fake = L.map(div, { zoomControl: false, attributionControl: false }).setView([center.lat, center.lon], 1);
   const jobs = [];
   for (const key of keys) {
-    const def = BASES[key] || OVERLAYS[key]; if (!def || !def.gugik) continue;
+    const def = BASES[key] || OVERLAYS[key]; if (!def || !(def.gugik || def.offline)) continue;
     const lyr = makeTileLayer(def); lyr.addTo(fake);
     for (const t of tiles) { const c = L.point(t.x, t.y); c.z = t.z; jobs.push(lyr.getTileUrl(c)); }
     fake.removeLayer(lyr);
