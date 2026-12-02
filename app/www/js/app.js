@@ -1597,13 +1597,13 @@ async function startFullDemo() {
   startDemo(true);
   if (me.isCmd) {
     const B = DEMO_BASE;
-    Object.assign(wyw, { profile: 'demencja', teren: 'gory', kto: 'Pan Jan (DEMO)', wiek: '78', ubior: 'czerwona kurtka, laska', zdrowie: 'demencja, cukrzyca', lkp: { lat: B.lat + 0.0012, lon: B.lon - 0.0068 } });
+    Object.assign(wyw, { profile: 'demencja', teren: 'gory', kto: 'Pan Jan (DEMO)', wiek: '78', ubior: 'czerwona kurtka, laska', zdrowie: 'demencja, cukrzyca', lkp: { lat: B.lat + B.sy * 0.0012, lon: B.lon - 0.0068 } });
     store.set('wywiad', wyw);
-    await startAction({ name: 'DEMO — ćwiczenie Beskidy', lat: B.lat, lon: B.lon, interval: 30 });
-    await savePoint({ no: nextPointNo(), kind: 0, lat: B.lat - 0.0005, lon: B.lon - 0.0002, radius: 0, name: 'Sztab' });
-    await savePoint({ no: nextPointNo(), kind: 1, lat: B.lat + 0.0012, lon: B.lon - 0.0068, radius: 150, name: 'Dom' });
-    await savePoint({ no: nextPointNo(), kind: 2, lat: B.lat + 0.0062, lon: B.lon - 0.0041, radius: 80, name: 'Szałas' });
-    startGuestDemo('DEMO — ćwiczenie Beskidy', B);
+    await startAction({ name: B.name, lat: B.lat, lon: B.lon, interval: 30 });
+    await savePoint({ no: nextPointNo(), kind: 0, lat: B.lat - B.sy * 0.0005, lon: B.lon - 0.0002, radius: 0, name: 'Sztab' });
+    await savePoint({ no: nextPointNo(), kind: 1, lat: B.lat + B.sy * 0.0012, lon: B.lon - 0.0068, radius: 150, name: 'Dom' });
+    await savePoint({ no: nextPointNo(), kind: 2, lat: B.lat + B.sy * 0.0062, lon: B.lon - 0.0041, radius: 80, name: 'Szałas' });
+    startGuestDemo(B.name, B);
     toast('Demo akcji: za chwilę zgłoszą się ratownicy (Zespoły), potem znaleziska, brak kontaktu, SOS i raport z sektora', 7000);
     go('mapa');
   } else {

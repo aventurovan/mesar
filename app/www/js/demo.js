@@ -6,8 +6,11 @@ import { guestDemoTick } from './guests.js';
 import { store } from './util.js';
 import { onLine as droneLine } from './drones.js';
 
-export const DEMO_BASE = { lat: 49.7838, lon: 19.0581 };
-const BASE = { lat: 49.7838, lon: 19.0581 }; // okolice Bielska-Białej (Beskidy) — tylko do pokazu
+/* Miejsce demo można przenieść (zrzuty do instrukcji, pokaz w terenie jednostki): store 'demoBase' = { lat, lon, sy, name }.
+ * sy = -1 odwraca układ: sektory na południe od wozu. */
+const DB = store.get('demoBase', null) || {};
+export const DEMO_BASE = { lat: +DB.lat || 49.7838, lon: +DB.lon || 19.0581, sy: DB.sy === -1 ? -1 : 1, name: DB.name || 'DEMO — ćwiczenie Beskidy' }; // domyślnie okolice Bielska-Białej — tylko do pokazu
+const BASE = DEMO_BASE, SY = BASE.sy;
 let timer = null, t0 = 0, seqs = {};
 const sims = [];
 const nseq = (id) => (seqs[id] = ((seqs[id] || 100) + 1) & 0xffff);
@@ -25,9 +28,9 @@ export function startDemo(full = false) {
   for (let id = 0; id <= 6; id++) {
     if (id === me.id) continue;
     const lane = id - 3;
-    sims.push({ id, lat: BASE.lat + 0.004 + lane * 0.0006, lon: BASE.lon - 0.0054 + id * 0.0008, dir: 1, bat: 95 - id * 7, silentAfter: id === 4 ? store.get('demoSilent', 120) : 0 });
+    sims.push({ id, lat: BASE.lat + SY * (0.004 + lane * 0.0006), lon: BASE.lon - 0.0054 + id * 0.0008, dir: 1, bat: 95 - id * 7, silentAfter: id === 4 ? store.get('demoSilent', 120) : 0 });
   }
-  if (full && me.isCmd) for (const id of [7, 8]) sims.push({ id, lat: BASE.lat + 0.001 + (id - 7) * 0.0005, lon: BASE.lon - 0.001, dir: 1, bat: 80, silentAfter: 0, late: 20 });
+  if (full && me.isCmd) for (const id of [7, 8]) sims.push({ id, lat: BASE.lat + SY * (0.001 + (id - 7) * 0.0005), lon: BASE.lon - 0.001, dir: 1, bat: 80, silentAfter: 0, late: 20 });
   // transport demo: wysłane przez nas ramki „słyszy” symulowana obsada
   setTransport({
     async send(text) {
@@ -43,7 +46,7 @@ export function startDemo(full = false) {
   // ratownik: dowódca ogłasza akcję; dowódca: sam ją zakłada w aplikacji
   if (!me.isCmd && !A.action) setTimeout(() => inject({ type: T.ACTION, id: 0, action: 777, baseLat: BASE.lat, baseLon: BASE.lon, interval: 30, flags: ACTION_FLAG.ACTIVE }), 800);
   // moja pozycja: telefon bez GPS w przeglądarce — stoimy w środku obszaru
-  setMyPos({ lat: BASE.lat + 0.0035, lon: BASE.lon - 0.003, acc: 5, bat: 88 });
+  setMyPos({ lat: BASE.lat + SY * 0.0035, lon: BASE.lon - 0.003, acc: 5, bat: 88 });
   timer = setInterval(tick, 3000);
 }
 export function stopDemo() { demo.on = false; demo.full = false; clearInterval(timer); }
@@ -54,7 +57,7 @@ function tick() {
   for (const s of sims) {
     if (s.id === 0) { s.lat = A.action.baseLat; s.lon = A.action.baseLon; }
     else {
-      s.lat += s.dir * 0.00018; if (Math.abs(s.lat - (BASE.lat + 0.004)) > 0.004) { s.dir *= -1; s.lon += 0.00025; }
+      s.lat += SY * s.dir * 0.00018; if (Math.abs(s.lat - (BASE.lat + SY * 0.004)) > 0.004) { s.dir *= -1; s.lon += 0.00025; }
       s.bat = Math.max(5, s.bat - 0.05);
     }
     if (s.silentAfter && t > s.silentAfter) continue; // R4 traci zasięg po 2 min
@@ -63,11 +66,11 @@ function tick() {
   }
   if (me.isCmd) { // symulowany dron z odbiornika Remote ID: krąży nad sektorami
     const a = t / 40;
-    droneLine(JSON.stringify({ t: 'rid', mac: '60601F00D3M0', id: '1581F5FKD23A0012', lat: BASE.lat + 0.0045 + 0.003 * Math.sin(a), lon: BASE.lon - 0.002 + 0.004 * Math.cos(a), h: 85, alt: 610, spd: 6.5, dir: 90, rssi: -71, src: 'wifi', plat: A.action.baseLat, plon: A.action.baseLon }));
+    droneLine(JSON.stringify({ t: 'rid', mac: '60601F00D3M0', id: '1581F5FKD23A0012', lat: BASE.lat + SY * (0.0045 + 0.003 * Math.sin(a)), lon: BASE.lon - 0.002 + 0.004 * Math.cos(a), h: 85, alt: 610, spd: 6.5, dir: 90, rssi: -71, src: 'wifi', plat: A.action.baseLat, plon: A.action.baseLon }));
   }
   if (t > 4 && !tick.secs) { // sektory od dowódcy: S-01 dla Z1, S-02 dla Z2
     tick.secs = true;
-    const q = (a, b, c, d) => [a, b, c, d].map(([dy, dx]) => ({ lat: BASE.lat + dy, lon: BASE.lon + dx }));
+    const q = (a, b, c, d) => [a, b, c, d].map(([dy, dx]) => ({ lat: BASE.lat + SY * dy, lon: BASE.lon + dx }));
     const T1 = me.isCmd ? [1, 2, 3] : [me.id, 2, 3], T2 = [4, 5, 6];
     const NAMES = { 1: 'Żbik', 2: 'Ryś', 3: 'Borsuk', 4: 'Wilk', 5: 'Sokół', 6: 'Jeż' };
     for (const x of sims) if (x.id && !x.late) inject({ type: T.HELLO, id: x.id, team: x.id <= 3 ? 1 : 2, flags: demo.full ? 2 : 0, tag: 1000 + x.id, name: NAMES[x.id] });
@@ -100,13 +103,13 @@ function fullTick(t) {
     once('clue3', t > 55, () => { const s = sim(3); if (s) inject({ type: T.REPORT, id: 3, lat: s.lat, lon: s.lon, code: REPORT.CL_ITEM, ref: 1, text: 'okulary' }); });
   } else {
     once('pts', t > 5, () => {
-      inject({ type: T.POINT, id: 0, no: 1, kind: 0, lat: BASE.lat - 0.0005, lon: BASE.lon - 0.0002, radius: 0, name: 'Sztab' });
-      inject({ type: T.POINT, id: 0, no: 2, kind: 1, lat: BASE.lat + 0.0012, lon: BASE.lon - 0.0068, radius: 150, name: 'Dom' });
-      inject({ type: T.POINT, id: 0, no: 3, kind: 2, lat: BASE.lat + 0.0062, lon: BASE.lon - 0.0041, radius: 80, name: 'Szałas' });
+      inject({ type: T.POINT, id: 0, no: 1, kind: 0, lat: BASE.lat - SY * 0.0005, lon: BASE.lon - 0.0002, radius: 0, name: 'Sztab' });
+      inject({ type: T.POINT, id: 0, no: 2, kind: 1, lat: BASE.lat + SY * 0.0012, lon: BASE.lon - 0.0068, radius: 150, name: 'Dom' });
+      inject({ type: T.POINT, id: 0, no: 3, kind: 2, lat: BASE.lat + SY * 0.0062, lon: BASE.lon - 0.0041, radius: 80, name: 'Szałas' });
     });
     once('appr', t > 12 && A.action && A.action.joined, () => inject({ type: T.APPROVE, id: 0, target: me.id, tag: me.tag, code: 4821, ok: true }));
     once('apel', t > 60 && A.action && A.action.joined, () => inject({ type: T.APEL, id: 0, apel: 1 }));
     once('bc', t > 35 && A.action && A.action.joined, () => inject({ type: T.REPORT, id: 0, lat: BASE.lat, lon: BASE.lon, code: REPORT.TEXT, ref: 0, text: 'Uwaga na potok' }));
   }
-  guestDemoTick(t, base());
+  guestDemoTick(t, { ...base(), sy: SY });
 }

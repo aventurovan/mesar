@@ -1,0 +1,41 @@
+name: Zrzuty do instrukcji
+
+# Robi zrzuty ekranu aplikacji (Demo akcji przy zaporze w Wapienicy) do instrukcji na mesar.pl.
+# Uruchamiane ręcznie. Z „zapisz” = tak obrazy trafiają do site/public/instrukcja/img i strona wdraża się sama.
+on:
+  workflow_dispatch:
+    inputs:
+      zapisz:
+        description: Zapisać obrazy w repozytorium (nie = tylko do pobrania z tego uruchomienia)
+        type: choice
+        options: [nie, tak]
+        default: nie
+      baza:
+        description: 'Miejsce demo (JSON: lat, lon, sy, name) — puste = domyślne ze skryptu'
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  zrzuty:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install playwright pillow && python -m playwright install --with-deps chromium
+      - name: Zrzuty
+        env:
+          SHOTS_BASE: ${{ inputs.baza }}
+          SHOTS_OUT: ${{ runner.temp }}/shots
+        run: python tools/instrukcja/shots.py
+      - uses: actions/upload-artifact@v4
+        with: { name: zrzuty, path: '${{ runner.temp }}/shots' }
+      - name: Zapisz w repozytorium
+        if: inputs.zapisz == 'tak'
+        run: |
+          python tools/instrukcja/pack.py "$RUNNER_TEMP/shots" site/public/instrukcja/img
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/public/instrukcja/img && git commit -m "Zrzuty do instrukcji (automat)" && git push || echo "bez zmian"

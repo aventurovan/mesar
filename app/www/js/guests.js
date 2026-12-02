@@ -18,7 +18,7 @@ export function startGuestDemo(name, base) {
   GS.act = { code: 'DEMO2026', url: 'https://mesar.pl/g/?k=DEMO2026', expires: Date.now() + 864e5, name, demo: true };
   GS.list = [
     { gid: 901, name: 'Anna Kowal', phone: '600 111 222', unit: 'PCK', status: 'pending', team: '', sector: null, task: '', lat: null, lon: null, posAt: 0, sos: false },
-    { gid: 902, name: 'Tomasz Nowak', phone: '600 333 444', unit: 'Policja', status: 'approved', team: 'STP-02', sector: null, task: 'Sprawdź drogę leśną do szałasu', lat: base.lat + 0.006, lon: base.lon - 0.001, posAt: Date.now(), sos: false },
+    { gid: 902, name: 'Tomasz Nowak', phone: '600 333 444', unit: 'Policja', status: 'approved', team: 'STP-02', sector: null, task: 'Sprawdź drogę leśną do szałasu', lat: base.lat + (base.sy || 1) * 0.006, lon: base.lon - 0.001, posAt: Date.now(), sos: false },
   ];
   GS.events = []; GS.last = 0; changed();
   guests.emit('pending', 901);
@@ -26,7 +26,7 @@ export function startGuestDemo(name, base) {
 export function guestDemoTick(t, base) {
   if (!GS.act || !GS.act.demo) return;
   locDemoTick(base);
-  for (const g of GS.list) if (g.status === 'approved') { g.lat = (g.lat ?? base.lat + 0.006) + 0.00012 * Math.sin(t / 20 + g.gid); g.lon = (g.lon ?? base.lon) + 0.00015; g.posAt = Date.now(); }
+  for (const g of GS.list) if (g.status === 'approved') { g.lat = (g.lat ?? base.lat + (base.sy || 1) * 0.006) + 0.00012 * Math.sin(t / 20 + g.gid); g.lon = (g.lon ?? base.lon) + 0.00015; g.posAt = Date.now(); }
   if (t > 50 && !GS.events.some((e) => e.id === 1)) {
     const g = GS.list.find((x) => x.gid === 902), e = { id: 1, gid: 902, ts: Date.now(), kind: 'znalezisko', text: 'Przedmiot: plecak przy ścieżce', lat: g.lat, lon: g.lon, hasPhoto: false };
     GS.events.push(e); addLog({ id: 0, kind: 'gość', text: `Gość ${g.name}: ZNALEZISKO ${e.text}`, lat: e.lat, lon: e.lon }); guests.emit('event', e);
@@ -100,7 +100,7 @@ export async function locStop(lid) {
 export function locDemoTick(base) {
   for (const l of GS.locs) if (l.demo && !l.stopped) {
     const age = (Date.now() - l.created) / 1000;
-    if (age > 20 && !l.posAt) { Object.assign(l, { opened: Date.now(), lat: base.lat - 0.004, lon: base.lon + 0.006, acc: 18, batt: 34, posAt: Date.now() }); raiseAlarm('loc', l.lid, `Lokalizator: ${l.name} wysłał(a) pozycję`); guests.emit('loc', l); changed(); }
+    if (age > 20 && !l.posAt) { Object.assign(l, { opened: Date.now(), lat: base.lat - (base.sy || 1) * 0.004, lon: base.lon + 0.006, acc: 18, batt: 34, posAt: Date.now() }); raiseAlarm('loc', l.lid, `Lokalizator: ${l.name} wysłał(a) pozycję`); guests.emit('loc', l); changed(); }
     else if (l.posAt) { l.posAt = Date.now(); if (age > 40 && !l.state) { l.state = 'nie_moge_isc'; l.msgs.push({ ts: Date.now(), dir: 'p', text: '[nie_moge_isc]' }); addLog({ id: 0, kind: 'lokalizator', text: `${l.name}: NIE MOGĘ IŚĆ`, lat: l.lat, lon: l.lon }); changed(); } }
   }
 }
