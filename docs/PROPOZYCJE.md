@@ -1,7 +1,7 @@
 # Propozycje rozwoju MeSAR (2.12.2026)
 
 Zasada: nie kopiujemy cudzych systemów. Bierzemy rozwiązania sprawdzone na świecie i dokładamy to, czego czysto internetowe systemy nie zrobią: radio LoRa, własny sprzęt, dane, które już mamy (OSM, mapy na serwerze, SARIA).
-Stan: **lista do decyzji Pawła** — nic z niej nie jest jeszcze zaplanowane ani zaczęte. Nakład to szacunek.
+Stan: **1 (lokalizator) i 4 (tablica tropów) zrobione 2.12.2026** — opis w `APLIKACJA.md`; w 4 brakuje jeszcze „trop jako propozycja do SARIA” (czeka na v0.3 kontraktu). Reszta to lista do decyzji Pawła. Nakład to szacunek.
 
 | # | Propozycja | Na czym polega | Co jest nasze / lepsze | Nakład |
 |---|---|---|---|---|

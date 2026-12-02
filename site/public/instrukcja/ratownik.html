@@ -2,6 +2,70 @@
 <title>MeSAR · Instrukcja ratownika</title><meta name="robots" content="noindex, nofollow"><link rel="icon" href="/icon-192.png">
 <style>@font-face{font-family:Inter;font-weight:400;src:url(/fonts/inter-latin-400-normal.woff2) format('woff2')}@font-face{font-family:Inter;font-weight:400;src:url(/fonts/inter-latin-ext-400-normal.woff2) format('woff2');unicode-range:U+0100-02AF}
 @font-face{font-family:Inter;font-weight:800;src:url(/fonts/inter-latin-800-normal.woff2) format('woff2')}@font-face{font-family:Inter;font-weight:800;src:url(/fonts/inter-latin-ext-800-normal.woff2) format('woff2');unicode-range:U+0100-02AF}
-body{margin:0;background:#0b0d11;color:#e8e8e8;font:16px/1.6 Inter,system-ui,sans-serif}.w{max-width:760px;margin:0 auto;padding:24px 18px 60px}
-a{color:#f2a46f}h1{font-size:26px;font-weight:800;margin:18px 0 6px}.n{color:#999;font-size:14px}li{margin:8px 0}b{color:#fff}</style></head>
-<body><div class="w"><a href="/">← MeSAR</a><h1>Instrukcja ratownika</h1><p class="n">Skrócona wersja — pełna instrukcja z ekranami jest w przygotowaniu.</p><ol><li>Przed wyjazdem: L1 Pro naładowany i sparowany, optymalizacja baterii wyłączona.</li><li>Dowódca ogłasza akcję: <b>Dołącz do akcji</b>.</li><li>Dojście na sektor: status <b>Sprawdzanie sektora</b>.</li><li>Nawigator trójki trzyma kierunek i odstęp od poprzedniej linii, boczni idą obok.</li><li>Znalezisko: <b>Meldunek → Ślad / przedmiot</b>. Pozycja dołącza się sama, czekaj na potwierdzenie dowódcy.</li><li>Koniec sektora: <b>Sektor zakończony</b>, czekaj na przydział.</li><li>Zagrożenie: <b>SOS</b> (przytrzymaj 2 s albo przycisk na L1 Pro). Odwołanie: przytrzymaj 3 s.</li><li>Apel: telefon odpowiada sam.</li><li>Powrót: status <b>Powrót</b>, przy wozie <b>Praca zakończona</b>.</li></ol></div></body></html>
+body{margin:0;background:#0b0d11;color:#e8e8e8;font:16px/1.6 Inter,system-ui,sans-serif}.w{max-width:780px;margin:0 auto;padding:24px 18px 80px}
+a{color:#f2a46f}h1{font-size:28px;font-weight:800;margin:18px 0 6px}h2{font-size:20px;font-weight:800;margin:34px 0 8px;padding-top:14px;border-top:1px solid #2a2d33;scroll-margin-top:12px}h3{font-size:16px;font-weight:800;margin:18px 0 4px;color:#fff}
+.n{color:#999;font-size:14px}li{margin:6px 0}b{color:#fff}.toc{columns:2;column-gap:28px;padding-left:20px;margin:10px 0}.toc li{margin:3px 0}
+.box{background:#14171d;border:1px solid #2a2d33;border-radius:12px;padding:12px 14px;margin:12px 0}.warn{border-color:#e8b339}.red{border-color:#e5484d}
+kbd{background:#1c2027;border:1px solid #3a3d44;border-radius:6px;padding:1px 7px;font:inherit;font-size:14px;white-space:nowrap}
+@media(max-width:560px){.toc{columns:1}}@media print{body{background:#fff;color:#000}b,h3{color:#000}a{color:#000}.box{background:#fff}}</style></head>
+<body><div class="w"><a href="/">← MeSAR</a> · <a href="/instrukcja/dowodca">Instrukcja dowódcy</a><h1>Instrukcja ratownika</h1><p class="n">Telefon (Android, iPhone albo przeglądarka) i radio LoRa. MeSAR uzupełnia łączność radiową PSP/OSP — nie zastępuje jej ani numeru 112.</p><ol class="toc"><li><a href="#przed">Przed wyjazdem</a></li><li><a href="#logowanie">Logowanie i telefon z wozu</a></li><li><a href="#radio">Radio</a></li><li><a href="#dolacz">Dołączenie do akcji</a></li><li><a href="#mapa">Mapa w terenie</a></li><li><a href="#status">Status i meldunki</a></li><li><a href="#znalezisko">Znalezisko</a></li><li><a href="#zadanie">Zadanie i raport z sektora</a></li><li><a href="#prowadz">Prowadzenie do punktu</a></li><li><a href="#sos">SOS i czuwak</a></li><li><a href="#apel">Apel i wiadomości</a></li><li><a href="#bezzasiegu">Bez zasięgu</a></li><li><a href="#gosc">Gość bez aplikacji</a></li><li><a href="#problemy">Gdy coś nie działa</a></li></ol>
+<h2 id="przed">1. Przed wyjazdem</h2>
+<ul><li>Radio naładowane i włączone. Telefon naładowany, najlepiej z powerbankiem.</li>
+<li>Android: w ustawieniach telefonu wyłącz oszczędzanie baterii dla MeSAR i zezwól na lokalizację „zawsze”. Aplikacja ostrzega, gdy tego brakuje.</li>
+<li>Sprawdź na ekranie startowym: radio połączone, kanał OK, GPS ma pozycję.</li>
+<li>Chcesz poćwiczyć na sucho? <b>Ustawienia → Demo akcji</b>. Nic nie idzie wtedy radiem ani internetem.</li></ul>
+<h2 id="logowanie">2. Logowanie i telefon z wozu</h2>
+<ul><li><b>Telefon z wozu (Ratownik 1–6):</b> jest zalogowany na stałe. Na początku możesz wpisać swoje imię (Ustawienia → Konto), żeby dowódca wiedział, kto go niesie.</li>
+<li><b>Prywatny telefon:</b> „Moje konto” — e-mail i hasło z mesar.pl. Konto zakłada administrator grupy. Zapomniane hasło: „Nie pamiętam hasła” na mesar.pl.</li>
+<li>Każdy musi mieć wpisany numer telefonu — aplikacja o niego zapyta.</li></ul>
+<h2 id="radio">3. Radio</h2>
+<ul><li>Ratownik łączy się z radiem przez <b>Bluetooth</b>: Ustawienia → Radio → Połącz. Kod PIN jest na ekranie radia.</li>
+<li>Aplikacja sama ustawia w radiu prywatny kanał grupy „mesar”. Nie zmieniaj go ręcznie.</li>
+<li>Noś radio wysoko: szelka plecaka albo ramię kurtki, antena pionowo. W kieszeni spodni zasięg spada kilkukrotnie.</li>
+<li>Radio z ekranem (Wio Tracker, ThinkNode M1) działa też <b>bez telefonu</b>: samo wysyła pozycję, odpowiada na apel i ma przycisk SOS.</li></ul>
+<h2 id="dolacz">4. Dołączenie do akcji</h2>
+<ol><li>Dowódca ogłasza akcję — na ekranie startowym pojawia się karta <b>„Nowa akcja od dowódcy”</b>. Naciśnij <b>Dołącz</b>.</li>
+<li>Czekasz na <b>zatwierdzenie</b>. Dowódca widzi Cię na liście, zatwierdza i przydziela zespół oraz sektor. Dostajesz kod potwierdzenia.</li>
+<li>Do czasu zatwierdzenia jesteś na mapie dowódcy szary. SOS działa zawsze.</li></ol>
+<h2 id="mapa">5. Mapa w terenie</h2>
+<ul><li>Twoja pozycja i ślad, pozostali ratownicy, wóz, Twój sektor, punkty od dowódcy.</li>
+<li>Przyciski szybkie: <b>Ślad</b> (znalezisko), <b>Wsparcie</b>, <b>Meldunek</b> i czerwony <b>SOS</b>.</li>
+<li>Przycisk ☀ / ☾ u góry przełącza tryb dzienny i nocny. Przycisk warstw zmienia mapę (ortofotomapa, topograficzna, nachylenie, szlaki).</li>
+<li>Pozycja wysyła się sama co ustalony czas. Nie musisz nic naciskać.</li></ul>
+<h2 id="status">6. Status i meldunki</h2>
+<ul><li>Status zespołu: <b>W gotowości → Sprawdzanie sektora → Powrót → Praca zakończona</b>. Zmieniaj go, gdy faktycznie zmieniasz czynność — dowódca planuje według statusów.</li>
+<li>Meldunki jednym dotknięciem: sektor zakończony, miejsce niedostępne, potrzebuję wsparcia, wezwij do mnie, wszystko OK. Można dopisać krótki opis.</li>
+<li>Duży przycisk <b>ODNALEZIONO</b> wysyła pozycję do dowódcy. Używaj tylko, gdy widzisz osobę.</li>
+<li>Przy każdym meldunku czekaj na <b>„✓ Dowódca”</b>. Radio ponawia meldunek samo; jeśli potwierdzenia nie ma — powtórz głosem przez radiotelefon.</li></ul>
+<h2 id="znalezisko">7. Znalezisko</h2>
+<ol><li><b>Ślad</b> na mapie albo <b>Meldunek → Znalezisko…</b></li>
+<li>Wybierz rodzaj: odzież, przedmiot, ślady stóp, świadek, wskazanie psa, ślady pobytu, inne.</li>
+<li>Opis do 12 znaków (tyle mieści radio). Opcjonalnie zdjęcie — idzie tylko internetem, bez zasięgu czeka w kolejce.</li>
+<li><b>Nie ruszaj znaleziska.</b> Oznacz miejsce i czekaj na decyzję dowódcy.</li></ol>
+<h2 id="zadanie">8. Zadanie i raport z sektora</h2>
+<ul><li>Dowódca wysyła <b>kartę zadania</b>: rodzaj przeszukania, cel, godzina powrotu. Widzisz ją w Meldunkach i w jednej linii na mapie. Potwierdź odbiór.</li>
+<li>Po przejściu sektora: <b>Raport z sektora…</b> — ile procent przeszukane, warunki (dobre / średnie / słabe), liczba znalezisk, uwagi. To z tych raportów dowódca wie, gdzie szukać dalej, więc podawaj uczciwie.</li>
+<li>Nie wracasz o czasie? Dowódca dostaje alarm „spóźniony powrót”. Zgłoś opóźnienie meldunkiem.</li></ul>
+<h2 id="prowadz">9. Prowadzenie do punktu</h2>
+<ul><li><b>Prowadź</b> pokazuje strzałkę, odległość i azymut do wozu, znaleziska, punktu od dowódcy albo miejsca SOS.</li>
+<li>„Oznacz punkt w moim miejscu” zapisuje Twoją pozycję jako punkt.</li></ul>
+<h2 id="sos">10. SOS i czuwak</h2>
+<div class="box red"><b>SOS:</b> przytrzymaj czerwony przycisk ok. 2 s (albo przycisk na radiu). Alarm z pozycją idzie do dowódcy i zespołów, radio ponawia go samo. Odwołanie: przytrzymaj 3 s. <b>Zagrożenie życia — równolegle radiotelefon i 112.</b></div>
+<ul><li><b>Czuwak</b> (Ustawienia): podczas „Sprawdzania sektora” brak ruchu i dotyku przez 10–30 min → pytanie „Wszystko w porządku?”. Brak odpowiedzi w 60 s → SOS wysyła się sam.</li></ul>
+<h2 id="apel">11. Apel i wiadomości</h2>
+<ul><li><b>Apel:</b> dowódca wywołuje wszystkich, telefon (albo samo radio) odpowiada automatycznie.</li>
+<li>Wiadomość dowódcy do wszystkich pojawia się w okienku z dźwiękiem.</li>
+<li>„&lt;kryptonim&gt; odezwij” oznacza, że dowódca nie słyszy Cię od dłuższego czasu — wyślij dowolny meldunek albo podejdź wyżej.</li></ul>
+<h2 id="bezzasiegu">12. Bez zasięgu</h2>
+<ul><li>Bez internetu wszystko, co ważne, idzie <b>radiem</b>: pozycja, meldunki, SOS, apel, sektor, zadanie, punkty.</li>
+<li>Zdjęcia i pełny ślad dosyłają się, gdy telefon złapie sieć.</li>
+<li>Znak „wóz X min temu” mówi, kiedy ostatnio słyszałeś dowódcę. Jeśli rośnie — wyjdź na grzbiet albo polanę.</li>
+<li>Mapy pobierz wcześniej: Ustawienia → Mapy → „Pobierz obszar akcji offline”.</li></ul>
+<h2 id="gosc">13. Gość bez aplikacji</h2>
+<ul><li>Osoby z innych jednostek i wolontariusze: zeskanuj <b>kod QR</b> od dowódcy, podaj imię, telefon i jednostkę. Po zatwierdzeniu widzisz w przeglądarce swój sektor i punkty, masz meldunek, znalezisko ze zdjęciem i SOS.</li>
+<li>Gość działa tylko z internetem. Dostęp wygasa po akcji.</li></ul>
+<h2 id="problemy">14. Gdy coś nie działa</h2>
+<ul><li><b>Dowódca mnie nie widzi:</b> sprawdź radio (połączone, kanał OK), GPS i czy dołączyłeś do akcji.</li>
+<li><b>Radio się nie łączy:</b> wyłącz i włącz Bluetooth, potem radio. Ustawienia → Radio → Połącz.</li>
+<li><b>Brak pozycji:</b> wyjdź spod drzew, poczekaj minutę. Radio też ma własny GPS (suwak GPS włączony).</li>
+<li><b>Telefon padł:</b> radio z ekranem dalej wysyła pozycję i ma SOS.</li></ul><p class="n">Wersja z 2 grudnia 2026. Błąd albo coś niejasnego? Napisz: kontakt@mesar.pl.</p></div></body></html>

@@ -2,6 +2,82 @@
 <title>MeSAR · Instrukcja dowódcy</title><meta name="robots" content="noindex, nofollow"><link rel="icon" href="/icon-192.png">
 <style>@font-face{font-family:Inter;font-weight:400;src:url(/fonts/inter-latin-400-normal.woff2) format('woff2')}@font-face{font-family:Inter;font-weight:400;src:url(/fonts/inter-latin-ext-400-normal.woff2) format('woff2');unicode-range:U+0100-02AF}
 @font-face{font-family:Inter;font-weight:800;src:url(/fonts/inter-latin-800-normal.woff2) format('woff2')}@font-face{font-family:Inter;font-weight:800;src:url(/fonts/inter-latin-ext-800-normal.woff2) format('woff2');unicode-range:U+0100-02AF}
-body{margin:0;background:#0b0d11;color:#e8e8e8;font:16px/1.6 Inter,system-ui,sans-serif}.w{max-width:760px;margin:0 auto;padding:24px 18px 60px}
-a{color:#f2a46f}h1{font-size:26px;font-weight:800;margin:18px 0 6px}.n{color:#999;font-size:14px}li{margin:8px 0}b{color:#fff}</style></head>
-<body><div class="w"><a href="/">← MeSAR</a><h1>Instrukcja dowódcy</h1><p class="n">Skrócona wersja — pełna instrukcja z ekranami jest w przygotowaniu.</p><ol><li>Wywiad: dane zaginionego, ostatnie znane miejsce i czas, profil. Utwórz akcję.</li><li>Podziel teren na sektory: ok. 5 ha na trójkę w trudnym lesie, do 20 ha dla drona.</li><li>Zespoły: przypisz sektor każdej trójce.</li><li>Mapa: pozycje, ostatnio słyszany, alarmy SOS i brak sygnału.</li><li>Apel co 30–60 min.</li><li>Pokrycie: czerwone luki oznacz Do ponownego przeszukania.</li><li>Udostępnij służbom link tylko do podglądu.</li><li>Koniec: Zakończ akcję, raport PDF i GPX.</li></ol></div></body></html>
+body{margin:0;background:#0b0d11;color:#e8e8e8;font:16px/1.6 Inter,system-ui,sans-serif}.w{max-width:780px;margin:0 auto;padding:24px 18px 80px}
+a{color:#f2a46f}h1{font-size:28px;font-weight:800;margin:18px 0 6px}h2{font-size:20px;font-weight:800;margin:34px 0 8px;padding-top:14px;border-top:1px solid #2a2d33;scroll-margin-top:12px}h3{font-size:16px;font-weight:800;margin:18px 0 4px;color:#fff}
+.n{color:#999;font-size:14px}li{margin:6px 0}b{color:#fff}.toc{columns:2;column-gap:28px;padding-left:20px;margin:10px 0}.toc li{margin:3px 0}
+.box{background:#14171d;border:1px solid #2a2d33;border-radius:12px;padding:12px 14px;margin:12px 0}.warn{border-color:#e8b339}.red{border-color:#e5484d}
+kbd{background:#1c2027;border:1px solid #3a3d44;border-radius:6px;padding:1px 7px;font:inherit;font-size:14px;white-space:nowrap}
+@media(max-width:560px){.toc{columns:1}}@media print{body{background:#fff;color:#000}b,h3{color:#000}a{color:#000}.box{background:#fff}}</style></head>
+<body><div class="w"><a href="/">← MeSAR</a> · <a href="/instrukcja/ratownik">Instrukcja ratownika</a><h1>Instrukcja dowódcy</h1><p class="n">Tablet albo laptop przy wozie. Zakładki: Wywiad · Mapa · Zespoły · Sektory · Zadania · Tropy · Pokrycie · Warunki. MeSAR wspiera dowodzenie — decyzje i odpowiedzialność zostają u kierującego działaniem.</p><ol class="toc"><li><a href="#start">Stanowisko dowódcy</a></li><li><a href="#wywiad">Wywiad i start akcji</a></li><li><a href="#saria">Plan z SARIA</a></li><li><a href="#zatw">Zatwierdzanie ratowników</a></li><li><a href="#zespoly">Zespoły</a></li><li><a href="#goscie">Goście przez kod QR</a></li><li><a href="#lok">Lokalizator zaginionego</a></li><li><a href="#sektory">Sektory</a></li><li><a href="#zadania">Zadania</a></li><li><a href="#mapa">Mapa akcji i punkty</a></li><li><a href="#osm">Obiekty OSM</a></li><li><a href="#tropy">Tropy</a></li><li><a href="#pokrycie">Pokrycie</a></li><li><a href="#warunki">Warunki</a></li><li><a href="#alarmy">Alarmy, apel, SF9</a></li><li><a href="#drony">Drony</a></li><li><a href="#koniec">Koniec akcji</a></li><li><a href="#konta">Konta i PIN</a></li></ol>
+<h2 id="start">1. Stanowisko dowódcy</h2>
+<ul><li>Repeater na maszcie wozu, radio dowódcy z anteną zewnętrzną (Bluetooth albo USB), tablet / laptop, w miarę możliwości router LTE.</li>
+<li>Zaloguj się na mesar.pl kontem z rolą dowódcy i przełącz rolę na <b>Dowódca (wóz)</b> — wymaga PIN-u.</li>
+<li>W nagłówku: stan Internetu i Radia, przełącznik dzień / noc, <b>Tryb awaryjny SF9</b>, <b>Apel</b>.</li>
+<li>Ćwiczenie bez sprzętu: <b>Demo akcji</b> (Ustawienia albo Wywiad).</li></ul>
+<h2 id="wywiad">2. Wywiad i start akcji</h2>
+<ol><li>Dane osoby: kryptonim, wiek, ubiór, zdrowie. Telefon zaginionego przekaż Policji (lokalizacja).</li>
+<li><b>Ostatnie znane miejsce</b> — dotknij mapy. <b>Profil</b> (13 grup wg statystyk ISRID) i teren dają kręgi 25 / 50 / 75 / 95%. Możesz wpisać własne promienie.</li>
+<li><b>Utwórz akcję i wyślij do zespołów.</b> Do radiów idzie tylko nazwa akcji i punkt bazowy — bez danych osobowych.</li></ol>
+<div class="box warn">Kręgi ISRID to statystyka z innych krajów. Traktuj je jako podpowiedź, nie granicę poszukiwań.</div>
+<h2 id="saria">3. Plan z SARIA</h2>
+<ul><li>Jeśli akcja jest prowadzona w SARIA: karta „Plan z SARIA” w Wywiadzie → wybierz akcję → Pobierz plan. Strefy, klin i prawdopodobieństwa liczy <b>wyłącznie SARIA</b>; MeSAR je pokazuje.</li>
+<li>Uwagi metodyczne SARIA czytaj w całości.</li>
+<li>Znaleziska i raporty z sektorów trafiają do SARIA do skrzynki „do zatwierdzenia”. Plan zmienia się dopiero po Twojej decyzji w SARIA.</li></ul>
+<h2 id="zatw">4. Zatwierdzanie ratowników</h2>
+<ul><li>Zakładka <b>Zespoły → Zgłoszenia do akcji</b>: każdy, kto nacisnął „Dołącz”, czeka tu na zatwierdzenie. Wybierz zespół i sektor, naciśnij <b>Zatwierdź</b>.</li>
+<li>Przy dużych akcjach: „Zatwierdzaj automatycznie”.</li>
+<li>Niezatwierdzeni są na mapie szarzy. Zatwierdzenie można cofnąć.</li></ul>
+<h2 id="zespoly">5. Zespoły</h2>
+<ul><li>Kryptonim, rodzaj (pieszy, pies, dron, quad, konny, łódź), jednostka, telefon. Osoby bez radia wpisujesz jako liczbę.</li>
+<li>Zespół może mieć kilka sektorów. Status zespołu przychodzi z telefonów.</li>
+<li>Próg alarmu „brak kontaktu”: 5–30 min.</li></ul>
+<h2 id="goscie">6. Goście przez kod QR</h2>
+<ul><li><b>Otwórz dostęp gości</b> → pokaż, wydrukuj albo wyślij kod QR. Gość podaje imię, telefon i jednostkę; Ty zatwierdzasz i przydzielasz zespół, sektor i zadanie.</li>
+<li>Gość widzi tylko swój sektor i punkty. Nie dostaje klucza kanału radiowego. Działa tylko z internetem.</li>
+<li><b>Zakończ dostęp gości</b> kasuje ich dane; najpóźniej dzieje się to samo po 24 h.</li></ul>
+<h2 id="lok">7. Lokalizator zaginionego</h2>
+<ol><li>Masz numer osoby albo rozmawiasz z nią: <b>Zespoły → Lokalizator osoby zaginionej → + Nowy link</b>.</li>
+<li>Wyślij link SMS-em ze swojego telefonu (przycisk „SMS z tego telefonu” albo „Kopiuj treść SMS”).</li>
+<li>Osoba otwiera link i naciska jeden przycisk. Dostajesz alarm, różowy znacznik z okręgiem dokładności, stan baterii i to, co zaznaczyła: czeka / nie może iść / ranna / słyszy ratowników.</li>
+<li>Odsyłasz krótkie polecenia („Zostań w miejscu”, „Włącz latarkę”) — pokażą się na jej ekranie.</li>
+<li><b>Punkt dla zespołów</b> wysyła pozycję radiem do ratowników. „Ustaw jako ostatnie znane miejsce” przesuwa kręgi.</li></ol>
+<div class="box warn">Wymaga, żeby telefon osoby miał internet i baterię. Dokładność zależy od jej telefonu — patrz na okrąg.</div>
+<h2 id="sektory">8. Sektory</h2>
+<ul><li><b>Nowy sektor:</b> dotykaj mapy (do 5 narożników — tyle mieści ramka radiowa), nadaj zespół, wyślij. Powierzchnia liczy się sama; orientacyjnie ok. 5 ha na trójkę w trudnym lesie, do 20 ha dla drona.</li>
+<li>Gotowe granice (KML, GPX, GeoJSON) wczytasz jako podkład: Ustawienia → Mapy → „Wczytaj plik…”.</li>
+<li>Z planu SARIA: <b>Zadania SARIA → Podziel</b>, potem „Utwórz sektory” — strefa dzieli się na obszary dla zespołów (podgląd na mapie przed wysłaniem). Raporty z tych obszarów idą do SARIA zbiorczo.</li>
+<li>Statusy sektora i kolory na mapie ustawiają się z raportów zespołów.</li></ul>
+<h2 id="zadania">9. Zadania</h2>
+<ul><li>Karta zadania dla sektora: rodzaj przeszukania, priorytet, cel, godzina powrotu, uwagi na odprawę. <b>Wyślij zadanie</b> — czekaj na ✓ od ratowników.</li>
+<li><b>Drukuj kartę</b>: A4 z narożnikami sektora i polami na raport.</li>
+<li>Raport po powrocie: % przeszukania × skuteczność według warunków daje POD.</li></ul>
+<h2 id="mapa">10. Mapa akcji i punkty</h2>
+<ul><li>Obsada z alarmami, pozycje, ślady, dziennik, wiadomość do wszystkich.</li>
+<li><b>+ Punkt</b> → dotknij mapy: sztab, dom zaginionego, pustostan, punkt koncentracji, lądowisko LPR, zagrożenie, punkt wywiadu. Nazwa do 12 znaków i promień. Punkt idzie radiem do zespołów i do gości.</li>
+<li>Warstwy: ortofotomapa i topo MeSAR (szybkie, z naszego serwera), nachylenie, poziomice, szlaki, przestrzeń powietrzna, własne pliki KML/GPX.</li></ul>
+<h2 id="osm">11. Obiekty OSM</h2>
+<ul><li><b>Obiekty OSM</b> na mapie: wiaty, punkty widokowe, cmentarze, ruiny, bunkry, jaskinie, maszty, mosty, przejazdy kolejowe (z numerem PLK), stacje paliw, parkingi.</li>
+<li>„Pod profil” dobiera kategorie do profilu osoby. „Pobierz dla widoku” — dla powiatu bielskiego dane są na naszym serwerze, więc działa od razu.</li>
+<li>Widzisz je tylko Ty. Wybrany obiekt wysyłasz zespołom przyciskiem <b>Wyślij do zespołów</b>.</li></ul>
+<h2 id="tropy">12. Tropy</h2>
+<ul><li>Jedna oś czasu: znaleziska ratowników, zgłoszenia gości i tropy, które wpisujesz sam.</li>
+<li><b>+ Trop</b> → dotknij mapy: osoba widziana (z kierunkiem ruchu), świadek, nagranie z kamery, wskazanie psa. Podaj <b>godzinę zdarzenia</b>, nie wpisania.</li>
+<li>Dotknij tropu, żeby ustawić <b>status</b> (nowy / sprawdzany / potwierdzony / wykluczony) i <b>wiarygodność</b>.</li>
+<li>Różowa linia łączy miejsca, gdzie osobę widziano. Z tropu: „Ustaw jako ostatnie znane miejsce” albo „Punkt dla zespołów”.</li></ul>
+<h2 id="pokrycie">13. Pokrycie</h2>
+<ul><li>Pokrycie każdego sektora liczone ze śladów zespołów. <b>Promień wykrywania</b> dobierz do terenu i pory dnia; „Zakres czasu” pozwala zobaczyć tylko ostatnie godziny.</li>
+<li>Sektor z niskim pokryciem ustaw na „do ponownego” i wyślij tam zespół jeszcze raz.</li></ul>
+<h2 id="warunki">14. Warunki</h2>
+<ul><li>Pogoda i ostrzeżenia IMGW, wschód i zmierzch, warunki dla lotów.</li>
+<li><b>Hipotermia:</b> szacunek, kiedy osobie grozi wychłodzenie. Mówi o pilności i sprzęcie — <b>nie jest podstawą do zakończenia poszukiwań</b>.</li></ul>
+<h2 id="alarmy">15. Alarmy, apel, SF9</h2>
+<ul><li>Pasek pod zakładkami: <b>SOS</b>, <b>brak kontaktu</b>, <b>spóźniony powrót</b>, SOS gościa, lokalizator. Dźwięk co 30 s do naciśnięcia „Przyjmij”.</li>
+<li><b>Apel</b> co 30–60 min: telefony odpowiadają same, braki widać od razu.</li>
+<li><b>Tryb awaryjny SF9</b>: większy zasięg kosztem częstotliwości pozycji. Przełączasz wszystkie radia jednym przyciskiem; wracaj do SF6, gdy łączność się poprawi.</li></ul>
+<h2 id="drony">16. Drony</h2>
+<ul><li>Odbiornik Remote ID (mała płytka ESP32 przy tablecie) pokazuje drony i pilotów w okolicy. Pozycja drona idzie radiem do zespołów.</li></ul>
+<h2 id="koniec">17. Koniec akcji</h2>
+<ol><li>Odwołaj zespoły, poczekaj na status „Praca zakończona”.</li><li><b>Zakończ dostęp gości</b>.</li><li><b>Raport + GPX</b>: raport do druku / PDF i ślady.</li><li><b>Zakończ akcję</b> — dane osobowe z wywiadu są usuwane z urządzenia.</li></ol>
+<h2 id="konta">18. Konta i PIN</h2>
+<ul><li>Konta zakłada administrator na mesar.pl/admin (e-mail, imię, telefon, rola). Telefony z wozu paruje się 6-cyfrowym kodem.</li>
+<li>PIN dowódcy ustawiasz po pierwszym zalogowaniu; zmiana w Ustawieniach.</li></ul><p class="n">Wersja z 2 grudnia 2026. Błąd albo coś niejasnego? Napisz: kontakt@mesar.pl.</p></div></body></html>

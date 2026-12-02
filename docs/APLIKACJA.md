@@ -75,6 +75,19 @@ dla przejazdu przypomnienie „112 + numer z żółtej naklejki”, linki *Poka�
 punktu z podpowiedzianą nazwą, rodzajem (zagrożenie / inny) i notatką — po zapisaniu punkt idzie radiem i internetem
 (i do gości), a znacznik OSM dostaje grubszą obwódkę. Obiekty OSM widzi tylko dowódca; ratownicy dostają wyłącznie wybrane punkty.
 
+## Lokalizator osoby zaginionej (dowódca)
+
+- Zespoły → „Lokalizator osoby zaginionej” → „+ Nowy link”. Link `https://mesar.pl/l/#<kod>/<token>` dowódca wysyła SMS-em ze swojego telefonu (MeSAR nie ma bramki SMS). Uruchomienie lokalizatora samo otwiera dostęp gości (ten sam serwer i ten sam czas życia danych).
+- Osoba naciska „Wyślij moją lokalizację”; strona śle pozycję, dokładność, baterię i stan (czeka / nie mogę iść / ranny / słyszę ratowników) co kilkanaście sekund, pokazuje polecenia dowódcy.
+- U dowódcy: alarm, różowy znacznik z okręgiem dokładności, „Punkt dla zespołów (radio)”, „Ustaw jako ostatnie znane miejsce”, „Zatrzymaj”. Nic z tego nie idzie do SARIA ani na telefony ratowników poza punktem wysłanym ręcznie.
+- Serwer: `server/src/guests.js` (tabele `loc`, `lmsg`), strona `site/public/l/index.html`. Test: `app/tests/locator_e2e.py` (wymaga `wrangler dev` na :8788).
+
+## Tropy (dowódca)
+
+- Zakładka „Tropy” (dawniej Znaleziska): jedna oś czasu — znaleziska ratowników, zgłoszenia gości i tropy wpisane przez dowódcę („+ Trop”: osoba widziana z kierunkiem, świadek, kamera, pies; godzina zdarzenia osobno od godziny wpisu).
+- Każdy trop ma status (nowy / sprawdzany / potwierdzony / wykluczony) i wiarygodność; trafiają do raportu. Miejsca, gdzie osobę widziano, łączy na mapie różowa linia w kolejności czasu.
+- Tropy dowódcy zostają na jego urządzeniu; do zespołów idzie tylko punkt wysłany ręcznie. Test: `app/tests/tropy_test.py`.
+
 ## PIN dowódcy
 
 Przełączenie roli na **Dowódca (wóz)** wymaga PIN-u (Ustawienia → Kim jestem → Rola). Domyślny PIN testowy: **7896**. Dowódca zmienia go w Ustawieniach przyciskiem „Zmień PIN dowódcy”. Po trzech błędnych próbach rola zostaje bez zmian.
