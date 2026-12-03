@@ -20,6 +20,7 @@
 | [docs/DECYZJE.md](docs/DECYZJE.md) | Dziennik ustaleń projektowych |
 | [docs/APLIKACJA.md](docs/APLIKACJA.md) | Ekrany i przepływ pracy ratownika i dowódcy |
 | [docs/SIRON-ANALIZA.md](docs/SIRON-ANALIZA.md) | Co przejmujemy funkcjonalnie z systemu SIRON (poszukiwania.org) |
+| [docs/EKRANY.md](docs/EKRANY.md) | Ekrany TV: Raspberry Pi w wozie i dla innych jednostek, udostępnianie stron, Wi-Fi, sprzęt |
 
 Makieta ekranów i tablica architektury są w Claude (artefakty „MeSAR – makieta” i „MeSAR – architektura”).
 

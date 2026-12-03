@@ -76,3 +76,5 @@ Wspólne:
 - **ThinkNode M5 (Elecrow) jako companion SAR**: firmware MeSAR companion (jak dla Wio Tracker L1 Pro) na ThinkNode M5 — Paweł kupuje urządzenie (1.12.2026). Sprawdzić wariant MeshCore dla M5, GPS, przycisk SOS, ekran.
 
 - **ThinkNode M1 zamiast M5 (2.12.2026):** Paweł kupił ThinkNode M1 (nRF52840, e-papier). Firmware `MeSAR-Companion-ThinkNodeM1` dodany (ekran `ui-m1`), czeka na test na urządzeniu.
+
+- **Ekrany TV (3.12.2026):** TV1 jako ekran rozszerzony laptopa dowódcy, TV2 i TV3 z osobnymi Raspberry Pi 5, trzecie RPi zapasowe dla innej jednostki lub dodatkowego TV. Bez MeshCore na RPi. Udostępnianie stron (SIRON itd.) jako funkcja MeSAR przez WebRTC. Szczegóły: [EKRANY.md](EKRANY.md).
