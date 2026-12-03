@@ -36,7 +36,7 @@ private:
   int _sel = 0, _st_sel = 0, _set_sel = 0, _msg_i = 0;
   uint8_t _confirm_code = 0;
   bool _dirty = true, _full = true;
-  unsigned long _next_render = 0, _input_at = 0, _note_until = 0, _confirm_until = 0, _off_arm_until = 0, _start_until = 0, _sig_at = 0, _batt_at = 0, _last_render = 0;
+  unsigned long _next_render = 0, _input_at = 0, _note_until = 0, _confirm_until = 0, _off_arm_until = 0, _start_until = 0, _sig_at = 0, _batt_at = 0, _last_render = 0, _light_until = 0;
   uint32_t _sig = 0;
   uint16_t _partials = 0;
   char _note[48] = "";
@@ -54,4 +54,5 @@ private:
   uint8_t battPct();
   void go(Scr s);
   void powerOff();
+  void light(unsigned long ms = 15000UL);   // podświetlenie e-papieru na chwilę (przycisk, alarm, wiadomość)
 };

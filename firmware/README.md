@@ -39,7 +39,7 @@ To companion z polskim ekranem MC SF6 i mapperem. Pierwsza strona to **SAR** (jo
 
 **Akcja:** radio dołącza samo, gdy usłyszy ramkę AKCJA od dowódcy. Bez akcji nie wysyła meldunków, bo nie zna punktu bazowego.
 
-## Companion SAR (Elecrow ThinkNode M1) — firmware 0.3.0
+## Companion SAR (Elecrow ThinkNode M1) — firmware 0.3.1
 
 Ta sama logika SAR co w Wio Tracker L1 (`SarCore`), osobny ekran `companion_sar/ui-m1/` według makiety zatwierdzonej 3.12.2026. Companion MeshCore w presecie **SF6** (869,618 MHz, BW 62,5 kHz), Bluetooth do aplikacji MeSAR; kanał akcji (prywatny, z kluczem) ustawia aplikacja.
 
@@ -59,7 +59,8 @@ Baza 1.19 jest dla M1 konieczna: w 1.18 drugi przycisk miał zły pin (11 zamias
 - **Czuwak, Poza sektorem, SOS innego ratownika:** pełny ekran z odliczaniem albo strzałką i odległością. „Idę” wysyła meldunek 0x09 z numerem ratownika; „Wiem” wycisza „poza sektorem” do powrotu, „Zamknij” na 5 min.
 - **Wiadomość dowódcy:** pełny tekst, pamięć 3 ostatnich; „Przyjąłem” wysyła meldunek „Wszystko OK” (0x08).
 - **Bateria:** alarm przy 20% i 10% + meldunek „Niska bateria” do dowódcy; przy 3,3 V radio samo się wyłącza.
-- **Ustawienia:** Dźwięk (włączony / tylko alarmy / wyłączony), GPS co (wg dowódcy / 15 s / 30 s / 1 min / 2 min), Ręka, Obrót ekranu, Wiadomości, Discovery, Wyłącz radio.
+- **Podświetlenie:** włącza się na 15 s po każdym naciśnięciu przycisku, przy zdarzeniu (30 s przy alarmie) i przez cały czuwak; Ustawienia → Podświetlenie: auto 15 s / wyłączone / stałe. (W 0.3.0 nie świeciło wcale: w MeshCore 1.19 sterownik sam go nie włącza.)
+- **Ustawienia:** Dźwięk (włączony / tylko alarmy / wyłączony), Podświetlenie, GPS co (wg dowódcy / 15 s / 30 s / 1 min / 2 min), Ręka, Obrót ekranu, Wiadomości, Discovery, Wyłącz radio.
 - **Discovery:** zapytanie discover (zero-hop) o przekaźniki; lista do 3 najlepiej słyszanych z SNR (nazwa z kontaktów radia, inaczej początek klucza). Radio pyta też samo co 5 min, gdy w akcji przez 5 min nie przyszedł żaden pakiet od dowódcy.
 - **Wyłączony:** logo i „Znalazłeś? OSP Stare Bielsko, tel. 33 815 93 91” — rysowany przy „Wyłącz radio” i przy samoczynnym wyłączeniu (e-papier trzyma obraz bez prądu). Wyłączenie suwakiem zasilania tego ekranu nie narysuje.
 

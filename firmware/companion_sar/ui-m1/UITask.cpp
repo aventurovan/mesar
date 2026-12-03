@@ -30,7 +30,7 @@ static M1Epd& epd() { return display.*get(m1priv::EpdTag()); }
 #define IDLE_MS      30000UL
 #define N_MENU 8
 #define N_STAT 5
-#define N_SET  7
+#define N_SET  8
 
 static const uint8_t MENU_CODE[5] = { sar::CLUE, sar::NEED_HELP, sar::FOUND, sar::CALL_ME, sar::NO_ACCESS };
 static const char* MENU[N_MENU]    = { "Ślad / przedmiot", "Wsparcie", "Odnaleziono", "Wezwij do mnie", "Teren niedostępny", "Status", "Wiadomości", "Ustawienia" };
@@ -38,7 +38,8 @@ static const char* MENU_UP[N_MENU] = { "ŚLAD", "WSPARCIE", "ODNALEZIONO", "WEZW
 static const uint8_t STAT_CODE[N_STAT] = { sar::ST_READY, sar::ST_SEARCHING, sar::ST_BREAK, sar::ST_RETURN, sar::ST_DONE };
 static const char* STAT[N_STAT]    = { "Gotowy", "Szuka", "Przerwa", "Wraca", "Koniec pracy" };
 static const char* STAT_UP[N_STAT] = { "GOTOWY", "SZUKA", "PRZERWA", "WRACA", "KONIEC" };
-static const char* SET_NAME[N_SET] = { "Dźwięk", "GPS co", "Ręka", "Obrót ekranu", "Wiadomości", "Discovery", "Wyłącz radio" };
+static const char* SET_NAME[N_SET] = { "Dźwięk", "Podświetlenie", "GPS co", "Ręka", "Obrót ekranu", "Wiadomości", "Discovery", "Wyłącz radio" };
+static const char* LIGHT[3] = { "auto 15 s", "wyłączone", "stałe" };
 static const char* SOUND[3] = { "włączony", "tylko alarmy", "wyłączony" };
 static const uint8_t GPS_IV[5] = { 0, 3, 6, 12, 24 };   // ×5 s; 0 = według dowódcy
 static const char* GPS_TXT[5] = { "wg dowódcy", "15 s", "30 s", "1 min", "2 min" };
@@ -74,6 +75,8 @@ void UITask::beep(const char* rtttl, bool alarm) {
 #endif
 }
 void UITask::note(const char* t, unsigned long ms) { strncpy(_note, t, sizeof(_note) - 1); _note[sizeof(_note) - 1] = 0; _note_until = millis() + ms; _dirty = true; }
+// Podświetlenie: w MeshCore 1.19 sterownik e-papieru M1 sam go nie włącza (robił to ekran fabryczny przyciskiem 2) — sterujemy pinem sami.
+void UITask::light(unsigned long ms) { _light_until = millis() + ms; if (!_light_until) _light_until = 1; }
 void UITask::go(Scr s) { _scr = s; _dirty = true; _next_render = 0; }
 uint8_t UITask::battPct() { int mv = getBattMilliVolts(), p = (mv - 3300) * 100 / 900; return p < 0 ? 0 : p > 100 ? 100 : p; }
 
@@ -91,6 +94,10 @@ void UITask::begin(DisplayDriver* disp, SensorManager* sensors, NodePrefs* node_
   buzzer.begin(); buzzer.quiet(false);
   beep("st:d=16,o=6,b=200:c,p,c");
 #endif
+#ifdef DISP_BACKLIGHT
+  pinMode(DISP_BACKLIGHT, OUTPUT); digitalWrite(DISP_BACKLIGHT, LOW);
+#endif
+  light();
   if (_display) _display->turnOn();
   _scr = S_START; _start_until = millis() + 4000; _dirty = true; _full = true;
 }
@@ -178,12 +185,13 @@ void UITask::onClick(bool upper) {
       if (!upper) { _set_sel = (_set_sel + 1) % N_SET; _off_arm_until = 0; _dirty = true; break; }
       switch (_set_sel) {
         case 0: sarCore.setUi(0, (sarCore.ui(0) + 1) % 3); break;
-        case 1: { int k = 0; for (int i = 0; i < 5; i++) if (GPS_IV[i] == sarCore.ui(1)) k = i; sarCore.setUi(1, GPS_IV[(k + 1) % 5]); break; }
-        case 2: sarCore.setUi(2, sarCore.ui(2) ? 0 : 1); break;
-        case 3: sarCore.setUi(3, sarCore.ui(3) ? 0 : 1); _full = true; break;
-        case 4: _msg_i = 0; go(S_MSG); break;
-        case 5: go(S_DISC); break;
-        case 6:
+        case 1: sarCore.setUi(4, (sarCore.ui(4) + 1) % 3); break;
+        case 2: { int k = 0; for (int i = 0; i < 5; i++) if (GPS_IV[i] == sarCore.ui(1)) k = i; sarCore.setUi(1, GPS_IV[(k + 1) % 5]); break; }
+        case 3: sarCore.setUi(2, sarCore.ui(2) ? 0 : 1); break;
+        case 4: sarCore.setUi(3, sarCore.ui(3) ? 0 : 1); _full = true; break;
+        case 5: _msg_i = 0; go(S_MSG); break;
+        case 6: go(S_DISC); break;
+        case 7:
           if (_off_arm_until && (long)(millis() - _off_arm_until) < 0) powerOff();
           else { _off_arm_until = millis() + 5000; note("Wyłączyć? Naciśnij jeszcze raz", 5000); }
           break;
@@ -206,7 +214,7 @@ void UITask::onHold(bool upper) {
   }
   // ▼ 2 s = wstecz; w trakcie SOS = odwołanie
   if (v.sos) { sarCore.cancelSos(); note("SOS odwołane"); beep("off:d=16,o=6,b=200:g,c", true); _full = true; go(S_HOME); return; }
-  if (_scr == S_DISC || (_scr == S_MSG && _set_sel == 4)) go(S_SET);
+  if (_scr == S_DISC || (_scr == S_MSG && _set_sel == 5)) go(S_SET);
   else if (_scr == S_STATUS || _scr == S_SET || _scr == S_CONFIRM || _scr == S_MSG) go(S_MENU);
   else go(S_HOME);
 }
@@ -222,7 +230,7 @@ void UITask::loop() {
     Btn& b = _b[i]; if (b.pin == 255) continue;
     bool upper = (i == 0) != swap;
     bool d = digitalRead(b.pin) == LOW;
-    if (d && !b.down) { b.down = true; b.done = false; b.t0 = now; }
+    if (d && !b.down) { b.down = true; b.done = false; b.t0 = now; light(); }
     if (d && b.down && !b.done && now - b.t0 >= (upper ? SOS_HOLD_MS : BACK_HOLD_MS)) {
       b.done = true; _input_at = now; sarCore.poke(); onHold(upper);
     }
@@ -240,6 +248,7 @@ void UITask::loop() {
     if (msg) { _msg_i = 0; _set_sel = 0; if (_scr == S_HOME || _scr == S_START) _scr = S_MSG; }
     else note(e, 30000);
     beep(alarm ? "al:d=8,o=6,b=180:e,c,e,c" : "sar:d=8,o=6,b=180:e,c", alarm);
+    light(alarm ? 30000UL : 15000UL);
     _dirty = true; _next_render = 0;
   }
 
@@ -248,6 +257,14 @@ void UITask::loop() {
   if (_scr != S_HOME && _scr != S_START && _scr != S_CONFIRM && now - _input_at > IDLE_MS && !(_scr == S_DISC && sarCore.discBusy())) go(S_HOME);
   if (_note_until && (long)(now - _note_until) >= 0) { _note_until = 0; _dirty = true; }
   if (_off_arm_until && (long)(now - _off_arm_until) >= 0) _off_arm_until = 0;
+
+#ifdef DISP_BACKLIGHT
+  {   // podświetlenie: auto (po przycisku / zdarzeniu), wyłączone albo stałe
+    uint8_t lm = sarCore.ui(4);
+    bool on = lm == 2 || (lm == 0 && _light_until && (long)(now - _light_until) < 0) || _alert == A_CZUWAK;
+    digitalWrite(DISP_BACKLIGHT, on ? HIGH : LOW);
+  }
+#endif
 
   // bateria: alarm przy 20% i 10% (meldunek do dowódcy), samoczynne wyłączenie przy bardzo niskim napięciu
   if (now - _batt_at > 60000UL || !_batt_at) {
@@ -336,8 +353,8 @@ void UITask::render() {
     case S_SET: {
       char cnt[8]; snprintf(cnt, sizeof(cnt), "%d", v.msg_n);
       int k = 0; for (int i = 0; i < 5; i++) if (GPS_IV[i] == sarCore.ui(1)) k = i;
-      const char* val[N_SET] = { SOUND[sarCore.ui(0) % 3], GPS_TXT[k], sarCore.ui(2) ? "lewa" : "prawa", sarCore.ui(3) ? "180°" : "0°", cnt, "szukaj rpt", _off_arm_until ? "jeszcze raz" : NULL };
-      m1::settings(g, _set_sel, N_SET, SET_NAME, val, _set_sel < 4 ? "Zmień" : _set_sel == 6 ? "Wyłącz" : "Otwórz");
+      const char* val[N_SET] = { SOUND[sarCore.ui(0) % 3], LIGHT[sarCore.ui(4) % 3], GPS_TXT[k], sarCore.ui(2) ? "lewa" : "prawa", sarCore.ui(3) ? "180°" : "0°", cnt, "szukaj rpt", _off_arm_until ? "jeszcze raz" : NULL };
+      m1::settings(g, _set_sel, N_SET, SET_NAME, val, _set_sel < 5 ? "Zmień" : _set_sel == 7 ? "Wyłącz" : "Otwórz");
       break;
     }
     case S_DISC: {

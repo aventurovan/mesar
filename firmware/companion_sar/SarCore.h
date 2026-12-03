@@ -16,7 +16,7 @@
 #include <Arduino.h>
 #include <Mesh.h>
 
-#define SAR_FW_VERSION "0.3.0"
+#define SAR_FW_VERSION "0.3.1"
 
 namespace sar {
   enum Type : uint8_t { POS = 1, REPORT = 2, ACK = 3, APEL = 4, APEL_REPLY = 5, SOS = 6, SOS_END = 7, SECTOR = 8, SECTOR_STATUS = 9, ACTION = 10, TEAM = 0x10, HELLO = 0x11 };
@@ -90,9 +90,9 @@ public:
   int  getRpts(Rpt* dest, int max);     // posortowane od najlepszego SNR
   uint32_t discRtc() const { return _disc_rtc; }
   bool discBusy() const { return _disc_tag != 0 && millis() - _disc_ms < 60000UL; }
-  // ustawienia ekranu M1 zapisywane w radiu: 0 dźwięk (0 wł., 1 tylko alarmy, 2 wył.), 1 odstęp GPS (0 = wg dowódcy, inaczej sekundy/5), 2 ręka (1 = lewa), 3 obrót (1 = 180°)
-  uint8_t ui(int i) const { return i >= 0 && i < 4 ? _ui[i] : 0; }
-  void setUi(int i, uint8_t v) { if (i >= 0 && i < 4) { _ui[i] = v; save(); } }
+  // ustawienia ekranu M1 zapisywane w radiu: 0 dźwięk (0 wł., 1 tylko alarmy, 2 wył.), 1 odstęp GPS (0 = wg dowódcy, inaczej sekundy/5), 2 ręka (1 = lewa), 3 obrót (1 = 180°), 4 podświetlenie (0 = auto 15 s, 1 = wyłączone, 2 = stałe)
+  uint8_t ui(int i) const { return i >= 0 && i < 5 ? _ui[i] : 0; }
+  void setUi(int i, uint8_t v) { if (i >= 0 && i < 5) { _ui[i] = v; save(); } }
 
 private:
   uint8_t _id = 255;         // 255 = nie ustawiono
@@ -125,7 +125,7 @@ private:
   int8_t _link_snr = 0; unsigned long _link_ms = 0, _car_ms = 0;
   Rpt _rpt[4]; uint8_t _rpt_n = 0; uint32_t _disc_tag = 0, _disc_rtc = 0; unsigned long _disc_ms = 0;
   Msg _msgs[3]; uint8_t _msg_n = 0;
-  uint8_t _ui[4] = { 0, 0, 0, 0 };
+  uint8_t _ui[5] = { 0, 0, 0, 0, 0 };
   uint8_t _rep_ref = 0; uint32_t _sos_rtc = 0; uint16_t _out_brg = 0;
   // kierunek marszu z GPS
   int32_t _hd_lat = 0, _hd_lon = 0; unsigned long _hd_poll = 0, _hd_at = 0; uint16_t _hd_deg = 0; bool _hd_ref = false;
