@@ -72,7 +72,7 @@ let lastSentPos = null, lastSentAt = 0;
 export function setMyPos(p) {
   Object.assign(pos, p, { at: now() });
   const m = member(me.id);
-  Object.assign(m, { lat: pos.lat, lon: pos.lon, heard: now(), bat: pos.bat ?? m.bat });
+  Object.assign(m, { lat: pos.lat, lon: pos.lon, heard: now(), bat: pos.bat ?? m.bat, pbat: pos.pbat, batRadio: pos.batRadio });
   pushTrack(m, pos.lat, pos.lon);
   maybeSendPos();
   sar.emit('change');
@@ -90,7 +90,7 @@ function maybeSendPos(force) {
 }
 export async function sendPos() {
   const flags = (moved() > 20 ? POS_FLAG.MOVING : 0) | (A.mySos ? POS_FLAG.SOS : 0) | (A.mySector ? POS_FLAG.IN_SECTOR : 0) | (pos.src === 'wio' ? POS_FLAG.RADIO_GPS : 0);
-  await tx({ type: T.POS, lat: pos.lat, lon: pos.lon, alt: pos.alt, acc: pos.acc, bat: pos.bat ?? 0, charging: pos.charging, flags, sector: A.mySector });
+  await tx({ type: T.POS, lat: pos.lat, lon: pos.lon, alt: pos.alt, acc: pos.acc, bat: pos.bat ?? 0, charging: pos.charging, flags, sector: A.mySector, pbat: pos.pbat ?? null, batRadio: !!pos.batRadio });
   lastSentPos = { lat: pos.lat, lon: pos.lon }; lastSentAt = now();
 }
 setInterval(() => maybeSendPos(), 5000);
@@ -468,7 +468,7 @@ export function onText(fromName, text, meta = {}) {
   m.heard = now(); m.hops = meta.hops ?? m.hops; m.snr = meta.snr ?? m.snr;
   switch (f.type) {
     case T.POS:
-      Object.assign(m, { lat: f.lat, lon: f.lon, alt: f.alt, acc: f.acc, bat: f.bat, charging: f.charging, flags: f.flags, sector: f.sector });
+      Object.assign(m, { lat: f.lat, lon: f.lon, alt: f.alt, acc: f.acc, bat: f.bat, charging: f.charging, flags: f.flags, sector: f.sector, pbat: f.pbat, batRadio: f.batRadio });
       pushTrack(m, f.lat, f.lon);
       break;
     case T.REPORT:

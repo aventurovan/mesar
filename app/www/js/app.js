@@ -130,11 +130,14 @@ setInterval(applyTheme, 60000);
 /* ---------- pozycja: GPS telefonu (także w tle) albo GPS radia Wio — patrz gps.js ---------- */
 gps.on('fix', (p) => {
   if (demo.on) return;
-  setMyPos({ lat: p.lat, lon: p.lon, alt: p.alt || 0, acc: p.acc, src: p.src, bat: battPct() ?? phoneBatt });
+  setMyPos({ lat: p.lat, lon: p.lon, alt: p.alt || 0, acc: p.acc, src: p.src, bat: battPct() ?? phoneBatt, pbat: phoneBatt, batRadio: battPct() != null });
 });
 gps.on('change', () => { if (screen === 'ustawienia' || dtab === 'ustawienia') render(); });
 let phoneBatt = null;
 navigator.getBattery?.().then((b) => { const f = () => { phoneBatt = Math.round(b.level * 100); }; f(); b.addEventListener('levelchange', f); });
+/* iPhone nie ma navigator.getBattery — bateria telefonu z wtyczki Capacitora (Device) */
+{ const Cap = window.Capacitor, Dev = Cap?.isNativePlatform?.() ? Cap.Plugins?.Device || (Cap.registerPlugin ? Cap.registerPlugin('Device') : null) : null;
+  if (Dev) { const f = () => Dev.getBatteryInfo().then((x) => { if (x && x.batteryLevel != null && x.batteryLevel >= 0) phoneBatt = Math.round(x.batteryLevel * 100); }).catch(() => {}); f(); setInterval(f, 60000); } }
 
 /* kompas */
 let heading = null;
@@ -382,7 +385,7 @@ function refreshLayerUi() { mountLayerUi(); if (layerDraw && $('sheet')) layerDr
 let lySearch = '', lyOpen = new Set(), lyMoreBases = false;
 /* Na mapie (dowódca): ukrywanie warstw akcji na Mapie, w Sektorach i Celach — ludzie, ślady (z filtrem czasu), sektory, podpisy,
  * tropy, punkty, kręgi ISRID, plan SARIA, goście z lokalizatorem, drony, dokładność GPS. Ustawienie zostaje w urządzeniu. */
-const VIS = [['ludzie', 'Ratownicy'], ['slady', 'Ślady'], ['sektory', 'Sektory'], ['pokrycie', 'Pokrycie śladem'], ['podpisy', 'Podpisy przy znacznikach'], ['tropy', 'Tropy i trasa obserwacji'], ['punkty', 'Punkty akcji'], ['kregi', 'Kręgi ISRID'], ['saria', 'Plan SARIA'], ['goscie', 'Goście i lokalizator'], ['drony', 'Drony'], ['dokl', 'Dokładność GPS'], ['luki', 'Miejsca utraty łączności']];
+const VIS = [['ludzie', 'Ratownicy'], ['slady', 'Ślady'], ['sektory', 'Sektory'], ['pokrycie', 'Pokrycie śladem'], ['cele', 'Cele i trasy'], ['podpisy', 'Podpisy przy znacznikach'], ['tropy', 'Tropy i trasa obserwacji'], ['punkty', 'Punkty akcji'], ['kregi', 'Kręgi ISRID'], ['saria', 'Plan SARIA'], ['goscie', 'Goście i lokalizator'], ['drony', 'Drony'], ['dokl', 'Dokładność GPS'], ['luki', 'Miejsca utraty łączności']];
 const VIS_OFF = ['dokl', 'luki'];
 const TRACK_MIN = [[15, '15 min'], [60, '1 h'], [180, '3 h'], [0, 'całe']];
 const visMapTab = () => me.isCmd && (MAPTABS.includes(dtab) || dtab === 'cele');
@@ -748,7 +751,7 @@ function updateMap() {
   layers.clearLayers();
   if (me.isCmd && dtab === 'wywiad') { drawSaria(); return drawLkp(); }
   if (visMapTab() && visOn('saria')) drawSaria(true);
-  if (me.isCmd && dtab === 'cele') drawCele();
+  if (me.isCmd && (dtab === 'cele' || (oneMap() && visOn('cele')))) drawCele();
   // jedna mapa dowódcy: wszystkie tryby (Ludzie, Sektory, Tropy, Pokrycie, Dziennik) rysują to samo — o tym, co widać, decydują ptaszki „na mapie”
   if (oneMap() && store.get('ringsOn', true)) drawLkp(true);
   if (visOn('sektory')) drawSectors(!me.isCmd);
@@ -1100,14 +1103,14 @@ const panelHid = () => store.get('panelHid', false);
 const onemapCls = () => `dbody onemap${panelHid() ? ' phid' : ''}`;
 /* jeden pasek narzędzi nad mapą we wszystkich panelach; narzędzie należące do innego panelu samo go otwiera */
 function mapToolsInner() {
-  const b = (to, t, on = false) => `<button class="btn small ${on ? 'on' : ''}" data-mt="${to}">${t}</button>`;
-  return b('sektory:drawBtn', drawPts ? `Rysuję… ${drawPts.length}/5` : 'Nowy sektor', !!drawPts) + (drawPts && drawPts.length ? b('sektory:undoBtn', 'Cofnij punkt') : '')
+  const b = (to, t, on = false, key = '') => `<button class="btn small ${on ? 'on' : ''}" data-mt="${to}">${key && keysOn() ? `<kbd>${key}</kbd>` : ''}${t}</button>`;
+  return b('sektory:drawBtn', drawPts ? `Rysuję… ${drawPts.length}/5` : 'Nowy sektor', !!drawPts, 'N') + (drawPts && drawPts.length ? b('sektory:undoBtn', 'Cofnij punkt') : '')
     + (drawPts ? '' : b('sektory:lineBtn', linePts ? 'Rysuję linię…' : 'Pas wzdłuż linii', !!linePts)) + (linePts && linePts.length ? b('sektory:lineUndo', 'Cofnij punkt') : '')
     + b('mapa:ptBtn', pointMode ? 'Dotknij mapy…' : 'Punkt', pointMode) + b('znaleziska:tropBtn', tropMode ? 'Dotknij mapy…' : 'Trop', tropMode) + b('cele:celAddBtn', celAdd ? 'Dotknij mapy…' : 'Cel', celAdd)
-    + b('mapa:measBtn', 'Pomiar', !!measPts) + b('mapa:osmBtn', 'Obiekty OSM' + (OS.on && OS.list.length ? ' · ' + OS.list.length : ''), OS.on && OS.list.length > 0)
-    + (wyw.lkp ? b('mapa:ringsBtn', 'Kręgi', store.get('ringsOn', true)) : '') + b('mapa:printBtn', 'Drukuj') + (A.action ? b('mapa:rpBtn', 'Odtwarzanie', RP.on) : '');
+    + b('mapa:measBtn', 'Pomiar', !!measPts, 'P') + b('mapa:osmBtn', 'Obiekty OSM' + (OS.on && OS.list.length ? ' · ' + OS.list.length : ''), OS.on && OS.list.length > 0)
+    + (wyw.lkp ? b('mapa:ringsBtn', 'Kręgi', store.get('ringsOn', true)) : '') + b('mapa:printBtn', 'Drukuj') + (A.action && RP.on ? b('mapa:rpBtn', 'Odtwarzanie', true) : '');
 }
-const mapTools = () => `<div class="mtools" id="mtools">${mapToolsInner()}</div>`;
+const mapTools = () => `<div class="mtools" id="mtools">${mapToolsInner()}</div>${mapSide()}${tlBar()}`;
 function bindTools() {
   app.querySelectorAll('[data-mt]').forEach((b) => (b.onclick = () => {
     const [mode, id] = b.dataset.mt.split(':'), run = () => { $(id)?.click(); setTimeout(() => { if ($('mtools')) { $('mtools').innerHTML = mapToolsInner(); bindTools(); } }, 80); };
@@ -1118,7 +1121,7 @@ function bindTools() {
 function statusPills() {
   const a = A.action, c = wxPoint(), out = [];
   if (a) out.push(`czas akcji <b data-clock="${a.startedAt}">${fmtClock(Date.now() - a.startedAt)}</b>`);
-  if (c) { const noon = new Date(); noon.setHours(12, 0, 0, 0); const sun = sunInfo(c.lat, c.lon, noon), left = sun && sun.set ? sun.set - Date.now() : null;
+  if (c) { const noon = new Date(); noon.setHours(12, 0, 0, 0); const sun = sunInfo(c.lat, c.lon, noon), raw = sun && sun.set ? sun.set - Date.now() : null, left = raw != null && raw > 12 * 3600e3 && new Date().getHours() >= 12 ? -1 : raw;   // wieczorem obliczenie potrafi wskazać jutrzejszy zachód
     if (left != null) out.push(left > 0 ? `zachód ${hhmm(sun.set)} · za <b class="${left < 3600e3 ? 'warn' : ''}">${fmtClock(left).slice(0, 5)}</b>` : '<b class="warn">po zachodzie</b>'); }
   const st = (lastConditions() || {}).station;
   if (st && st.temp != null) out.push(`${st.wind != null ? `wiatr ${Math.round(st.wind * 3.6)} km/h ${dirName(st.dir) || ''} · ` : ''}${Math.round(st.temp)}°C`);
@@ -1127,12 +1130,49 @@ function statusPills() {
 }
 function updRail() { document.querySelectorAll('[data-railb]').forEach((b) => { const n = railN(b.dataset.railb); b.textContent = n; b.classList.toggle('hidden', !n); }); }
 const visChk = (k) => `<label class="vischk"><input type="checkbox" data-visq="${k}" ${visOn(k) ? 'checked' : ''}> na mapie</label>`;
+Object.assign(RIC, { szuk: '<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>', oko: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', druk: '<path d="M7 8V3h10v5M7 17H4v-7h16v7h-3M7 14h10v7H7z"/>', plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>', play: '<path d="M8 5l11 7-11 7z"/>' });
+let sidePop = '';   // '' | 'vis' | 'szuk'
+function mapSide() {
+  const ib = (k, ic, t) => `<button data-ms="${k}" class="${sidePop === k ? 'on' : ''}" aria-label="${t}" title="${t}">${svg(ic)}</button>`;
+  const pop = sidePop === 'vis' ? `<div class="mspop"><div class="sec">Co widać na mapie</div>${VIS.map(([k, n]) => `<label class="vischk" style="font-size:13px"><input type="checkbox" data-visq="${k}" ${visOn(k) ? 'checked' : ''}> ${n}</label>`).join('')}</div>`
+    : sidePop === 'szuk' ? '<div class="mspop"><div class="sec">Szukaj na mapie</div><div class="row"><input id="msQ" placeholder="adres albo współrzędne" aria-label="Adres albo współrzędne"><button class="btn small acc" id="msGo">Pokaż</button></div><div id="msRes" class="t12 muted">Współrzędne (DD, DMS, UTM, MGRS) działają bez internetu.</div></div>' : '';
+  return `<div class="mside"><div class="grp">${ib('szuk', RIC.szuk, 'Szukaj adresu lub współrzędnych')}${ib('vis', RIC.oko, 'Co widać na mapie')}${ib('fit', RIC.fit, 'Dopasuj do całej akcji (F)')}${ib('druk', RIC.druk, 'Drukuj mapę')}</div><div class="grp">${ib('in', RIC.plus, 'Przybliż')}${ib('out', RIC.minus, 'Oddal')}</div></div>${pop}`;
+}
+async function mapSearch() {
+  const q = ($('msQ') || {}).value || '', res = $('msRes'); if (!q.trim() || !map) return;
+  const show = (lat, lon, name) => { map.setView([lat, lon], Math.max(map.getZoom(), 16)); L.popup().setLatLng([lat, lon]).setContent(`<b>${esc(name)}</b><br>${esc(ll(lat, lon))}`).openOn(map); };
+  const c = parseCoords(q); if (c) return show(c.lat, c.lon, 'Współrzędne');
+  if (res) res.textContent = 'Szukam adresu…';
+  try {
+    const m = map.getCenter(), r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=pl&accept-language=pl&addressdetails=0&viewbox=${m.lng - 0.6},${m.lat + 0.4},${m.lng + 0.6},${m.lat - 0.4}&q=${encodeURIComponent(q.trim())}`);
+    const list = r.ok ? await r.json() : [];
+    if (!list.length) { if (res) res.textContent = 'Nie znalazłem takiego adresu.'; return; }
+    if (res) { res.innerHTML = list.map((x, i) => `<button class="lkpitem" data-msi="${i}">${esc(x.display_name)}</button>`).join('') + '<div>Adresy: © OpenStreetMap (Nominatim)</div>'; res.querySelectorAll('[data-msi]').forEach((b) => (b.onclick = () => { const x = list[+b.dataset.msi]; show(+x.lat, +x.lon, x.display_name.split(',')[0]); })); }
+  } catch { if (res) res.textContent = 'Wyszukiwanie adresu wymaga internetu. Współrzędne działają zawsze.'; }
+}
+function bindSide() {
+  app.querySelectorAll('[data-ms]').forEach((b) => (b.onclick = () => {
+    const k = b.dataset.ms;
+    if (k === 'in') return map && map.zoomIn(); if (k === 'out') return map && map.zoomOut();
+    if (k === 'fit') { fittedAll = -1; return fitAll(); }
+    if (k === 'druk') return app.querySelector('[data-mt="mapa:printBtn"]')?.click();
+    sidePop = sidePop === k ? '' : k; render(true); if (sidePop === 'szuk') setTimeout(() => $('msQ')?.focus(), 60);
+  }));
+  if ($('msGo')) { $('msGo').onclick = mapSearch; $('msQ').onkeydown = (e) => { if (e.key === 'Enter') mapSearch(); }; }
+}
+/* oś czasu akcji na dole mapy: start → teraz, znaczniki SOS; ▶ włącza odtwarzanie */
+function tlBar() {
+  const a = A.action; if (!a || RP.on) return '';
+  const t0 = a.startedAt, span = Math.max(1, Date.now() - t0), sos = A.log.filter((e) => e.kind === 'sos' && e.text === 'SOS' && e.ts >= t0);
+  return `<div class="tlbar"><button class="tlplay" data-mt="mapa:rpBtn" aria-label="Odtwórz przebieg akcji" title="Odtwórz przebieg akcji">${svg(RIC.play)}</button><div class="col" style="gap:0"><span class="tll">OŚ CZASU AKCJI</span><b class="t12">na żywo</b></div><span class="t12 muted">${hhmm(t0)}</span>
+    <div class="tlline">${sos.map((e) => `<i style="left:${Math.min(100, ((e.ts - t0) / span) * 100).toFixed(1)}%" title="SOS ${esc(label(e.id))} ${hhmm(e.ts)}"></i>`).join('')}</div><span class="t12 muted">teraz</span>${sos.length ? `<span class="chip bad" style="font-size:12px">${hhmm(sos[sos.length - 1].ts)} SOS ${esc(label(sos[sos.length - 1].id))}</span>` : ''}</div>`;
+}
 const layersBtn = () => `<div style="position:absolute;right:12px;top:12px;z-index:601"><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button></div>`;
 function dHeader() {
   const act = A.action;
   const sub = dtab === 'mapa' && act ? `<span data-clock="${act.startedAt}">${fmtClock(Date.now() - act.startedAt)}</span> · ${S.self?.sf ? 'SF' + S.self.sf : 'SF6'} · ${esc(channelCfg().name)} · tryb akcji` : act && dtab !== 'wywiad' ? DSUB[dtab] || '' : DSUB[dtab] || 'brak akcji';
   return `<div class="dhead"><div class="row" style="gap:14px;min-width:0"><h1>${act ? esc(act.name) : '[Nazwa akcji]'}</h1><span class="t13 muted" style="white-space:nowrap">${sub}</span></div>
-    <div class="row"><span id="hdrChips" class="row">${hdrChips()}</span>${A.action ? chatBtn() : ''}${themeBtn()}${innerWidth >= 900 && keysOn() ? '<button class="ibtn" id="keysBtn" aria-label="Skróty klawiszowe" title="Skróty klawiszowe (?)" style="font-weight:800;font-size:18px">?</button>' : ''}<button class="ibtn" data-go="ustawienia" aria-label="Ustawienia">${svg(IC.gear)}</button><button class="btn small" id="sf9Btn" style="min-height:44px">Tryb awaryjny SF9</button><button class="btn acc small" id="apelBtn" style="min-height:44px;min-width:80px">Apel</button></div></div>
+    <div class="row"><span id="hdrChips" class="row">${hdrChips()}</span>${A.action ? chatBtn() : ''}${themeBtn()}${innerWidth >= 900 && keysOn() ? '<button class="ibtn" id="keysBtn" aria-label="Skróty klawiszowe" title="Skróty klawiszowe (?)" style="font-weight:800;font-size:18px">?</button>' : ''}${innerWidth >= 900 ? '<button class="btn small" data-scrwin="mapa" style="min-height:44px" title="Otwórz ekran sztabu w drugim oknie (na telewizor)">Ekran sztabu</button>' : ''}<button class="ibtn" data-go="ustawienia" aria-label="Ustawienia">${svg(IC.gear)}</button><button class="btn small" id="sf9Btn" style="min-height:44px">Tryb awaryjny SF9</button><button class="btn acc small" id="apelBtn" style="min-height:44px;min-width:80px">Apel</button></div></div>
     <div class="dtabs">${DTABS.map(([k, n]) => `<button data-go="${k}" class="${dtab === k || (k === '@mapa' && MAPTABS.includes(dtab)) ? 'on' : ''}">${n}${k === 'dziennik' ? ` <span class="badge ${logUnacked() ? '' : 'hidden'}" data-railb="dziennik">${logUnacked()}</span>` : ''}</button>`).join('')}${statusPills()}</div>
     <div id="alarmBar">${alarmBar()}</div>`;
 }
@@ -1272,13 +1312,31 @@ function drawLkp(light) {
 }
 
 /* ---------- dowódca: Mapa ---------- */
+/* bateria radia i telefonu osobno; starsza aplikacja albo samo radio podaje jedną wartość */
+const bat2 = (m) => (m.batRadio ? `radio ${batTxt(m.bat)}${m.pbat != null ? ` · tel. ${m.pbat}%` : ''}` : m.pbat != null ? `tel. ${m.pbat}%` : batTxt(m.bat));
+const batMin = (m) => Math.min(m.bat || 101, m.pbat ?? 101);
+/* lista Zespoły: nagłówek zespołu (sektory, najsłabsza bateria, ostatni pakiet), pod nim ratownicy */
+function obsadaHtml(list) {
+  if (!list.length) return '<div class="t13 muted">Nikt jeszcze nie nadaje</div>';
+  const used = new Set(), out = [];
+  for (const t of [...A.teams.values()].sort((a, b) => a.no - b.no)) {
+    const ms = list.filter((m) => (t.ids || []).includes(m.id)); if (!ms.length) continue;
+    ms.forEach((m) => used.add(m.id));
+    const heard = ms.filter((m) => m.heard), last = heard.length ? Math.max(...heard.map((m) => m.heard)) : 0, age = last ? Date.now() - last : null;
+    const lo = Math.min(...ms.map(batMin)), sos = ms.some((m) => m.sos), secs = [...A.sectors.values()].filter((x) => x.team === t.no).map((x) => secName(x.no)).join(', ');
+    out.push(`<div class="tmhead ${sos ? 'sos' : age != null && age > 5 * 60e3 ? 'warn' : ''}"><div class="row between"><b>${esc(t.name)}</b><b class="${lo <= 20 ? 'bad' : ''}">${lo <= 100 ? lo + '%' : '—'}</b></div><div class="row between"><span>${secs ? 'sektor ' + esc(secs) : 'bez sektora'} · ${ms.length} os.</span><span>pakiet: ${age == null ? 'brak' : shortAgo(age) + ' temu'}</span></div></div>` + ms.map(obsadaItem).join(''));
+  }
+  const rest = list.filter((m) => !used.has(m.id));
+  if (rest.length) out.push((out.length ? '<div class="tmhead"><b>Bez zespołu</b></div>' : '') + rest.map(obsadaItem).join(''));
+  return out.join('');
+}
 function obsadaItem(m) {
   const sec = m.sector ? ` · sektor ${secName(m.sector)}` : '';
   if (m.sos) return `<div class="ditem sos"><div class="col"><b>${esc(label(m.id))} · SOS</b><span class="s">${esc((SOS_REASON[m.sos.reason] || 'SOS').toLowerCase())} · ${shortAgo(Date.now() - m.sos.since)} temu</span></div>${m.sos.acked ? '<span class="t12 ok" style="font-weight:700">przyjęte</span>' : `<button class="btn sos small" style="font-size:13px;letter-spacing:0" data-ack="${m.id}:${m.sos.seq}">Przyjmij</button>`}</div>`;
   const lost = A.alarms.find((a) => a.kind === 'kontakt' && a.id === m.id);
-  if (lost) return `<div class="ditem sos"><div class="col"><b>${esc(label(m.id))} · brak kontaktu</b><span class="s">${heardTxt(m)} cisza · ${batTxt(m.bat)}${lost.acked ? ' · przyjęte' : ''}</span></div><button class="btn small" style="font-size:12px;min-height:34px" data-call="${m.id}">Wywołaj</button></div>`;
-  if (isSilent(m)) return `<div class="ditem warn"><div class="col"><b>${esc(label(m.id))}${sec}</b><span class="s">${heardTxt(m)} bez sygnału · ${batTxt(m.bat)}</span></div><span class="dot warn"></span></div>`;
-  return `<div class="ditem"><div class="col"><b>${esc(label(m.id))}${sec}</b><span class="s">${m.heard ? heardTxt(m) : 'nie słyszany'} · ${batTxt(m.bat)}${m.hops != null ? ' · ' + hopTxt(m.hops) : ''}</span></div><span class="dot ${m.heard ? '' : 'off'}"></span></div>`;
+  if (lost) return `<div class="ditem sos"><div class="col"><b>${esc(label(m.id))} · brak kontaktu</b><span class="s">${heardTxt(m)} cisza · ${bat2(m)}${lost.acked ? ' · przyjęte' : ''}</span></div><button class="btn small" style="font-size:12px;min-height:34px" data-call="${m.id}">Wywołaj</button></div>`;
+  if (isSilent(m)) return `<div class="ditem warn"><div class="col"><b>${esc(label(m.id))}${sec}</b><span class="s">${heardTxt(m)} bez sygnału · ${bat2(m)}</span></div><span class="dot warn"></span></div>`;
+  return `<div class="ditem"><div class="col"><b>${esc(label(m.id))}${sec}</b><span class="s">${m.heard ? heardTxt(m) : 'nie słyszany'} · ${bat2(m)}${m.hops != null ? ' · ' + hopTxt(m.hops) : ''}</span></div><span class="dot ${m.heard ? '' : 'off'}"></span></div>`;
 }
 const LOG_COL = ['#85B7EB', '#5DCAA5', '#ED93B1', '#AFA9EC', '#F0997B', '#97C459', '#FAC775', '#9FE1CB'];
 const LOG_SYS = ['akcja', 'apel', 'zatwierdzenie', 'kontakt', 'alarm', 'punkt'];
@@ -1323,7 +1381,7 @@ const apelTxt = (list) => (A.apel ? `Ostatni apel ${hhmm(A.apel.at)} · ${A.apel
 function scrMapaD() {
   const list = membersList().filter((m) => m.id !== 0);
   return `${dHeader()}<div class="${onemapCls()}">${rail()}
-    <div class="dcol l"><div class="row between"><div class="sec" id="obsN">Obsada · ${list.length}</div>${visChk('ludzie')}</div><div class="list" id="obsada">${list.map(obsadaItem).join('') || '<div class="t13 muted">Nikt jeszcze nie nadaje</div>'}</div>
+    <div class="dcol l"><div class="row between"><div class="sec" id="obsN">Obsada · ${list.length}</div>${visChk('ludzie')}</div><div class="list" id="obsada">${obsadaHtml(list)}</div>
       <div id="droneList">${droneListHtml()}</div>
       <div style="flex:1"></div><div class="t12 muted" id="apelInfo" style="border:1px dashed var(--bord);border-radius:12px;padding:10px 12px">${apelTxt(list)}</div>
       <div class="row"><input id="bcText" maxlength="24" placeholder="Wiadomość do wszystkich" aria-label="Wiadomość do wszystkich (do 12 znaków)"><button class="btn acc small" id="bcBtn" style="min-height:48px">Wyślij</button></div>
@@ -1681,7 +1739,7 @@ function pickCel(c) {
 const celAddUi = () => { setTimeout(refreshTools, 0); const b = $('celAddBtn'); if (b) { b.classList.toggle('on', celAdd); b.style.background = celAdd ? '' : 'var(--surf)'; b.textContent = celAdd ? 'Dotknij mapy…' : '+ Cel z mapy'; } };
 function drawCele() {
   const st = celStart(), acc = cssv('--acc');
-  if (!celFit && map && st) {   // pierwszy raz na tej zakładce: pokaż start, cele i blokady naraz
+  if (!celFit && map && st && dtab === 'cele') {   // pierwszy raz na tej zakładce: pokaż start, cele i blokady naraz
     const pts = [st, ...planCele(), ...planPosts()].map((p) => [p.lat, p.lon]);
     celFit = true; if (pts.length > 1) map.fitBounds(L.latLngBounds(pts).pad(0.25), { animate: false, maxZoom: 16 }); else map.setView(pts[0], 15, { animate: false });
   }
@@ -2538,7 +2596,7 @@ function render(force) {
     updateMap(); // odśwież bez przebudowy mapy
     if (me.isCmd) {
       const list = membersList().filter((m) => m.id !== 0);
-      const o = $('obsada'); if (o) o.innerHTML = list.map(obsadaItem).join('');
+      const o = $('obsada'); if (o) o.innerHTML = obsadaHtml(list);
       if ($('obsN')) $('obsN').textContent = 'Obsada · ' + list.length;
       if ($('apelInfo')) $('apelInfo').textContent = apelTxt(list);
       if ($('secChips')) $('secChips').innerHTML = secChips();
@@ -2611,7 +2669,7 @@ function bind() {
   // listwa: ikona otwiera panel (także schowany); strzałka na dole chowa go
   app.querySelectorAll('.rail [data-go]').forEach((b) => (b.onclick = () => { const k = b.dataset.go, was = panelHid(); if (was) store.set('panelHid', false); if (k !== dtab) go(k); else if (was) render(true); }));
   if ($('railHide')) $('railHide').onclick = () => { store.set('panelHid', !panelHid()); render(true); };
-  bindTools();
+  bindTools(); bindSide();
   app.querySelectorAll('[data-rep]').forEach((b) => (b.onclick = () => {
     const code = +b.dataset.rep, t = b.dataset.text || ($('repText') ? $('repText').value : '');
     if (code === REPORT.CLUE) { clueSheet(t); if ($('repText')) $('repText').value = ''; return; }

@@ -66,7 +66,7 @@ Filtr działa na kodzie regionu i hashu kanału w nagłówku, bez odszyfrowywani
 
 ## 3. Ramki
 
-### 0x01 POZYCJA (16 B)
+### 0x01 POZYCJA (16 B, z aplikacji 17 B)
 Co 30–60 s w ruchu (po > 20 m), rzadziej na postoju. Bez ACK.
 
 | Pole | B | Opis |
@@ -78,6 +78,11 @@ Co 30–60 s w ruchu (po > 20 m), rzadziej na postoju. Bez ACK.
 | bateria | 1 | 7 bit %, 1 bit ładowanie |
 | status | 1 | bity: w ruchu, w sektorze, SOS aktywny, GPS z radia/telefonu |
 | sektor | 1 | 0 = brak |
+
+**Bajt 17 (opcjonalny, od 4.12.2026):** bateria **telefonu** — bity 0–6: procent 0–100 (127 = nieznana), bit 7 = pole
+`bat` (bajt baterii wyżej) pochodzi z **radia**. Wysyła go aplikacja; samo radio (firmware companion) i starsze
+aplikacje wysyłają 16 B — odbiorca traktuje wtedy `bat` jako jedyną znaną wartość. Ramka dalej mieści się w dwóch
+blokach szyfru (17 + 4 B). Firmware nie czyta cudzych ramek pozycji, więc nie wymaga zmian.
 
 ### 0x02 MELDUNEK (15–27 B)
 Z ACK, ponawiany 3× co 20 s. Nagłówek 4 + kod 1 + dLat/dLon 6 + odniesienie 1 (sektor/ID) + seq meldunku 1 + tekst do 12 B UTF-8.

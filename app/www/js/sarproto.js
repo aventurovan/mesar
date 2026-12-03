@@ -83,7 +83,9 @@ export function encode(f, base) {
     case T.POS:
       pos(w, f, base).i16(Math.round(f.alt || 0)).u8(f.acc == null ? 255 : Math.min(254, Math.round(f.acc)))
         .u8((Math.min(100, Math.max(0, Math.round(f.bat ?? 0))) & 127) | (f.charging ? 128 : 0))
-        .u8(f.flags || 0).u8(f.sector || 0);
+        .u8(f.flags || 0).u8(f.sector || 0)
+        // bajt dodatkowy (opcjonalny): bateria TELEFONU 0–100 (127 = nieznana), bit 7 = pole bat pochodzi z radia
+        .u8(((f.pbat == null ? 127 : Math.min(100, Math.max(0, Math.round(f.pbat)))) & 127) | (f.batRadio ? 128 : 0));
       break;
     case T.REPORT: pos(w, f, base).u8(f.code).u8(f.ref || 0).bytes(te.encode(cutText(f.text))); break;
     case T.ACK: w.u8(f.ackId).u16(f.ackSeq); break;
@@ -127,6 +129,7 @@ export function decode(bytes, base) {
     case T.POS: {
       rpos(); f.alt = r.i16(); const acc = r.u8(); f.acc = acc === 255 ? null : acc;
       const b = r.u8(); f.bat = b & 127; f.charging = !!(b & 128); f.flags = r.u8(); f.sector = r.u8();
+      if (r.left()) { const pb = r.u8(); f.pbat = (pb & 127) === 127 ? null : pb & 127; f.batRadio = !!(pb & 128); }   // starsze aplikacje i samo radio: brak bajtu
       break;
     }
     case T.REPORT: rpos(); f.code = r.u8(); f.ref = r.u8(); f.text = td.decode(r.rest()); break;

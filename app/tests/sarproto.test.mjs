@@ -8,8 +8,11 @@ const rt = (f) => decode(encode(f, base), base);
 ok('POS 16 B i powrót', () => {
   const f = { type: T.POS, id: 3, seq: 513, lat: 49.83011, lon: 19.03977, alt: 812, acc: 4, bat: 86, charging: true, flags: 3, sector: 2 };
   const b = encode(f, base);
-  assert.equal(b.length, 16);
+  assert.equal(b.length, 17);   // 16 B + bajt baterii telefonu
   const d = decode(b, base);
+  assert.equal(d.pbat, null); assert.equal(d.batRadio, false);
+  { const d2 = decode(encode({ ...f, pbat: 61, batRadio: true }, base), base); assert.equal(d2.pbat, 61); assert.equal(d2.batRadio, true); assert.equal(d2.bat, 86); }
+  { const old = decode(b.slice(0, 16), base); assert.equal(old.pbat, undefined); assert.equal(old.sector, 2); }   // ramka ze starej aplikacji albo z samego radia
   assert.equal(d.id, 3); assert.equal(d.seq, 513); assert.equal(d.alt, 812); assert.equal(d.acc, 4);
   assert.equal(d.bat, 86); assert.equal(d.charging, true); assert.equal(d.sector, 2);
   assert.ok(Math.abs(d.lat - f.lat) < 1e-5 && Math.abs(d.lon - f.lon) < 1e-5);

@@ -304,3 +304,16 @@ Zatwierdzona makieta: plansza „Styl 1 · kolory MeSAR”. Wdrożone:
   z dziennikiem została usunięta — Dziennik ma własną stronę).
 - Jeszcze nie ma: stałej osi czasu na dole (jest przycisk „Odtwarzanie”), przełącznika Dowódca / Ekran sztabu,
   ikon wyszukiwania i druku w prawym pasku, baterii i czasu pakietu per zespół (są per ratownik).
+
+### Uzupełnienie stylu 1 (4.12.2026)
+
+- **Prawy pionowy pasek ikon** (`.mside`): szukaj (adres przez Nominatim albo współrzędne — te bez internetu),
+  „co widać” (przełączniki grup, w tym Cele i trasy), dopasuj do akcji, drukuj, przybliż / oddal. Warstwy i szybki
+  wybór podkładu zostają nad nim.
+- **Oś czasu akcji** na dole mapy (`.tlbar`): start → teraz ze znacznikami SOS; ▶ włącza istniejące odtwarzanie.
+- **Ekran sztabu** — przycisk w nagłówku otwiera drugi ekran (`ekran.html`) w osobnym oknie.
+- **Lista Zespoły** pogrupowana zespołami: nagłówek z sektorami, najsłabszą baterią i czasem ostatniego pakietu.
+- **Bateria radia i telefonu osobno**: ramka POZYCJA ma dodatkowy bajt (patrz `PROTOKOL-SAR.md`). Telefon: Android
+  i przeglądarka przez `navigator.getBattery`, iPhone przez wtyczkę `@capacitor/device` (działa po zbudowaniu nowej
+  aplikacji). Starsza aplikacja albo samo radio pokazuje jedną wartość bez podpisu.
+- Skróty klawiszowe na pasku narzędzi (N — nowy sektor, P — pomiar); cele i trasy rysują się w każdym panelu.
