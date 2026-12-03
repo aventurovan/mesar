@@ -32,7 +32,9 @@ with sync_playwright() as p:
     # SOS w demo → Shift+S
     c.wait_for_function("[...document.querySelectorAll('#alarmBar, .ditem.sos, .banner')].length >= 0", timeout=1000)
     c.evaluate("document.activeElement && document.activeElement.blur()")
-    c.wait_for_timeout(60000); c.keyboard.press('Shift+S'); c.wait_for_timeout(800); assert dtab() == 'mapa'
+    c.keyboard.press('g'); c.keyboard.press('m'); c.wait_for_selector('.ditem.sos', timeout=90000)
+    c.keyboard.press('g'); c.keyboard.press('z'); c.wait_for_timeout(400)
+    c.keyboard.press('Shift+S'); c.wait_for_timeout(800); assert dtab() == 'mapa', dtab()
     c.keyboard.press('a'); c.wait_for_timeout(500)
     # wyłączenie
     c.evaluate("localStorage.setItem('mesar.keysOn','false')"); c.keyboard.press('g'); c.keyboard.press('z'); c.wait_for_timeout(300); assert dtab() == 'mapa'
