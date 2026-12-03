@@ -127,6 +127,10 @@ punktu z podpowiedzianą nazwą, rodzajem (zagrożenie / inny) i notatką — po
 - **Obiekty OSM**: doszły ambony, ogródki działkowe, pomniki, bagna, przepusty, stacje energetyczne i wiatraki (20 kategorii). Rzek i linii energetycznych jako linii nie pokazujemy — obiekty to punkty.
 - **Format współrzędnych** (Ustawienia): DD, DMS, UTM, MGRS — do wyświetlania; wpisywać można w każdym. Przeliczenia sprawdzone względem pyproj i biblioteki mgrs (`app/tests/maptools.test.mjs`). Test ekranów: `app/tests/maptools_ui_test.py`.
 
+## Na mapie — ukrywanie warstw akcji (dowódca, 3.12.2026)
+
+Panel „Warstwy” na Mapie, w Sektorach i Celach ma na górze sekcję **Na mapie · akcja**: Ratownicy, Ślady, Sektory, Podpisy przy znacznikach, Tropy i trasa obserwacji, Punkty akcji, Kręgi ISRID, Plan SARIA, Goście i lokalizator, Drony, Dokładność GPS (domyślnie wyłączona — okręgi dokładności z pozycji). Ślady z ostatnich 15 min / 1 h / 3 h / całe. Wyłączone podpisy pokazują się po najechaniu, ale SOS i brak kontaktu zawsze mają podpis. Gdy coś jest ukryte, przy przełączniku podkładów świeci „Ukryte: N · pokaż” (jedno kliknięcie przywraca wszystko) — żeby nikt nie przeoczył ukrytych zespołów. Ustawienie zostaje w urządzeniu (`mapVis`, `trackMin`, `ringsOn`). Test: `app/tests/widocznosc_test.py`.
+
 ## Układ pod laptop FHD (3.12.2026)
 
 Zakładki dowódcy mieszczą się bez przewijania strony na laptopie 1920×1080 (obszar ok. 1920×945 w Chrome). W Zespołach zamiast kart Lokalizatora, Gości i Ekranów jest jeden wąski pasek: „Zgłoszenia” (z licznikiem, „auto”), „Lokalizator SMS”, „Goście QR”, „Ekrany” — panel otwiera się po kliknięciu, a karta zgłoszeń pokazuje się sama tylko, gdy ktoś czeka (w dwóch kolumnach). Długie listy (obsada, dziennik) przewijają się w swoich kolumnach. Sprawdzenie: skrypt w teście mierzy `scrollHeight` każdej zakładki w demo.

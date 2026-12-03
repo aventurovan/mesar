@@ -324,9 +324,11 @@ function mountLayerUi() {
   const c = mapCfg(), fav = favBases();
   q.innerHTML = `<div class="lyseg" role="group" aria-label="Podkład mapy">${fav.map((k) => `<button class="${c.base === k ? 'on' : ''}" data-qbase="${k}">${BASE_SHORT[k] || BASES[k].name}</button>`).join('')}</div>
     <button class="btn small ${presetMenu ? 'on' : ''}" id="lyPresetBtn" style="background:${presetMenu ? '' : 'var(--surf)'}">Zestawy</button>
+    ${visMapTab() && visHidden() ? `<button class="btn small" id="lyVisAll" style="background:var(--surf);border-color:var(--warn);color:var(--warn)" title="Część warstw akcji jest ukryta — pokaż wszystko">Ukryte: ${visHidden()} · pokaż</button>` : ''}
     ${presetMenu ? `<div class="lymenu">${allPresets().map((p, i) => `<button class="lypreset ${samePreset(p, c) ? 'on' : ''}" data-preset="${i}"><b>${esc(p.name)}</b><span>${esc(presetSub(p))}</span></button>`).join('')}<button class="btn small" id="lyPresetSave" style="border-style:dashed">+ Zapisz obecny układ</button>${userPresets().length ? '<button class="btn small" id="lyPresetDel">Usuń własny zestaw…</button>' : ''}</div>` : ''}`;
   q.querySelectorAll('[data-qbase]').forEach((b) => (b.onclick = () => setLayers((x) => { x.base = b.dataset.qbase; })));
   q.querySelector('#lyPresetBtn').onclick = () => { presetMenu = !presetMenu; mountLayerUi(); };
+  if (q.querySelector('#lyVisAll')) q.querySelector('#lyVisAll').onclick = () => { store.set('mapVis', {}); store.set('ringsOn', true); render(true); };
   q.querySelectorAll('[data-preset]').forEach((b) => (b.onclick = () => { presetMenu = false; applyPreset(allPresets()[+b.dataset.preset]); }));
   if (q.querySelector('#lyPresetSave')) q.querySelector('#lyPresetSave').onclick = () => {
     const name = (prompt('Nazwa zestawu (np. „Nocne poszukiwania”):') || '').trim().slice(0, 24); if (!name) return;
@@ -347,6 +349,23 @@ function mountLayerUi() {
 }
 function refreshLayerUi() { mountLayerUi(); if (layerDraw && $('sheet')) layerDraw(); }
 let lySearch = '', lyOpen = new Set(), lyMoreBases = false;
+/* Na mapie (dowódca): ukrywanie warstw akcji na Mapie, w Sektorach i Celach — ludzie, ślady (z filtrem czasu), sektory, podpisy,
+ * tropy, punkty, kręgi ISRID, plan SARIA, goście z lokalizatorem, drony, dokładność GPS. Ustawienie zostaje w urządzeniu. */
+const VIS = [['ludzie', 'Ratownicy'], ['slady', 'Ślady'], ['sektory', 'Sektory'], ['podpisy', 'Podpisy przy znacznikach'], ['tropy', 'Tropy i trasa obserwacji'], ['punkty', 'Punkty akcji'], ['kregi', 'Kręgi ISRID'], ['saria', 'Plan SARIA'], ['goscie', 'Goście i lokalizator'], ['drony', 'Drony'], ['dokl', 'Dokładność GPS']];
+const VIS_OFF = ['dokl'];
+const TRACK_MIN = [[15, '15 min'], [60, '1 h'], [180, '3 h'], [0, 'całe']];
+const visMapTab = () => me.isCmd && ['mapa', 'sektory', 'cele'].includes(dtab);
+function visOn(k) { if (!visMapTab()) return true; if (k === 'kregi') return store.get('ringsOn', true); const v = store.get('mapVis', {}); return v[k] ?? !VIS_OFF.includes(k); }
+function setVis(k, on) { if (k === 'kregi') store.set('ringsOn', on); else store.set('mapVis', { ...store.get('mapVis', {}), [k]: on }); }
+const visHidden = () => VIS.filter(([k]) => !VIS_OFF.includes(k) && !visOn(k)).length;
+const trackCut = () => { const m = store.get('trackMin', 0); return visMapTab() && m ? Date.now() - m * 60e3 : 0; };
+function visSection() {
+  const tm = store.get('trackMin', 0), hidden = visHidden();
+  return `<div class="sec">Na mapie · akcja${hidden ? ` · <span class="warn">ukryte ${hidden}</span>` : ''}</div>
+    <div class="grid2" style="gap:6px">${VIS.map(([k, n]) => `<button class="stbtn ${visOn(k) ? 'on' : ''}" style="font-size:13px;min-height:38px" data-vis="${k}" aria-pressed="${visOn(k)}">${n}</button>`).join('')}</div>
+    <div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><span class="t13 muted">Ślady z ostatnich</span>${TRACK_MIN.map(([v, n]) => `<button class="chipsel ${tm === v ? 'on' : ''}" data-tmin="${v}">${n}</button>`).join('')}</div>
+    ${hidden ? '<button class="btn small" id="visAll">Pokaż wszystko</button>' : ''}`;
+}
 function layerSheet() {
   if ($('sheet') && layerDraw) { $('sheet').remove(); layerDraw = null; document.body.classList.remove('lyopen'); if (map) setTimeout(() => map && map.invalidateSize(), 30); mountLayerUi(); return; }   // drugi raz ten sam przycisk = zamknij
   const key = mapyKey(), side = me.isCmd && innerWidth >= 900;
@@ -365,6 +384,7 @@ function layerSheet() {
     const focus = document.activeElement && document.activeElement.id === 'lyQ', caret = focus ? document.activeElement.selectionStart : 0;
     el.innerHTML = `<div class="sheetbox"><div class="row between"><div class="t17">Warstwy</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
       ${me.isCmd ? `<input id="lyQ" value="${esc(lySearch)}" placeholder="Szukaj: kolej, pansa, adresy…" aria-label="Szukaj warstwy" autocomplete="off">` : ''}
+      ${me.isCmd && !q && visMapTab() ? visSection() : ''}
       ${act.length && me.isCmd && !q ? `<div class="sec">Włączone · na górze = na wierzchu</div><div class="col" style="gap:6px">${act.map((k, i) => `<div class="row" style="gap:6px;align-items:center"><span class="t13" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${OVERLAYS[k].name}</span>${overlayHasOpacity(k) ? `<input type="range" min="10" max="100" step="5" value="${Math.round(overlayOpacity(k) * 100)}" data-op="${k}" style="width:84px;min-height:0" aria-label="Przezroczystość: ${OVERLAYS[k].name}"><span class="t12 muted" style="width:34px;text-align:right" data-opv="${k}">${Math.round(overlayOpacity(k) * 100)}%</span>` : '<span style="width:124px"></span>'}<button class="btn small lymini" data-ovup="${k}" ${i === act.length - 1 ? 'disabled' : ''} aria-label="Wyżej">↑</button><button class="btn small lymini" data-ovdn="${k}" ${i === 0 ? 'disabled' : ''} aria-label="Niżej">↓</button><button class="btn small lymini" data-ovoff="${k}" aria-label="Wyłącz: ${OVERLAYS[k].name}">✕</button></div>`).reverse().join('')}</div>` : ''}
       ${me.isCmd ? `<div class="sec">Podkład${q ? '' : ' · ★ = na szybkim przełączniku'}</div><div class="grid2" style="gap:8px">${bases.map(baseBtn).join('')}${!q && rest > 0 ? `<button class="stbtn" style="font-size:13px;border-style:dashed" id="lyMore">Pozostałe (${rest}) ▸</button>` : ''}${!q && lyMoreBases ? '<button class="stbtn" style="font-size:13px;border-style:dashed" id="lyLess">Zwiń ▴</button>' : ''}</div>`
         : '<div class="sec">Podkład</div><div class="t13 muted">OpenStreetMap z serwera MeSAR — jasna w dzień, ciemna w nocy, działa bez zasięgu po pobraniu obszaru. Inne podkłady ma dowódca.</div>'}
@@ -377,6 +397,9 @@ function layerSheet() {
       ${userLayers().length ? `<div class="sec">Własne warstwy</div><div class="grid2" style="gap:8px">${userLayers().map((u) => `<button class="stbtn ${(c.over || []).includes('user:' + u.id) ? 'on' : ''}" style="font-size:13px;border-left:6px solid ${u.color}" data-over="user:${u.id}">${esc(u.name)}</button>`).join('')}</div>` : ''}
       <div class="t12 muted">GUGiK, Bank Danych o Lasach, Wody Polskie (ISOK), PKP PLK, PANSA, OpenStreetMap, Esri, CyclOSM, HOT, Waymarked Trails, model wysokości AWS Terrain (EU-DEM), openAIP, OpenTopoMap, RainViewer, Seznam (Mapy.com). Obejrzane kafelki zostają w telefonie i działają bez zasięgu.</div></div>`;
     el.querySelector('[data-x]').onclick = close;
+    el.querySelectorAll('[data-vis]').forEach((b) => (b.onclick = () => { setVis(b.dataset.vis, !visOn(b.dataset.vis)); draw(); updateMap(); mountLayerUi(); }));
+    el.querySelectorAll('[data-tmin]').forEach((b) => (b.onclick = () => { store.set('trackMin', +b.dataset.tmin); draw(); updateMap(); }));
+    if (el.querySelector('#visAll')) el.querySelector('#visAll').onclick = () => { store.set('mapVis', {}); store.set('ringsOn', true); draw(); updateMap(); mountLayerUi(); };
     const qi = el.querySelector('#lyQ'); if (qi) { qi.oninput = () => { lySearch = qi.value; draw(); }; if (focus) { qi.focus(); qi.setSelectionRange(caret, caret); } }
     el.querySelectorAll('[data-base]').forEach((b) => (b.onclick = () => setLayers((x) => { x.base = b.dataset.base; })));
     el.querySelectorAll('[data-fav]').forEach((b) => (b.onclick = () => setLayers((x) => { const k = b.dataset.fav, f = favBases(); x.fav = f.includes(k) ? (f.length > 1 ? f.filter((y) => y !== k) : f) : [...f, k].slice(-3); })));
@@ -410,7 +433,7 @@ function confirmAct(label, fn, danger = false) {
   document.body.appendChild(el);
   requestAnimationFrame(() => { el.querySelector('.confbar > div').style.width = '0%'; });
 }
-const tip = (layer, text, cls = 'ml', dir = 'right', off = [8, 0]) => layer.bindTooltip(text, { permanent: true, direction: dir, offset: off, className: cls });
+const tip = (layer, text, cls = 'ml', dir = 'right', off = [8, 0]) => layer.bindTooltip(text, { permanent: !/\b(bad|sos)\b/.test(cls) ? visOn('podpisy') : true, direction: dir, offset: off, className: cls });
 function meIcon() {
   const c = cssv('--me'), rot = heading == null ? null : heading;
   return L.divIcon({ className: '', iconSize: [44, 44], iconAnchor: [22, 22], html: `<svg width="44" height="44" viewBox="0 0 44 44"><circle cx="22" cy="22" r="16" fill="${c}" opacity=".25"/>${rot == null ? '' : `<path d="M22 3 L27 12 L17 12 Z" fill="${c}" transform="rotate(${rot} 22 22)"/>`}<circle cx="22" cy="22" r="8" fill="${c}" stroke="${cssv('--bg')}" stroke-width="3"/></svg>` });
@@ -442,6 +465,7 @@ function drawMembers() {
     const silent = isSilent(m) || lost;
     const unapp = me.isCmd && !isApproved(m.id);
     const col = m.sos || lost ? sosC : unapp ? cssv('--muted') : silent ? warn : ok;
+    if (me.isCmd && visMapTab() && visOn('dokl') && m.acc > 0) L.circle([m.lat, m.lon], { radius: Math.min(m.acc, 500), color: col, weight: 1, fillColor: col, fillOpacity: 0.08, interactive: false }).addTo(layers);
     if (m.sos) L.circleMarker([m.lat, m.lon], { radius: 14, color: sosC, weight: 3, fill: false }).addTo(layers);
     const mk = L.circleMarker([m.lat, m.lon], { radius: 7, color: bg, weight: 2, fillColor: col, fillOpacity: 1 }).addTo(layers);
     tip(mk, `${esc(label(m.id))}${unapp && !m.sos ? ' · niezatwierdzony' : ''}${m.sos ? ' · SOS' : lost ? ' · brak kontaktu ' + heardTxt(m) : silent ? ' · ' + heardTxt(m) : ''}`, `ml ${m.sos || lost ? 'bad' : silent ? 'warn' : ''}`);
@@ -620,13 +644,14 @@ function updateMap() {
   if (!map) return;
   layers.clearLayers();
   if (me.isCmd && dtab === 'wywiad') { drawSaria(); return drawLkp(); }
-  if (me.isCmd && ['mapa', 'sektory', 'cele'].includes(dtab)) drawSaria(true);
+  if (me.isCmd && ['mapa', 'sektory', 'cele'].includes(dtab) && visOn('saria')) drawSaria(true);
   if (me.isCmd && dtab === 'cele') drawCele();
   if (me.isCmd && dtab === 'pokrycie') return drawCoverage();
   if (me.isCmd && dtab === 'znaleziska') { drawSectors(false); drawLkp(true); drawClues(clueSel); return fitClues(); }
   if (me.isCmd && dtab === 'mapa' && store.get('ringsOn', true)) drawLkp(true);
-  drawSectors(!me.isCmd);
-  if (me.isCmd) for (const m of A.members.values()) if (m.id && m.track.length > 1) L.polyline(m.track.map((x) => [x[0], x[1]]), { color: cssv('--muted'), weight: 10, opacity: 0.28, lineCap: 'round', lineJoin: 'round' }).addTo(layers);
+  if (visOn('sektory') || dtab === 'sektory') drawSectors(!me.isCmd);
+  const cut = trackCut();
+  if (me.isCmd && visOn('slady')) for (const m of A.members.values()) { const tr = cut ? m.track.filter((x) => (x[2] || 0) >= cut) : m.track; if (m.id && tr.length > 1) L.polyline(tr.map((x) => [x[0], x[1]]), { color: cssv('--muted'), weight: 10, opacity: 0.28, lineCap: 'round', lineJoin: 'round' }).addTo(layers); }
   if (!me.isCmd) { // ślady innych ratowników: cienkie i przygaszone, własny zespół wyraźniej
     const mine = (A.teams.get(me.team) || {}).ids || [], c = cssv('--muted');
     for (const m of A.members.values()) if (m.id && m.id !== me.id && m.track.length > 1) {
@@ -652,7 +677,11 @@ function updateMap() {
     measPts.forEach((p) => L.circleMarker([p.lat, p.lon], { radius: 5, color: '#fff', weight: 2, fillColor: '#5aa9ff', fillOpacity: 1, interactive: false }).addTo(layers));
   }
   if (me.isCmd && ['mapa', 'sektory'].includes(dtab)) drawOsm();
-  drawPoints(); drawMembers(); drawClues(); drawDrones(); if (me.isCmd) drawGuests();
+  if (visOn('punkty')) drawPoints();
+  if (visOn('ludzie')) drawMembers();
+  if (visOn('tropy')) drawClues();
+  if (visOn('drony')) drawDrones();
+  if (me.isCmd && visOn('goscie')) drawGuests();
   if (!me.isCmd) { drawMe(); fitMySector(); } else fitAll();
 }
 let fittedAll = 0;
