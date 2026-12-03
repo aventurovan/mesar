@@ -153,3 +153,12 @@ Odpowiedź SARIA w issue #1 (2.12, 21:58) i zmiany w `saria-api.openapi.yaml`. S
 - **Obsadzenie posta — NIE jako obserwacja „inne”** (zatwierdzona obserwacja może przesunąć kotwicę planu). v0.5: typ obserwacji `post_obsadzony` z polami `post_id`, `plan_version` i `lat`/`lon` posta. W SARIA dowódca tylko „odnotowuje” — trafia do chronologii sztabu, nie do zeszytu obserwacji, nie zmienia planu.
   MeSAR (3.12.2026): `sendPostManned()` w `app/www/js/saria.js` wysyła `{external_id: "mesar-post-<post_id>-v<plan_version>", type: "post_obsadzony", post_id, plan_version, observed_at, lat, lon, team_name, source: "MeSAR"}` — jeden meldunek na post w danej wersji planu. Atrapa przyjmuje ten typ. Do sprawdzenia z `saria-api.openapi.yaml` v0.5, gdy się pojawi (stan repo: v0.4, commit e3abf22).
 - ETag z Vercel bywa słaby (`W/"…"`); serwer SARIA przyjmuje w `If-None-Match` obie postacie. MeSAR odsyła ETag bez zmian — nic do zmiany.
+
+## Umowa 0.5-draft opublikowana (repo saria-mesar, commit e88c759, 3.12.2026)
+
+Sprawdzone 3.12.2026 wieczorem. Zmiany względem 0.4: typ obserwacji `post_obsadzony` z polami `post_id`
+(wzorzec `^P[0-9]+$`) i `plan_version` (liczba całkowita ≥ 1), `lat`/`lon` = położenie posta; słaby ETag (`W/"…"`)
+przyjmowany w `If-None-Match`. `sendPostManned()` w `app/www/js/saria.js` wysyła dokładnie te pola — bez zmian w kodzie.
+W issue #1 ostatni wpis jest nasz (3.12, 09:10); SARIA nie odpowiedziała jeszcze w sprawie klucza testowego i akcji
+`test: true`. Pośrednik `api.mesar.pl/saria/*` zwraca 503 `not_configured`, dopóki nie ma sekretów `SARIA_KEY` i
+`SARIA_PROXY_TOKEN`. Lokalna kopia `docs/saria-api.openapi.yaml` jest starsza niż umowa w repo SARIA.
