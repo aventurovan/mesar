@@ -10,7 +10,7 @@ int main() {
   GFXcanvas1 c(200, 200); using namespace m1;
   Hdr h = { true, 3, 2, 3, true, 30, true, 9, 87 };
   Hdr hw = { true, 12, 10, 1, true, -50, true, 12, 100 };
-  start(c, true, 3, "0.4.0"); save(c, "01_start");
+  start(c, true, 3, "0.5.0"); save(c, "01_start");
   home(c, h, true, "SZUKA", 1240, 55, "SW", 2, "Dowódca: wracajcie wzdłuż potoku", false, 123456); save(c, "02_glowny");
   home(c, hw, true, "PRZERWA", 85, -1, "SW", -1, "Przydział: sektor 10", false, 123456); save(c, "03_glowny_ciasno");
   Hdr h0 = { true, 3, 0, 0, false, 0, false, 0, 64 };

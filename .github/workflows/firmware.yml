@@ -28,6 +28,8 @@ jobs:
       - name: Ustawienia SF6 (jak firmware MeshCore Południe)
         run: python3 sf6/scripts/apply-sf6.py sf6/sf6.conf MeshCore
       - name: Wstaw MeSAR do MeshCore
+        env:
+          MESAR_CHANNEL_KEY: ${{ secrets.MESAR_CHANNEL_KEY }}
         run: |
           cp -r mesar/firmware/companion_sar MeshCore/examples/
           python3 - <<'PY'
@@ -56,6 +58,14 @@ jobs:
           pio run -e WioTrackerL1_companion_sar_ble -e Xiao_nrf52_companion_sar_usb -e ThinkNode_M1_companion_sar_ble -e RAK_4631_repeater
           for E in WioTrackerL1_companion_sar_ble Xiao_nrf52_companion_sar_usb ThinkNode_M1_companion_sar_ble RAK_4631_repeater; do
             python3 bin/uf2conv/uf2conv.py .pio/build/$E/firmware.hex -c -o .pio/build/$E/firmware.uf2 -f 0xADA52840
+          done
+      - name: Czy kanał akcji jest w firmware
+        working-directory: MeshCore
+        run: |
+          # nie pokazuje klucza — tylko czy w obrazie companiona jest 32-znakowy ciąg hex (klucz z sekretu)
+          for E in WioTrackerL1_companion_sar_ble ThinkNode_M1_companion_sar_ble Xiao_nrf52_companion_sar_usb; do
+            N=$(strings -n 32 .pio/build/$E/firmware.elf | grep -c -x -E '[0-9a-f]{32}' || true)
+            echo "$E: kanał wgrany = $([ "$N" -gt 0 ] && echo TAK || echo NIE)"
           done
       - name: Buduj odbiornik Remote ID (ESP32)
         working-directory: mesar/firmware/rid_esp32

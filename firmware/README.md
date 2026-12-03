@@ -10,16 +10,19 @@ Firmware na bazie **MeshCore 1.19** (od 3.12.2026; wcześniej 1.18) z ustawienia
 
 Wgrywanie: dwa razy szybko reset, pojawi się dysk USB, przeciągnij na niego plik `.uf2`.
 
-## Companion SAR (Wio Tracker L1 / L1 Pro)
+## Companion SAR (Wio Tracker L1 / L1 Pro) — firmware 0.5.0
 
-To companion z polskim ekranem MC SF6 i mapperem. Pierwsza strona to **SAR** (joystick w lewo/prawo zmienia strony).
+Od 0.5.0 Wio ma **tylko ekran MeSAR** (`companion_sar/ui-wio/`), ten sam układ co ThinkNode M1, ułożony pod joystick. Dawny ekran „MC SF6” (wiadomości, mapper, zarządzanie repeaterami) został usunięty — do tego służy osobny firmware MC SF6.
 
-- **Wiersz stanu:** rola (R1…R6), przydzielony sektor (S2), ile minut temu odezwał się wóz; „bez GPS”, gdy nie ma fixa.
-- **Lista (joystick góra/dół, OK):** Ślad / przedmiot, Wsparcie, ODNALEZIONO, Wezwij do mnie, Status (przełącza na następny), SOS.
-- **Każde wysłanie trzeba potwierdzić:** pierwsze OK pokazuje „OK = POTWIERDŹ”, drugie OK w ciągu 3 s wysyła.
-- **Meldunek** jest ponawiany 3 razy co 20 s, dopóki dowódca nie potwierdzi.
-- **SOS** jest ponawiany co 30 s, a po potwierdzeniu co 2 min. Cały ekran pokazuje SOS, a podwójne OK go odwołuje.
-- **Okienko z dźwiękiem** pojawia się przy: potwierdzeniu dowódcy, przydziale sektora, nowej akcji i wiadomości dowódcy do wszystkich.
+**Sterowanie:** joystick góra/dół = wybór, **OK** (środek) albo w prawo = dalej / potwierdź, w lewo albo przycisk wstecz = wróć. **OK przytrzymane 3 s = SOS**; w trakcie SOS lewo (albo wstecz) przytrzymane 2 s = odwołanie.
+
+**Ekrany:** Start (logo, „Ratownik N · fw”), Główny (pasek `R3·S2`, zasięg z SNR, satelity, bateria; strzałka względem marszu albo strona świata, odległość do wozu, „słyszany N min”, ostatni komunikat), Meldunek (Ślad / przedmiot, Wsparcie, Odnaleziono, Wezwij do mnie, Teren niedostępny, Status, Wiadomości, Ustawienia — potwierdzenie w 5 s), Status, SOS (cały ekran świeci), Czuwak, Poza sektorem, SOS innego ratownika („Idę”), Wiadomość dowódcy („Przyjąłem”), Bateria (20% i 10%), Ustawienia, Discovery (tylko przekaźniki MeSAR).
+
+**Ustawienia:** Dźwięk (włączony / tylko alarmy / wyłączony), Jasność (średnia / niska / wysoka), Wygaszanie ekranu (1 min / 5 min / nigdy; pierwsze naciśnięcie tylko budzi ekran, alarm budzi go sam), GPS co, Wiadomości, Discovery, Wyłącz radio.
+
+**Dowódca:** radio z rolą 0 pokazuje „DOW” i „Dowódca · fw”; łączy się z aplikacją przez Bluetooth. Do laptopa po kablu służy XIAO nRF52840 (firmware USB).
+
+Podgląd ekranów bez urządzenia: `sh firmware/tools/m1sim/run.sh` → `out/ekrany_wio.png`. Stan: buduje się w Actions, **nie sprawdzone na urządzeniu** (3.12.2026).
 
 **Bez telefonu** radio samo wysyła pozycję z własnego GPS co tyle sekund, ile ustawił dowódca, i odpowiada na apel. Gdy telefon z aplikacją MeSAR jest połączony, robi to aplikacja. Radio musi wtedy mieć widok nieba: szelka plecaka albo ramię kurtki.
 
@@ -45,7 +48,7 @@ To companion z polskim ekranem MC SF6 i mapperem. Pierwsza strona to **SAR** (jo
 
 **Akcja:** radio dołącza samo, gdy usłyszy ramkę AKCJA od dowódcy. Bez akcji nie wysyła meldunków, bo nie zna punktu bazowego.
 
-## Companion SAR (Elecrow ThinkNode M1) — firmware 0.4.0
+## Companion SAR (Elecrow ThinkNode M1) — firmware 0.5.0
 
 Ta sama logika SAR co w Wio Tracker L1 (`SarCore`), osobny ekran `companion_sar/ui-m1/` według makiety zatwierdzonej 3.12.2026. Companion MeshCore w presecie **SF6** (869,618 MHz, BW 62,5 kHz), Bluetooth do aplikacji MeSAR; kanał akcji (prywatny, z kluczem) ustawia aplikacja.
 
@@ -94,7 +97,7 @@ Komendy (konsola USB albo zdalnie jako admin):
 
 ```
 sar                       stan: akcja, kanał, tryb, zużyty budżet, ile SAR przekazano, ile odrzucono
-sar channel <32 znaki hex> kanał akcji: klucz kanału prywatnego z aplikacji MeSAR — trzeba ustawić raz (kanałów #nazwa nie przyjmuje)
+sar channel <32 znaki hex> kanał akcji: klucz kanału prywatnego z aplikacji MeSAR (kanałów #nazwa nie przyjmuje); z sekretem MESAR_CHANNEL_KEY kanał jest wgrany z firmware i komenda nie jest potrzebna
 sar mode osp              punkt OSP: obcy ruch w akcji z limitem (domyślnie)
 sar mode high             wysoki punkt: obcy ruch bez limitu, SAR pierwszy
 sar mode car              repeater w wozie: w akcji tylko SAR
@@ -113,7 +116,7 @@ sar auto on | sar auto off  włączanie akcji po usłyszeniu kanału akcji
 
 ## Jak to jest zbudowane
 
-- `companion_sar/`: kopia przykładu Companion + SF6 Mapper (repo meshcore-sf6-mapper-firmware) plus `SarCore.*` i strona SAR w `ui-sf6/UITask.cpp`.
+- `companion_sar/`: kopia przykładu Companion (MeshCore 1.19) + moduł mappera w rdzeniu (bez ekranu) plus `SarCore.*`; ekrany: `ui-wio/` (Wio, OLED) i `ui-m1/` (ThinkNode M1, e-papier).
 - `repeater_sar/SarRpt.h` i `apply_sar.py`: dokładają tryb akcji do oficjalnego `examples/simple_repeater`. Skrypt przerywa budowanie, gdy kod MeshCore się zmieni.
 - Ustawienia SF6 nakłada `apply-sf6.py` z repo meshcore-sf6-firmware (ten sam plik `sf6.conf`).
 

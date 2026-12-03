@@ -7,6 +7,13 @@ import os, re, shutil, sys
 root = sys.argv[1]
 d = os.path.join(root, "examples", "simple_repeater")
 shutil.copy(os.path.join(os.path.dirname(__file__), "SarRpt.h"), d)
+# klucz kanału akcji z sekretu GitHub (zmienna środowiska) → nagłówek tylko w katalogu budowania, nigdy w repozytorium ani w logu
+key = os.environ.get("MESAR_CHANNEL_KEY", "").strip().lower()
+if re.fullmatch(r"[0-9a-f]{32}", key):
+    open(os.path.join(d, "SarKey.h"), "w", encoding="utf-8").write('#pragma once\n#define MESAR_CH_KEY "%s"\n' % key)
+    print("  SarKey.h: kanał akcji wgrany do repeatera")
+else:
+    print("  SarKey.h: brak sekretu MESAR_CHANNEL_KEY — repeater bez wgranego kanału (ustaw komendą sar channel)")
 
 def edit(name, pattern, repl):
     p = os.path.join(d, name)

@@ -86,6 +86,13 @@ def main():
         t, b = bitmap(n, im); s += t; total += b
         im.point(lambda v: 0 if v else 255).save(f'/tmp/{n}.png')
     open(os.path.join(OUT, 'M1Logo.h'), 'w', encoding='utf-8').write(s)
+    # logo dla Wio Tracker L1 (OLED 128x64): ikona i napis obok siebie, 128x52
+    wl = Image.new('1', (128, 52), 0)
+    ic = part(mask, IC, 0.17); wl.paste(ic, (4, (52 - ic.height) // 2))
+    wd = part(mask, WD, 0.13); wl.paste(wd, (128 - wd.width - 3, (52 - wd.height) // 2 + 2))
+    t, b = bitmap('WIO_LOGO', wl); total += b
+    wl.point(lambda v: 255 if v else 0).save('/tmp/WIO_LOGO.png')
+    open(os.path.join(HERE, '..', 'companion_sar', 'ui-wio', 'WioLogo.h'), 'w', encoding='utf-8').write('#pragma once\n// WYGENEROWANE przez firmware/tools/m1_assets.py z tools/mesar-logo-mask.png — nie edytuj ręcznie.\n#include <Arduino.h>\n\n' + t)
     print('zasoby razem ~', total, 'B')
 
 if __name__ == '__main__': main()

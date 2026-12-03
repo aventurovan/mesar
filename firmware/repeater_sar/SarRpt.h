@@ -21,8 +21,11 @@
 #include <Mesh.h>
 #include <Utils.h>
 #include <helpers/IdentityStore.h>   // FILESYSTEM i File dla danej platformy
+#if __has_include("SarKey.h")
+  #include "SarKey.h"                // tylko w buildzie z sekretem MESAR_CHANNEL_KEY
+#endif
 
-#define SAR_RPT_VERSION  "0.2.0"
+#define SAR_RPT_VERSION  "0.3.0"
 #define SAR_RPT_FILE     "/mesar_rpt"
 #define SAR_AUTO_TTL_MS  (2UL * 3600UL * 1000UL)
 
@@ -30,7 +33,7 @@ class SarRpt {
 public:
   enum Mode : uint8_t { M_OSP = 0, M_HIGH = 1, M_CAR = 2 };
 
-  void begin(FILESYSTEM* fs) { _fs = fs; load(); }
+  void begin(FILESYSTEM* fs) { _fs = fs; load(); builtinKey(); }
 
   bool isSar(const mesh::Packet* p) const {
     if (!_has_ch) return false;
@@ -103,6 +106,15 @@ private:
     unsigned long m = millis() / 60000UL;
     if (_cur_min == 0) { _cur_min = m; return; }
     while (_cur_min < m) { _cur = (_cur + 1) % 60; _bucket[_cur] = 0; _cur_min++; if (m - _cur_min > 60) { memset(_bucket, 0, sizeof(_bucket)); _cur_min = m; } }
+  }
+  // kanał akcji wgrany z firmware: klucz z sekretu GitHub MESAR_CHANNEL_KEY (plik SarKey.h tworzy apply_sar.py przy budowaniu, nie ma go w repozytorium)
+  void builtinKey() {
+#ifdef MESAR_CH_KEY
+    const char* hex = MESAR_CH_KEY; uint8_t key[16];
+    if (strlen(hex) != 32 || !mesh::Utils::fromHex(key, 16, hex)) return;
+    uint8_t h[1]; mesh::Utils::sha256(h, 1, key, 16);
+    if (!_has_ch || _ch_hash != h[0]) { _ch_hash = h[0]; _has_ch = true; strcpy(_ch_name, "klucz"); save(); }
+#endif
   }
   void load() {
     if (!_fs) return;
