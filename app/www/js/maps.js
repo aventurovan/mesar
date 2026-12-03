@@ -153,7 +153,7 @@ function wmsTileUrl(def, c) {
 const CachedXYZ = L.TileLayer.extend({ createTile: cachedCreateTile });
 const CachedWMS = L.TileLayer.WMS.extend({ createTile: cachedCreateTile });
 
-function makeTileLayer(def, extra = {}) {
+export function makeTileLayer(def, extra = {}) {
   if (def.kind === 'xyz') return new CachedXYZ(def.url.replace('{key}', mapyKey()).replace('{aip}', aipKey()), { maxZoom: 20, maxNativeZoom: def.max, fallback: def.fallback, ...extra });
   if (def.kind === 'wms') return new CachedWMS(def.url, { ...def.opts, maxZoom: 20, maxNativeZoom: def.max || 19, minZoom: def.minZoom || 0, ...extra });
   return null;

@@ -121,11 +121,25 @@ punktu z podpowiedzianą nazwą, rodzajem (zagrożenie / inny) i notatką — po
 ## Narzędzia mapy dowódcy (2.12.2026)
 
 - **Pas wzdłuż linii** (Sektory → „Pas wzdłuż linii”): linia po drodze, potoku albo szlaku, szerokość pasa 20–400 m, odcinki do 150–1000 m. Pas dzieli się w wierzchołkach linii i co zadaną długość na czworokąty o wspólnych bokach — każdy to zwykły sektor (ramka radiowa mieści 5 narożników). Geometria: `corridorSectors()` w `app/www/js/maptools.js`.
-- **Pomiar** (Mapa → „Pomiar”): długość linii, azymut ostatniego odcinka, profil wysokości z podejściami i zejściami. Wysokości z tego samego modelu co nachylenie (ok. 30 m, kafelki zapamiętane offline), więc profil jest orientacyjny.
+- **Pomiar** (Mapa → „Pomiar”): przełącznik **Linia / Powierzchnia**. Linia: długość, azymut ostatniego odcinka, profil wysokości z podejściami i zejściami. Powierzchnia (3.12.2026): obrys zamyka się sam, pole w m² / ha / km² i obwód. Lista sektorów pokazuje powierzchnię każdego i sumę (razem / przeszukane). Wysokości z tego samego modelu co nachylenie (ok. 30 m, kafelki zapamiętane offline), więc profil jest orientacyjny.
 - **Nakładki** są pogrupowane (Teren, Las, Adresy i drogi, Szlaki, Woda i pożar, Kolej, Lotnictwo, Pogoda i sieć). Włączone mają suwak przezroczystości i strzałki kolejności (`mapcfg.op`, kolejność w `mapcfg.over`). Ratownik widzi tylko krótką listę (bez `cmd: true`).
 - Nowe nakładki dowódcy: ekspozycja stoków, zagłębienia terenu (nasz serwer, `tiles/doly`), szczyty, obwody łowieckie, adresy (KINA), obszary zagrożenia powodzią (ISOK), dojazdy pożarowe i zagrożenie pożarowe (BDL), linie, przejazdy i stacje PLK, strefy i przeszkody PANSA. Poza zagłębieniami wszystkie są cudzymi usługami WMS i wymagają internetu.
 - **Obiekty OSM**: doszły ambony, ogródki działkowe, pomniki, bagna, przepusty, stacje energetyczne i wiatraki (20 kategorii). Rzek i linii energetycznych jako linii nie pokazujemy — obiekty to punkty.
 - **Format współrzędnych** (Ustawienia): DD, DMS, UTM, MGRS — do wyświetlania; wpisywać można w każdym. Przeliczenia sprawdzone względem pyproj i biblioteki mgrs (`app/tests/maptools.test.mjs`). Test ekranów: `app/tests/maptools_ui_test.py`.
+
+## Ekrany sztabowe (dowódca, Zespoły → „Ekrany sztabowe”, 3.12.2026)
+
+Trzy widoki do wyświetlania na telewizorach i laptopach w wozie albo u innej służby — **tylko podgląd**:
+**Tablica zespołów** (kafle: status, sektor, czas w terenie do powrotu, kontakt i skoki, bateria, skład; SOS, brak kontaktu, po czasie na górze; liczniki; alarmy i tropy),
+**Mapa sztabowa** (sektory wg stanu, ratownicy, punkty, tropy; samo dopasowuje się do całej akcji; przy SOS okienko ze zbliżeniem i najbliższym zespołem),
+**Łączność** (radio dowódcy, internet, zajętość eteru, każdy ratownik: ostatnio słyszany, skoki, SNR, bateria). Klawisze 1/2/3 — widok, F — pełny ekran; ekran nie gaśnie (Wake Lock).
+
+Źródła danych:
+- **Okno** (przyciski „Okno: Tablica/Mapa/Łączność”) — drugie okno tej samej przeglądarki (`ekran.html?okno=1`, BroadcastChannel), działa bez internetu; okno przeciąga się na telewizor podłączony do laptopa.
+- **Sparuj ekran kodem** — na innym komputerze / telewizorze z przeglądarką otwiera się `https://mesar.pl/e/`, ekran pokazuje 6 cyfr, dowódca wpisuje je w aplikacji. Wszystkie sparowane ekrany używają linku „Ekrany w wozie”.
+- **+ Link dla służby** — osobny link (QR, kopiuj, wyślij) dla każdej służby; „Zamknij link” wyłącza tylko ten jeden. Koniec akcji zamyka wszystkie linki, ekrany pokazują „Akcja zakończona”.
+
+Prywatność: migawka (`snapshot()` w `app/www/js/screens.js`) nie ma danych z wywiadu, imion ratowników (tylko „R12” i kryptonim zespołu), treści meldunków i znalezisk (tylko rodzaj, zespół, sektor, miejsce), punktów „Dom zaginionego” ani punktów istotnych SARIA. Nazwa akcji jest widoczna. Szyfrowanie i serwer: `docs/INFRASTRUKTURA.md` → „Ekrany sztabowe”. Testy: `app/tests/ekrany_okno_test.py`, `app/tests/ekrany_net_e2e.py`.
 
 ## PIN dowódcy
 

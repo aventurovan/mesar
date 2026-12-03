@@ -117,3 +117,11 @@ Kontrola po wdrożeniu: `https://api.mesar.pl/health`, `https://app.mesar.pl`, w
 ## Sieć dróg do tras („Cele i trasy”)
 
 - `osm/drogi.json.gz` (spis) i `osm/drogi_<x>_<y>.json.gz` (kafle z12) w R2 — drogi i ścieżki z OSM bez autostrad. Robi je `tools/osm/roads.py` w workflow „Obiekty OSM na serwer” (ten sam wyciąg Geofabrik, raz w tygodniu). Worker: `https://api.mesar.pl/tiles/osm/drogi_<x>_<y>.json`.
+
+## Ekrany sztabowe (od 2026-12-03)
+
+- Strona ekranu: `app/www/ekran.html` + `js/ekran.js` (w aplikacji: `app.mesar.pl/ekran.html`, za bramką logowania) i jej kopia **bez logowania** na `https://mesar.pl/e/` — workflow „Wdrożenie” kopiuje ją do `site/public/e/` przed wdrożeniem strony (katalog nie jest w repo, jest w `.gitignore`).
+- Link ekranu: `https://mesar.pl/e/#k=<klucz>` — klucz (16 B) tylko we fragmencie adresu, serwer go nie zna. Pokój = SHA-256(„mesar-scr-room:”+klucz), szyfr AES-GCM (`app/www/js/scrwire.js`), migawka skompresowana (deflate-raw).
+- Serwer (`server/src/index.js`, `server/src/screens.js`): `/ws?room=…&kind=s` → Durable Object `Room` o nazwie `s:<pokój>`; trzyma tylko **ostatnią** migawkę (do 60 kB, 12 h). Zapis tylko z tokenem dowódcy (pierwszy zapis zapisuje jego skrót w tabeli `meta`, inne → `{"t":"err","e":"read_only"}`). Widzowie tylko czytają.
+- Parowanie: `POST /scr/pair {pub}` → 6-cyfrowy kod (10 min, Durable Object `Room` „pair”); dowódca (sesja konta, rola dowódca) `GET /scr/pair/<kod>` → klucz publiczny ekranu, `POST /scr/pair/<kod> {box, epub}` → link zaszyfrowany ECDH P-256 dla tego ekranu; ekran odbiera go raz.
+- Bez nowej migracji Durable Objects (używa istniejącej klasy `Room`).

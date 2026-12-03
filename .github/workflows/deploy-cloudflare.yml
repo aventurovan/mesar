@@ -100,6 +100,14 @@ jobs:
       - name: Strona startowa (Pages mesar-www → <domena> i www.<domena>)
         if: steps.cfg.outputs.go == '1'
         run: |
+          # ekran sztabowy dla innych służb (link https://<domena>/e/#k=…) — ta sama strona co app/www/ekran.html, bez bramki logowania
+          mkdir -p site/public/e/js site/public/e/vendor/fonts
+          cp app/www/ekran.html site/public/e/index.html
+          cp app/www/icon-192.png site/public/e/
+          cp app/www/js/ekran.js app/www/js/scrwire.js app/www/js/maps.js app/www/js/util.js site/public/e/js/
+          if [ -f out/web/js/config.js ]; then cp out/web/js/config.js site/public/e/js/; else cp app/www/js/config.js site/public/e/js/; fi
+          cp app/www/vendor/leaflet.js app/www/vendor/leaflet.css site/public/e/vendor/
+          cp app/www/vendor/fonts/inter-latin-*.woff2 app/www/vendor/fonts/inter-latin-ext-*.woff2 site/public/e/vendor/fonts/
           # z katalogu site/: pliki w public/, bramka /admin i /instrukcja w functions/_middleware.js
           cd site
           ../server/node_modules/.bin/wrangler pages project create mesar-www --production-branch main 2>/dev/null || true

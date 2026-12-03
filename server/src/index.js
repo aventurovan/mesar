@@ -10,6 +10,7 @@
  *   /auth/…                            → konta i logowanie (src/auth.js)
  *   /guest/…                           → goście akcji przez kod QR (src/guests.js)
  *   /tiles/<warstwa>/<z>/<x>/<y>.jpg   → własne podkłady z R2 (src/tiles.js)
+ *   /scr/…                             → ekrany sztabowe: parowanie kodem (src/screens.js); pokój ekranu: /ws?room=…&kind=s
  *   /saria/…                           → pośrednik do API SARIA (docs/saria-api.openapi.yaml); klucz SARIA zostaje tutaj
  *                                        (sekret SARIA_KEY), aplikacja dowódcy podaje token X-MeSAR-Token (sekret SARIA_PROXY_TOKEN)
  *
@@ -20,6 +21,7 @@
 import { authRoute, Accounts } from './auth.js';
 import { guestRoute, Guests } from './guests.js';
 import { tilesRoute } from './tiles.js';
+import { screenRoute, pairInDo } from './screens.js';
 export { Accounts, Guests };
 
 const ROOM_RE = /^[0-9a-f]{64}$/;
@@ -27,6 +29,7 @@ const KEEP_MS = 12 * 3600 * 1000;     // historia pokoju: 12 h
 const KEEP_MAX = 2000;                // i najwyżej tyle ramek
 const MAX_LEN = 2048;
 const RATE_PER_MIN = 240;             // na połączenie
+const SCR_MAX = 60000;                // migawka ekranu sztabowego (base64)
 
 const cors = { 'Access-Control-Allow-Origin': '*' };
 const SARIA_CORS = { ...cors, 'Access-Control-Allow-Headers': 'X-MeSAR-Token, Content-Type, If-None-Match', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Expose-Headers': 'ETag, Retry-After' };
@@ -64,11 +67,12 @@ export default {
     if (url.pathname.startsWith('/guest/')) return guestRoute(req, env, url);
     if (url.pathname.startsWith('/tiles/')) return tilesRoute(req, env, url, ctx);
     if (url.pathname.startsWith('/saria/')) return sariaProxy(req, env, url);
+    if (url.pathname.startsWith('/scr/')) return screenRoute(req, env, url);
     if (url.pathname === '/ws') {
       const room = url.searchParams.get('room') || '';
       if (!ROOM_RE.test(room)) return new Response('zły identyfikator pokoju', { status: 400, headers: cors });
       if (req.headers.get('Upgrade') !== 'websocket') return new Response('oczekiwano WebSocket', { status: 426, headers: cors });
-      const id = env.ROOMS.idFromName(room);
+      const id = env.ROOMS.idFromName((url.searchParams.get('kind') === 's' ? 's:' : '') + room); // ekran: osobny pokój
       return env.ROOMS.get(id).fetch(req);
     }
     return new Response('MeSAR — łącze internetowe dla aplikacji MeSAR. Serwer przekazuje zaszyfrowane ramki akcji.', { headers: { 'content-type': 'text/plain; charset=utf-8', ...cors } });
@@ -80,18 +84,22 @@ export class Room {
     this.state = state;
     this.sql = state.storage.sql;
     this.sql.exec('CREATE TABLE IF NOT EXISTS f (ts INTEGER PRIMARY KEY, d TEXT NOT NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)');
   }
 
   async fetch(req) {
     const url = new URL(req.url);
+    if (url.pathname.startsWith('/pair/')) return pairInDo(this.sql, req, url);
+    const scr = url.searchParams.get('kind') === 's';
     const since = Math.max(0, Number(url.searchParams.get('since')) || 0, Date.now() - KEEP_MS);
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     this.state.acceptWebSocket(server);
-    server.serializeAttachment({ win: Math.floor(Date.now() / 60000), n: 0 });
+    server.serializeAttachment({ win: Math.floor(Date.now() / 60000), n: 0, s: scr });
     const n = this.state.getWebSockets().length;
     server.send(JSON.stringify({ t: 'hello', n, ts: Date.now() }));
-    for (const r of this.sql.exec('SELECT ts, d FROM f WHERE ts > ? ORDER BY ts LIMIT ?', since, KEEP_MAX)) server.send(JSON.stringify({ t: 'm', d: r.d, ts: r.ts }));
+    if (scr) { for (const r of this.sql.exec('SELECT ts, d FROM f WHERE ts > ? ORDER BY ts DESC LIMIT 1', Date.now() - KEEP_MS)) server.send(JSON.stringify({ t: 'm', d: r.d, ts: r.ts })); }
+    else for (const r of this.sql.exec('SELECT ts, d FROM f WHERE ts > ? ORDER BY ts LIMIT ?', since, KEEP_MAX)) server.send(JSON.stringify({ t: 'm', d: r.d, ts: r.ts }));
     this.broadcast(JSON.stringify({ t: 'n', n }), server);
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -100,12 +108,13 @@ export class Room {
     if (typeof msg !== 'string' || msg.length > MAX_LEN + 64) return;
     let m; try { m = JSON.parse(msg); } catch { return; }
     if (m.t === 'ping') { ws.send('{"t":"pong"}'); return; }
-    if (m.t !== 'm' || typeof m.d !== 'string' || m.d.length > MAX_LEN || !/^[A-Za-z0-9+/=]+$/.test(m.d)) return;
-    // limit na połączenie
     const a = ws.deserializeAttachment() || { win: 0, n: 0 }, win = Math.floor(Date.now() / 60000);
+    if (m.t !== 'm' || typeof m.d !== 'string' || m.d.length > (a.s ? SCR_MAX : MAX_LEN) || !/^[A-Za-z0-9+/=]+$/.test(m.d)) return;
+    // limit na połączenie
     if (a.win !== win) { a.win = win; a.n = 0; }
     if (++a.n > RATE_PER_MIN) return;
     ws.serializeAttachment(a);
+    if (a.s) return this.screenWrite(ws, m);
     let ts = Date.now();
     const last = this.sql.exec('SELECT MAX(ts) AS m FROM f').one().m;
     if (last != null && ts <= last) ts = last + 1;   // unikalny znacznik czasu = klucz
@@ -113,6 +122,20 @@ export class Room {
     this.sql.exec('DELETE FROM f WHERE ts < ?', Date.now() - KEEP_MS);
     this.broadcast(JSON.stringify({ t: 'm', d: m.d, ts }), ws);
     ws.send(JSON.stringify({ t: 'ok', ts }));
+  }
+
+  /* pokój ekranu: zapis tylko z tokenem dowódcy (pierwszy zapis go ustala), trzymamy jedną — ostatnią — migawkę */
+  async screenWrite(ws, m) {
+    if (typeof m.w !== 'string' || !/^[0-9a-f]{32}$/.test(m.w)) { ws.send('{"t":"err","e":"read_only"}'); return; }
+    const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('mesar-scr-w:' + m.w)))].map((x) => x.toString(16).padStart(2, '0')).join('');
+    const own = this.sql.exec("SELECT v FROM meta WHERE k = 'w'").toArray()[0];
+    if (own && own.v !== h) { ws.send('{"t":"err","e":"read_only"}'); return; }
+    if (!own) this.sql.exec("INSERT INTO meta (k, v) VALUES ('w', ?)", h);
+    const ts = Date.now();
+    this.sql.exec('DELETE FROM f');
+    this.sql.exec('INSERT INTO f (ts, d) VALUES (?, ?)', ts, m.d);
+    this.broadcast(JSON.stringify({ t: 'm', d: m.d, ts }), ws);
+    ws.send(JSON.stringify({ t: 'ok', ts, n: this.state.getWebSockets().length - 1 }));
   }
 
   webSocketClose(ws) { this.afterLeave(ws); }

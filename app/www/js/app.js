@@ -23,9 +23,10 @@ import { loadMeteo, lastMeteo, nowRow, next as meteoNext, bsp, BSP_LVL, wmo } fr
 import { simulate, weatherFn, CLO, THRESH } from './hypo.js';
 import { saria, SP, sariaCfg, setSariaCfg, sariaOn, listActions, loadPlan, planFeatures, planPls, planZones, planInfo, planTasks, planPoints, planCele, planPosts, simplifyRing, sendObservation, sendTaskStatus, sendNote, zoneSectors } from './saria.js';
 import { routeBetween, simplify as simplifyLine } from './routes.js';
-import { ACC, canCommand, refreshAccount, logout, onAccount, hasAccountPin, verifyAccountPin, setAccountPin, groupChannel, needLogin, isDevice, accountLabel, loginPassword, pairDevice, forgotPassword, updateMe, whoIs } from './account.js';
+import { ACC, apiReady, canCommand, refreshAccount, logout, onAccount, hasAccountPin, verifyAccountPin, setAccountPin, groupChannel, needLogin, isDevice, accountLabel, loginPassword, pairDevice, forgotPassword, updateMe, whoIs } from './account.js';
 import { guests, GS, startGuestDemo, guestsOn, guestsAvailable, openGuests, closeGuests, decide as guestDecide, pushPoints as guestPoints, photoUrl as guestPhoto, guestName, startPolling as guestPoll, newLocator, locSay, locStop, locName, LOC_STATE } from './guests.js';
 import QR from '../vendor/qrcode.js';
+import { screens, SCR, initScreens, addLink, removeLink, screenUrl, pairScreen, endScreens, OUR_LINK } from './screens.js';
 import { osm, OS, OSM_CATS, OSM_PRESETS, presetFor, catOf, setOsmCats, setOsmOn, clearOsm, loadOsm, localJson, osmTitle, TAG_PL, osmUrl, osmEditUrl } from './osm.js';
 import { car, C, setCarRpt, loadRepeaters, pingCar, startCarLink, snrClass, fmtDb } from './carlink.js';
 
@@ -275,7 +276,7 @@ const subHeader = (title, sub, to = null) => `<div class="hdr">${to ? `<button c
 /* ---------- mapa (wspólna) ---------- */
 /* pas wzdłuż linii (Sektory) i pomiar z profilem (Mapa) */
 let lineFit = false;
-let linePts = null, lineW = 50, lineSeg = 300, measPts = null, measSeq = 0;
+let linePts = null, lineW = 50, lineSeg = 300, measPts = null, measSeq = 0, measArea = store.get('measArea', false);
 let map = null, layers = null, drawPts = null, mapLayers = {}, selSector = null;
 let keepView = null; // widok mapy do zachowania przy przebudowie ekranu (zmiana dzień/noc)
 function destroyMap() { celFit = false; if (map) { map.stop(); map._animatingZoom = false; map.remove(); map = null; layers = null; mapLayers = {}; fittedSector = null; fittedAll = 0; } } // _animatingZoom: zaplanowane zakończenie animacji zoomu nie sięga do usuniętej mapy
@@ -646,7 +647,8 @@ function updateMap() {
     linePts.forEach((p) => L.circleMarker([p.lat, p.lon], { radius: 6, color: '#fff', weight: 3, fillColor: acc, fillOpacity: 1, interactive: false }).addTo(layers));
   }
   if (measPts && measPts.length && dtab === 'mapa') {
-    L.polyline(measPts.map((p) => [p.lat, p.lon]), { color: '#5aa9ff', weight: 3, dashArray: '8 6', interactive: false }).addTo(layers);
+    if (measArea && measPts.length >= 3) L.polygon(measPts.map((p) => [p.lat, p.lon]), { color: '#5aa9ff', weight: 3, dashArray: '8 6', fillColor: '#5aa9ff', fillOpacity: 0.15, interactive: false }).addTo(layers);
+    else L.polyline(measPts.map((p) => [p.lat, p.lon]), { color: '#5aa9ff', weight: 3, dashArray: '8 6', interactive: false }).addTo(layers);
     measPts.forEach((p) => L.circleMarker([p.lat, p.lon], { radius: 5, color: '#fff', weight: 2, fillColor: '#5aa9ff', fillOpacity: 1, interactive: false }).addTo(layers));
   }
   if (me.isCmd && ['mapa', 'sektory'].includes(dtab)) drawOsm();
@@ -1130,6 +1132,7 @@ function scrZespoly() {
     ${approvalCard()}
     ${locatorCard()}
     ${guestsCard()}
+    ${screensCard()}
     <div class="card" style="grid-column:1/3"><div class="row between" style="flex-wrap:wrap"><div class="row" style="gap:12px"><div class="sec">Zespoły · ${teams.length} · osób ${persons}</div><button class="btn acc small" id="teamAdd">+ Nowy zespół</button></div>
         <div class="row" style="gap:6px;flex-wrap:wrap"><span class="t13 muted">Alarm braku kontaktu po</span>${[5, 10, 15, 20, 30].map((v) => `<button class="chipsel ${watchMin() === v ? 'on' : ''}" data-watch="${v}">${v} min</button>`).join('')}</div></div>
       <div style="overflow-x:auto"><table class="tbl"><tr><th></th><th>Kryptonim</th><th>Sektory</th><th>Nawigator</th><th>Osób</th><th>Tel.</th><th>Status</th><th>Słyszany</th><th>Powrót</th><th>Komentarz</th><th></th></tr>${teams.map(teamRow).join('') || '<tr><td colspan="11" class="muted">Brak zespołów. Dodaj zespół i przypisz do niego ratowników słyszanych w sieci albo podaj liczbę osób bez radia (np. PSP, policja).</td></tr>'}</table></div>
@@ -1219,6 +1222,54 @@ function guestsCard() {
     ${ok.length ? `<div style="overflow-x:auto"><table class="tbl"><tr><th>Gość</th><th>Jednostka</th><th>Tel.</th><th>Zespół</th><th>Sektor</th><th>Pozycja</th><th></th></tr>${ok.map((g) => `<tr><td><b>${esc(g.name)}</b>${g.sos ? ' <span class="bad">SOS</span>' : ''}</td><td>${esc(g.unit || '')}</td><td>${tel(g.phone)}</td><td>${esc(g.team || '—')}</td><td>${g.sector ? esc(g.sector.name) : '—'}</td><td class="t12">${g.posAt ? shortAgo(Date.now() - g.posAt) : 'brak'}</td><td style="white-space:nowrap"><button class="btn small" data-gedit="${g.gid}">Zmień</button><button class="btn small" data-grev="${g.gid}">Odbierz dostęp</button></td></tr>`).join('')}</table></div>` : ''}
     ${(() => { const ev = GS.events.filter((e) => e.kind === 'znalezisko' || e.kind === 'meldunek').slice(-6).reverse(); return ev.length ? `<div class="sec" style="margin-top:6px">Ostatnie od gości</div>${ev.map((e) => `<div class="t13">${hhmm(e.ts)} · <b>${esc(guestName(e.gid))}</b>: ${e.kind === 'znalezisko' ? '<span class="warn">znalezisko</span> ' : ''}${esc(e.text || '')}${e.hasPhoto ? ` <button class="btn small" style="min-height:28px" data-gph="${e.id}">Zdjęcie</button>` : ''}</div>`).join('')}` : ''; })()}
   </div>`;
+}
+/* ---------- ekrany sztabowe (telewizory w wozie, laptopy, link dla innych służb) ---------- */
+const SCR_STATE = { on: ['połączony', 'ok'], connecting: ['łączę', 'warn'], off: ['rozłączony', 'warn'], 'brak serwera': ['brak serwera', 'bad'] };
+function screensCard() {
+  const native = !!window.Capacitor?.isNativePlatform?.(), canNet = !!netUrl();
+  return `<div class="card" style="grid-column:1/3"><div class="row between" style="flex-wrap:wrap"><div class="sec">Ekrany sztabowe · tylko podgląd</div>
+      <div class="row" style="gap:6px;flex-wrap:wrap">${native ? '' : '<button class="btn small" data-scrwin="tablica">Okno: Tablica</button><button class="btn small" data-scrwin="mapa">Okno: Mapa</button><button class="btn small" data-scrwin="lacznosc">Okno: Łączność</button>'}
+        <button class="btn small ${apiReady() ? 'acc' : ''}" id="scrPair" ${apiReady() && canNet ? '' : 'disabled'}>Sparuj ekran kodem</button><button class="btn small" id="scrNew" ${canNet ? '' : 'disabled'}>+ Link dla służby</button></div></div>
+    <div class="t13 muted">Tablica zespołów, mapa sztabowa i łączność na telewizorach w wozie albo u innej służby. ${native ? '' : '„Okno” działa bez internetu — przeciągnij je na telewizor podłączony do tego komputera. '}Laptop bez aplikacji: otwórz na nim <b>${esc(screenUrl({ k: '' }).replace(/#k=$/, ''))}</b> i wpisz pokazany kod. Na ekranach nie ma danych z wywiadu ani imion ratowników (tylko numer radia i kryptonim zespołu), tropy bez treści. Nazwa akcji jest widoczna — nie wpisuj w niej nazwiska.</div>
+    ${SCR.links.map((l) => { const c = SCR.conn[l.id] || {}, st = SCR_STATE[c.state] || [c.state || '—', 'warn']; return `<div class="row" style="flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--bord);padding-top:8px">
+      <span class="t13 grow"><b>${esc(l.name)}</b> · <span class="${c.err ? 'bad' : st[1]}">${c.err ? esc(c.err) : st[0]}</span>${c.state === 'on' ? ` · ogląda ${c.n || 0}` : ''} · od ${hhmm(l.at)}</span>
+      <button class="btn small" data-scrqr="${l.id}">QR</button><button class="btn small" data-scrcopy="${l.id}">Kopiuj link</button><button class="btn small redline" data-scrdel="${l.id}">Zamknij link</button></div>`; }).join('')}
+  </div>`;
+}
+function screenLinkSheet(l) {
+  const url = screenUrl(l), el = openSheet('', () => {}), box = el.querySelector('.sheetbox');
+  box.innerHTML = `<div class="row between"><div class="t17">Ekran: ${esc(l.name)}</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+    <div style="display:flex;justify-content:center;padding:8px;background:#fff;border-radius:12px">${qrSvg(url, Math.min(360, innerWidth - 80))}</div>
+    <div class="t12" style="word-break:break-all">${esc(url)}</div>
+    <div class="t13 muted">Kto ma ten link, widzi tablicę, mapę i łączność tej akcji (bez danych osobowych) i nic nie może zmienić. Link działa do „Zamknij link” albo zakończenia akcji.</div>
+    <div class="row"><button class="btn acc grow" id="slCopy">Kopiuj link</button>${navigator.share ? '<button class="btn grow" id="slShare">Wyślij</button>' : ''}</div>`;
+  box.querySelector('[data-x]').onclick = () => el.remove();
+  box.querySelector('#slCopy').onclick = () => copyScreenLink(l);
+  const sh = box.querySelector('#slShare'); if (sh) sh.onclick = () => navigator.share({ title: 'MeSAR — ekran akcji', text: `Podgląd akcji „${A.action?.name || ''}” (tylko do odczytu):`, url }).catch(() => {});
+}
+async function copyScreenLink(l) { try { await navigator.clipboard.writeText(screenUrl(l)); toast('Skopiowano link ekranu', 2500); } catch { prompt('Skopiuj link ekranu:', screenUrl(l)); } }
+function screenNewSheet() {
+  const el = openSheet('', () => {}), box = el.querySelector('.sheetbox');
+  box.innerHTML = `<div class="row between"><div class="t17">Link do ekranu dla służby</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+    <div class="field"><label for="slName">Dla kogo (widzisz tylko Ty)</label><input id="slName" maxlength="40" placeholder="np. Policja KMP, PSP sztab, Gmina"></div>
+    <div class="t13 muted">Każda służba dostaje osobny link — możesz go zamknąć, nie ruszając pozostałych ekranów.</div>
+    <button class="btn acc" id="slMake">Utwórz link</button>`;
+  box.querySelector('[data-x]').onclick = () => el.remove();
+  box.querySelector('#slMake').onclick = () => act(async () => { const l = addLink($('slName').value || 'Służba'); el.remove(); render(true); screenLinkSheet(l); });
+  setTimeout(() => $('slName')?.focus(), 50);
+}
+function screenPairSheet() {
+  const el = openSheet('', () => {}), box = el.querySelector('.sheetbox');
+  box.innerHTML = `<div class="row between"><div class="t17">Sparuj ekran</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+    <div class="t13 muted">Na laptopie przy telewizorze otwórz <b>${esc(screenUrl({ k: '' }).replace(/#k=$/, ''))}</b>, wybierz widok i wpisz tu 6 cyfr z ekranu. Wszystkie sparowane ekrany używają linku „${OUR_LINK}”.</div>
+    <div class="field"><label for="spCode">Kod z ekranu</label><input id="spCode" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="000 000" style="font-size:28px;letter-spacing:.15em;text-align:center"></div>
+    <div class="t13 bad" id="spErr" role="alert"></div>
+    <button class="btn acc" id="spGo">Sparuj</button>`;
+  box.querySelector('[data-x]').onclick = () => el.remove();
+  const go = async () => { $('spErr').textContent = ''; $('spGo').disabled = true; try { await pairScreen($('spCode').value); el.remove(); toast('Ekran sparowany — za chwilę pokaże akcję', 3500); render(true); } catch (e) { $('spErr').textContent = e.message; } finally { if ($('spGo')) $('spGo').disabled = false; } };
+  box.querySelector('#spGo').onclick = go;
+  box.querySelector('#spCode').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+  setTimeout(() => $('spCode')?.focus(), 50);
 }
 function qrSvg(text, px = 280) {
   const q = QR(0, 'M'); q.addData(text); q.make();
@@ -1449,18 +1500,25 @@ function celeSide(el) {
     toast(ok ? 'Wysłano do skrzynki SARIA' : 'Nie udało się wysłać do SARIA' + (SP.err ? ': ' + SP.err : ''), 3500);
   })));
 }
+/* powierzchnia: poniżej 1 ha w m², potem ha */
+const fmtArea = (ha) => (ha < 1 ? Math.round(ha * 10000).toLocaleString('pl-PL') + ' m²' : ha.toLocaleString('pl-PL', { maximumFractionDigits: ha < 10 ? 2 : 1 }) + ' ha');
 /* Mapa dowódcy: pomiar linią — długość, azymut ostatniego odcinka, profil wysokości (model ok. 30 m, działa z zapisanych kafelków) */
 function renderMeas() {
   const el = $('measBox'); if (!el) return;
   if (!measPts) { el.classList.add('hidden'); return; }
   el.classList.remove('hidden');
   const n = measPts.length, len = lineLen(measPts), last = n >= 2 ? bearing(measPts[n - 2], measPts[n - 1]) : null;
-  el.innerHTML = `<div class="row between"><b>Pomiar</b><span class="row" style="gap:6px"><button class="btn small" id="measUndo" ${n ? '' : 'disabled'}>Cofnij</button><button class="btn small" id="measClr" ${n ? '' : 'disabled'}>Wyczyść</button><button class="ibtn" id="measX" aria-label="Zamknij pomiar">✕</button></span></div>
-    ${n < 2 ? '<div class="t13 muted">Dotykaj mapy, żeby dodać punkty linii.</div>' : `<div class="rings" style="grid-template-columns:repeat(2,1fr)"><div><span>Długość</span><b>${fmtDist(len)}</b></div><div><span>Azymut ostatniego odcinka</span><b>${Math.round(last)}°</b></div></div><div id="measProf" class="t12 muted">Liczę profil wysokości…</div>`}`;
+  const head = `<div class="row between"><b>Pomiar</b><span class="row" style="gap:6px"><button class="btn small" id="measUndo" ${n ? '' : 'disabled'}>Cofnij</button><button class="btn small" id="measClr" ${n ? '' : 'disabled'}>Wyczyść</button><button class="ibtn" id="measX" aria-label="Zamknij pomiar">✕</button></span></div>
+    <div class="lyseg" role="group" aria-label="Rodzaj pomiaru"><button class="${measArea ? '' : 'on'}" data-meas="0" aria-pressed="${!measArea}">Linia</button><button class="${measArea ? 'on' : ''}" data-meas="1" aria-pressed="${measArea}">Powierzchnia</button></div>`;
+  if (measArea) {
+    const ha = n >= 3 ? areaHaM(measPts) : 0, per = n >= 3 ? len + distM(measPts[n - 1], measPts[0]) : 0;
+    el.innerHTML = head + (n < 3 ? '<div class="t13 muted">Dotknij mapy co najmniej 3 razy — obrys zamyka się sam.</div>' : `<div class="rings" style="grid-template-columns:repeat(2,1fr)"><div><span>Powierzchnia</span><b id="measHa">${fmtArea(ha)}</b></div><div><span>Obwód</span><b>${fmtDist(per)}</b></div></div><div class="t12 muted">${n} punktów obrysu · ${(ha / 100).toLocaleString('pl-PL', { maximumFractionDigits: 2 })} km²</div>`);
+  } else el.innerHTML = head + (n < 2 ? '<div class="t13 muted">Dotykaj mapy, żeby dodać punkty linii.</div>' : `<div class="rings" style="grid-template-columns:repeat(2,1fr)"><div><span>Długość</span><b>${fmtDist(len)}</b></div><div><span>Azymut ostatniego odcinka</span><b>${Math.round(last)}°</b></div></div><div id="measProf" class="t12 muted">Liczę profil wysokości…</div>`);
   el.querySelector('#measUndo').onclick = () => { measPts.pop(); updateMap(); renderMeas(); };
   el.querySelector('#measClr').onclick = () => { measPts = []; updateMap(); renderMeas(); };
   el.querySelector('#measX').onclick = () => { measPts = null; render(true); };
-  if (n < 2) return;
+  el.querySelectorAll('[data-meas]').forEach((b) => (b.onclick = () => { measArea = b.dataset.meas === '1'; store.set('measArea', measArea); updateMap(); renderMeas(); }));
+  if (n < 2 || measArea) return;
   const seq = ++measSeq, sm = sampleLine(measPts, 25, 200);
   Promise.all(sm.map((p) => elevAt(p.lat, p.lon))).then((ev) => {
     const box = $('measProf'); if (!box || seq !== measSeq) return;
@@ -1500,7 +1558,7 @@ function renderSide() {
   const drawing = !!drawPts, s = selSector ? A.sectors.get(selSector) : null;
   if (drawPts) { const btn = $('drawBtn'); if (btn) btn.textContent = `Rysuję… ${drawPts.length}/5`; }
   if (!drawing && !s) {
-    el.innerHTML = `<div class="sec">Sektory</div><div class="list">${[...A.sectors.values()].map((x) => `<button class="item" data-selsec="${x.no}"><span class="row" style="gap:10px"><span class="sq" style="background:${secCol(x.status)}"></span><b>${secName(x.no)}</b></span><span class="s">${(SECTOR_STATUS[x.status] || '').toLowerCase()}</span></button>`).join('') || '<div class="t13 muted">Brak sektorów.</div>'}</div><div class="t13 muted">„Rysuj wielokąt” i dotknij mapy 3–5 razy. Istniejący sektor wybierzesz dotykając go na mapie.</div>
+    el.innerHTML = `<div class="sec">Sektory</div><div class="list">${[...A.sectors.values()].map((x) => `<button class="item" data-selsec="${x.no}"><span class="row" style="gap:10px"><span class="sq" style="background:${secCol(x.status)}"></span><b>${secName(x.no)}</b></span><span class="s">${fmtArea(areaHa(x.points))} · ${(SECTOR_STATUS[x.status] || '').toLowerCase()}</span></button>`).join('') || '<div class="t13 muted">Brak sektorów.</div>'}</div>${A.sectors.size ? `<div class="t13 muted" id="secTotal">Razem ${A.sectors.size} sekt. · ${fmtArea([...A.sectors.values()].reduce((a, x) => a + areaHa(x.points), 0))} · przeszukane ${fmtArea([...A.sectors.values()].filter((x) => x.status === 2).reduce((a, x) => a + areaHa(x.points), 0))}</div>` : ''}<div class="t13 muted">„Rysuj wielokąt” i dotknij mapy 3–5 razy. Istniejący sektor wybierzesz dotykając go na mapie.</div>
       ${planTasks().length && sariaCfg().actionId ? `<div class="sec">Zadania SARIA</div><div class="list">${planTasks().map((t) => { const n = [...A.sectors.values()].filter((x) => x.sariaTask === t.id).length; return `<div class="item" style="flex-wrap:wrap;gap:6px"><span class="col"><b>${esc(t.id)} · ${t.sensitive ? '<span class="warn">' + esc(t.name) + '</span>' : esc(t.name)}</b><span class="s">${esc(String(t.status || 'nowe').replace('_', ' '))}${t.pod_pct ? ' · POD ' + Math.round(t.pod_pct) + '%' : ''}${n ? ' · sektorów MeSAR: ' + n : ''}</span></span><span class="row" style="gap:4px">${t.kind === 'zone' && !n ? `<button class="btn small" data-srzone="${esc(t.zoneId)}">Podziel</button>` : ''}${t.kind === 'shape' && !n ? `<button class="btn small" data-srtask="${esc(t.id)}">→ sektor</button>` : ''}<select data-srst="${esc(t.id)}" style="max-width:130px"><option value="">meldunek…</option><option value="w_toku">w toku</option><option value="zakonczone">zakończone</option><option value="do_ponowienia">do ponowienia</option></select></span></div>`; }).join('')}</div>
         <div class="t12 muted">Strefę dzielisz na obszary dla zespołów („Podziel”). Raporty zespołów z tych obszarów idą do SARIA zbiorczo jako meldunek z zadania strefy (średnie pokrycie i POD) — do zatwierdzenia przez dowódcę w SARIA. Meldunek można też wysłać ręcznie z listy.</div>` : ''}
       ${planZones().length && sariaCfg().actionId ? `<div class="sec">Obszary dowódcy ze stref SARIA (bez POA)</div><div class="row" style="flex-wrap:wrap;gap:6px">${planZones().map((z) => `<button class="chipsel ${genZone === z.id ? 'on' : ''}" data-genz="${esc(z.id)}">${z.percentile}%</button>`).join('')}</div>
@@ -1941,6 +1999,7 @@ async function startFullDemo() {
 async function stopFullDemo() {
   if (A.action) await endAction().catch(() => {});
   if (guestsOn()) await closeGuests().catch(() => {});
+  await endScreens().catch(() => {});
   resetLocal(); stopDemo(); updTransport(); startNet(channelCfg().secret);
   toast('Demo zakończone', 2500); render(true);
 }
@@ -2204,6 +2263,12 @@ function bind() {
   if ($('gQr')) $('gQr').onclick = () => guestQrSheet();
   if ($('gPrint')) $('gPrint').onclick = () => guestPrint();
   if ($('gShare')) $('gShare').onclick = () => guestShare();
+  app.querySelectorAll('[data-scrwin]').forEach((b) => (b.onclick = () => { const w = window.open('ekran.html?okno=1#r=' + b.dataset.scrwin, 'mesar-ekran-' + b.dataset.scrwin, 'popup,width=1280,height=760'); if (!w) toast('Przeglądarka zablokowała nowe okno — zezwól na wyskakujące okna dla MeSAR', 4000); }));
+  if ($('scrPair')) $('scrPair').onclick = () => screenPairSheet();
+  if ($('scrNew')) $('scrNew').onclick = () => screenNewSheet();
+  app.querySelectorAll('[data-scrqr]').forEach((b) => (b.onclick = () => screenLinkSheet(SCR.links.find((l) => l.id === b.dataset.scrqr))));
+  app.querySelectorAll('[data-scrcopy]').forEach((b) => (b.onclick = () => copyScreenLink(SCR.links.find((l) => l.id === b.dataset.scrcopy))));
+  app.querySelectorAll('[data-scrdel]').forEach((b) => (b.onclick = () => { const l = SCR.links.find((x) => x.id === b.dataset.scrdel); if (l && confirm(`Zamknąć link „${l.name}”? Ekrany z tym linkiem przestaną pokazywać akcję.`)) act(async () => { await removeLink(l.id); render(true); }); }));
   if ($('gClose')) $('gClose').onclick = () => { if (confirm('Zakończyć dostęp gości? Ich telefony przestaną działać w akcji, a dane gości (imiona, telefony, pozycje, zdjęcia) zostaną skasowane z serwera.')) act(async () => { await closeGuests(); render(true); }); };
   app.querySelectorAll('[data-gok]').forEach((b) => (b.onclick = () => act(async () => {
     const gid = +b.dataset.gok; let team = (app.querySelector(`[data-gtm="${gid}"]`) || {}).value || '';
@@ -2240,6 +2305,7 @@ function bind() {
     act(async () => {
       await endAction();
       if (me.isCmd && guestsOn()) await closeGuests().catch(() => {});
+      if (me.isCmd) await endScreens().catch(() => {});
       if (me.isCmd) { for (const k of Object.keys(wyw)) if (k !== 'profile') delete wyw[k]; store.set('wywiad', wyw); render(true); }
     });
   };
@@ -2392,6 +2458,8 @@ onAccount(() => {
   if (!ACC.user.phone && navigator.onLine) askPhone(false);
   if (!canCommand() && me.isCmd) { me.id = store.get('rescuerId', 10 + Math.floor(Math.random() * (MAX_ID - 10))); pushSarVars(me.id, me.team); destroyMap(); toast('Konto ratownika — przełączono na rolę ratownika', 4000); render(true); }
   const rc = document.getElementById('pinScreen'); if (rc && !store.get('roleChosen', false)) { rc.remove(); roleChooser(); } if (dtab === 'ustawienia' || screen === 'ustawienia') render(true); });
+initScreens({ linkInfo: () => ({ radio: S.connected, radioName: S.connected ? radioName() : '', net: NS.state, peers: NS.peers, air: myAirPct(), demo: demo.on }) });
+screens.on('change', () => { if (me.isCmd && dtab === 'zespoly' && !$('sheet')) render(); });
 refreshAccount();
 const last = store.get('device', null);
 if (last && ble.native) connect(last).catch(() => {});
