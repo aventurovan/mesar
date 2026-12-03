@@ -30,7 +30,7 @@ jobs:
       - name: Wyciągi OSM z Geofabrik i przycięcie do obszaru (z zapasem na napisy przy krawędzi)
         run: |
           set -e
-          for r in slaskie malopolskie; do curl -fsSL --retry 3 -o $r.osm.pbf https://download.geofabrik.de/europe/poland/$r-latest.osm.pbf; done
+          for r in slaskie malopolskie; do curl -fsSL --retry 6 --retry-all-errors --retry-delay 15 -C - -o $r.osm.pbf https://download.geofabrik.de/europe/poland/$r-latest.osm.pbf; done
           osmium merge slaskie.osm.pbf malopolskie.osm.pbf -o both.osm.pbf
           BIG=$(python3 -c "w,s,e,n=map(float,'$BBOX'.split(','));print(f'{w-0.15},{s-0.1},{e+0.15},{n+0.1}')")
           osmium extract -b "$BIG" --strategy smart both.osm.pbf -o region.osm.pbf

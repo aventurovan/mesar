@@ -23,7 +23,7 @@ jobs:
       - name: Wyciągi OSM z Geofabrik (śląskie + małopolskie)
         run: |
           set -e
-          for r in slaskie malopolskie; do curl -fsSL --retry 3 -o $r.osm.pbf https://download.geofabrik.de/europe/poland/$r-latest.osm.pbf; done
+          for r in slaskie malopolskie; do curl -fsSL --retry 6 --retry-all-errors --retry-delay 15 -C - -o $r.osm.pbf https://download.geofabrik.de/europe/poland/$r-latest.osm.pbf; done
           ls -la *.osm.pbf
       - run: pip install --quiet osmium
       - name: Wybór obiektów dla obszaru
