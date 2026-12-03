@@ -11,8 +11,8 @@ export const TYPE_NAME = Object.fromEntries(Object.entries(T).map(([k, v]) => [v
 
 /* kody meldunków i statusów zespołu */
 export const REPORT = {
-  SECTOR_DONE: 0x01, NO_ACCESS: 0x02, CLUE: 0x03, NEED_HELP: 0x04, FOUND: 0x05, CALL_ME: 0x06, LOW_BATT: 0x07, OK: 0x08, TEXT: 0x10,
-  ST_READY: 0x20, ST_SEARCHING: 0x21, ST_RETURN: 0x22, ST_DONE: 0x23,
+  SECTOR_DONE: 0x01, NO_ACCESS: 0x02, CLUE: 0x03, NEED_HELP: 0x04, FOUND: 0x05, CALL_ME: 0x06, LOW_BATT: 0x07, OK: 0x08, GOING: 0x09, TEXT: 0x10,
+  ST_READY: 0x20, ST_SEARCHING: 0x21, ST_RETURN: 0x22, ST_DONE: 0x23, ST_BREAK: 0x24,
   CL_CLOTH: 0x30, CL_ITEM: 0x31, CL_PRINT: 0x32, CL_WITNESS: 0x33, CL_DOG: 0x34, CL_SIGN: 0x35, CL_OTHER: 0x36,
 };
 /* rodzaje znalezisk (meldunek z kodem 0x30–0x36; 0x03 = znalezisko bez rodzaju) */
@@ -20,12 +20,12 @@ export const CLUE_KINDS = [[0x30, 'Odzież'], [0x31, 'Przedmiot'], [0x32, 'Ślad
 export const isClue = (code) => code === 0x03 || (code >= 0x30 && code <= 0x36);
 export const REPORT_LABEL = {
   0x01: 'Sektor zakończony', 0x02: 'Miejsce niedostępne', 0x03: 'Ślad / przedmiot', 0x04: 'Potrzebuję wsparcia',
-  0x05: 'ODNALEZIONO', 0x06: 'Wezwij do mnie', 0x07: 'Niska bateria', 0x08: 'Wszystko OK', 0x10: 'Wiadomość',
+  0x05: 'ODNALEZIONO', 0x06: 'Wezwij do mnie', 0x07: 'Niska bateria', 0x08: 'Wszystko OK', 0x09: 'Idę na pomoc', 0x10: 'Wiadomość',
   0x30: 'Znalezisko: odzież', 0x31: 'Znalezisko: przedmiot', 0x32: 'Znalezisko: ślady stóp', 0x33: 'Znalezisko: świadek',
   0x34: 'Znalezisko: wskazanie psa', 0x35: 'Znalezisko: ślady pobytu', 0x36: 'Znalezisko: inne',
-  0x20: 'W gotowości', 0x21: 'Sprawdzanie sektora', 0x22: 'Powrót', 0x23: 'Praca zakończona',
+  0x20: 'W gotowości', 0x21: 'Sprawdzanie sektora', 0x22: 'Powrót', 0x23: 'Praca zakończona', 0x24: 'Przerwa',
 };
-export const isStatus = (code) => code >= 0x20 && code <= 0x23;
+export const isStatus = (code) => code >= 0x20 && code <= 0x24;
 
 export const SECTOR_STATUS = ['Do przeszukania', 'Do ponownego', 'Przeszukany', 'Nad wodą', 'Dron / śmigłowiec', 'Zakaz wejścia', 'W trakcie'];
 export const SOS_REASON = ['Przycisk w aplikacji', 'Przycisk na radiu', 'Brak ruchu'];

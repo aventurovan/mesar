@@ -93,7 +93,8 @@ Kody meldunków:
 | 0x05 | **ODNALEZIONO** |
 | 0x06 | Wezwij do mnie |
 | 0x07 | Niska bateria |
-| 0x08 | Wszystko OK (odpowiedź na wywołanie dowódcy) |
+| 0x08 | Wszystko OK (odpowiedź na wywołanie dowódcy; ThinkNode M1: „Przyjąłem” po wiadomości dowódcy) |
+| 0x09 | Idę na pomoc — odniesienie = numer ratownika, który nadał SOS (ThinkNode M1: „Idę”) |
 | 0x10 | Wolny tekst |
 
 Rodzaje znalezisk (meldunek z pozycją, tekst = opis do 12 B; zdjęcie tylko łączem internetowym):
@@ -116,6 +117,7 @@ Kody statusu zespołu (jak w SIRON):
 | 0x21 | Sprawdzanie sektora |
 | 0x22 | Powrót |
 | 0x23 | Praca zakończona |
+| 0x24 | Przerwa (od firmware 0.2.0 / aplikacji z 3.12.2026; starsze aplikacje pokażą to jako zwykły meldunek) |
 
 ### 0x03 ACK (7 B)
 Nagłówek 4 + ID nadawcy potwierdzanej ramki 1 + jej seq 2.

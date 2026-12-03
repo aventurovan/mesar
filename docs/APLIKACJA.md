@@ -196,3 +196,11 @@ Ustawienia → **Demo akcji — ćwiczenie ze wszystkim** (u dowódcy także w W
 
 - **Dowódca:** akcja „DEMO — ćwiczenie Beskidy” z wywiadem (demencja, kręgi ISRID), punkty Sztab/Dom/Szałas, 6 ratowników w dwóch zespołach i sektorach, dron. Po ok. 7 s trzech ratowników jest zatwierdzonych, reszta czeka w Zespołach; po ok. 20 s zgłaszają się dwaj nowi bez zespołu. Dalej: znaleziska (ok. 10–55 s), dwóch gości (jeden czeka na zatwierdzenie, drugi wysyła znalezisko ok. 50 s), SOS od Jeża (ok. 75 s, odwołanie ok. 140 s), raport z sektora S-01 (ok. 95 s), brak kontaktu z Wilkiem (po 2 min).
 - **Ratownik:** dowódca ogłasza akcję → „Dołącz” → zatwierdzenie z kodem 4821 (ok. 12 s), zespół, sektor, karta zadania, punkty, wiadomość do wszystkich (ok. 35 s), apel (ok. 60 s).
+
+## Meldunki z radia ThinkNode M1 (3.12.2026)
+
+Firmware 0.2.0 radia ThinkNode M1 wysyła dwa nowe kody, które aplikacja rozumie od tej wersji:
+- **Status „Przerwa” (0x24)** — w obsadzie i dzienniku jako status; nie liczy się do czasu pracy w terenie.
+- **„Idę na pomoc” (0x09)** — po SOS innego ratownika; w dzienniku „Idę na pomoc → R5” (numer ratownika z SOS).
+- „Przyjąłem” po wiadomości dowódcy przychodzi jako istniejący meldunek „Wszystko OK” (0x08), a alarm baterii jako „Niska bateria” (0x07).
+- Przycisków „Przerwa” i „Idę” w aplikacji ratownika jeszcze nie ma (zmiana wyglądu ekranu Meldunek — do decyzji).

@@ -28,3 +28,5 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.```
 
 Czcionka ekranu trackera (`sf6_mapper/MapperFont.h`) zawiera znaki z Adafruit GFX Library (glcdfont, licencja BSD, © Adafruit Industries).
+
+Czcionki ekranu ThinkNode M1 (`companion_sar/ui-m1/M1Fonts.h`) to Liberation Sans Regular i Bold przeliczone na bitmapy (© Red Hat, licencja SIL Open Font License 1.1); skrypt: `tools/m1_assets.py`.

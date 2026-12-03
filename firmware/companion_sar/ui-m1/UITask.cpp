@@ -1,81 +1,209 @@
 #include "UITask.h"
 #include <target.h>
-#include <helpers/ui/MomentaryButton.h>
 #include "../MyMesh.h"
 #include "../SarCore.h"
+#include "M1Screens.h"
 
 #ifdef PIN_BUZZER
   static genericBuzzer buzzer;
 #endif
-#ifdef PIN_BUTTON2
-  #define M1_BTN2 PIN_BUTTON2
+
+// ---- dostęp do sterownika e-papieru (GxEPD2) ----
+// GxEPDDisplay z MeshCore rysuje w siatce 128x128 trzema czcionkami; makieta potrzebuje pełnych 200x200 px, bitmap i własnych czcionek.
+// Sterownik trzyma obiekt GxEPD2 jako pole prywatne, więc sięgamy po nie wskaźnikiem do składowej (jawna instancjacja szablonu może
+// nazwać prywatne pole — to poprawny C++, bez zmian w MeshCore).
+#if defined(EINK_DISPLAY_MODEL)
+  typedef GxEPD2_BW<EINK_DISPLAY_MODEL, EINK_DISPLAY_MODEL::HEIGHT> M1Epd;
+#else
+  typedef GxEPD2_BW<GxEPD2_150_BN, 200> M1Epd;
 #endif
-
-#define ARM_MS      5000UL
-#define SOS_HOLD_MS 3000UL
-#define N_ITEMS     6
-
-static const uint8_t REP[4] = { sar::CLUE, sar::NEED_HELP, sar::FOUND, sar::CALL_ME };
-static const char* ITEM[N_ITEMS] = { "Slad / przedmiot", "Wsparcie", "ODNALEZIONO", "Wezwij do mnie", "Status: nastepny", "SOS" };
-static const char* statusName(uint8_t s) {
-  switch (s) { case sar::ST_READY: return "gotowy"; case sar::ST_SEARCHING: return "szuka"; case sar::ST_RETURN: return "wraca"; case sar::ST_DONE: return "koniec"; }
-  return "-";
+namespace m1priv {
+  struct EpdTag { typedef M1Epd GxEPDDisplay::*type; friend type get(EpdTag); };
+  template <typename Tag, typename Tag::type M> struct Rob { friend typename Tag::type get(Tag) { return M; } };
+  template struct Rob<EpdTag, &GxEPDDisplay::display>;
 }
-static uint8_t nextStatus(uint8_t s) { return s >= sar::ST_DONE || s < sar::ST_READY ? sar::ST_READY : s + 1; }
+static M1Epd& epd() { return display.*get(m1priv::EpdTag()); }
 
-void UITask::beep(const char* rtttl) {
+#define CONFIRM_MS   5000UL
+#define SOS_HOLD_MS  3000UL
+#define BACK_HOLD_MS 2000UL
+#define IDLE_MS      30000UL
+#define N_MENU 8
+#define N_STAT 5
+#define N_SET  7
+
+static const uint8_t MENU_CODE[5] = { sar::CLUE, sar::NEED_HELP, sar::FOUND, sar::CALL_ME, sar::NO_ACCESS };
+static const char* MENU[N_MENU]    = { "Ślad / przedmiot", "Wsparcie", "Odnaleziono", "Wezwij do mnie", "Teren niedostępny", "Status", "Wiadomości", "Ustawienia" };
+static const char* MENU_UP[N_MENU] = { "ŚLAD", "WSPARCIE", "ODNALEZIONO", "WEZWIJ DO MNIE", "TEREN NIEDOSTĘPNY", "STATUS", "WIADOMOŚCI", "USTAWIENIA" };
+static const uint8_t STAT_CODE[N_STAT] = { sar::ST_READY, sar::ST_SEARCHING, sar::ST_BREAK, sar::ST_RETURN, sar::ST_DONE };
+static const char* STAT[N_STAT]    = { "Gotowy", "Szuka", "Przerwa", "Wraca", "Koniec pracy" };
+static const char* STAT_UP[N_STAT] = { "GOTOWY", "SZUKA", "PRZERWA", "WRACA", "KONIEC" };
+static const char* SET_NAME[N_SET] = { "Dźwięk", "GPS co", "Ręka", "Obrót ekranu", "Wiadomości", "Discovery", "Wyłącz radio" };
+static const char* SOUND[3] = { "włączony", "tylko alarmy", "wyłączony" };
+static const uint8_t GPS_IV[5] = { 0, 3, 6, 12, 24 };   // ×5 s; 0 = według dowódcy
+static const char* GPS_TXT[5] = { "wg dowódcy", "15 s", "30 s", "1 min", "2 min" };
+
+static const char* statusUp(uint8_t s) { for (int i = 0; i < N_STAT; i++) if (STAT_CODE[i] == s) return STAT_UP[i]; return "–"; }
+static int statusIdx(uint8_t s) { for (int i = 0; i < N_STAT; i++) if (STAT_CODE[i] == s) return i; return 0; }
+
+// czas polski z zegara RTC (UTC): lato od ostatniej niedzieli marca do ostatniej niedzieli października, zmiana o 01:00 UTC
+static void hhmm(uint32_t t, char* d, int n) {
+  d[0] = 0; if (t < 1600000000UL) return;
+  uint32_t days = t / 86400UL; int y = 1970;
+  for (;;) { int dy = ((y % 4 == 0 && y % 100 != 0) || y % 400 == 0) ? 366 : 365; if (days < (uint32_t) dy) break; days -= dy; y++; }
+  auto lastSun = [&](int month) {   // epoka (s) ostatniej niedzieli miesiąca o 01:00 UTC
+    static const int CUM[12] = { 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334 };
+    bool leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    uint32_t d0 = 0; for (int k = 1970; k < y; k++) d0 += ((k % 4 == 0 && k % 100 != 0) || k % 400 == 0) ? 366 : 365;
+    uint32_t last = d0 + CUM[month - 1] + (leap && month > 2 ? 1 : 0) + 30;   // 31. dzień (marzec i październik)
+    int wd = (int)((last + 4) % 7);                                          // 0 = niedziela (1.01.1970 = czwartek)
+    return (last - wd) * 86400UL + 3600UL;
+  };
+  uint32_t loc = t + ((t >= lastSun(3) && t < lastSun(10)) ? 7200UL : 3600UL);
+  snprintf(d, n, "%02d:%02d", (int)((loc % 86400UL) / 3600UL), (int)((loc % 3600UL) / 60UL));
+}
+
+void UITask::beep(const char* rtttl, bool alarm) {
 #ifdef PIN_BUZZER
-  if (_prefs && _prefs->buzzer_quiet) return;
-  if (!buzzer.isPlaying()) buzzer.play(rtttl);
+  uint8_t mode = sarCore.ui(0);
+  if (mode == 2 || (mode == 1 && !alarm)) return;
+  if (!buzzer.isPlaying() || alarm) buzzer.play(rtttl);
 #endif
 }
 void UITask::note(const char* t, unsigned long ms) { strncpy(_note, t, sizeof(_note) - 1); _note[sizeof(_note) - 1] = 0; _note_until = millis() + ms; _dirty = true; }
+void UITask::go(Scr s) { _scr = s; _dirty = true; _next_render = 0; }
+uint8_t UITask::battPct() { int mv = getBattMilliVolts(), p = (mv - 3300) * 100 / 900; return p < 0 ? 0 : p > 100 ? 100 : p; }
 
-void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* node_prefs) {
-  _display = display; _sensors = sensors; _prefs = node_prefs;
-  user_btn.begin();
-#ifdef M1_BTN2
-  pinMode(M1_BTN2, INPUT_PULLUP);
+void UITask::begin(DisplayDriver* disp, SensorManager* sensors, NodePrefs* node_prefs) {
+  _display = disp; _sensors = sensors; _prefs = node_prefs;
+  _b[0].pin = PIN_USER_BTN; pinMode(PIN_USER_BTN, INPUT);
+#ifdef PIN_BUTTON2
+  _b[1].pin = PIN_BUTTON2; pinMode(PIN_BUTTON2, INPUT_PULLUP);
+#else
+  _b[1].pin = 255;
 #endif
 #ifdef PIN_BUZZER
-  buzzer.begin();
-  buzzer.quiet(_prefs->buzzer_quiet);
+  buzzer.begin(); buzzer.quiet(false);
   beep("st:d=16,o=6,b=200:c,p,c");
 #endif
   if (_display) _display->turnOn();
-  _dirty = true;
+  _scr = S_START; _start_until = millis() + 4000; _dirty = true; _full = true;
 }
 
 void UITask::onMessageRecv(mesh::Packet*, const ContactInfo &from, uint8_t, uint32_t, const char* text) {
-  char b[40]; snprintf(b, sizeof(b), "%.10s: %.24s", from.name, text); note(b, 20000); beep("msg:d=8,o=6,b=180:c,e");
+  char b[48]; snprintf(b, sizeof(b), "%.10s: %.30s", from.name, text); note(b, 20000); beep("msg:d=8,o=6,b=180:c,e");
 }
 void UITask::onChannelMessageRecv(mesh::Packet*, ChannelDetails&, const char* text) {
   if (text && (uint8_t)text[0] == 0xC2 && (uint8_t)text[1] == 0xA7) return;   // ramka SAR („§…”) — obsługuje SarCore
   const char* p = text ? strstr(text, ": ") : NULL;
   if (p && (uint8_t)p[2] == 0xC2 && (uint8_t)p[3] == 0xA7) return;
-  char b[40]; snprintf(b, sizeof(b), "%.38s", text ? text : ""); note(b, 20000);
+  char b[48]; snprintf(b, sizeof(b), "%.46s", text ? text : ""); note(b, 20000);
 }
 void UITask::notify(UIEventType t) { if (t == UIEventType::ack) beep("ack:d=16,o=6,b=200:g"); _dirty = true; }
 
-// wybranie pozycji: pierwsze przytrzymanie uzbraja, drugie w ciągu 5 s wysyła
-void UITask::select() {
+UITask::Alert UITask::currentAlert() {
   SarView v; sarCore.getView(v);
-  unsigned long now = millis();
-  if (v.sos) {   // w trakcie SOS główny przycisk też odwołuje (dwa przytrzymania)
-    if (_armed_until > now) { _armed_until = 0; sarCore.cancelSos(); note("SOS odwolane"); beep("off:d=16,o=6,b=200:g,c"); }
-    else { _armed_until = now + ARM_MS; note("Odwolac SOS? trzymaj ponownie", ARM_MS); }
-    return;
+  if (!v.sos_from) _dis_sos_from = 0;
+  if (!v.outside) _dis_out = false;
+  if (v.sos) return A_SOS;
+  if (v.czuwak_left >= 0) return A_CZUWAK;
+  if (v.sos_from && v.sos_from != _dis_sos_from) return A_SOS_OTHER;
+  if (v.outside && !_dis_out && (long)(millis() - _dis_out_until) >= 0) return A_OUTSIDE;
+  if (_batt_alert) return A_BATT;
+  return A_NONE;
+}
+
+void UITask::powerOff() {
+  M1Epd& e = epd();
+  e.setRotation(sarCore.ui(3) ? 2 : 0); e.setFullWindow(); m1::off(e); e.display(false); e.hibernate();
+#ifdef PIN_BUZZER
+  buzzer.play("off:d=8,o=5,b=160:g,e,c"); unsigned long t = millis(); while (buzzer.isPlaying() && millis() - t < 1500) buzzer.loop();
+#endif
+  _board->powerOff();
+}
+
+// ---- przyciski ----
+void UITask::onClick(bool upper) {
+  SarView v; sarCore.getView(v);
+  switch (_alert) {
+    case A_SOS: note("Odwołanie: trzymaj dolny przycisk 2 s"); return;
+    case A_CZUWAK: return;   // samo naciśnięcie = OK (poke)
+    case A_SOS_OTHER:
+      if (upper) { bool ok = sarCore.going(); note(ok ? "Wysłano: idę na pomoc" : "Nie wysłano (brak akcji)"); beep(ok ? "ok:d=16,o=6,b=200:c,g" : "err:d=8,o=5,b=160:c,c"); }
+      _dis_sos_from = v.sos_from; go(S_HOME); return;
+    case A_OUTSIDE:
+      if (upper) _dis_out = true; else _dis_out_until = millis() + 300000UL;
+      go(S_HOME); return;
+    case A_BATT: if (upper) { _batt_alert = false; go(S_HOME); } return;
+    default: break;
   }
-  if (!v.configured) { note("Polacz z aplikacja MeSAR"); return; }
-  if (!v.action) { note("Brak akcji - czekam na dowodce"); return; }
-  if (_armed_until <= now) { _armed_until = now + ARM_MS; note("POTWIERDZ: trzymaj ponownie", ARM_MS); beep("arm:d=16,o=6,b=200:e"); return; }
-  _armed_until = 0;
-  bool ok;
-  if (_sel < 4) ok = sarCore.report(REP[_sel]);
-  else if (_sel == 4) ok = sarCore.setStatus(nextStatus(v.status));
-  else ok = sarCore.sos();
-  note(ok ? (_sel == 5 ? "SOS WYSLANE" : "Wyslano - czekam na dowodce") : "Nie wyslano (brak GPS?)", 8000);
-  beep(ok ? "ok:d=16,o=6,b=200:c,g" : "err:d=8,o=5,b=160:c,c");
+  switch (_scr) {
+    case S_START: go(S_HOME); break;
+    case S_HOME:
+      if (upper) note("SOS: przytrzymaj górny przycisk 3 s", 5000);
+      else go(S_MENU);
+      break;
+    case S_MENU:
+      if (!upper) { _sel = (_sel + 1) % N_MENU; _dirty = true; break; }
+      if (_sel < 5) {
+        if (!v.configured) { note("Połącz z aplikacją MeSAR"); go(S_HOME); }
+        else if (!v.action) { note("Brak akcji — czekam na dowódcę"); go(S_HOME); }
+        else { _confirm_code = MENU_CODE[_sel]; _confirm_until = millis() + CONFIRM_MS; go(S_CONFIRM); beep("arm:d=16,o=6,b=200:e"); }
+      } else if (_sel == 5) { _st_sel = statusIdx(v.status); go(S_STATUS); }
+      else if (_sel == 6) { _msg_i = 0; go(S_MSG); }
+      else { _set_sel = 0; go(S_SET); }
+      break;
+    case S_CONFIRM:
+      if (upper) {
+        bool ok = sarCore.report(_confirm_code);
+        note(ok ? "Wysłano — czekam na dowódcę" : "Nie wysłano", 10000); beep(ok ? "ok:d=16,o=6,b=200:c,g" : "err:d=8,o=5,b=160:c,c");
+      } else note("Anulowano", 3000);
+      go(S_HOME); break;
+    case S_STATUS:
+      if (!upper) { _st_sel = (_st_sel + 1) % N_STAT; _dirty = true; break; }
+      if (!v.action) note("Brak akcji — czekam na dowódcę");
+      else { bool ok = sarCore.setStatus(STAT_CODE[_st_sel]); char b[40]; snprintf(b, sizeof(b), ok ? "Status: %s" : "Nie wysłano statusu", STAT[_st_sel]); note(b); beep(ok ? "ok:d=16,o=6,b=200:c,g" : "err:d=8,o=5,b=160:c,c"); }
+      go(S_HOME); break;
+    case S_MSG:
+      if (upper) { if (sarCore.ackMsg(_msg_i)) { note("Wysłano: przyjąłem"); beep("ok:d=16,o=6,b=200:c,g"); } _dirty = true; }
+      else if (_msg_i + 1 < v.msg_n) { _msg_i++; _dirty = true; }
+      else go(S_HOME);
+      break;
+    case S_SET:
+      if (!upper) { _set_sel = (_set_sel + 1) % N_SET; _off_arm_until = 0; _dirty = true; break; }
+      switch (_set_sel) {
+        case 0: sarCore.setUi(0, (sarCore.ui(0) + 1) % 3); break;
+        case 1: { int k = 0; for (int i = 0; i < 5; i++) if (GPS_IV[i] == sarCore.ui(1)) k = i; sarCore.setUi(1, GPS_IV[(k + 1) % 5]); break; }
+        case 2: sarCore.setUi(2, sarCore.ui(2) ? 0 : 1); break;
+        case 3: sarCore.setUi(3, sarCore.ui(3) ? 0 : 1); _full = true; break;
+        case 4: _msg_i = 0; go(S_MSG); break;
+        case 5: go(S_DISC); break;
+        case 6:
+          if (_off_arm_until && (long)(millis() - _off_arm_until) < 0) powerOff();
+          else { _off_arm_until = millis() + 5000; note("Wyłączyć? Naciśnij jeszcze raz", 5000); }
+          break;
+      }
+      _dirty = true; break;
+    case S_DISC:
+      if (upper) { bool ok = sarCore.discover(); if (!ok) note("Nie wysłano zapytania"); beep("d:d=16,o=6,b=200:e"); _dirty = true; }
+      else go(S_SET);
+      break;
+  }
+}
+
+void UITask::onHold(bool upper) {
+  SarView v; sarCore.getView(v);
+  if (upper) {   // ● 3 s = SOS (na każdym ekranie, poza trwającym SOS)
+    if (v.sos) return;
+    if (sarCore.sos()) { beep("sos:d=8,o=6,b=200:c,c,c", true); _full = true; }
+    else { note(!v.configured ? "SOS: połącz z aplikacją" : !v.action ? "SOS: brak akcji" : "SOS: nie wysłano"); beep("err:d=8,o=5,b=160:c,c", true); }
+    go(S_HOME); return;
+  }
+  // ▼ 2 s = wstecz; w trakcie SOS = odwołanie
+  if (v.sos) { sarCore.cancelSos(); note("SOS odwołane"); beep("off:d=16,o=6,b=200:g,c", true); _full = true; go(S_HOME); return; }
+  if (_scr == S_DISC || (_scr == S_MSG && _set_sel == 4)) go(S_SET);
+  else if (_scr == S_STATUS || _scr == S_SET || _scr == S_CONFIRM || _scr == S_MSG) go(S_MENU);
+  else go(S_HOME);
 }
 
 void UITask::loop() {
@@ -83,99 +211,138 @@ void UITask::loop() {
 #ifdef PIN_BUZZER
   if (buzzer.isPlaying()) buzzer.loop();
 #endif
-  int ev = user_btn.check();
-  if (ev == BUTTON_EVENT_CLICK || ev == BUTTON_EVENT_LONG_PRESS) sarCore.poke();   // czuwak: ktoś obsługuje radio
-  if (ev == BUTTON_EVENT_CLICK) {
-    if (_armed_until > now) { _armed_until = 0; note("Anulowano", 2000); }
-    else { _sel = (_sel + 1) % N_ITEMS; _note_until = 0; _dirty = true; }
-  } else if (ev == BUTTON_EVENT_LONG_PRESS) select();
-
-#ifdef M1_BTN2
-  bool d2 = digitalRead(M1_BTN2) == LOW;
-  if (d2) sarCore.poke();
-  if (d2 && !_b2_down) { _b2_down = true; _b2_done = false; _b2_t0 = now; }
-  if (!d2) _b2_down = false;
-  if (_b2_down && !_b2_done && now - _b2_t0 >= SOS_HOLD_MS) {
-    _b2_done = true;
-    SarView v; sarCore.getView(v);
-    if (v.sos) { sarCore.cancelSos(); note("SOS odwolane"); beep("off:d=16,o=6,b=200:g,c"); }
-    else if (sarCore.sos()) { note("SOS WYSLANE", 8000); beep("sos:d=8,o=6,b=200:c,c,c"); }
-    else note(v.action ? "SOS: brak GPS" : "SOS: brak akcji");
+  // przyciski: klik przy puszczeniu, przytrzymanie po czasie; „Ręka: lewa” zamienia role
+  bool swap = sarCore.ui(2) != 0;
+  for (int i = 0; i < 2; i++) {
+    Btn& b = _b[i]; if (b.pin == 255) continue;
+    bool upper = (i == 0) != swap;
+    bool d = digitalRead(b.pin) == LOW;
+    if (d && !b.down) { b.down = true; b.done = false; b.t0 = now; }
+    if (d && b.down && !b.done && now - b.t0 >= (upper ? SOS_HOLD_MS : BACK_HOLD_MS)) {
+      b.done = true; _input_at = now; sarCore.poke(); onHold(upper);
+    }
+    if (!d && b.down) {
+      b.down = false;
+      if (!b.done && now - b.t0 >= 30) { _input_at = now; bool asked = _alert == A_CZUWAK; sarCore.poke(); if (asked) { _dirty = true; _next_render = 0; } else { _next_render = 0; onClick(upper); } }
+    }
   }
+
+  // zdarzenia z logiki SAR
+  char e[48];
+  if (sarCore.takeEvent(e, sizeof(e))) {
+    bool msg = strncmp(e, "Dowódca: ", 10) == 0;
+    bool alarm = msg || strncmp(e, "SOS", 3) == 0 || strncmp(e, "POZA", 4) == 0 || strncmp(e, "CZY OK", 6) == 0;
+    if (msg) { _msg_i = 0; _set_sel = 0; if (_scr == S_HOME || _scr == S_START) _scr = S_MSG; }
+    else note(e, 30000);
+    beep(alarm ? "al:d=8,o=6,b=180:e,c,e,c" : "sar:d=8,o=6,b=180:e,c", alarm);
+    _dirty = true; _next_render = 0;
+  }
+
+  if (_scr == S_START && (long)(now - _start_until) >= 0) go(S_HOME);
+  if (_scr == S_CONFIRM && (long)(now - _confirm_until) >= 0) { note("Anulowano — nie wysłano", 4000); go(S_HOME); }
+  if (_scr != S_HOME && _scr != S_START && _scr != S_CONFIRM && now - _input_at > IDLE_MS && !(_scr == S_DISC && sarCore.discBusy())) go(S_HOME);
+  if (_note_until && (long)(now - _note_until) >= 0) { _note_until = 0; _dirty = true; }
+  if (_off_arm_until && (long)(now - _off_arm_until) >= 0) _off_arm_until = 0;
+
+  // bateria: alarm przy 20% i 10% (meldunek do dowódcy), samoczynne wyłączenie przy bardzo niskim napięciu
+  if (now - _batt_at > 60000UL || !_batt_at) {
+    _batt_at = now ? now : 1;
+    int mv = getBattMilliVolts(); uint8_t p = battPct();
+    if (mv > 2000 && now > 20000UL) {
+      if (p >= 30) { _b20 = _b10 = false; }
+      if ((p <= 20 && !_b20) || (p <= 10 && !_b10)) { _b20 = true; if (p <= 10) _b10 = true; _batt_alert = true; _batt_reported = sarCore.lowBatt(); beep("bat:d=8,o=5,b=160:e,c,e,c", true); _dirty = true; }
+#ifdef AUTO_SHUTDOWN_MILLIVOLTS
+      if (mv < AUTO_SHUTDOWN_MILLIVOLTS) { if (++_low_cnt >= 3) powerOff(); } else _low_cnt = 0;
 #endif
+    }
+  }
 
-  char e[40];
-  if (sarCore.takeEvent(e, sizeof(e))) { note(e, 30000); beep("sar:d=8,o=6,b=180:e,c,e"); }
-  if (_armed_until && _armed_until <= now) { _armed_until = 0; _dirty = true; }
-  if (_note_until && _note_until <= now) { _note_until = 0; _dirty = true; }
-  if (now / 60000UL != _last_min) { _last_min = now / 60000UL; _dirty = true; }   // minuty „wóz X min temu”, bateria
+  // co sekundę: czy zmieniło się coś, co widać (ostrzeżenie, dane ekranu głównego, lista discover)
+  if (now - _sig_at >= 1000UL) {
+    _sig_at = now;
+    Alert a = currentAlert();
+    bool urgent = false;
+    if (a != _alert) { if (a == A_SOS || _alert == A_SOS) _full = true; _alert = a; _dirty = true; _next_render = 0; urgent = true; }
+    SarView v; sarCore.getView(v);
+    uint32_t s = v.sector | (v.status << 8) | ((uint32_t) v.action << 16) | ((uint32_t) v.gps_fix << 17) | ((uint32_t) v.sos_acked << 18) | ((uint32_t) v.phone << 19) | ((uint32_t) v.configured << 20);
+    s = s * 31 + v.sats; s = s * 31 + battPct(); s = s * 31 + (v.link_ok ? v.link_snr_x4 + 200 : 0) + v.link_age_s / 120;
+    s = s * 31 + (uint32_t)(v.base_dist_m < 0 ? 0 : v.base_dist_m < 1000 ? v.base_dist_m / 10 : v.base_dist_m / 100) + v.base_brg / 10;
+    uint32_t nowS = rtc_clock.getCurrentTime(); s = s * 31 + (v.car_heard && nowS > v.car_heard ? (nowS - v.car_heard) / 60 : 0);
+    s = s * 31 + v.outside_m / 10 + v.sos_dist_m / 10 + v.sos_sent + v.msg_n;
+    if (a == A_CZUWAK) s = s * 31 + v.czuwak_left / 2;
+    if (_scr == S_CONFIRM) s = s * 31 + (uint32_t)((_confirm_until - now) / 1000UL);
+    if (_scr == S_DISC) { SarCore::Rpt r[3]; int n = sarCore.getRpts(r, 3); s = s * 31 + n + sarCore.discBusy(); for (int i = 0; i < n; i++) s = s * 31 + r[i].snr_x4 + r[i].pk[0]; }
+    if (s != _sig) {
+      _sig = s; _dirty = true;
+      // dane w tle (odległość, satelity) odświeżają e-papier najwyżej co 10 s; odliczania i discover od razu
+      bool live = urgent || a == A_CZUWAK || _scr == S_CONFIRM || _scr == S_DISC || now - _input_at < 3000UL;
+      if (!live && (long)(_last_render + 10000UL - _next_render) > 0) _next_render = _last_render + 10000UL;
+    }
+  }
 
-  // e-papier: rysuj tylko po zmianie i nie częściej niż co 1,5 s
-  if (_display && _dirty && now >= _next_render) { render(); _dirty = false; _next_render = now + 1500; }
+  if (_display && _dirty && (long)(now - _next_render) >= 0) { render(); _dirty = false; _last_render = millis(); _next_render = _last_render + 1000; }
 }
 
 void UITask::render() {
   SarView v; sarCore.getView(v);
-  DisplayDriver& d = *_display;
-  char b[48];
-  d.startFrame();
-  d.setColor(UIColor::primary_txt);
+  M1Epd& g = epd();
+  g.setRotation(sarCore.ui(3) ? 2 : 0);
+  g.setFullWindow();
+  char t[8], b[48];
+  uint32_t nowS = rtc_clock.getCurrentTime();
 
-  if (v.sos) {
-    d.setTextSize(3); d.drawTextCentered(d.width() / 2, 4, "SOS");
-    d.setTextSize(1);
-    snprintf(b, sizeof(b), v.sos_acked ? "DOWODCA POTWIERDZIL" : "wyslano %d - czekam", v.sos_sent);
-    d.drawTextCentered(d.width() / 2, 30, b);
-    d.drawTextCentered(d.width() / 2, 42, _note_until ? _note : "przycisk 2: 3 s = odwolaj");
-    d.endFrame();
-    return;
+  if (_alert == A_SOS) { hhmm(v.sos_rtc, t, sizeof(t)); m1::sos(g, v.sos_acked, v.sos_sent, t, v.gps_fix, v.lat_e6, v.lon_e6); }
+  else if (_alert == A_CZUWAK) m1::czuwak(g, v.id, v.czuwak_left < 0 ? 0 : v.czuwak_left, 60);
+  else if (_alert == A_SOS_OTHER) {
+    snprintf(b, sizeof(b), "SOS · R%d", v.sos_from); hhmm(nowS, t, sizeof(t));
+    char sub[48]; snprintf(sub, sizeof(sub), "Ratownik %d · %s", v.sos_from, m1::dirName(v.sos_brg));
+    m1::nav(g, b, t, v.sos_brg, v.gps_fix ? (long) v.sos_dist_m : -1, sub, "Zamknij", "Idę");
+  } else if (_alert == A_OUTSIDE) {
+    snprintf(b, sizeof(b), "S%d", v.sector); char sub[48]; snprintf(sub, sizeof(sub), "wróć na %s", m1::dirName(v.outside_brg));
+    m1::nav(g, "POZA SEKTOREM", b, v.outside_brg, v.outside_m, sub, "Zamknij", "Wiem");
+  } else if (_alert == A_BATT) m1::battery(g, v.id, battPct(), _batt_reported);
+  else switch (_scr) {
+    case S_START: m1::start(g, v.configured, v.id, SAR_FW_VERSION); break;
+    case S_HOME: {
+      m1::Hdr h; h.cfg = v.configured; h.id = v.id; h.sector = v.sector; h.fix = v.gps_fix; h.sats = v.sats; h.batt = battPct();
+      h.snr_ok = v.link_ok; h.snr_x4 = v.link_snr_x4;
+      int bars = !v.link_ok ? 0 : v.link_snr_x4 >= 20 ? 4 : v.link_snr_x4 >= 0 ? 3 : v.link_snr_x4 >= -28 ? 2 : 1;   // +5 / 0 / −7 dB
+      if (v.link_ok && v.link_age_s > 300) bars = bars > 2 ? bars - 2 : 1; else if (v.link_ok && v.link_age_s > 180 && bars > 1) bars--;
+      h.bars = bars;
+      int heard = v.car_heard && nowS >= v.car_heard ? (int)((nowS - v.car_heard) / 60) : -1;
+      const char* msg = "";
+      if (_note_until) msg = _note;
+      else if (v.rep_pending) msg = "Wysłano — czekam na dowódcę";
+      else if (v.rep_failed) msg = "BRAK POTWIERDZENIA meldunku";
+      else if (v.msg[0]) { snprintf(b, sizeof(b), "Dowódca: %s", v.msg); msg = b; }
+      m1::home(g, h, v.action, statusUp(v.status), v.base_dist_m, v.base_brg, heard, msg, hasConnection(), the_mesh.getBLEPin());
+      break;
+    }
+    case S_MENU: m1::picker(g, "MELDUNEK", _sel, N_MENU, MENU[(_sel + N_MENU - 1) % N_MENU], MENU_UP[_sel], MENU[(_sel + 1) % N_MENU], MENU[(_sel + 2) % N_MENU], "Dalej", _sel < 5 ? "Wybierz" : "Otwórz"); break;
+    case S_CONFIRM: { long left = (long)(_confirm_until - millis()); m1::confirm(g, MENU_UP[_sel], v.id, left <= 0 ? 0 : (int)((left + 999) / 1000), CONFIRM_MS / 1000); break; }
+    case S_STATUS: m1::picker(g, "STATUS", _st_sel, N_STAT, STAT[(_st_sel + N_STAT - 1) % N_STAT], STAT_UP[_st_sel], STAT[(_st_sel + 1) % N_STAT], STAT[(_st_sel + 2) % N_STAT], "Dalej", "Ustaw"); break;
+    case S_MSG: {
+      SarCore::Msg m; if (_msg_i >= v.msg_n) _msg_i = 0;
+      if (sarCore.getMsg(_msg_i, m)) { hhmm(m.rtc, t, sizeof(t)); m1::message(g, t, m.text, _msg_i, v.msg_n, m.acked); }
+      else m1::message(g, "", "", 0, 0, false);
+      break;
+    }
+    case S_SET: {
+      char cnt[8]; snprintf(cnt, sizeof(cnt), "%d", v.msg_n);
+      int k = 0; for (int i = 0; i < 5; i++) if (GPS_IV[i] == sarCore.ui(1)) k = i;
+      const char* val[N_SET] = { SOUND[sarCore.ui(0) % 3], GPS_TXT[k], sarCore.ui(2) ? "lewa" : "prawa", sarCore.ui(3) ? "180°" : "0°", cnt, "szukaj rpt", _off_arm_until ? "jeszcze raz" : NULL };
+      m1::settings(g, _set_sel, N_SET, SET_NAME, val, _set_sel < 4 ? "Zmień" : _set_sel == 6 ? "Wyłącz" : "Otwórz");
+      break;
+    }
+    case S_DISC: {
+      SarCore::Rpt r[3]; int n = sarCore.getRpts(r, 3); m1::Rpt it[3];
+      for (int i = 0; i < n; i++) { strncpy(it[i].name, r[i].name, sizeof(it[i].name)); it[i].name[sizeof(it[i].name) - 1] = 0; it[i].snr_x4 = r[i].snr_x4; it[i].bars = r[i].snr_x4 >= 20 ? 4 : r[i].snr_x4 >= 0 ? 3 : r[i].snr_x4 >= -28 ? 2 : 1; }
+      hhmm(sarCore.discRtc(), t, sizeof(t));
+      m1::discovery(g, it, n, t, sarCore.discBusy());
+      break;
+    }
   }
-
-  if (v.czuwak_left >= 0) {   // czuwak bez telefonu
-    d.setTextSize(2); d.drawTextCentered(d.width() / 2, 4, "CZY OK?");
-    d.setTextSize(1); snprintf(b, sizeof(b), "SOS za %d s", v.czuwak_left); d.drawTextCentered(d.width() / 2, 30, b);
-    d.drawTextCentered(d.width() / 2, 42, "nacisnij przycisk");
-    d.endFrame(); return;
-  }
-  // wiersz 1: rola, sektor, bateria
-  int mv = getBattMilliVolts(), pct = (mv - 3300) * 100 / 900; if (pct < 0) pct = 0; if (pct > 100) pct = 100;
-  d.setTextSize(1);
-  if (!v.configured) snprintf(b, sizeof(b), "MeSAR");
-  else if (v.id == 0) snprintf(b, sizeof(b), "MeSAR DOW");
-  else if (v.sector) snprintf(b, sizeof(b), "MeSAR R%d S%d", v.id, v.sector);
-  else snprintf(b, sizeof(b), "MeSAR R%d", v.id);
-  d.setCursor(0, 0); d.print(b);
-  snprintf(b, sizeof(b), "%d%%", pct); d.drawTextRightAlign(d.width(), 0, b);
-
-  // wiersz 2: akcja i wóz
-  if (!v.configured) snprintf(b, sizeof(b), "polacz z aplikacja");
-  else if (!v.action) snprintf(b, sizeof(b), "brak akcji");
-  else if (!v.car_heard) snprintf(b, sizeof(b), "AKCJA  woz: -");
-  else { uint32_t nowS = rtc_clock.getCurrentTime(); int m = nowS > v.car_heard ? (int)((nowS - v.car_heard) / 60) : 0; snprintf(b, sizeof(b), "AKCJA  woz %d min", m); }
-  d.setCursor(0, 11); d.print(b);
-
-  // wiersz 3: GPS, telefon / PIN Bluetooth
-  if (hasConnection()) snprintf(b, sizeof(b), "%s  tel OK", v.gps_fix ? "GPS ok" : "GPS brak");
-  else { uint32_t pin = the_mesh.getBLEPin(); if (pin) snprintf(b, sizeof(b), "%s PIN %06lu", v.gps_fix ? "GPS ok" : "GPS brak", (unsigned long)pin); else snprintf(b, sizeof(b), "%s", v.gps_fix ? "GPS ok" : "GPS brak"); }
-  d.setCursor(0, 22); d.print(b);
-
-  // pozycja listy
-  d.drawRect(0, 33, d.width(), 1);
-  if (_sel == 4) snprintf(b, sizeof(b), "> Status: %s", statusName(v.status));
-  else snprintf(b, sizeof(b), "> %s", ITEM[_sel]);
-  d.setCursor(0, 37); d.print(b);
-  snprintf(b, sizeof(b), "%d/%d", _sel + 1, N_ITEMS); d.drawTextRightAlign(d.width(), 37, b);
-
-  // podpowiedź / komunikat
-  const char* h;
-  if (_note_until) h = _note;
-  else if (v.rep_pending) h = "wyslano - czekam";
-  else if (v.rep_acked) h = "dowodca potwierdzil";
-  else if (v.rep_failed) h = "BRAK POTWIERDZENIA";
-  else if (v.sos_from) { snprintf(b, sizeof(b), "SOS R%d %dm %s", v.sos_from, v.sos_dist_m, SarCore::dir8(v.sos_brg)); h = b; }
-  else if (v.outside) { snprintf(b, sizeof(b), "POZA SEKTOREM %dm", v.outside_m); h = b; }
-  else if (v.msg[0]) h = v.msg;
-  else h = "klik: dalej  trzymaj: wybierz";
-  d.setCursor(0, 50); d.print(h);
-  d.endFrame();
+  // pełne odświeżenie (z mignięciem) przy zmianie na ekran SOS i z powrotem, po obrocie i co 40 szybkich — usuwa cienie
+  if (_full || _partials >= 40) { g.display(false); _full = false; _partials = 0; }
+  else { g.display(true); _partials++; }
 }

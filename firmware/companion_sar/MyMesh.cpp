@@ -849,6 +849,7 @@ bool MyMesh::onContactPathRecv(ContactInfo& contact, uint8_t* in_path, uint8_t i
 }
 
 void MyMesh::onControlDataRecv(mesh::Packet *packet) {
+  if (sarCore.onControl(packet, (int8_t)(_radio->getLastSNR() * 4))) return;   // MeSAR: odpowiedź na discover z ekranu M1
   // odpowiedz na ping mappera w urzadzeniu — zostaje w mapperze, nie trafia do aplikacji
   if (mapper.onControl(packet, (int8_t)(_radio->getLastSNR() * 4), (int8_t)_radio->getLastRSSI())) return;
   if (packet->payload_len + 4 > sizeof(out_frame)) {

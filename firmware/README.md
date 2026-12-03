@@ -5,7 +5,7 @@ Dwa firmware na bazie MeshCore 1.18 z ustawieniami sieci MeshCore Południe (pre
 | Plik | Urządzenie | Co to jest |
 |---|---|---|
 | `MeSAR-Companion-WioTrackerL1-<wersja>.uf2` | Seeed Wio Tracker L1 / L1 Pro | Companion MeshCore z ekranem SAR |
-| `MeSAR-Companion-ThinkNodeM1-<wersja>.uf2` | Elecrow ThinkNode M1 | Companion MeshCore z prostym ekranem SAR (e-papier) |
+| `MeSAR-Companion-ThinkNodeM1-<wersja>.uf2` | Elecrow ThinkNode M1 | Companion MeshCore z ekranem SAR na e-papierze (logo, strzałki, ustawienia, discovery) |
 | `MeSAR-Repeater-RAK4631-<wersja>.uf2` | RAK4631 | Repeater SF6 z trybem akcji SAR |
 
 Wgrywanie: dwa razy szybko reset, pojawi się dysk USB, przeciągnij na niego plik `.uf2`.
@@ -35,16 +35,37 @@ To companion z polskim ekranem MC SF6 i mapperem. Pierwsza strona to **SAR** (jo
 
 **Akcja:** radio dołącza samo, gdy usłyszy ramkę AKCJA od dowódcy. Bez akcji nie wysyła meldunków, bo nie zna punktu bazowego.
 
-## Companion SAR (Elecrow ThinkNode M1)
+## Companion SAR (Elecrow ThinkNode M1) — firmware 0.2.0
 
-Ta sama logika SAR co w Wio Tracker L1 (`SarCore`), ale osobny, prosty ekran `companion_sar/ui-m1/` — e-papier odświeża się wolno i są tylko dwa przyciski. Nie ma menu MC SF6 ani mappera na ekranie; ustawienia robi aplikacja.
+Ta sama logika SAR co w Wio Tracker L1 (`SarCore`), osobny ekran `companion_sar/ui-m1/` według makiety zatwierdzonej 3.12.2026. Companion MeshCore w presecie **SF6** (869,618 MHz, BW 62,5 kHz), Bluetooth do aplikacji MeSAR; kanał akcji ustawia aplikacja (`sar_ch`), a bez niej radio bierze pierwszy kanał o nazwie zaczynającej się od `#mesar`.
 
-- **Ekran:** rola i sektor (R3 S2), bateria, „AKCJA woz X min”, GPS, „tel OK” albo PIN Bluetooth do parowania, wybrana pozycja listy, komunikat.
-- **Przycisk 1 (główny):** klik = następna pozycja (Ślad / przedmiot, Wsparcie, ODNALEZIONO, Wezwij do mnie, Status, SOS); przytrzymanie = wybierz, **drugie przytrzymanie w 5 s = wyślij**; klik anuluje.
-- **Przycisk 2:** przytrzymanie 3 s = **SOS**; w trakcie SOS przytrzymanie 3 s = odwołanie.
-- **GPS:** suwak GPS na obudowie musi być włączony.
-- Napisy bez polskich znaków (czcionki e-papieru).
-- Stan: buduje się w Actions, **nie sprawdzone na urządzeniu** (1.12.2026) — do weryfikacji: który fizyczny przycisk to „1”, a który „2”, orientacja ekranu, brzęczyk.
+**Przyciski** (podpisy są zawsze na dolnym pasku ekranu):
+- **● górny:** wybierz / potwierdź; **przytrzymanie 3 s = SOS** (na każdym ekranie).
+- **▼ dolny:** dalej; **przytrzymanie 2 s = wstecz**; w trakcie SOS przytrzymanie 2 s = odwołanie.
+- Który fizyczny przycisk jest „górny”, nie było sprawdzone na urządzeniu — **Ustawienia → Ręka** zamienia przyciski miejscami, **Obrót ekranu** obraca obraz o 180°.
+
+**Ekrany:**
+- **Start:** logo MeSAR, w odwróconym pasku „Ratownik N · fw wersja” (4 s albo do naciśnięcia).
+- **Główny:** pasek `R3·S2` (ratownik, sektor), kreski zasięgu z SNR w dB, satelita z liczbą satelitów, bateria z procentami. Niżej status, strzałka i odległość do wozu (punkt bazowy akcji; **północ jest u góry**, radio nie ma kompasu), „słyszany N min”, na dole ostatnia wiadomość dowódcy albo komunikat. Bez akcji: PIN Bluetooth do parowania.
+- **Meldunek (▼):** Ślad / przedmiot, Wsparcie, Odnaleziono, Wezwij do mnie, Teren niedostępny, Status, Wiadomości, Ustawienia. Meldunek trzeba potwierdzić w 5 s (pierścień), inaczej się anuluje.
+- **Status:** Gotowy, Szuka, Przerwa (kod 0x24, nowy), Wraca, Koniec pracy.
+- **SOS:** cały ekran w negatywie, potwierdzenie dowódcy, liczba wysłań, godzina i współrzędne.
+- **Czuwak, Poza sektorem, SOS innego ratownika:** pełny ekran z odliczaniem albo strzałką i odległością. „Idę” wysyła meldunek 0x09 z numerem ratownika; „Wiem” wycisza „poza sektorem” do powrotu, „Zamknij” na 5 min.
+- **Wiadomość dowódcy:** pełny tekst, pamięć 3 ostatnich; „Przyjąłem” wysyła meldunek „Wszystko OK” (0x08).
+- **Bateria:** alarm przy 20% i 10% + meldunek „Niska bateria” do dowódcy; przy 3,3 V radio samo się wyłącza.
+- **Ustawienia:** Dźwięk (włączony / tylko alarmy / wyłączony), GPS co (wg dowódcy / 15 s / 30 s / 1 min / 2 min), Ręka, Obrót ekranu, Wiadomości, Discovery, Wyłącz radio.
+- **Discovery:** zapytanie discover (zero-hop) o przekaźniki; lista do 3 najlepiej słyszanych z SNR (nazwa z kontaktów radia, inaczej początek klucza). Radio pyta też samo co 5 min, gdy w akcji przez 5 min nie przyszedł żaden pakiet od dowódcy.
+- **Wyłączony:** logo i „Znalazłeś? OSP Stare Bielsko, tel. 33 815 93 91” — rysowany przy „Wyłącz radio” i przy samoczynnym wyłączeniu (e-papier trzyma obraz bez prądu). Wyłączenie suwakiem zasilania tego ekranu nie narysuje.
+
+**Zasięg na pasku:** SNR ostatniego odebranego pakietu SAR albo odpowiedzi discover (ostatni skok). Kreski: 4 od +5 dB, 3 od 0 dB, 2 od −7 dB, 1 poniżej; po 3 min bez pakietu o jedną mniej, po 5 min o dwie, po 10 min brak odczytu.
+
+**Jak to jest zbudowane:**
+- `ui-m1/M1Screens.cpp` — samo rysowanie (Adafruit_GFX, 200×200 px), bez zależności od MeshCore.
+- `ui-m1/M1Fonts.h`, `M1Logo.h` — czcionki Liberation Sans z polskimi znakami i logo; generuje `tools/m1_assets.py` (logo z `tools/mesar-logo-mask.png`).
+- `tools/m1sim/run.sh` — symulator: kompiluje rysowanie na komputerze i zapisuje podgląd wszystkich ekranów do `tools/m1sim/out/ekrany.png`. Uruchom po każdej zmianie ekranów.
+- `ui-m1/UITask.cpp` — przyciski, przejścia, ostrzeżenia; rysuje bezpośrednio przez GxEPD2 (pełne odświeżenie przy SOS, po obrocie i co 40 szybkich odświeżeń).
+
+Stan: ekrany sprawdzone w symulatorze, firmware buduje się w Actions, **nie sprawdzone na urządzeniu** (3.12.2026). Do weryfikacji w ręku: który przycisk jest górny, orientacja ekranu, brzęczyk, czytelność najmniejszych napisów, czas szybkiego odświeżania.
 
 ## Repeater SAR (RAK4631)
 

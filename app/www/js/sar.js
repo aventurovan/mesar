@@ -468,7 +468,7 @@ export function onText(fromName, text, meta = {}) {
     case T.REPORT:
       if (isStatus(f.code)) m.status = f.code;
       if (f.lat != null) { m.lat = m.lat ?? f.lat; m.lon = m.lon ?? f.lon; }
-      logEntry({ id: f.id, kind: isStatus(f.code) ? 'status' : 'meldunek', code: f.code, text: REPORT_LABEL[f.code] + (f.text ? ` „${f.text}”` : ''), note: f.text || '', lat: f.lat, lon: f.lon, seq: f.seq, sector: f.ref, ack: me.isCmd ? 'przyjęte' : undefined });
+      logEntry({ id: f.id, kind: isStatus(f.code) ? 'status' : 'meldunek', code: f.code, text: (REPORT_LABEL[f.code] || 'Meldunek') + (f.code === REPORT.GOING && f.ref ? ` → ${label(f.ref)}` : '') + (f.text ? ` „${f.text}”` : ''), note: f.text || '', lat: f.lat, lon: f.lon, seq: f.seq, sector: f.code === REPORT.GOING ? 0 : f.ref, ack: me.isCmd ? 'przyjęte' : undefined });
       if (me.isCmd && isClue(f.code)) sar.emit('alert', `${label(f.id)}: ${REPORT_LABEL[f.code]}${f.text ? ' „' + f.text + '”' : ''}`);
       if (me.isCmd) tx({ type: T.ACK, ackId: f.id, ackSeq: f.seq }).catch(() => {}); // dowódca potwierdza meldunki od razu
       if (f.code === REPORT.TEXT && f.id === 0) sar.emit('alert', `Dowódca: ${f.text}`);

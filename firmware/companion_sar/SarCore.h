@@ -14,12 +14,12 @@
 #include <Arduino.h>
 #include <Mesh.h>
 
-#define SAR_FW_VERSION "0.1.0"
+#define SAR_FW_VERSION "0.2.0"
 
 namespace sar {
   enum Type : uint8_t { POS = 1, REPORT = 2, ACK = 3, APEL = 4, APEL_REPLY = 5, SOS = 6, SOS_END = 7, SECTOR = 8, SECTOR_STATUS = 9, ACTION = 10, TEAM = 0x10, HELLO = 0x11 };
-  enum Code : uint8_t { SECTOR_DONE = 1, NO_ACCESS = 2, CLUE = 3, NEED_HELP = 4, FOUND = 5, CALL_ME = 6, LOW_BATT = 7, TEXT = 0x10,
-                        ST_READY = 0x20, ST_SEARCHING = 0x21, ST_RETURN = 0x22, ST_DONE = 0x23 };
+  enum Code : uint8_t { SECTOR_DONE = 1, NO_ACCESS = 2, CLUE = 3, NEED_HELP = 4, FOUND = 5, CALL_ME = 6, LOW_BATT = 7, OK = 8, GOING = 9, TEXT = 0x10,
+                        ST_READY = 0x20, ST_SEARCHING = 0x21, ST_RETURN = 0x22, ST_DONE = 0x23, ST_BREAK = 0x24 };
   const char* codeLabel(uint8_t code);   // po polsku, UTF-8
 }
 
@@ -39,6 +39,16 @@ struct SarView {
   uint16_t sos_dist_m;       // odległość do niego
   uint16_t sos_brg;          // kierunek (stopnie od północy)
   int czuwak_left;           // czuwak: sekundy do automatycznego SOS (-1 = nie pyta)
+  // ekran ThinkNode M1 (0.2.0)
+  uint16_t outside_brg;      // kierunek powrotu do sektora (stopnie od północy)
+  long base_dist_m;          // odległość do bazy akcji (wozu), -1 = nie znam
+  uint16_t base_brg;         // kierunek do bazy
+  int32_t lat_e6, lon_e6;    // własna pozycja (gdy gps_fix)
+  uint32_t sos_rtc;          // RTC (s) wysłania własnego SOS
+  bool link_ok;              // jest odczyt łącza młodszy niż 10 min
+  int8_t link_snr_x4;        // SNR ostatniego pakietu SAR albo odpowiedzi discover
+  uint16_t link_age_s;       // ile sekund temu
+  uint8_t msg_n;             // ile wiadomości dowódcy w pamięci (0..3)
 };
 
 class SarCore {
@@ -62,6 +72,21 @@ public:
   bool takeEvent(char* text, int sz);   // zdarzenie do pokazania w okienku (ACK, przydzial sektora, wiadomosc)
   void poke();                          // ktos obsluguje radio (przycisk) — czuwak: „jestem OK”
   static const char* dir8(int brg);     // N, NE, E… z kierunku w stopniach
+  // --- ekran ThinkNode M1 (0.2.0) ---
+  struct Msg { char text[24]; uint32_t rtc; bool acked; };
+  struct Rpt { uint8_t pk[4]; char name[14]; int8_t snr_x4; };
+  bool getMsg(int i, Msg& m);           // 0 = najnowsza
+  bool ackMsg(int i);                   // „Przyjąłem” → meldunek „Wszystko OK” do dowódcy
+  bool going();                         // „Idę” do SOS innego ratownika → meldunek 0x09 z numerem ratownika
+  bool lowBatt();                       // meldunek „Niska bateria”
+  bool discover();                      // zapytanie discover (zero-hop) o przekaźniki w zasięgu
+  bool onControl(const mesh::Packet* pkt, int8_t snr_x4);   // odpowiedź discover; true = nasza
+  int  getRpts(Rpt* dest, int max);     // posortowane od najlepszego SNR
+  uint32_t discRtc() const { return _disc_rtc; }
+  bool discBusy() const { return _disc_tag != 0 && millis() - _disc_ms < 60000UL; }
+  // ustawienia ekranu M1 zapisywane w radiu: 0 dźwięk (0 wł., 1 tylko alarmy, 2 wył.), 1 odstęp GPS (0 = wg dowódcy, inaczej sekundy/5), 2 ręka (1 = lewa), 3 obrót (1 = 180°)
+  uint8_t ui(int i) const { return i >= 0 && i < 4 ? _ui[i] : 0; }
+  void setUi(int i, uint8_t v) { if (i >= 0 && i < 4) { _ui[i] = v; save(); } }
 
 private:
   uint8_t _id = 255;         // 255 = nie ustawiono
@@ -90,6 +115,12 @@ private:
   uint8_t _sos_from = 0; int32_t _sos_lat = 0, _sos_lon = 0; unsigned long _sos_at = 0, _sos_warn = 0;
   // czuwak bez telefonu: brak ruchu i obslugi w trakcie przeszukania
   uint8_t _czuwak_min = 20; int32_t _cz_lat = 0, _cz_lon = 0; unsigned long _cz_at = 0, _poke_at = 0, _cz_ask = 0;
+  // ekran M1: łącze, discover, wiadomości, ustawienia
+  int8_t _link_snr = 0; unsigned long _link_ms = 0, _car_ms = 0;
+  Rpt _rpt[4]; uint8_t _rpt_n = 0; uint32_t _disc_tag = 0, _disc_rtc = 0; unsigned long _disc_ms = 0;
+  Msg _msgs[3]; uint8_t _msg_n = 0;
+  uint8_t _ui[4] = { 0, 0, 0, 0 };
+  uint8_t _rep_ref = 0; uint32_t _sos_rtc = 0; uint16_t _out_brg = 0;
   // dedup
   uint32_t _seen[32] = {0}; uint8_t _seen_i = 0;
 
@@ -103,6 +134,7 @@ private:
   int  putPos(uint8_t* b, int i, int32_t lat_e6, int32_t lon_e6);
   bool sendPos();
   bool sendReport(uint16_t seq, uint8_t code);
+  bool reportRef(uint8_t code, uint8_t ref);
   bool sendSos(uint16_t seq);
   void event(const char* t);
   void onFrame(const uint8_t* f, int len, float snr);

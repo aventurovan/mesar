@@ -1,0 +1,1 @@
+// zaślepka dla symulatora

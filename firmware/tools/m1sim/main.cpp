@@ -1,0 +1,36 @@
+// MeSAR — symulator ekranów ThinkNode M1: rysuje wszystkie ekrany do plików PGM (potem tools/m1sim/run.sh skleja PNG).
+#include "../../companion_sar/ui-m1/M1Screens.h"
+#include <stdio.h>
+static void save(GFXcanvas1& c, const char* name) {
+  char p[128]; snprintf(p, sizeof(p), "out/%s.pgm", name); FILE* f = fopen(p, "wb"); fprintf(f, "P5 200 200 255\n");
+  for (int y = 0; y < 200; y++) for (int x = 0; x < 200; x++) fputc(c.getPixel(x, y) ? 255 : 0, f);
+  fclose(f);
+}
+int main() {
+  GFXcanvas1 c(200, 200); using namespace m1;
+  Hdr h = { true, 3, 2, 3, true, 30, true, 9, 87 };
+  Hdr hw = { true, 12, 10, 1, true, -50, true, 12, 100 };
+  start(c, true, 3, "0.2.0"); save(c, "01_start");
+  home(c, h, true, "SZUKA", 1240, 235, 2, "Dowódca: wracajcie wzdłuż potoku", false, 123456); save(c, "02_glowny");
+  home(c, hw, true, "PRZERWA", 85, 20, -1, "Przydział: sektor 10", false, 123456); save(c, "03_glowny_ciasno");
+  Hdr h0 = { true, 3, 0, 0, false, 0, false, 0, 64 };
+  home(c, h0, false, "", -1, 0, -1, "", false, 123456); save(c, "04_glowny_brak_akcji");
+  picker(c, "MELDUNEK", 1, 8, "Ślad / przedmiot", "WSPARCIE", "Odnaleziono", "Wezwij do mnie", "Dalej", "Wybierz"); save(c, "05_menu");
+  picker(c, "MELDUNEK", 4, 8, "Wezwij do mnie", "TEREN NIEDOSTĘPNY", "Status", "Wiadomości", "Dalej", "Wybierz"); save(c, "06_menu_dlugi");
+  confirm(c, "WSPARCIE", 3, 4, 5); save(c, "07_potwierdzenie");
+  picker(c, "STATUS", 1, 5, "Szuka", "PRZERWA", "Wraca", "W bazie", "Dalej", "Ustaw"); save(c, "08_status");
+  sos(c, true, 3, "14:32", true, 49780510, 18975190); save(c, "09_sos");
+  czuwak(c, 3, 42, 60); save(c, "10_czuwak");
+  nav(c, "POZA SEKTOREM", "S2", 135, 120, "wróć na południowy wschód", "Zamknij", "Wiem"); save(c, "11_poza_sektorem");
+  nav(c, "SOS · R5", "14:31", 55, 640, "Ratownik 5 · północny wschód", "Zamknij", "Idę"); save(c, "12_sos_inny");
+  message(c, "14:40", "Wracajcie wzdłuż potoku do wozu. Zbiórka 15:00.", 0, 3, false); save(c, "13_wiadomosc");
+  battery(c, 3, 20, true); save(c, "14_bateria");
+  const char* nm[] = { "Dźwięk", "GPS co", "Ręka", "Obrót ekranu", "Wiadomości", "Discovery", "Wyłącz radio" };
+  const char* vl[] = { "tylko alarmy", "wg dowódcy", "prawa", "0°", "3", "szukaj rpt", 0 };
+  settings(c, 0, 7, nm, vl, "Zmień"); save(c, "15_ustawienia");
+  settings(c, 6, 7, nm, vl, "Wyłącz"); save(c, "16_ustawienia_koniec");
+  Rpt r[3] = { { "Szyndzielnia", 30, 3 }, { "Klimczok", -8, 2 }, { "A3F29C01", -38, 1 } };
+  discovery(c, r, 3, "14:36", false); save(c, "17_discovery");
+  off(c); save(c, "18_wylaczony");
+  return 0;
+}
