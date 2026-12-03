@@ -69,6 +69,65 @@ export async function exportTaskCard({ sector, task = {}, secName, teams = [], w
   await saveFile(`MeSAR-karta-${secName(sector.no)}-${stamp()}.html`, html, 'text/html');
 }
 
+/* Karta zadania ZESPOŁU (do druku / PDF): zadanie, skład, zagrożenia, szkic sektorów, uwagi, meldunek po powrocie.
+ * Bez danych osobowych z wywiadu — rysopis dowódca przekazuje na odprawie. Szkic sektorów jest wektorowy (bez podkładu),
+ * więc działa bez internetu; pełną mapę z podkładem daje „Wydruk mapy”. */
+export async function exportTeamCard({ team, secName, area = () => 0, lkp = null, unit = '' }) {
+  const a = A.action || {}, secs = teamSectors(team.no).filter((x) => x.points && x.points.length >= 3);
+  const tasks = secs.map((x) => A.tasks.get(x.no)).filter(Boolean);
+  const due = tasks.map((t) => t.due).filter(Boolean).sort()[0];
+  const zad = tasks.map((t) => `${secName(t.no)}: ${TASK_KIND[t.kind] || ''}${t.goal ? ' – ' + t.goal : ''}${t.notes ? ' (' + t.notes + ')' : ''}`).join('\n');
+  const ids = team.ids || [];
+  const rows = ids.map((i) => `<tr><td>${esc(label(i))}</td><td>${i === team.nav ? 'nawigator' : 'ratownik'}</td><td>${i}</td></tr>`).join('') + '<tr><td>&nbsp;</td><td></td><td></td></tr>'.repeat(Math.max(2, 6 - ids.length));
+  // szkic: rzut lokalny w metrach
+  let svg = '<div class="box" style="height:60mm"></div>';
+  const all = secs.flatMap((x) => x.points);
+  if (all.length) {
+    const extra = [lkp, a.baseLat != null ? { lat: a.baseLat, lon: a.baseLon } : null].filter(Boolean);
+    const lat0 = all[0].lat, kx = 111320 * Math.cos(lat0 * Math.PI / 180), ky = 111320;
+    const X = (p) => p.lon * kx, Y = (p) => -p.lat * ky;
+    const bx = [...all], xs = bx.map(X), ys = bx.map(Y);
+    let x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const pad = Math.max(x1 - x0, y1 - y0) * 0.25 + 20; x0 -= pad; x1 += pad; y0 -= pad; y1 += pad;
+    const W = 700, H = 380, sc = Math.min(W / (x1 - x0), H / (y1 - y0)), ox = (W - (x1 - x0) * sc) / 2, oy = (H - (y1 - y0) * sc) / 2;
+    const px = (p) => [(X(p) - x0) * sc + ox, (Y(p) - y0) * sc + oy], f = (n) => n.toFixed(1);
+    const bar = [50, 100, 200, 500, 1000, 2000].find((m) => m * sc > 90) || 5000;
+    const inb = (p) => { const [x, y] = px(p); return x > 8 && x < W - 8 && y > 8 && y < H - 8; };
+    svg = `<svg viewBox="0 0 ${W} ${H}" class="map" role="img" aria-label="Szkic sektorów zespołu"><rect width="${W}" height="${H}" fill="#f6f7f3" stroke="#111"/>
+${secs.map((x) => { const P = x.points.map(px), c = P.reduce((m, q) => [m[0] + q[0] / P.length, m[1] + q[1] / P.length], [0, 0]); return `<polygon points="${P.map((q) => f(q[0]) + ',' + f(q[1])).join(' ')}" fill="rgba(215,38,30,.12)" stroke="#d7261e" stroke-width="2.5" stroke-dasharray="7 4"/>${P.map((q, i) => `<circle cx="${f(q[0])}" cy="${f(q[1])}" r="3" fill="#d7261e"/><text x="${f(q[0] + 5)}" y="${f(q[1] - 5)}" font-size="11">${String.fromCharCode(65 + i)}</text>`).join('')}<rect x="${f(c[0] - 26)}" y="${f(c[1] - 11)}" width="52" height="22" rx="4" fill="#fff" stroke="#111"/><text x="${f(c[0])}" y="${f(c[1] + 5)}" font-size="13" font-weight="700" text-anchor="middle">${esc(secName(x.no))}</text>`; }).join('')}
+${lkp && inb(lkp) ? (([x, y]) => `<path d="M${f(x)} ${f(y - 7)}l7 7-7 7-7-7z" fill="#111"/><text x="${f(x + 10)}" y="${f(y + 4)}" font-size="11">LKP</text>`)(px(lkp)) : ''}
+${extra[extra.length - 1] && a.baseLat != null && inb(extra[extra.length - 1]) ? (([x, y]) => `<rect x="${f(x - 6)}" y="${f(y - 6)}" width="12" height="12" fill="#ffd400" stroke="#111"/><text x="${f(x + 10)}" y="${f(y + 4)}" font-size="11">sztab</text>`)(px(extra[extra.length - 1])) : ''}
+<path d="M${W - 30} 44V14m0 0l-6 10m6-10l6 10" stroke="#111" stroke-width="2" fill="none"/><text x="${W - 30}" y="58" font-size="12" text-anchor="middle" font-weight="700">N</text>
+<path d="M16 ${H - 16}h${f(bar * sc)}m0-5v10M16 ${H - 21}v10" stroke="#111" stroke-width="2" fill="none"/><text x="16" y="${H - 26}" font-size="11">${bar >= 1000 ? bar / 1000 + ' km' : bar + ' m'}</text></svg>`;
+  }
+  const corners = secs.map((x) => `<tr><td><b>${esc(secName(x.no))}</b></td><td>${x.points.map((p, i) => `${String.fromCharCode(65 + i)} ${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`).join(' · ')}</td></tr>`).join('');
+  const chip = (k, v) => `<div class="chip"><span>${k}</span><b>${v || '&nbsp;'}</b></div>`;
+  const html = `<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Karta zespołu ${esc(team.name)}</title><style>
+body{font:12.5px/1.4 -apple-system,Segoe UI,Roboto,sans-serif;margin:0;background:#dfe3e6;color:#111}
+.bar{max-width:190mm;margin:10px auto;display:flex;gap:8px;align-items:center}.bar button{font:700 14px inherit;padding:10px 18px;border-radius:10px;border:2px solid #111;background:#ffd400;color:#000;cursor:pointer}.bar span{font-size:12px;color:#444}
+.page{background:#fff;max-width:190mm;margin:0 auto 20px;padding:10mm;box-sizing:border-box}
+.top{display:flex;align-items:stretch;border:2px solid #111;border-radius:10px;overflow:hidden}.top .t{flex:none;background:#ffd400;padding:8px 16px;display:flex;flex-direction:column;justify-content:center;min-width:34mm}.top .t b{font-size:26px;line-height:1.05}.top .t span{font-size:11px}
+.top .a{flex:1;background:#111;color:#fff;padding:8px 14px;display:flex;flex-direction:column;justify-content:center}.top .a b{font-size:17px}.top .a span{font-size:11px;color:#ddd;letter-spacing:.06em;text-transform:uppercase}
+h2{font-size:11.5px;margin:12px 0 5px;letter-spacing:.05em;text-transform:uppercase;display:flex;align-items:center;gap:6px}h2 i{font-style:normal;background:#111;color:#ffd400;border-radius:50%;width:18px;height:18px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:800}
+.chips{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}.chip{border:1.5px solid #111;border-radius:8px;padding:4px 8px;min-height:11mm}.chip span{display:block;font-size:10px;color:#555;text-transform:uppercase;letter-spacing:.04em}.chip b{font-size:13px}
+.box{border:1.5px solid #111;border-radius:8px;min-height:15mm;padding:5px 8px;white-space:pre-line}.g{display:grid;grid-template-columns:3fr 2fr;gap:10px}
+table{border-collapse:separate;border-spacing:0;width:100%;border:1.5px solid #111;border-radius:8px;overflow:hidden}th,td{padding:4px 7px;text-align:left;vertical-align:top;border-bottom:1px solid #999}tr:last-child td{border-bottom:0}th{background:#111;color:#fff;font-size:10.5px;text-transform:uppercase;letter-spacing:.04em}
+.map{width:100%;height:auto;display:block;border-radius:8px}.ln{border-bottom:1px dotted #111;height:7mm}.s{font-size:10.5px;color:#444}.ck{display:flex;gap:14px;flex-wrap:wrap;margin-top:5px;font-size:12px}
+@media print{body{background:#fff}.bar{display:none}.page{margin:0;max-width:none;padding:0}@page{size:A4;margin:11mm}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body>
+<div class="bar"><button onclick="print()">Drukuj / zapisz PDF</button><span>Karta jest gotowa do druku na A4.</span></div>
+<div class="page"><div class="top"><div class="t"><span>zespół</span><b>${esc(team.name)}</b><span>${esc(TEAM_TYPE[team.kind] || '')}${team.unit ? ' · ' + esc(team.unit) : ''}</span></div><div class="a"><span>MeSAR · karta zespołu${unit ? ' · ' + esc(unit) : ''}</span><b>${esc(a.name || 'Akcja')}</b><span>wydano ${new Date().toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })}</span></div></div>
+<div class="chips">${chip('Sektory', secs.map((x) => esc(secName(x.no))).join(', ') || '—')}${chip('Powierzchnia', secs.length ? secs.reduce((n, x) => n + area(x.points), 0).toLocaleString('pl-PL', { maximumFractionDigits: 1 }) + ' ha' : '—')}${chip('Powrót do', due ? hhmm(due) : '')}${chip('Łączność', 'radio MeSAR' + (team.phone ? ' · ' + esc(team.phone) : ''))}</div>
+<h2><i>1</i>Co robimy</h2><div class="box">${esc(zad)}</div>
+<h2><i>2</i>Gdzie — sektory zespołu</h2>${svg}<div class="s">◆ ostatnie znane miejsce · ■ sztab · szkic bez podkładu, północ u góry</div>
+${corners ? `<table style="margin-top:6px"><tr><th style="width:14%">Sektor</th><th>Narożniki (szer., dł.)</th></tr>${corners}</table>` : ''}
+<div class="g"><div><h2><i>3</i>Kto idzie</h2><table><tr><th>Kryptonim</th><th style="width:28%">Funkcja</th><th style="width:20%">Nr radia</th></tr>${rows}</table>${team.extra ? `<div class="s">+ ${team.extra} os. bez radia</div>` : ''}</div>
+<div><h2><i>4</i>Na co uważać</h2><div class="box" style="min-height:30mm">${esc(team.comment || '')}</div><h2><i>5</i>Sprzęt</h2><div class="box" style="min-height:14mm"></div></div></div>
+<h2><i>6</i>Po powrocie — meldunek</h2><div class="ck"><span>☐ przeszukano całość</span><span>☐ część, ok. ____ %</span><span>warunki: ☐ dobre ☐ średnie ☐ słabe</span><span>znaleziska: ____</span></div><div class="ln"></div><div class="ln"></div>
+<div class="ck"><span>godzina powrotu: ________</span><span>podpis nawigatora: ________________</span></div>
+<div class="s" style="margin-top:8px">W razie zagrożenia: SOS w aplikacji lub na radiu, 112.</div></div></body></html>`;
+  await saveFile(`MeSAR-karta-zespolu-${String(team.name).replace(/[^\p{L}\p{N}_-]+/gu, '_')}-${stamp()}.html`, html, 'text/html');
+}
+
 export async function exportReport({ wywiad = {}, coverage = () => 0, secName = (n) => 'S-' + n, clueNo = () => 0 } = {}) {
   const a = A.action || {};
   const start = a.startedAt ? new Date(a.startedAt) : null;

@@ -65,7 +65,7 @@ with sync_playwright() as p:
     # pas wzdłuż linii
     c.click('.dtabs [data-go="@mapa"]'); c.click('.rail [data-go=sektory]'); c.wait_for_timeout(800); before = c.evaluate("JSON.parse(localStorage.getItem('mesar.sectors')||'[]').length")
     c.click('#lineBtn'); c.wait_for_timeout(300); box = c.locator('#map').bounding_box()
-    for fx, fy in ((0.2, 0.8), (0.4, 0.75), (0.5, 0.9)): c.mouse.click(box['x'] + box['width'] * fx, box['y'] + box['height'] * fy); c.wait_for_timeout(250)
+    for fx, fy in ((0.12, 0.55), (0.25, 0.65), (0.3, 0.8)): c.mouse.click(box['x'] + box['width'] * fx, box['y'] + box['height'] * fy); c.wait_for_timeout(250)
     c.click('[data-lw="100"]'); c.click('[data-ls="150"]'); c.wait_for_timeout(300)
     st = c.inner_text('#side'); assert 'Sektorów' in st and ' ha' in st, st
     c.screenshot(path=f'{OUT}/narzedzia_pas.png')

@@ -397,3 +397,15 @@ body.lyopen .dbody > .dcol.r.pl { display: flex; }
 .secpop .leaflet-popup-content { margin: 14px; } .secpop-in { display: flex; flex-direction: column; gap: 10px; font-family: inherit; }
 .secpop a.leaflet-popup-close-button { color: var(--muted); width: 32px; height: 32px; font-size: 22px; }
 .spgrid { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; font-size: 13px; } .spgrid span { color: var(--muted); }
+
+/* jedna mapa: panel z lewej ma zawsze tę samą szerokość — mapa nie przesuwa się przy zmianie trybu */
+@media (min-width: 900px) { .dbody.onemap > .dcol.l, .dbody.onemap > .dcol.r.pl { width: 360px !important; } }
+.sidein { display: flex; flex-direction: column; gap: 8px; }
+.vischk { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--dim); white-space: nowrap; }
+.vischk input { width: 18px; height: 18px; min-height: 0; accent-color: var(--acc); }
+
+/* strona Dziennik */
+.dzgrid { align-items: start; } .dzgrid > .card { display: flex; flex-direction: column; gap: 10px; max-height: 100%; overflow: auto; }
+.lgcard { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 12px; border: 1px solid var(--bord); border-left: 5px solid var(--lc); background: color-mix(in srgb, var(--lc) 10%, var(--surf)); }
+.lgcard.sos { --lc: var(--red) !important; border-color: var(--red); background: var(--red-bg); } .lgcard .col { flex: 1; gap: 4px; }
+.ditem.on { border-color: var(--acc); }

@@ -256,21 +256,34 @@ Moduł `app/www/js/notify.js`.
 - Jeszcze nie ma: Live Activity / Dynamic Island i widżety ekranu głównego (wymagają kodu natywnego i budowania IPA).
 - Test: `app/tests/powiadomienia_test.py`.
 
-## Jedna mapa dowódcy (listwa trybów)
+## Jedna mapa dowódcy (listwa narzędzi)
 
-Zakładki Mapa, Sektory, Tropy i Pokrycie są jedną stroną „Mapa”. Z lewej jest pionowa listwa trybów:
-**Ludzie · Sektory · Tropy · Pokrycie · Dziennik**; obok niej panel danego trybu, dalej mapa. Widok mapy
-(środek, powiększenie) zostaje przy zmianie trybu. Górna zakładka „Mapa” wraca do ostatnio używanego trybu.
-Na telefonie listwa jest poziomym paskiem nad mapą.
+Zakładki Mapa, Sektory, Tropy i Pokrycie są jedną stroną „Mapa” z **jedną, tą samą mapą**. Z lewej jest pionowa
+listwa: **Ludzie · Sektory · Tropy · Pokrycie** — otwiera tylko panel narzędzi obok. Mapa nie jest przebudowywana
+ani przesuwana przy zmianie panelu (ten sam obiekt Leaflet, panel ma stałą szerokość 360 px) i w każdym panelu
+rysuje wszystko naraz: ludzi, ślady, sektory, tropy, pokrycie śladem, punkty, kręgi.
 
-- **Warstwy** — przycisk w prawym górnym rogu mapy w każdym trybie.
-- **Okienko sektora** — kliknięcie sektora w dowolnym trybie pokazuje status, powierzchnię, zespół i pokrycie
-  oraz przyciski: Przydziel / edytuj, Pokrycie, Tropy, Podziel ↔, Podziel ↕, Usuń. Łączenie, kształt i nazwa są
-  w panelu Sektory (otwiera go „Przydziel / edytuj”).
-- **Dziennik** — kolor według nadawcy: dowódca w kolorze akcentu, każdy ratownik swój kolor, SOS czerwony,
-  wpisy systemowe szare. Meldunki, raporty z sektora i SOS od zespołów trzeba **kliknąć (potwierdzić)**;
-  niepotwierdzone liczy plakietka przy „Dziennik” i przy zakładce „Mapa”. Filtry: Wszystko, Niepotwierdzone,
-  Zespoły, System; przycisk „Potwierdź wszystkie”. Potwierdzenie jest lokalne (nie idzie radiem).
+- **Ptaszek „na mapie”** w nagłówku panelu (Ludzie, Sektory, Tropy, Pokrycie) chowa lub pokazuje daną grupę;
+  to te same przełączniki co w arkuszu Warstwy (`mapVis`).
+- **Warstwy** — przycisk w prawym górnym rogu mapy.
+- **Okienko sektora** — kliknięcie sektora pokazuje status, powierzchnię, zespół i pokrycie oraz przyciski:
+  Przydziel / edytuj, Pokrycie, Tropy, Podziel ↔, Podziel ↕, Usuń.
 - **Komunikat** (toast) u dowódcy pokazuje się pod menu, na mapie; kolejne w czasie wyświetlania liczy „+N”.
-- W kodzie tryby to dalej wartości `dtab` (`mapa`, `sektory`, `znaleziska`, `pokrycie`, `dziennik`) — lista `MAPTABS`.
-- Test: `app/tests/jedna_mapa_test.py`.
+- Górna zakładka „Mapa” wraca do ostatnio używanego panelu. Na telefonie listwa jest poziomym paskiem.
+- W kodzie panele to wartości `dtab` z listy `MAPTABS` (`mapa`, `sektory`, `znaleziska`, `pokrycie`);
+  `render()` zachowuje element `#map` między nimi. Test: `app/tests/jedna_mapa_test.py`.
+
+## Dziennik (osobna strona w górnym menu)
+
+Trzy kolumny: **Do potwierdzenia** (meldunki, raporty z sektorów i SOS od zespołów — każdy trzeba kliknąć
+„Potwierdź”; jest też „Potwierdź wszystkie”), **Oś czasu** (filtry: Wszystko, Zespoły, Dowódca, System oraz filtr
+po nadawcy) i **Nadawcy** z wiadomością do wszystkich i wejściem do czatu. Licznik niepotwierdzonych jest przy
+zakładce „Dziennik”. Kolory: dowódca w kolorze akcentu, każdy ratownik swój kolor, SOS czerwony, system szary.
+Potwierdzenie jest lokalne (nie idzie radiem). Statusy („Przyjąłem”, „Przerwa”) nie wymagają potwierdzenia.
+
+## Karta zespołu do druku
+
+Zespoły → okno zespołu → „Drukuj kartę zadania”. Plik HTML (A4, przycisk „Drukuj / zapisz PDF”): zespół i akcja,
+sektory, powierzchnia, powrót, zadania z kart sektorów, wektorowy szkic sektorów (bez podkładu — działa bez
+internetu) z narożnikami, skład z numerami radia, miejsce na zagrożenia, sprzęt i meldunek po powrocie.
+Karta nie zawiera danych osobowych z wywiadu. Kod: `exportTeamCard` w `export.js`, test `karta_zespolu_test.py`.
