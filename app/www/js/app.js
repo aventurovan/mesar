@@ -216,6 +216,14 @@ const secName = (no) => 'S-' + String(no).padStart(2, '0');
 const SEC_VAR = ['--red', '--warn', '--ok', '--blue', '--blue', '--bord2', '--acc'];
 const SEC_CLS = ['bad', 'warn', 'ok', '', '', '', 'acc'];
 const cssv = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+/* styl sektora na mapie dowódcy: do przeszukania — przerywana w kolorze tekstu, w trakcie — bursztynowa, przeszukany — zielona, do ponownego — czerwona przerywana */
+function secStyle(s) {
+  if (s.status === 6) return { c: MK.am, w: 2.5, o: 0.95, d: null, f: 0.10 };
+  if (s.status === 2) return { c: MK.gr, w: 2, o: 0.85, d: null, f: 0.14 };
+  if (s.status === 1) return { c: MK.rd, w: 2.5, o: 0.95, d: '10 4', f: 0.18 };
+  if (s.status === 0) return { c: cssv('--text'), w: 1.5, o: 0.6, d: '6 6', f: 0.03 };
+  return { c: secCol(s.status), w: 2, o: 0.9, d: s.status === 5 ? null : '7 6', f: s.status === 5 ? 0.35 : 0.13 };
+}
 const secCol = (st) => cssv(SEC_VAR[st] || '--red');
 const radioName = () => (demo.on ? 'Demo' : S.connected ? (ble.device?.name || 'Radio').replace(/^(MeshCore|MeSAR)-?/i, '') || 'Radio' : 'Radio');
 
@@ -320,6 +328,7 @@ function ensureMap(el) {
   if (!keepView && lastView) { fittedAll = lastView.fa; fittedSector = lastView.fs; }
   setSimpleMaps(!me.isCmd); applyLayers(map, mapLayers);
   layers = L.layerGroup().addTo(map);
+  map.on('zoomend', () => { if (me.isCmd && oneMap()) updateMap(); });
   map.on('click', (e) => {
     if (tropMode && me.isCmd) { tropMode = false; tropSheet({ lat: e.latlng.lat, lon: e.latlng.lng }); }
     else if (pointMode && me.isCmd) { pointMode = false; const b = $('ptBtn'); if (b) b.classList.remove('on'); pointSheet(null, { lat: e.latlng.lat, lon: e.latlng.lng }); }
@@ -480,10 +489,13 @@ function drawSectors(mine) {
     const col = secCol(s.status), dashed = [0, 1, 6].includes(s.status);
     const isMine = mine && s.no === A.mySector, sel = me.isCmd && selSector === s.no;
     const shape = sel && edit && edit.points ? edit.points : s.points;   // wybrany sektor: kształt w trakcie edycji
-    const pg = L.polygon(shape.map((p) => [p.lat, p.lon]), { color: sel ? cssv('--text') : col, weight: sel ? 3 : 2, dashArray: dashed ? '7 6' : null, fillColor: col, fillOpacity: s.status === 5 ? 0.35 : 0.13 }).addTo(layers);
+    const ss = me.isCmd ? secStyle(s) : null;
+    if (ss) L.polygon(shape.map((p) => [p.lat, p.lon]), { color: MK.halo, weight: ss.w + 3, opacity: 0.85, fill: false, interactive: false }).addTo(layers);   // ciemna obwódka pod linią
+    const pg = ss ? L.polygon(shape.map((p) => [p.lat, p.lon]), { color: sel ? cssv('--text') : ss.c, weight: sel ? 3.5 : ss.w, opacity: sel ? 1 : ss.o, dashArray: ss.d, fillColor: ss.c, fillOpacity: ss.f }).addTo(layers)
+      : L.polygon(shape.map((p) => [p.lat, p.lon]), { color: sel ? cssv('--text') : col, weight: sel ? 3 : 2, dashArray: dashed ? '7 6' : null, fillColor: col, fillOpacity: s.status === 5 ? 0.35 : 0.13 }).addTo(layers);
     if (me.isCmd) {
       pg.on('click', (e) => { if (drawPts || linePts || measPts || pointMode || tropMode || celAdd || !MAPTABS.includes(dtab)) return; L.DomEvent.stop(e); if (dtab === 'sektory') { selSector = s.no; edit = null; render(true); } secPopup(s.no, e.latlng); });
-      tip(pg, `<div class="seclab" style="border-color:${col}"><b>${esc(secName(s.no))}${s.team ? ' · ' + esc(teamName(s.team)) : ''}</b><span>${areaHa(s.points).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} ha${s.pct ? ' · ' + s.pct + '%' : ''}</span></div>`, 'mlbox seclabw', 'center', [0, 0]);
+      tip(pg, `<div class="seclab" style="border-color:${ss ? ss.c : col}"><b>${esc(secName(s.no))}${s.team ? ' · ' + esc(teamName(s.team)) : ''}</b><span>${areaHa(s.points).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} ha${s.pct ? ' · ' + s.pct + '%' : ''}</span></div>`, 'mlbox seclabw', 'center', [0, 0]);
       if (sel && dtab === 'sektory' && !drawPts) {   // narożniki do przeciągania
         const cur = shape.map((p) => ({ lat: p.lat, lon: p.lon }));
         cur.forEach((p, i) => {
@@ -497,6 +509,32 @@ function drawSectors(mine) {
       tip(L.circleMarker([top.lat, top.lon], { radius: 0, opacity: 0 }).addTo(layers), `SEKTOR ${s.no} · ${(SECTOR_STATUS[s.status] || '').toUpperCase()}`, `ml ${SEC_CLS[s.status] || 'bad'}`, 'top', [0, -6]);
     }
   }
+}
+/* ---------- symbole mapy dowódcy (makieta „Symbole na mapie” / „Legenda symboli”) ---------- */
+const MK = { cy: '#00E5FF', am: '#FFAB00', bl: '#40C4FF', mg: '#E040FB', rd: '#FF1744', gr: '#00E676', halo: '#05070A' };
+const kindOf = (id) => { const t = me.isCmd ? teamOf(id) : null; return t && typeof t === 'object' ? t.kind || 0 : 0; };
+const kindCol = (k) => (k === 1 || k === 2 ? MK.am : k === 3 ? MK.bl : MK.cy);
+/* kurs z ostatnich pozycji (co najmniej 10 m ruchu, ślad młodszy niż 3 min); stoi → brak stożka */
+function headingOf(m) {
+  const t = m.track; if (!t || t.length < 2) return null;
+  const b = t[t.length - 1]; if (b[2] && Date.now() - b[2] > 3 * 60e3) return null;
+  for (let i = t.length - 2; i >= 0 && i >= t.length - 15; i--) {
+    const a = t[i], dy = (b[0] - a[0]) * 111320, dx = (b[1] - a[1]) * 111320 * Math.cos(b[0] * Math.PI / 180);
+    if (dx * dx + dy * dy >= 100) return (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360;
+  }
+  return null;
+}
+function teamIcon(m, o) {
+  const k = kindOf(m.id), c = o.grey ? '#9aa3ad' : kindCol(k), hd = headingOf(m), S = 76, C = 38;
+  const cone = hd == null ? '' : (() => { const a1 = (hd - 22.5 - 90) * Math.PI / 180, a2 = (hd + 22.5 - 90) * Math.PI / 180, r = 36; return `<path d="M${C} ${C}L${(C + r * Math.cos(a1)).toFixed(1)} ${(C + r * Math.sin(a1)).toFixed(1)}A${r} ${r} 0 0 1 ${(C + r * Math.cos(a2)).toFixed(1)} ${(C + r * Math.sin(a2)).toFixed(1)}Z" fill="${c}" opacity=".28"/>`; })();
+  const ring = o.ring === 'lost' ? `<circle class="mkpulse" cx="${C}" cy="${C}" r="22" fill="none" stroke="${MK.rd}" stroke-width="2.5"/>` : o.ring === 'late' ? `<circle cx="${C}" cy="${C}" r="22" fill="none" stroke="${MK.am}" stroke-width="2.5" stroke-dasharray="5 4"/>` : `<circle cx="${C}" cy="${C}" r="22" fill="none" stroke="${c}" stroke-width="2.5"/>`;
+  const txt = (t, fs = 12) => `<text x="${C}" y="${C + fs / 2.6}" font-size="${fs}" font-weight="800" text-anchor="middle" fill="#000" font-family="Inter,sans-serif">${t}</text>`;
+  const shape = k === 2 ? `<path d="M${C - 11} ${C - 11}L${C + 11} ${C + 11}M${C + 11} ${C - 11}L${C - 11} ${C + 11}" stroke="${MK.halo}" stroke-width="6" stroke-linecap="round"/><path d="M${C - 11} ${C - 11}L${C + 11} ${C + 11}M${C + 11} ${C - 11}L${C - 11} ${C + 11}" stroke="${c}" stroke-width="3" stroke-linecap="round"/>${[[-12, -12], [12, -12], [-12, 12], [12, 12]].map(([x, y]) => `<circle cx="${C + x}" cy="${C + y}" r="6.5" fill="rgba(5,7,10,.85)" stroke="${c}" stroke-width="2.5"/>`).join('')}<rect x="${C - 6}" y="${C - 5}" width="12" height="10" rx="3" fill="${c}" stroke="${MK.halo}" stroke-width="1.5"/>`
+    : k === 3 ? `<rect x="${C - 19}" y="${C - 12}" width="38" height="24" rx="8" fill="${c}" stroke="${MK.halo}" stroke-width="2"/>${txt('4x4', 11)}`
+    : k === 1 ? `<circle cx="${C}" cy="${C}" r="15" fill="${c}" stroke="${MK.halo}" stroke-width="2"/>${txt('K9', 11)}`
+    : `<rect x="${C - 11}" y="${C - 11}" width="22" height="22" fill="${c}" stroke="${MK.halo}" stroke-width="2" transform="rotate(45 ${C} ${C})"/>${txt(m.id, m.id > 99 ? 9 : 12)}`;
+  const pill = o.pill ? `<div class="mkpill ${o.bad ? 'bad' : ''}">${o.pill}</div>` : '';
+  return L.divIcon({ className: 'mkteam', iconSize: [S, S], iconAnchor: [C, C], html: `<div class="mkwrap" style="transform:scale(${o.k || 1})"><svg width="${S}" height="${S}" viewBox="0 0 ${S} ${S}" aria-hidden="true">${cone}${ring}${shape}</svg>${pill}</div>` });
 }
 function drawMembers() {
   const ok = cssv('--ok'), warn = cssv('--warn'), sosC = cssv('--sos'), bg = cssv('--bg');
@@ -515,6 +553,13 @@ function drawMembers() {
     const col = m.sos || lost ? sosC : unapp ? cssv('--muted') : silent ? warn : ok;
     if (me.isCmd && visMapTab() && visOn('dokl') && m.acc > 0) L.circle([m.lat, m.lon], { radius: Math.min(m.acc, 500), color: col, weight: 1, fillColor: col, fillOpacity: 0.08, interactive: false }).addTo(layers);
     if (m.sos) L.circleMarker([m.lat, m.lon], { radius: 14, color: sosC, weight: 3, fill: false }).addTo(layers);
+    if (me.isCmd) {   // dowódca: kształt według rodzaju zespołu, pierścień łączności, stożek kursu, etykieta z baterią
+      const age = m.heard ? Date.now() - m.heard : Infinity, lowBat = Math.min(m.bat || 101, m.pbat ?? 101) < 15;
+      const ringM = m.sos || lost || age > 10 * 60e3 || lowBat ? 'lost' : age > 3 * 60e3 ? 'late' : 'ok';
+      const pillT = visOn('podpisy') || m.sos || lost ? `${esc(label(m.id))}${m.bat ? ' · ' + m.bat + '%' : ''}${m.sos ? ' · SOS' : lost ? ' · brak kontaktu' : unapp ? ' · niezatwierdzony' : ''}` : '';
+      L.marker([m.lat, m.lon], { icon: teamIcon(m, { ring: ringM, grey: unapp && !m.sos, pill: pillT, bad: m.sos || lost, k: map.getZoom() >= 16 ? 1 : map.getZoom() >= 14 ? 0.78 : 0.6 }), interactive: false, zIndexOffset: m.sos ? 900 : 300 }).addTo(layers);
+      continue;
+    }
     const mk = L.circleMarker([m.lat, m.lon], { radius: 7, color: bg, weight: 2, fillColor: col, fillOpacity: 1 }).addTo(layers);
     tip(mk, `${esc(label(m.id))}${unapp && !m.sos ? ' · niezatwierdzony' : ''}${m.sos ? ' · SOS' : lost ? ' · brak kontaktu ' + heardTxt(m) : silent ? ' · ' + heardTxt(m) : ''}`, `ml ${m.sos || lost ? 'bad' : silent ? 'warn' : ''}`);
   }
@@ -531,7 +576,9 @@ function drawMe() {
 }
 /* znaleziska: numerowane znaczniki (numer jak w rejestrze dowódcy); odrzucone przygaszone */
 const clueKey = (e) => e.id + ':' + e.seq;
-const clueIcon = (n, col, dim) => L.divIcon({ className: '', iconSize: [26, 26], iconAnchor: [13, 13], html: `<div style="width:26px;height:26px;border-radius:50%;background:${cssv('--bg')};border:3px solid ${col};color:${cssv('--text')};font:800 12px/20px Inter,sans-serif;text-align:center;opacity:${dim ? 0.45 : 1}">${n}</div>` });
+const clueIcon = (n, col, dim, photo, found) => (found
+  ? L.divIcon({ className: '', iconSize: [44, 44], iconAnchor: [22, 22], html: `<svg width="44" height="44" viewBox="-22 -22 44 44" aria-hidden="true"><circle class="mkradar" r="15" fill="none" stroke="${MK.mg}" stroke-width="2"/><polygon points="${Array.from({ length: 16 }, (_, i) => { const r = i % 2 ? 9 : 18, a = (i * 22.5 - 90) * Math.PI / 180; return (r * Math.cos(a)).toFixed(1) + ',' + (r * Math.sin(a)).toFixed(1); }).join(' ')}" fill="${MK.mg}" stroke="${MK.halo}" stroke-width="1.5"/><circle r="8" fill="#000" stroke="#fff" stroke-width="2"/><text y="4" font-size="11" font-weight="800" text-anchor="middle" fill="#fff" font-family="Inter,sans-serif">!</text></svg>` })
+  : L.divIcon({ className: '', iconSize: [32, 42], iconAnchor: [16, 40], html: `<svg width="32" height="42" viewBox="0 0 32 42" aria-hidden="true" style="opacity:${dim ? 0.45 : 1}"><path d="M16 40C7 27 3 23 3 16a13 13 0 0 1 26 0c0 7-4 11-13 24z" fill="${col}" stroke="${MK.halo}" stroke-width="2"/><text x="16" y="21" font-size="12" font-weight="800" text-anchor="middle" fill="#000" font-family="Inter,sans-serif">${n}</text>${photo ? `<circle cx="27" cy="6" r="5" fill="#fff" stroke="${MK.halo}"/>` : ''}</svg>` }));
 /* odtwarzanie: ślady i pozycje do chwili RP.t, tropy do RP.t, miejsca utraty łączności */
 function drawReplay() {
   const t = RP.t, ok = cssv('--ok'), muted = cssv('--muted'), acc = cssv('--acc'), bg = cssv('--bg');
@@ -599,7 +646,7 @@ function drawClues(sel) {
     if (e.lat == null) return;
     const meta = A.clueMeta[clueKey(e)] || {}, found = e.code === REPORT.FOUND;
     const col = found ? sos : meta.st === 2 || meta.rating === 1 ? cssv('--red') : meta.st === 3 || meta.rating === 2 ? muted : meta.st === 1 ? cssv('--warn') : acc;
-    const mk = L.marker([e.lat, e.lon], { icon: clueIcon(found ? '!' : i + 1, col, meta.rating === 2), zIndexOffset: sel === clueKey(e) ? 1000 : 0 }).addTo(layers);
+    const mk = L.marker([e.lat, e.lon], { icon: clueIcon(found ? '!' : i + 1, col === acc ? MK.am : col, meta.rating === 2, hasPhoto(clueKey(e)), found), zIndexOffset: sel === clueKey(e) ? 1000 : 0 }).addTo(layers);
     mk.bindTooltip(`${found ? '' : '#' + (i + 1) + ' '}${esc(e.text)} · ${esc(label(e.id))} ${hhmm(e.ts)}`, { className: 'mlbox', permanent: sel === clueKey(e), direction: 'top', offset: [0, -12] });
     if (me.isCmd) mk.on('click', () => { clueSel = clueKey(e); if (dtab === 'znaleziska') render(true); });
   });
@@ -759,7 +806,7 @@ function updateMap() {
   if (me.isCmd && dtab === 'mapa' && RP.on) { drawReplay(); return; }
   if (me.isCmd && visMapTab() && visOn('luki')) drawGaps(Date.now());
   const cut = trackCut();
-  if (me.isCmd && visOn('slady')) for (const m of A.members.values()) { const tr = cut ? m.track.filter((x) => (x[2] || 0) >= cut) : m.track; if (m.id && tr.length > 1) L.polyline(tr.map((x) => [x[0], x[1]]), { color: cssv('--muted'), weight: 10, opacity: 0.28, lineCap: 'round', lineJoin: 'round' }).addTo(layers); }
+  if (me.isCmd && visOn('slady')) for (const m of A.members.values()) { const tr = cut ? m.track.filter((x) => (x[2] || 0) >= cut) : m.track; if (m.id && tr.length > 1) { const ll2 = tr.map((x) => [x[0], x[1]]), live = m.heard && Date.now() - m.heard < 10 * 60e3; L.polyline(ll2, { color: MK.halo, weight: live ? 5.5 : 5, opacity: 0.9, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(layers); L.polyline(ll2, { color: kindCol(kindOf(m.id)), weight: live ? 2.5 : 2, opacity: live ? 1 : 0.55, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(layers); } }
   if (!me.isCmd) { // ślady innych ratowników: cienkie i przygaszone, własny zespół wyraźniej
     const mine = (A.teams.get(me.team) || {}).ids || [], c = cssv('--muted');
     for (const m of A.members.values()) if (m.id && m.id !== me.id && m.track.length > 1) {
@@ -1098,7 +1145,7 @@ function hdrChips() {
 const RIC = { cel: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>', hide: '<path d="M14 6l-6 6 6 6"/>', show: '<path d="M10 6l6 6-6 6"/>', sek: '<path d="M4 7l8-3 8 4-2 10-9 2z"/>', trop: '<path d="M4 19c4-1 3-6 7-7s4-6 9-7"/><circle cx="4" cy="19" r="1.5"/><circle cx="20" cy="5" r="1.5"/>', pok: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 14l6-6M9 20 20 9M4 20l3-3"/>', lud: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14c2 0 4 1.5 4 4"/>', log: '<path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/>' };
 const RAIL = [['mapa', 'Zespoły', RIC.lud], ['sektory', 'Sektory', RIC.sek], ['znaleziska', 'Tropy', RIC.trop], ['pokrycie', 'Pokrycie', RIC.pok], ['cele', 'Cele', RIC.cel]];
 const railN = (k) => (k === 'dziennik' ? logUnacked() : k === 'znaleziska' ? clues().length : k === 'sektory' ? A.sectors.size : 0);
-const rail = () => `<nav class="rail" aria-label="Tryby mapy">${RAIL.map(([k, n, ic]) => `<button data-go="${k}" class="${dtab === k ? 'on' : ''}">${svg(ic)}<span>${n}</span><span class="badge q ${railN(k) ? '' : 'hidden'}" data-railb="${k}">${railN(k)}</span></button>`).join('')}<span style="flex:1"></span><button id="railHide" aria-label="${panelHid() ? 'Pokaż panel' : 'Schowaj panel'}" title="${panelHid() ? 'Pokaż panel' : 'Schowaj panel'}">${svg(panelHid() ? RIC.show : RIC.hide)}</button></nav>`;
+const rail = () => `<nav class="rail" aria-label="Tryby mapy">${RAIL.map(([k, n, ic]) => `<button data-go="${k}" class="${dtab === k ? 'on' : ''}">${svg(ic)}<span>${n}</span><span class="badge q ${railN(k) ? '' : 'hidden'}" data-railb="${k}">${railN(k)}</span></button>`).join('')}</nav>`;
 const panelHid = () => store.get('panelHid', false);
 const onemapCls = () => `dbody onemap${panelHid() ? ' phid' : ''}`;
 /* jeden pasek narzędzi nad mapą we wszystkich panelach; narzędzie należące do innego panelu samo go otwiera */
@@ -1110,7 +1157,7 @@ function mapToolsInner() {
     + b('mapa:measBtn', 'Pomiar', !!measPts, 'P') + b('mapa:osmBtn', 'Obiekty OSM' + (OS.on && OS.list.length ? ' · ' + OS.list.length : ''), OS.on && OS.list.length > 0)
     + (wyw.lkp ? b('mapa:ringsBtn', 'Kręgi', store.get('ringsOn', true)) : '') + b('mapa:printBtn', 'Drukuj') + (A.action && RP.on ? b('mapa:rpBtn', 'Odtwarzanie', true) : '');
 }
-const mapTools = () => `<div class="mtools" id="mtools">${mapToolsInner()}</div>${mapSide()}${tlBar()}`;
+const mapTools = () => `<button id="railHide" class="phandle" aria-label="${panelHid() ? 'Pokaż panel' : 'Schowaj panel'}" title="${panelHid() ? 'Pokaż panel' : 'Schowaj panel'}">${svg(panelHid() ? RIC.show : RIC.hide)}</button><div class="mtools" id="mtools">${mapToolsInner()}</div>${mapSide()}${tlBar()}`;
 function bindTools() {
   app.querySelectorAll('[data-mt]').forEach((b) => (b.onclick = () => {
     const [mode, id] = b.dataset.mt.split(':'), run = () => { $(id)?.click(); setTimeout(() => { if ($('mtools')) { $('mtools').innerHTML = mapToolsInner(); bindTools(); } }, 80); };
@@ -1135,8 +1182,15 @@ let sidePop = '';   // '' | 'vis' | 'szuk'
 function mapSide() {
   const ib = (k, ic, t) => `<button data-ms="${k}" class="${sidePop === k ? 'on' : ''}" aria-label="${t}" title="${t}">${svg(ic)}</button>`;
   const pop = sidePop === 'vis' ? `<div class="mspop"><div class="sec">Co widać na mapie</div>${VIS.map(([k, n]) => `<label class="vischk" style="font-size:13px"><input type="checkbox" data-visq="${k}" ${visOn(k) ? 'checked' : ''}> ${n}</label>`).join('')}</div>`
+    : sidePop === 'leg' ? `<div class="mspop legpop"><div class="sec">Legenda</div>${[
+      [`<rect x="-9" y="-9" width="18" height="18" fill="${MK.cy}" transform="rotate(45)"/>`, 'Zespół pieszy (numer ratownika)'], [`<circle r="12" fill="${MK.am}"/>`, 'Zespół z psem'], [`<path d="M-9 -9L9 9M9 -9L-9 9" stroke="${MK.am}" stroke-width="3"/><circle cx="-10" cy="-10" r="5" fill="none" stroke="${MK.am}" stroke-width="2"/><circle cx="10" cy="-10" r="5" fill="none" stroke="${MK.am}" stroke-width="2"/><circle cx="-10" cy="10" r="5" fill="none" stroke="${MK.am}" stroke-width="2"/><circle cx="10" cy="10" r="5" fill="none" stroke="${MK.am}" stroke-width="2"/>`, 'Dron'], [`<rect x="-15" y="-9" width="30" height="18" rx="6" fill="${MK.bl}"/>`, 'Pojazd terenowy'],
+      [`<circle r="13" fill="none" stroke="${MK.cy}" stroke-width="2.5"/>`, 'Pakiet świeży'], [`<circle r="13" fill="none" stroke="${MK.am}" stroke-width="2.5" stroke-dasharray="5 4"/>`, 'Cisza 3–10 min'], [`<circle class="mkpulse" r="13" fill="none" stroke="${MK.rd}" stroke-width="2.5"/>`, 'Brak łączności ponad 10 min, SOS albo bateria poniżej 15%'],
+      [`<circle r="11" fill="none" stroke="${MK.mg}" stroke-width="2.5"/><path d="M-16 0h32M0 -16v32" stroke="${MK.mg}" stroke-width="1.5"/>`, 'Ostatnie znane miejsce i kręgi'], [`<path d="M0 15C-8 4-11 0-11-5a11 11 0 0 1 22 0c0 5-3 9-11 20z" fill="${MK.am}"/>`, 'Trop (biała kropka = zdjęcie)'], [`<polygon points="0,-15 4,-6 14,-6 6,1 9,12 0,6 -9,12 -6,1 -14,-6 -4,-6" fill="${MK.mg}"/>`, 'Odnalezienie'],
+      [`<rect x="-15" y="-8" width="30" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="6 6"/>`, 'Sektor do przeszukania'], [`<rect x="-15" y="-8" width="30" height="16" fill="rgba(255,171,0,.15)" stroke="${MK.am}" stroke-width="2.5"/>`, 'Sektor w trakcie'], [`<rect x="-15" y="-8" width="30" height="16" fill="rgba(0,230,118,.18)" stroke="${MK.gr}" stroke-width="2"/>`, 'Sektor przeszukany'], [`<rect x="-15" y="-8" width="30" height="16" fill="rgba(255,23,68,.18)" stroke="${MK.rd}" stroke-width="2.5" stroke-dasharray="10 4"/>`, 'Sektor do ponownego'],
+      [`<path d="M-16 0h32" stroke="${MK.cy}" stroke-width="14" opacity=".25"/><path d="M-16 0h32" stroke="${MK.cy}" stroke-width="2.5"/>`, 'Ślad i bufor pokrycia'],
+    ].map(([g, t]) => `<div class="legrow"><svg width="40" height="36" viewBox="-20 -18 40 36" aria-hidden="true">${g}</svg><span>${t}</span></div>`).join('')}</div>`
     : sidePop === 'szuk' ? '<div class="mspop"><div class="sec">Szukaj na mapie</div><div class="row"><input id="msQ" placeholder="adres albo współrzędne" aria-label="Adres albo współrzędne"><button class="btn small acc" id="msGo">Pokaż</button></div><div id="msRes" class="t12 muted">Współrzędne (DD, DMS, UTM, MGRS) działają bez internetu.</div></div>' : '';
-  return `<div class="mside"><div class="grp">${ib('szuk', RIC.szuk, 'Szukaj adresu lub współrzędnych')}${ib('vis', RIC.oko, 'Co widać na mapie')}${ib('fit', RIC.fit, 'Dopasuj do całej akcji (F)')}${ib('druk', RIC.druk, 'Drukuj mapę')}</div><div class="grp">${ib('in', RIC.plus, 'Przybliż')}${ib('out', RIC.minus, 'Oddal')}</div></div>${pop}`;
+  return `<div class="mside"><div class="grp">${ib('szuk', RIC.szuk, 'Szukaj adresu lub współrzędnych')}${ib('vis', RIC.oko, 'Co widać na mapie')}${ib('fit', RIC.fit, 'Dopasuj do całej akcji (F)')}${ib('druk', RIC.druk, 'Drukuj mapę')}${ib('leg', '<path d="M5 6h2M5 12h2M5 18h2M11 6h8M11 12h8M11 18h8"/>', 'Legenda symboli')}</div><div class="grp">${ib('in', RIC.plus, 'Przybliż')}${ib('out', RIC.minus, 'Oddal')}</div></div>${pop}`;
 }
 async function mapSearch() {
   const q = ($('msQ') || {}).value || '', res = $('msRes'); if (!q.trim() || !map) return;
@@ -1158,14 +1212,17 @@ function bindSide() {
     if (k === 'druk') return app.querySelector('[data-mt="mapa:printBtn"]')?.click();
     sidePop = sidePop === k ? '' : k; render(true); if (sidePop === 'szuk') setTimeout(() => $('msQ')?.focus(), 60);
   }));
+  if ($('tlBtn')) $('tlBtn').onclick = () => { tlOpen = !tlOpen; render(true); };
   if ($('msGo')) { $('msGo').onclick = mapSearch; $('msQ').onkeydown = (e) => { if (e.key === 'Enter') mapSearch(); }; }
 }
 /* oś czasu akcji na dole mapy: start → teraz, znaczniki SOS; ▶ włącza odtwarzanie */
+let tlOpen = false;
 function tlBar() {
   const a = A.action; if (!a || RP.on) return '';
+  if (!tlOpen) return '<button class="btn small tlbtn" id="tlBtn">Oś czasu</button>';
   const t0 = a.startedAt, span = Math.max(1, Date.now() - t0), sos = A.log.filter((e) => e.kind === 'sos' && e.text === 'SOS' && e.ts >= t0);
   return `<div class="tlbar"><button class="tlplay" data-mt="mapa:rpBtn" aria-label="Odtwórz przebieg akcji" title="Odtwórz przebieg akcji">${svg(RIC.play)}</button><div class="col" style="gap:0"><span class="tll">OŚ CZASU AKCJI</span><b class="t12">na żywo</b></div><span class="t12 muted">${hhmm(t0)}</span>
-    <div class="tlline">${sos.map((e) => `<i style="left:${Math.min(100, ((e.ts - t0) / span) * 100).toFixed(1)}%" title="SOS ${esc(label(e.id))} ${hhmm(e.ts)}"></i>`).join('')}</div><span class="t12 muted">teraz</span>${sos.length ? `<span class="chip bad" style="font-size:12px">${hhmm(sos[sos.length - 1].ts)} SOS ${esc(label(sos[sos.length - 1].id))}</span>` : ''}</div>`;
+    <div class="tlline">${sos.map((e) => `<i style="left:${Math.min(100, ((e.ts - t0) / span) * 100).toFixed(1)}%" title="SOS ${esc(label(e.id))} ${hhmm(e.ts)}"></i>`).join('')}</div><span class="t12 muted">teraz</span>${sos.length ? `<span class="chip bad" style="font-size:12px">${hhmm(sos[sos.length - 1].ts)} SOS ${esc(label(sos[sos.length - 1].id))}</span>` : ''}<button id="tlBtn" aria-label="Schowaj oś czasu" style="background:none;border:0;color:var(--muted);min-width:36px;min-height:36px;font-size:16px">✕</button></div>`;
 }
 const layersBtn = () => `<div style="position:absolute;right:12px;top:12px;z-index:601"><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button></div>`;
 function dHeader() {
@@ -1301,12 +1358,13 @@ function drawLkp(light) {
   if (!wyw.lkp) return;
   const p = [wyw.lkp.lat, wyw.lkp.lon], acc = cssv('--acc'), R = myRings();
   R.forEach((r, i) => {
-    const c = L.circle(p, { radius: r, color: acc, weight: light ? 1 : i === 1 ? 2.5 : 1.5, opacity: light ? 0.55 : 0.9, dashArray: i === 1 ? null : '6 6', fill: !light && i < 2, fillColor: acc, fillOpacity: i === 0 ? 0.12 : 0.06, interactive: false }).addTo(layers);
+    const c = L.circle(p, { radius: r, color: light ? MK.mg : acc, weight: light ? 1.5 : i === 1 ? 2.5 : 1.5, opacity: light ? 0.6 : 0.9, dashArray: light ? '2 6' : i === 1 ? null : '6 6', fill: !light && i < 2, fillColor: acc, fillOpacity: i === 0 ? 0.12 : 0.06, interactive: false }).addTo(layers);
     const ang = (-30 + i * 25) * Math.PI / 180; // etykiety pierścieni rozłożone po łuku, żeby się nie nakładały
     const lab = L.circleMarker([p[0] + r * Math.cos(ang) / 111320, p[1] + r * Math.sin(ang) / (111320 * Math.cos(p[0] * Math.PI / 180))], { radius: 0, opacity: 0, interactive: false }).addTo(layers);
     tip(lab, `${RING_PCT[i]}% · ${kmTxt(r)}`, 'ml', 'top', [0, -2]); void c;
   });
-  L.circleMarker(p, { radius: light ? 7 : 10, color: '#fff', weight: 3, fillColor: cssv('--red'), fillOpacity: 1 }).addTo(layers).bindTooltip('Ostatnie znane miejsce', { className: 'mlbox' });
+  if (light) L.marker(p, { zIndexOffset: 200, icon: L.divIcon({ className: 'mklkp', iconSize: [44, 44], iconAnchor: [22, 22], html: `<svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><circle class="mkradar" cx="22" cy="22" r="13" fill="none" stroke="${MK.mg}" stroke-width="2"/><circle cx="22" cy="22" r="13" fill="rgba(5,7,10,.35)" stroke="${MK.mg}" stroke-width="2.5"/><circle cx="22" cy="22" r="6" fill="none" stroke="${MK.mg}" stroke-width="2.5"/><path d="M2 22h40M22 2v40" stroke="${MK.mg}" stroke-width="1.5"/></svg>` }) }).addTo(layers).bindTooltip('Ostatnie znane miejsce', { className: 'mlbox' });
+  else L.circleMarker(p, { radius: 10, color: '#fff', weight: 3, fillColor: cssv('--red'), fillOpacity: 1 }).addTo(layers).bindTooltip('Ostatnie znane miejsce', { className: 'mlbox' });
   if (!light) { const u = unitBase(); L.polyline([[u.lat, u.lon], p], { color: acc, weight: 2, dashArray: '4 8', opacity: 0.8, interactive: false }).addTo(layers); L.marker([u.lat, u.lon], { icon: L.divIcon({ className: '', iconSize: [28, 28], iconAnchor: [14, 14], html: '<div style="width:28px;height:28px;border-radius:8px;background:var(--surf);border:2px solid var(--acc);display:grid;place-items:center;font-size:16px">🚒</div>' }) }).addTo(layers).bindTooltip('Remiza · ' + esc(u.name), { className: 'mlbox' }); }
   if (!light && drawLkp.fit !== R.join()) { drawLkp.fit = R.join(); map.fitBounds(L.latLng(p).toBounds(R[2] * 2), { padding: [10, 10] }); }
 }
@@ -2146,15 +2204,14 @@ function coverage(s) {
   for (let x = x0 + step / 2; x < x1; x += step) for (let y = y0 + step / 2; y < y1; y += step) if (inPoly(x, y)) { n++; if (near(x, y)) c++; }
   return n ? Math.round((c / n) * 100) : 0;
 }
-function drawCovTracks() {
-  const since = covT ? Date.now() - covT * 3600e3 : 0, ok = cssv('--ok'), tr = cssv('--acc');
+function drawCovTracks() {   // bufor pokrycia: pas o szerokości 2 × promień wykrywania, kolor zespołu 16% — luki między przejściami widać od razu
+  const since = covT ? Date.now() - covT * 3600e3 : 0;
   const mpp = map ? 40075016 * Math.cos(map.getCenter().lat * Math.PI / 180) / 2 ** (map.getZoom() + 8) : 1;
   for (const m of A.members.values()) {
     if (!m.id) continue;
     const ll = m.track.filter((x) => x[2] >= since).map((x) => [x[0], x[1]]);
     if (ll.length < 2) continue;
-    L.polyline(ll, { color: ok, weight: Math.max(4, (2 * covR) / mpp), opacity: 0.55, lineCap: 'round', lineJoin: 'round' }).addTo(layers);
-    L.polyline(ll, { color: tr, weight: 1.5 }).addTo(layers);
+    L.polyline(ll, { color: kindCol(kindOf(m.id)), weight: Math.max(4, (2 * covR) / mpp), opacity: me.isCmd && cssv('--bg') === '#000' ? 0.22 : 0.3, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(layers);
   }
 }
 function scrPokrycie() {

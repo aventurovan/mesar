@@ -317,3 +317,22 @@ Zatwierdzona makieta: plansza „Styl 1 · kolory MeSAR”. Wdrożone:
   i przeglądarka przez `navigator.getBattery`, iPhone przez wtyczkę `@capacitor/device` (działa po zbudowaniu nowej
   aplikacji). Starsza aplikacja albo samo radio pokazuje jedną wartość bez podpisu.
 - Skróty klawiszowe na pasku narzędzi (N — nowy sektor, P — pomiar); cele i trasy rysują się w każdym panelu.
+
+### Symbole mapy dowódcy (4.12.2026)
+
+Zatwierdzone plansze „Symbole na mapie” i „Legenda symboli”. Wdrożone na mapie dowódcy (telefony ratowników bez zmian):
+
+- **Znaczniki ratowników** (`teamIcon`): kształt według rodzaju zespołu (pieszy — romb z numerem, pies — koło „K9”,
+  dron — cztery wirniki, quad — „4x4”), pierścień łączności (ciągły < 3 min, przerywany bursztynowy 3–10 min,
+  pulsujący czerwony > 10 min / SOS / brak kontaktu / bateria < 15%), stożek kursu z ostatnich pozycji GPS (min. 10 m
+  ruchu), etykieta „kryptonim · bateria”. Znaczniki zmniejszają się przy oddaleniu mapy.
+- **Sektory** (`secStyle`): do przeszukania — przerywana w kolorze tekstu, w trakcie — bursztynowa, przeszukany —
+  zielona, do ponownego — czerwona przerywana; pod każdą linią ciemna obwódka.
+- **Ślady** z ciemną obwódką w kolorze rodzaju zespołu; **bufor pokrycia** = pas 2 × promień wykrywania.
+- **Ostatnie znane miejsce**: magentowy celownik z falą co 4 s, kręgi magentowe przerywane.
+- **Tropy**: kropla z numerem (biała kropka = jest zdjęcie); **odnalezienie**: magentowa gwiazda.
+- **Legenda** w prawym pasku ikon. **Oś czasu** otwiera przycisk „Oś czasu” na dole mapy. **Uchwyt chowania panelu**
+  jest na jego prawej krawędzi.
+- Jeszcze nie ma (do zrobienia później): rodzaj zespołu „szybka trójka / tyraliera” i pies T/R, stan odnalezionej
+  osoby P/N/Z, przyciąganie rysowania do dróg i wydzieleń, strzałki kierunku na śladach, kreskowanie sektora
+  „do ponownego”, ciemny podkład topograficzny z cieniowaniem jako domyślny, wektor wiatru, symbole punktów infrastruktury.
