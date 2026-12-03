@@ -30,7 +30,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(1500)
     page.click('[data-go$=mapa]'); page.wait_for_timeout(500)
     page.evaluate("async () => { const L = window.L; }")
-    page.click('#osmBtn'); page.wait_for_timeout(300)
+    page.click('[data-mt="mapa:osmBtn"]'); page.wait_for_timeout(300)
     page.click('[data-pre=zagrozenia]'); page.click('[data-oc=paliwo]')
     page.screenshot(path=f'{OUT}/osm_arkusz.png')
     # przybliż widok, żeby obszar był mały
@@ -42,7 +42,7 @@ with sync_playwright() as p:
     assert seen, 'nie było zapytania Overpass: ' + page.inner_text('#app')[:200]
     q = seen[0]; assert 'level_crossing' in q and 'fuel' in q and 'bench' not in q, q[:300]
     n = page.locator('.osmk').count(); assert n == 5, n
-    assert 'Obiekty OSM · 5' in page.inner_text('#osmBtn')
+    assert 'Obiekty OSM · 5' in page.inner_text('[data-mt="mapa:osmBtn"]')
     page.screenshot(path=f'{OUT}/osm_mapa.png')
     # przejazd: szczegóły
     page.locator('.osmk').first.dispatch_event('click'); page.wait_for_timeout(300)
@@ -82,11 +82,11 @@ with sync_playwright() as p:
     p2.unroute('**/tiles/osm/*.json'); p2.route('**/tiles/osm/*.json', center_rows)
     p2_center = [p2.evaluate("(() => { const a = JSON.parse(localStorage.getItem('mesar.action') || 'null'); return null; })()")]
     p2_center[0] = p2.evaluate("async () => { const s = await import('./js/sar.js'); return [s.A.action.baseLat, s.A.action.baseLon]; }")
-    p2.click('#osmBtn'); p2.click('[data-pre=zagrozenia]'); p2.click('#osmGet'); p2.wait_for_timeout(1200)
+    p2.click('[data-mt="mapa:osmBtn"]'); p2.click('[data-pre=zagrozenia]'); p2.click('#osmGet'); p2.wait_for_timeout(1200)
     assert not over2, 'poszło do Overpass mimo danych na serwerze'
     assert 'kolej.json' in local and 'manifest.json' in local, local
     n2 = p2.locator('.osmk').count(); assert n2 == 1, n2
-    p2.click('#osmBtn'); t2 = p2.inner_text('#sheet'); assert 'serwer MeSAR' in t2, t2
+    p2.click('[data-mt="mapa:osmBtn"]'); t2 = p2.inner_text('#sheet'); assert 'serwer MeSAR' in t2, t2
     p2.screenshot(path=f'{OUT}/osm_lokalnie.png')
     assert not errs, errs
 srv.shutdown(); print('OSM OK')

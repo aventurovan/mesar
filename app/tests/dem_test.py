@@ -29,7 +29,7 @@ with sync_playwright() as p:
     pg.wait_for_timeout(500)
     assert 'strefy · 1 obiektów' in pg.inner_text('#app'), 'brak własnej warstwy'
     pg.click('#demoBtn'); pg.click('[data-go=wywiad]'); pg.fill('#acName', 'Test warstw'); pg.click('#startBtn'); pg.wait_for_timeout(2500)
-    pg.click('#ptBtn'); pg.locator('#map').click(position={'x': 300, 'y': 300}); pg.wait_for_selector('#sheet')
+    pg.click('[data-mt="mapa:ptBtn"]'); pg.locator('#map').click(position={'x': 300, 'y': 300}); pg.wait_for_selector('#sheet')
     pg.click('#sheet [data-pk="2"]'); pg.fill('#ptName', 'Pustostan'); pg.click('#sheet [data-pr="100"]'); pg.click('#ptSave'); pg.wait_for_timeout(800)
     assert 'Pustostan' in pg.inner_text('#droneList'), 'brak punktu na liście'
     n = pg.evaluate("[...document.querySelectorAll('.leaflet-tile-container canvas')].length")

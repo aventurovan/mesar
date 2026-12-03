@@ -30,6 +30,7 @@ with sync_playwright() as p:
     if r.locator('#confirm').count(): r.locator('#confirm .acc, #confirm [data-ok]').first.click()
     r.wait_for_timeout(2000)
     cmd.click('[data-go$=mapa]'); cmd.wait_for_timeout(800)
+    cmd.click('.dtabs [data-go=dziennik]'); cmd.wait_for_timeout(500)
     assert 'znaleźliśmy' in cmd.inner_text('#dziennik').lower() or 'ślad' in cmd.inner_text('#dziennik').lower(), cmd.inner_text('#dziennik')[:300]
     cmd.click('.dhead [data-chat]'); cmd.wait_for_selector('[data-conv="r3"]', timeout=10000); cmd.click('[data-conv="r3"]')
     assert 'idziemy dalej w górę' in cmd.inner_text('#chatPanel')

@@ -57,14 +57,14 @@ with sync_playwright() as p:
     assert c.locator('.lypreset').count() == 6, 'własny zestaw zapisany'
     c.click('#lyPresetBtn'); c.wait_for_timeout(200)
     # pomiar z profilem
-    c.click('#measBtn'); c.wait_for_timeout(300); box = c.locator('#map').bounding_box()
+    c.click('[data-mt="mapa:measBtn"]'); c.wait_for_timeout(300); box = c.locator('#map').bounding_box()
     for fx, fy in ((0.35, 0.3), (0.45, 0.6), (0.6, 0.7)): c.mouse.click(box['x'] + box['width'] * fx, box['y'] + box['height'] * fy); c.wait_for_timeout(250)
     c.wait_for_selector('#measProf svg', timeout=8000); mt = c.inner_text('#measBox')
     assert 'Długość' in mt and 'Azymut' in mt and 'maks' in mt and '↑' in mt, mt
     c.screenshot(path=f'{OUT}/narzedzia_pomiar.png'); c.click('#measX'); c.wait_for_timeout(300)
     # pas wzdłuż linii
     c.click('.dtabs [data-go="@mapa"]'); c.click('.rail [data-go=sektory]'); c.wait_for_timeout(800); before = c.evaluate("JSON.parse(localStorage.getItem('mesar.sectors')||'[]').length")
-    c.click('#lineBtn'); c.wait_for_timeout(300); box = c.locator('#map').bounding_box()
+    c.click('[data-mt="sektory:lineBtn"]'); c.wait_for_timeout(300); box = c.locator('#map').bounding_box()
     for fx, fy in ((0.12, 0.55), (0.25, 0.65), (0.3, 0.8)): c.mouse.click(box['x'] + box['width'] * fx, box['y'] + box['height'] * fy); c.wait_for_timeout(250)
     c.click('[data-lw="100"]'); c.click('[data-ls="150"]'); c.wait_for_timeout(300)
     st = c.inner_text('#side'); assert 'Sektorów' in st and ' ha' in st, st

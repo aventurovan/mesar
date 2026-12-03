@@ -287,3 +287,20 @@ Zespoły → okno zespołu → „Drukuj kartę zadania”. Plik HTML (A4, przyc
 sektory, powierzchnia, powrót, zadania z kart sektorów, wektorowy szkic sektorów (bez podkładu — działa bez
 internetu) z narożnikami, skład z numerami radia, miejsce na zagrożenia, sprzęt i meldunek po powrocie.
 Karta nie zawiera danych osobowych z wywiadu. Kod: `exportTeamCard` w `export.js`, test `karta_zespolu_test.py`.
+
+## Mapa dowódcy — układ „styl 1” (3.12.2026)
+
+Zatwierdzona makieta: plansza „Styl 1 · kolory MeSAR”. Wdrożone:
+
+- **Pasek stanu** w górnym menu (od 1100 px szerokości): czas akcji, zachód słońca z odliczaniem, wiatr i temperatura
+  (z ostatniego odczytu IMGW), liczba słyszanych ratowników i zespołów.
+- **Listwa skrótów z lewej:** Zespoły, Sektory, Tropy, Pokrycie, **Cele** (zakładka „Cele” zniknęła z górnego menu).
+  Strzałka na dole chowa panel (`panelHid`), ikona otwiera go z powrotem; mapa zostaje ta sama.
+- **Pasek narzędzi nad mapą** (`#mtools`, wspólny dla wszystkich paneli): Nowy sektor, Pas wzdłuż linii, Punkt, Trop,
+  Cel, Pomiar, Obiekty OSM, Kręgi, Drukuj, Odtwarzanie. Narzędzie z innego panelu samo go otwiera. Stare przyciski
+  w panelach są ukryte w CSS i nadal obsługują kliknięcia (pasek wywołuje je przez `data-mt="panel:id"`).
+- **Etykiety sektorów:** nazwa · zespół, powierzchnia · % z raportu, ramka w kolorze statusu.
+- **Panel Zespoły** ma na dole wiadomość do wszystkich, Raport + GPX, Przekaż zmianę i Zakończ akcję (prawa kolumna
+  z dziennikiem została usunięta — Dziennik ma własną stronę).
+- Jeszcze nie ma: stałej osi czasu na dole (jest przycisk „Odtwarzanie”), przełącznika Dowódca / Ekran sztabu,
+  ikon wyszukiwania i druku w prawym pasku, baterii i czasu pakietu per zespół (są per ratownik).

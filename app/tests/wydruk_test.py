@@ -12,7 +12,7 @@ with sync_playwright() as p:
     c.goto('http://127.0.0.1:8772/index.html'); c.wait_for_timeout(600); c.click('#fullDemoBtn'); c.wait_for_timeout(15000)
     c.click('[data-go$=mapa]'); c.wait_for_timeout(800)
     for fmt, orient in [('A4', 'l'), ('A3', 'p')]:
-        c.click('#printBtn'); c.wait_for_selector('#printGo')
+        c.click('[data-mt="mapa:printBtn"]'); c.wait_for_selector('#printGo')
         c.click(f'[data-po="fmt:{fmt}"]'); c.click(f'[data-po="orient:{orient}"]'); c.click('#printGo')
         c.wait_for_selector('#pvMap .leaflet-tooltip.psec', timeout=10000); c.wait_for_timeout(9000)
         t = c.inner_text('#printView')

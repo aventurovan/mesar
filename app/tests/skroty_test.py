@@ -22,7 +22,7 @@ with sync_playwright() as p:
     c.keyboard.press('h'); c.keyboard.press('t'); c.wait_for_timeout(200); assert c.evaluate("JSON.parse(localStorage.getItem('mesar.trackMin'))") == 15
     c.keyboard.press('p'); c.wait_for_timeout(300); assert c.locator('#measBox:not(.hidden)').count() == 1
     c.keyboard.press('Escape'); c.wait_for_timeout(300); assert c.locator('#measBox:not(.hidden)').count() == 0
-    c.keyboard.press('n'); c.wait_for_timeout(500); assert dtab() == 'sektory' and 'Rysuję' in c.inner_text('#drawBtn')
+    c.keyboard.press('n'); c.wait_for_timeout(500); assert dtab() == 'sektory' and 'Rysuję' in c.inner_text('[data-mt="sektory:drawBtn"]')
     c.keyboard.press('Escape'); c.wait_for_timeout(300)
     # edycja skrótów: kolizje i własne przypisanie
     c.keyboard.press('?'); c.wait_for_selector('[data-kset="fit"]')

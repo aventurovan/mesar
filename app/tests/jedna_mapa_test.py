@@ -18,10 +18,11 @@ with sync_playwright() as p:
     assert '@mapa' in tabs and not {'sektory', 'znaleziska', 'pokrycie'} & set(tabs), tabs
     c.click('.dtabs [data-go="@mapa"]'); c.wait_for_timeout(800)
     rail = c.evaluate("[...document.querySelectorAll('.rail [data-go]')].map((b) => b.dataset.go)")
-    assert rail == ['mapa', 'sektory', 'znaleziska', 'pokrycie'], rail
+    assert rail == ['mapa', 'sektory', 'znaleziska', 'pokrycie', 'cele'], rail
+    assert 'cele' not in tabs and c.locator('#mtools [data-mt]').count() >= 6
     POS = "() => { const t = document.querySelector('.leaflet-map-pane'), r = document.querySelector('.dmap').getBoundingClientRect(); const m = window.__mapId = window.__mapId || Math.random(); document.querySelector('#map').dataset.same = document.querySelector('#map').dataset.same || m; return [document.querySelector('#map').dataset.same, t.style.transform, Math.round(r.left)]; }"
     first = c.evaluate(POS)
-    for mode in ['sektory', 'znaleziska', 'pokrycie', 'mapa', 'sektory']:
+    for mode in ['sektory', 'znaleziska', 'pokrycie', 'cele', 'mapa', 'sektory']:
         c.click(f'.rail [data-go={mode}]'); c.wait_for_timeout(900)
         assert c.locator('.rail button.on').get_attribute('data-go') == mode
         assert c.locator('.dtabs button.on').get_attribute('data-go') == '@mapa'
@@ -30,6 +31,15 @@ with sync_playwright() as p:
         assert pl[2] <= m[0] + 1, f'{mode}: panel nie jest z lewej strony mapy {pl} {m}'
         assert ly[2] > m[2] - 220 and ly[1] < m[1] + 80, f'{mode}: warstwy nie w prawym górnym rogu {ly} {m}'
         assert c.locator('.leaflet-overlay-pane path.leaflet-interactive').count() > 0, f'{mode}: brak sektorów na mapie'
+    # chowany panel: strzałka chowa, ikona otwiera; mapa zostaje
+    c.click('#railHide'); c.wait_for_timeout(500); assert c.locator('.dbody.onemap > .dcol.r.pl').is_hidden()
+    assert c.evaluate(POS)[0] == first[0]
+    c.click('.rail [data-go=sektory]'); c.wait_for_timeout(500); assert c.locator('.dbody.onemap > .dcol.r.pl').is_visible()
+    # pasek narzędzi: narzędzie z innego panelu samo go otwiera
+    c.click('.rail [data-go=mapa]'); c.wait_for_timeout(600); c.click('#mtools [data-mt="sektory:drawBtn"]'); c.wait_for_timeout(700)
+    assert c.locator('.rail button.on').get_attribute('data-go') == 'sektory' and 'Rysuję' in c.inner_text('#mtools')
+    c.click('#mtools [data-mt="sektory:drawBtn"]'); c.wait_for_timeout(500); assert 'Nowy sektor' in c.inner_text('#mtools')
+    assert c.locator('.seclab').count() > 0
     # ptaszek „na mapie” chowa sektory
     n_on = c.locator('.leaflet-overlay-pane path').count()
     c.uncheck('[data-visq=sektory]'); c.wait_for_timeout(300); n_off = c.locator('.leaflet-overlay-pane path').count()

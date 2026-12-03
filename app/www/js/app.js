@@ -154,7 +154,7 @@ function toast(text, ms = 4000) {
   t.innerHTML = `<span class="tx"></span>${toastN ? `<span class="tn">+${toastN}</span>` : ''}<button aria-label="Zamknij">✕</button>`;
   t.querySelector('.tx').textContent = text; t.querySelector('button').onclick = () => t.classList.add('hidden');
   const dm = me.isCmd && innerWidth >= 900 ? document.querySelector('.dmap') : null, r = dm && dm.getBoundingClientRect();
-  t.style.top = r ? r.top + 64 + 'px' : ''; t.style.left = r ? r.left + 12 + 'px' : ''; t.style.right = r ? Math.max(12, innerWidth - r.right + 12) + 'px' : '';
+  const mt = r && $('mtools') ? $('mtools').getBoundingClientRect() : null; t.style.top = r ? (mt && mt.height ? mt.bottom + 8 : r.top + 64) + 'px' : ''; t.style.left = r ? r.left + 12 + 'px' : ''; t.style.right = r ? Math.max(12, innerWidth - r.right + 12) + 'px' : '';
   t.classList.remove('hidden');
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), Math.max(ms, toastN ? 6000 : 0));
   navigator.vibrate?.([200, 100, 200]);
@@ -228,8 +228,8 @@ function holdButton(el, ms, fn) {
 /* ---------- nawigacja ---------- */
 const TABS_R = [['mapa', 'Mapa', IC.map], ['meldunki', 'Meldunki', IC.msg], ['punkt', 'Punkty', IC.pin], ['start', 'Menu', IC.menu]];
 /* jedna mapa: Ludzie, Sektory, Tropy, Pokrycie i Dziennik to tryby tej samej strony (listwa z lewej), nie osobne zakładki */
-const MAPTABS = ['mapa', 'sektory', 'znaleziska', 'pokrycie'];
-const DTABS = [['wywiad', 'Wywiad'], ['@mapa', 'Mapa'], ['dziennik', 'Dziennik'], ['zespoly', 'Zespoły'], ['cele', 'Cele'], ['zadania', 'Zadania'], ['lacznosc', 'Łączność'], ['warunki', 'Warunki']];
+const MAPTABS = ['mapa', 'sektory', 'znaleziska', 'pokrycie', 'cele'];
+const DTABS = [['wywiad', 'Wywiad'], ['@mapa', 'Mapa'], ['dziennik', 'Dziennik'], ['zespoly', 'Zespoły'], ['zadania', 'Zadania'], ['lacznosc', 'Łączność'], ['warunki', 'Warunki']];
 /** współrzędne w formacie wybranym w Ustawieniach (DD / DMS / UTM / MGRS) */
 const ll = (lat, lon) => fmtLL(lat, lon, store.get('coordFmt', 'dd'));
 /* Wywiad: ostatnie znane miejsce — mapa na cały ekran, współrzędne albo adres */
@@ -287,7 +287,7 @@ async function lkpSearch() {
     res.querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => { const x = list[+b.dataset.i]; res.classList.add('hidden'); setLkp(+x.lat, +x.lon, 16); }));
   } catch { res.innerHTML = '<div class="t13 muted" style="padding:8px 10px">Wyszukiwanie adresu wymaga internetu. Współrzędne działają zawsze.</div>'; }
 }
-function go(s) { if (s === '@mapa') { const mm = store.get('mapMode', 'mapa'); s = MAPTABS.includes(dtab) || !MAPTABS.includes(mm) ? 'mapa' : mm; } if (me.isCmd && MAPTABS.includes(s)) store.set('mapMode', s); if (RP.on && s !== 'mapa') rpClose(); celFit = false; lkpFull = false; linePts = null; measPts = null; celAdd = false; presetMenu = false; if (layerDraw && $('sheet')) { $('sheet').remove(); layerDraw = null; } document.body.classList.remove('lyopen'); if (me.isCmd) { dtab = s; store.set('dtab', s); } else { screen = s; store.set('screen', s); } if (!(me.isCmd && map && MAPTABS.includes(render.key) && MAPTABS.includes(s))) destroyMap(); else fitClues.k = clueSel; render(true); }
+function go(s) { if (s === '@mapa') { const mm = store.get('mapMode', 'mapa'); s = MAPTABS.includes(dtab) || !MAPTABS.includes(mm) ? 'mapa' : mm; } if (me.isCmd && MAPTABS.includes(s)) store.set('mapMode', s); if (RP.on && s !== 'mapa') rpClose(); celFit = false; lkpFull = false; linePts = null; measPts = null; celAdd = false; presetMenu = false; if (layerDraw && $('sheet')) { $('sheet').remove(); layerDraw = null; } document.body.classList.remove('lyopen'); if (me.isCmd) { dtab = s; store.set('dtab', s); } else { screen = s; store.set('screen', s); } if (!(me.isCmd && map && MAPTABS.includes(render.key) && MAPTABS.includes(s))) destroyMap(); else { fitClues.k = clueSel; celFit = true; } render(true); }
 function renderTabs() {
   // pasek dolny tylko na mapie ratownika (podstrony mają przycisk „wstecz”, jak na makiecie)
   if (me.isCmd) { tabsEl.classList.add('hidden'); return; }
@@ -480,7 +480,7 @@ function drawSectors(mine) {
     const pg = L.polygon(shape.map((p) => [p.lat, p.lon]), { color: sel ? cssv('--text') : col, weight: sel ? 3 : 2, dashArray: dashed ? '7 6' : null, fillColor: col, fillOpacity: s.status === 5 ? 0.35 : 0.13 }).addTo(layers);
     if (me.isCmd) {
       pg.on('click', (e) => { if (drawPts || linePts || measPts || pointMode || tropMode || celAdd || !MAPTABS.includes(dtab)) return; L.DomEvent.stop(e); if (dtab === 'sektory') { selSector = s.no; edit = null; render(true); } secPopup(s.no, e.latlng); });
-      tip(pg, `${secName(s.no)}${s.pct ? ' · ' + s.pct + '%' : ''}`, 'mlbox', 'center', [0, 0]);
+      tip(pg, `<div class="seclab" style="border-color:${col}"><b>${esc(secName(s.no))}${s.team ? ' · ' + esc(teamName(s.team)) : ''}</b><span>${areaHa(s.points).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} ha${s.pct ? ' · ' + s.pct + '%' : ''}</span></div>`, 'mlbox seclabw', 'center', [0, 0]);
       if (sel && dtab === 'sektory' && !drawPts) {   // narożniki do przeciągania
         const cur = shape.map((p) => ({ lat: p.lat, lon: p.lon }));
         cur.forEach((p, i) => {
@@ -741,8 +741,10 @@ function droneItem(d) {
 }
 /* przekazywanie pozycji drona do ratowników (radio + internet), co minutę */
 setInterval(() => { if (!me.isCmd || !A.action || !store.get('droneRelay', false)) return; activeDrones(30e3).forEach((d, i) => setTimeout(() => sendDrone(d).catch(() => {}), i * 2000)); }, 60e3);
+function refreshTools() { const mt = $('mtools'); if (mt) { const h = mapToolsInner(); if (h !== mt.dataset.h) { mt.dataset.h = h; mt.innerHTML = h; bindTools(); } } }
 function updateMap() {
   if (!map) return;
+  refreshTools();   // pasek narzędzi nadąża za stanem (rysowanie, pomiar, liczba obiektów)
   layers.clearLayers();
   if (me.isCmd && dtab === 'wywiad') { drawSaria(); return drawLkp(); }
   if (visMapTab() && visOn('saria')) drawSaria(true);
@@ -1090,10 +1092,39 @@ function hdrChips() {
   const inet = netEnabled() ? `<span class="chip ${NS.state === 'on' ? 'ok' : 'warn'}"><span class="d"></span>${NS.state === 'on' ? 'Internet' + (NS.peers ? ' · ' + NS.peers : '') : 'Internet —'}</span>` : '';
   return `${dchip}${noise}${inet}${radio}`;
 }
-const RIC = { sek: '<path d="M4 7l8-3 8 4-2 10-9 2z"/>', trop: '<path d="M4 19c4-1 3-6 7-7s4-6 9-7"/><circle cx="4" cy="19" r="1.5"/><circle cx="20" cy="5" r="1.5"/>', pok: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 14l6-6M9 20 20 9M4 20l3-3"/>', lud: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14c2 0 4 1.5 4 4"/>', log: '<path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/>' };
-const RAIL = [['mapa', 'Ludzie', RIC.lud], ['sektory', 'Sektory', RIC.sek], ['znaleziska', 'Tropy', RIC.trop], ['pokrycie', 'Pokrycie', RIC.pok]];
+const RIC = { cel: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>', hide: '<path d="M14 6l-6 6 6 6"/>', show: '<path d="M10 6l6 6-6 6"/>', sek: '<path d="M4 7l8-3 8 4-2 10-9 2z"/>', trop: '<path d="M4 19c4-1 3-6 7-7s4-6 9-7"/><circle cx="4" cy="19" r="1.5"/><circle cx="20" cy="5" r="1.5"/>', pok: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 14l6-6M9 20 20 9M4 20l3-3"/>', lud: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14c2 0 4 1.5 4 4"/>', log: '<path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/>' };
+const RAIL = [['mapa', 'Zespoły', RIC.lud], ['sektory', 'Sektory', RIC.sek], ['znaleziska', 'Tropy', RIC.trop], ['pokrycie', 'Pokrycie', RIC.pok], ['cele', 'Cele', RIC.cel]];
 const railN = (k) => (k === 'dziennik' ? logUnacked() : k === 'znaleziska' ? clues().length : k === 'sektory' ? A.sectors.size : 0);
-const rail = () => `<nav class="rail" aria-label="Tryby mapy">${RAIL.map(([k, n, ic]) => `<button data-go="${k}" class="${dtab === k ? 'on' : ''}">${svg(ic)}<span>${n}</span><span class="badge ${k === 'dziennik' ? '' : 'q'} ${railN(k) ? '' : 'hidden'}" data-railb="${k}">${railN(k)}</span></button>`).join('')}</nav>`;
+const rail = () => `<nav class="rail" aria-label="Tryby mapy">${RAIL.map(([k, n, ic]) => `<button data-go="${k}" class="${dtab === k ? 'on' : ''}">${svg(ic)}<span>${n}</span><span class="badge q ${railN(k) ? '' : 'hidden'}" data-railb="${k}">${railN(k)}</span></button>`).join('')}<span style="flex:1"></span><button id="railHide" aria-label="${panelHid() ? 'Pokaż panel' : 'Schowaj panel'}" title="${panelHid() ? 'Pokaż panel' : 'Schowaj panel'}">${svg(panelHid() ? RIC.show : RIC.hide)}</button></nav>`;
+const panelHid = () => store.get('panelHid', false);
+const onemapCls = () => `dbody onemap${panelHid() ? ' phid' : ''}`;
+/* jeden pasek narzędzi nad mapą we wszystkich panelach; narzędzie należące do innego panelu samo go otwiera */
+function mapToolsInner() {
+  const b = (to, t, on = false) => `<button class="btn small ${on ? 'on' : ''}" data-mt="${to}">${t}</button>`;
+  return b('sektory:drawBtn', drawPts ? `Rysuję… ${drawPts.length}/5` : 'Nowy sektor', !!drawPts) + (drawPts && drawPts.length ? b('sektory:undoBtn', 'Cofnij punkt') : '')
+    + (drawPts ? '' : b('sektory:lineBtn', linePts ? 'Rysuję linię…' : 'Pas wzdłuż linii', !!linePts)) + (linePts && linePts.length ? b('sektory:lineUndo', 'Cofnij punkt') : '')
+    + b('mapa:ptBtn', pointMode ? 'Dotknij mapy…' : 'Punkt', pointMode) + b('znaleziska:tropBtn', tropMode ? 'Dotknij mapy…' : 'Trop', tropMode) + b('cele:celAddBtn', celAdd ? 'Dotknij mapy…' : 'Cel', celAdd)
+    + b('mapa:measBtn', 'Pomiar', !!measPts) + b('mapa:osmBtn', 'Obiekty OSM' + (OS.on && OS.list.length ? ' · ' + OS.list.length : ''), OS.on && OS.list.length > 0)
+    + (wyw.lkp ? b('mapa:ringsBtn', 'Kręgi', store.get('ringsOn', true)) : '') + b('mapa:printBtn', 'Drukuj') + (A.action ? b('mapa:rpBtn', 'Odtwarzanie', RP.on) : '');
+}
+const mapTools = () => `<div class="mtools" id="mtools">${mapToolsInner()}</div>`;
+function bindTools() {
+  app.querySelectorAll('[data-mt]').forEach((b) => (b.onclick = () => {
+    const [mode, id] = b.dataset.mt.split(':'), run = () => { $(id)?.click(); setTimeout(() => { if ($('mtools')) { $('mtools').innerHTML = mapToolsInner(); bindTools(); } }, 80); };
+    if (dtab !== mode) { go(mode); setTimeout(run, 80); } else run();
+  }));
+}
+/* pasek stanu akcji w górnym menu: czas, zachód słońca, pogoda, siły */
+function statusPills() {
+  const a = A.action, c = wxPoint(), out = [];
+  if (a) out.push(`czas akcji <b data-clock="${a.startedAt}">${fmtClock(Date.now() - a.startedAt)}</b>`);
+  if (c) { const noon = new Date(); noon.setHours(12, 0, 0, 0); const sun = sunInfo(c.lat, c.lon, noon), left = sun && sun.set ? sun.set - Date.now() : null;
+    if (left != null) out.push(left > 0 ? `zachód ${hhmm(sun.set)} · za <b class="${left < 3600e3 ? 'warn' : ''}">${fmtClock(left).slice(0, 5)}</b>` : '<b class="warn">po zachodzie</b>'); }
+  const st = (lastConditions() || {}).station;
+  if (st && st.temp != null) out.push(`${st.wind != null ? `wiatr ${Math.round(st.wind * 3.6)} km/h ${dirName(st.dir) || ''} · ` : ''}${Math.round(st.temp)}°C`);
+  if (a) { const n = membersList().filter((m) => m.id !== 0 && m.heard).length; out.push(`<b class="ok">${n}</b> w terenie · ${A.teams.size} zesp.`); }
+  return out.length ? `<span class="stbar">${out.map((x) => `<span>${x}</span>`).join('')}</span>` : '';
+}
 function updRail() { document.querySelectorAll('[data-railb]').forEach((b) => { const n = railN(b.dataset.railb); b.textContent = n; b.classList.toggle('hidden', !n); }); }
 const visChk = (k) => `<label class="vischk"><input type="checkbox" data-visq="${k}" ${visOn(k) ? 'checked' : ''}> na mapie</label>`;
 const layersBtn = () => `<div style="position:absolute;right:12px;top:12px;z-index:601"><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button></div>`;
@@ -1102,7 +1133,7 @@ function dHeader() {
   const sub = dtab === 'mapa' && act ? `<span data-clock="${act.startedAt}">${fmtClock(Date.now() - act.startedAt)}</span> · ${S.self?.sf ? 'SF' + S.self.sf : 'SF6'} · ${esc(channelCfg().name)} · tryb akcji` : act && dtab !== 'wywiad' ? DSUB[dtab] || '' : DSUB[dtab] || 'brak akcji';
   return `<div class="dhead"><div class="row" style="gap:14px;min-width:0"><h1>${act ? esc(act.name) : '[Nazwa akcji]'}</h1><span class="t13 muted" style="white-space:nowrap">${sub}</span></div>
     <div class="row"><span id="hdrChips" class="row">${hdrChips()}</span>${A.action ? chatBtn() : ''}${themeBtn()}${innerWidth >= 900 && keysOn() ? '<button class="ibtn" id="keysBtn" aria-label="Skróty klawiszowe" title="Skróty klawiszowe (?)" style="font-weight:800;font-size:18px">?</button>' : ''}<button class="ibtn" data-go="ustawienia" aria-label="Ustawienia">${svg(IC.gear)}</button><button class="btn small" id="sf9Btn" style="min-height:44px">Tryb awaryjny SF9</button><button class="btn acc small" id="apelBtn" style="min-height:44px;min-width:80px">Apel</button></div></div>
-    <div class="dtabs">${DTABS.map(([k, n]) => `<button data-go="${k}" class="${dtab === k || (k === '@mapa' && MAPTABS.includes(dtab)) ? 'on' : ''}">${n}${k === 'dziennik' ? ` <span class="badge ${logUnacked() ? '' : 'hidden'}" data-railb="dziennik">${logUnacked()}</span>` : ''}</button>`).join('')}</div>
+    <div class="dtabs">${DTABS.map(([k, n]) => `<button data-go="${k}" class="${dtab === k || (k === '@mapa' && MAPTABS.includes(dtab)) ? 'on' : ''}">${n}${k === 'dziennik' ? ` <span class="badge ${logUnacked() ? '' : 'hidden'}" data-railb="dziennik">${logUnacked()}</span>` : ''}</button>`).join('')}${statusPills()}</div>
     <div id="alarmBar">${alarmBar()}</div>`;
 }
 /* pasek alarmów kontroli czasu: brak kontaktu z ratownikiem, spóźniony powrót */
@@ -1291,22 +1322,18 @@ const droneListHtml = () => {
 const apelTxt = (list) => (A.apel ? `Ostatni apel ${hhmm(A.apel.at)} · ${A.apel.replies.size}/${list.filter((m) => m.heard).length} odpowiedzi` : 'Apel: jeszcze nie było');
 function scrMapaD() {
   const list = membersList().filter((m) => m.id !== 0);
-  return `${dHeader()}<div class="dbody onemap">${rail()}
+  return `${dHeader()}<div class="${onemapCls()}">${rail()}
     <div class="dcol l"><div class="row between"><div class="sec" id="obsN">Obsada · ${list.length}</div>${visChk('ludzie')}</div><div class="list" id="obsada">${list.map(obsadaItem).join('') || '<div class="t13 muted">Nikt jeszcze nie nadaje</div>'}</div>
       <div id="droneList">${droneListHtml()}</div>
-      <div style="flex:1"></div><div class="t12 muted" id="apelInfo" style="border:1px dashed var(--bord);border-radius:12px;padding:10px 12px">${apelTxt(list)}</div></div>
-    <div class="dmap"><div id="map" class="map"></div>
-      <div class="chips" id="secChips">${secChips()}</div>
-      <div style="position:absolute;right:12px;top:12px;z-index:601;display:flex;flex-direction:column;gap:8px;align-items:flex-end"><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button>${wyw.lkp ? `<button class="btn small ${store.get('ringsOn', true) ? 'on' : ''}" id="ringsBtn" style="background:var(--surf)">Kręgi ISRID</button>` : ''}<button class="btn small ${pointMode ? 'on' : ''}" id="ptBtn" style="background:var(--surf)">${pointMode ? 'Dotknij mapy…' : '+ Punkt'}</button><button class="btn small ${OS.on && OS.list.length ? 'on' : ''}" id="osmBtn" style="background:var(--surf)">Obiekty OSM${OS.on && OS.list.length ? ' · ' + OS.list.length : ''}</button><button class="btn small ${measPts ? 'on' : ''}" id="measBtn" style="background:${measPts ? '' : 'var(--surf)'}">Pomiar</button><button class="btn small" id="printBtn" style="background:var(--surf)">Drukuj</button>${A.action ? `<button class="btn small ${RP.on ? 'on' : ''}" id="rpBtn" style="background:${RP.on ? '' : 'var(--surf)'}">Odtwarzanie</button>` : ''}</div>${rpBar()}
+      <div style="flex:1"></div><div class="t12 muted" id="apelInfo" style="border:1px dashed var(--bord);border-radius:12px;padding:10px 12px">${apelTxt(list)}</div>
+      <div class="row"><input id="bcText" maxlength="24" placeholder="Wiadomość do wszystkich" aria-label="Wiadomość do wszystkich (do 12 znaków)"><button class="btn acc small" id="bcBtn" style="min-height:48px">Wyślij</button></div>
+      <div class="row"><button class="btn small grow" data-report ${A.action ? '' : 'disabled'}>Raport + GPX</button><button class="btn small grow" data-handover ${A.action ? '' : 'disabled'}>Przekaż zmianę</button><button class="btn small grow" id="endBtn" ${A.action ? '' : 'disabled'}>Zakończ akcję</button></div></div>
+    <div class="dmap"><div id="map" class="map"></div>${mapTools()}
+            <div class="rt" style="position:absolute;right:12px;top:12px;z-index:601;display:flex;flex-direction:column;gap:8px;align-items:flex-end"><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button>${wyw.lkp ? `<button class="btn small ${store.get('ringsOn', true) ? 'on' : ''}" id="ringsBtn" style="background:var(--surf)">Kręgi ISRID</button>` : ''}<button class="btn small ${pointMode ? 'on' : ''}" id="ptBtn" style="background:var(--surf)">${pointMode ? 'Dotknij mapy…' : '+ Punkt'}</button><button class="btn small ${OS.on && OS.list.length ? 'on' : ''}" id="osmBtn" style="background:var(--surf)">Obiekty OSM${OS.on && OS.list.length ? ' · ' + OS.list.length : ''}</button><button class="btn small ${measPts ? 'on' : ''}" id="measBtn" style="background:${measPts ? '' : 'var(--surf)'}">Pomiar</button><button class="btn small" id="printBtn" style="background:var(--surf)">Drukuj</button>${A.action ? `<button class="btn small ${RP.on ? 'on' : ''}" id="rpBtn" style="background:${RP.on ? '' : 'var(--surf)'}">Odtwarzanie</button>` : ''}</div>${rpBar()}
       <div id="measBox" class="measbox hidden"></div>
       <div class="br"><span class="chip" id="airChip" style="border-radius:10px;padding:8px 12px">Kanał zajęty ${myAirPct().toFixed(1)}% · ostatnia godzina</span></div>
     </div>
-    <div class="dcol r"><div class="row between"><div class="sec">Dziennik</div><button class="btn small" data-go="dziennik" style="min-height:32px">Cały dziennik</button></div><div class="list" id="dziennik" data-n="40">${(logFilter = 'all', logWho = null, logList(40))}</div>
-      <div style="flex:1"></div>
-      <label for="bcText">Wiadomość do wszystkich (do 12 znaków)</label>
-      <div class="row"><input id="bcText" maxlength="24" placeholder="np. zbiórka przy wozie"><button class="btn acc small" id="bcBtn" style="min-height:48px">Wyślij</button></div>
-      <div class="row"><button class="btn grow" data-report ${A.action ? '' : 'disabled'}>Raport + GPX</button><button class="btn grow" data-handover ${A.action ? '' : 'disabled'}>Przekaż zmianę</button><button class="btn grow" id="endBtn" ${A.action ? '' : 'disabled'}>Zakończ akcję</button></div>
-    </div></div>`;
+    </div>`;
 }
 
 /* ---------- dowódca: Zespoły (dowolna liczba, rodzaj, jednostka, ratownicy z radiem i bez) ---------- */
@@ -1623,8 +1650,8 @@ function secPopup(no, ll) {
   el.querySelectorAll('[data-sp]').forEach((b) => (b.onclick = () => acts[b.dataset.sp]()));
 }
 function scrSektory() {
-  return `${dHeader()}<div class="dbody onemap">${rail()}
-    <div class="dmap"><div id="map" class="map"></div>
+  return `${dHeader()}<div class="${onemapCls()}">${rail()}
+    <div class="dmap"><div id="map" class="map"></div>${mapTools()}
       <div style="position:absolute;right:12px;top:12px;z-index:601"><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button></div>
       <div class="chips"><button class="btn small ${drawPts ? 'on' : ''}" id="drawBtn" style="background:${drawPts ? '' : 'var(--surf)'}">${drawPts ? `Rysuję… ${drawPts.length}/5` : 'Rysuj wielokąt'}</button>${drawPts && drawPts.length ? '<button class="btn small" id="undoBtn">Cofnij punkt</button>' : ''}${drawPts ? '' : `<button class="btn small ${linePts ? 'on' : ''}" id="lineBtn" style="background:${linePts ? '' : 'var(--surf)'}">${linePts ? 'Rysuję linię…' : 'Pas wzdłuż linii'}</button>`}${linePts && linePts.length ? '<button class="btn small" id="lineUndo">Cofnij punkt</button>' : ''}</div>
     </div>
@@ -1651,7 +1678,7 @@ function pickCel(c) {
   }
   updateMap(); renderSide();
 }
-const celAddUi = () => { const b = $('celAddBtn'); if (b) { b.classList.toggle('on', celAdd); b.style.background = celAdd ? '' : 'var(--surf)'; b.textContent = celAdd ? 'Dotknij mapy…' : '+ Cel z mapy'; } };
+const celAddUi = () => { setTimeout(refreshTools, 0); const b = $('celAddBtn'); if (b) { b.classList.toggle('on', celAdd); b.style.background = celAdd ? '' : 'var(--surf)'; b.textContent = celAdd ? 'Dotknij mapy…' : '+ Cel z mapy'; } };
 function drawCele() {
   const st = celStart(), acc = cssv('--acc');
   if (!celFit && map && st) {   // pierwszy raz na tej zakładce: pokaż start, cele i blokady naraz
@@ -1679,12 +1706,11 @@ function drawCele() {
   if (st && !(sariaCfg().actionId && SP.plan)) L.circleMarker([st.lat, st.lon], { radius: 8, color: '#fff', weight: 3, fillColor: cssv('--red'), fillOpacity: 1, interactive: false }).addTo(layers);
 }
 function scrCele() {
-  return `${dHeader()}<div class="dbody">
-    <div class="dmap"><div id="map" class="map"></div>
-      <div style="position:absolute;right:12px;top:12px;z-index:601;display:flex;flex-direction:column;gap:8px;align-items:flex-end"><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button></div>
-      <div class="chips"><button class="btn small ${celAdd ? 'on' : ''}" id="celAddBtn" style="background:${celAdd ? '' : 'var(--surf)'}">${celAdd ? 'Dotknij mapy…' : '+ Cel z mapy'}</button></div>
-    </div>
-    <div class="dcol r" style="width:360px" id="side"></div></div>`;
+  return `${dHeader()}<div class="${onemapCls()}">${rail()}
+    <div class="dcol r pl" style="width:360px" id="side"></div>
+    <div class="dmap"><div id="map" class="map"></div>${mapTools()}${layersBtn()}
+      <div class="chips"><button class="btn small ${celAdd ? 'on' : ''}" id="celAddBtn">${celAdd ? 'Dotknij mapy…' : '+ Cel z mapy'}</button></div>
+    </div></div>`;
 }
 function celeSide(el) {
   const st = celStart(), cele = planCele(), posts = planPosts(), osmL = celOsm(), own = store.get('celeOwn', []), c = celSel, hasSaria = !!(sariaCfg().actionId && SP.plan);
@@ -2034,9 +2060,9 @@ function scrZnaleziska() {
         ${e.lat != null ? `<div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn small" data-tlkp="${k}">Ustaw jako ostatnie znane miejsce</button><button class="btn small" data-tpt="${k}">Punkt dla zespołów</button></div>` : ''}`}</div>`;
   }).join('');
   const cnt = (n) => list.filter((e) => e.code !== REPORT.FOUND && tropSt(A.clueMeta[clueKey(e)] || {}) === n).length;
-  return `${dHeader()}<div class="dbody onemap">${rail()}
-    <div class="dmap"><div id="map" class="map"></div>
-      <div style="position:absolute;right:12px;top:12px;z-index:601;display:flex;flex-direction:column;gap:8px;align-items:flex-end"><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button><button class="btn small ${tropMode ? 'on' : ''}" id="tropBtn" style="background:var(--surf)">${tropMode ? 'Dotknij mapy…' : '+ Trop'}</button></div></div>
+  return `${dHeader()}<div class="${onemapCls()}">${rail()}
+    <div class="dmap"><div id="map" class="map"></div>${mapTools()}
+      <div class="rt" style="position:absolute;right:12px;top:12px;z-index:601;display:flex;flex-direction:column;gap:8px;align-items:flex-end"><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button><button class="btn small ${tropMode ? 'on' : ''}" id="tropBtn" style="background:var(--surf)">${tropMode ? 'Dotknij mapy…' : '+ Trop'}</button></div></div>
     <div class="dcol r pl" style="width:380px"><div class="row between"><div class="sec">Tropy · ${list.length}</div>${visChk('tropy')}</div><div class="row between"><span class="t12 muted">nowe ${cnt(0)} · sprawdzane ${cnt(1)} · potwierdzone ${cnt(2)}</span></div>
       <div class="list">${items || '<div class="t13 muted">Brak tropów. Ratownicy zgłaszają znaleziska przyciskiem „Ślad” albo „Znalezisko…”. Informacje od świadków, z kamer i od przewodnika psa dodajesz przyciskiem „+ Trop” na mapie.</div>'}</div>
       <div style="flex:1"></div>
@@ -2075,8 +2101,8 @@ function drawCovTracks() {
 }
 function scrPokrycie() {
   const secs = [...A.sectors.values()].map((s) => ({ s, pct: coverage(s) }));
-  return `${dHeader()}<div class="dbody onemap">${rail()}
-    <div class="dmap"><div id="map" class="map"></div>${layersBtn()}<div class="bl legend"><span class="row" style="gap:6px"><span class="sq" style="background:var(--ok)"></span>pokryte</span><span class="row" style="gap:6px"><span style="width:14px;height:2px;background:var(--acc)"></span>ślad</span></div></div>
+  return `${dHeader()}<div class="${onemapCls()}">${rail()}
+    <div class="dmap"><div id="map" class="map"></div>${mapTools()}${layersBtn()}<div class="bl legend"><span class="row" style="gap:6px"><span class="sq" style="background:var(--ok)"></span>pokryte</span><span class="row" style="gap:6px"><span style="width:14px;height:2px;background:var(--acc)"></span>ślad</span></div></div>
     <div class="dcol r pl" style="width:330px">
       <div class="row between"><div class="sec">Pokrycie</div>${visChk('pokrycie')}</div>
       <div class="sec">Promień wykrywania</div>
@@ -2582,6 +2608,10 @@ function bind() {
   app.querySelectorAll('[data-logok]').forEach((b) => (b.onclick = () => { ackLog(b.dataset.logok); render(true); }));
   app.querySelectorAll('[data-chatopen]').forEach((b) => (b.onclick = () => openChat()));
   app.querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => go(b.dataset.go)));
+  // listwa: ikona otwiera panel (także schowany); strzałka na dole chowa go
+  app.querySelectorAll('.rail [data-go]').forEach((b) => (b.onclick = () => { const k = b.dataset.go, was = panelHid(); if (was) store.set('panelHid', false); if (k !== dtab) go(k); else if (was) render(true); }));
+  if ($('railHide')) $('railHide').onclick = () => { store.set('panelHid', !panelHid()); render(true); };
+  bindTools();
   app.querySelectorAll('[data-rep]').forEach((b) => (b.onclick = () => {
     const code = +b.dataset.rep, t = b.dataset.text || ($('repText') ? $('repText').value : '');
     if (code === REPORT.CLUE) { clueSheet(t); if ($('repText')) $('repText').value = ''; return; }

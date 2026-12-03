@@ -28,6 +28,7 @@ with sync_playwright() as p:
     r.wait_for_selector('text=✓ Dowódca', timeout=10000)
     r.screenshot(path=f'{OUT}/net_ratownik.png')
     cmd.click('[data-go$=mapa]'); cmd.wait_for_timeout(800)
+    cmd.click('.dtabs [data-go=dziennik]'); cmd.wait_for_timeout(500)
     assert 'czapka' in cmd.inner_text('#dziennik'), 'dowódca nie widzi meldunku'
     cmd.screenshot(path=f'{OUT}/net_dowodca.png')
     assert not errs, errs

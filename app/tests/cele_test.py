@@ -31,7 +31,7 @@ try:
         pg.goto('http://127.0.0.1:8798/index.html'); pg.wait_for_timeout(1800)
         if 'cel0' not in pg.inner_text('#app'): pg.click('#srList'); pg.wait_for_timeout(600); pg.click('[data-sract="act_TEST_BESKIDY"]'); pg.wait_for_timeout(1200)
         t = pg.inner_text('#app'); assert 'cel0' in t and 'cel1' in t, t[-600:]
-        pg.click('.dtabs [data-go=cele]'); pg.wait_for_timeout(1200)
+        pg.click('.dtabs [data-go="@mapa"]'); pg.click('.rail [data-go=cele]'); pg.wait_for_timeout(1200)
         side = pg.inner_text('#side')
         assert 'Start: miejsce ostatniego widzenia (SARIA)' in side, side[:300]
         assert 'niezwalidowane na polskich danych' in side and 'waga 36%' in side and 'waga 12%' in side, 'cele z wagą i zastrzeżeniem'
@@ -57,8 +57,8 @@ try:
         pg.click('[data-celrep="post"]'); pg.wait_for_timeout(700)
         ob = get('/_inbox')['observations']; assert ob and ob[-1]['type'] == 'post_obsadzony' and ob[-1]['post_id'] == 'P1' and isinstance(ob[-1]['plan_version'], int), ob
         # własny cel z mapy
-        pg.click('#celAddBtn'); pg.wait_for_timeout(300); box = pg.locator('#map').bounding_box(); pg.mouse.click(box['x'] + box['width'] * 0.3, box['y'] + box['height'] * 0.7); pg.wait_for_timeout(1200)
-        assert 'własne cele' in pg.inner_text('#side').lower() and pg.locator('#celDel').count() == 1 and pg.inner_text('#celAddBtn') == '+ Cel z mapy'
+        pg.click('[data-mt="cele:celAddBtn"]'); pg.wait_for_timeout(300); box = pg.locator('#map').bounding_box(); pg.mouse.click(box['x'] + box['width'] * 0.3, box['y'] + box['height'] * 0.7); pg.wait_for_timeout(1200)
+        assert 'własne cele' in pg.inner_text('#side').lower() and pg.locator('#celDel').count() == 1 and pg.inner_text('[data-mt="cele:celAddBtn"]') == 'Cel'
         # pas wzdłuż trasy → Sektory
         pg.click('[data-celsaria="pt-cel-0"]'); pg.wait_for_selector('#celStrip', timeout=8000); pg.click('#celStrip'); pg.wait_for_timeout(1200)
         st = pg.inner_text('#side').lower(); assert 'pas wzdłuż linii' in st and 'sektorów' in st, st[:300]

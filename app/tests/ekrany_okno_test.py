@@ -15,7 +15,7 @@ with sync_playwright() as p:
     c.goto('http://127.0.0.1:8779/index.html'); c.wait_for_timeout(600)
     # pomiar powierzchni (przed demo — pusta mapa)
     c.evaluate("localStorage.setItem('mesar.dtab','\"mapa\"')"); c.reload(); c.wait_for_timeout(1200)
-    c.click('#measBtn'); c.click('[data-meas="1"]')
+    c.click('[data-mt="mapa:measBtn"]'); c.click('[data-meas="1"]')
     m = c.locator('#map').bounding_box()
     for dx, dy in [(300, 200), (500, 210), (520, 400), (310, 380)]: c.mouse.click(m['x'] + dx, m['y'] + dy); c.wait_for_timeout(150)
     ha = c.inner_text('#measHa'); assert ('ha' in ha or 'm²' in ha), ha

@@ -409,3 +409,18 @@ body.lyopen .dbody > .dcol.r.pl { display: flex; }
 .lgcard { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 12px; border: 1px solid var(--bord); border-left: 5px solid var(--lc); background: color-mix(in srgb, var(--lc) 10%, var(--surf)); }
 .lgcard.sos { --lc: var(--red) !important; border-color: var(--red); background: var(--red-bg); } .lgcard .col { flex: 1; gap: 4px; }
 .ditem.on { border-color: var(--acc); }
+
+/* ---------- mapa dowódcy, styl 1: chowany panel, pasek narzędzi nad mapą, pasek stanu, etykiety sektorów ---------- */
+.dbody.onemap.phid > .dcol.l, .dbody.onemap.phid > .dcol.r.pl { display: none !important; }
+.rail #railHide { min-height: 44px; border: 1px solid var(--bord); background: var(--surf); color: var(--text); }
+.mtools { position: absolute; left: 12px; right: 190px; top: 12px; z-index: 600; display: flex; gap: 6px; flex-wrap: wrap; pointer-events: none; }
+.mtools .btn { pointer-events: auto; background: var(--surf); min-height: 38px; box-shadow: 0 1px 6px rgba(0, 0, 0, .35); }
+.mtools .btn.on { background: var(--acc); color: var(--on-acc); border-color: var(--acc); }
+.dbody.onemap .dmap > .chips, .dbody.onemap .dmap .rt > .btn { display: none; }
+.stbar { margin-left: auto; display: flex; gap: 6px; align-items: center; flex-wrap: nowrap; }
+.stbar > span { border: 1px solid var(--bord); background: var(--surf); border-radius: 9px; padding: 6px 10px; font-size: 12px; font-weight: 600; color: var(--dim); white-space: nowrap; }
+.stbar b { color: var(--text); } .stbar b.warn { color: var(--warn); } .stbar b.ok { color: var(--ok-t); }
+@media (max-width: 1100px) { .stbar { display: none; } }
+.leaflet-tooltip.seclabw { padding: 0; background: none; }
+.seclab { background: var(--bg); border: 2px solid var(--bord2); border-radius: 8px; padding: 3px 9px; text-align: center; font: 800 13px Inter, sans-serif; color: var(--text); line-height: 1.25; }
+.seclab span { display: block; font-weight: 600; font-size: 11px; color: var(--muted); }
