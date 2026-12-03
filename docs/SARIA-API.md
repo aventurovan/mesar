@@ -134,3 +134,13 @@ Różnice względem 0.1 i obsługa w MeSAR:
 - Nowy typ obserwacji `odnaleziono_osobe` (alarm na górze skrzynki SARIA, nadal do potwierdzenia przez dowódcę).
 - 429 z `Retry-After`, limit 120 zapytań/min na klucz — MeSAR wstrzymuje zapytania na wskazany czas (pośrednik przepuszcza nagłówek).
 - Klucz testowy i akcja `test: true` — po wdrożeniu API na test.saria.one (informacja przyjdzie w issue).
+
+## Umowa 0.4-draft (repo saria-mesar, commit e3abf22, 2.12.2026) — narzędzie „Cele i trasy”
+
+Odpowiedź SARIA w issue #1 (2.12, 21:58) i zmiany w `saria-api.openapi.yaml`. Stan po naszej stronie: **jeszcze nie wdrożone** (aplikacja obsługuje 0.2 + ustalenia 0.3).
+
+- **Trasy do celów liczy MeSAR** (czysta geometria). SARIA tras nie wyznacza i w v1 nie planuje.
+- **Punkty blokad bierzemy z SARIA**, nie liczymy własnej listy. W planie dochodzi obiekt `kind: post` (moduł „Rozstaw teraz”): `post_id`, `rank` (1 = obsadzić najpierw), `line_class`, `name`, `choke` (gardło: most, tunel, jedyne wyjście), `corridor` (np. rzeka — obserwacja, nie blokada), `in_wedge`, `action`, `ring_radius_m`, `computed_at`. Pierścień rośnie z czasem; posty są przeliczane przy zapisie planu (nowa `plan_version`).
+- **Cele `cel{nr}`** dostają `poa` (0–1) i `priority` (1 = sprawdzić najpierw). To założenie projektowe SARIA, niezwalidowane na danych polskich — pokazać to dowódcy. Obiekty dobrane przez MeSAR z OSM nie mają wagi: w ekranie muszą być wyraźnie oddzielone od celów SARIA i bez liczbowego priorytetu.
+- **Przejście trasy** = meldunek zadania `cel{nr}` (status + notatka, np. „trasa cel→PLS przebyta”). Trasa nie przenosi POD na strefy. Znaleziska z trasy idą jako obserwacje. Trasy z POD ewentualnie w v2, razem ze śladami GPS.
+- Nadal brak: klucza testowego i działającego `test.saria.one`.
