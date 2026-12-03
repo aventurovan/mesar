@@ -5,9 +5,8 @@ name: Zbuduj APK MeSAR
 
 on:
   workflow_dispatch:
+  # tylko ręcznie albo z tagu — APK budujemy dopiero, gdy Paweł o to poprosi (tak samo jak IPA)
   push:
-    branches: [main]
-    paths: ['app/**', '.github/workflows/build-apk.yml']
     tags: ['mesar-v*']
 
 jobs:
