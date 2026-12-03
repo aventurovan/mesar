@@ -26,6 +26,8 @@ import { routeBetween, simplify as simplifyLine } from './routes.js';
 import { ACC, apiReady, canCommand, refreshAccount, logout, onAccount, hasAccountPin, verifyAccountPin, setAccountPin, groupChannel, needLogin, isDevice, accountLabel, loginPassword, pairDevice, forgotPassword, updateMe, whoIs } from './account.js';
 import { guests, GS, startGuestDemo, guestsOn, guestsAvailable, openGuests, closeGuests, decide as guestDecide, pushPoints as guestPoints, photoUrl as guestPhoto, guestName, startPolling as guestPoll, newLocator, locSay, locStop, locName, LOC_STATE } from './guests.js';
 import QR from '../vendor/qrcode.js';
+import { exportState, importState } from './handover.js';
+import { replay, RP, rpOpen, rpClose, rpSet, rpStart, posAt, trackTo, restoreTracks, saveTracks } from './replay.js';
 import { worktime, teamWork, tiredTeams, wtCfg, setWtCfg, WT_DEF, hm as wtHm } from './worktime.js';
 import { chat, messages as chatMsgs, unread as chatUnread, markSeen as chatSeen, sendChat, convOf as chatConvOf, pendingOut as chatPending, clearChat } from './chat.js';
 import { screens, SCR, initScreens, addLink, removeLink, screenUrl, pairScreen, endScreens, OUR_LINK } from './screens.js';
@@ -266,7 +268,7 @@ async function lkpSearch() {
     res.querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => { const x = list[+b.dataset.i]; res.classList.add('hidden'); setLkp(+x.lat, +x.lon, 16); }));
   } catch { res.innerHTML = '<div class="t13 muted" style="padding:8px 10px">Wyszukiwanie adresu wymaga internetu. Współrzędne działają zawsze.</div>'; }
 }
-function go(s) { celFit = false; lkpFull = false; linePts = null; measPts = null; celAdd = false; presetMenu = false; if (layerDraw && $('sheet')) { $('sheet').remove(); layerDraw = null; } document.body.classList.remove('lyopen'); if (me.isCmd) { dtab = s; store.set('dtab', s); } else { screen = s; store.set('screen', s); } destroyMap(); render(true); }
+function go(s) { if (RP.on && s !== 'mapa') rpClose(); celFit = false; lkpFull = false; linePts = null; measPts = null; celAdd = false; presetMenu = false; if (layerDraw && $('sheet')) { $('sheet').remove(); layerDraw = null; } document.body.classList.remove('lyopen'); if (me.isCmd) { dtab = s; store.set('dtab', s); } else { screen = s; store.set('screen', s); } destroyMap(); render(true); }
 function renderTabs() {
   // pasek dolny tylko na mapie ratownika (podstrony mają przycisk „wstecz”, jak na makiecie)
   if (me.isCmd) { tabsEl.classList.add('hidden'); return; }
@@ -354,8 +356,8 @@ function refreshLayerUi() { mountLayerUi(); if (layerDraw && $('sheet')) layerDr
 let lySearch = '', lyOpen = new Set(), lyMoreBases = false;
 /* Na mapie (dowódca): ukrywanie warstw akcji na Mapie, w Sektorach i Celach — ludzie, ślady (z filtrem czasu), sektory, podpisy,
  * tropy, punkty, kręgi ISRID, plan SARIA, goście z lokalizatorem, drony, dokładność GPS. Ustawienie zostaje w urządzeniu. */
-const VIS = [['ludzie', 'Ratownicy'], ['slady', 'Ślady'], ['sektory', 'Sektory'], ['podpisy', 'Podpisy przy znacznikach'], ['tropy', 'Tropy i trasa obserwacji'], ['punkty', 'Punkty akcji'], ['kregi', 'Kręgi ISRID'], ['saria', 'Plan SARIA'], ['goscie', 'Goście i lokalizator'], ['drony', 'Drony'], ['dokl', 'Dokładność GPS']];
-const VIS_OFF = ['dokl'];
+const VIS = [['ludzie', 'Ratownicy'], ['slady', 'Ślady'], ['sektory', 'Sektory'], ['podpisy', 'Podpisy przy znacznikach'], ['tropy', 'Tropy i trasa obserwacji'], ['punkty', 'Punkty akcji'], ['kregi', 'Kręgi ISRID'], ['saria', 'Plan SARIA'], ['goscie', 'Goście i lokalizator'], ['drony', 'Drony'], ['dokl', 'Dokładność GPS'], ['luki', 'Miejsca utraty łączności']];
+const VIS_OFF = ['dokl', 'luki'];
 const TRACK_MIN = [[15, '15 min'], [60, '1 h'], [180, '3 h'], [0, 'całe']];
 const visMapTab = () => me.isCmd && ['mapa', 'sektory', 'cele'].includes(dtab);
 function visOn(k) { if (!visMapTab()) return true; if (k === 'kregi') return store.get('ringsOn', true); const v = store.get('mapVis', {}); return v[k] ?? !VIS_OFF.includes(k); }
@@ -487,6 +489,62 @@ function drawMe() {
 /* znaleziska: numerowane znaczniki (numer jak w rejestrze dowódcy); odrzucone przygaszone */
 const clueKey = (e) => e.id + ':' + e.seq;
 const clueIcon = (n, col, dim) => L.divIcon({ className: '', iconSize: [26, 26], iconAnchor: [13, 13], html: `<div style="width:26px;height:26px;border-radius:50%;background:${cssv('--bg')};border:3px solid ${col};color:${cssv('--text')};font:800 12px/20px Inter,sans-serif;text-align:center;opacity:${dim ? 0.45 : 1}">${n}</div>` });
+/* odtwarzanie: ślady i pozycje do chwili RP.t, tropy do RP.t, miejsca utraty łączności */
+function drawReplay() {
+  const t = RP.t, ok = cssv('--ok'), muted = cssv('--muted'), acc = cssv('--acc'), bg = cssv('--bg');
+  for (const m of A.members.values()) {
+    if (!m.id || !m.track) continue;
+    const tr = trackTo(m, t); if (tr.length > 1) L.polyline(tr.map((x) => [x[0], x[1]]), { color: ok, weight: 2, opacity: 0.55, interactive: false }).addTo(layers);
+    const p = posAt(m, t); if (!p) continue;
+    const old = t - p[2] > 5 * 60e3, tn = teamOf(m.id);
+    const mk = L.circleMarker([p[0], p[1]], { radius: 7, color: bg, weight: 2, fillColor: old ? muted : ok, fillOpacity: 1, interactive: false }).addTo(layers);
+    tip(mk, `${esc(tn ? teamName(tn) : label(m.id))}${old ? ' · ' + shortAgo(t - p[2]) : ''}`, 'ml', 'right', [8, 0]);
+  }
+  for (const e of clues()) if (e.ts <= t && e.lat != null) L.marker([e.lat, e.lon], { interactive: false, icon: L.divIcon({ className: '', iconSize: [14, 14], html: `<div style="width:12px;height:12px;background:${acc};border:2px solid #000;transform:rotate(45deg)"></div>` }) }).addTo(layers);
+  drawGaps(t);
+  const cm = A.members.get(0); if (cm && cm.lat != null) L.marker([cm.lat, cm.lon], { icon: carIcon(), interactive: false }).addTo(layers);
+}
+function drawGaps(t) {
+  const c = cssv('--sos');
+  for (const g of A.gaps) {
+    if (g.from > t || g.lat == null) continue;
+    const mk = L.marker([g.lat, g.lon], { interactive: false, icon: L.divIcon({ className: '', iconSize: [18, 18], html: `<div style="font:900 18px/18px Inter,sans-serif;color:${c};text-shadow:0 0 3px #000">✕</div>` }) }).addTo(layers);
+    if (g.to <= t || t >= Date.now() - 1000) mk.bindTooltip(`${esc(label(g.id))}: cisza ${shortAgo(g.to - g.from)} (${hhmm(g.from)}–${hhmm(g.to)})`, { direction: 'top', className: 'ml bad' });
+  }
+}
+const rpLogTxt = () => A.log.filter((e) => e.ts <= RP.t).slice(-3).reverse().map((e) => `${hhmm(e.ts)} ${esc(label(e.id))}: ${esc(e.text || REPORT_LABEL[e.code] || e.kind || '')}`).join(' · ') || 'Dziennik: brak wpisów do tej chwili';
+function rpBar() {
+  if (!RP.on) return '';
+  const s0 = rpStart(), n = Date.now();
+  return `<div id="rpBar" class="rpbar"><div class="row" style="gap:8px;align-items:center">
+      <button class="btn small acc" id="rpPlay" aria-label="${RP.playing ? 'Pauza' : 'Odtwarzaj'}" style="min-width:52px">${RP.playing ? '❚❚' : '▶'}</button>
+      <input type="range" id="rpRange" min="${s0}" max="${n}" step="10000" value="${RP.t}" aria-label="Czas odtwarzania" style="flex:1">
+      <b id="rpTime" style="min-width:120px;text-align:right">${hhmm(RP.t)} <span class="t12 muted">(+${fmtClock(RP.t - s0).slice(0, 5)})</span></b>
+      ${[[60, '×60'], [300, '×300'], [900, '×900']].map(([v, l]) => `<button class="chipsel ${RP.speed === v ? 'on' : ''}" data-rpsp="${v}">${l}</button>`).join('')}
+      <button class="btn small" id="rpLive">Na żywo ✕</button></div>
+    <div class="t12 muted"><span id="rpLog">${rpLogTxt()}</span> · <span class="bad">✕</span> = miejsce utraty łączności (cisza ≥ 3 min). Sektory w obecnym stanie.</div></div>`;
+}
+function bindRp() {
+  const el = $('rpBar'); if (!el) return;
+  $('rpPlay').onclick = () => { if (RP.t >= Date.now() - 1000) RP.t = rpStart(); RP.playing = !RP.playing; replay.emit('change'); };
+  $('rpRange').oninput = (e) => { RP.playing = false; rpSet(+e.target.value); };
+  el.querySelectorAll('[data-rpsp]').forEach((b) => (b.onclick = () => { RP.speed = +b.dataset.rpsp; replay.emit('change'); }));
+  $('rpLive').onclick = () => { rpClose(); render(true); };
+}
+let rpDrawAt = 0;
+replay.on('change', () => {
+  if (!me.isCmd || dtab !== 'mapa') return;
+  const el = $('rpBar');
+  if (!RP.on) { if (el) render(true); return; }
+  if (!el) { render(true); return; }
+  // pasek: tylko wartości (żeby suwak nie gubił przeciągania)
+  const r = $('rpRange'); if (r && document.activeElement !== r) { r.max = Date.now(); r.value = RP.t; }
+  $('rpTime').innerHTML = `${hhmm(RP.t)} <span class="t12 muted">(+${fmtClock(RP.t - rpStart()).slice(0, 5)})</span>`;
+  $('rpPlay').textContent = RP.playing ? '❚❚' : '▶';
+  el.querySelectorAll('[data-rpsp]').forEach((b) => b.classList.toggle('on', +b.dataset.rpsp === RP.speed));
+  const lg = $('rpLog'); if (lg) lg.innerHTML = rpLogTxt();
+  if (Date.now() - rpDrawAt > 200) { rpDrawAt = Date.now(); updateMap(); }
+});
 function drawClues(sel) {
   const acc = cssv('--acc'), sos = cssv('--sos'), muted = cssv('--muted');
   if (me.isCmd) {   // trasa obserwacji: „widziany” w kolejności czasu zdarzenia (bez wykluczonych), strzałka kierunku ruchu
@@ -653,6 +711,8 @@ function updateMap() {
   if (me.isCmd && dtab === 'znaleziska') { drawSectors(false); drawLkp(true); drawClues(clueSel); return fitClues(); }
   if (me.isCmd && dtab === 'mapa' && store.get('ringsOn', true)) drawLkp(true);
   if (visOn('sektory') || dtab === 'sektory') drawSectors(!me.isCmd);
+  if (me.isCmd && dtab === 'mapa' && RP.on) { drawReplay(); return; }
+  if (me.isCmd && visMapTab() && visOn('luki')) drawGaps(Date.now());
   const cut = trackCut();
   if (me.isCmd && visOn('slady')) for (const m of A.members.values()) { const tr = cut ? m.track.filter((x) => (x[2] || 0) >= cut) : m.track; if (m.id && tr.length > 1) L.polyline(tr.map((x) => [x[0], x[1]]), { color: cssv('--muted'), weight: 10, opacity: 0.28, lineCap: 'round', lineJoin: 'round' }).addTo(layers); }
   if (!me.isCmd) { // ślady innych ratowników: cienkie i przygaszone, własny zespół wyraźniej
@@ -961,7 +1021,7 @@ function settingsBody() {
       <div class="t12 muted">Tak aplikacja pokazuje współrzędne punktów, znalezisk i Twojej pozycji. Wpisywać można w każdym z tych formatów.</div></div>
     <div class="t12 muted">MeSAR MVP · protokół 0.1 · transport tekstowy kanału</div>`;
 }
-function scrUstawienia() { return `${subHeader('Ustawienia', '', 'start')}<div class="scroll"><div class="pad">${settingsBody()}<div class="card"><div class="row between"><div class="sec">Skróty klawiszowe</div><button class="btn small" id="keysSet">Lista i wyłącznik</button></div><div class="t13 muted">${keysOn() ? 'Włączone' : 'Wyłączone'} na tym urządzeniu. Na laptopie: „?” pokazuje listę.</div></div></div></div>`; }
+function scrUstawienia() { return `${subHeader('Ustawienia', '', 'start')}<div class="scroll"><div class="pad">${settingsBody()}</div></div>`; }
 
 /* ---------- dowódca: wspólny nagłówek ---------- */
 const DSUB = { lacznosc: 'radio dowódcy, przekaźnik wozu, eter, słyszalność ratowników', warunki: 'pogoda IMGW, warunki BSP, prognoza, słońce, ostrzeżenia', wywiad: 'przygotowanie akcji', zespoly: 'zespoły i kontrola czasu', sektory: 'rysowanie sektora', zadania: 'karty zadań i raporty po powrocie', znaleziska: 'rejestr znalezisk', pokrycie: 'pokrycie terenu ze śladów', ustawienia: 'ustawienia' };
@@ -1118,7 +1178,7 @@ function scrMapaD() {
       <div style="flex:1"></div><div class="t12 muted" id="apelInfo" style="border:1px dashed var(--bord);border-radius:12px;padding:10px 12px">${apelTxt(list)}</div></div>
     <div class="dmap"><div id="map" class="map"></div>
       <div class="chips" id="secChips">${secChips()}</div>
-      <div style="position:absolute;right:12px;top:12px;z-index:601;display:flex;flex-direction:column;gap:8px;align-items:flex-end"><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button>${wyw.lkp ? `<button class="btn small ${store.get('ringsOn', true) ? 'on' : ''}" id="ringsBtn" style="background:var(--surf)">Kręgi ISRID</button>` : ''}<button class="btn small ${pointMode ? 'on' : ''}" id="ptBtn" style="background:var(--surf)">${pointMode ? 'Dotknij mapy…' : '+ Punkt'}</button><button class="btn small ${OS.on && OS.list.length ? 'on' : ''}" id="osmBtn" style="background:var(--surf)">Obiekty OSM${OS.on && OS.list.length ? ' · ' + OS.list.length : ''}</button><button class="btn small ${measPts ? 'on' : ''}" id="measBtn" style="background:${measPts ? '' : 'var(--surf)'}">Pomiar</button><button class="btn small" id="printBtn" style="background:var(--surf)">Drukuj</button></div>
+      <div style="position:absolute;right:12px;top:12px;z-index:601;display:flex;flex-direction:column;gap:8px;align-items:flex-end"><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button>${wyw.lkp ? `<button class="btn small ${store.get('ringsOn', true) ? 'on' : ''}" id="ringsBtn" style="background:var(--surf)">Kręgi ISRID</button>` : ''}<button class="btn small ${pointMode ? 'on' : ''}" id="ptBtn" style="background:var(--surf)">${pointMode ? 'Dotknij mapy…' : '+ Punkt'}</button><button class="btn small ${OS.on && OS.list.length ? 'on' : ''}" id="osmBtn" style="background:var(--surf)">Obiekty OSM${OS.on && OS.list.length ? ' · ' + OS.list.length : ''}</button><button class="btn small ${measPts ? 'on' : ''}" id="measBtn" style="background:${measPts ? '' : 'var(--surf)'}">Pomiar</button><button class="btn small" id="printBtn" style="background:var(--surf)">Drukuj</button>${A.action ? `<button class="btn small ${RP.on ? 'on' : ''}" id="rpBtn" style="background:${RP.on ? '' : 'var(--surf)'}">Odtwarzanie</button>` : ''}</div>${rpBar()}
       <div id="measBox" class="measbox hidden"></div>
       <div class="br"><span class="chip" id="airChip" style="border-radius:10px;padding:8px 12px">Kanał zajęty ${myAirPct().toFixed(1)}% · ostatnia godzina</span></div>
     </div>
@@ -1126,7 +1186,7 @@ function scrMapaD() {
       <div style="flex:1"></div>
       <label for="bcText">Wiadomość do wszystkich (do 12 znaków)</label>
       <div class="row"><input id="bcText" maxlength="24" placeholder="np. zbiórka przy wozie"><button class="btn acc small" id="bcBtn" style="min-height:48px">Wyślij</button></div>
-      <div class="row"><button class="btn grow" data-report ${A.action ? '' : 'disabled'}>Raport + GPX</button><button class="btn grow" id="endBtn" ${A.action ? '' : 'disabled'}>Zakończ akcję</button></div>
+      <div class="row"><button class="btn grow" data-report ${A.action ? '' : 'disabled'}>Raport + GPX</button><button class="btn grow" data-handover ${A.action ? '' : 'disabled'}>Przekaż zmianę</button><button class="btn grow" id="endBtn" ${A.action ? '' : 'disabled'}>Zakończ akcję</button></div>
     </div></div>`;
 }
 
@@ -1956,7 +2016,7 @@ function hourlyCard() {
   return `<div class="card" style="grid-column:span 2"><div class="sec">Prognoza godzinowa</div><div style="overflow-x:auto"><table class="tbl"><tr><th>Godz.</th><th>Temp. / odczuw.</th><th>Opad</th><th>Wiatr 10 m / porywy</th><th>Wiatr 120 m</th><th>Widoczność</th><th>Pogoda</th><th>BSP</th></tr>
     ${rows.map((r) => `<tr><td><b>${hhmm(r.t)}</b></td><td>${nf1(r.temperature_2m)}° / ${nf1(r.apparent_temperature)}°</td><td>${r.precipitation ? nf1(r.precipitation) + ' mm' : '—'}${r.precipitation_probability != null ? ' · ' + r.precipitation_probability + '%' : ''}</td><td>${nf1(r.wind_speed_10m)} / ${nf1(r.wind_gusts_10m)} m/s ${dirName(r.wind_direction_10m)}</td><td>${nf1(r.wind_speed_120m)} m/s</td><td>${r.visibility == null ? '—' : r.visibility >= 10000 ? '> 10 km' : nf1(r.visibility / 1000) + ' km'}</td><td>${esc(wmo(r.weather_code))}</td><td>${dot(r)}</td></tr>`).join('')}</table></div></div>`;
 }
-function scrDUst() { return `${dHeader()}<div class="scroll"><div class="pad" style="max-width:640px;margin:0 auto;width:100%;padding-top:16px">${settingsBody()}</div></div>`; }
+function scrDUst() { return `${dHeader()}<div class="scroll"><div class="pad" style="max-width:640px;margin:0 auto;width:100%;padding-top:16px">${settingsBody()}<div class="card"><div class="row between"><div class="sec">Przekazanie zmiany</div><span class="row" style="gap:6px">${A.action ? '<button class="btn small" data-handover>Przekaż zmianę</button>' : ''}<button class="btn small" id="takeOver">Przejmij akcję z pliku</button></span></div><div class="t13 muted">Raport zmiany i zaszyfrowany plik akcji dla następnego dowódcy (na jego tablecie: „Przejmij akcję z pliku”).</div></div><div class="card"><div class="row between"><div class="sec">Skróty klawiszowe</div><button class="btn small" id="keysSet">Lista i wyłącznik</button></div><div class="t13 muted">${keysOn() ? 'Włączone' : 'Wyłączone'} na tym urządzeniu. Na laptopie: „?” pokazuje listę.</div></div></div></div>`; }
 
 /* ---------- PIN dowódcy (zabezpieczenie przed przypadkowym przełączeniem roli) ---------- */
 const PIN_SALT = 'mesar-pin:';
@@ -2350,6 +2410,8 @@ function bind() {
   app.querySelectorAll('[data-scrwin]').forEach((b) => (b.onclick = () => { const w = window.open('ekran.html?okno=1#r=' + b.dataset.scrwin, 'mesar-ekran-' + b.dataset.scrwin, 'popup,width=1280,height=760'); if (!w) toast('Przeglądarka zablokowała nowe okno — zezwól na wyskakujące okna dla MeSAR', 4000); }));
   if ($('scrPair')) $('scrPair').onclick = () => screenPairSheet();
   if ($('printBtn')) $('printBtn').onclick = () => printSheet();
+  if ($('rpBtn')) $('rpBtn').onclick = () => { if (RP.on) rpClose(); else { saveTracks(); rpOpen(); } render(true); };
+  bindRp();
   app.querySelectorAll('[data-wt]').forEach((b) => (b.onclick = () => { const [k, v] = b.dataset.wt.split(':'); setWtCfg(k, +v); if (wtCfg().alarm <= wtCfg().warn) setWtCfg('alarm', wtCfg().warn + 60); render(true); }));
   if ($('keysBtn')) $('keysBtn').onclick = () => keysSheet();
   if ($('keysSet')) $('keysSet').onclick = () => keysSheet();
@@ -2445,6 +2507,8 @@ function bind() {
     await exportAllGpx();
   })));
   app.querySelectorAll('[data-layers]').forEach((b) => (b.onclick = () => layerSheet()));
+  app.querySelectorAll('[data-handover]').forEach((b) => (b.onclick = () => handoverSheet()));
+  if ($('takeOver')) $('takeOver').onclick = () => takeOverSheet();
   mountLayerUi();
   app.querySelectorAll('[data-srmode]').forEach((b) => (b.onclick = () => { setSariaCfg({ mode: b.dataset.srmode }); render(true); }));
   const srSave = () => setSariaCfg({ ...($('srTok') ? { token: $('srTok').value.trim() } : {}), ...($('srUrl') ? { url: $('srUrl').value.trim(), key: $('srKey').value.trim() } : {}), auto: $('srAuto') ? $('srAuto').checked : true });
@@ -2661,6 +2725,69 @@ function doPrint(o) {
   $('pvPrint').onclick = () => window.print();
 }
 
+
+/* ---------- przekazanie zmiany dowódcy ---------- */
+function handoverText(note) {
+  const a = A.action, n = Date.now(), L1 = [];
+  L1.push(`PRZEKAZANIE ZMIANY — ${a ? a.name : ''}`, `${new Date().toLocaleString('pl-PL')} · akcja trwa ${fmtClock(n - (a ? a.startedAt : n)).slice(0, 5)}`, '');
+  L1.push('ZESPOŁY');
+  for (const t of teamList()) { const st = teamStatus(t), w = teamWork(t.no), sec = teamSectors(t.no).map((x) => secName(x.no)).join(', '); const ms = (t.ids || []).map((i) => A.members.get(i)).filter(Boolean); const h = ms.filter((m) => m.heard).map((m) => n - m.heard); L1.push(`- ${t.name || teamName(t.no)} (${(t.ids || []).length + (t.extra || 0)} os.): ${REPORT_LABEL[st.status] || ''}${sec ? ' · ' + sec : ''} · w terenie ${wtHm(w.cont)} (łącznie ${wtHm(w.total)})${h.length ? ' · kontakt ' + shortAgo(Math.min(...h)) + ' temu' : ''}`); }
+  L1.push('', 'SEKTORY');
+  for (const x of A.sectors.values()) L1.push(`- ${secName(x.no)}: ${(SECTOR_STATUS[x.status] || '').toLowerCase()}${x.pct ? ' ' + x.pct + '%' : ''}${x.team ? ' · ' + teamName(x.team) : ''} · ${areaHa(x.points).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} ha`);
+  const al = activeAlarms(); L1.push('', `ALARMY OTWARTE (${al.length})`); for (const x of al) L1.push(`- ${alarmText(x)}`);
+  const tasks = [...A.tasks.values()].filter((k) => k.sentAt && !k.debrief); L1.push('', `ZADANIA W TOKU (${tasks.length})`); for (const k of tasks) L1.push(`- ${secName(k.sector || k.no)}${k.due ? ' · powrót ' + hhmm(k.due) : ''}`);
+  const cl = clues(); L1.push('', `TROPY (${cl.length}, ostatnie 8)`); for (const e of cl.slice(-8)) L1.push(`- ${hhmm(e.ts)} ${label(e.id)}: ${e.text || REPORT_LABEL[e.code] || ''}${(A.clueMeta[clueKey(e)] || {}).rating === 1 ? ' ★' : ''}`);
+  L1.push('', 'ŁĄCZNOŚĆ', `- radio dowódcy: ${S.connected ? radioName() : 'brak'} · internet: ${NS.state} · przerwy w łączności: ${A.gaps.length}`);
+  if (note) L1.push('', 'UWAGI DLA NASTĘPNEJ ZMIANY', note);
+  return L1.join('\n');
+}
+function handoverSheet() {
+  const el = openSheet('', () => {}), box = el.querySelector('.sheetbox'); box.style.maxWidth = '720px';
+  const draw = () => {
+    box.innerHTML = `<div class="row between"><div class="t17">Przekazanie zmiany</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+      <div class="field"><label for="hoNote">Uwagi dla następnej zmiany</label><textarea id="hoNote" rows="3" placeholder="np. S-03 czeka na drona, rodzina dzwoni o 18:00, policja sprawdza monitoring">${esc(store.get('hoNote', ''))}</textarea></div>
+      <pre id="hoText" style="white-space:pre-wrap;font:13px/1.45 Inter,sans-serif;background:var(--surf2);border:1px solid var(--bord);border-radius:12px;padding:10px;max-height:38vh;overflow:auto;margin:0">${esc(handoverText(store.get('hoNote', '')))}</pre>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="hoCopy">Kopiuj tekst</button><button class="btn" id="hoPrint">Drukuj / PDF</button></div>
+      <div class="sec" style="margin-top:6px">Przejęcie akcji na innym urządzeniu</div>
+      <div class="t13 muted">Plik zawiera cały stan dowódcy (zespoły, sektory, dziennik, wywiad, klucz kanału, ślady) zaszyfrowany hasłem. Nowy dowódca: Ustawienia → <b>Przejmij akcję z pliku</b>. Hasło przekaż ustnie. Po przejęciu odłącz radio i zamknij aplikację na tym urządzeniu — dwóch dowódców naraz to podwójne ramki.</div>
+      <div class="row" style="gap:8px;align-items:flex-end"><div class="field" style="flex:1"><label for="hoPass">Hasło do pliku (min. 6 znaków)</label><input id="hoPass" type="password" autocomplete="new-password" minlength="6"></div><button class="btn acc" id="hoFile">Zapisz plik akcji</button></div>
+      <div class="t13 bad" id="hoErr" role="alert"></div>`;
+    box.querySelector('[data-x]').onclick = () => el.remove();
+    const nt = box.querySelector('#hoNote'); nt.oninput = () => { store.set('hoNote', nt.value); box.querySelector('#hoText').textContent = handoverText(nt.value); };
+    box.querySelector('#hoCopy').onclick = async () => { try { await navigator.clipboard.writeText(handoverText(nt.value)); toast('Skopiowano raport zmiany', 2000); } catch { toast('Nie udało się skopiować', 2000); } };
+    box.querySelector('#hoPrint').onclick = () => { const w = window.open('', '_blank'); if (!w) return toast('Przeglądarka zablokowała nowe okno', 3000); w.document.write(`<!doctype html><meta charset="utf-8"><title>Przekazanie zmiany</title><pre style="white-space:pre-wrap;font:12pt/1.45 Inter,Arial,sans-serif">${esc(handoverText(nt.value))}</pre><script>print()<\/script>`); w.document.close(); };
+    box.querySelector('#hoFile').onclick = () => act(async () => {
+      $('hoErr').textContent = '';
+      try {
+        await saveTracks();
+        const txt = await exportState($('hoPass').value, { tracks: [...A.members.values()].filter((m) => m.track && m.track.length).map((m) => [m.id, m.track]), gaps: A.gaps });
+        const a = document.createElement('a'), nm = `MeSAR-przekazanie-${(A.action?.name || 'akcja').replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 30)}-${hhmm(Date.now()).replace(':', '')}.mesar`;
+        a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = nm; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        toast('Zapisano plik akcji — hasło przekaż ustnie', 4000);
+      } catch (e) { $('hoErr').textContent = e.message; }
+    });
+  };
+  draw();
+}
+function takeOverSheet() {
+  const el = openSheet('', () => {}), box = el.querySelector('.sheetbox');
+  box.innerHTML = `<div class="row between"><div class="t17">Przejmij akcję z pliku</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+    <div class="t13 muted">Plik „.mesar” od poprzedniego dowódcy. Zastąpi akcję na tym urządzeniu${A.action ? ` (teraz: ${esc(A.action.name)})` : ''}. Po wczytaniu podłącz radio dowódcy.</div>
+    <div class="field"><label for="toFile">Plik akcji</label><input id="toFile" type="file" accept=".mesar,application/json"></div>
+    <div class="field"><label for="toPass">Hasło</label><input id="toPass" type="password" autocomplete="off"></div>
+    <div class="t13 bad" id="toErr" role="alert"></div><button class="btn acc" id="toGo">Przejmij akcję</button>`;
+  box.querySelector('[data-x]').onclick = () => el.remove();
+  box.querySelector('#toGo').onclick = () => act(async () => {
+    $('toErr').textContent = '';
+    const f = $('toFile').files[0]; if (!f) { $('toErr').textContent = 'Wybierz plik.'; return; }
+    try {
+      const o = await importState(await f.text(), $('toPass').value);
+      if (o.tracks) { const k = 'akcja:' + (JSON.parse(o.data.action || 'null') || {}).id; await new Promise((res) => { const q = indexedDB.open('mesar-replay', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onsuccess = () => { const t = q.result.transaction('kv', 'readwrite'); t.objectStore('kv').put({ tracks: o.tracks, gaps: o.gaps || [], at: Date.now() }, k); t.oncomplete = res; t.onerror = res; }; q.onerror = res; }); }
+      toast('Przejęto akcję — przeładowuję', 2000); setTimeout(() => location.reload(), 800);
+    } catch (e) { $('toErr').textContent = e.message; }
+  });
+}
+
 /* ---------- czat akcji (tylko internet) ---------- */
 function chatBtn() {
   const n = chatUnread();
@@ -2740,7 +2867,7 @@ const KEY_ACTIONS = [
   ['fit', 'Mapa', 'Dopasuj do całej akcji', 'F'], ['layers', 'Mapa', 'Panel warstw', 'W'], ['base', 'Mapa', 'Następny podkład', 'L'], ['labels', 'Mapa', 'Podpisy przy znacznikach', 'H'],
   ['tracks', 'Mapa', 'Ślady: 15 min → 1 h → 3 h → całe', 'T'], ['measure', 'Mapa', 'Pomiar', 'P'], ['sector', 'Mapa', 'Narysuj nowy sektor', 'N'],
   // bez domyślnego klawisza — do przypisania
-  ['car', 'Mapa', 'Pokaż wóz (bazę)', ''], ['print', 'Mapa', 'Wydruk mapy A4 / A3', ''], ['rings', 'Mapa', 'Kręgi ISRID: pokaż / ukryj', ''], ['osm', 'Mapa', 'Obiekty OSM', ''], ['point', 'Mapa', 'Nowy punkt (dotknij mapy)', ''],
+  ['car', 'Mapa', 'Pokaż wóz (bazę)', ''], ['print', 'Mapa', 'Wydruk mapy A4 / A3', ''], ['replay', 'Mapa', 'Odtwarzanie akcji', ''], ['handover', 'Ogólne', 'Przekazanie zmiany', ''], ['rings', 'Mapa', 'Kręgi ISRID: pokaż / ukryj', ''], ['osm', 'Mapa', 'Obiekty OSM', ''], ['point', 'Mapa', 'Nowy punkt (dotknij mapy)', ''],
   ['vis:ludzie', 'Na mapie', 'Ratownicy: pokaż / ukryj', ''], ['vis:slady', 'Na mapie', 'Ślady: pokaż / ukryj', ''], ['vis:sektory', 'Na mapie', 'Sektory: pokaż / ukryj', ''], ['vis:saria', 'Na mapie', 'Plan SARIA: pokaż / ukryj', ''], ['vis:all', 'Na mapie', 'Pokaż wszystkie warstwy akcji', ''],
   ['chat', 'Ogólne', 'Czat akcji: otwórz / zamknij', 'C'], ['theme', 'Ogólne', 'Dzień / noc', ''], ['full', 'Ogólne', 'Pełny ekran', ''], ['win:tablica', 'Ekrany', 'Okno: Tablica zespołów', ''], ['win:mapa', 'Ekrany', 'Okno: Mapa sztabowa', ''],
 ];
@@ -2852,6 +2979,8 @@ function runKey(id) {
     case 'osm': if (dtab !== 'mapa') go('mapa'); return setTimeout(() => osmSheet(), 150);
     case 'point': if (dtab !== 'mapa') go('mapa'); setTimeout(() => { pointMode = true; measPts = null; render(true); toast('Dotknij mapy, żeby dodać punkt', 2500); }, 100); return;
     case 'print': return printSheet();
+    case 'handover': if (!A.action) return; return handoverSheet();
+    case 'replay': if (!A.action) return; if (dtab !== 'mapa') go('mapa'); if (RP.on) rpClose(); else { saveTracks(); rpOpen(); } return render(true);
     case 'theme': return document.querySelector('[data-themetg]')?.click();
     case 'chat': if (!A.action) return toast('Czat działa w trakcie akcji', 2000); if (chatOpen) { chatOpen = false; renderChat(); return render(); } return openChat();
     case 'full': return (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
@@ -2888,6 +3017,7 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+if (me.isCmd) restoreTracks();
 initScreens({ linkInfo: () => ({ radio: S.connected, radioName: S.connected ? radioName() : '', net: NS.state, peers: NS.peers, air: myAirPct(), demo: demo.on }) });
 screens.on('change', () => { if (me.isCmd && dtab === 'zespoly' && !$('sheet')) render(); });
 refreshAccount();

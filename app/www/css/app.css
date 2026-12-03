@@ -363,3 +363,7 @@ button.ditem { font: inherit; color: inherit; cursor: pointer; justify-content: 
   #printView .noprint { display: none !important; }
   #printView * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* odtwarzanie akcji */
+.rpbar { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 650; background: var(--surf); border: 1px solid var(--bord); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.rpbar input[type=range] { accent-color: var(--acc); min-height: 32px; }

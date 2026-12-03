@@ -28,6 +28,7 @@ export const label = (id) => roster()[id] || (id === 0 ? 'Dowódca' : 'R' + id);
 export const A = {
   action: store.get('action', null), // {id, name, baseLat, baseLon, interval, joined, startedAt}
   offered: null, // akcja ogłoszona przez dowódcę, jeszcze nie dołączona
+  gaps: [], // przerwy w łączności: {id, from, to, lat, lon} (ostatnia pozycja przed ciszą)
   members: new Map(), // id → {id, lat, lon, alt, acc, bat, flags, sector, status, heard, hops, snr, sos, track:[]}
   log: store.get('log', []), // dziennik: {ts, id, kind, text, code, lat, lon, seq, ack}
   sectors: new Map(store.get('sectors', [])), // nr → {no, mask, points, status, pct}
@@ -106,6 +107,7 @@ function pushTrack(m, lat, lon) {
   if (t.length > 2000) t.splice(0, t.length - 2000);
 }
 export const membersList = () => [...A.members.values()].filter((m) => m.id !== me.id || me.isCmd).sort((a, b) => a.id - b.id);
+export const GAP_MS = 3 * 60e3; // cisza dłuższa niż 3 min = przerwa w łączności
 export const silentFor = (m) => (m.heard ? now() - m.heard : Infinity);
 
 function keepMe() { if (pos.lat != null) { const m = member(me.id); Object.assign(m, { lat: pos.lat, lon: pos.lon, heard: now(), bat: pos.bat }); pushTrack(m, pos.lat, pos.lon); } }
@@ -117,7 +119,7 @@ function logEntry(e) { const x = { ts: now(), ...e }; A.log.push(x); sar.emit('l
 export async function startAction({ name, lat, lon, interval = 60 }) {
   const id = Math.floor(Math.random() * 65535) + 1;
   A.action = { id, name, baseLat: +lat.toFixed(6), baseLon: +lon.toFixed(6), interval, joined: true, startedAt: now() };
-  A.log = []; A.sectors.clear(); A.members.clear(); A.tasks.clear(); A.clueMeta = {}; A.alarms = []; A.approved.clear(); A.pending.clear(); keepMe();
+  A.log = []; A.gaps = []; A.sectors.clear(); A.members.clear(); A.tasks.clear(); A.clueMeta = {}; A.alarms = []; A.approved.clear(); A.pending.clear(); keepMe();
   for (const t of A.teams.values()) { t.status = REPORT.ST_READY; t.statusAt = now(); } // skład zespołów zostaje z poprzedniej akcji / odprawy
   changed();
   await announce();
@@ -150,7 +152,7 @@ setInterval(() => { if (me.isCmd && A.action) announce().catch(() => {}); }, 10 
 export function joinOffered() {
   if (!A.offered) return;
   A.action = { ...A.offered, joined: true, startedAt: now() };
-  A.offered = null; A.log = []; A.members.clear(); A.tasks.clear(); A.alarms = []; A.points.clear(); A.myApproval = null; keepMe();
+  A.offered = null; A.log = []; A.gaps = []; A.members.clear(); A.tasks.clear(); A.alarms = []; A.points.clear(); A.myApproval = null; keepMe();
   logEntry({ id: me.id, kind: 'akcja', text: 'Dołączono do akcji' });
   changed();
   hello().catch(() => {});
@@ -368,7 +370,7 @@ export const setWatchMin = (v) => { store.set('watchMin', v); changed(); };
 const alarmOf = (kind, id) => A.alarms.find((a) => a.kind === kind && a.id === id);
 /** demo: czyści cały stan akcji w tym urządzeniu (nic nie wysyła) */
 export function resetLocal() {
-  A.action = null; A.offered = null; A.log = []; A.sectors.clear(); A.members.clear(); A.tasks.clear(); A.teams.clear(); A.points.clear();
+  A.action = null; A.offered = null; A.log = []; A.gaps = []; A.sectors.clear(); A.members.clear(); A.tasks.clear(); A.teams.clear(); A.points.clear();
   A.approved.clear(); A.pending.clear(); A.alarms = []; A.myApproval = null; A.mySos = null; A.mySector = 0; A.clueMeta = {}; me.team = 0;
   changed();
 }
@@ -455,6 +457,8 @@ export function onText(fromName, text, meta = {}) {
   if (f.type === T.ACTION) return onAction(f), true;
   if (!A.action) return true;
   const m = member(f.id);
+  // przerwa w łączności (do mapy „gdzie brakowało radia”): ostatnia pozycja przed ciszą i pierwsza po niej
+  if (m.heard && now() - m.heard >= GAP_MS && m.lat != null && f.id !== me.id) { A.gaps.push({ id: f.id, from: m.heard, to: now(), lat: m.lat, lon: m.lon }); if (A.gaps.length > 500) A.gaps.splice(0, A.gaps.length - 500); }
   m.heard = now(); m.hops = meta.hops ?? m.hops; m.snr = meta.snr ?? m.snr;
   switch (f.type) {
     case T.POS:
