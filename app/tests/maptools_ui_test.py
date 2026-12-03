@@ -18,7 +18,7 @@ with sync_playwright() as p:
     c = b.new_page(viewport={'width': 1280, 'height': 820}); c.on('pageerror', lambda e: errs.append('cmd ' + str(e)))
     c.on('dialog', lambda d: d.accept('Nocne') if d.type == 'prompt' else d.accept())
     c.route('**/elevation-tiles-prod/**', lambda r: r.fulfill(body=DEM, content_type='image/png', headers={'access-control-allow-origin': '*'}))
-    c.add_init_script(INIT % 0); c.goto('http://127.0.0.1:8796/index.html'); c.wait_for_timeout(600)
+    c.add_init_script(INIT % 0); c.add_init_script("if(!localStorage.getItem('mesar.mapcfg'))localStorage.setItem('mesar.mapcfg', JSON.stringify({base:'osm',over:[]}))"); c.goto('http://127.0.0.1:8796/index.html'); c.wait_for_timeout(600)
     # format współrzędnych
     c.click('[data-cfmt="mgrs"]'); c.wait_for_timeout(300)
     assert c.evaluate("localStorage.getItem('mesar.coordFmt')") == '"mgrs"'
@@ -49,12 +49,12 @@ with sync_playwright() as p:
     assert c.locator('#lyChips .lychip').count() == 3
     c.click('#lyChips [data-choff="plkPrzej"]'); c.wait_for_timeout(300); assert c.locator('#lyChips .lychip').count() == 2
     c.click('[data-qbase="topom"]'); c.wait_for_timeout(300); assert c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg')).base") == 'topom'
-    c.click('#lyPresetBtn'); c.wait_for_timeout(200); assert c.locator('.lypreset').count() == 5
+    c.click('#lyPresetBtn'); c.wait_for_timeout(200); assert c.locator('.lypreset').count() == 6
     c.screenshot(path=f'{OUT}/narzedzia_zestawy.png')
     c.locator('.lypreset', has_text='Las').click(); c.wait_for_timeout(400)
     cfg = c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg'))"); assert cfg['base'] == 'ortom' and cfg['over'] == ['bdl', 'hike', 'doly'], cfg
     c.click('#lyPresetBtn'); c.click('#lyPresetSave'); c.wait_for_timeout(300); c.click('#lyPresetBtn') if c.locator('.lypreset').count() == 0 else None; c.wait_for_timeout(200)
-    assert c.locator('.lypreset').count() == 6, 'własny zestaw zapisany'
+    assert c.locator('.lypreset').count() == 7, 'własny zestaw zapisany'
     c.click('#lyPresetBtn'); c.wait_for_timeout(200)
     # pomiar z profilem
     c.click('[data-mt="mapa:measBtn"]'); c.wait_for_timeout(300); box = c.locator('#map').bounding_box()

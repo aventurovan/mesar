@@ -345,6 +345,7 @@ const BASE_SHORT = { ortom: 'Zdjęcie', osmm: 'Mapa', topom: 'Topo', osm: 'OSM',
 const favBases = () => { const f = (mapCfg().fav || ['ortom', 'osmm', 'topom']).filter((k) => BASES[k]); return f.length ? f.slice(0, 3) : ['ortom', 'osmm', 'topom']; };
 /* zestawy: podkład + nakładki pod typ działań; własne zestawy dowódcy w store 'mapPresets' */
 const MAP_PRESETS = [
+  { name: 'Topo + rzeźba terenu', sub: 'topo · cieniowanie 35%', base: 'topom', over: ['relief'], op: { relief: 0.35 } },
   { id: 'las', name: 'Las', base: 'ortom', over: ['bdl', 'hike', 'doly'], sub: 'zdjęcie · oddziały leśne · szlaki · zagłębienia' },
   { id: 'miasto', name: 'Miasto', base: 'osmm', over: ['adresy', 'plkPrzej'], sub: 'mapa OSM · adresy · przejazdy kolejowe' },
   { id: 'woda', name: 'Woda', base: 'ortom', over: ['powodz', 'doly', 'water'], sub: 'zdjęcie · powódź · zagłębienia · hydranty' },
@@ -352,6 +353,7 @@ const MAP_PRESETS = [
   { id: 'gory', name: 'Góry', base: 'topom', over: ['slope', 'contour', 'hike'], sub: 'topo · nachylenie · poziomice · szlaki' },
 ];
 const userPresets = () => store.get('mapPresets', []);
+if (store.get('mapcfg', null) == null && store.get('roleChosen', false) && store.get('myId', null) === 0) setMapCfg({ base: 'topom', over: ['relief'], op: { relief: 0.35 } });   // dowódca bez własnych ustawień: topo z cieniowaniem rzeźby
 const allPresets = () => [...MAP_PRESETS, ...userPresets()];
 const presetSub = (p) => p.sub || [BASE_SHORT[p.base] || '', ...p.over.map((k) => ((OVERLAYS[k] || {}).name || '').replace(/\s*\(.*\)$/, '').split(/[,:—]/)[0].trim().toLowerCase()).filter(Boolean)].join(' · ');
 const samePreset = (p, c) => p.base === c.base && p.over.length === (c.over || []).length && p.over.every((k) => (c.over || []).includes(k));
@@ -493,6 +495,11 @@ function drawSectors(mine) {
     if (ss) L.polygon(shape.map((p) => [p.lat, p.lon]), { color: MK.halo, weight: ss.w + 3, opacity: 0.85, fill: false, interactive: false }).addTo(layers);   // ciemna obwódka pod linią
     const pg = ss ? L.polygon(shape.map((p) => [p.lat, p.lon]), { color: sel ? cssv('--text') : ss.c, weight: sel ? 3.5 : ss.w, opacity: sel ? 1 : ss.o, dashArray: ss.d, fillColor: ss.c, fillOpacity: ss.f }).addTo(layers)
       : L.polygon(shape.map((p) => [p.lat, p.lon]), { color: sel ? cssv('--text') : col, weight: sel ? 3 : 2, dashArray: dashed ? '7 6' : null, fillColor: col, fillOpacity: s.status === 5 ? 0.35 : 0.13 }).addTo(layers);
+    if (ss && s.status === 1 && !sel) hatchFill(pg);
+    if (sel && me.isCmd && dtab === 'sektory' && !drawPts && !linePts) for (const nb of secNeighbours(s)) {
+      const mk = L.marker([nb.at.lat, nb.at.lon], { zIndexOffset: 1300, icon: L.divIcon({ className: '', iconSize: [150, 26], iconAnchor: [75, 13], html: `<button class="mergebtn">Połącz ${esc(secName(s.no))} + ${esc(secName(nb.no))}</button>` }) }).addTo(layers);
+      mk.on('click', (e) => { L.DomEvent.stop(e); $('side')?.querySelector(`[data-merge="${nb.no}"]`)?.click(); });
+    }
     if (me.isCmd) {
       pg.on('click', (e) => { if (drawPts || linePts || measPts || pointMode || tropMode || celAdd || !MAPTABS.includes(dtab)) return; L.DomEvent.stop(e); if (dtab === 'sektory') { selSector = s.no; edit = null; render(true); } secPopup(s.no, e.latlng); });
       tip(pg, `<div class="seclab" style="border-color:${ss ? ss.c : col}"><b>${esc(secName(s.no))}${s.team ? ' · ' + esc(teamName(s.team)) : ''}</b><span>${areaHa(s.points).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} ha${s.pct ? ' · ' + s.pct + '%' : ''}</span></div>`, 'mlbox seclabw', 'center', [0, 0]);
@@ -662,7 +669,11 @@ function drawPoints() {
   for (const p of A.points.values()) {
     const col = cssv(POINT_COL[p.kind] || '--muted');
     if (p.radius) L.circle([p.lat, p.lon], { radius: p.radius, color: col, weight: 2, dashArray: '5 5', fillColor: col, fillOpacity: 0.08, interactive: false }).addTo(layers);
-    const mk = L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', iconSize: [28, 28], iconAnchor: [14, 14], html: `<div style="width:28px;height:28px;border-radius:7px;background:${col};color:${cssv('--bg')};font:800 14px/28px Inter,sans-serif;text-align:center;border:2px solid ${cssv('--bg')}">${POINT_IC[p.kind] || '•'}</div>` }), zIndexOffset: 400 }).addTo(layers);
+    const sym = !me.isCmd ? null
+      : p.kind === 0 ? `<svg width="34" height="34" viewBox="-17 -17 34 34" aria-hidden="true"><rect x="-15" y="-15" width="30" height="30" fill="rgba(5,7,10,.5)" stroke="${MK.cy}" stroke-width="2"/><rect x="-10" y="-10" width="20" height="20" fill="#fff" stroke="${MK.halo}"/><path d="M-3 6v-12l8 3-8 3" fill="#000" stroke="#000"/></svg>`
+      : p.kind === 5 ? `<svg width="34" height="34" viewBox="-17 -17 34 34" aria-hidden="true"><path d="M0 -14l15 26h-30z" fill="${MK.rd}" stroke="${MK.halo}" stroke-width="2"/><text y="8" font-size="14" font-weight="900" text-anchor="middle" fill="#000" font-family="Inter,sans-serif">!</text></svg>`
+      : [2, 3, 4, 7].includes(p.kind) ? `<svg width="34" height="34" viewBox="-17 -17 34 34" aria-hidden="true"><rect x="-11" y="-11" width="22" height="22" rx="3" fill="${MK.bl}" stroke="${MK.halo}" stroke-width="2"/><text y="4" font-size="10" font-weight="800" text-anchor="middle" fill="#000" font-family="Inter,sans-serif">${['', '', 'B', 'PZ', 'H', '', '', '•'][p.kind]}</text></svg>` : null;
+    const mk = L.marker([p.lat, p.lon], { icon: sym ? L.divIcon({ className: '', iconSize: [34, 34], iconAnchor: [17, 17], html: sym }) : L.divIcon({ className: '', iconSize: [28, 28], iconAnchor: [14, 14], html: `<div style="width:28px;height:28px;border-radius:7px;background:${col};color:${cssv('--bg')};font:800 14px/28px Inter,sans-serif;text-align:center;border:2px solid ${cssv('--bg')}">${POINT_IC[p.kind] || '•'}</div>` }), zIndexOffset: 400 }).addTo(layers);
     tip(mk, esc(p.name || POINT_KIND[p.kind] || ''), 'ml', 'right', [14, 0]);
     if (me.isCmd) mk.on('click', (e) => { L.DomEvent.stop(e); pointSheet(p.no); });
   }
@@ -791,6 +802,35 @@ function droneItem(d) {
 }
 /* przekazywanie pozycji drona do ratowników (radio + internet), co minutę */
 setInterval(() => { if (!me.isCmd || !A.action || !store.get('droneRelay', false)) return; activeDrones(30e3).forEach((d, i) => setTimeout(() => sendDrone(d).catch(() => {}), i * 2000)); }, 60e3);
+function trackArrows(ll, col) {
+  if (!map || ll.length < 2) return;
+  let acc = 40, prev = map.latLngToLayerPoint(ll[0]), n = 0;
+  for (let i = 1; i < ll.length && n < 14; i++) {
+    const p = map.latLngToLayerPoint(ll[i]), d = prev.distanceTo(p);
+    if (d < 1) continue;
+    acc += d;
+    if (acc >= 80) { acc = 0; n++; const ang = Math.atan2(p.y - prev.y, p.x - prev.x) * 180 / Math.PI, mid = map.layerPointToLatLng(L.point((prev.x + p.x) / 2, (prev.y + p.y) / 2));
+      L.marker(mid, { interactive: false, icon: L.divIcon({ className: '', iconSize: [14, 14], iconAnchor: [7, 7], html: `<svg width="14" height="14" viewBox="0 0 14 14" style="transform:rotate(${ang.toFixed(0)}deg)" aria-hidden="true"><path d="M4 2l6 5-6 5" fill="none" stroke="${MK.halo}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 2l6 5-6 5" fill="none" stroke="${col}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>` }) }).addTo(layers); }
+    prev = p;
+  }
+}
+/* kreskowanie sektora „do ponownego”: wzór w SVG warstwy wektorowej Leafleta */
+function hatchFill(pg) {
+  const path = pg._path, svgEl = path && path.ownerSVGElement; if (!svgEl) return;
+  if (!svgEl.querySelector('#mkhatch')) svgEl.insertAdjacentHTML('afterbegin', `<defs><pattern id="mkhatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="${MK.rd}" fill-opacity=".08"/><path d="M0 0v8" stroke="${MK.rd}" stroke-width="1.5" stroke-opacity=".6"/></pattern></defs>`);
+  path.setAttribute('fill', 'url(#mkhatch)'); path.setAttribute('fill-opacity', '1');
+}
+/* sąsiednie sektory (narożniki bliżej niż 40 m) — do przycisku „Połącz” na wspólnej krawędzi */
+function secNeighbours(s) {
+  const out = [];
+  for (const x of A.sectors.values()) {
+    if (x.no === s.no || !x.points || x.points.length < 3) continue;
+    let best = Infinity, mid = null;
+    for (const a of s.points) for (const b of x.points) { const d = distM(a, b); if (d < best) { best = d; mid = a; } }
+    if (best <= 40) { const near = s.points.filter((a) => x.points.some((b) => distM(a, b) <= 40)); const c = near.reduce((m, q) => ({ lat: m.lat + q.lat / near.length, lon: m.lon + q.lon / near.length }), { lat: 0, lon: 0 }); out.push({ no: x.no, at: near.length ? c : mid }); }
+  }
+  return out;
+}
 function refreshTools() { const mt = $('mtools'); if (mt) { const h = mapToolsInner(); if (h !== mt.dataset.h) { mt.dataset.h = h; mt.innerHTML = h; bindTools(); } } }
 function updateMap() {
   if (!map) return;
@@ -806,7 +846,7 @@ function updateMap() {
   if (me.isCmd && dtab === 'mapa' && RP.on) { drawReplay(); return; }
   if (me.isCmd && visMapTab() && visOn('luki')) drawGaps(Date.now());
   const cut = trackCut();
-  if (me.isCmd && visOn('slady')) for (const m of A.members.values()) { const tr = cut ? m.track.filter((x) => (x[2] || 0) >= cut) : m.track; if (m.id && tr.length > 1) { const ll2 = tr.map((x) => [x[0], x[1]]), live = m.heard && Date.now() - m.heard < 10 * 60e3; L.polyline(ll2, { color: MK.halo, weight: live ? 5.5 : 5, opacity: 0.9, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(layers); L.polyline(ll2, { color: kindCol(kindOf(m.id)), weight: live ? 2.5 : 2, opacity: live ? 1 : 0.55, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(layers); } }
+  if (me.isCmd && visOn('slady')) for (const m of A.members.values()) { const tr = cut ? m.track.filter((x) => (x[2] || 0) >= cut) : m.track; if (m.id && tr.length > 1) { const ll2 = tr.map((x) => [x[0], x[1]]), live = m.heard && Date.now() - m.heard < 10 * 60e3; L.polyline(ll2, { color: MK.halo, weight: live ? 5.5 : 5, opacity: 0.9, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(layers); L.polyline(ll2, { color: kindCol(kindOf(m.id)), weight: live ? 2.5 : 2, opacity: live ? 1 : 0.55, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(layers); if (live) trackArrows(ll2, '#fff'); } }
   if (!me.isCmd) { // ślady innych ratowników: cienkie i przygaszone, własny zespół wyraźniej
     const mine = (A.teams.get(me.team) || {}).ids || [], c = cssv('--muted');
     for (const m of A.members.values()) if (m.id && m.id !== me.id && m.track.length > 1) {
@@ -1157,7 +1197,12 @@ function mapToolsInner() {
     + b('mapa:measBtn', 'Pomiar', !!measPts, 'P') + b('mapa:osmBtn', 'Obiekty OSM' + (OS.on && OS.list.length ? ' · ' + OS.list.length : ''), OS.on && OS.list.length > 0)
     + (wyw.lkp ? b('mapa:ringsBtn', 'Kręgi', store.get('ringsOn', true)) : '') + b('mapa:printBtn', 'Drukuj') + (A.action && RP.on ? b('mapa:rpBtn', 'Odtwarzanie', true) : '');
 }
-const mapTools = () => `<button id="railHide" class="phandle" aria-label="${panelHid() ? 'Pokaż panel' : 'Schowaj panel'}" title="${panelHid() ? 'Pokaż panel' : 'Schowaj panel'}">${svg(panelHid() ? RIC.show : RIC.hide)}</button><div class="mtools" id="mtools">${mapToolsInner()}</div>${mapSide()}${tlBar()}`;
+function windChip() {
+  const st = (lastConditions() || {}).station; if (!st || st.wind == null || st.dir == null) return '';
+  const to = (st.dir + 180) % 360;   // IMGW podaje, SKĄD wieje; strzałka pokazuje, DOKĄD niesie zapach
+  return `<div class="windchip" title="Kierunek, w którym wiatr niesie zapach (ważne dla psów i drona)"><svg width="26" height="26" viewBox="-13 -13 26 26" style="transform:rotate(${to}deg)" aria-hidden="true"><path d="M0 9V-8M0 -9l-5 6M0 -9l5 6" fill="none" stroke="${MK.halo}" stroke-width="5" stroke-linecap="round"/><path d="M0 9V-8M0 -9l-5 6M0 -9l5 6" fill="none" stroke="${MK.bl}" stroke-width="2.4" stroke-linecap="round"/></svg><span>wiatr ${Math.round(st.wind * 3.6)} km/h → ${dirName(to) || ''}</span></div>`;
+}
+const mapTools = () => `<button id="railHide" class="phandle" aria-label="${panelHid() ? 'Pokaż panel' : 'Schowaj panel'}" title="${panelHid() ? 'Pokaż panel' : 'Schowaj panel'}">${svg(panelHid() ? RIC.show : RIC.hide)}</button><div class="mtools" id="mtools">${mapToolsInner()}</div>${mapSide()}${tlBar()}${windChip()}`;
 function bindTools() {
   app.querySelectorAll('[data-mt]').forEach((b) => (b.onclick = () => {
     const [mode, id] = b.dataset.mt.split(':'), run = () => { $(id)?.click(); setTimeout(() => { if ($('mtools')) { $('mtools').innerHTML = mapToolsInner(); bindTools(); } }, 80); };
@@ -1187,6 +1232,7 @@ function mapSide() {
       [`<circle r="13" fill="none" stroke="${MK.cy}" stroke-width="2.5"/>`, 'Pakiet świeży'], [`<circle r="13" fill="none" stroke="${MK.am}" stroke-width="2.5" stroke-dasharray="5 4"/>`, 'Cisza 3–10 min'], [`<circle class="mkpulse" r="13" fill="none" stroke="${MK.rd}" stroke-width="2.5"/>`, 'Brak łączności ponad 10 min, SOS albo bateria poniżej 15%'],
       [`<circle r="11" fill="none" stroke="${MK.mg}" stroke-width="2.5"/><path d="M-16 0h32M0 -16v32" stroke="${MK.mg}" stroke-width="1.5"/>`, 'Ostatnie znane miejsce i kręgi'], [`<path d="M0 15C-8 4-11 0-11-5a11 11 0 0 1 22 0c0 5-3 9-11 20z" fill="${MK.am}"/>`, 'Trop (biała kropka = zdjęcie)'], [`<polygon points="0,-15 4,-6 14,-6 6,1 9,12 0,6 -9,12 -6,1 -14,-6 -4,-6" fill="${MK.mg}"/>`, 'Odnalezienie'],
       [`<rect x="-15" y="-8" width="30" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="6 6"/>`, 'Sektor do przeszukania'], [`<rect x="-15" y="-8" width="30" height="16" fill="rgba(255,171,0,.15)" stroke="${MK.am}" stroke-width="2.5"/>`, 'Sektor w trakcie'], [`<rect x="-15" y="-8" width="30" height="16" fill="rgba(0,230,118,.18)" stroke="${MK.gr}" stroke-width="2"/>`, 'Sektor przeszukany'], [`<rect x="-15" y="-8" width="30" height="16" fill="rgba(255,23,68,.18)" stroke="${MK.rd}" stroke-width="2.5" stroke-dasharray="10 4"/>`, 'Sektor do ponownego'],
+      [`<path d="M0 -12l13 22h-26z" fill="${MK.rd}"/>`, 'Zagrożenie'], [`<rect x="-10" y="-10" width="20" height="20" rx="3" fill="${MK.bl}"/>`, 'Punkt: PZ zbiórka, H lądowisko, B budynek'], [`<path d="M-14 6L12 -6M12 -6l-7 0M12 -6l-3 6" fill="none" stroke="${MK.bl}" stroke-width="2.4"/>`, 'Wiatr: dokąd niesie zapach'],
       [`<path d="M-16 0h32" stroke="${MK.cy}" stroke-width="14" opacity=".25"/><path d="M-16 0h32" stroke="${MK.cy}" stroke-width="2.5"/>`, 'Ślad i bufor pokrycia'],
     ].map(([g, t]) => `<div class="legrow"><svg width="40" height="36" viewBox="-20 -18 40 36" aria-hidden="true">${g}</svg><span>${t}</span></div>`).join('')}</div>`
     : sidePop === 'szuk' ? '<div class="mspop"><div class="sec">Szukaj na mapie</div><div class="row"><input id="msQ" placeholder="adres albo współrzędne" aria-label="Adres albo współrzędne"><button class="btn small acc" id="msGo">Pokaż</button></div><div id="msRes" class="t12 muted">Współrzędne (DD, DMS, UTM, MGRS) działają bez internetu.</div></div>' : '';
