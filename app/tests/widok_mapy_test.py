@@ -12,13 +12,13 @@ with sync_playwright() as p:
     c = b.new_page(viewport={'width': 1280, 'height': 800}); c.on('pageerror', lambda e: errs.append(str(e)))
     c.add_init_script(INIT); c.goto('http://127.0.0.1:8781/index.html'); c.wait_for_timeout(600)
     c.click('#fullDemoBtn'); c.wait_for_timeout(9000)
-    c.click('.dtabs [data-go=sektory]'); c.wait_for_timeout(1200)
+    c.click('.dtabs [data-go="@mapa"]'); c.click('.rail [data-go=sektory]'); c.wait_for_timeout(1200)
     # przesuń i przybliż mapę ręcznie
     c.mouse.move(500, 450); c.mouse.down(); c.mouse.move(380, 380, steps=5); c.mouse.up(); c.wait_for_timeout(300)
     c.mouse.wheel(0, -300); c.wait_for_timeout(900)
     a = c.evaluate(POS); assert a, 'brak etykiety sektora'
     c.click('.dtabs [data-go=zadania]'); c.wait_for_timeout(500)
-    c.click('.dtabs [data-go=sektory]')
+    c.click('.dtabs [data-go="@mapa"]'); c.click('.rail [data-go=sektory]')
     seen = []
     for _ in range(8): c.wait_for_timeout(120); seen.append(c.evaluate(POS))
     seen = [s for s in seen if s]

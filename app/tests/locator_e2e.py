@@ -47,7 +47,7 @@ with sync_playwright() as p:
     cmd.screenshot(path=f'{OUT}/lokalizator_dowodca.png')
     cmd.click('#sheet [data-x]'); cmd.wait_for_timeout(300)
     assert 'Lokalizator: Jan' in cmd.inner_text('#app'), 'brak alarmu lokalizatora'
-    cmd.click('[data-go=mapa]'); cmd.wait_for_timeout(1200); cmd.screenshot(path=f'{OUT}/lokalizator_mapa.png')
+    cmd.click('[data-go$=mapa]'); cmd.wait_for_timeout(1200); cmd.screenshot(path=f'{OUT}/lokalizator_mapa.png')
     # zły token → strona „link nie działa”
     bad = pctx.new_page(); bad.add_init_script(f"window.MESAR_GUEST_API = '{API}/guest';")
     bad.goto(f'http://localhost:8777/l/?k={q.split("&")[0][2:]}&t={"0" * 32}'); bad.wait_for_selector('#closed:not(.hidden)', timeout=10000)

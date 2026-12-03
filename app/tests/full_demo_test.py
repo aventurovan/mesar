@@ -22,7 +22,7 @@ with sync_playwright() as p:
     c.screenshot(path=f'{OUT}/demo_akcji_zespoly.png')
     c.click('[data-gok="901"]'); c.wait_for_timeout(500)
     assert c.locator('[data-gok]').count() == 0, 'gość demo nie zatwierdzony'
-    c.click('[data-go=mapa]'); c.wait_for_selector('.ditem.sos', timeout=70000)
+    c.click('[data-go$=mapa]'); c.wait_for_selector('.ditem.sos', timeout=70000)
     c.screenshot(path=f'{OUT}/demo_akcji_sos.png')
     c.click('[data-go=ustawienia]') if c.locator('.dhead [data-go=ustawienia]').count() == 0 else c.click('.dhead [data-go=ustawienia]')
     c.wait_for_timeout(500); c.click('#fullDemoBtn'); c.wait_for_timeout(800)

@@ -607,3 +607,9 @@ function onAction(f) {
 
 /* zajętość kanału przez moje nadawanie w ostatniej godzinie (szacunek do bezpiecznika) */
 export const myAirPct = (msPerPacket = 120) => (A.air.length * msPerPacket) / 36000;
+
+/* ---------- dziennik: meldunki od zespołów, które dowódca musi kliknąć (potwierdzić) ---------- */
+export const logKey = (e) => `${e.ts}:${e.id || 0}`;
+export const logNeedsAck = (e) => me.isCmd && !!e.id && e.id !== me.id && ['meldunek', 'raport', 'sos'].includes(e.kind) && !e.seen;
+export const logUnacked = () => A.log.filter(logNeedsAck).length;
+export function ackLog(key) { let n = 0; for (const e of A.log) if (logNeedsAck(e) && (key == null || logKey(e) === key)) { e.seen = true; n++; } if (n) changed(); return n; }

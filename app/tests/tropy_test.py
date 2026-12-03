@@ -11,7 +11,7 @@ with sync_playwright() as p:
     pg.goto('http://127.0.0.1:8778/index.html'); pg.click('#demoBtn')
     pg.click('[data-go=wywiad]'); pg.wait_for_timeout(400)
     pg.locator('#map').click(position={'x': 150, 'y': 120}); pg.fill('#acName', 'Test tropów'); pg.click('#startBtn'); pg.wait_for_timeout(1500)
-    pg.click('[data-go=znaleziska]'); pg.wait_for_timeout(600)
+    pg.click('.dtabs [data-go="@mapa"]'); pg.click('.rail [data-go=znaleziska]'); pg.wait_for_timeout(600)
     for i, (x, y, t, d) in enumerate([(300, 300, '14:10', '90'), (500, 260, '14:40', '45')]):
         if i: pg.screenshot(path=f'{OUT}/tropy_dbg.png')
         pg.click('#tropBtn', timeout=5000); pg.locator('#map').click(position={'x': x, 'y': y}); pg.wait_for_selector('#trSave')

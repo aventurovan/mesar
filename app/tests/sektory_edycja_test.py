@@ -13,7 +13,7 @@ with sync_playwright() as p:
     c.add_init_script(INIT)
     c.goto('http://127.0.0.1:8779/index.html'); c.wait_for_timeout(600)
     c.click('#fullDemoBtn'); c.wait_for_timeout(9000)
-    c.click('.dtabs [data-go=sektory]'); c.wait_for_timeout(800)
+    c.click('.dtabs [data-go="@mapa"]'); c.click('.rail [data-go=sektory]'); c.wait_for_timeout(800)
     n0 = c.evaluate(secs + '.length'); assert n0 >= 2, f'demo ma za mało sektorów: {n0}'
     first = c.evaluate(secs + '[0][0]')
     def sel():

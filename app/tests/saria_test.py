@@ -26,7 +26,7 @@ try:
         assert 'resztkowe' in t and 't0s0' in t and 'cel0' in t, t[-800:]
         pg.click('#srPls'); pg.wait_for_timeout(300)
         pg.fill('#acName', 'Test SARIA'); pg.click('#startBtn'); pg.wait_for_timeout(1500)
-        pg.click('.dtabs [data-go=sektory]'); pg.wait_for_timeout(800)
+        pg.click('.dtabs [data-go="@mapa"]'); pg.click('.rail [data-go=sektory]'); pg.wait_for_timeout(800)
         pg.once('dialog', lambda d: d.accept())
         pg.click('[data-srzone="zone-t0s0"]'); pg.click('[data-genn="4"]'); pg.click('#genGo'); pg.wait_for_timeout(1200)
         pg.screenshot(path=f'{OUT}/dowodca_saria_sektory.png')

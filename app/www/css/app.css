@@ -157,7 +157,9 @@ nav.tabs svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stro
 .hold .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(255,255,255,.28); pointer-events: none; }
 
 /* komunikaty */
-#toast { position: fixed; left: 12px; right: 12px; top: calc(12px + env(safe-area-inset-top)); z-index: 3000; padding: 14px 16px; border-radius: 14px; background: var(--acc); color: var(--on-acc); font-weight: 700; font-size: 15px; max-width: 520px; margin: 0 auto; }
+#toast { position: fixed; left: 12px; right: 12px; top: calc(12px + env(safe-area-inset-top)); z-index: 3000; padding: 8px 8px 8px 16px; border-radius: 14px; background: var(--surf); color: var(--text); border: 2px solid var(--acc); box-shadow: 0 4px 18px rgba(0, 0, 0, .45); font-weight: 700; font-size: 15px; max-width: 520px; margin: 0 auto; display: flex; align-items: center; gap: 10px; }
+#toast .tx { flex: 1; min-width: 0; } #toast .tn { flex: none; background: var(--acc); color: var(--on-acc); border-radius: 999px; padding: 2px 8px; font-size: 12px; }
+#toast button { flex: none; min-width: 44px; min-height: 44px; background: none; border: 0; color: var(--muted); font-size: 18px; }
 
 /* ---------- dowódca (tablet) ---------- */
 .dhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; border-bottom: 2px solid var(--bord); flex: none; }
@@ -367,3 +369,31 @@ button.ditem { font: inherit; color: inherit; cursor: pointer; justify-content: 
 /* odtwarzanie akcji */
 .rpbar { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 650; background: var(--surf); border: 1px solid var(--bord); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
 .rpbar input[type=range] { accent-color: var(--acc); min-height: 32px; }
+
+/* ---------- jedna mapa dowódcy: listwa trybów z lewej, panel obok niej, mapa, warstwy w prawym górnym rogu ---------- */
+.rail { width: 76px; flex: none; order: 0; display: flex; flex-direction: column; gap: 4px; padding: 10px 6px; border-right: 2px solid var(--bord); background: var(--surf3); overflow: auto; }
+.rail button { position: relative; min-height: 58px; border-radius: 12px; background: none; border: 1px solid transparent; color: var(--dim); font-weight: 700; font-size: 11px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+.rail button svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.rail button.on { background: var(--acc-t); border-color: var(--acc-b); color: var(--acc); }
+.rail .badge { position: absolute; top: 3px; right: 3px; margin: 0; min-width: 18px; padding: 0 5px; line-height: 18px; font-size: 11px; }
+.rail .badge.q { background: var(--surf); color: var(--dim); border: 1px solid var(--bord2); line-height: 16px; }
+.dbody.onemap > .dcol.l { order: 1; } .dbody.onemap > .dmap { order: 2; } .dbody.onemap > .dcol.r { order: 3; }
+.dbody.onemap > .dcol.r.pl { order: 1; border-left: 0; border-right: 2px solid var(--bord); }
+body.lyopen .dbody > .dcol.r.pl { display: flex; }
+@media (max-width: 899px) {
+  .rail { width: auto; flex-direction: row; border-right: 0; border-bottom: 2px solid var(--bord); padding: 6px 10px; }
+  .rail button { min-width: 76px; }
+  .dbody.onemap > .dmap { order: 1; } .dbody.onemap > .dcol.l, .dbody.onemap > .dcol.r.pl { order: 2; }
+}
+/* dziennik: kolor według osoby, wpisy systemowe szare; niepotwierdzone meldunki z kropką */
+.lg { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-left: 4px solid var(--lc, var(--bord2)); background: color-mix(in srgb, var(--lc, transparent) 12%, var(--surf)); }
+:root:not([data-theme="dzien"]) .lg b { color: var(--lc, var(--text)); }
+.lg.cmd { --lc: var(--acc); background: var(--acc-t); } .lg.sos { --lc: var(--red, #e24b4a); background: color-mix(in srgb, var(--red, #e24b4a) 22%, var(--surf)); }
+.lg.sys { border-left: 0; background: none; padding: 3px 10px 3px 14px; font-size: 12px; color: var(--muted); }
+.lg.new { cursor: pointer; outline: 1px solid var(--lc, var(--acc)); } .lg .lgdot { flex: none; margin-left: auto; width: 12px; height: 12px; border-radius: 6px; background: var(--acc); }
+/* okienko sektora */
+.secpop .leaflet-popup-content-wrapper { background: var(--surf); color: var(--text); border: 1px solid var(--bord2); border-radius: 14px; }
+.secpop .leaflet-popup-tip { background: var(--surf); border: 1px solid var(--bord2); }
+.secpop .leaflet-popup-content { margin: 14px; } .secpop-in { display: flex; flex-direction: column; gap: 10px; font-family: inherit; }
+.secpop a.leaflet-popup-close-button { color: var(--muted); width: 32px; height: 32px; font-size: 22px; }
+.spgrid { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; font-size: 13px; } .spgrid span { color: var(--muted); }

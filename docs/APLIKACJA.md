@@ -255,3 +255,22 @@ Moduł `app/www/js/notify.js`.
   `POST_NOTIFICATIONS`.
 - Jeszcze nie ma: Live Activity / Dynamic Island i widżety ekranu głównego (wymagają kodu natywnego i budowania IPA).
 - Test: `app/tests/powiadomienia_test.py`.
+
+## Jedna mapa dowódcy (listwa trybów)
+
+Zakładki Mapa, Sektory, Tropy i Pokrycie są jedną stroną „Mapa”. Z lewej jest pionowa listwa trybów:
+**Ludzie · Sektory · Tropy · Pokrycie · Dziennik**; obok niej panel danego trybu, dalej mapa. Widok mapy
+(środek, powiększenie) zostaje przy zmianie trybu. Górna zakładka „Mapa” wraca do ostatnio używanego trybu.
+Na telefonie listwa jest poziomym paskiem nad mapą.
+
+- **Warstwy** — przycisk w prawym górnym rogu mapy w każdym trybie.
+- **Okienko sektora** — kliknięcie sektora w dowolnym trybie pokazuje status, powierzchnię, zespół i pokrycie
+  oraz przyciski: Przydziel / edytuj, Pokrycie, Tropy, Podziel ↔, Podziel ↕, Usuń. Łączenie, kształt i nazwa są
+  w panelu Sektory (otwiera go „Przydziel / edytuj”).
+- **Dziennik** — kolor według nadawcy: dowódca w kolorze akcentu, każdy ratownik swój kolor, SOS czerwony,
+  wpisy systemowe szare. Meldunki, raporty z sektora i SOS od zespołów trzeba **kliknąć (potwierdzić)**;
+  niepotwierdzone liczy plakietka przy „Dziennik” i przy zakładce „Mapa”. Filtry: Wszystko, Niepotwierdzone,
+  Zespoły, System; przycisk „Potwierdź wszystkie”. Potwierdzenie jest lokalne (nie idzie radiem).
+- **Komunikat** (toast) u dowódcy pokazuje się pod menu, na mapie; kolejne w czasie wyświetlania liczy „+N”.
+- W kodzie tryby to dalej wartości `dtab` (`mapa`, `sektory`, `znaleziska`, `pokrycie`, `dziennik`) — lista `MAPTABS`.
+- Test: `app/tests/jedna_mapa_test.py`.

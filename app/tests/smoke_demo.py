@@ -40,13 +40,13 @@ def run(page, role, theme):
         page.click('.dtabs [data-go=zadania]'); page.wait_for_timeout(500)
         page.click('[data-tdue="120"]'); page.fill('#tGoal', 'potok i ambony'); page.click('#tSend'); page.wait_for_timeout(3500); shot('zadania')
         assert '✓' in page.inner_text('#taskEd'), 'zadanie bez potwierdzenia zespołu'
-        page.click('.dtabs [data-go=znaleziska]'); page.wait_for_timeout(800); shot('znaleziska')
+        page.click('.dtabs [data-go="@mapa"]'); page.click('.rail [data-go=znaleziska]'); page.wait_for_timeout(800); shot('znaleziska')
         assert 'znalezisko: ślady stóp' in page.inner_text('#app').lower(), 'brak znaleziska w rejestrze'
         page.click('[data-csel]'); page.wait_for_timeout(300); page.click('[data-rate$=":1"]'); page.wait_for_timeout(300)
         page.click('[data-go=sektory]'); page.wait_for_timeout(800); shot('sektory')
         page.click('[data-go=pokrycie]'); page.wait_for_timeout(800); shot('pokrycie')
         page.click('[data-go=warunki]'); page.wait_for_timeout(500); shot('warunki')
-        page.click('[data-go=mapa]'); page.wait_for_timeout(800); page.click('[data-layers]'); page.wait_for_selector('#sheet'); shot('warstwy'); page.click('#sheet [data-x]')
+        page.click('.dtabs [data-go="@mapa"]'); page.wait_for_timeout(500); page.click('.rail [data-go=mapa]'); page.wait_for_timeout(800); page.click('[data-layers]'); page.wait_for_selector('#sheet'); shot('warstwy'); page.click('#sheet [data-x]')
     else:
         page.click('[data-go=start]')
         page.wait_for_selector('#joinBtn', timeout=5000); shot('start')
@@ -61,9 +61,9 @@ def run(page, role, theme):
         assert 'zadanie · sektor 1' in page.inner_text('#app').lower(), 'brak karty zadania'
         page.click('.grid2 [data-debrief]'); page.wait_for_selector('#sheet'); page.click('#sheet [data-p="75"]'); shot('raport_sektora'); page.click('#dbSend'); page.wait_for_timeout(2500)
         assert 'Raport wysłany' in page.inner_text('#app'), 'raport z sektora nie wysłany'
-        page.click('[data-go=mapa]'); page.wait_for_timeout(300)
+        page.click('[data-go$=mapa]'); page.wait_for_timeout(300)
         page.click('[data-go=punkt]'); page.wait_for_timeout(500); shot('punkt')
-        page.click('[data-go=mapa]'); page.wait_for_timeout(300)
+        page.click('[data-go$=mapa]'); page.wait_for_timeout(300)
         b = page.locator('#sosBtn').bounding_box()
         page.mouse.move(b['x'] + 20, b['y'] + 20); page.mouse.down(); page.wait_for_timeout(2300); page.mouse.up()
         page.wait_for_timeout(1500); shot('sos')

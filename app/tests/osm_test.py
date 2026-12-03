@@ -28,7 +28,7 @@ with sync_playwright() as p:
     page.click('[data-go=wywiad]'); page.wait_for_timeout(400)
     page.locator('#map').click(position={'x': 150, 'y': 120}); page.fill('#acName', 'Test OSM'); page.click('#startBtn')
     page.wait_for_timeout(1500)
-    page.click('[data-go=mapa]'); page.wait_for_timeout(500)
+    page.click('[data-go$=mapa]'); page.wait_for_timeout(500)
     page.evaluate("async () => { const L = window.L; }")
     page.click('#osmBtn'); page.wait_for_timeout(300)
     page.click('[data-pre=zagrozenia]'); page.click('[data-oc=paliwo]')
@@ -70,7 +70,7 @@ with sync_playwright() as p:
     p2.add_init_script("localStorage.clear(); localStorage.setItem('mesar.roleChosen','true'); localStorage.setItem('mesar.myId','0'); localStorage.setItem('mesar.dtab','\"ustawienia\"');")
     p2.goto('http://127.0.0.1:8773/index.html'); p2.click('#demoBtn'); p2.click('[data-go=wywiad]'); p2.wait_for_timeout(400)
     p2.locator('#map').click(position={'x': 150, 'y': 120}); p2.fill('#acName', 'Test OSM 2'); p2.click('#startBtn'); p2.wait_for_timeout(1200)
-    p2.click('[data-go=mapa]'); p2.wait_for_timeout(400)
+    p2.click('[data-go$=mapa]'); p2.wait_for_timeout(400)
     # obiekt w środku widoku
     p2.evaluate("async () => { const m = await import('./js/osm.js'); }")
     def center_rows(route):
