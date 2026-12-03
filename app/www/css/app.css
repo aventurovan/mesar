@@ -179,7 +179,7 @@ nav.tabs svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stro
 .ditem.sos { border-color: var(--red); background: var(--red-bg); }
 .ditem.warn { border-color: var(--warn); background: var(--warn-bg); }
 .ditem.warn .s { color: var(--warn); }
-.dgrid { flex: 1; min-height: 0; overflow: auto; padding: 16px 20px; display: grid; gap: 16px; }
+.dgrid { flex: 1; min-height: 0; overflow: auto; padding: 12px 20px; display: grid; gap: 12px; }
 .dgrid.c3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .dgrid .card { border-radius: 18px; }
 .tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
@@ -187,7 +187,7 @@ nav.tabs svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stro
 .tbl td { padding: 12px 10px; border-bottom: 1px solid var(--bord); vertical-align: middle; }
 .tbl tr:last-child td { border-bottom: 0; }
 .stag { display: inline-flex; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--red); color: var(--red-t); font-weight: 700; font-size: 13px; background: var(--red-bg); }
-.scols { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; min-height: 220px; }
+.scols { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; min-height: 140px; }
 .scol { border-radius: 14px; border: 1px solid var(--bord); display: flex; flex-direction: column; justify-content: space-between; padding: 12px 8px 8px; text-align: center; font-weight: 800; font-size: 15px; gap: 6px; }
 .scol .f { font-size: 12px; font-weight: 700; padding-top: 6px; border-top: 1px solid currentColor; }
 .chipsel { min-height: 40px; padding: 0 14px; border-radius: 999px; background: var(--surf); border: 1px solid var(--bord); font-weight: 700; font-size: 14px; color: var(--text); }

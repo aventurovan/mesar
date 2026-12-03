@@ -25,7 +25,7 @@ with sync_playwright() as p:
     cmd.click('#demoBtn'); cmd.click('[data-go=wywiad]'); cmd.wait_for_timeout(400)
     cmd.locator('#map').click(position={'x': 150, 'y': 120}); cmd.fill('#acName', 'Ćwiczenie gości'); cmd.click('#startBtn'); cmd.wait_for_timeout(8000)
     cmd.click('[data-go=zespoly]'); cmd.wait_for_timeout(500)
-    cmd.click('#gOpen'); cmd.wait_for_selector('#sheet svg'); cmd.screenshot(path=f'{OUT}/goscie_qr.png'); cmd.click('#sheet [data-x]')
+    cmd.click('[data-ext=gos]'); cmd.click('#gOpen'); cmd.wait_for_selector('#sheet svg'); cmd.screenshot(path=f'{OUT}/goscie_qr.png'); cmd.click('#sheet [data-x]')
     code = cmd.evaluate("JSON.parse(localStorage.getItem('mesar.guestAction')).code"); assert len(code) == 8, code
     # gość
     gctx = b.new_context(viewport={'width': 390, 'height': 844}, geolocation={'latitude': 49.8012, 'longitude': 19.0511}, permissions=['geolocation'])

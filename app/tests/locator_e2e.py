@@ -26,7 +26,7 @@ with sync_playwright() as p:
     cmd.locator('#map').click(position={'x': 150, 'y': 120}); cmd.fill('#acName', 'Ćwiczenie lokalizator'); cmd.click('#startBtn'); cmd.wait_for_timeout(6000)
     cmd.click('[data-go=zespoly]'); cmd.wait_for_timeout(500)
     cmd.once('dialog', lambda d: d.accept('Jan'))
-    cmd.click('#locNew'); cmd.wait_for_selector('#sheet #lCopy', timeout=15000)
+    cmd.click('[data-ext=lok]'); cmd.click('#locNew'); cmd.wait_for_selector('#sheet #lCopy', timeout=15000)
     cmd.screenshot(path=f'{OUT}/lokalizator_link.png')
     url = cmd.evaluate("document.querySelector('#sheet .t12.muted').textContent.trim()")
     assert '/l/?k=' in url and '&t=' in url, url

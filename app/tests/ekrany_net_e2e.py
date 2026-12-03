@@ -28,7 +28,7 @@ with sync_playwright() as p:
     scr.goto('http://127.0.0.1:8783/ekran.html'); scr.wait_for_selector('.code .n', timeout=15000)
     scr.screenshot(path=f'{OUT}/ekran_parowanie.png')
     code = scr.inner_text('.code .n').replace(' ', ''); assert len(code) == 6, code
-    cmd.click('#scrPair'); cmd.fill('#spCode', code); cmd.click('#spGo')
+    cmd.click('[data-ext=ekr]'); cmd.click('#scrPair'); cmd.fill('#spCode', code); cmd.click('#spGo')
     scr.wait_for_selector('.tile', timeout=25000); scr.wait_for_timeout(1500)
     assert 'Internet' in scr.inner_text('#top'), scr.inner_text('#top')
     scr.screenshot(path=f'{OUT}/ekran_net_tablica.png')

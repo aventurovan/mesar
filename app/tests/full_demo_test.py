@@ -15,6 +15,7 @@ with sync_playwright() as p:
     assert c.evaluate("JSON.parse(localStorage.getItem('mesar.points')).length") == 3
     c.screenshot(path=f'{OUT}/demo_akcji_mapa.png')
     c.click('[data-go=zespoly]'); c.wait_for_timeout(16000)
+    c.click('[data-ext=gos]'); c.wait_for_timeout(400)
     txt = c.inner_text('#app').lower()
     assert 'kuna' in txt and 'czeka' in txt, 'brak zgłoszeń do zatwierdzenia'
     assert 'anna kowal' in txt, 'brak gościa demo'

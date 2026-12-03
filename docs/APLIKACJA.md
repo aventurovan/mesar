@@ -127,7 +127,11 @@ punktu z podpowiedzianą nazwą, rodzajem (zagrożenie / inny) i notatką — po
 - **Obiekty OSM**: doszły ambony, ogródki działkowe, pomniki, bagna, przepusty, stacje energetyczne i wiatraki (20 kategorii). Rzek i linii energetycznych jako linii nie pokazujemy — obiekty to punkty.
 - **Format współrzędnych** (Ustawienia): DD, DMS, UTM, MGRS — do wyświetlania; wpisywać można w każdym. Przeliczenia sprawdzone względem pyproj i biblioteki mgrs (`app/tests/maptools.test.mjs`). Test ekranów: `app/tests/maptools_ui_test.py`.
 
-## Ekrany sztabowe (dowódca, Zespoły → „Ekrany sztabowe”, 3.12.2026)
+## Układ pod laptop FHD (3.12.2026)
+
+Zakładki dowódcy mieszczą się bez przewijania strony na laptopie 1920×1080 (obszar ok. 1920×945 w Chrome). W Zespołach zamiast kart Lokalizatora, Gości i Ekranów jest jeden wąski pasek: „Zgłoszenia” (z licznikiem, „auto”), „Lokalizator SMS”, „Goście QR”, „Ekrany” — panel otwiera się po kliknięciu, a karta zgłoszeń pokazuje się sama tylko, gdy ktoś czeka (w dwóch kolumnach). Długie listy (obsada, dziennik) przewijają się w swoich kolumnach. Sprawdzenie: skrypt w teście mierzy `scrollHeight` każdej zakładki w demo.
+
+## Ekrany sztabowe (dowódca, Zespoły → „Ekrany”, 3.12.2026)
 
 Trzy widoki do wyświetlania na telewizorach i laptopach w wozie albo u innej służby — **tylko podgląd**:
 **Tablica zespołów** (kafle: status, sektor, czas w terenie do powrotu, kontakt i skoki, bateria, skład; SOS, brak kontaktu, po czasie na górze; liczniki; alarmy i tropy),

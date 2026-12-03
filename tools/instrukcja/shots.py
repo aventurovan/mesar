@@ -68,7 +68,7 @@ def dowodca(b):
     shot(c, 'd-mapa')
     c.click('[data-go=wywiad]'); shot(c, 'd-wywiad')
     at(26); c.click('[data-go=zespoly]'); c.wait_for_timeout(600); shot(c, 'd-zespoly')
-    step('lokalizator', lambda: (c.click('#locNew'), c.wait_for_selector('#sheet', timeout=5000)))
+    step('lokalizator', lambda: (c.click('[data-ext=lok]'), c.click('#locNew'), c.wait_for_selector('#sheet', timeout=5000)))
     shot(c, 'd-lokalizator-link', '#sheet .sheetbox', wait=600); close_sheet(c)
     step('goscie', lambda: c.get_by_text('Pokaż QR', exact=True).click()); shot(c, 'd-goscie-qr', '#sheet .sheetbox', wait=700); close_sheet(c)
     c.click('.dtabs [data-go=sektory]'); shot(c, 'd-sektory')

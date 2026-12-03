@@ -981,7 +981,7 @@ function scrWywiad() {
       <div class="rings">${myRings().map((r, i) => `<div><span>${RING_PCT[i]}%</span><b>${kmTxt(r)}</b></div>`).join('')}</div>
       <div class="field"><label for="w_own">Własne promienie, km (25/50/75/95%) — puste = z profilu</label><input id="w_own" data-w="own" value="${esc(wyw.own || '')}" placeholder="np. 0,3 / 0,8 / 1,9 / 8,3"></div>
       ${wyw.own && !parseOwn(wyw.own) ? '<div class="t12 warn">Wpisz 4 rosnące liczby, np. 0,3 / 0,8 / 1,9 / 8,3</div>' : ''}
-      <div class="t12 muted">Odległość w linii prostej od miejsca ostatniego widzenia, w której odnaleziono 25/50/75/95% osób z tej grupy (ISRID, Koester). Wartości orientacyjne — sprawdźcie je z podręcznikiem; kręgi nie zastępują rozpoznania terenu.</div>
+      <div class="t12 muted" title="Odległość w linii prostej od miejsca ostatniego widzenia, w której odnaleziono 25/50/75/95% osób z tej grupy (ISRID, Koester). Wartości orientacyjne — sprawdźcie je z podręcznikiem; kręgi nie zastępują rozpoznania terenu.">Kręgi ISRID (Koester): odległość, w której odnaleziono 25/50/75/95% osób z grupy — orientacyjnie.</div>
       <div class="row">${wf('kiedy', 'Kiedy widziany', 'dziś 08:30').replace('class="field"', 'class="field grow"')}${wf('ktoWidzial', 'Kto widział', 'sąsiadka').replace('class="field"', 'class="field grow"')}</div>
       ${wf('kierunek', 'Kierunek / cel wyjścia', 'do lasu na grzyby')}
     </div>
@@ -1129,10 +1129,9 @@ function scrZespoly() {
   const groups = [[[2], 'przeszukane', '--ok'], [[1], 'do ponownego', '--warn'], [[0], 'do przeszukania', '--red'], [[6], 'w trakcie', '--acc'], [[3, 4, 5], 'dron / woda / zakaz', '--blue']];
   const persons = teams.reduce((n, t) => n + (t.ids || []).length + (t.extra || 0), 0);
   return `${dHeader()}<div class="dgrid" style="grid-template-columns:minmax(0,1fr) minmax(0,2fr);grid-template-rows:auto auto 1fr">
-    ${approvalCard()}
-    ${locatorCard()}
-    ${guestsCard()}
-    ${screensCard()}
+    ${zesBar()}
+    ${A.pending.size || extTab === 'zgl' ? approvalCard() : ''}
+    ${extTab === 'lok' ? locatorCard() : extTab === 'gos' ? guestsCard() : extTab === 'ekr' ? screensCard() : ''}
     <div class="card" style="grid-column:1/3"><div class="row between" style="flex-wrap:wrap"><div class="row" style="gap:12px"><div class="sec">Zespoły · ${teams.length} · osób ${persons}</div><button class="btn acc small" id="teamAdd">+ Nowy zespół</button></div>
         <div class="row" style="gap:6px;flex-wrap:wrap"><span class="t13 muted">Alarm braku kontaktu po</span>${[5, 10, 15, 20, 30].map((v) => `<button class="chipsel ${watchMin() === v ? 'on' : ''}" data-watch="${v}">${v} min</button>`).join('')}</div></div>
       <div style="overflow-x:auto"><table class="tbl"><tr><th></th><th>Kryptonim</th><th>Sektory</th><th>Nawigator</th><th>Osób</th><th>Tel.</th><th>Status</th><th>Słyszany</th><th>Powrót</th><th>Komentarz</th><th></th></tr>${teams.map(teamRow).join('') || '<tr><td colspan="11" class="muted">Brak zespołów. Dodaj zespół i przypisz do niego ratowników słyszanych w sieci albo podaj liczbę osób bez radia (np. PSP, policja).</td></tr>'}</table></div>
@@ -1147,18 +1146,34 @@ function scrZespoly() {
 }
 /* zgłoszenia do akcji: oczekujący z przydziałem zespołu i sektora, zatwierdzeni z możliwością odebrania dostępu */
 let showApproved = false;
+/* Zespoły: jeden wąski pasek zamiast kart — zgłoszenia, lokalizator (SMS), goście (QR), ekrany; panel otwiera się na żądanie */
+let extTab = '';
+function zesBar() {
+  const pend = A.pending.size, appr = A.approved.size;
+  const gp = GS.list.filter((g) => g.status === 'pending').length, gok = GS.list.filter((g) => g.status === 'approved').length;
+  const locOn = GS.locs.filter((l) => !l.stopped), locPos = locOn.some((l) => l.posAt);
+  const tab = (k, label, sub, cls = '') => `<button class="btn small ${extTab === k ? 'on' : ''}" data-ext="${k}" aria-expanded="${extTab === k}" style="min-height:36px">${label}${sub ? ` <span class="t12 ${cls}" style="font-weight:600">${sub}</span>` : ''}</button>`;
+  return `<div class="card" style="grid-column:1/3;padding:10px 14px"><div class="row" style="flex-wrap:wrap;gap:8px;align-items:center">
+    ${tab('zgl', 'Zgłoszenia', pend ? pend + ' czeka' : `zatwierdzonych ${appr}`, pend ? 'bad' : 'muted')}
+    <label class="row" style="gap:6px;align-items:center"><input type="checkbox" id="autoAppr" ${autoApprove() ? 'checked' : ''} style="width:20px;height:20px;min-height:0"><span class="t12">auto</span></label>
+    <span class="grow"></span>
+    ${tab('lok', 'Lokalizator SMS', locOn.length ? (locPos ? 'pozycja' : locOn.length + ' link') : '', locPos ? 'ok' : 'warn')}
+    ${tab('gos', 'Goście QR', GS.act ? (gp ? gp + ' czeka' : gok ? gok + ' w akcji' : 'otwarte') : '', gp ? 'bad' : 'ok')}
+    ${tab('ekr', 'Ekrany', SCR.links.length ? SCR.links.length + (SCR.links.length === 1 ? ' link' : ' linki') : '', 'ok')}
+  </div></div>`;
+}
 function approvalCard() {
   const pend = [...A.pending.entries()].sort((a, b) => a[1].ts - b[1].ts);
   const appr = [...A.approved.keys()].sort((a, b) => a - b);
   const teams = teamList(), secs = [...A.sectors.values()];
   const who = (id) => { const w = whoIs(id); return `${esc(label(id))} · nr ${id}${w && w.name && w.name !== label(id) ? ` · <span class="muted">${esc(w.name)}</span>` : ''}${w && w.phone ? ` · <a href="tel:${esc(w.phone.replace(/\s/g, ''))}">${esc(w.phone)}</a>` : ''}`; };
   return `<div class="card" style="grid-column:1/3"><div class="row between" style="flex-wrap:wrap"><div class="sec">Zgłoszenia do akcji${pend.length ? ` · <span class="bad">${pend.length} czeka</span>` : ''}</div>
-      <label class="row" style="gap:8px;align-items:center"><input type="checkbox" id="autoAppr" ${autoApprove() ? 'checked' : ''} style="width:22px;height:22px;min-height:0"><span class="t13">Zatwierdzaj automatycznie (duże akcje)</span></label></div>
-    ${pend.length ? pend.map(([id]) => `<div class="row" style="flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--bord);padding-top:8px">
+      <span class="t12 muted">„auto” na pasku — zatwierdzanie automatyczne (duże akcje)</span></div>
+    ${pend.length ? '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(620px,1fr));column-gap:28px;row-gap:6px">' + pend.map(([id]) => `<div class="row" style="flex-wrap:nowrap;gap:8px;align-items:center;border-top:1px solid var(--bord);padding-top:6px">
         <span class="t13 grow">${who(id)}</span>
-        <select data-aptm="${id}" style="max-width:170px"><option value="">— zespół —</option>${teams.map((t) => `<option value="${t.no}">${esc(t.name)}</option>`).join('')}<option value="new">+ nowy zespół</option></select>
-        <select data-apsec="${id}" style="max-width:150px"><option value="">— sektor —</option>${secs.map((x) => `<option value="${x.no}">${secName(x.no)}${x.team ? ' (' + esc(teamName(x.team)) + ')' : ''}</option>`).join('')}</select>
-        <button class="btn acc small" data-appr="${id}">Zatwierdź</button><button class="btn small" data-rej="${id}">Odrzuć</button></div>`).join('')
+        <select data-aptm="${id}" style="max-width:170px;min-height:36px;padding:4px 8px;font-size:14px"><option value="">— zespół —</option>${teams.map((t) => `<option value="${t.no}">${esc(t.name)}</option>`).join('')}<option value="new">+ nowy zespół</option></select>
+        <select data-apsec="${id}" style="max-width:150px;min-height:36px;padding:4px 8px;font-size:14px"><option value="">— sektor —</option>${secs.map((x) => `<option value="${x.no}">${secName(x.no)}${x.team ? ' (' + esc(teamName(x.team)) + ')' : ''}</option>`).join('')}</select>
+        <button class="btn acc small" data-appr="${id}">Zatwierdź</button><button class="btn small" data-rej="${id}">Odrzuć</button></div>`).join('') + '</div>'
       : '<div class="t13 muted">Nikt nie czeka. Ratownik po dołączeniu do akcji zgłasza się sam (radiem i internetem) — tu go zatwierdzasz i przydzielasz.</div>'}
     <div class="row" style="gap:8px;align-items:center"><button class="btn small" id="apprList">${showApproved ? 'Ukryj' : 'Pokaż'} zatwierdzonych (${appr.length})</button></div>
     ${showApproved ? `<div class="row" style="flex-wrap:wrap;gap:6px">${appr.map((id) => `<span class="chip">${esc(label(id))} · nr ${id} · kod ${A.approved.get(id).code} <button class="btn small" style="min-height:28px;padding:0 8px" data-revoke="${id}">Odbierz dostęp</button></span>`).join('') || '<span class="t13 muted">Brak</span>'}</div>` : ''}
@@ -1833,7 +1848,7 @@ function hypoCard(kpi) {
   // wykres: temperatura głęboka w czasie od zaginięcia
   const W = 560, H = 150, maxH = c.sinceH + c.horizonH, x = (h) => 30 + (h / maxH) * (W - 40), y = (t) => 10 + ((37.5 - t) / 13.5) * (H - 30);
   const path = r.series.map(([h, t], i) => `${i ? 'L' : 'M'}${x(h).toFixed(1)},${y(Math.max(24, t)).toFixed(1)}`).join('');
-  const chart = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;max-height:240px" role="img" aria-label="Szacowana temperatura głęboka w czasie">
+  const chart = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;max-height:150px" role="img" aria-label="Szacowana temperatura głęboka w czasie">
     ${THRESH.map(([t, , cls]) => `<line x1="30" x2="${W - 10}" y1="${y(t)}" y2="${y(t)}" stroke="var(--${cls === 'bad' ? 'red' : 'warn'})" stroke-dasharray="4 4" stroke-width="1"/><text x="2" y="${y(t) + 4}" font-size="11" fill="var(--muted)">${t}°</text>`).join('')}
     <line x1="${x(c.sinceH)}" x2="${x(c.sinceH)}" y1="6" y2="${H - 18}" stroke="var(--acc)" stroke-width="1.5"/><text x="${x(c.sinceH) + 4}" y="16" font-size="11" fill="var(--acc)">teraz</text>
     <path d="${path}" fill="none" stroke="var(--text)" stroke-width="2.5"/>
@@ -2265,6 +2280,7 @@ function bind() {
   if ($('gShare')) $('gShare').onclick = () => guestShare();
   app.querySelectorAll('[data-scrwin]').forEach((b) => (b.onclick = () => { const w = window.open('ekran.html?okno=1#r=' + b.dataset.scrwin, 'mesar-ekran-' + b.dataset.scrwin, 'popup,width=1280,height=760'); if (!w) toast('Przeglądarka zablokowała nowe okno — zezwól na wyskakujące okna dla MeSAR', 4000); }));
   if ($('scrPair')) $('scrPair').onclick = () => screenPairSheet();
+  app.querySelectorAll('[data-ext]').forEach((b) => (b.onclick = () => { extTab = extTab === b.dataset.ext ? '' : b.dataset.ext; render(true); }));
   if ($('scrNew')) $('scrNew').onclick = () => screenNewSheet();
   app.querySelectorAll('[data-scrqr]').forEach((b) => (b.onclick = () => screenLinkSheet(SCR.links.find((l) => l.id === b.dataset.scrqr))));
   app.querySelectorAll('[data-scrcopy]').forEach((b) => (b.onclick = () => copyScreenLink(SCR.links.find((l) => l.id === b.dataset.scrcopy))));
