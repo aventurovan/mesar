@@ -233,3 +233,25 @@ Po wybraniu sektora na mapie:
 - **Mapa nie skacze przy zmianie zakładek:** widok (środek i przybliżenie) jest pamiętany między zakładkami z mapą; ponowne dopasowanie tylko wtedy, gdy pojawi się coś nowego (sektor, ratownik). Wywiad ma osobno pamiętany widok.
 - **Czat na iPhonie:** panel czatu uwzględnia górny margines ekranu (wycięcie, pasek stanu) — przycisk zamknięcia jest dostępny.
 - **Ustawienia → Pozycja:** współrzędne, dokładność i źródło, gdy GPS działa. Nazwa „Wio” zmieniona na „LoRa” (GPS LoRa, pozycja z LoRa).
+
+## Powiadomienia, praca w tle, ekran
+
+Moduł `app/www/js/notify.js`.
+
+- **Powiadomienia systemowe** (Android, iOS, przeglądarka) pokazują się tylko wtedy, gdy aplikacji nie widać
+  (telefon w kieszeni, inna aplikacja na wierzchu). Gdy MeSAR jest na ekranie, wystarcza komunikat w aplikacji.
+  - zwykłe: wiadomość od dowódcy, czat, przydział sektora / zespołu / zadania, zatwierdzenie do akcji;
+  - alarmowe (osobny kanał Androida `mesar-alarm`, na iOS „time sensitive”): SOS, czuwak, alarmy dowódcy
+    (brak kontaktu, lokalizator, SOS gościa).
+  - dotknięcie powiadomienia z czatu otwiera tę rozmowę.
+  - na zablokowanym ekranie Androida treść zwykłych powiadomień jest ukryta (alarmy są widoczne).
+- **Zgoda**: aplikacja pyta przy pierwszym wejściu do akcji; przycisk jest też w Ustawieniach → „Powiadomienia i ekran”.
+- **Ekran nie gaśnie** w czasie akcji (wtyczka KeepAwake, w przeglądarce Screen Wake Lock) — telefon sam się nie
+  wygasza ani nie blokuje. Wyłącznik w Ustawieniach. Ręczne wygaszenie przyciskiem dalej działa.
+- **Praca w tle**: po wygaszeniu ekranu aplikacja żyje dzięki śledzeniu pozycji (`@capgo/background-geolocation`,
+  na Androidzie stałe powiadomienie „MeSAR — akcja”) i połączeniu Bluetooth z radiem (iOS: `UIBackgroundModes`
+  `location` + `bluetooth-central`). Wymaga zgody na lokalizację „Zawsze”.
+- Wtyczki: `@capacitor/local-notifications`, `@capacitor-community/keep-awake`. Android: uprawnienie
+  `POST_NOTIFICATIONS`.
+- Jeszcze nie ma: Live Activity / Dynamic Island i widżety ekranu głównego (wymagają kodu natywnego i budowania IPA).
+- Test: `app/tests/powiadomienia_test.py`.

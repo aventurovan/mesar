@@ -33,6 +33,7 @@ import { worktime, teamWork, tiredTeams, wtCfg, setWtCfg, WT_DEF, hm as wtHm } f
 import { chat, messages as chatMsgs, unread as chatUnread, markSeen as chatSeen, sendChat, convOf as chatConvOf, pendingOut as chatPending, clearChat } from './chat.js';
 import { screens, SCR, initScreens, addLink, removeLink, screenUrl, pairScreen, endScreens, OUR_LINK } from './screens.js';
 import { osm, OS, OSM_CATS, OSM_PRESETS, presetFor, catOf, setOsmCats, setOsmOn, clearOsm, loadOsm, localJson, osmTitle, TAG_PL, osmUrl, osmEditUrl } from './osm.js';
+import { notify, N as NT, notifCfg, setNotifCfg, initNotify, askNotify, push as pushNote, keepScreen, refreshKeep } from './notify.js';
 import { car, C, setCarRpt, loadRepeaters, pingCar, startCarLink, snrClass, fmtDb, carRptPos } from './carlink.js';
 
 const $ = (id) => document.getElementById(id);
@@ -151,7 +152,7 @@ function toast(text, ms = 4000) {
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), ms);
   navigator.vibrate?.([200, 100, 200]);
 }
-sar.on('alert', (t) => { if (!A.mySos) toast(t); });
+sar.on('alert', (t) => { if (!A.mySos) toast(t); pushNote({ title: /^Dowódca: /.test(t) ? 'Dowódca' : 'MeSAR', body: t.replace(/^Dowódca: /, ''), group: 'info', extra: { go: 'app' } }); });
 /* sygnał dźwiękowy (alarmy dowódcy, czuwak) — WebAudio, bez plików */
 let actx = null;
 function beep(n = 3, f = 880) {
@@ -165,10 +166,10 @@ function beep(n = 3, f = 880) {
   } catch { /* brak dźwięku */ }
 }
 const alarmText = (a) => (a.kind === 'loc' ? `Lokalizator: ${locName(a.id)} wysłał(a) pozycję` : a.kind === 'gsos' ? `SOS — gość ${guestName(a.id)}` : a.kind === 'kontakt' ? `Brak kontaktu: ${label(a.id)} · ${shortAgo(Date.now() - (A.members.get(a.id)?.heard || a.at))}` : `Sektor ${secName(a.id)}: po czasie powrotu ${hhmm(A.tasks.get(a.id)?.due || a.at)}`);
-sar.on('alarm', (a) => { const x = A.alarms.find((y) => y.kind === a.kind && y.id === a.id); if (x) toast(alarmText(x), 8000); beep(4); navigator.vibrate?.([400, 150, 400, 150, 400]); });
+sar.on('alarm', (a) => { const x = A.alarms.find((y) => y.kind === a.kind && y.id === a.id); if (x) { toast(alarmText(x), 8000); pushNote({ title: 'Alarm', body: alarmText(x), alarm: true, group: 'alarm', extra: { go: 'alarm' } }); } beep(4); navigator.vibrate?.([400, 150, 400, 150, 400]); });
 setInterval(() => { if (me.isCmd && activeAlarms().length) { beep(2); navigator.vibrate?.([300, 150, 300]); } }, 30000);
 document.addEventListener('pointerdown', () => { if (!me.isCmd) poke(); }, { passive: true });
-sar.on('sos', (m) => { toast(`SOS: ${label(m.id)}`, 10000); navigator.vibrate?.([500, 200, 500, 200, 500]); });
+sar.on('sos', (m) => { toast(`SOS: ${label(m.id)}`, 10000); pushNote({ title: 'SOS', body: `${label(m.id)} wzywa pomocy`, alarm: true, group: 'alarm', extra: { go: 'sos', id: m.id } }); navigator.vibrate?.([500, 200, 500, 200, 500]); });
 
 
 /* ---------- ikony (obrys 24×24, jak na makiecie) ---------- */
@@ -1038,6 +1039,12 @@ function settingsBody() {
       <div class="t13 muted">${G.mode === 'telefon' ? 'Pozycja z telefonu. Działa w kieszeni, ale dokładność spada pod kurtką.' : 'GPS radia LoRa jest dokładniejszy tylko z widokiem nieba: radio na zewnątrz – szelka plecaka albo ramię kurtki, antena w górę.'}</div>
       ${S.connected && G.mode !== 'telefon' && G.wioGpsOn === false ? '<button class="btn small acc" id="wioGpsOn">Włącz GPS w radiu</button>' : ''}
       ${G.err ? `<div class="t13 bad">${esc(G.err)}</div>${ble.native ? '<button class="btn small" id="gpsSettings">Ustawienia lokalizacji</button>' : ''}` : ''}
+    </div>
+    <div class="card"><div class="sec">Powiadomienia i ekran</div>
+      <label class="row" style="gap:10px;align-items:center"><input type="checkbox" id="notifOn" ${notifCfg().on ? 'checked' : ''} style="width:22px;height:22px;min-height:0;flex:none"><span class="t13">Powiadomienia, gdy aplikacji nie widać (wiadomości, przydział, SOS, czuwak)</span></label>
+      ${notifCfg().on && NT.perm !== 'granted' ? `<div class="t13 ${NT.perm === 'denied' ? 'bad' : 'warn'}">${NT.perm === 'denied' ? 'Powiadomienia są zablokowane w ustawieniach telefonu — włącz je dla MeSAR.' : NT.perm === 'brak' ? 'To urządzenie nie obsługuje powiadomień.' : 'Brak zgody na powiadomienia.'}</div>${NT.perm === 'denied' || NT.perm === 'brak' ? '' : '<button class="btn small acc" id="notifAsk">Zezwól na powiadomienia</button>'}` : ''}
+      <label class="row" style="gap:10px;align-items:center"><input type="checkbox" id="keepOn" ${notifCfg().keep ? 'checked' : ''} style="width:22px;height:22px;min-height:0;flex:none"><span class="t13">Nie gaś ekranu i nie blokuj telefonu w czasie akcji</span></label>
+      <div class="t12 muted">W tle (ekran wygaszony przyciskiem, telefon w kieszeni) aplikacja dalej wysyła pozycję i odbiera wiadomości${ble.native ? '' : ' — w przeglądarce tylko przy włączonym ekranie'}. Włączony ekran szybciej zużywa baterię.</div>
     </div>
     ${me.isCmd ? '' : `<div class="card"><div class="sec">Czuwak (brak ruchu)</div>
       <div class="t13 muted">Podczas „Sprawdzania sektora”: gdy przez ustalony czas nie ruszasz się i nie dotykasz telefonu, aplikacja pyta „Wszystko w porządku?”. Bez odpowiedzi przez 60 s wysyła SOS z przyczyną „brak ruchu”.</div>
@@ -2397,6 +2404,7 @@ function debriefSheet() {
 }
 /* ---------- ratownik: czuwak — brak ruchu i obsługi telefonu ---------- */
 sar.on('czuwak', () => {
+  pushNote({ title: 'Wszystko w porządku?', body: 'Nie ruszasz się — potwierdź w aplikacji. Za 60 s wyślę SOS.', alarm: true, group: 'alarm', extra: { go: 'app' } });
   document.getElementById('czuwak')?.remove();
   const el = document.createElement('div'); el.id = 'czuwak';
   let left = 60;
@@ -2553,6 +2561,9 @@ function bind() {
   app.querySelectorAll('[data-cfmt]').forEach((b) => (b.onclick = () => { store.set('coordFmt', b.dataset.cfmt); render(true); }));
   app.querySelectorAll('[data-thm]').forEach((b) => (b.onclick = () => { store.set('theme', b.dataset.thm); render(true); }));
   app.querySelectorAll('[data-dev]').forEach((b) => (b.onclick = () => act(async () => { const d = scanList.find((x) => x.id === b.dataset.dev); await stopScan(); await connect(d); scanList = []; })));
+  if ($('notifOn')) $('notifOn').onchange = (e) => { setNotifCfg({ on: e.target.checked }); if (e.target.checked && NT.perm !== 'granted') askNotify().then(() => render(true)); else render(true); };
+  if ($('notifAsk')) $('notifAsk').onclick = () => askNotify().then(() => render(true));
+  if ($('keepOn')) $('keepOn').onchange = (e) => { setNotifCfg({ keep: e.target.checked }); refreshKeep(); };
   app.querySelectorAll('[data-gps]').forEach((b) => (b.onclick = () => { setGpsMode(b.dataset.gps); render(true); }));
   app.querySelectorAll('[data-prof]').forEach((b) => (b.onclick = () => { wyw.profile = b.dataset.prof; store.set('wywiad', wyw); drawLkp.fit = false; render(true); }));
   app.querySelectorAll('[data-w]').forEach((i) => (i.oninput = () => { wyw[i.dataset.w] = i.value; store.set('wywiad', wyw); }));
@@ -3047,10 +3058,23 @@ setInterval(() => { if (me.isCmd && A.action && $('alarmBar')) { $('alarmBar').i
 chat.on('change', () => { if (chatOpen) renderChat(); chatBadges(); if (!me.isCmd && screen === 'start') render(); });
 chat.on('msg', (m) => {
   const c = chatConvOf(m);
+  pushNote({ title: `${label(m.f)}${m.to === 'all' ? ' · do wszystkich' : ''}`, body: m.x, group: 'czat', extra: { go: 'chat', conv: c } });
   if (chatOpen && chatConv === c) return;
   toast(`Czat · ${label(m.f)}${m.to === 'all' ? ' (do wszystkich)' : ''}: ${m.x.slice(0, 80)}`, 5000);
   try { navigator.vibrate?.(120); } catch { /* nic */ }
 });
+
+/* dotknięcie powiadomienia systemowego: czat otwiera rozmowę, reszta po prostu pokazuje aplikację */
+notify.on((x) => { if (x && x.go === 'chat') openChat(x.conv); });
+/* ekran nie gaśnie w czasie akcji; o zgodę na powiadomienia pytamy przy pierwszej akcji */
+let notifAsked = false;
+function actionSide() {
+  const on = !!(A.action && A.action.joined);
+  keepScreen(on);
+  if (on && !notifAsked && notifCfg().on && NT.perm !== 'granted' && NT.perm !== 'denied' && NT.perm !== 'brak') { notifAsked = true; askNotify().then(() => render()); }
+}
+initNotify().then(actionSide);
+sar.on('change', actionSide);
 
 /* ---------- skróty klawiszowe dowódcy (laptop) ----------
  * Tylko widok i narzędzia — nic nie wysyła radiem i nie zmienia stanu akcji (Apel, SF9, wysyłanie sektorów i zadań,
