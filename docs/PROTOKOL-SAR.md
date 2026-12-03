@@ -137,6 +137,8 @@ Sam nagłówek. Wysyła poszkodowany albo dowódca.
 ### 0x08 SEKTOR (maks. 27 B, dowódca)
 Nagłówek 4 + nr sektora 1 + **nr zespołu** 1 (0 = nieprzydzielony; w protokole 0.1 była tu maska bitowa ratowników 1–6) + liczba punktów 1 + punkty po 4 B (int16 E/N, jednostki 5 m od bazy), **maks. 5 punktów**. Większe kształty są upraszczane przed wysłaniem.
 
+
+**Usunięcie sektora (3.12.2026):** ramka SEKTOR bez narożników (n = 0) i z zespołem 0 — odbiorcy kasują sektor i jego kartę zadania; radio zwalnia przydział. Podział i łączenie sektorów w aplikacji dowódcy to zwykłe ramki SEKTOR (nowy kształt, nowy numer) oraz usunięcie.
 ### 0x09 STATUS SEKTORA (7 B)
 Nagłówek 4 + nr sektora 1 + status 1 + pokrycie % 1.
 

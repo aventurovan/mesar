@@ -323,6 +323,12 @@ export async function sendSector(sec) {
   if ((sec.team || 0) && (sec.team || 0) !== prevTeam) sar.emit('assigned', A.sectors.get(sec.no));
   await tx({ type: T.SECTOR, no: sec.no, team: sec.team || 0, points: sec.points });
 }
+/* usunięcie sektora: ramka SEKTOR bez narożników i bez zespołu (odbiorcy kasują sektor; radio zwalnia przydział) */
+export async function deleteSector(no) {
+  if (!A.sectors.has(no)) return;
+  A.sectors.delete(no); A.tasks.delete(no); changed();
+  await tx({ type: T.SECTOR, no, team: 0, points: [] });
+}
 export async function sectorStatus(no, status, pct = 0) {
   const s = A.sectors.get(no); if (s) { s.status = status; s.pct = pct; }
   changed();
@@ -503,6 +509,11 @@ export function onText(fromName, text, meta = {}) {
       break;
     }
     case T.SECTOR: {
+      if (!(f.points || []).length && !f.team) {   // sektor usunięty przez dowódcę
+        A.sectors.delete(f.no); A.tasks.delete(f.no);
+        if (!me.isCmd && A.mySector === f.no) { A.mySector = myNextSector(); sar.emit('alert', `Sektor ${f.no} usunięty`); }
+        break;
+      }
       const prev = A.sectors.get(f.no);
       A.sectors.set(f.no, { ...(prev || { status: 0, pct: 0 }), no: f.no, team: f.team, points: f.points });
       if (!me.isCmd && f.team && f.team === me.team) { if (A.mySector !== f.no || !prev || prev.team !== f.team) sar.emit('alert', `Przydział: sektor ${f.no}`); A.mySector = f.no; }

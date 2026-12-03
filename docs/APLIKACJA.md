@@ -218,3 +218,12 @@ Firmware 0.2.0 radia ThinkNode M1 wysyła dwa nowe kody, które aplikacja rozumi
 - **Wywiad → mapa:** przycisk „Usuń punkt” kasuje ostatnie znane miejsce. Po wyjściu z całego ekranu mapa centruje się na wybranym punkcie; bez punktu — na wozie (pozycja dowódcy albo przekaźnika wozu), a bez niej na remizie.
 - **Przekaźnik wozu:** lista pokazuje tylko przekaźniki z „MeSAR” w nazwie.
 - **Bluetooth:** aplikacja wyszukuje radia o nazwach `MeSAR-…` i `MeshCore-…`.
+
+## Edycja sektorów (dowódca → Sektory, 3.12.2026)
+
+Po wybraniu sektora na mapie:
+- **Przesuwanie narożników:** przeciągnij białe kółko narożnika; zmiana idzie do zespołów po „Zapisz i wyślij do zespołu”.
+- **Podziel:** linią przez środek sektora — „zachód | wschód” albo „północ | południe”. Pierwsza część zachowuje numer i przydział, druga dostaje kolejny wolny numer bez przydziału.
+- **Połącz z:** wybrany sektor przejmuje obrys obu (obrys wypukły, do 5 narożników — może objąć trochę więcej niż suma), drugi sektor znika. Sektorów z różnych zadań SARIA nie łączy.
+- **Usuń sektor:** kasuje sektor u dowódcy i u zespołów (ramka SEKTOR bez narożników).
+- Każdy kształt ma najwyżej 5 narożników (limit ramki radiowej); nadmiarowe są usuwane tak, by kształt zmienił się najmniej.
