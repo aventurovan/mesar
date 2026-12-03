@@ -23,7 +23,10 @@
 <script>
   // wersja przeglądarkowa (PWA): praca bez internetu i instalacja jako aplikacja na komputerze
   if ('serviceWorker' in navigator && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) && location.protocol === 'https:')
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+  { const had = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => r.update()).catch(() => {});
+    // nowa wersja przejęła stronę → jedno przeładowanie, żeby od razu działała (tylko gdy była już stara)
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !sessionStorage.getItem('swReload')) { sessionStorage.setItem('swReload', '1'); location.reload(); } }); }
 </script>
 </body>
 </html>
