@@ -46,6 +46,9 @@ static const char* GPS_TXT[5] = { "wg dowódcy", "15 s", "30 s", "1 min", "2 min
 static const char* statusUp(uint8_t s) { for (int i = 0; i < N_STAT; i++) if (STAT_CODE[i] == s) return STAT_UP[i]; return "–"; }
 static int statusIdx(uint8_t s) { for (int i = 0; i < N_STAT; i++) if (STAT_CODE[i] == s) return i; return 0; }
 
+// kąt strzałki względem kierunku marszu (0 = prosto); −1, gdy stoimy i kierunek marszu jest nieznany
+static int rel(const SarView& v, int brg) { return v.heading_ok ? ((brg - (int) v.heading) % 360 + 360) % 360 : -1; }
+
 // czas polski z zegara RTC (UTC): lato od ostatniej niedzieli marca do ostatniej niedzieli października, zmiana o 01:00 UTC
 static void hhmm(uint32_t t, char* d, int n) {
   d[0] = 0; if (t < 1600000000UL) return;
@@ -271,6 +274,7 @@ void UITask::loop() {
     s = s * 31 + (uint32_t)(v.base_dist_m < 0 ? 0 : v.base_dist_m < 1000 ? v.base_dist_m / 10 : v.base_dist_m / 100) + v.base_brg / 10;
     uint32_t nowS = rtc_clock.getCurrentTime(); s = s * 31 + (v.car_heard && nowS > v.car_heard ? (nowS - v.car_heard) / 60 : 0);
     s = s * 31 + v.outside_m / 10 + v.sos_dist_m / 10 + v.sos_sent + v.msg_n;
+    s = s * 31 + (v.heading_ok ? 1 + v.heading / 15 : 0) + v.car_pos * 7;
     if (a == A_CZUWAK) s = s * 31 + v.czuwak_left / 2;
     if (_scr == S_CONFIRM) s = s * 31 + (uint32_t)((_confirm_until - now) / 1000UL);
     if (_scr == S_DISC) { SarCore::Rpt r[3]; int n = sarCore.getRpts(r, 3); s = s * 31 + n + sarCore.discBusy(); for (int i = 0; i < n; i++) s = s * 31 + r[i].snr_x4 + r[i].pk[0]; }
@@ -298,10 +302,10 @@ void UITask::render() {
   else if (_alert == A_SOS_OTHER) {
     snprintf(b, sizeof(b), "SOS · R%d", v.sos_from); hhmm(nowS, t, sizeof(t));
     char sub[48]; snprintf(sub, sizeof(sub), "Ratownik %d · %s", v.sos_from, m1::dirName(v.sos_brg));
-    m1::nav(g, b, t, v.sos_brg, v.gps_fix ? (long) v.sos_dist_m : -1, sub, "Zamknij", "Idę");
+    m1::nav(g, b, t, rel(v, v.sos_brg), m1::dir8(v.sos_brg), v.gps_fix ? (long) v.sos_dist_m : -1, sub, "Zamknij", "Idę");
   } else if (_alert == A_OUTSIDE) {
     snprintf(b, sizeof(b), "S%d", v.sector); char sub[48]; snprintf(sub, sizeof(sub), "wróć na %s", m1::dirName(v.outside_brg));
-    m1::nav(g, "POZA SEKTOREM", b, v.outside_brg, v.outside_m, sub, "Zamknij", "Wiem");
+    m1::nav(g, "POZA SEKTOREM", b, rel(v, v.outside_brg), m1::dir8(v.outside_brg), v.outside_m, sub, "Zamknij", "Wiem");
   } else if (_alert == A_BATT) m1::battery(g, v.id, battPct(), _batt_reported);
   else switch (_scr) {
     case S_START: m1::start(g, v.configured, v.id, SAR_FW_VERSION); break;
@@ -317,7 +321,7 @@ void UITask::render() {
       else if (v.rep_pending) msg = "Wysłano — czekam na dowódcę";
       else if (v.rep_failed) msg = "BRAK POTWIERDZENIA meldunku";
       else if (v.msg[0]) { snprintf(b, sizeof(b), "Dowódca: %s", v.msg); msg = b; }
-      m1::home(g, h, v.action, statusUp(v.status), v.base_dist_m, v.base_brg, heard, msg, hasConnection(), the_mesh.getBLEPin());
+      m1::home(g, h, v.action, statusUp(v.status), v.base_dist_m, rel(v, v.base_brg), m1::dir8(v.base_brg), heard, msg, hasConnection(), the_mesh.getBLEPin());
       break;
     }
     case S_MENU: m1::picker(g, "MELDUNEK", _sel, N_MENU, MENU[(_sel + N_MENU - 1) % N_MENU], MENU_UP[_sel], MENU[(_sel + 1) % N_MENU], MENU[(_sel + 2) % N_MENU], "Dalej", _sel < 5 ? "Wybierz" : "Otwórz"); break;

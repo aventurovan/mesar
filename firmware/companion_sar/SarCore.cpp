@@ -1,6 +1,7 @@
 #include "SarCore.h"
 #include "MyMesh.h"
 #include <target.h>
+#include <Utils.h>
 #include <InternalFileSystem.h>
 
 using namespace Adafruit_LittleFS_Namespace;
@@ -48,31 +49,28 @@ void SarCore::load() {
   File f = InternalFS.open(SAR_CFG_FILE, FILE_O_READ);
   if (!f) return;
   uint8_t b[4];
-  if (f.read(b, 4) == 4 && b[0] == 0x5A) { _id = b[1]; _ch = b[2] == 255 ? -1 : b[2]; _status = b[3] >= sar::ST_READY && b[3] <= sar::ST_BREAK ? b[3] : sar::ST_READY; uint8_t t; if (f.read(&t, 1) == 1) _team = t; if (f.read(&t, 1) == 1 && t <= 60) _czuwak_min = t; uint8_t u[4]; if (f.read(u, 4) == 4) memcpy(_ui, u, 4); }
+  if (f.read(b, 4) == 4 && b[0] == 0x5A) { _id = b[1]; _ch = b[2] == 255 ? -1 : b[2]; _status = b[3] >= sar::ST_READY && b[3] <= sar::ST_BREAK ? b[3] : sar::ST_READY; uint8_t t; if (f.read(&t, 1) == 1) _team = t; if (f.read(&t, 1) == 1 && t <= 60) _czuwak_min = t; uint8_t u[4]; if (f.read(u, 4) == 4) memcpy(_ui, u, 4); uint8_t k[7]; if (f.read(k, 7) == 7 && k[0] == 1) { memcpy(_car_pk, k + 1, 6); _car_pk_ok = true; } }
   f.close();
 }
 void SarCore::save() {
-  uint8_t b[10] = { 0x5A, _id, (uint8_t)(_ch < 0 ? 255 : _ch), _status, _team, _czuwak_min, _ui[0], _ui[1], _ui[2], _ui[3] };
+  uint8_t b[17] = { 0x5A, _id, (uint8_t)(_ch < 0 ? 255 : _ch), _status, _team, _czuwak_min, _ui[0], _ui[1], _ui[2], _ui[3], (uint8_t)(_car_pk_ok ? 1 : 0) };
+  memcpy(b + 11, _car_pk, 6);
   InternalFS.remove(SAR_CFG_FILE);
   File f = InternalFS.open(SAR_CFG_FILE, FILE_O_WRITE);
   if (!f) return;
-  f.write(b, 10); f.close();
+  f.write(b, 17); f.close();
 }
 void SarCore::begin() {
   load();
   the_mesh.mpRandom((uint8_t*)&_seq, 2);
   refreshChannel();
 }
-// kanal akcji: ustawiony z aplikacji, a jesli nie — pierwszy kanal o nazwie zaczynajacej sie od „#mesar”
+// kanał akcji: tylko ten, który ustawiła aplikacja (sar_ch) — prywatny, z kluczem. Kanały „#…” mają klucz liczony z nazwy,
+// więc każdy mógłby je odtworzyć: takiego kanału radio nie przyjmie jako kanału akcji.
 void SarCore::refreshChannel() {
   ChannelDetails cd;
-  if (_ch < 0) {
-    for (int i = 0; i < MAX_GROUP_CHANNELS; i++) {
-      if (!the_mesh.getChannel(i, cd)) break;
-      if (strncmp(cd.name, "#mesar", 6) == 0) { _ch = i; break; }
-    }
-  }
   _ch_hash_ok = _ch >= 0 && the_mesh.getChannel(_ch, cd);
+  if (_ch_hash_ok && cd.name[0] == '#') { _ch_hash_ok = false; _ch = -1; }
   if (_ch_hash_ok) _ch_hash = cd.channel.hash[0];
 }
 bool SarCore::setVar(const char* name, const char* value, bool& ok) {
@@ -83,12 +81,18 @@ bool SarCore::setVar(const char* name, const char* value, bool& ok) {
   else if (strcmp(name, "sar_team") == 0 && v >= 0 && v <= SAR_MAX_ID) _team = v;
   else if (strcmp(name, "sar_ch") == 0 && v >= 0 && v < MAX_GROUP_CHANNELS) { _ch = v; refreshChannel(); }
   else if (strcmp(name, "sar_czuwak") == 0 && v >= 0 && v <= 60) _czuwak_min = v;   // minuty, 0 = wyłączony
+  else if (strcmp(name, "sar_car") == 0) {   // początek klucza publicznego przekaźnika wozu (12 znaków hex), „0” = brak
+    uint8_t k[6];
+    if (strlen(value) >= 12 && mesh::Utils::fromHex(k, 6, value)) { if (!_car_pk_ok || memcmp(k, _car_pk, 6) != 0) { _car_lat = _car_lon = 0; _car_pos_ms = 0; } memcpy(_car_pk, k, 6); _car_pk_ok = true; }
+    else { _car_pk_ok = false; _car_pos_ms = 0; }
+  }
   else ok = false;
   if (ok) save();
   return true;
 }
 int SarCore::listVars(char* dest, int max) {
-  return snprintf(dest, max, ",sar_id:%d,sar_ch:%d,sar_team:%d,sar_czuwak:%d", _id == 255 ? -1 : _id, _ch, _team, _czuwak_min);
+  int n = snprintf(dest, max, ",sar_id:%d,sar_ch:%d,sar_team:%d", _id == 255 ? -1 : _id, _ch, _team);
+  return n < 0 ? 0 : n >= max ? max - 1 : n;   // snprintf zwraca długość bez obcięcia — nie wolno wyjść poza bufor
 }
 
 // ---------------- pomocnicze ----------------
@@ -184,6 +188,25 @@ bool SarCore::going() { return _sos_from ? reportRef(sar::GOING, _sos_from) : fa
 bool SarCore::lowBatt() { return report(sar::LOW_BATT); }
 bool SarCore::getMsg(int i, Msg& m) { if (i < 0 || i >= _msg_n) return false; m = _msgs[i]; return true; }
 bool SarCore::ackMsg(int i) { if (i < 0 || i >= _msg_n || _msgs[i].acked) return false; if (!report(sar::OK)) return false; _msgs[i].acked = true; return true; }
+// --- pozycja wozu z advertu przekaźnika (MeshCore 1.19: repeater z GPS i „advert.loc share”) ---
+void SarCore::onAdvert(const uint8_t* pk, int32_t lat, int32_t lon) {
+  if (!_car_pk_ok || memcmp(pk, _car_pk, 6) != 0 || (lat == 0 && lon == 0)) return;
+  _car_lat = lat; _car_lon = lon; _car_pos_ms = millis(); if (!_car_pos_ms) _car_pos_ms = 1;
+}
+// --- kierunek marszu: z kolejnych pozycji GPS (radio nie ma kompasu). Po przejściu 10 m liczymy kurs; po 30 s bez ruchu kurs jest nieważny ---
+void SarCore::headingLoop(unsigned long now) {
+  if (now - _hd_poll < 2000UL) return;
+  _hd_poll = now;
+  int32_t la, lo; int sats;
+  if (!gps(la, lo, sats) || sats < 5) { _hd_ref = false; return; }
+  if (!_hd_ref) { _hd_lat = la; _hd_lon = lo; _hd_ref = true; return; }
+  float c = cosf((float) la * 1e-6f * 0.0174533f);
+  float de = (float)(lo - _hd_lon) * 0.11132f * c, dn = (float)(la - _hd_lat) * 0.11132f;   // metry
+  if (de * de + dn * dn >= 100.0f) {
+    _hd_deg = (uint16_t)((int)(atan2f(de, dn) * 57.2958f + 360.0f) % 360); _hd_at = now ? now : 1;
+    _hd_lat = la; _hd_lon = lo;
+  }
+}
 // --- discover: pytanie zero-hop o przekaźniki; odpowiedzi zbierane przez 60 s ---
 bool SarCore::discover() {
   uint8_t d[10]; d[0] = 0x80; d[1] = (1 << 2);   // CTL_TYPE_NODE_DISCOVER_REQ, filtr: repeatery
@@ -245,7 +268,6 @@ bool SarCore::onChannelText(int idx, const char* text, float snr) {
   const char* p = strstr(text, ": ");
   p = p ? p + 2 : text;
   if ((uint8_t)p[0] != 0xC2 || (uint8_t)p[1] != 0xA7) return false;
-  if (_ch < 0) { _ch = idx; refreshChannel(); save(); }   // pierwsza ramka SAR wskazuje kanal akcji
   if (idx != _ch) return true;
   _link_snr = (int8_t)(snr * 4); _link_ms = millis();   // łącze: SNR ostatniego pakietu SAR (ostatni skok)
   p += 2;
@@ -342,6 +364,7 @@ bool SarCore::shouldForward(const mesh::Packet* packet) {
 // ---------------- petla ----------------
 void SarCore::loop() {
   unsigned long now = millis();
+  headingLoop(now);
   if (_action && now - _action_heard > ACTION_TTL_MS) _action = false;
   if (!_action || _id > SAR_MAX_ID) return;
   // pozycja z GPS radia, gdy telefon nie jest polaczony (telefon wysyla ja sam)
@@ -441,7 +464,14 @@ void SarCore::getView(SarView& v) {
   unsigned long nowm = millis();
   v.link_ok = _link_ms && nowm - _link_ms < 600000UL; v.link_snr_x4 = _link_snr; v.link_age_s = _link_ms ? (uint16_t)((nowm - _link_ms) / 1000UL > 65000UL ? 65000UL : (nowm - _link_ms) / 1000UL) : 65000;
   v.base_dist_m = -1;
-  if (_action && v.gps_fix) { float be, bn; toLocal(la, lo, be, bn); v.base_dist_m = (long) sqrtf(be * be + bn * bn); v.base_brg = (uint16_t)((int)(atan2f(-be, -bn) * 57.2958f + 360.0f) % 360); }
+  v.heading_ok = _hd_at && nowm - _hd_at < 30000UL; v.heading = _hd_deg;
+  v.car_pos = _car_pos_ms && nowm - _car_pos_ms < 12UL * 3600000UL;   // advert przekaźnika wozu z ostatnich 12 h
+  if (_action && v.gps_fix) {
+    float be, bn, ce = 0, cn = 0; toLocal(la, lo, be, bn);
+    if (v.car_pos) toLocal(_car_lat, _car_lon, ce, cn);
+    float de = ce - be, dn = cn - bn;
+    v.base_dist_m = (long) sqrtf(de * de + dn * dn); v.base_brg = (uint16_t)((int)(atan2f(de, dn) * 57.2958f + 360.0f) % 360);
+  }
   v.czuwak_left = _cz_ask ? (int)((60000L - (long)(millis() - _cz_ask)) / 1000) : -1;
   v.sos_from = 0;
   if (_sos_from && v.gps_fix) {

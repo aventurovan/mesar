@@ -9,12 +9,14 @@
  *  - przyciski na ekranie: Slad, Wsparcie, Odnaleziono, Wezwij do mnie, status zespolu, SOS (z ponawianiem do ACK),
  *  - gdy telefon NIE jest polaczony: sam wysyla pozycje (GPS radia) i odpowiada na apel,
  *  - w trakcie akcji przekazuje (jak repeater) pakiety kanalu akcji — tylko SAR, obcego ruchu nie,
- *  - ustawienia z aplikacji: zmienne „sar_id” (0 dowodca, 1–250 ratownicy), „sar_team” (zespół; zwykle z ramki ZESPÓŁ) i „sar_ch” (nr kanalu akcji).
+ *  - ustawienia z aplikacji: zmienne „sar_id” (0 dowodca, 1–250 ratownicy), „sar_team” (zespół; zwykle z ramki ZESPÓŁ), „sar_ch” (nr kanalu akcji)
+ *    i „sar_car” (12 znaków hex — początek klucza przekaźnika wozu; jego advert z GPS daje pozycję wozu).
+ *  - kanał akcji jest ZAWSZE prywatny, z kluczem wpisanym przez aplikację; kanały „#…” (hashtagi, klucz z nazwy) są odrzucane.
  */
 #include <Arduino.h>
 #include <Mesh.h>
 
-#define SAR_FW_VERSION "0.2.0"
+#define SAR_FW_VERSION "0.3.0"
 
 namespace sar {
   enum Type : uint8_t { POS = 1, REPORT = 2, ACK = 3, APEL = 4, APEL_REPLY = 5, SOS = 6, SOS_END = 7, SECTOR = 8, SECTOR_STATUS = 9, ACTION = 10, TEAM = 0x10, HELLO = 0x11 };
@@ -49,6 +51,9 @@ struct SarView {
   int8_t link_snr_x4;        // SNR ostatniego pakietu SAR albo odpowiedzi discover
   uint16_t link_age_s;       // ile sekund temu
   uint8_t msg_n;             // ile wiadomości dowódcy w pamięci (0..3)
+  bool heading_ok;           // znany kierunek marszu (z kolejnych pozycji GPS, tylko w ruchu)
+  uint16_t heading;          // kierunek marszu, stopnie od północy
+  bool car_pos;              // „do wozu” liczone do pozycji z advertu przekaźnika wozu (inaczej do punktu bazowego akcji)
 };
 
 class SarCore {
@@ -80,6 +85,7 @@ public:
   bool going();                         // „Idę” do SOS innego ratownika → meldunek 0x09 z numerem ratownika
   bool lowBatt();                       // meldunek „Niska bateria”
   bool discover();                      // zapytanie discover (zero-hop) o przekaźniki w zasięgu
+  void onAdvert(const uint8_t* pub_key, int32_t lat_e6, int32_t lon_e6);   // advert z pozycją: przekaźnik wozu
   bool onControl(const mesh::Packet* pkt, int8_t snr_x4);   // odpowiedź discover; true = nasza
   int  getRpts(Rpt* dest, int max);     // posortowane od najlepszego SNR
   uint32_t discRtc() const { return _disc_rtc; }
@@ -121,6 +127,11 @@ private:
   Msg _msgs[3]; uint8_t _msg_n = 0;
   uint8_t _ui[4] = { 0, 0, 0, 0 };
   uint8_t _rep_ref = 0; uint32_t _sos_rtc = 0; uint16_t _out_brg = 0;
+  // kierunek marszu z GPS
+  int32_t _hd_lat = 0, _hd_lon = 0; unsigned long _hd_poll = 0, _hd_at = 0; uint16_t _hd_deg = 0; bool _hd_ref = false;
+  // przekaźnik wozu (sar_car) i jego pozycja z advertu
+  uint8_t _car_pk[6] = {0}; bool _car_pk_ok = false; int32_t _car_lat = 0, _car_lon = 0; unsigned long _car_pos_ms = 0;
+  void headingLoop(unsigned long now);
   // dedup
   uint32_t _seen[32] = {0}; uint8_t _seen_i = 0;
 

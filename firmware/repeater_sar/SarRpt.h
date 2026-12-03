@@ -12,7 +12,7 @@
  *
  * CLI (konsola / zdalnie jako admin):
  *   sar                      stan
- *   sar channel #mesar-test  kanal akcji (#hashtag albo 32 znaki hex klucza)
+ *   sar channel <32 hex>     kanal akcji: klucz kanalu prywatnego z aplikacji MeSAR (kanalow #hashtag nie przyjmuje)
  *   sar mode osp|high|car    limit obcego ruchu: osp = budzet %, high = bez limitu, car = obcy ruch zablokowany
  *   sar budget 2             % czasu nadawania na obcy ruch na godzine (tryb osp)
  *   sar on | sar off         akcja recznie; sar auto on|off — wlaczanie po uslyszeniu kanalu akcji
@@ -22,7 +22,7 @@
 #include <Utils.h>
 #include <helpers/IdentityStore.h>   // FILESYSTEM i File dla danej platformy
 
-#define SAR_RPT_VERSION  "0.1.0"
+#define SAR_RPT_VERSION  "0.2.0"
 #define SAR_RPT_FILE     "/mesar_rpt"
 #define SAR_AUTO_TTL_MS  (2UL * 3600UL * 1000UL)
 
@@ -71,12 +71,12 @@ public:
     }
     if (strncmp(a, "channel ", 8) == 0) {
       const char* v = a + 8; uint8_t key[32]; int klen = 0;
-      if (v[0] == '#') { mesh::Utils::sha256(key, 16, (const uint8_t*) v, strlen(v)); klen = 16; }
-      else if (strlen(v) == 32 && mesh::Utils::fromHex(key, 16, v)) klen = 16;
-      if (!klen) { strcpy(reply, "Blad: podaj #nazwa albo 32 znaki hex"); return true; }
+      // kanał akcji jest prywatny: tylko klucz (32 znaki hex) — kanałów „#nazwa” nie przyjmujemy, bo ich klucz zna każdy
+      if (strlen(v) == 32 && mesh::Utils::fromHex(key, 16, v)) klen = 16;
+      if (!klen) { strcpy(reply, "Blad: podaj klucz kanalu (32 znaki hex) z aplikacji MeSAR"); return true; }
       uint8_t h[1]; mesh::Utils::sha256(h, 1, key, klen);
-      _ch_hash = h[0]; _has_ch = true; strncpy(_ch_name, v, sizeof(_ch_name) - 1); _ch_name[sizeof(_ch_name) - 1] = 0;
-      save(); sprintf(reply, "OK - kanal akcji %s (hash %02X)", _ch_name, _ch_hash); return true;
+      _ch_hash = h[0]; _has_ch = true; strcpy(_ch_name, "klucz");   // samego klucza nie zapisujemy ani nie pokazujemy — wystarczy hash kanału
+      save(); sprintf(reply, "OK - kanal akcji ustawiony (hash %02X)", _ch_hash); return true;
     }
     if (strcmp(a, "mode osp") == 0) { _mode = M_OSP; save(); strcpy(reply, "OK - tryb osp (limit obcego ruchu)"); return true; }
     if (strcmp(a, "mode high") == 0) { _mode = M_HIGH; save(); strcpy(reply, "OK - tryb high (obcy ruch bez limitu, SAR pierwszy)"); return true; }
@@ -86,7 +86,7 @@ public:
     if (strcmp(a, "off") == 0) { _manual = false; _heard_at = 0; strcpy(reply, "OK - akcja wylaczona"); return true; }
     if (strcmp(a, "auto on") == 0) { _auto = true; save(); strcpy(reply, "OK - auto wl."); return true; }
     if (strcmp(a, "auto off") == 0) { _auto = false; save(); strcpy(reply, "OK - auto wyl."); return true; }
-    strcpy(reply, "sar | sar channel #nazwa | sar mode osp|high|car | sar budget N | sar on|off | sar auto on|off");
+    strcpy(reply, "sar | sar channel <klucz hex 32> | sar mode osp|high|car | sar budget N | sar on|off | sar auto on|off");
     return true;
   }
 

@@ -204,3 +204,10 @@ Firmware 0.2.0 radia ThinkNode M1 wysyła dwa nowe kody, które aplikacja rozumi
 - **„Idę na pomoc” (0x09)** — po SOS innego ratownika; w dzienniku „Idę na pomoc → R5” (numer ratownika z SOS).
 - „Przyjąłem” po wiadomości dowódcy przychodzi jako istniejący meldunek „Wszystko OK” (0x08), a alarm baterii jako „Niska bateria” (0x07).
 - Przycisków „Przerwa” i „Idę” w aplikacji ratownika jeszcze nie ma (zmiana wyglądu ekranu Meldunek — do decyzji).
+
+## Przekaźnik wozu: pozycja z advertu (3.12.2026)
+
+- Po wybraniu „Przekaźnik wozu” (Ustawienia) aplikacja wpisuje do radia początek jego klucza (`sar_car`). Radio z firmware 0.3.0 bierze pozycję wozu z advertu tego przekaźnika.
+- Na mapie znacznik „Wóz (przekaźnik)” pojawia się, gdy przekaźnik rozgłasza pozycję (GPS + `set advert.loc share`, MeshCore 1.19) i nie ma pozycji dowódcy — pozycja dowódcy ma pierwszeństwo.
+- Kontakty radia (a z nimi pozycję) aplikacja odświeża przy sprawdzaniu łącza z wozem, najwyżej co 15 min.
+- Kanał akcji pozostaje prywatny, z kluczem z aplikacji; firmware 0.3.0 nie przyjmuje kanałów `#nazwa`.

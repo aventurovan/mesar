@@ -24,6 +24,12 @@ const keyB = (pk) => pk.match(/../g).map((x) => parseInt(x, 16));
 
 export function setCarRpt(c) { C.rpt = c ? { pk: c.pubKey || c.pk, name: c.name } : null; store.set('carRpt', C.rpt); C.last = null; changed(); }
 
+/* pozycja wozu z advertu przekaźnika wozu (repeater z GPS i „advert.loc share”, MeshCore 1.19); null, gdy advert nie niesie pozycji */
+export function carRptPos() {
+  const c = C.rpt && C.contacts.find((x) => x.pubKey === C.rpt.pk);
+  return c && (c.lat || c.lon) ? { lat: c.lat, lon: c.lon, at: (c.lastAdvert || 0) * 1000 } : null;
+}
+
 /* lista repeaterów zapisanych w companionie */
 export async function loadRepeaters() {
   if (!S.connected) throw new Error('Połącz najpierw radio');
@@ -31,7 +37,7 @@ export async function loadRepeaters() {
   const onF = (b) => { if (b[0] === RESP.CONTACT) { const c = parseContact(b); if (c) { c.raw = b.slice(); list.push(c); } } };
   const off = ble.on('frame', onF);
   try { await ask(Uint8Array.of(4), [RESP.END_OF_CONTACTS, RESP.ERR], 15000); } finally { off(); }
-  C.contacts = list;
+  C.contacts = list; C.contactsAt = Date.now();
   changed();
   return list.filter((c) => c.type === 2).sort((a, b) => b.lastAdvert - a.lastAdvert);
 }
@@ -91,6 +97,8 @@ export async function pingCar() {
       C.last = { at: Date.now(), ...((await traceCar(c)) || { ok: false, via: 'discovery' }) };
     }
     if (C.last.ok) C.lastOk = C.last.at;
+    // kontakty (a z nimi pozycja przekaźnika z advertu) odświeżamy najwyżej co 15 min
+    if (!C.contactsAt || Date.now() - C.contactsAt > 15 * 60e3) await loadRepeaters().catch(() => {});
   } catch (e) { C.last = { at: Date.now(), ok: false, err: e.message }; }
   C.busy = false; changed();
   return C.last;

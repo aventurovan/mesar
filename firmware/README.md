@@ -1,6 +1,6 @@
 # Firmware MeSAR
 
-Dwa firmware na bazie MeshCore 1.18 z ustawieniami sieci MeshCore Południe (preset SF6). Budują się same w GitHub Actions („Firmware MeSAR”). Gotowe pliki są w wydaniu **„Firmware – najnowszy build”**.
+Firmware na bazie **MeshCore 1.19** (od 3.12.2026; wcześniej 1.18) z ustawieniami sieci MeshCore Południe (preset SF6). Budują się same w GitHub Actions („Firmware MeSAR”). Gotowe pliki są w wydaniu **„Firmware – najnowszy build”**.
 
 | Plik | Urządzenie | Co to jest |
 |---|---|---|
@@ -31,13 +31,19 @@ To companion z polskim ekranem MC SF6 i mapperem. Pierwsza strona to **SAR** (jo
 
 **Przekazywanie:** w trakcie akcji companion przekazuje dalej (jak repeater) tylko pakiety kanału akcji. Obcy ruch idzie tylko wtedy, gdy w ustawieniach jest włączone zwykłe „repeat”.
 
-**Ustawienia:** aplikacja MeSAR po połączeniu sama wpisuje do radia rolę (`sar_id`) i numer kanału akcji (`sar_ch`). Bez aplikacji radio bierze pierwszy kanał o nazwie zaczynającej się od `#mesar`.
+**Ustawienia:** aplikacja MeSAR po połączeniu sama wpisuje do radia kanał akcji z kluczem, rolę (`sar_id`), numer tego kanału (`sar_ch`) i początek klucza przekaźnika wozu (`sar_car`).
+
+**Kanał akcji jest zawsze prywatny (z kluczem).** Klucz jest w aplikacji; radio dostaje go tylko od niej. Kanałów `#nazwa` radio nie przyjmuje jako kanału akcji (ich klucz wynika z nazwy, więc zna go każdy), a zapas „pierwszy kanał `#mesar…`” i „pierwsza ramka SAR wskazuje kanał” zostały usunięte (firmware 0.3.0). Radio, którego nigdy nie połączono z aplikacją, nie ma kanału akcji.
+
+**Pozycja wozu:** gdy w aplikacji wybrano „Przekaźnik wozu”, radio bierze pozycję wozu z advertu tego przekaźnika (repeater z GPS i `set advert.loc share`, MeshCore 1.19). „Do wozu” liczy się wtedy do tej pozycji (advert z ostatnich 12 h), a bez niej do punktu bazowego akcji. Pozycje ratowników nie idą advertami — tylko zaszyfrowaną ramką na kanale akcji.
 
 **Akcja:** radio dołącza samo, gdy usłyszy ramkę AKCJA od dowódcy. Bez akcji nie wysyła meldunków, bo nie zna punktu bazowego.
 
-## Companion SAR (Elecrow ThinkNode M1) — firmware 0.2.0
+## Companion SAR (Elecrow ThinkNode M1) — firmware 0.3.0
 
-Ta sama logika SAR co w Wio Tracker L1 (`SarCore`), osobny ekran `companion_sar/ui-m1/` według makiety zatwierdzonej 3.12.2026. Companion MeshCore w presecie **SF6** (869,618 MHz, BW 62,5 kHz), Bluetooth do aplikacji MeSAR; kanał akcji ustawia aplikacja (`sar_ch`), a bez niej radio bierze pierwszy kanał o nazwie zaczynającej się od `#mesar`.
+Ta sama logika SAR co w Wio Tracker L1 (`SarCore`), osobny ekran `companion_sar/ui-m1/` według makiety zatwierdzonej 3.12.2026. Companion MeshCore w presecie **SF6** (869,618 MHz, BW 62,5 kHz), Bluetooth do aplikacji MeSAR; kanał akcji (prywatny, z kluczem) ustawia aplikacja.
+
+Baza 1.19 jest dla M1 konieczna: w 1.18 drugi przycisk miał zły pin (11 zamiast 39) i był starszy sterownik e-papieru.
 
 **Przyciski** (podpisy są zawsze na dolnym pasku ekranu):
 - **● górny:** wybierz / potwierdź; **przytrzymanie 3 s = SOS** (na każdym ekranie).
@@ -46,7 +52,7 @@ Ta sama logika SAR co w Wio Tracker L1 (`SarCore`), osobny ekran `companion_sar/
 
 **Ekrany:**
 - **Start:** logo MeSAR, w odwróconym pasku „Ratownik N · fw wersja” (4 s albo do naciśnięcia).
-- **Główny:** pasek `R3·S2` (ratownik, sektor), kreski zasięgu z SNR w dB, satelita z liczbą satelitów, bateria z procentami. Niżej status, strzałka i odległość do wozu (punkt bazowy akcji; **północ jest u góry**, radio nie ma kompasu), „słyszany N min”, na dole ostatnia wiadomość dowódcy albo komunikat. Bez akcji: PIN Bluetooth do parowania.
+- **Główny:** pasek `R3·S2` (ratownik, sektor), kreski zasięgu z SNR w dB, satelita z liczbą satelitów, bateria z procentami. Niżej status, strzałka i odległość do wozu, „słyszany N min”, na dole ostatnia wiadomość dowódcy albo komunikat. Bez akcji: PIN Bluetooth do parowania.
 - **Meldunek (▼):** Ślad / przedmiot, Wsparcie, Odnaleziono, Wezwij do mnie, Teren niedostępny, Status, Wiadomości, Ustawienia. Meldunek trzeba potwierdzić w 5 s (pierścień), inaczej się anuluje.
 - **Status:** Gotowy, Szuka, Przerwa (kod 0x24, nowy), Wraca, Koniec pracy.
 - **SOS:** cały ekran w negatywie, potwierdzenie dowódcy, liczba wysłań, godzina i współrzędne.
@@ -56,6 +62,8 @@ Ta sama logika SAR co w Wio Tracker L1 (`SarCore`), osobny ekran `companion_sar/
 - **Ustawienia:** Dźwięk (włączony / tylko alarmy / wyłączony), GPS co (wg dowódcy / 15 s / 30 s / 1 min / 2 min), Ręka, Obrót ekranu, Wiadomości, Discovery, Wyłącz radio.
 - **Discovery:** zapytanie discover (zero-hop) o przekaźniki; lista do 3 najlepiej słyszanych z SNR (nazwa z kontaktów radia, inaczej początek klucza). Radio pyta też samo co 5 min, gdy w akcji przez 5 min nie przyszedł żaden pakiet od dowódcy.
 - **Wyłączony:** logo i „Znalazłeś? OSP Stare Bielsko, tel. 33 815 93 91” — rysowany przy „Wyłącz radio” i przy samoczynnym wyłączeniu (e-papier trzyma obraz bez prądu). Wyłączenie suwakiem zasilania tego ekranu nie narysuje.
+
+**Strzałki:** radio nie ma kompasu, więc kierunek marszu liczy z kolejnych pozycji GPS (po przejściu 10 m, przy co najmniej 5 satelitach). W ruchu strzałka pokazuje kierunek względem marszu: góra ekranu = tam, gdzie idę. Po 30 s bez ruchu kierunek jest nieznany i zamiast strzałki jest skrót strony świata (N, NE, E…). Dotyczy ekranu głównego, „Poza sektorem” i „SOS innego ratownika”.
 
 **Zasięg na pasku:** SNR ostatniego odebranego pakietu SAR albo odpowiedzi discover (ostatni skok). Kreski: 4 od +5 dB, 3 od 0 dB, 2 od −7 dB, 1 poniżej; po 3 min bez pakietu o jedną mniej, po 5 min o dwie, po 10 min brak odczytu.
 
@@ -79,7 +87,7 @@ Komendy (konsola USB albo zdalnie jako admin):
 
 ```
 sar                       stan: akcja, kanał, tryb, zużyty budżet, ile SAR przekazano, ile odrzucono
-sar channel #mesar-test   kanał akcji (#hashtag albo 32 znaki hex klucza) — trzeba ustawić raz
+sar channel <32 znaki hex> kanał akcji: klucz kanału prywatnego z aplikacji MeSAR — trzeba ustawić raz (kanałów #nazwa nie przyjmuje)
 sar mode osp              punkt OSP: obcy ruch w akcji z limitem (domyślnie)
 sar mode high             wysoki punkt: obcy ruch bez limitu, SAR pierwszy
 sar mode car              repeater w wozie: w akcji tylko SAR
@@ -87,6 +95,8 @@ sar budget 2              limit obcego ruchu w %/h (tryb osp)
 sar on | sar off          akcja ręcznie
 sar auto on | sar auto off  włączanie akcji po usłyszeniu kanału akcji
 ```
+
+**Pozycja wozu z repeatera (MeshCore 1.19):** repeater z modułem GPS po komendzie `set advert.loc share` wysyła swoją pozycję w advertach. Radia MeSAR i aplikacja biorą z niej pozycję wozu (patrz wyżej). Bez GPS w repeaterze można wpisać stałą pozycję (`set lat`, `set lon`, polityka `prefs`).
 
 ## Ograniczenia tej wersji
 

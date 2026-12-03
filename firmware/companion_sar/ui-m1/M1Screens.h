@@ -30,15 +30,17 @@ namespace m1 {
   struct Rpt { char name[14]; int16_t snr_x4; uint8_t bars; };
 
   void start(Adafruit_GFX& g, bool cfg, uint8_t id, const char* fw);
+  // Strzałki: radio nie ma kompasu. arrow = kąt względem kierunku marszu (0 = prosto, 90 = w prawo), liczony z GPS tylko w ruchu;
+  // arrow < 0 = stoję, kierunek marszu nieznany — zamiast strzałki rysujemy skrót strony świata (dir: „N”, „SW”…).
   // ekran główny; dist_m < 0 = nie znam (brak GPS albo bazy); heard_min < 0 = wóz nigdy nie słyszany
-  void home(Adafruit_GFX& g, const Hdr& h, bool action, const char* status, long dist_m, int brg, int heard_min,
+  void home(Adafruit_GFX& g, const Hdr& h, bool action, const char* status, long dist_m, int arrow, const char* dir, int heard_min,
             const char* msg, bool phone, uint32_t pin);
   void picker(Adafruit_GFX& g, const char* title, int idx, int n, const char* prev, const char* cur, const char* next1, const char* next2,
               const char* l, const char* r);
   void confirm(Adafruit_GFX& g, const char* title, uint8_t id, int left_s, int total_s);
   void sos(Adafruit_GFX& g, bool acked, int sent, const char* hhmm, bool fix, int32_t lat_e6, int32_t lon_e6);
   void czuwak(Adafruit_GFX& g, uint8_t id, int left_s, int total_s);
-  void nav(Adafruit_GFX& g, const char* title, const char* right, int brg, long dist_m, const char* sub, const char* l, const char* r);
+  void nav(Adafruit_GFX& g, const char* title, const char* right, int arrow, const char* dir, long dist_m, const char* sub, const char* l, const char* r);
   void message(Adafruit_GFX& g, const char* hhmm, const char* text, int idx, int n, bool acked);
   void battery(Adafruit_GFX& g, uint8_t id, uint8_t pct, bool reported);
   void settings(Adafruit_GFX& g, int sel, int n, const char* const* names, const char* const* values, const char* r);
@@ -46,4 +48,5 @@ namespace m1 {
   void off(Adafruit_GFX& g);
 
   const char* dirName(int brg);   // „północ”, „północny wschód”…
+  const char* dir8(int brg);      // „N”, „NE”…
 }

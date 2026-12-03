@@ -114,7 +114,7 @@ static void bar1(Adafruit_GFX& g, const char* t, int sym = 0, uint16_t col = K) 
   if (sym == 2) g.fillCircle(x + 4, 188, 4, col);
   text(g, x + (sym ? 12 : 0), 193, &M1_B13, t, 0, col);
 }
-// strzałka nawigacji (jak w logo), brg = kierunek w stopniach od północy (północ u góry)
+// strzałka nawigacji (jak w logo), brg = kąt w stopniach zgodnie z zegarem (0 = w górę ekranu)
 static void arrow(Adafruit_GFX& g, int cx, int cy, float s, int brg, uint16_t col = K) {
   static const float PX[4] = { 0, 24, 0, -24 }, PY[4] = { -32, 28, 12, 28 };
   float a = brg * 0.0174533f, c = cosf(a), n = sinf(a); int x[4], y[4];
@@ -137,6 +137,7 @@ static void dist(char* d, int n, long m) {
   else if (m < 100000) snprintf(d, n, "%ld,%ld km", m / 1000, (m % 1000) / 100);
   else snprintf(d, n, "%ld km", m / 1000);
 }
+const char* dir8(int brg) { static const char* D[8] = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" }; return D[(((brg % 360) + 360 + 22) % 360) / 45]; }
 const char* dirName(int brg) {
   static const char* D[8] = { "północ", "północny wschód", "wschód", "południowy wschód", "południe", "południowy zachód", "zachód", "północny zachód" };
   return D[(((brg % 360) + 360 + 22) % 360) / 45];
@@ -152,15 +153,17 @@ void start(Adafruit_GFX& g, bool cfg, uint8_t id, const char* fw) {
   text(g, 100, 193, &M1_B13, b, 1, P);
 }
 
-void home(Adafruit_GFX& g, const Hdr& h, bool action, const char* status, long dist_m, int brg, int heard_min, const char* msg, bool phone, uint32_t pin) {
+void home(Adafruit_GFX& g, const Hdr& h, bool action, const char* status, long dist_m, int arr, const char* dir, int heard_min, const char* msg, bool phone, uint32_t pin) {
   clear(g); hdrHome(g, h);
   char b[48];
   if (!h.cfg) text(g, 7, 42, &M1_B13, "Połącz z aplikacją MeSAR");
   else if (!action) text(g, 7, 42, &M1_B13, "Brak akcji · czekam");
   else { int w = text(g, 7, 42, &M1_R12, "AKCJA · status: "); text(g, 7 + w, 42, &M1_B13, status); }
   if (action) {
-    g.drawCircle(58, 92, 30, K); g.drawCircle(58, 92, 29, K); g.fillRect(57, 58, 3, 6, K);   // znacznik północy u góry
-    if (dist_m >= 0) arrow(g, 58, 92, 0.55f, brg); else text(g, 58, 100, &M1_B22, "?", 1);
+    g.drawCircle(58, 92, 30, K); g.drawCircle(58, 92, 29, K);
+    if (dist_m < 0) text(g, 58, 100, &M1_B22, "?", 1);
+    else if (arr >= 0) arrow(g, 58, 92, 0.55f, arr);          // w ruchu: góra ekranu = kierunek marszu
+    else text(g, 58, 100, &M1_B22, dir ? dir : "?", 1);       // w miejscu: strona świata zamiast strzałki
     text(g, 98, 78, &M1_R12, "do wozu");
     if (dist_m >= 0) { dist(b, sizeof(b), dist_m); text(g, 98, 101, &M1_B22, b); } else text(g, 98, 100, &M1_B16, h.fix ? "–" : "brak GPS");
     if (heard_min < 0) snprintf(b, sizeof(b), "wóz: nie słyszany"); else snprintf(b, sizeof(b), "słyszany %d min", heard_min);
@@ -219,10 +222,13 @@ void czuwak(Adafruit_GFX& g, uint8_t id, int left_s, int total_s) {
   bar1(g, "dowolny przycisk = jestem OK");
 }
 
-void nav(Adafruit_GFX& g, const char* title, const char* right, int brg, long dist_m, const char* sub, const char* l, const char* r) {
+void nav(Adafruit_GFX& g, const char* title, const char* right, int arr, const char* dir, long dist_m, const char* sub, const char* l, const char* r) {
   clear(g); hdrInv(g, title, right);
   char b[24];
-  if (dist_m >= 0) { arrow(g, 100, 80, 0.95f, brg); dist(b, sizeof(b), dist_m); text(g, 100, 146, &M1_B29, b, 1); }
+  if (dist_m >= 0) {
+    if (arr >= 0) arrow(g, 100, 80, 0.95f, arr); else text(g, 100, 100, &M1_B29, dir ? dir : "?", 1, K, 2);
+    dist(b, sizeof(b), dist_m); text(g, 100, 146, &M1_B29, b, 1);
+  }
   else text(g, 100, 100, &M1_B22, "brak GPS", 1);
   if (sub) text(g, 100, 166, &M1_R12, sub, 1);
   bar2(g, l, r);

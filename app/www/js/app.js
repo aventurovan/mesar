@@ -33,7 +33,7 @@ import { worktime, teamWork, tiredTeams, wtCfg, setWtCfg, WT_DEF, hm as wtHm } f
 import { chat, messages as chatMsgs, unread as chatUnread, markSeen as chatSeen, sendChat, convOf as chatConvOf, pendingOut as chatPending, clearChat } from './chat.js';
 import { screens, SCR, initScreens, addLink, removeLink, screenUrl, pairScreen, endScreens, OUR_LINK } from './screens.js';
 import { osm, OS, OSM_CATS, OSM_PRESETS, presetFor, catOf, setOsmCats, setOsmOn, clearOsm, loadOsm, localJson, osmTitle, TAG_PL, osmUrl, osmEditUrl } from './osm.js';
-import { car, C, setCarRpt, loadRepeaters, pingCar, startCarLink, snrClass, fmtDb } from './carlink.js';
+import { car, C, setCarRpt, loadRepeaters, pingCar, startCarLink, snrClass, fmtDb, carRptPos } from './carlink.js';
 
 const $ = (id) => document.getElementById(id);
 const app = $('app'), tabsEl = $('tabs');
@@ -462,6 +462,10 @@ function drawSectors(mine) {
 }
 function drawMembers() {
   const ok = cssv('--ok'), warn = cssv('--warn'), sosC = cssv('--sos'), bg = cssv('--bg');
+  { // wóz z advertu przekaźnika — tylko gdy nie znamy pozycji dowódcy (ta ma pierwszeństwo)
+    const rp = carRptPos(), c0 = A.members.get(0);
+    if (rp && !(c0 && c0.lat != null)) tip(L.marker([rp.lat, rp.lon], { icon: carIcon() }).addTo(layers), 'Wóz (przekaźnik)', 'ml acc', 'bottom', [0, 10]);
+  }
   for (const m of A.members.values()) {
     if (m.lat == null) continue;
     const mine = m.id === me.id;
@@ -2538,8 +2542,8 @@ function bind() {
   if ($('meBtn')) $('meBtn').onclick = centerMe;
   if ($('rptLoad')) $('rptLoad').onclick = () => act(async () => { rptList = await loadRepeaters(); render(true); });
   if ($('rptPing')) $('rptPing').onclick = () => act(async () => { await pingCar(); render(true); });
-  if ($('rptClear')) $('rptClear').onclick = () => { setCarRpt(null); render(true); };
-  app.querySelectorAll('[data-rpt]').forEach((b) => (b.onclick = () => { const c = rptList.find((x) => x.pubKey === b.dataset.rpt); setCarRpt(c); rptList = null; toast('Przekaźnik wozu: ' + c.name, 2000); pingCar(); render(true); }));
+  if ($('rptClear')) $('rptClear').onclick = () => { setCarRpt(null); pushSarVars(me.id, me.team); render(true); };
+  app.querySelectorAll('[data-rpt]').forEach((b) => (b.onclick = () => { const c = rptList.find((x) => x.pubKey === b.dataset.rpt); setCarRpt(c); pushSarVars(me.id, me.team); rptList = null; toast('Przekaźnik wozu: ' + c.name, 2000); pingCar(); render(true); }));
   if ($('gpxBtn')) $('gpxBtn').onclick = () => act(() => exportMyGpx());
   app.querySelectorAll('[data-report]').forEach((b) => (b.onclick = () => act(async () => {
     await exportReport({ wywiad: { ...wyw, profileName: (PROFILES.find((x) => x[0] === wyw.profile) || [])[1], rings: wyw.lkp ? myRings().map((r, i) => RING_PCT[i] + '% ' + kmTxt(r)).join(' · ') : '' }, coverage, secName, clueNo: (e) => clues().indexOf(e) + 1 });

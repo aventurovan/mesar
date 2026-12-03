@@ -104,7 +104,9 @@ export async function pushSarVars(id, team = 0) {
   const enc = new TextEncoder();
   // czuwak w radiu (gdy telefon odłączony): te same minuty co w aplikacji, 0 = wyłączony
   const cz = (() => { try { const on = JSON.parse(localStorage.getItem('mesar.czuwakOn') ?? 'true'); return on ? JSON.parse(localStorage.getItem('mesar.czuwakMin') ?? '20') : 0; } catch { return 20; } })();
-  for (const v of [`sar_id:${id}`, `sar_ch:${S.channelIdx}`, `sar_team:${team || 0}`, `sar_czuwak:${cz}`]) await quiet(() => ask(Uint8Array.of(41, ...enc.encode(v)), [RESP.OK, RESP.ERR], 2500));
+  // przekaźnik wozu: początek jego klucza — radio bierze pozycję wozu z advertu tego przekaźnika (firmware 0.3.0, MeshCore 1.19)
+  const car = (() => { try { const r = JSON.parse(localStorage.getItem('mesar.carRpt') ?? 'null'); return r && /^[0-9a-f]{12}/i.test(r.pk) ? r.pk.slice(0, 12) : '0'; } catch { return '0'; } })();
+  for (const v of [`sar_id:${id}`, `sar_ch:${S.channelIdx}`, `sar_team:${team || 0}`, `sar_czuwak:${cz}`, `sar_car:${car}`]) await quiet(() => ask(Uint8Array.of(41, ...enc.encode(v)), [RESP.OK, RESP.ERR], 2500));
 }
 
 /* ---------- wiadomości ---------- */
