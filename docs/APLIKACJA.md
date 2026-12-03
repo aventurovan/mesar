@@ -135,6 +135,10 @@ Panel „Warstwy” na Mapie, w Sektorach i Celach ma na górze sekcję **Na map
 
 Zakładki dowódcy mieszczą się bez przewijania strony na laptopie 1920×1080 (obszar ok. 1920×945 w Chrome). W Zespołach zamiast kart Lokalizatora, Gości i Ekranów jest jeden wąski pasek: „Zgłoszenia” (z licznikiem, „auto”), „Lokalizator SMS”, „Goście QR”, „Ekrany” — panel otwiera się po kliknięciu, a karta zgłoszeń pokazuje się sama tylko, gdy ktoś czeka (w dwóch kolumnach). Długie listy (obsada, dziennik) przewijają się w swoich kolumnach. Sprawdzenie: skrypt w teście mierzy `scrollHeight` każdej zakładki w demo.
 
+## Skróty klawiszowe dowódcy (laptop, 3.12.2026)
+
+Lista pod „?” (przycisk w nagłówku na szerokim ekranie i klawisz „?”), wyłącznik w liście i w Ustawieniach (`keysOn`). Tylko widok i narzędzia: G + litera — zakładka (W wywiad, M mapa, Z zespoły, S sektory, C cele, D zadania, T tropy, P pokrycie, Ł/L łączność, R warunki, U ustawienia); Shift+S — aktywny SOS na mapie; A — najnowszy alarm; F — cała akcja; 1–9 — zespół z listy; W — warstwy; L — następny podkład; H — podpisy; T — ślady 15 min/1 h/3 h/całe; P — pomiar; N — nowy sektor; Esc — przerwij narzędzie / zamknij okienko. Nie działają w polach tekstowych. Celowo bez skrótów: Apel, SF9, wysyłanie sektorów i zadań, zatwierdzanie, koniec akcji. Test: `app/tests/skroty_test.py`.
+
 ## Łączność (zakładka dowódcy, 3.12.2026)
 
 LoRa / MeshCore tylko dla dowódcy (nie idzie na ekrany sztabowe): radio dowódcy (połączenie, bateria, częstotliwość, SF/pasmo/CR, moc, szum, kanał akcji, ostatnia ramka), przekaźnik wozu (SNR ↓↑, skoki) i internet akcji, eter (słyszani do 3 min / 3–10 / ponad 10, nadawanie dowódcy w ostatniej godzinie z limitem pasma), tabela ratowników w sieci — najdłużej niesłyszani na górze, skoki, SNR, bateria, sektor.
