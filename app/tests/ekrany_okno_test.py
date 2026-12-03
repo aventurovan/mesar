@@ -40,9 +40,11 @@ with sync_playwright() as p:
     e.screenshot(path=f'{OUT}/ekran_tablica.png')
     e.keyboard.press('2'); e.wait_for_selector('.leaflet-container'); e.wait_for_timeout(3500)
     e.screenshot(path=f'{OUT}/ekran_mapa.png')
-    e.keyboard.press('3'); e.wait_for_selector('table'); e.wait_for_timeout(800)
-    assert 'R' in e.inner_text('table')
-    e.screenshot(path=f'{OUT}/ekran_lacznosc.png')
+    assert e.locator('#ctl [data-role]').count() == 2, 'ekran Łączność ma nie być udostępniany'
+    # Łączność — osobna zakładka tylko u dowódcy
+    c.click('[data-go=lacznosc]'); c.wait_for_selector('.tbl'); c.wait_for_timeout(500)
+    assert 'ratownicy w sieci' in c.inner_text('#app').lower()
+    c.screenshot(path=f'{OUT}/dowodca_lacznosc.png'); c.click('[data-go=zespoly]')
     # czekamy na SOS w demo → zbliżenie na mapie
     e.keyboard.press('2'); e.wait_for_selector('#sosBox:not(.hidden)', timeout=80000); e.wait_for_timeout(2000)
     e.screenshot(path=f'{OUT}/ekran_mapa_sos.png')

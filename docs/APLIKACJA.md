@@ -135,15 +135,18 @@ Panel „Warstwy” na Mapie, w Sektorach i Celach ma na górze sekcję **Na map
 
 Zakładki dowódcy mieszczą się bez przewijania strony na laptopie 1920×1080 (obszar ok. 1920×945 w Chrome). W Zespołach zamiast kart Lokalizatora, Gości i Ekranów jest jeden wąski pasek: „Zgłoszenia” (z licznikiem, „auto”), „Lokalizator SMS”, „Goście QR”, „Ekrany” — panel otwiera się po kliknięciu, a karta zgłoszeń pokazuje się sama tylko, gdy ktoś czeka (w dwóch kolumnach). Długie listy (obsada, dziennik) przewijają się w swoich kolumnach. Sprawdzenie: skrypt w teście mierzy `scrollHeight` każdej zakładki w demo.
 
+## Łączność (zakładka dowódcy, 3.12.2026)
+
+LoRa / MeshCore tylko dla dowódcy (nie idzie na ekrany sztabowe): radio dowódcy (połączenie, bateria, częstotliwość, SF/pasmo/CR, moc, szum, kanał akcji, ostatnia ramka), przekaźnik wozu (SNR ↓↑, skoki) i internet akcji, eter (słyszani do 3 min / 3–10 / ponad 10, nadawanie dowódcy w ostatniej godzinie z limitem pasma), tabela ratowników w sieci — najdłużej niesłyszani na górze, skoki, SNR, bateria, sektor.
+
 ## Ekrany sztabowe (dowódca, Zespoły → „Ekrany”, 3.12.2026)
 
-Trzy widoki do wyświetlania na telewizorach i laptopach w wozie albo u innej służby — **tylko podgląd**:
+Dwa widoki do wyświetlania na telewizorach i laptopach w wozie albo u innej służby — **tylko podgląd**:
 **Tablica zespołów** (kafle: status, sektor, czas w terenie do powrotu, kontakt i skoki, bateria, skład; SOS, brak kontaktu, po czasie na górze; liczniki; alarmy i tropy),
-**Mapa sztabowa** (sektory wg stanu, ratownicy, punkty, tropy; samo dopasowuje się do całej akcji; przy SOS okienko ze zbliżeniem i najbliższym zespołem),
-**Łączność** (radio dowódcy, internet, zajętość eteru, każdy ratownik: ostatnio słyszany, skoki, SNR, bateria). Klawisze 1/2/3 — widok, F — pełny ekran; ekran nie gaśnie (Wake Lock).
+**Mapa sztabowa** (sektory wg stanu, ratownicy, punkty, tropy; samo dopasowuje się do całej akcji; przy SOS okienko ze zbliżeniem i najbliższym zespołem). Klawisze 1/2 — widok, F — pełny ekran; ekran nie gaśnie (Wake Lock).
 
 Źródła danych:
-- **Okno** (przyciski „Okno: Tablica/Mapa/Łączność”) — drugie okno tej samej przeglądarki (`ekran.html?okno=1`, BroadcastChannel), działa bez internetu; okno przeciąga się na telewizor podłączony do laptopa.
+- **Okno** (przyciski „Okno: Tablica/Mapa”) — drugie okno tej samej przeglądarki (`ekran.html?okno=1`, BroadcastChannel), działa bez internetu; okno przeciąga się na telewizor podłączony do laptopa.
 - **Sparuj ekran kodem** — na innym komputerze / telewizorze z przeglądarką otwiera się `https://mesar.pl/e/`, ekran pokazuje 6 cyfr, dowódca wpisuje je w aplikacji. Wszystkie sparowane ekrany używają linku „Ekrany w wozie”.
 - **+ Link dla służby** — osobny link (QR, kopiuj, wyślij) dla każdej służby; „Zamknij link” wyłącza tylko ten jeden. Koniec akcji zamyka wszystkie linki, ekrany pokazują „Akcja zakończona”.
 

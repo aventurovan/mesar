@@ -1,9 +1,9 @@
 /* MeSAR — ekran sztabowy (telewizor, laptop, link dla innych służb). Tylko podgląd — nic nie wysyła do zespołów.
- * Widoki: Tablica zespołów, Mapa sztabowa, Łączność. Dane: migawka z aplikacji dowódcy (screens.js):
+ * Widoki: Tablica zespołów, Mapa sztabowa. Dane: migawka z aplikacji dowódcy (screens.js):
  *   ?okno=1      — drugie okno tej samej przeglądarki (BroadcastChannel), działa bez internetu;
  *   #k=<klucz>   — przez internet (pokój ekranu na serwerze, szyfrowane kluczem z linku);
  *   bez klucza   — parowanie: ekran pokazuje 6-cyfrowy kod, dowódca wpisuje go w aplikacji (Zespoły → Ekrany sztabowe).
- * Klawisze: 1 / 2 / 3 — widok, F — pełny ekran. */
+ * Klawisze: 1 / 2 — widok, F — pełny ekran. */
 import { store, esc } from './util.js';
 import { BASES, makeTileLayer } from './maps.js';
 import { linkKeys, openSnap, pairKeys, unbox, KEY_RE } from './scrwire.js';
@@ -11,7 +11,7 @@ import { linkKeys, openSnap, pairKeys, unbox, KEY_RE } from './scrwire.js';
 const L = window.L;
 const $ = (id) => document.getElementById(id);
 const root = $('root'), ctl = $('ctl'), staleEl = $('stale');
-const ROLES = [['tablica', 'Tablica zespołów'], ['mapa', 'Mapa sztabowa'], ['lacznosc', 'Łączność']];
+const ROLES = [['tablica', 'Tablica zespołów'], ['mapa', 'Mapa sztabowa']];
 const roleName = (r) => (ROLES.find((x) => x[0] === r) || ROLES[0])[1];
 
 /* ---------- adres serwera ---------- */
@@ -48,7 +48,7 @@ const ORDER = { sos: 0, lost: 1, late: 2, soon: 3, '': 4 };
 function header() {
   const s = S.snap, n = now();
   const src = S.mode === 'okno' ? ['Drugie okno · bez internetu', 'ok'] : S.conn === 'on' ? ['Internet', 'ok'] : S.conn === 'connecting' ? ['Łączę…', 'warn'] : ['Brak internetu', 'bad'];
-  const radio = s && s.link ? (s.link.demo ? ['Demo', 'warn'] : s.link.radio ? ['Radio dowódcy: połączone', 'ok'] : ['Radio dowódcy: brak', 'warn']) : null;
+  const radio = s && s.link && s.link.demo ? ['Demo', 'warn'] : null;
   return `<div id="top"><div class="t">${esc(s && s.act ? s.act.name : 'MeSAR')}</div><div class="r">${roleName(S.role)}</div><div class="sp"></div>
     <span class="pill ${src[1]}">● ${src[0]}</span>${radio ? `<span class="pill ${radio[1]}">${radio[0]}</span>` : ''}
     <div id="clock"><b>${hhmm(n)}</b><span>${s && s.act && s.act.start ? 'akcja trwa ' + dur(n - s.act.start) : 'MeSAR'}</span></div></div>`;
@@ -182,21 +182,6 @@ function mapTicker() {
   return `<b style="color:var(--acc)">Ostatnie</b>${ev.map((e) => `<span>${hhmm(e.at)} ${e.t}</span>`).join('') || '<span class="muted">brak zdarzeń</span>'}<span class="muted" style="margin-left:auto">${s.secs.length} sekt. · ${s.members.length} na mapie · ${ago(n - S.rxAt)} temu</span>`;
 }
 
-/* ---------- Łączność ---------- */
-function viewLacznosc() {
-  const s = S.snap, n = now(), li = s.link || {};
-  const heard = s.radio.filter((r) => r.heard && n - r.heard < 5 * 60e3).length;
-  const net = { on: ['połączony', 'var(--ok)'], connecting: ['łączę', 'var(--warn-t)'], off: ['wyłączony', 'var(--muted)'], offline: ['brak sieci', 'var(--red-t)'] }[li.net] || [li.net || '—', 'var(--muted)'];
-  const rows = s.radio.map((r) => {
-    const sil = r.heard ? n - r.heard : Infinity, c = r.sos || r.lost || sil > 10 * 60e3 ? 'bad' : sil > 3 * 60e3 ? 'warn' : 'ok';
-    return `<tr><td><b>${esc(r.r)}</b></td><td>${esc(r.t || '—')}</td><td class="${c}">${r.sos ? 'SOS' : r.heard ? ago(sil) + ' temu' : 'nie słyszany'}</td><td>${r.hops == null ? '—' : r.hops === 0 ? 'bezpośr.' : r.hops}</td><td>${r.snr == null ? '—' : Math.round(r.snr) + ' dB'}</td><td>${r.bat != null && r.bat > 0 ? Math.round(r.bat) + '%' : '—'}</td></tr>`;
-  });
-  const half = Math.ceil(rows.length / 2), head = '<tr><th>Radio</th><th>Zespół</th><th>Ostatnio słyszany</th><th>Skoki</th><th>SNR</th><th>Bateria</th></tr>';
-  return `<div class="cnts">${cnt(li.demo ? 'demo' : li.radio ? 'tak' : 'nie', 'radio dowódcy' + (li.radioName ? ' · ' + esc(li.radioName) : ''), li.radio || li.demo ? 'var(--ok)' : 'var(--warn-t)')}${cnt(net[0], 'internet akcji' + (li.peers ? ' · ' + li.peers + ' urządz.' : ''), net[1])}${cnt(`${heard} / ${s.radio.length}`, 'słyszani w 5 min')}${cnt(li.air != null ? (Math.round(li.air * 10) / 10).toLocaleString('pl-PL') + '%' : '—', 'zajętość eteru (nadawanie dowódcy)')}</div>
-    <div class="lac">${s.radio.length ? `<div style="display:grid;grid-template-columns:repeat(${rows.length > 14 ? 2 : 1},minmax(0,1fr));gap:2rem"><table>${head}${rows.slice(0, rows.length > 14 ? half : rows.length).join('')}</table>${rows.length > 14 ? `<table>${head}${rows.slice(half).join('')}</table>` : ''}</div>` : '<div class="empty"><b>Brak ratowników z radiem</b></div>'}
-    <div class="muted" style="font-size:1.05rem">Numer radia (R…) zamiast imion — ekran widzą osoby postronne. Skoki i SNR z ostatniej ramki odebranej przez radio dowódcy.</div></div>`;
-}
-
 /* ---------- składanie widoku ---------- */
 let lastRole = null;
 function render(full = false) {
@@ -211,7 +196,7 @@ function render(full = false) {
   }
   lastRole = S.role;
   if (map) { map.remove(); map = null; } if (inset) { inset.remove(); inset = null; }
-  root.innerHTML = header() + `<div id="view" style="display:flex;flex-direction:column">${S.role === 'lacznosc' ? viewLacznosc() : viewTablica()}</div>`;
+  root.innerHTML = header() + `<div id="view" style="display:flex;flex-direction:column">${viewTablica()}</div>`;
 }
 function onSnap(snap) {
   if (!snap) return;
@@ -245,7 +230,7 @@ function setRole(r) {
 }
 let idle; const wake = () => { ctl.classList.remove('idle'); document.body.style.cursor = ''; clearTimeout(idle); idle = setTimeout(() => { ctl.classList.add('idle'); document.body.style.cursor = 'none'; }, 4000); };
 addEventListener('mousemove', wake); addEventListener('touchstart', wake, { passive: true });
-addEventListener('keydown', (e) => { if (!S.mode || S.mode === 'pair' || e.target.tagName === 'INPUT') return; const i = ['1', '2', '3'].indexOf(e.key); if (i >= 0) setRole(ROLES[i][0]); if (e.key === 'f' || e.key === 'F') ctl.querySelector('[data-fs]')?.click(); });
+addEventListener('keydown', (e) => { if (!S.mode || S.mode === 'pair' || e.target.tagName === 'INPUT') return; const i = ['1', '2'].indexOf(e.key); if (i >= 0) setRole(ROLES[i][0]); if (e.key === 'f' || e.key === 'F') ctl.querySelector('[data-fs]')?.click(); });
 /* ekran ma nie gasnąć */
 let lock = null; const keepAwake = async () => { try { if ('wakeLock' in navigator && !lock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } } catch { /* nie szkodzi */ } };
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
@@ -292,7 +277,7 @@ async function startPair() {
   const draw = () => {
     root.innerHTML = `<div class="pair"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:1rem;flex-wrap:wrap"><h1>Ten ekran</h1><span class="muted" style="font-size:1.1rem">MeSAR · ekran sztabowy — tylko podgląd</span></div>
       <div class="cols"><div style="display:flex;flex-direction:column;gap:1.2rem">
-        <div><div class="lbl" id="lblRole">Co ma pokazywać</div><div class="opts" role="radiogroup" aria-labelledby="lblRole">${[['tablica', 'Tablica zespołów', 'kafle zespołów, alarmy, tropy'], ['mapa', 'Mapa sztabowa', 'sektory, zespoły, zbliżenie przy SOS'], ['lacznosc', 'Łączność', 'kto słyszany, skoki, SNR, bateria']].map(([k, n, d]) => `<button class="opt ${role === k ? 'on' : ''}" role="radio" aria-checked="${role === k}" data-prole="${k}"><b>${n}</b><span>${d}</span></button>`).join('')}</div></div>
+        <div><div class="lbl" id="lblRole">Co ma pokazywać</div><div class="opts" role="radiogroup" aria-labelledby="lblRole">${[['tablica', 'Tablica zespołów', 'kafle zespołów, alarmy, tropy'], ['mapa', 'Mapa sztabowa', 'sektory, zespoły, zbliżenie przy SOS']].map(([k, n, d]) => `<button class="opt ${role === k ? 'on' : ''}" role="radio" aria-checked="${role === k}" data-prole="${k}"><b>${n}</b><span>${d}</span></button>`).join('')}</div></div>
         ${sameApp ? '<div><div class="lbl">Ten sam komputer co aplikacja dowódcy?</div><button class="opt" id="useOkno" style="width:100%"><b>Drugie okno — bez internetu</b><span>Obraz na telewizor przez HDMI z tego laptopa. Aplikacja dowódcy musi być otwarta w tej przeglądarce.</span></button></div>' : ''}
         <div class="muted" style="font-size:1.1rem">Ekran tylko pokazuje — nie wysyła nic do zespołów. Nie ma na nim danych osobowych z wywiadu ani imion ratowników.</div></div>
       <div class="code" aria-live="polite"><div style="font-weight:800;font-size:1.5rem">Sparuj z dowódcą</div>${code ? `<div class="n">${code.slice(0, 3)} ${code.slice(3)}</div><p>W aplikacji dowódcy: <b>Zespoły → Ekrany sztabowe → Sparuj ekran</b> i wpisz ten kod.</p><p style="color:var(--ok)">Kod ważny do ${hhmm(exp)}</p>` : err ? `<p style="color:var(--red-t);font-size:1.3rem">${esc(err)}</p><button class="big" id="retry">Spróbuj ponownie</button>` : '<p>Pobieram kod…</p>'}

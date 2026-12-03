@@ -21,7 +21,7 @@ export const screens = new Emitter(); // change
 export const SCR = { links: store.get('scrLinks', []), conn: {} }; // link: {id, name, k, w, at, own}; conn[id]: {state, n, err}
 const saveLinks = () => store.set('scrLinks', SCR.links);
 const changed = () => screens.emit('change');
-export const SCR_ROLES = [['tablica', 'Tablica zespołów'], ['mapa', 'Mapa sztabowa'], ['lacznosc', 'Łączność']];
+export const SCR_ROLES = [['tablica', 'Tablica zespołów'], ['mapa', 'Mapa sztabowa']];
 export const OUR_LINK = 'Ekrany w wozie';
 
 let linkInfo = () => ({});
@@ -75,12 +75,11 @@ export function snapshot() {
   for (const c of cl) if (c.found) alarms.push({ k: 'found', at: c.ts, team: c.team, sec: c.sec, lat: c.lat, lon: c.lon });
   const pts = [...A.points.values()].filter((p) => p.kind !== 1 && !p.sensitive).map((p) => ({ k: POINT_KIND[p.kind] || 'Punkt', kind: p.kind, lat: r6(p.lat), lon: r6(p.lon), rad: p.radius || 0 }));
   const li = linkInfo() || {};
-  const radio = ms.map((m) => { const tm = teamOfId.get(m.id); return { r: 'R' + m.id, t: tm ? tm.name || teamName(tm.no) : null, heard: m.heard || null, hops: m.hops ?? null, snr: m.snr ?? null, bat: m.bat ?? null, sos: !!m.sos, lost: lost.has(m.id) }; }).sort((a, b) => (a.t ? 0 : 1) - (b.t ? 0 : 1) || (a.t || '').localeCompare(b.t || '', 'pl') || a.r.localeCompare(b.r, 'pl', { numeric: true }));
   return {
     v: 1, ts: t,
     act: act ? { name: act.name || 'Akcja', start: act.startedAt || null, base: [r6(act.baseLat), r6(act.baseLon)] } : null,
-    teams, members, secs, clues: cl, alarms, pts, radio,
-    link: { radio: !!li.radio, radioName: li.radioName || '', net: li.net || 'off', peers: li.peers ?? null, air: li.air ?? null, demo: !!li.demo },
+    teams, members, secs, clues: cl, alarms, pts,
+    link: { radio: !!li.radio, demo: !!li.demo },
   };
 }
 

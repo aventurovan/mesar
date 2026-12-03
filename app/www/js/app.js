@@ -214,7 +214,7 @@ function holdButton(el, ms, fn) {
 
 /* ---------- nawigacja ---------- */
 const TABS_R = [['mapa', 'Mapa', IC.map], ['meldunki', 'Meldunki', IC.msg], ['punkt', 'Punkty', IC.pin], ['start', 'Menu', IC.menu]];
-const DTABS = [['wywiad', 'Wywiad'], ['mapa', 'Mapa'], ['zespoly', 'Zespoły'], ['sektory', 'Sektory'], ['cele', 'Cele'], ['zadania', 'Zadania'], ['znaleziska', 'Tropy'], ['pokrycie', 'Pokrycie'], ['warunki', 'Warunki']];
+const DTABS = [['wywiad', 'Wywiad'], ['mapa', 'Mapa'], ['zespoly', 'Zespoły'], ['sektory', 'Sektory'], ['cele', 'Cele'], ['zadania', 'Zadania'], ['znaleziska', 'Tropy'], ['pokrycie', 'Pokrycie'], ['lacznosc', 'Łączność'], ['warunki', 'Warunki']];
 /** współrzędne w formacie wybranym w Ustawieniach (DD / DMS / UTM / MGRS) */
 const ll = (lat, lon) => fmtLL(lat, lon, store.get('coordFmt', 'dd'));
 /* Wywiad: ostatnie znane miejsce — mapa na cały ekran, współrzędne albo adres */
@@ -960,7 +960,7 @@ function settingsBody() {
 function scrUstawienia() { return `${subHeader('Ustawienia', '', 'start')}<div class="scroll"><div class="pad">${settingsBody()}</div></div>`; }
 
 /* ---------- dowódca: wspólny nagłówek ---------- */
-const DSUB = { warunki: 'pogoda IMGW, warunki BSP, prognoza, słońce, ostrzeżenia', wywiad: 'przygotowanie akcji', zespoly: 'zespoły i kontrola czasu', sektory: 'rysowanie sektora', zadania: 'karty zadań i raporty po powrocie', znaleziska: 'rejestr znalezisk', pokrycie: 'pokrycie terenu ze śladów', ustawienia: 'ustawienia' };
+const DSUB = { lacznosc: 'radio dowódcy, przekaźnik wozu, eter, słyszalność ratowników', warunki: 'pogoda IMGW, warunki BSP, prognoza, słońce, ostrzeżenia', wywiad: 'przygotowanie akcji', zespoly: 'zespoły i kontrola czasu', sektory: 'rysowanie sektora', zadania: 'karty zadań i raporty po powrocie', znaleziska: 'rejestr znalezisk', pokrycie: 'pokrycie terenu ze śladów', ustawienia: 'ustawienia' };
 /* znaczki stanu w nagłówku (Internet, Radio, BSP, szum) — odświeżane także wtedy, gdy reszta ekranu się nie przerysowuje */
 function hdrChips() {
   const radio = demo.on ? '<span class="chip acc">DEMO</span>' : S.connected ? `<span class="chip ${S.channelOk ? 'ok' : 'warn'}"><span class="d"></span>${S.channelOk ? 'Radio · kanał OK' : 'Radio · brak kanału'}</span>` : '<span class="chip bad"><span class="d"></span>Radio rozłączone</span>';
@@ -1272,9 +1272,9 @@ const SCR_STATE = { on: ['połączony', 'ok'], connecting: ['łączę', 'warn'],
 function screensCard() {
   const native = !!window.Capacitor?.isNativePlatform?.(), canNet = !!netUrl();
   return `<div class="card" style="grid-column:1/3"><div class="row between" style="flex-wrap:wrap"><div class="sec">Ekrany sztabowe · tylko podgląd</div>
-      <div class="row" style="gap:6px;flex-wrap:wrap">${native ? '' : '<button class="btn small" data-scrwin="tablica">Okno: Tablica</button><button class="btn small" data-scrwin="mapa">Okno: Mapa</button><button class="btn small" data-scrwin="lacznosc">Okno: Łączność</button>'}
+      <div class="row" style="gap:6px;flex-wrap:wrap">${native ? '' : '<button class="btn small" data-scrwin="tablica">Okno: Tablica</button><button class="btn small" data-scrwin="mapa">Okno: Mapa</button>'}
         <button class="btn small ${apiReady() ? 'acc' : ''}" id="scrPair" ${apiReady() && canNet ? '' : 'disabled'}>Sparuj ekran kodem</button><button class="btn small" id="scrNew" ${canNet ? '' : 'disabled'}>+ Link dla służby</button></div></div>
-    <div class="t13 muted">Tablica zespołów, mapa sztabowa i łączność na telewizorach w wozie albo u innej służby. ${native ? '' : '„Okno” działa bez internetu — przeciągnij je na telewizor podłączony do tego komputera. '}Laptop bez aplikacji: otwórz na nim <b>${esc(screenUrl({ k: '' }).replace(/#k=$/, ''))}</b> i wpisz pokazany kod. Na ekranach nie ma danych z wywiadu ani imion ratowników (tylko numer radia i kryptonim zespołu), tropy bez treści. Nazwa akcji jest widoczna — nie wpisuj w niej nazwiska.</div>
+    <div class="t13 muted">Tablica zespołów i mapa sztabowa na telewizorach w wozie albo u innej służby. ${native ? '' : '„Okno” działa bez internetu — przeciągnij je na telewizor podłączony do tego komputera. '}Laptop bez aplikacji: otwórz na nim <b>${esc(screenUrl({ k: '' }).replace(/#k=$/, ''))}</b> i wpisz pokazany kod. Na ekranach nie ma danych z wywiadu ani imion ratowników (tylko numer radia i kryptonim zespołu), tropy bez treści. Nazwa akcji jest widoczna — nie wpisuj w niej nazwiska.</div>
     ${SCR.links.map((l) => { const c = SCR.conn[l.id] || {}, st = SCR_STATE[c.state] || [c.state || '—', 'warn']; return `<div class="row" style="flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--bord);padding-top:8px">
       <span class="t13 grow"><b>${esc(l.name)}</b> · <span class="${c.err ? 'bad' : st[1]}">${c.err ? esc(c.err) : st[0]}</span>${c.state === 'on' ? ` · ogląda ${c.n || 0}` : ''} · od ${hhmm(l.at)}</span>
       <button class="btn small" data-scrqr="${l.id}">QR</button><button class="btn small" data-scrcopy="${l.id}">Kopiuj link</button><button class="btn small redline" data-scrdel="${l.id}">Zamknij link</button></div>`; }).join('')}
@@ -1285,7 +1285,7 @@ function screenLinkSheet(l) {
   box.innerHTML = `<div class="row between"><div class="t17">Ekran: ${esc(l.name)}</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
     <div style="display:flex;justify-content:center;padding:8px;background:#fff;border-radius:12px">${qrSvg(url, Math.min(360, innerWidth - 80))}</div>
     <div class="t12" style="word-break:break-all">${esc(url)}</div>
-    <div class="t13 muted">Kto ma ten link, widzi tablicę, mapę i łączność tej akcji (bez danych osobowych) i nic nie może zmienić. Link działa do „Zamknij link” albo zakończenia akcji.</div>
+    <div class="t13 muted">Kto ma ten link, widzi tablicę i mapę tej akcji (bez danych osobowych) i nic nie może zmienić. Link działa do „Zamknij link” albo zakończenia akcji.</div>
     <div class="row"><button class="btn acc grow" id="slCopy">Kopiuj link</button>${navigator.share ? '<button class="btn grow" id="slShare">Wyślij</button>' : ''}</div>`;
   box.querySelector('[data-x]').onclick = () => el.remove();
   box.querySelector('#slCopy').onclick = () => copyScreenLink(l);
@@ -1834,6 +1834,35 @@ function scrPokrycie() {
 /* ---------- dowódca: Warunki (IMGW, słońce) ---------- */
 function wxPoint() { return A.action ? { lat: A.action.baseLat, lon: A.action.baseLon } : wyw.lkp || (pos.lat != null ? { lat: pos.lat, lon: pos.lon } : null); }
 const nf1 = (v, d = 1) => (v == null ? '—' : v.toLocaleString('pl-PL', { maximumFractionDigits: d }).replace('-', '−'));
+/* ---------- dowódca: Łączność (LoRa / MeshCore) — tylko dla dowódcy, nie idzie na ekrany sztabowe ---------- */
+function scrLacznosc() {
+  const sf = S.self || {}, n = Date.now(), air = myAirPct(), cfg = channelCfg();
+  const ms = membersList().filter((m) => m.id), heard = (m) => (m.heard ? n - m.heard : Infinity);
+  const ok = ms.filter((m) => heard(m) < 3 * 60e3).length, mid = ms.filter((m) => heard(m) >= 3 * 60e3 && heard(m) < 10 * 60e3).length, bad = ms.length - ok - mid;
+  const mhz = sf.freqKhz ? sf.freqKhz / 1000 : null, tenPct = mhz && mhz >= 869.4 && mhz <= 869.65;
+  const rows = [...ms].sort((a, b) => heard(b) - heard(a)).map((m) => {
+    const h = heard(m), cls = m.sos ? 'bad' : h > 10 * 60e3 ? 'bad' : h > 3 * 60e3 ? 'warn' : 'ok', t = teamOf(m.id);
+    return `<tr><td><b>${m.id}</b></td><td>${esc(label(m.id))}</td><td>${t ? esc(teamName(t)) : '<span class="muted">—</span>'}</td><td class="${cls}" style="font-weight:700">${m.sos ? 'SOS · ' : ''}${m.heard ? shortAgo(h) + ' temu' : 'nie słyszany'}</td><td>${m.hops == null ? '—' : m.hops === 0 ? 'bezpośr.' : m.hops}</td><td class="${snrClass(m.snr)}">${m.snr == null ? '—' : fmtDb(m.snr) + ' dB'}</td><td>${batTxt(m.bat)}</td><td>${m.sector ? secName(m.sector) : '—'}</td></tr>`;
+  }).join('');
+  const kv = (k, v, cls = '') => `<div><span>${k}</span><b class="${cls}">${v}</b></div>`;
+  return `${dHeader()}<div class="dgrid c3" style="grid-template-rows:auto minmax(0,1fr)">
+    <div class="card"><div class="sec">Radio dowódcy (MeshCore)</div>
+      <div class="rings" style="grid-template-columns:repeat(2,1fr)">${kv('Połączenie', S.connected ? esc(radioName()) : demo.on ? 'demo' : 'brak', S.connected ? 'ok' : demo.on ? 'warn' : 'bad')}${kv('Bateria radia', batTxt(battPct()))}
+        ${kv('Częstotliwość', mhz ? mhz.toLocaleString('pl-PL', { maximumFractionDigits: 3 }) + ' MHz' : '—')}${kv('SF · pasmo · CR', sf.sf ? `SF${sf.sf} · ${(sf.bwHz / 1000).toLocaleString('pl-PL')} kHz · 4/${sf.cr}` : '—')}
+        ${kv('Moc nadawania', sf.txPower != null ? sf.txPower + ' dBm' : '—')}${kv('Szum', C.noise != null ? String(C.noise).replace('-', '−') + ' dBm' : '—')}
+        ${kv('Kanał akcji', cfg.name ? esc(cfg.name) + (S.channelOk ? '' : ' · nieustawiony w radiu') : 'brak', cfg.name && S.channelOk ? 'ok' : 'warn')}${kv('Ostatnia ramka', S.lastRx ? shortAgo(n - S.lastRx) + ' temu' : '—')}</div>
+      ${S.connected ? '' : '<button class="btn small acc" data-go="ustawienia">Połącz radio (Ustawienia)</button>'}</div>
+    <div class="card"><div class="sec">Przekaźnik wozu i internet</div>${carLinkLine()}
+      <div class="rings" style="grid-template-columns:repeat(2,1fr)">${kv('Internet akcji', { on: 'połączony', connecting: 'łączę', off: 'wyłączony', offline: 'brak sieci' }[NS.state] || NS.state, NS.state === 'on' ? 'ok' : 'warn')}${kv('Urządzeń w pokoju', NS.state === 'on' ? String(NS.peers) : '—')}</div>
+      <div class="t12 muted">Ramki SAR idą radiem i (gdy jest sieć) internetem — duplikaty odrzuca aplikacja po numerze ramki.</div></div>
+    <div class="card"><div class="sec">Eter i słyszalność</div>
+      <div class="rings" style="grid-template-columns:repeat(3,1fr)">${kv('do 3 min', String(ok), 'ok')}${kv('3–10 min', String(mid), mid ? 'warn' : '')}${kv('ponad 10 min', String(bad), bad ? 'bad' : '')}</div>
+      <div><div class="row between t13"><span>Nadawanie dowódcy · ostatnia godzina</span><b class="${air > 8 ? 'bad' : air > 5 ? 'warn' : ''}">${air.toLocaleString('pl-PL', { maximumFractionDigits: 1 })}%</b></div><div class="bar"><div style="width:${Math.min(100, air * 10)}%;background:${air > 8 ? 'var(--red)' : air > 5 ? 'var(--warn)' : 'var(--ok)'}"></div></div>
+      <div class="t12 muted">${tenPct ? 'Pasmo 869,4–869,65 MHz: limit 10% czasu nadawania.' : 'Sprawdź limit czasu nadawania dla używanego pasma.'} Interwał pozycji w akcji: ${A.action ? A.action.interval + ' s' : '—'}.</div></div></div>
+    <div class="card" style="grid-column:1/-1;min-height:0;display:flex;flex-direction:column"><div class="row between"><div class="sec">Ratownicy w sieci · ${ms.length}</div><span class="t12 muted">najdłużej niesłyszani na górze · SNR i skoki z ostatniej ramki</span></div>
+      <div style="overflow:auto;min-height:0;flex:1"><table class="tbl"><tr><th>Nr</th><th>Kto</th><th>Zespół</th><th>Ostatnio słyszany</th><th>Skoki</th><th>SNR</th><th>Bateria</th><th>Sektor</th></tr>${rows || '<tr><td colspan="8" class="muted">Nikt jeszcze nie odezwał się w sieci akcji.</td></tr>'}</table></div></div>
+  </div>`;
+}
 function scrWarunki() {
   const c = wxPoint(), w = lastConditions(), st = w && w.station;
   const noon = new Date(); noon.setHours(12, 0, 0, 0);
@@ -2182,7 +2211,7 @@ function renderSos() {
 
 /* ---------- render ---------- */
 const SCR_R = { mapa: scrMapaR, meldunki: scrMeldunki, punkt: scrPunkt, start: scrStart, ustawienia: scrUstawienia, slady: scrSlady };
-const SCR_D = { warunki: scrWarunki, wywiad: scrWywiad, mapa: scrMapaD, zespoly: scrZespoly, sektory: scrSektory, cele: scrCele, zadania: scrZadania, znaleziska: scrZnaleziska, pokrycie: scrPokrycie, ustawienia: scrDUst };
+const SCR_D = { warunki: scrWarunki, wywiad: scrWywiad, mapa: scrMapaD, zespoly: scrZespoly, lacznosc: scrLacznosc, sektory: scrSektory, cele: scrCele, zadania: scrZadania, znaleziska: scrZnaleziska, pokrycie: scrPokrycie, ustawienia: scrDUst };
 let lastFull = 0, sosShown = false;
 function render(force) {
   applyTheme(); renderTabs();
