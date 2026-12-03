@@ -288,7 +288,7 @@ let keepView = null; // widok mapy do zachowania przy przebudowie ekranu (zmiana
 function destroyMap() { celFit = false; if (map) { map.stop(); map._animatingZoom = false; map.remove(); map = null; layers = null; mapLayers = {}; fittedSector = null; fittedAll = 0; } } // _animatingZoom: zaplanowane zakończenie animacji zoomu nie sięga do usuniętej mapy
 function ensureMap(el) {
   if (map) return;
-  const c = A.action ? [A.action.baseLat, A.action.baseLon] : pos.lat != null ? [pos.lat, pos.lon] : [49.8, 19.05];
+  const c = A.action ? [A.action.baseLat, A.action.baseLon] : pos.lat != null ? [pos.lat, pos.lon] : [unitBase().lat, unitBase().lon];
   map = L.map(el, { zoomControl: false, attributionControl: false }).setView(keepView ? keepView.c : c, keepView ? keepView.z : me.isCmd ? 15 : 16);
   setSimpleMaps(!me.isCmd); applyLayers(map, mapLayers);
   layers = L.layerGroup().addTo(map);
@@ -859,6 +859,7 @@ function targets() {
   else if (A.action) t.push({ key: 'w', name: 'Punkt bazowy akcji', sub: 'baza', lat: A.action.baseLat, lon: A.action.baseLon, col: acc });
   for (const p of A.points.values()) t.push({ key: 'p' + p.no, name: p.name || POINT_KIND[p.kind], sub: POINT_KIND[p.kind] + (p.radius ? ' · promień ' + p.radius + ' m' : ''), lat: p.lat, lon: p.lon, col: cssv(POINT_COL[p.kind] || '--muted') });
   A.log.forEach((e, i) => { if ((isClue(e.code) || e.code === REPORT.NO_ACCESS || e.code === REPORT.FOUND) && e.lat != null) t.push({ key: 'l' + i, name: e.text, sub: `${e.code === REPORT.NO_ACCESS ? 'niedostępne' : 'znalezisko'} · ${label(e.id)} · ${hhmm(e.ts)}`, lat: e.lat, lon: e.lon, col: e.code === REPORT.NO_ACCESS ? cssv('--muted') : cssv('--warn') }); });
+  { const u = unitBase(); t.push({ key: 'r', name: 'Remiza', sub: u.name + ' · powrót do bazy', lat: u.lat, lon: u.lon, col: cssv('--muted') }); }
   for (const m of A.members.values()) if (m.id && m.id !== me.id && m.lat != null) t.push({ key: 'm' + m.id, name: label(m.id), sub: m.sos ? 'SOS' : 'słyszany ' + heardTxt(m) + ' temu', lat: m.lat, lon: m.lon, col: m.sos ? cssv('--sos') : cssv('--ok') });
   return t;
 }
@@ -983,6 +984,13 @@ function settingsBody() {
       <div class="t13">Odbiornik: <b class="${DR.state === 'on' ? 'ok' : ''}">${DR.state === 'on' ? 'połączono · ' + esc(DR.name) : 'rozłączony'}</b>${DR.hb ? ' · firmware ' + esc(DR.hb.v || '') : ''}${DR.err ? ` · <span class="bad">${esc(DR.err)}</span>` : ''}</div>
       <div class="row">${DR.state === 'on' ? '<button class="btn small" id="drOff">Rozłącz</button>' : `${droneBleOk() ? '<button class="btn small grow" id="drBle">Połącz przez Bluetooth</button>' : ''}${droneUsbOk() ? '<button class="btn small grow" id="drUsb">Połącz przez USB</button>' : ''}`}<button class="btn small grow ${FIND.on ? 'acc' : ''}" data-findtel>${FIND.on ? 'Szukanie trwa…' : 'Szukaj telefonu…'}</button></div>
     </div>`}
+    ${me.isCmd ? (() => { const u = unitBase(); return `<div class="card"><div class="sec">Remiza — punkt wyjazdu</div>
+      <div class="t13 muted">Start mapy przed akcją, dojazd do miejsca zdarzenia w Wywiadzie (km i czas), cel „Remiza” u ratowników w „Prowadź do punktu”.</div>
+      <div class="row"><div class="field grow"><label for="ubName">Nazwa</label><input id="ubName" value="${esc(u.name)}"></div></div>
+      <div class="field"><label for="ubAddr">Adres</label><input id="ubAddr" value="${esc(u.addr || '')}"></div>
+      <div class="row"><div class="field grow"><label for="ubLat">Szerokość</label><input id="ubLat" inputmode="decimal" value="${u.lat}"></div><div class="field grow"><label for="ubLon">Długość</label><input id="ubLon" inputmode="decimal" value="${u.lon}"></div></div>
+      <div class="row"><button class="btn small grow" id="ubSave">Zapisz</button><button class="btn small grow" id="ubDef">Przywróć OSP Stare Bielsko</button></div>
+    </div>`; })() : ''}
     ${me.isCmd ? (() => { const c = sariaCfg(); return `<div class="card"><div class="sec">SARIA (planowanie)</div>
       <div class="t13 muted">Plan akcji z SARIA: strefy, klin kierunku, punkty, zadania. Docelowo przez serwer MeSAR (klucz SARIA zostaje na serwerze), do testów — bezpośrednio do atrapy.</div>
       <div class="row" style="gap:6px">${[['proxy', 'Przez serwer MeSAR'], ['direct', 'Bezpośrednio (test)']].map(([k, n]) => `<button class="stbtn ${c.mode === k ? 'on' : ''}" style="font-size:13px;flex:1" data-srmode="${k}">${n}</button>`).join('')}</div>
@@ -1059,6 +1067,30 @@ function alarmBar() {
 
 /* ---------- dowódca: Wywiad ---------- */
 const wyw = store.get('wywiad', { profile: 'demencja' });
+/* ---------- remiza: punkt wyjazdu do planowania (dojazd do miejsca zdarzenia, start mapy, „powrót do bazy”) ----------
+ * Domyślnie OSP Stare Bielsko (jak w danych jednostki SAR TRACK); dowódca może zmienić w Ustawieniach. Adres jednostki, nie dane osobowe. */
+const UNIT_DEF = { name: 'OSP Stare Bielsko', addr: 'ul. Jana III Sobieskiego 307a, Bielsko-Biała', lat: 49.820372, lon: 18.995509 };
+const unitBase = () => { const u = { ...UNIT_DEF, ...store.get('unitBase', {}) }; return isFinite(u.lat) && isFinite(u.lon) ? u : UNIT_DEF; };
+const driveCache = new Map(); // „lat,lon→lat,lon” → { km, min, src }
+function driveEst(from, to) {
+  const k = [from.lat, from.lon, to.lat, to.lon].map((v) => v.toFixed(5)).join(',');
+  if (driveCache.has(k)) return driveCache.get(k);
+  const line = distBearing(from, to).dist / 1000;
+  const est = { km: line * 1.35, min: Math.round((line * 1.35) / 45 * 60 + 2), line, src: 'szac' }; // drogą ~1,35 × prosta, średnio 45 km/h + wyjazd
+  driveCache.set(k, est);
+  if (navigator.onLine !== false) {
+    fetch(`https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}?overview=false`)
+      .then((r) => (r.ok ? r.json() : null)).then((j) => { const rt = j && j.routes && j.routes[0]; if (rt) { driveCache.set(k, { km: rt.distance / 1000, min: Math.round(rt.duration / 60), line, src: 'osrm' }); const el = document.getElementById('driveInfo'); if (el) el.outerHTML = driveLine(); } })
+      .catch(() => {});
+  }
+  return est;
+}
+function driveLine() {
+  if (!wyw.lkp) return '';
+  const u = unitBase(), d = driveEst(u, wyw.lkp);
+  const nav = `https://www.google.com/maps/dir/?api=1&origin=${u.lat},${u.lon}&destination=${wyw.lkp.lat},${wyw.lkp.lon}&travelmode=driving`;
+  return `<div class="t13" id="driveInfo" title="Dojazd z remizy ${esc(u.name)} — ${d.src === 'osrm' ? 'trasa drogowa OSRM, bez korków' : 'szacunek: 1,35 × linia prosta (' + nf1(d.line) + ' km), 45 km/h'}">🚒 Z remizy: <b>${nf1(d.km)} km · ~${d.min} min</b> ${d.src === 'osrm' ? 'drogą' : '(szacunek)'} · <a href="${nav}" target="_blank" rel="noopener">trasa</a></div>`;
+}
 wyw.profile = normProfile(wyw.profile); wyw.teren ||= 'gory';
 const myRings = () => rings(wyw.profile, wyw.teren, wyw.own);
 const kmTxt = (m) => (m / 1000).toLocaleString('pl-PL', { maximumFractionDigits: m < 1000 ? 2 : 1 }) + ' km';
@@ -1080,6 +1112,7 @@ function scrWywiad() {
         <div id="lkpRes" class="lkpres hidden"></div>
         <div style="position:absolute;left:10px;bottom:10px;z-index:600" class="chip" id="lkpHint">${lkpHint()}</div></div>
       <div class="row" style="gap:6px">${[['gory', 'Teren górzysty'], ['plaski', 'Teren płaski']].map(([k, n]) => `<button class="chipsel ${wyw.teren === k ? 'on' : ''}" data-teren="${k}">${n}</button>`).join('')}</div>
+      ${driveLine()}
       <div class="rings">${myRings().map((r, i) => `<div><span>${RING_PCT[i]}%</span><b>${kmTxt(r)}</b></div>`).join('')}</div>
       <div class="field"><label for="w_own">Własne promienie, km (25/50/75/95%) — puste = z profilu</label><input id="w_own" data-w="own" value="${esc(wyw.own || '')}" placeholder="np. 0,3 / 0,8 / 1,9 / 8,3"></div>
       ${wyw.own && !parseOwn(wyw.own) ? '<div class="t12 warn">Wpisz 4 rosnące liczby, np. 0,3 / 0,8 / 1,9 / 8,3</div>' : ''}
@@ -1154,6 +1187,7 @@ function drawLkp(light) {
     tip(lab, `${RING_PCT[i]}% · ${kmTxt(r)}`, 'ml', 'top', [0, -2]); void c;
   });
   L.circleMarker(p, { radius: light ? 7 : 10, color: '#fff', weight: 3, fillColor: cssv('--red'), fillOpacity: 1 }).addTo(layers).bindTooltip('Ostatnie znane miejsce', { className: 'mlbox' });
+  if (!light) { const u = unitBase(); L.polyline([[u.lat, u.lon], p], { color: acc, weight: 2, dashArray: '4 8', opacity: 0.8, interactive: false }).addTo(layers); L.marker([u.lat, u.lon], { icon: L.divIcon({ className: '', iconSize: [28, 28], iconAnchor: [14, 14], html: '<div style="width:28px;height:28px;border-radius:8px;background:var(--surf);border:2px solid var(--acc);display:grid;place-items:center;font-size:16px">🚒</div>' }) }).addTo(layers).bindTooltip('Remiza · ' + esc(u.name), { className: 'mlbox' }); }
   if (!light && drawLkp.fit !== R.join()) { drawLkp.fit = R.join(); map.fitBounds(L.latLng(p).toBounds(R[2] * 2), { padding: [10, 10] }); }
 }
 
@@ -2471,7 +2505,7 @@ function bind() {
   };
   if ($('startBtn')) $('startBtn').onclick = () => act(async () => {
     const car = pos.lat != null ? { lat: pos.lat, lon: pos.lon } : null;
-    const c = wyw.lkp || car || { lat: 49.8, lon: 19.05 };
+    const c = wyw.lkp || car || { lat: unitBase().lat, lon: unitBase().lon };
     const name = $('acName').value.trim() || 'Akcja';
     wyw.nazwa = name; store.set('wywiad', wyw);
     await startAction({ name, ...c, interval: +$('acIv').value });
@@ -2495,6 +2529,8 @@ function bind() {
   if ($('drUsb')) $('drUsb').onclick = () => act(async () => { await droneUsb(); render(true); });
   if ($('drBle')) $('drBle').onclick = () => act(async () => { await droneBle(); render(true); });
   if ($('drOff')) $('drOff').onclick = () => act(async () => { await disconnectDrones(); render(true); });
+  if ($('ubSave')) $('ubSave').onclick = () => { const lat = +String($('ubLat').value).replace(',', '.'), lon = +String($('ubLon').value).replace(',', '.'); if (!(lat > 48 && lat < 56 && lon > 13 && lon < 25)) return toast('Współrzędne poza Polską — sprawdź', 3000); store.set('unitBase', { name: $('ubName').value.trim() || UNIT_DEF.name, addr: $('ubAddr').value.trim(), lat, lon }); toast('Remiza zapisana', 2000); render(true); };
+  if ($('ubDef')) $('ubDef').onclick = () => { store.set('unitBase', {}); toast('Przywrócono OSP Stare Bielsko', 2000); render(true); };
   app.querySelectorAll('[data-findtel]').forEach((b) => (b.onclick = () => findSheet()));
   if ($('drRelay')) $('drRelay').onchange = () => { store.set('droneRelay', $('drRelay').checked); render(true); };
   app.querySelectorAll('[data-drname]').forEach((i) => (i.onchange = () => setDroneName(i.dataset.drname, i.value.trim())));
