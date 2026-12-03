@@ -5,8 +5,8 @@
  * Wszystko po polsku (wlasna czcionka z polskimi literami), skroty OK:
  *   przytrzymanie 2 s = odblokowanie, 2x = mapper WL, 3x = mapper STOP.
  */
-#include "../AbstractUITask.h"
-#include "../NodePrefs.h"
+#include <helpers/ui/AbstractUITask.h>
+#include <helpers/BaseChatMesh.h>
 #include <helpers/SensorManager.h>
 #include <helpers/ui/DisplayDriver.h>
 #include "MapperGfx.h"
@@ -24,8 +24,10 @@ struct UiMsg {
 
 class UITask : public AbstractUITask {
 public:
-  UITask(mesh::MainBoard* board, MultiSerialInterface* im) : AbstractUITask(board, im) { }
-  void begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* node_prefs);
+  // MeshCore 1.19: zadanie ekranu tworzy target.cpp wariantu (board, display), reszta przychodzi w begin()
+  UITask(mesh::MainBoard* board, DisplayDriver* display = NULL) : AbstractUITask(board) { }
+  void begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* node_prefs, MultiSerialInterface* serial,
+             BaseChatMesh* mesh, uint32_t ble_pin, const char* ver, const char* build_date);
   void msgRead(int msgcount);
   void newMsg(uint8_t path_len, const char* from_name, const char* text, int msgcount);
   // MyMesh::Listener (MeshCore 1.18: UI dostaje zdarzenia jako nasluchujacy)

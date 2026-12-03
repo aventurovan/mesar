@@ -74,7 +74,9 @@ void UITask::note(const char* t, unsigned long ms) { strncpy(_note, t, sizeof(_n
 void UITask::go(Scr s) { _scr = s; _dirty = true; _next_render = 0; }
 uint8_t UITask::battPct() { int mv = getBattMilliVolts(), p = (mv - 3300) * 100 / 900; return p < 0 ? 0 : p > 100 ? 100 : p; }
 
-void UITask::begin(DisplayDriver* disp, SensorManager* sensors, NodePrefs* node_prefs) {
+void UITask::begin(DisplayDriver* disp, SensorManager* sensors, NodePrefs* node_prefs, MultiSerialInterface* serial,
+                   BaseChatMesh*, uint32_t, const char*, const char*) {
+  _interfaceManager = serial;
   _display = disp; _sensors = sensors; _prefs = node_prefs;
   _b[0].pin = PIN_USER_BTN; pinMode(PIN_USER_BTN, INPUT);
 #ifdef PIN_BUTTON2

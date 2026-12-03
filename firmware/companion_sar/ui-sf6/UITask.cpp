@@ -128,7 +128,9 @@ static int wrapText(const char* s, char out[][32], int max_lines, int max_chars)
 }
 
 // ---------------- start ----------------
-void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* node_prefs) {
+void UITask::begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* node_prefs, MultiSerialInterface* serial,
+                   BaseChatMesh*, uint32_t, const char*, const char*) {
+  _interfaceManager = serial;
   g_ui = this;
   _display = display; _sensors = sensors; _prefs = node_prefs;
   _g.attach(display);

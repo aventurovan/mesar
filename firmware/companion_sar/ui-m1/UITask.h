@@ -8,12 +8,15 @@
  *   ▼  dolny  — dalej; przytrzymanie 2 s = wstecz (w trakcie SOS: odwołanie)
  * Który fizyczny przycisk jest „górny”, zależy od ułożenia radia — Ustawienia → Ręka zamienia je miejscami.
  */
-#include "../AbstractUITask.h"
+#include <helpers/ui/AbstractUITask.h>
+#include <helpers/BaseChatMesh.h>
 
 class UITask : public AbstractUITask {
 public:
-  UITask(mesh::MainBoard* board, MultiSerialInterface* im) : AbstractUITask(board, im) { }
-  void begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* node_prefs);
+  // MeshCore 1.19: zadanie ekranu tworzy target.cpp wariantu (board, display), reszta przychodzi w begin()
+  UITask(mesh::MainBoard* board, DisplayDriver* display = NULL) : AbstractUITask(board) { }
+  void begin(DisplayDriver* display, SensorManager* sensors, NodePrefs* node_prefs, MultiSerialInterface* serial,
+             BaseChatMesh* mesh, uint32_t ble_pin, const char* ver, const char* build_date);
   void onMessageRecv(mesh::Packet *pkt, const ContactInfo &from, uint8_t txt_type, uint32_t sender_timestamp, const char* text) override;
   void onChannelMessageRecv(mesh::Packet *pkt, ChannelDetails& channel_details, const char* text) override;
   void onQueueSizeChanged(int msgcount) override { }
