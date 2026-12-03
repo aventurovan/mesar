@@ -336,3 +336,23 @@ Zatwierdzone plansze „Symbole na mapie” i „Legenda symboli”. Wdrożone n
 - Jeszcze nie ma (do zrobienia później): rodzaj zespołu „szybka trójka / tyraliera” i pies T/R, stan odnalezionej
   osoby P/N/Z, przyciąganie rysowania do dróg i wydzieleń, strzałki kierunku na śladach, kreskowanie sektora
   „do ponownego”, ciemny podkład topograficzny z cieniowaniem jako domyślny, wektor wiatru, symbole punktów infrastruktury.
+
+### Braki z makiety i punkty 1–4 (4.12.2026, noc)
+
+Uzupełnione na mapie dowódcy:
+- strzałki kierunku na żywych śladach (co ok. 80 px), kreskowanie sektora „do ponownego”, przycisk
+  „Połącz S-x + S-y” na wspólnej krawędzi wybranego sektora (panel Sektory), symbole punktów (sztab, zagrożenie,
+  PZ / H / B), wskaźnik wiatru „dokąd niesie zapach” (z ostatniego odczytu IMGW), zestaw warstw
+  „Topo + rzeźba terenu” (cieniowanie 35%) — domyślny dla dowódcy, który nie ma jeszcze własnych ustawień mapy.
+- **Rodzaj zespołu** (pkt 1): nowe rodzaje „Szybka trójka”, „Tyraliera”, „Pies tropiący”, „Pies rewirowy”
+  (`TEAM_TYPE` 7–10) — wybierane w oknie zespołu; znacznik: romb / prostokąt z kreskami / koło T / koło R.
+- **Stan osoby odnalezionej** (pkt 2): po „ODNALEZIONO” ratownik wybiera: przytomna / nieprzytomna albo pilna pomoc /
+  brak funkcji życiowych / nie wiem. Litera P / N / Z jest na gwieździe tylko na mapie dowódcy i w panelu Tropy;
+  nie trafia na ekran sztabu ani do SARIA.
+- **Przyciąganie rysowania** (pkt 3): przy „Nowy sektor” i „Pas wzdłuż linii” punkt łapie narożnik istniejącego
+  sektora (pierwszeństwo, 14 px) albo najbliższą drogę / ścieżkę z OSM (te same dane co „Cele i trasy”; z serwera
+  MeSAR albo Overpass). Przełącznik „Przyciąganie: wł./wył.” na pasku narzędzi; drogi są wtedy podświetlone kropkami.
+  Wydzieleń leśnych BDOT10k / BDL nie mamy jako wektorów — do zrobienia, gdy będzie źródło.
+- **Kierunek ruchu** (pkt 4): stożek z ostatnich pozycji GPS (już wcześniej).
+- Poprawiony błąd z poprzedniej wersji: rodzaj zespołu nie był odczytywany (wszyscy mieli romb).
+- Test: `app/tests/symbole_test.py`.

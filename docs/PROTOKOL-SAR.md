@@ -263,3 +263,11 @@ Pozostałe polecenia z listy powyżej (kod polecenia 1 B + wartość).
 ## 7. Bilans kanału (tryb SF9, 6 ratowników)
 
 Pozycja co minutę, przy wygaszaniu średnio 2 nadania na pakiet: 6 × 60 × 2 × 0,6 s ≈ 430 s/h ≈ **12% zajętości kanału**. Najgorszy przypadek (wszyscy w linii, nikt nie słyszy auta bezpośrednio): do ok. 25% → aplikacja automatycznie wydłuża interwał do 2 min. Na SF6 czas nadawania jest kilka razy krótszy.
+
+
+## Zmiany 4.12.2026
+
+- **MELDUNEK 0x05 ODNALEZIONO:** pole `ref` — bity 6–7 = stan osoby (0 nieznany, 1 przytomna, 2 nieprzytomna / pilna
+  pomoc, 3 brak funkcji życiowych), bity 0–5 = numer sektora (sektor > 63 wysyłany jako 0). Radio bez aplikacji wysyła
+  stan 0. Starsza aplikacja potraktuje `ref` jako numer sektora (64–255) — tylko błędny sektor we wpisie.
+- **ZESPÓŁ:** nowe wartości `kind`: 7 szybka trójka, 8 tyraliera, 9 pies tropiący, 10 pies rewirowy.

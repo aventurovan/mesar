@@ -185,9 +185,10 @@ async function sendWithAck(frame, { tries = 3, every = 20000 } = {}) {
 }
 function markLog(seqNo, ack) { const e = A.log.find((x) => x.id === me.id && x.seq === seqNo); if (e) { e.ack = ack; changed(); } }
 
-export async function report(code, text = '') {
-  const f = await sendWithAck({ type: T.REPORT, lat: pos.lat ?? base()?.lat, lon: pos.lon ?? base()?.lon, code, ref: A.mySector, text });
-  logEntry({ id: me.id, kind: isStatus(code) ? 'status' : 'meldunek', code, text: REPORT_LABEL[code] + (text ? ` „${text}”` : ''), note: f.text || '', lat: pos.lat, lon: pos.lon, acc: pos.acc, seq: f.seq, sector: A.mySector, ack: me.isCmd ? 'dowódca' : 'czeka' });
+export async function report(code, text = '', state = 0) {
+  const ref = code === REPORT.FOUND && state ? ((state & 3) << 6) | (A.mySector < 64 ? A.mySector : 0) : A.mySector;   // ODNALEZIONO: stan osoby w dwóch górnych bitach
+  const f = await sendWithAck({ type: T.REPORT, lat: pos.lat ?? base()?.lat, lon: pos.lon ?? base()?.lon, code, ref, text });
+  logEntry({ id: me.id, kind: isStatus(code) ? 'status' : 'meldunek', code, text: REPORT_LABEL[code] + (text ? ` „${text}”` : ''), note: f.text || '', lat: pos.lat, lon: pos.lon, acc: pos.acc, seq: f.seq, sector: A.mySector, state: code === REPORT.FOUND ? state : undefined, ack: me.isCmd ? 'dowódca' : 'czeka' });
   poke();
   changed();
   return f;
@@ -474,7 +475,7 @@ export function onText(fromName, text, meta = {}) {
     case T.REPORT:
       if (isStatus(f.code)) m.status = f.code;
       if (f.lat != null) { m.lat = m.lat ?? f.lat; m.lon = m.lon ?? f.lon; }
-      logEntry({ id: f.id, kind: isStatus(f.code) ? 'status' : 'meldunek', code: f.code, text: (REPORT_LABEL[f.code] || 'Meldunek') + (f.code === REPORT.GOING && f.ref ? ` → ${label(f.ref)}` : '') + (f.text ? ` „${f.text}”` : ''), note: f.text || '', lat: f.lat, lon: f.lon, seq: f.seq, sector: f.code === REPORT.GOING ? 0 : f.ref, ack: me.isCmd ? 'przyjęte' : undefined });
+      logEntry({ id: f.id, kind: isStatus(f.code) ? 'status' : 'meldunek', code: f.code, text: (REPORT_LABEL[f.code] || 'Meldunek') + (f.code === REPORT.GOING && f.ref ? ` → ${label(f.ref)}` : '') + (f.text ? ` „${f.text}”` : ''), note: f.text || '', lat: f.lat, lon: f.lon, seq: f.seq, sector: f.code === REPORT.GOING ? 0 : f.code === REPORT.FOUND ? f.ref & 63 : f.ref, state: f.code === REPORT.FOUND ? f.ref >> 6 : undefined, ack: me.isCmd ? 'przyjęte' : undefined });
       if (me.isCmd && isClue(f.code)) sar.emit('alert', `${label(f.id)}: ${REPORT_LABEL[f.code]}${f.text ? ' „' + f.text + '”' : ''}`);
       if (me.isCmd) tx({ type: T.ACK, ackId: f.id, ackSeq: f.seq }).catch(() => {}); // dowódca potwierdza meldunki od razu
       if (f.code === REPORT.TEXT && f.id === 0) sar.emit('alert', `Dowódca: ${f.text}`);

@@ -33,7 +33,10 @@ export const SOS_REASON = ['Przycisk w aplikacji', 'Przycisk na radiu', 'Brak ru
 export const TASK_KIND = ['Szybkie (hasty)', 'Szczegółowe', 'Wzdłuż linii', 'Punkt / obiekt'];
 export const DEBRIEF_COND = ['Dobre', 'Średnie', 'Słabe'];
 /* zespoły: rodzaj (ikona u dowódcy) */
-export const TEAM_TYPE = ['Pieszy', 'Pies', 'Dron', 'Quad', 'Konny', 'Łódź', 'Inny'];
+export const TEAM_TYPE = ['Pieszy', 'Pies', 'Dron', 'Quad', 'Konny', 'Łódź', 'Inny', 'Szybka trójka', 'Tyraliera', 'Pies tropiący', 'Pies rewirowy'];   // 7–10 od 4.12.2026 (starsze aplikacje pokażą pusty rodzaj)
+/* stan osoby odnalezionej — dwa górne bity pola ref w meldunku ODNALEZIONO (dolne 6 bitów: numer sektora) */
+export const FOUND_STATE = ['', 'przytomna', 'nieprzytomna / pilna pomoc', 'brak funkcji życiowych'];
+export const FOUND_LETTER = ['!', 'P', 'N', 'Z'];
 /* punkty akcji z promieniem (ramka PUNKT) */
 export const POINT_KIND = ['Sztab', 'Dom zaginionego', 'Pustostan / budynek', 'Punkt koncentracji', 'Lądowisko LPR', 'Zagrożenie', 'Punkt wywiadu', 'Inny'];
 export const POINT_DEL = 255;

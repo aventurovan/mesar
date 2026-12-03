@@ -9,6 +9,7 @@ import {
 } from './sar.js';
 import { logKey, logNeedsAck, logUnacked, ackLog } from './sar.js';
 import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TASK_KIND, DEBRIEF_COND, cutText, TEAM_TYPE, MAX_ID, POINT_KIND } from './sarproto.js';
+import { FOUND_STATE, FOUND_LETTER } from './sarproto.js';
 import { PROFILES, HINTS, rings, parseOwn, normProfile, RING_PCT } from './isrid.js';
 import { drones, DR, connectUsb as droneUsb, connectBle as droneBle, disconnectDrones, droneName, setDroneName, activeDrones, usbAvailable as droneUsbOk, bleAvailable as droneBleOk, tooHigh } from './drones.js';
 import { photos, shrink, putPhoto, sendPhoto, hasPhoto, photoSync, warmPhotos, pendingPhotos } from './photos.js';
@@ -23,7 +24,7 @@ import { loadConditions, lastConditions, windChill, dirName, sunInfo } from './i
 import { loadMeteo, lastMeteo, nowRow, next as meteoNext, bsp, BSP_LVL, wmo } from './meteo.js';
 import { simulate, weatherFn, CLO, THRESH } from './hypo.js';
 import { saria, SP, sariaCfg, setSariaCfg, sariaOn, listActions, loadPlan, planFeatures, planPls, planZones, planInfo, planTasks, planPoints, planCele, planPosts, simplifyRing, sendObservation, sendPostManned, sendTaskStatus, sendNote, zoneSectors } from './saria.js';
-import { routeBetween, simplify as simplifyLine } from './routes.js';
+import { routeBetween, simplify as simplifyLine, loadRoads } from './routes.js';
 import { ACC, apiReady, canCommand, refreshAccount, logout, onAccount, hasAccountPin, verifyAccountPin, setAccountPin, groupChannel, needLogin, isDevice, accountLabel, loginPassword, pairDevice, forgotPassword, updateMe, whoIs } from './account.js';
 import { guests, GS, startGuestDemo, guestsOn, guestsAvailable, openGuests, closeGuests, decide as guestDecide, pushPoints as guestPoints, photoUrl as guestPhoto, guestName, startPolling as guestPoll, newLocator, locSay, locStop, locName, LOC_STATE } from './guests.js';
 import QR from '../vendor/qrcode.js';
@@ -329,13 +330,14 @@ function ensureMap(el) {
   setSimpleMaps(!me.isCmd); applyLayers(map, mapLayers);
   layers = L.layerGroup().addTo(map);
   map.on('zoomend', () => { if (me.isCmd && oneMap()) updateMap(); });
+  map.on('moveend', () => { if (me.isCmd && (drawPts || linePts)) loadSnap(); });
   map.on('click', (e) => {
     if (tropMode && me.isCmd) { tropMode = false; tropSheet({ lat: e.latlng.lat, lon: e.latlng.lng }); }
     else if (pointMode && me.isCmd) { pointMode = false; const b = $('ptBtn'); if (b) b.classList.remove('on'); pointSheet(null, { lat: e.latlng.lat, lon: e.latlng.lng }); }
     else if (measPts && oneMap()) { measPts.push({ lat: e.latlng.lat, lon: e.latlng.lng }); updateMap(); renderMeas(); }
     else if (celAdd && me.isCmd && dtab === 'cele') { const own = store.get('celeOwn', []); const o = { id: 'own' + Date.now().toString(36), name: 'Cel ' + (own.length + 1), lat: e.latlng.lat, lon: e.latlng.lng }; store.set('celeOwn', [...own, o].slice(-20)); celAdd = false; celAddUi(); pickCel({ type: 'own', ...o }); }
-    else if (linePts && linePts.length < 40) { linePts.push({ lat: e.latlng.lat, lon: e.latlng.lng }); updateMap(); renderSide(); }
-    else if (drawPts && drawPts.length < 5) { drawPts.push({ lat: e.latlng.lat, lon: e.latlng.lng }); updateMap(); renderSide(); }
+    else if (linePts && linePts.length < 40) { linePts.push(snapLL(e.latlng)); updateMap(); renderSide(); }
+    else if (drawPts && drawPts.length < 5) { drawPts.push(snapLL(e.latlng)); updateMap(); renderSide(); }
     else if (me.isCmd && dtab === 'wywiad') setLkp(e.latlng.lat, e.latlng.lng);
   });
   if (!keepView && !lastView && !me.isCmd && pos.lat != null && !A.action) map.setView([pos.lat, pos.lon], 16);
@@ -465,6 +467,20 @@ function layerSheet() {
 }
 
 /* potwierdzenie przycisków meldunków i statusów (łatwo nacisnąć przypadkiem); znika po 3 s */
+/* ODNALEZIONO: ratownik wybiera stan osoby — idzie do dowódcy razem z pozycją (litera P / N / Z tylko na mapie dowódcy) */
+function foundSheet(t) {
+  document.getElementById('confirm')?.remove();
+  const el = document.createElement('div'); el.id = 'confirm';
+  el.innerHTML = `<div class="confbox"><div class="t20" style="text-align:center">ODNALEZIONO — w jakim stanie?</div>
+    <button class="btn big" data-fs="1" style="width:100%;border-color:#00E676">Przytomna, stabilna</button>
+    <button class="btn big" data-fs="2" style="width:100%;border-color:#FFAB00">Nieprzytomna albo pilna pomoc</button>
+    <button class="btn big" data-fs="3" style="width:100%;border-color:#FF1744">Brak funkcji życiowych</button>
+    <button class="btn" data-fs="0" style="width:100%">Nie wiem / jeszcze nie doszedłem</button>
+    <button class="btn" data-fx style="width:100%">Anuluj</button></div>`;
+  document.body.appendChild(el);
+  el.querySelector('[data-fx]').onclick = () => el.remove();
+  el.querySelectorAll('[data-fs]').forEach((b) => (b.onclick = () => { const st = +b.dataset.fs; el.remove(); act(async () => { await report(REPORT.FOUND, t, st); if ($('repText')) $('repText').value = ''; toast('Wysłano: ' + REPORT_LABEL[REPORT.FOUND] + (st ? ' · ' + FOUND_STATE[st] : ''), 3000); }); }));
+}
 function confirmAct(label, fn, danger = false) {
   document.getElementById('confirm')?.remove();
   const el = document.createElement('div'); el.id = 'confirm';
@@ -519,8 +535,8 @@ function drawSectors(mine) {
 }
 /* ---------- symbole mapy dowódcy (makieta „Symbole na mapie” / „Legenda symboli”) ---------- */
 const MK = { cy: '#00E5FF', am: '#FFAB00', bl: '#40C4FF', mg: '#E040FB', rd: '#FF1744', gr: '#00E676', halo: '#05070A' };
-const kindOf = (id) => { const t = me.isCmd ? teamOf(id) : null; return t && typeof t === 'object' ? t.kind || 0 : 0; };
-const kindCol = (k) => (k === 1 || k === 2 ? MK.am : k === 3 ? MK.bl : MK.cy);
+const kindOf = (id) => { const no = me.isCmd ? teamOf(id) : null, t = no ? A.teams.get(no) : null; return t ? t.kind || 0 : 0; };
+const kindCol = (k) => ([1, 2, 9, 10].includes(k) ? MK.am : k === 3 ? MK.bl : MK.cy);
 /* kurs z ostatnich pozycji (co najmniej 10 m ruchu, ślad młodszy niż 3 min); stoi → brak stożka */
 function headingOf(m) {
   const t = m.track; if (!t || t.length < 2) return null;
@@ -538,7 +554,8 @@ function teamIcon(m, o) {
   const txt = (t, fs = 12) => `<text x="${C}" y="${C + fs / 2.6}" font-size="${fs}" font-weight="800" text-anchor="middle" fill="#000" font-family="Inter,sans-serif">${t}</text>`;
   const shape = k === 2 ? `<path d="M${C - 11} ${C - 11}L${C + 11} ${C + 11}M${C + 11} ${C - 11}L${C - 11} ${C + 11}" stroke="${MK.halo}" stroke-width="6" stroke-linecap="round"/><path d="M${C - 11} ${C - 11}L${C + 11} ${C + 11}M${C + 11} ${C - 11}L${C - 11} ${C + 11}" stroke="${c}" stroke-width="3" stroke-linecap="round"/>${[[-12, -12], [12, -12], [-12, 12], [12, 12]].map(([x, y]) => `<circle cx="${C + x}" cy="${C + y}" r="6.5" fill="rgba(5,7,10,.85)" stroke="${c}" stroke-width="2.5"/>`).join('')}<rect x="${C - 6}" y="${C - 5}" width="12" height="10" rx="3" fill="${c}" stroke="${MK.halo}" stroke-width="1.5"/>`
     : k === 3 ? `<rect x="${C - 19}" y="${C - 12}" width="38" height="24" rx="8" fill="${c}" stroke="${MK.halo}" stroke-width="2"/>${txt('4x4', 11)}`
-    : k === 1 ? `<circle cx="${C}" cy="${C}" r="15" fill="${c}" stroke="${MK.halo}" stroke-width="2"/>${txt('K9', 11)}`
+    : k === 1 || k === 9 || k === 10 ? `<circle cx="${C}" cy="${C}" r="15" fill="${c}" stroke="${MK.halo}" stroke-width="2"/>${k === 1 ? txt('K9', 11) : txt(k === 9 ? 'T' : 'R', 14)}`
+    : k === 8 ? `<rect x="${C - 18}" y="${C - 12}" width="36" height="24" rx="3" fill="${c}" stroke="${MK.halo}" stroke-width="2"/><path d="M${C - 8} ${C - 6}v12M${C} ${C - 6}v12M${C + 8} ${C - 6}v12" stroke="#000" stroke-width="3"/>`
     : `<rect x="${C - 11}" y="${C - 11}" width="22" height="22" fill="${c}" stroke="${MK.halo}" stroke-width="2" transform="rotate(45 ${C} ${C})"/>${txt(m.id, m.id > 99 ? 9 : 12)}`;
   const pill = o.pill ? `<div class="mkpill ${o.bad ? 'bad' : ''}">${o.pill}</div>` : '';
   return L.divIcon({ className: 'mkteam', iconSize: [S, S], iconAnchor: [C, C], html: `<div class="mkwrap" style="transform:scale(${o.k || 1})"><svg width="${S}" height="${S}" viewBox="0 0 ${S} ${S}" aria-hidden="true">${cone}${ring}${shape}</svg>${pill}</div>` });
@@ -583,8 +600,8 @@ function drawMe() {
 }
 /* znaleziska: numerowane znaczniki (numer jak w rejestrze dowódcy); odrzucone przygaszone */
 const clueKey = (e) => e.id + ':' + e.seq;
-const clueIcon = (n, col, dim, photo, found) => (found
-  ? L.divIcon({ className: '', iconSize: [44, 44], iconAnchor: [22, 22], html: `<svg width="44" height="44" viewBox="-22 -22 44 44" aria-hidden="true"><circle class="mkradar" r="15" fill="none" stroke="${MK.mg}" stroke-width="2"/><polygon points="${Array.from({ length: 16 }, (_, i) => { const r = i % 2 ? 9 : 18, a = (i * 22.5 - 90) * Math.PI / 180; return (r * Math.cos(a)).toFixed(1) + ',' + (r * Math.sin(a)).toFixed(1); }).join(' ')}" fill="${MK.mg}" stroke="${MK.halo}" stroke-width="1.5"/><circle r="8" fill="#000" stroke="#fff" stroke-width="2"/><text y="4" font-size="11" font-weight="800" text-anchor="middle" fill="#fff" font-family="Inter,sans-serif">!</text></svg>` })
+const clueIcon = (n, col, dim, photo, found, st = 0) => (found
+  ? L.divIcon({ className: '', iconSize: [44, 44], iconAnchor: [22, 22], html: `<svg width="44" height="44" viewBox="-22 -22 44 44" aria-hidden="true"><circle class="mkradar" r="15" fill="none" stroke="${MK.mg}" stroke-width="2"/><polygon points="${Array.from({ length: 16 }, (_, i) => { const r = i % 2 ? 9 : 18, a = (i * 22.5 - 90) * Math.PI / 180; return (r * Math.cos(a)).toFixed(1) + ',' + (r * Math.sin(a)).toFixed(1); }).join(' ')}" fill="${MK.mg}" stroke="${MK.halo}" stroke-width="1.5"/><circle r="8" fill="#000" stroke="${['#fff', MK.gr, MK.am, MK.rd][st] || '#fff'}" stroke-width="2.5"/><text y="4" font-size="11" font-weight="800" text-anchor="middle" fill="#fff" font-family="Inter,sans-serif">${FOUND_LETTER[st] || '!'}</text></svg>` })
   : L.divIcon({ className: '', iconSize: [32, 42], iconAnchor: [16, 40], html: `<svg width="32" height="42" viewBox="0 0 32 42" aria-hidden="true" style="opacity:${dim ? 0.45 : 1}"><path d="M16 40C7 27 3 23 3 16a13 13 0 0 1 26 0c0 7-4 11-13 24z" fill="${col}" stroke="${MK.halo}" stroke-width="2"/><text x="16" y="21" font-size="12" font-weight="800" text-anchor="middle" fill="#000" font-family="Inter,sans-serif">${n}</text>${photo ? `<circle cx="27" cy="6" r="5" fill="#fff" stroke="${MK.halo}"/>` : ''}</svg>` }));
 /* odtwarzanie: ślady i pozycje do chwili RP.t, tropy do RP.t, miejsca utraty łączności */
 function drawReplay() {
@@ -653,7 +670,7 @@ function drawClues(sel) {
     if (e.lat == null) return;
     const meta = A.clueMeta[clueKey(e)] || {}, found = e.code === REPORT.FOUND;
     const col = found ? sos : meta.st === 2 || meta.rating === 1 ? cssv('--red') : meta.st === 3 || meta.rating === 2 ? muted : meta.st === 1 ? cssv('--warn') : acc;
-    const mk = L.marker([e.lat, e.lon], { icon: clueIcon(found ? '!' : i + 1, col === acc ? MK.am : col, meta.rating === 2, hasPhoto(clueKey(e)), found), zIndexOffset: sel === clueKey(e) ? 1000 : 0 }).addTo(layers);
+    const mk = L.marker([e.lat, e.lon], { icon: clueIcon(found ? '!' : i + 1, col === acc ? MK.am : col, meta.rating === 2, hasPhoto(clueKey(e)), found, me.isCmd ? e.state || 0 : 0), zIndexOffset: sel === clueKey(e) ? 1000 : 0 }).addTo(layers);
     mk.bindTooltip(`${found ? '' : '#' + (i + 1) + ' '}${esc(e.text)} · ${esc(label(e.id))} ${hhmm(e.ts)}`, { className: 'mlbox', permanent: sel === clueKey(e), direction: 'top', offset: [0, -12] });
     if (me.isCmd) mk.on('click', () => { clueSel = clueKey(e); if (dtab === 'znaleziska') render(true); });
   });
@@ -831,6 +848,38 @@ function secNeighbours(s) {
   }
   return out;
 }
+/* ---------- przyciąganie rysowania do dróg i ścieżek (OSM) oraz narożników istniejących sektorów ---------- */
+let snapWays = null, snapKey = '', snapBusy = false, snapErr = '';
+const snapOn = () => store.get('snapOn', true);
+async function loadSnap() {
+  if (!map || !snapOn() || snapBusy || !(drawPts || linePts)) return;
+  const b = map.getBounds().pad(0.15), box = { w: b.getWest(), e: b.getEast(), s: b.getSouth(), n: b.getNorth() }, key = [box.w, box.s, box.e, box.n].map((x) => x.toFixed(3)).join();
+  if (key === snapKey) return;
+  snapBusy = true;
+  try { const rd = await loadRoads(box, { localJson, getText }); snapWays = rd.ways.map((w) => { const g = w[2], o = []; for (let i = 0; i + 1 < g.length; i += 2) o.push([g[i + 1] / 1e6, g[i] / 1e6]); return o; }).filter((o) => o.length > 1); snapErr = ''; }
+  catch (e) { snapWays = snapWays || []; if (snapErr !== e.message) { snapErr = e.message; toast('Przyciąganie do dróg niedostępne w tym miejscu — działa do narożników sektorów. Przybliż mapę.', 5000); } }
+  snapKey = key; snapBusy = false; updateMap();
+}
+/* najbliższy punkt na drodze albo narożnik sektora w promieniu 14 px; inaczej punkt kliknięcia */
+function snapLL(ll) {
+  const raw = { lat: ll.lat, lon: ll.lng };
+  if (!snapOn() || !map) return raw;
+  const P = map.latLngToLayerPoint(ll); let best = 14, out = null;
+  for (const s of A.sectors.values()) for (const p of s.points || []) { const d = P.distanceTo(map.latLngToLayerPoint([p.lat, p.lon])); if (d < best) { best = d; out = { lat: p.lat, lon: p.lon }; } }
+  if (out) return out;   // narożnik ma pierwszeństwo — sektory przylegają bez szpar
+  const pad = 0.002;
+  for (const w of snapWays || []) {
+    if (!w.some((q) => Math.abs(q[0] - ll.lat) < pad && Math.abs(q[1] - ll.lng) < pad * 1.6)) continue;
+    let a = map.latLngToLayerPoint(w[0]);
+    for (let i = 1; i < w.length; i++) {
+      const b = map.latLngToLayerPoint(w[i]), dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+      const t = l2 ? Math.max(0, Math.min(1, ((P.x - a.x) * dx + (P.y - a.y) * dy) / l2)) : 0, q = L.point(a.x + t * dx, a.y + t * dy), d = P.distanceTo(q);
+      if (d < best) { best = d; const g = map.layerPointToLatLng(q); out = { lat: g.lat, lon: g.lng }; }
+      a = b;
+    }
+  }
+  return out || raw;
+}
 function refreshTools() { const mt = $('mtools'); if (mt) { const h = mapToolsInner(); if (h !== mt.dataset.h) { mt.dataset.h = h; mt.innerHTML = h; bindTools(); } } }
 function updateMap() {
   if (!map) return;
@@ -854,6 +903,7 @@ function updateMap() {
       L.polyline(m.track.map((x) => [x[0], x[1]]), { color: c, weight: own ? 3 : 2, opacity: own ? 0.6 : 0.3, dashArray: own ? null : '4 6', lineJoin: 'round' }).addTo(layers);
     }
   }
+  if (me.isCmd && (drawPts || linePts) && snapOn()) { loadSnap(); if (snapWays && snapWays.length) L.polyline(snapWays, { color: cssv('--text'), weight: 1.5, opacity: 0.45, dashArray: '2 5', interactive: false }).addTo(layers); }   // podpowiedź: do czego przyciąga
   if (drawPts && drawPts.length) {
     const c = cssv('--text');
     L.polygon(drawPts.map((p) => [p.lat, p.lon]), { color: c, weight: 2, fillColor: cssv('--red'), fillOpacity: 0.15 }).addTo(layers);
@@ -1193,6 +1243,7 @@ function mapToolsInner() {
   const b = (to, t, on = false, key = '') => `<button class="btn small ${on ? 'on' : ''}" data-mt="${to}">${key && keysOn() ? `<kbd>${key}</kbd>` : ''}${t}</button>`;
   return b('sektory:drawBtn', drawPts ? `Rysuję… ${drawPts.length}/5` : 'Nowy sektor', !!drawPts, 'N') + (drawPts && drawPts.length ? b('sektory:undoBtn', 'Cofnij punkt') : '')
     + (drawPts ? '' : b('sektory:lineBtn', linePts ? 'Rysuję linię…' : 'Pas wzdłuż linii', !!linePts)) + (linePts && linePts.length ? b('sektory:lineUndo', 'Cofnij punkt') : '')
+    + (drawPts || linePts ? `<button class="btn small ${snapOn() ? 'on' : ''}" id="snapBtn" title="Przyciąganie do dróg, ścieżek i narożników sektorów">Przyciąganie: ${snapOn() ? 'wł.' : 'wył.'}</button>` : '')
     + b('mapa:ptBtn', pointMode ? 'Dotknij mapy…' : 'Punkt', pointMode) + b('znaleziska:tropBtn', tropMode ? 'Dotknij mapy…' : 'Trop', tropMode) + b('cele:celAddBtn', celAdd ? 'Dotknij mapy…' : 'Cel', celAdd)
     + b('mapa:measBtn', 'Pomiar', !!measPts, 'P') + b('mapa:osmBtn', 'Obiekty OSM' + (OS.on && OS.list.length ? ' · ' + OS.list.length : ''), OS.on && OS.list.length > 0)
     + (wyw.lkp ? b('mapa:ringsBtn', 'Kręgi', store.get('ringsOn', true)) : '') + b('mapa:printBtn', 'Drukuj') + (A.action && RP.on ? b('mapa:rpBtn', 'Odtwarzanie', true) : '');
@@ -1204,6 +1255,7 @@ function windChip() {
 }
 const mapTools = () => `<button id="railHide" class="phandle" aria-label="${panelHid() ? 'Pokaż panel' : 'Schowaj panel'}" title="${panelHid() ? 'Pokaż panel' : 'Schowaj panel'}">${svg(panelHid() ? RIC.show : RIC.hide)}</button><div class="mtools" id="mtools">${mapToolsInner()}</div>${mapSide()}${tlBar()}${windChip()}`;
 function bindTools() {
+  if ($('snapBtn')) $('snapBtn').onclick = () => { store.set('snapOn', !snapOn()); snapKey = ''; updateMap(); };
   app.querySelectorAll('[data-mt]').forEach((b) => (b.onclick = () => {
     const [mode, id] = b.dataset.mt.split(':'), run = () => { $(id)?.click(); setTimeout(() => { if ($('mtools')) { $('mtools').innerHTML = mapToolsInner(); bindTools(); } }, 80); };
     if (dtab !== mode) { go(mode); setTimeout(run, 80); } else run();
@@ -1228,7 +1280,7 @@ function mapSide() {
   const ib = (k, ic, t) => `<button data-ms="${k}" class="${sidePop === k ? 'on' : ''}" aria-label="${t}" title="${t}">${svg(ic)}</button>`;
   const pop = sidePop === 'vis' ? `<div class="mspop"><div class="sec">Co widać na mapie</div>${VIS.map(([k, n]) => `<label class="vischk" style="font-size:13px"><input type="checkbox" data-visq="${k}" ${visOn(k) ? 'checked' : ''}> ${n}</label>`).join('')}</div>`
     : sidePop === 'leg' ? `<div class="mspop legpop"><div class="sec">Legenda</div>${[
-      [`<rect x="-9" y="-9" width="18" height="18" fill="${MK.cy}" transform="rotate(45)"/>`, 'Zespół pieszy (numer ratownika)'], [`<circle r="12" fill="${MK.am}"/>`, 'Zespół z psem'], [`<path d="M-9 -9L9 9M9 -9L-9 9" stroke="${MK.am}" stroke-width="3"/><circle cx="-10" cy="-10" r="5" fill="none" stroke="${MK.am}" stroke-width="2"/><circle cx="10" cy="-10" r="5" fill="none" stroke="${MK.am}" stroke-width="2"/><circle cx="-10" cy="10" r="5" fill="none" stroke="${MK.am}" stroke-width="2"/><circle cx="10" cy="10" r="5" fill="none" stroke="${MK.am}" stroke-width="2"/>`, 'Dron'], [`<rect x="-15" y="-9" width="30" height="18" rx="6" fill="${MK.bl}"/>`, 'Pojazd terenowy'],
+      [`<rect x="-9" y="-9" width="18" height="18" fill="${MK.cy}" transform="rotate(45)"/>`, 'Zespół pieszy / szybka trójka (numer ratownika)'], [`<rect x="-15" y="-10" width="30" height="20" rx="3" fill="${MK.cy}"/><path d="M-7 -5v10M0 -5v10M7 -5v10" stroke="#000" stroke-width="2.5"/>`, 'Tyraliera'], [`<circle r="12" fill="${MK.am}"/>`, 'Zespół z psem (T tropiący, R rewirowy)'], [`<path d="M-9 -9L9 9M9 -9L-9 9" stroke="${MK.am}" stroke-width="3"/><circle cx="-10" cy="-10" r="5" fill="none" stroke="${MK.am}" stroke-width="2"/><circle cx="10" cy="-10" r="5" fill="none" stroke="${MK.am}" stroke-width="2"/><circle cx="-10" cy="10" r="5" fill="none" stroke="${MK.am}" stroke-width="2"/><circle cx="10" cy="10" r="5" fill="none" stroke="${MK.am}" stroke-width="2"/>`, 'Dron'], [`<rect x="-15" y="-9" width="30" height="18" rx="6" fill="${MK.bl}"/>`, 'Pojazd terenowy'],
       [`<circle r="13" fill="none" stroke="${MK.cy}" stroke-width="2.5"/>`, 'Pakiet świeży'], [`<circle r="13" fill="none" stroke="${MK.am}" stroke-width="2.5" stroke-dasharray="5 4"/>`, 'Cisza 3–10 min'], [`<circle class="mkpulse" r="13" fill="none" stroke="${MK.rd}" stroke-width="2.5"/>`, 'Brak łączności ponad 10 min, SOS albo bateria poniżej 15%'],
       [`<circle r="11" fill="none" stroke="${MK.mg}" stroke-width="2.5"/><path d="M-16 0h32M0 -16v32" stroke="${MK.mg}" stroke-width="1.5"/>`, 'Ostatnie znane miejsce i kręgi'], [`<path d="M0 15C-8 4-11 0-11-5a11 11 0 0 1 22 0c0 5-3 9-11 20z" fill="${MK.am}"/>`, 'Trop (biała kropka = zdjęcie)'], [`<polygon points="0,-15 4,-6 14,-6 6,1 9,12 0,6 -9,12 -6,1 -14,-6 -4,-6" fill="${MK.mg}"/>`, 'Odnalezienie'],
       [`<rect x="-15" y="-8" width="30" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="6 6"/>`, 'Sektor do przeszukania'], [`<rect x="-15" y="-8" width="30" height="16" fill="rgba(255,171,0,.15)" stroke="${MK.am}" stroke-width="2.5"/>`, 'Sektor w trakcie'], [`<rect x="-15" y="-8" width="30" height="16" fill="rgba(0,230,118,.18)" stroke="${MK.gr}" stroke-width="2"/>`, 'Sektor przeszukany'], [`<rect x="-15" y="-8" width="30" height="16" fill="rgba(255,23,68,.18)" stroke="${MK.rd}" stroke-width="2.5" stroke-dasharray="10 4"/>`, 'Sektor do ponownego'],
@@ -1461,7 +1513,7 @@ function scrDziennik() {
   const who = new Map();
   for (const e of A.log) if (e.id && !LOG_SYS.includes(e.kind)) { const w = who.get(e.id) || { n: 0, wait: 0, last: e }; w.n++; w.last = e; if (logNeedsAck(e)) w.wait++; who.set(e.id, w); }
   const people = [...who].sort((a, b) => b[1].wait - a[1].wait || b[1].last.ts - a[1].last.ts);
-  const card = (e) => `<div class="lgcard ${e.kind === 'sos' ? 'sos' : ''}" style="--lc:${LOG_COL[e.id % LOG_COL.length]}"><div class="col" style="min-width:0"><div class="row between"><b>${esc(label(e.id))}${teamOf(e.id) && teamName(teamOf(e.id).no) !== '—' ? ` <span class="muted" style="font-weight:400">· ${esc(teamName(teamOf(e.id).no))}</span>` : ''}</b><span class="t12 muted">${hhmm(e.ts)} · ${ago(e.ts)}</span></div><div class="t13">${esc(e.text)}</div></div><button class="btn acc small" data-logok="${logKey(e)}">Potwierdź</button></div>`;
+  const card = (e) => `<div class="lgcard ${e.kind === 'sos' ? 'sos' : ''}" style="--lc:${LOG_COL[e.id % LOG_COL.length]}"><div class="col" style="min-width:0"><div class="row between"><b>${esc(label(e.id))}${teamOf(e.id) ? ` <span class="muted" style="font-weight:400">· ${esc(teamName(teamOf(e.id)))}</span>` : ''}</b><span class="t12 muted">${hhmm(e.ts)} · ${ago(e.ts)}</span></div><div class="t13">${esc(e.text)}</div></div><button class="btn acc small" data-logok="${logKey(e)}">Potwierdź</button></div>`;
   return `${dHeader()}<div class="dgrid c3 dzgrid">
     <div class="card"><div class="row between"><div class="sec">Do potwierdzenia · ${n}</div><button class="btn small ${n ? '' : 'hidden'}" id="logAckAll">Potwierdź wszystkie</button></div>
       <div class="t12 muted">Meldunki, raporty z sektorów i SOS od zespołów. Każdy trzeba kliknąć — licznik przy „Dziennik” pokazuje, ile czeka.</div>
@@ -1499,7 +1551,7 @@ function scrMapaD() {
 }
 
 /* ---------- dowódca: Zespoły (dowolna liczba, rodzaj, jednostka, ratownicy z radiem i bez) ---------- */
-const TEAM_IC = ['🚶', '🐕', '🚁', '🏍️', '🐎', '🚤', '•'];
+const TEAM_IC = ['🚶', '🐕', '🚁', '🏍️', '🐎', '🚤', '•', '◆', '▮▮▮', 'T', 'R'];
 const ST_ORDER = [REPORT.ST_READY, REPORT.ST_SEARCHING, REPORT.ST_RETURN, REPORT.ST_DONE];
 const teamsOfSec = (s) => (s && s.team ? [teamName(s.team)] : []);
 /* ratownicy słyszani w akcji, którzy nie są w żadnym zespole */
@@ -2211,7 +2263,7 @@ function scrZnaleziska() {
   warmPhotos(list.map(clueKey)).then(() => { if (dtab === 'znaleziska' && list.some((e) => hasPhoto(clueKey(e)) && !document.querySelector(`[data-ph="${clueKey(e)}"] img`))) render(true); });
   const items = list.map((e) => {
     const k = clueKey(e), meta = A.clueMeta[k] || {}, found = e.code === REPORT.FOUND, st = tropSt(meta), sel = k === clueSel;
-    const dist = wyw.lkp && e.lat != null ? fmtDist(distBearing(wyw.lkp, e).dist) + ' od LKP' : '';
+    const dist = (wyw.lkp && e.lat != null ? fmtDist(distBearing(wyw.lkp, e).dist) + ' od LKP' : '') + (found && e.state ? ' · stan: ' + FOUND_STATE[e.state] : '');
     const ph = hasPhoto(k) ? `<span data-ph="${k}"><img class="thumb" src="${photoSync(k)}" alt="Zdjęcie znaleziska" data-big="${k}"></span>` : e.photo ? '<span class="t12 muted">zdjęcie w drodze…</span>' : '';
     const who = e.trop ? 'dowódca' + (e.trop.src ? ' (' + e.trop.src + ')' : '') : label(e.id);
     return `<div class="ditem ${found ? 'sos' : sel ? 'sel' : ''}" style="flex-direction:column;align-items:stretch;gap:6px${st === 3 ? ';opacity:.6' : ''}">
@@ -2776,6 +2828,7 @@ function bind() {
   app.querySelectorAll('[data-rep]').forEach((b) => (b.onclick = () => {
     const code = +b.dataset.rep, t = b.dataset.text || ($('repText') ? $('repText').value : '');
     if (code === REPORT.CLUE) { clueSheet(t); if ($('repText')) $('repText').value = ''; return; }
+    if (code === REPORT.FOUND) { foundSheet(t); return; }
     confirmAct(REPORT_LABEL[code] + (t ? ` „${t}”` : ''), () => act(async () => {
       await report(code, t); if ($('repText')) $('repText').value = '';
       toast('Wysłano: ' + REPORT_LABEL[code], 2000);
