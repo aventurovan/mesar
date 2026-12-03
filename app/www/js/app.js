@@ -27,6 +27,7 @@ import { ACC, apiReady, canCommand, refreshAccount, logout, onAccount, hasAccoun
 import { guests, GS, startGuestDemo, guestsOn, guestsAvailable, openGuests, closeGuests, decide as guestDecide, pushPoints as guestPoints, photoUrl as guestPhoto, guestName, startPolling as guestPoll, newLocator, locSay, locStop, locName, LOC_STATE } from './guests.js';
 import QR from '../vendor/qrcode.js';
 import { exportState, importState } from './handover.js';
+import { voiceSupported, voiceStart, voiceStop, classify as voiceClassify } from './voice.js';
 import { replay, RP, rpOpen, rpClose, rpSet, rpStart, posAt, trackTo, restoreTracks, saveTracks } from './replay.js';
 import { worktime, teamWork, tiredTeams, wtCfg, setWtCfg, WT_DEF, hm as wtHm } from './worktime.js';
 import { chat, messages as chatMsgs, unread as chatUnread, markSeen as chatSeen, sendChat, convOf as chatConvOf, pendingOut as chatPending, clearChat } from './chat.js';
@@ -842,6 +843,7 @@ function scrMeldunki() {
     <div class="grid4">${st.map((c) => `<button class="stbtn ${A.myStatus === c ? 'on' : ''}" data-st="${c}">${REPORT_LABEL[c]}</button>`).join('')}</div>
     ${taskCardR()}
     <button class="found" data-rep="${REPORT.FOUND}">ODNALEZIONO<span>pozycja idzie do dowódcy</span></button>
+    ${voiceSupported() ? '<button class="btn" id="voiceBtn" style="min-height:64px;font-size:18px;font-weight:800">🎤 MELDUNEK GŁOSEM</button>' : ''}
     <div class="grid2">${[REPORT.CLUE, REPORT.NO_ACCESS, REPORT.NEED_HELP, REPORT.CALL_ME, REPORT.SECTOR_DONE, REPORT.LOW_BATT, REPORT.OK].map((c) => `<button class="repbtn" data-rep="${c}">${svg(IC[c])}${c === REPORT.CLUE ? 'Znalezisko…' : REPORT_LABEL[c]}</button>`).join('')}<button class="repbtn" data-debrief>${svg(IC.clip)}Raport z sektora…</button></div>
     <label for="repText">Krótki opis (opcjonalnie, do 12 znaków)</label>
     <input id="repText" maxlength="24" placeholder="np. but, rozm. 42">
@@ -2359,6 +2361,7 @@ function bind() {
   }));
   app.querySelectorAll('[data-st]').forEach((b) => (b.onclick = () => { const c = +b.dataset.st; if (c === A.myStatus) return; confirmAct('Status: ' + REPORT_LABEL[c], () => act(() => setStatus(c))); }));
   app.querySelectorAll('[data-tg]').forEach((b) => (b.onclick = () => { target = b.dataset.tg; render(true); }));
+  if ($('voiceBtn')) $('voiceBtn').onclick = () => voiceSheet();
   bindAcks(); bindAlarm(); bindPoints();
   app.querySelectorAll('[data-debrief]').forEach((b) => (b.onclick = () => debriefSheet()));
   app.querySelectorAll('[data-czon]').forEach((b) => (b.onclick = () => { czuwak.on = b.dataset.czon === '1'; render(true); }));
@@ -2786,6 +2789,46 @@ function takeOverSheet() {
       toast('Przejęto akcję — przeładowuję', 2000); setTimeout(() => location.reload(), 800);
     } catch (e) { $('toErr').textContent = e.message; }
   });
+}
+
+
+/* ---------- meldunek głosem (ratownik) ---------- */
+const VOICE_CODES = [REPORT.CLUE, REPORT.NEED_HELP, REPORT.NO_ACCESS, REPORT.SECTOR_DONE, REPORT.CALL_ME, REPORT.LOW_BATT, REPORT.TEXT, REPORT.FOUND];
+function voiceSheet() {
+  let text = '', code = REPORT.TEXT, manual = false, listening = false, err = '';
+  const el = openSheet('', () => {}), box = el.querySelector('.sheetbox');
+  const draw = () => {
+    box.innerHTML = `<div class="row between"><div class="t17">Meldunek głosem</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+      <button class="btn ${listening ? 'acc' : ''}" id="vRec" style="min-height:72px;font-size:20px;font-weight:800" aria-pressed="${listening}">${listening ? '● Słucham… dotknij, żeby skończyć' : text ? '🎤 Nagraj jeszcze raz' : '🎤 Dotknij i mów'}</button>
+      ${err ? `<div class="t13 bad" role="alert">${esc(err)}</div>` : ''}
+      <div class="field"><label for="vText">Tekst (możesz poprawić)</label><textarea id="vText" rows="3" maxlength="500" placeholder="np. znaleźliśmy czapkę przy potoku, idziemy dalej w górę">${esc(text)}</textarea></div>
+      <div class="sec">Rodzaj${manual ? '' : ' (rozpoznany po słowach)'}</div>
+      <div class="chips" style="flex-wrap:wrap;gap:6px">${VOICE_CODES.map((c) => `<button class="chipsel ${code === c ? 'on' : ''}" data-vc="${c}" style="${c === REPORT.FOUND ? 'border-color:var(--sos)' : ''}">${REPORT_LABEL[c]}</button>`).join('')}</div>
+      <div class="t12 muted">Radiem idzie rodzaj, pozycja i początek tekstu (12 znaków): „${esc(cutText(text))}”. Pełny tekst — internetem do dowódcy (czat), a bez sieci poczeka w kolejce.</div>
+      <button class="btn acc" id="vSend" ${text.trim() ? '' : 'disabled'} style="min-height:56px">Wyślij: ${esc(REPORT_LABEL[code])}</button>`;
+    box.querySelector('[data-x]').onclick = async () => { if (listening) await voiceStop(); el.remove(); };
+    const ta = box.querySelector('#vText'); ta.oninput = () => { text = ta.value; if (!manual) code = voiceClassify(text); upd(); };
+    box.querySelectorAll('[data-vc]').forEach((b) => (b.onclick = () => { code = +b.dataset.vc; manual = true; draw(); }));
+    box.querySelector('#vRec').onclick = async () => {
+      if (listening) { listening = false; const t = await voiceStop(); if (t) text = t; if (!manual) code = voiceClassify(text); return draw(); }
+      err = ''; listening = true; draw();
+      try {
+        await voiceStart((t, fin, e) => { if (t) text = t; if (!manual) code = voiceClassify(text); if (e) err = e; if (fin) listening = false; const ta2 = box.querySelector('#vText'); if (!fin && ta2) { ta2.value = text; upd(); } else draw(); });
+      } catch (e) { listening = false; err = e.message; draw(); }
+    };
+    box.querySelector('#vSend').onclick = () => {
+      const full = text.trim(); if (!full) return;
+      const go = () => act(async () => {
+        if (listening) { listening = false; await voiceStop(); }
+        await report(code, cutText(full));
+        if (A.action) sendChat('cmd', `🎤 ${REPORT_LABEL[code]}: ${full}${pos.lat != null ? ` (${pos.lat.toFixed(5)}, ${pos.lon.toFixed(5)})` : ''}`);
+        el.remove(); toast('Wysłano: ' + REPORT_LABEL[code], 2500);
+      });
+      confirmAct(`${REPORT_LABEL[code]} „${cutText(full)}”`, go, code === REPORT.FOUND);
+    };
+  };
+  const upd = () => { const sb = box.querySelector('#vSend'); if (sb) { sb.disabled = !text.trim(); sb.textContent = 'Wyślij: ' + REPORT_LABEL[code]; } box.querySelectorAll('[data-vc]').forEach((b) => b.classList.toggle('on', +b.dataset.vc === code)); };
+  draw();
 }
 
 /* ---------- czat akcji (tylko internet) ---------- */

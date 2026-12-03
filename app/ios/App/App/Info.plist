@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>MeSAR zamienia meldunek głosowy na tekst dla dowódcy.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>MeSAR nagrywa meldunek głosowy, żeby zamienić go na tekst.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>MeSAR łączy się z radiem MeshCore przez Bluetooth.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
