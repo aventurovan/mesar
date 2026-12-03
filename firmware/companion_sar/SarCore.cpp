@@ -46,15 +46,15 @@ void SarCore::load() {
   File f = InternalFS.open(SAR_CFG_FILE, FILE_O_READ);
   if (!f) return;
   uint8_t b[4];
-  if (f.read(b, 4) == 4 && b[0] == 0x5A) { _id = b[1]; _ch = b[2] == 255 ? -1 : b[2]; _status = b[3] >= sar::ST_READY && b[3] <= sar::ST_DONE ? b[3] : sar::ST_READY; uint8_t t; if (f.read(&t, 1) == 1) _team = t; }
+  if (f.read(b, 4) == 4 && b[0] == 0x5A) { _id = b[1]; _ch = b[2] == 255 ? -1 : b[2]; _status = b[3] >= sar::ST_READY && b[3] <= sar::ST_DONE ? b[3] : sar::ST_READY; uint8_t t; if (f.read(&t, 1) == 1) _team = t; if (f.read(&t, 1) == 1 && t <= 60) _czuwak_min = t; }
   f.close();
 }
 void SarCore::save() {
-  uint8_t b[5] = { 0x5A, _id, (uint8_t)(_ch < 0 ? 255 : _ch), _status, _team };
+  uint8_t b[6] = { 0x5A, _id, (uint8_t)(_ch < 0 ? 255 : _ch), _status, _team, _czuwak_min };
   InternalFS.remove(SAR_CFG_FILE);
   File f = InternalFS.open(SAR_CFG_FILE, FILE_O_WRITE);
   if (!f) return;
-  f.write(b, 5); f.close();
+  f.write(b, 6); f.close();
 }
 void SarCore::begin() {
   load();
@@ -80,12 +80,13 @@ bool SarCore::setVar(const char* name, const char* value, bool& ok) {
   if (strcmp(name, "sar_id") == 0 && v >= 0 && v <= SAR_MAX_ID) _id = v;
   else if (strcmp(name, "sar_team") == 0 && v >= 0 && v <= SAR_MAX_ID) _team = v;
   else if (strcmp(name, "sar_ch") == 0 && v >= 0 && v < MAX_GROUP_CHANNELS) { _ch = v; refreshChannel(); }
+  else if (strcmp(name, "sar_czuwak") == 0 && v >= 0 && v <= 60) _czuwak_min = v;   // minuty, 0 = wyłączony
   else ok = false;
   if (ok) save();
   return true;
 }
 int SarCore::listVars(char* dest, int max) {
-  return snprintf(dest, max, ",sar_id:%d,sar_ch:%d,sar_team:%d", _id == 255 ? -1 : _id, _ch, _team);
+  return snprintf(dest, max, ",sar_id:%d,sar_ch:%d,sar_team:%d,sar_czuwak:%d", _id == 255 ? -1 : _id, _ch, _team, _czuwak_min);
 }
 
 // ---------------- pomocnicze ----------------
@@ -158,11 +159,12 @@ bool SarCore::sendReport(uint16_t seq, uint8_t code) {
   b[i++] = code; b[i++] = _sector;
   return send(b, i);
 }
-bool SarCore::sendSos(uint16_t seq) {
+bool SarCore::sendSos(uint16_t seq) { return sendSosReason(seq, _sos.code ? _sos.code : 1); }
+bool SarCore::sendSosReason(uint16_t seq, uint8_t reason) {
   int32_t la = _base_lat, lo = _base_lon; int sats; gps(la, lo, sats);
   uint8_t b[12]; int i = header(b, sar::SOS, seq);
   i = putPos(b, i, la, lo);
-  b[i++] = 1;   // przyczyna: przycisk na radiu
+  b[i++] = reason;   // przyczyna: 1 przycisk na radiu, 2 brak ruchu (czuwak)
   return send(b, i);
 }
 
@@ -186,7 +188,7 @@ bool SarCore::sos() {
   if (!_action) return false;
   uint16_t s = ++_seq;
   if (!sendSos(s)) return false;
-  _sos = { true, sar::SOS, 0, 1, 255, s, millis() + SOS_EVERY_MS, SOS_EVERY_MS, false, false };
+  _sos = { true, sar::SOS, 1, 1, 255, s, millis() + SOS_EVERY_MS, SOS_EVERY_MS, false, false };
   return true;
 }
 bool SarCore::cancelSos() {
@@ -247,11 +249,27 @@ void SarCore::onFrame(const uint8_t* f, int n, float snr) {
       break;
     case sar::SOS_END:
       if (dl >= 1 && d[0] == _id) { _sos.on = false; event("SOS odwołane"); }
+      if (dl >= 1 && d[0] == _sos_from) { _sos_from = 0; event("SOS zakończone"); }
+      break;
+    case sar::SOS:   // SOS innego ratownika: zapamiętaj pozycję — kierunek i odległość liczy geoLoop
+      if (from != _id && from != 0 && dl >= 6) {
+        _sos_lat = _base_lat + r24(d) * 10; _sos_lon = _base_lon + r24(d + 3) * 10;
+        bool fresh = _sos_from != from; _sos_from = from; _sos_at = millis();
+        if (fresh) _sos_warn = 0;
+      }
       break;
     case sar::SECTOR:
       // protokół 0.2: bajt 1 = numer zespołu, któremu przydzielono sektor
-      if (dl >= 2 && _team && d[1] == _team) { if (_sector != d[0]) { _sector = d[0]; char t[32]; snprintf(t, sizeof(t), "Przydział: sektor %d", d[0]); event(t); } }
-      else if (dl >= 2 && d[0] == _sector && d[1] != _team) _sector = 0;
+      if (dl >= 2 && _team && d[1] == _team) {
+        if (_sector != d[0]) { _sector = d[0]; char t[32]; snprintf(t, sizeof(t), "Przydział: sektor %d", d[0]); event(t); }
+        // obrys: n punktów, każdy i16 wschód, i16 północ (jednostka 5 m) względem bazy akcji
+        int np = dl >= 3 ? d[2] : 0; if (np > 5) np = 5;
+        if (np >= 3 && dl >= 3 + np * 4) {
+          for (int k = 0; k < np; k++) { const uint8_t* q = d + 3 + k * 4; _poly_e[k] = (int16_t)(q[0] | (q[1] << 8)); _poly_n[k] = (int16_t)(q[2] | (q[3] << 8)); }
+          _poly_cnt = np; _poly_no = d[0]; _outside = false; _out_hits = 0;
+        }
+      }
+      else if (dl >= 2 && d[0] == _sector && d[1] != _team) { _sector = 0; _poly_cnt = 0; _outside = false; }
       break;
     case sar::TEAM:   // nr, rodzaj, nawigator, k, numery[k], nazwa
       if (dl >= 4 && from == 0) {
@@ -292,6 +310,7 @@ void SarCore::loop() {
       if (_pos_at == 0 || now - _pos_at >= iv * 3 || (now - _pos_at >= iv && moved)) sendPos();
     }
   }
+  geoLoop(now);
   // odpowiedz na apel
   if (_apel_at && (long)(now - _apel_at) >= 0) {
     _apel_at = 0;
@@ -307,6 +326,58 @@ void SarCore::loop() {
   if (_sos.on && (long)(now - _sos.next) >= 0) { _sos.tries++; sendSos(_sos.seq); _sos.next = now + _sos.every; }
 }
 
+// ---------------- ostrzeżenia liczone w radiu ----------------
+void SarCore::poke() { _poke_at = millis(); if (_cz_ask) { _cz_ask = 0; event("Czuwak: OK"); } }
+const char* SarCore::dir8(int b) { static const char* D[8] = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" }; return D[((b + 22) % 360) / 45]; }
+void SarCore::toLocal(int32_t la, int32_t lo, float& e, float& n) {
+  float c = cosf((float)_base_lat * 1e-6f * 0.0174533f);
+  e = (float)(lo - _base_lon) * 1e-6f * 111320.0f * c; n = (float)(la - _base_lat) * 1e-6f * 111320.0f;
+}
+static float segDist(float px, float py, float ax, float ay, float bx, float by) {
+  float dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy, t = l > 0 ? ((px - ax) * dx + (py - ay) * dy) / l : 0;
+  if (t < 0) t = 0; if (t > 1) t = 1;
+  float x = ax + t * dx - px, y = ay + t * dy - py; return sqrtf(x * x + y * y);
+}
+void SarCore::geoLoop(unsigned long now) {
+  if (now - _geo_at < 15000UL) {   // co 15 s; czuwak odlicza co sekundę
+    if (_cz_ask) { long left = 60000L - (long)(now - _cz_ask); if (left <= 0) { _cz_ask = 0; if (!_sos.on) { uint16_t s = ++_seq; if (sendSosReason(s, 2)) { _sos = { true, sar::SOS, 2, 1, 255, s, now + SOS_EVERY_MS, SOS_EVERY_MS, false, false }; event("SOS wysłane: brak ruchu"); } } } }
+    return;
+  }
+  _geo_at = now;
+  int32_t la, lo; int sats;
+  if (_id < 1 || _id > SAR_MAX_ID || !gps(la, lo, sats)) return;
+  float pe, pn; toLocal(la, lo, pe, pn);
+  // 1) poza sektorem: punkt poza wielokątem i dalej niż 50 m od krawędzi — dwa pomiary z rzędu; przypomnienie co 5 min
+  if (_sector && _poly_cnt >= 3 && _poly_no == _sector) {
+    bool in = false; float dmin = 1e9f;
+    for (int i = 0, j = _poly_cnt - 1; i < _poly_cnt; j = i++) {
+      float xi = _poly_e[i] * 5.0f, yi = _poly_n[i] * 5.0f, xj = _poly_e[j] * 5.0f, yj = _poly_n[j] * 5.0f;
+      if (((yi > pn) != (yj > pn)) && (pe < (xj - xi) * (pn - yi) / (yj - yi) + xi)) in = !in;
+      float d = segDist(pe, pn, xi, yi, xj, yj); if (d < dmin) dmin = d;
+    }
+    bool out = !in && dmin > 50.0f;
+    if (out) { if (_out_hits < 3) _out_hits++; } else _out_hits = 0;
+    _out_m = out ? (uint16_t) (dmin > 9999 ? 9999 : dmin) : 0;
+    if (_out_hits >= 2 && (!_outside || now - _out_warn > 300000UL)) { _outside = true; _out_warn = now; char t[40]; snprintf(t, sizeof(t), "POZA SEKTOREM S%d · %d m", _sector, (int)_out_m); event(t); }
+    else if (!out && _outside) { _outside = false; event("Z powrotem w sektorze"); }
+  }
+  // 2) SOS innego ratownika: odległość i kierunek; ostrzeżenie dla bliskich (do 3 km), przypomnienie co 2 min, ważne 30 min
+  if (_sos_from && now - _sos_at > 1800000UL) _sos_from = 0;
+  if (_sos_from) {
+    float se, sn; toLocal(_sos_lat, _sos_lon, se, sn);
+    float de = se - pe, dn = sn - pn, d = sqrtf(de * de + dn * dn);
+    int brg = (int)(atan2f(de, dn) * 57.2958f + 360.0f) % 360;
+    if (d <= 3000.0f && (!_sos_warn || now - _sos_warn > 120000UL)) { _sos_warn = now; char t[40]; snprintf(t, sizeof(t), "SOS R%d · %d m · %d° %s", _sos_from, (int)d, brg, dir8(brg)); event(t); }
+  }
+  // 3) czuwak bez telefonu: w trakcie przeszukania brak ruchu (25 m) i brak obsługi przez N min → pytanie, po 60 s SOS
+  if (_czuwak_min && !phone() && _status == sar::ST_SEARCHING && !_sos.on && !_cz_ask) {
+    float ce, cn; toLocal(_cz_lat, _cz_lon, ce, cn);
+    if (!_cz_at || sqrtf((pe - ce) * (pe - ce) + (pn - cn) * (pn - cn)) > 25.0f) { _cz_lat = la; _cz_lon = lo; _cz_at = now; }
+    unsigned long lim = (unsigned long) _czuwak_min * 60000UL;
+    if (now - _cz_at > lim && now - _poke_at > lim) { _cz_ask = now; event("CZY OK? Naciśnij przycisk"); }
+  }
+}
+
 void SarCore::getView(SarView& v) {
   memset(&v, 0, sizeof(v));
   v.configured = _id <= SAR_MAX_ID && _ch >= 0;
@@ -317,4 +388,12 @@ void SarCore::getView(SarView& v) {
   v.action_id = _action_id; v.interval_s = _interval;
   v.car_heard = _car_heard; v.car_snr_x4 = _car_snr; v.last_pos_sent = _pos_rtc;
   strncpy(v.msg, _msg, sizeof(v.msg) - 1);
+  v.outside = _outside; v.outside_m = _out_m;
+  v.czuwak_left = _cz_ask ? (int)((60000L - (long)(millis() - _cz_ask)) / 1000) : -1;
+  v.sos_from = 0;
+  if (_sos_from && v.gps_fix) {
+    float pe, pn, se, sn; toLocal(la, lo, pe, pn); toLocal(_sos_lat, _sos_lon, se, sn);
+    float de = se - pe, dn = sn - pn; v.sos_from = _sos_from; v.sos_dist_m = (uint16_t) fminf(sqrtf(de * de + dn * dn), 65000.0f);
+    v.sos_brg = (uint16_t)((int)(atan2f(de, dn) * 57.2958f + 360.0f) % 360);
+  }
 }

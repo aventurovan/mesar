@@ -535,6 +535,7 @@ void UITask::loop() {
   int bev = back_btn.check();
   if (bev == BUTTON_EVENT_CLICK) k = 'B';
   else if (bev == BUTTON_EVENT_LONG_PRESS) k = 'H';
+  if (k || user_btn.isPressed()) sarCore.poke();   // czuwak: ktoś obsługuje radio
   if (k) {
     bool was_off = !_on;
     wake();
@@ -1373,6 +1374,13 @@ void UITask::drawSar() {
     titleRow(_g, "< SAR >", "SOS!");
     return;
   }
+  if (v.czuwak_left >= 0) {   // czuwak: pytanie na cały ekran
+    _g.rect(0, 22, 128, 42); _g.color(false);
+    _g.textCenter(64, 25, "CZY OK?", 2);
+    snprintf(b, sizeof(b), "SOS za %d s", v.czuwak_left); _g.textCenter(64, 43, b);
+    _g.textCenter(64, 53, "naciśnij dowolny przycisk");
+    _g.color(true); titleRow(_g, "< SAR >", "CZUWAK"); return;
+  }
   titleRow(_g, "< SAR >", !v.configured ? "ustaw" : v.action ? "AKCJA" : "brak akcji");
   if (!v.configured) { _g.text(0, 26, "W aplikacji MeSAR"); _g.text(0, 36, "połącz radio:"); _g.text(0, 46, "ustawi rolę i kanał"); return; }
   // wiersz stanu: rola, sektor, woz
@@ -1380,7 +1388,9 @@ void UITask::drawSar() {
   if (v.sector) snprintf(b, sizeof(b), "%s%d S%d", v.id ? "R" : "D", v.id, v.sector); else snprintf(b, sizeof(b), "%s%d", v.id ? "R" : "D", v.id);
   _g.text(0, 24, b);
   char w[24]; snprintf(w, sizeof(w), "Wóz %s", r);
-  _g.textRight(127, 24, w);
+  if (v.sos_from) { snprintf(w, sizeof(w), "SOS R%d %dm %s", v.sos_from, v.sos_dist_m, SarCore::dir8(v.sos_brg)); _g.rect(40, 23, 88, 10); _g.color(false); _g.textRight(127, 24, w); _g.color(true); }
+  else if (v.outside) { snprintf(w, sizeof(w), "POZA S%d %dm", v.sector, v.outside_m); _g.rect(56, 23, 72, 10); _g.color(false); _g.textRight(127, 24, w); _g.color(true); }
+  else _g.textRight(127, 24, w);
   if (!v.gps_fix) _g.textCenter(64 + 10, 24, "bez GPS");
   // lista akcji (3 widoczne)
   for (int row = 0; row < 3; row++) {

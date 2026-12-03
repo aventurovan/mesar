@@ -23,6 +23,12 @@ To companion z polskim ekranem MC SF6 i mapperem. Pierwsza strona to **SAR** (jo
 
 **Bez telefonu** radio samo wysyła pozycję z własnego GPS co tyle sekund, ile ustawił dowódca, i odpowiada na apel. Gdy telefon z aplikacją MeSAR jest połączony, robi to aplikacja. Radio musi wtedy mieć widok nieba: szelka plecaka albo ramię kurtki.
 
+**Ostrzeżenia liczone w radiu (3.12.2026)** — działają też bez telefonu, z GPS radia:
+- **Poza sektorem:** radio zna obrys przydzielonego sektora (z ramki SEKTOR). Gdy ratownik jest ponad 50 m za granicą (dwa pomiary z rzędu, co 15 s) — okienko z dźwiękiem „POZA SEKTOREM S2 · 120 m”, przypomnienie co 5 min; w wierszu stanu „POZA S2 120m”; po powrocie „Z powrotem w sektorze”.
+- **SOS w pobliżu:** gdy radio usłyszy SOS innego ratownika (do 3 km) — „SOS R5 · 450 m · 230° SW”, przypomnienie co 2 min; w wierszu stanu na bieżąco odległość i kierunek (liczone z własnego GPS). Znika po odwołaniu SOS albo po 30 min.
+- **Czuwak bez telefonu:** w trakcie przeszukania (status „Sprawdzanie sektora”), gdy telefon nie jest połączony, a radio nie rusza się (25 m) i nikt nie naciska przycisków przez N min (jak w aplikacji, domyślnie 20; zmienna `sar_czuwak`, 0 = wyłączony — aplikacja wpisuje ją sama) — pełny ekran „CZY OK? SOS za 60 s”; dowolny przycisk = OK, brak reakcji = SOS z przyczyną „brak ruchu”.
+- Stan: buduje się w Actions, **nie sprawdzone na urządzeniu** — do testu w terenie.
+
 **Przekazywanie:** w trakcie akcji companion przekazuje dalej (jak repeater) tylko pakiety kanału akcji. Obcy ruch idzie tylko wtedy, gdy w ustawieniach jest włączone zwykłe „repeat”.
 
 **Ustawienia:** aplikacja MeSAR po połączeniu sama wpisuje do radia rolę (`sar_id`) i numer kanału akcji (`sar_ch`). Bez aplikacji radio bierze pierwszy kanał o nazwie zaczynającej się od `#mesar`.

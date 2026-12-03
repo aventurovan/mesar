@@ -2364,8 +2364,8 @@ function bind() {
   if ($('voiceBtn')) $('voiceBtn').onclick = () => voiceSheet();
   bindAcks(); bindAlarm(); bindPoints();
   app.querySelectorAll('[data-debrief]').forEach((b) => (b.onclick = () => debriefSheet()));
-  app.querySelectorAll('[data-czon]').forEach((b) => (b.onclick = () => { czuwak.on = b.dataset.czon === '1'; render(true); }));
-  app.querySelectorAll('[data-czmin]').forEach((b) => (b.onclick = () => { czuwak.min = +b.dataset.czmin; render(true); }));
+  app.querySelectorAll('[data-czon]').forEach((b) => (b.onclick = () => { czuwak.on = b.dataset.czon === '1'; pushSarVars(me.id, me.team); render(true); }));
+  app.querySelectorAll('[data-czmin]').forEach((b) => (b.onclick = () => { czuwak.min = +b.dataset.czmin; pushSarVars(me.id, me.team); render(true); }));
   app.querySelectorAll('[data-watch]').forEach((b) => (b.onclick = () => setWatchMin(+b.dataset.watch)));
   if ($('lkpFull')) $('lkpFull').onclick = () => { lkpFull = !lkpFull; $('lkpBox').classList.toggle('full', lkpFull); $('lkpFull').textContent = lkpFull ? 'Gotowe' : 'Cały ekran'; if (map) { const c = map.getCenter(); setTimeout(() => { map.invalidateSize(); map.setView(c, map.getZoom(), { animate: false }); }, 50); } };
   if ($('lkpGo')) { $('lkpGo').onclick = () => lkpSearch(); $('lkpQ').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); lkpSearch(); } }; }

@@ -84,6 +84,7 @@ void UITask::loop() {
   if (buzzer.isPlaying()) buzzer.loop();
 #endif
   int ev = user_btn.check();
+  if (ev == BUTTON_EVENT_CLICK || ev == BUTTON_EVENT_LONG_PRESS) sarCore.poke();   // czuwak: ktoś obsługuje radio
   if (ev == BUTTON_EVENT_CLICK) {
     if (_armed_until > now) { _armed_until = 0; note("Anulowano", 2000); }
     else { _sel = (_sel + 1) % N_ITEMS; _note_until = 0; _dirty = true; }
@@ -91,6 +92,7 @@ void UITask::loop() {
 
 #ifdef M1_BTN2
   bool d2 = digitalRead(M1_BTN2) == LOW;
+  if (d2) sarCore.poke();
   if (d2 && !_b2_down) { _b2_down = true; _b2_done = false; _b2_t0 = now; }
   if (!d2) _b2_down = false;
   if (_b2_down && !_b2_done && now - _b2_t0 >= SOS_HOLD_MS) {
@@ -129,6 +131,12 @@ void UITask::render() {
     return;
   }
 
+  if (v.czuwak_left >= 0) {   // czuwak bez telefonu
+    d.setTextSize(2); d.drawTextCentered(d.width() / 2, 4, "CZY OK?");
+    d.setTextSize(1); snprintf(b, sizeof(b), "SOS za %d s", v.czuwak_left); d.drawTextCentered(d.width() / 2, 30, b);
+    d.drawTextCentered(d.width() / 2, 42, "nacisnij przycisk");
+    d.endFrame(); return;
+  }
   // wiersz 1: rola, sektor, bateria
   int mv = getBattMilliVolts(), pct = (mv - 3300) * 100 / 900; if (pct < 0) pct = 0; if (pct > 100) pct = 100;
   d.setTextSize(1);
@@ -164,6 +172,8 @@ void UITask::render() {
   else if (v.rep_pending) h = "wyslano - czekam";
   else if (v.rep_acked) h = "dowodca potwierdzil";
   else if (v.rep_failed) h = "BRAK POTWIERDZENIA";
+  else if (v.sos_from) { snprintf(b, sizeof(b), "SOS R%d %dm %s", v.sos_from, v.sos_dist_m, SarCore::dir8(v.sos_brg)); h = b; }
+  else if (v.outside) { snprintf(b, sizeof(b), "POZA SEKTOREM %dm", v.outside_m); h = b; }
   else if (v.msg[0]) h = v.msg;
   else h = "klik: dalej  trzymaj: wybierz";
   d.setCursor(0, 50); d.print(h);

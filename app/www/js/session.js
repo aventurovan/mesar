@@ -102,7 +102,9 @@ export async function ensureChannel() {
 export async function pushSarVars(id, team = 0) {
   if (!S.connected || S.channelIdx == null) return;
   const enc = new TextEncoder();
-  for (const v of [`sar_id:${id}`, `sar_ch:${S.channelIdx}`, `sar_team:${team || 0}`]) await quiet(() => ask(Uint8Array.of(41, ...enc.encode(v)), [RESP.OK, RESP.ERR], 2500));
+  // czuwak w radiu (gdy telefon odłączony): te same minuty co w aplikacji, 0 = wyłączony
+  const cz = (() => { try { const on = JSON.parse(localStorage.getItem('mesar.czuwakOn') ?? 'true'); return on ? JSON.parse(localStorage.getItem('mesar.czuwakMin') ?? '20') : 0; } catch { return 20; } })();
+  for (const v of [`sar_id:${id}`, `sar_ch:${S.channelIdx}`, `sar_team:${team || 0}`, `sar_czuwak:${cz}`]) await quiet(() => ask(Uint8Array.of(41, ...enc.encode(v)), [RESP.OK, RESP.ERR], 2500));
 }
 
 /* ---------- wiadomości ---------- */

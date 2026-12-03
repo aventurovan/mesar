@@ -32,6 +32,13 @@ struct SarView {
   int8_t car_snr_x4;
   uint32_t last_pos_sent;    // RTC (s)
   char msg[24];              // ostatnia wiadomosc dowodcy do wszystkich
+  // ostrzeżenia liczone w radiu (bez telefonu)
+  bool outside;              // poza przydzielonym sektorem (> 50 m)
+  uint16_t outside_m;        // ile metrów poza sektorem
+  uint8_t sos_from;          // SOS innego ratownika w pobliżu (0 = brak)
+  uint16_t sos_dist_m;       // odległość do niego
+  uint16_t sos_brg;          // kierunek (stopnie od północy)
+  int czuwak_left;           // czuwak: sekundy do automatycznego SOS (-1 = nie pyta)
 };
 
 class SarCore {
@@ -53,6 +60,8 @@ public:
   bool cancelSos();
   void getView(SarView& v);
   bool takeEvent(char* text, int sz);   // zdarzenie do pokazania w okienku (ACK, przydzial sektora, wiadomosc)
+  void poke();                          // ktos obsluguje radio (przycisk) — czuwak: „jestem OK”
+  static const char* dir8(int brg);     // N, NE, E… z kierunku w stopniach
 
 private:
   uint8_t _id = 255;         // 255 = nie ustawiono
@@ -74,6 +83,13 @@ private:
   unsigned long _apel_at = 0; uint8_t _apel_no = 0;
   // zdarzenia do ekranu
   char _ev[40] = ""; bool _ev_on = false;
+  // sektor (obrys z ramki SEKTOR, metry wzgledem bazy) i ostrzezenie „poza sektorem”
+  int16_t _poly_e[5] = {0}, _poly_n[5] = {0}; uint8_t _poly_cnt = 0, _poly_no = 0;
+  bool _outside = false; uint8_t _out_hits = 0; uint16_t _out_m = 0; unsigned long _out_warn = 0, _geo_at = 0;
+  // SOS innego ratownika (kierunek dla najblizszych)
+  uint8_t _sos_from = 0; int32_t _sos_lat = 0, _sos_lon = 0; unsigned long _sos_at = 0, _sos_warn = 0;
+  // czuwak bez telefonu: brak ruchu i obslugi w trakcie przeszukania
+  uint8_t _czuwak_min = 20; int32_t _cz_lat = 0, _cz_lon = 0; unsigned long _cz_at = 0, _poke_at = 0, _cz_ask = 0;
   // dedup
   uint32_t _seen[32] = {0}; uint8_t _seen_i = 0;
 
@@ -90,6 +106,9 @@ private:
   bool sendSos(uint16_t seq);
   void event(const char* t);
   void onFrame(const uint8_t* f, int len, float snr);
+  void geoLoop(unsigned long now);
+  void toLocal(int32_t lat_e6, int32_t lon_e6, float& e, float& n);
+  bool sendSosReason(uint16_t seq, uint8_t reason);
 };
 
 extern SarCore sarCore;
