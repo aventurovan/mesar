@@ -137,7 +137,7 @@ Różnice względem 0.1 i obsługa w MeSAR:
 
 ## Umowa 0.4-draft (repo saria-mesar, commit e3abf22, 2.12.2026) — narzędzie „Cele i trasy”
 
-Odpowiedź SARIA w issue #1 (2.12, 21:58) i zmiany w `saria-api.openapi.yaml`. Stan po naszej stronie: **jeszcze nie wdrożone** (aplikacja obsługuje 0.2 + ustalenia 0.3).
+Odpowiedź SARIA w issue #1 (2.12, 21:58) i zmiany w `saria-api.openapi.yaml`. Stan po naszej stronie: **wdrożone 3.12.2026 na atrapie** (`tools/saria-mock` wg 0.4): posty i waga celów w karcie planu i w zakładce „Cele”, trasy liczone w MeSAR, meldunki z celu jako status `cel{nr}`; obsadzenie posta tymczasowo jako obserwacja `inne`.
 
 - **Trasy do celów liczy MeSAR** (czysta geometria). SARIA tras nie wyznacza i w v1 nie planuje.
 - **Punkty blokad bierzemy z SARIA**, nie liczymy własnej listy. W planie dochodzi obiekt `kind: post` (moduł „Rozstaw teraz”): `post_id`, `rank` (1 = obsadzić najpierw), `line_class`, `name`, `choke` (gardło: most, tunel, jedyne wyjście), `corridor` (np. rzeka — obserwacja, nie blokada), `in_wedge`, `action`, `ring_radius_m`, `computed_at`. Pierścień rośnie z czasem; posty są przeliczane przy zapisie planu (nowa `plan_version`).

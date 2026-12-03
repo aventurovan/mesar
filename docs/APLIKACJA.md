@@ -99,6 +99,17 @@ punktu z podpowiedzianą nazwą, rodzajem (zagrożenie / inny) i notatką — po
 - Na mapie pole „współrzędne albo adres”: współrzędne dziesiętne, z N/E, w stopniach-minutach(-sekundach) — działają bez internetu; adres szuka Nominatim (OSM), wymaga internetu, wynik wybiera się z listy.
 - „Cały ekran” powiększa mapę do wskazania punktu; „Gotowe” wraca do wywiadu. Pod mapą widać współrzędne punktu. Test: `app/tests/lkp_test.py`.
 
+## Cele i trasy (dowódca, zakładka „Cele”)
+
+- **Start** = miejsce ostatniego widzenia: PLS z planu SARIA, a bez planu — z Wywiadu.
+- **Cele SARIA** (`cel{nr}`) w kolejności `priority`, z wagą `poa` i stałym zastrzeżeniem, że to założenie projektowe SARIA, niezwalidowane na polskich danych.
+- **Punkty blokad SARIA** (`kind: post`, umowa 0.4) wg `rank`: gardło, korytarz, w klinie, zalecenie, godzina wyliczenia pierścienia. MeSAR nie liczy własnej listy blokad. Na mapie romby z numerem (czerwona ramka = gardło).
+- **Miejsca z mapy (OSM)** pod profil osoby — osobna sekcja, ułożona wg odległości od startu, bez liczbowego priorytetu. **Własne cele** dodaje się dotknięciem mapy (`store 'celeOwn'`).
+- **Trasa** do wybranego celu: najkrótsza droga po drogach i ścieżkach OSM (`app/www/js/routes.js`, A*; ruchliwe szosy mają wyższy koszt, autostrad nie ma). Sieć dróg z serwera MeSAR (`osm/drogi_<x>_<y>.json.gz`, `tools/osm/roads.py`, odświeżana z obiektami OSM co tydzień; po pierwszym użyciu działa z pamięci telefonu), poza naszym obszarem z Overpass. To czysta geometria — bez prawdopodobieństw.
+- **Zadania:** „sprawdź cel” = punkt dla zespołów radiem; „przejdź trasę od celu” = pas wzdłuż trasy (od celu w stronę startu) w zakładce Sektory → zwykłe sektory. Tych sektorów nie wiążemy z zadaniem SARIA, bo trasa nie przenosi POD na strefy.
+- **Meldunki do SARIA** (ręcznie, do skrzynki „do zatwierdzenia”): dla celu „w toku”, „cel sprawdzony”, „trasa cel→PLS przebyta” jako status zadania `cel{nr}` z notatką, bez POD; dla posta „blokada obsadzona” jako obserwacja typu `inne` z opisem „post P1 obsadzony” (tymczasowo — pytanie o docelowy sposób jest w issue #1).
+- Testy: `app/tests/routes.test.mjs` (graf i trasy), `app/tests/cele_test.py` (ekran na atrapie SARIA 0.4).
+
 ## Wybór warstw mapy (dowódca)
 
 - **Szybki przełącznik** pod przyciskiem warstw: trzy podkłady oznaczone gwiazdką (`mapcfg.fav`, domyślnie Zdjęcie / Mapa / Topo).

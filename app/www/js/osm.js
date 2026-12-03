@@ -51,7 +51,7 @@ export function clearOsm() { OS.list = []; store.set('osmObjs', []); osm.emit('c
  * Kopia zostaje w pamięci podręcznej telefonu, więc działa też bez internetu. Poza obszarem — Overpass. */
 const CACHE = 'mesar-osm-v1', mem = new Map();
 let manP = null;
-async function localJson(name) {
+export async function localJson(name) {
   const url = `${MESAR_TILES}/osm/${name}.json`;
   const c = typeof caches !== 'undefined' ? await caches.open(CACHE).catch(() => null) : null;
   try {

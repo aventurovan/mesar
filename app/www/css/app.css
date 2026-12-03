@@ -309,3 +309,14 @@ a, a:visited { color: var(--acc); font-weight: 600; text-underline-offset: 2px; 
 /* panel warstw otwarty: mapa zwęża się do krawędzi panelu, prawa kolumna ekranu chowa się na ten czas */
 body.lyopen .dbody { padding-right: 390px; }
 body.lyopen .dbody > .dcol.r { display: none; }
+
+/* Cele i trasy */
+.celmk { width: 30px; height: 30px; border-radius: 50%; background: var(--acc); color: var(--on-acc); border: 3px solid #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.5); }
+.celmk.sel { outline: 3px solid #5aa9ff; }
+.postmk { width: 26px; height: 26px; background: #14171d; color: #fff; border: 2px solid #5aa9ff; transform: rotate(45deg); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 12px; box-shadow: 0 1px 4px rgba(0,0,0,.5); }
+.postmk.choke { border-color: #e5484d; } .postmk.sel { outline: 3px solid var(--acc); }
+.celbadge { flex: 0 0 28px; height: 28px; border-radius: 50%; background: var(--acc); color: var(--on-acc); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 13px; }
+.celbadge.post { border-radius: 6px; background: var(--surf2); color: var(--text); border: 2px solid #5aa9ff; } .celbadge.post.choke { border-color: #e5484d; }
+.ditem.on { border-color: var(--acc); }
+button.ditem { font: inherit; color: inherit; cursor: pointer; justify-content: flex-start; }
+.postmk span { transform: rotate(-45deg); display: block; }

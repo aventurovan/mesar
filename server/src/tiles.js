@@ -21,7 +21,7 @@ class R2Source {
   }
 }
 
-const OSM_RE = /^\/tiles\/osm\/([a-z_]{1,24})\.json$/;
+const OSM_RE = /^\/tiles\/osm\/([a-z0-9_]{1,32})\.json$/;   // kategorie obiektów oraz sieć dróg: drogi, drogi_<x>_<y>
 export async function tilesRoute(req, env, url, ctx) {
   const om = url.pathname.match(OSM_RE);
   if (om) { // obiekty OSM dla obszaru grupy (workflow „Obiekty OSM na serwer”), gzip

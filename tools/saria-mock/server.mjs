@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Atrapa API SARIA dla MeSAR wg umowy 0.2.0-draft (źródło prawdy: repo lczernik/saria-mesar, plik saria-api.openapi.yaml).
+/* Atrapa API SARIA dla MeSAR wg umowy 0.4.0-draft (0.2 + ustalenia 0.3 i 0.4: posty, poa i priority celów) (źródło prawdy: repo lczernik/saria-mesar, plik saria-api.openapi.yaml).
  * Bez zależności:   node tools/saria-mock/server.mjs [port]      (domyślnie 8790)
  * Adres:            http://127.0.0.1:<port>/api/mesar/v1
  * Klucz testowy:    Authorization: Bearer test-key-mesar
@@ -38,7 +38,10 @@ function plan() {
       ...zones.map(([a, b, r, poa], i) => ({ type: 'Feature', id: `zone-t0s${i}`, geometry: ringZone(c, i ? zones[i - 1][2] : 0, r), properties: { kind: 'zone', task_id: `t0s${i}`, code: `S${i + 1}`, ...st(`t0s${i}`), track: 't0', percentile_min: a, percentile_max: b, radius_m: r, poa, poa_residual: +(poa * (1 - st(`t0s${i}`).pod_pct / 100)).toFixed(2), source: 'GRAMPIAN_2007 / UK' } })),
       { type: 'Feature', id: 'wedge-1', geometry: wedge(c, 215, 45, 1900), properties: { kind: 'wedge', bearing_deg: 215, half_angle_deg: 45, length_m: 1900, basis: 'drzwi_wyjscia' } },
       { type: 'Feature', id: 'pt-woda-1', geometry: pt(...off(c, -420, -610)), properties: { kind: 'point', category: 'woda', sensitive: false, label: 'Potok' } },
-      { type: 'Feature', id: 'pt-cel-0', geometry: pt(...off(c, 900, -300)), properties: { kind: 'point', category: 'cel', sensitive: false, label: 'Dawne miejsce pracy (cel z wywiadu)', task_id: 'cel0', radius_m: 150, ...{ status: st('cel0').status } } },
+      { type: 'Feature', id: 'pt-cel-0', geometry: pt(...off(c, 900, -300)), properties: { kind: 'point', category: 'cel', sensitive: false, label: 'Dawne miejsce pracy (cel z wywiadu)', task_id: 'cel0', radius_m: 150, poa: 0.36, priority: 1, ...{ status: st('cel0').status } } },
+      { type: 'Feature', id: 'pt-cel-1', geometry: pt(...off(c, -700, 500)), properties: { kind: 'point', category: 'cel', sensitive: false, label: 'Działka nad potokiem', task_id: 'cel1', radius_m: 150, poa: 0.12, priority: 2, ...{ status: st('cel1').status } } },
+      ...[[1, 600, -900, 'droga gruntowa', null, true, false, true], [2, -1100, 200, 'rzeka/ciek', 'Potok Starobielski', false, true, false], [3, 300, 1200, 'ścieżka', null, false, false, false]].map(([rank, dx, dy, line_class, name, choke, corridor, in_wedge]) => ({ type: 'Feature', id: `post-P${rank}`, geometry: pt(...off(c, dx, dy)),
+        properties: { kind: 'post', post_id: `P${rank}`, rank, line_class, name, choke, corridor, in_wedge, action: corridor ? 'obserwacja korytarza w obie strony' : 'obserwacja/blokada, kierunek na zewnątrz', ring_radius_m: 1500, computed_at: START.toISOString() } })),
       { type: 'Feature', id: 'pt-koncentracja-1', geometry: pt(...off(c, -60, 200)), properties: { kind: 'point', category: 'koncentracja', sensitive: false, label: 'Punkt koncentracji' } },
       { type: 'Feature', id: 'pt-istotny-1', geometry: pt(...off(c, 120, 90)), properties: { kind: 'point', category: 'istotny', sensitive: true, label: null, task_id: 's0', status: st('s0').status } },
     ],

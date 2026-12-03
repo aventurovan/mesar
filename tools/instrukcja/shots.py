@@ -164,12 +164,32 @@ def kontrola(b):
         ctx.close()
 
 
+def kontrola_cele(b):
+    """Cele i trasy na prawdziwej sieci dróg z serwera: start przy zaporze, własny cel w dolinie, trasa po ścieżkach."""
+    ctx = b.new_context(viewport={'width': 1180, 'height': 820}, locale='pl-PL', timezone_id='Europe/Warsaw')
+    c = ctx.new_page(); bad = []
+    c.on('response', lambda r: r.status >= 400 and 'tiles/osm' in r.url and bad.append(f'{r.status} {r.url.split("?")[0][-50:]}'))
+    ls = {'mesar.roleChosen': 'true', 'mesar.myId': '0', 'mesar.dtab': '"cele"', 'mesar.mapcfg': json.dumps({'base': 'osmm', 'over': []}), 'mesar.theme': '"dzien"',
+          'mesar.wywiad': json.dumps({'profile': 'demencja', 'lkp': {'lat': 49.7805, 'lon': 18.9752}}), 'mesar.celeOwn': json.dumps([{'id': 'own1', 'name': 'Wielka Łąka', 'lat': 49.7640, 'lon': 18.9760}])}
+    c.add_init_script("if(!sessionStorage.getItem('x')){sessionStorage.setItem('x','1');localStorage.clear();" + ''.join(f"localStorage.setItem({json.dumps(k)}, {json.dumps(v)});" for k, v in ls.items()) + "}")
+    c.goto(f'http://127.0.0.1:{PORT}/index.html'); c.wait_for_timeout(2500)
+    step('cele: własny cel', lambda: (c.click('[data-celown="own1"]'), c.wait_for_selector('#celStrip', timeout=20000)))
+    shot(c, 'v-cele-trasa', wait=4000)
+    step('cele: miejsca OSM', lambda: (c.click('#celOsmGet'), c.wait_for_timeout(6000)))
+    shot(c, 'v-cele-osm', wait=2000)
+    if bad: problems.append('v-cele: ' + '; '.join(sorted(set(bad))[:6]))
+    try: problems.append('v-cele panel: ' + c.inner_text('#side').replace('\n', ' | ')[:420]) if True else None
+    except Exception: pass
+    ctx.close()
+
+
 with sync_playwright() as p:
     b = p.chromium.launch()
     if ONLY in ('', 'dowodca'): dowodca(b)
     if ONLY in ('', 'ratownik'): ratownik(b)
     if ONLY in ('', 'kontrola'): kontrola(b)
+    if ONLY in ('', 'kontrola', 'cele'): kontrola_cele(b)
     b.close()
 srv.shutdown()
 print('zrzuty:', len(made), ' '.join(made))
-if problems: print('PROBLEMY:\n  ' + '\n  '.join(problems))
+if problems: print('PROBLEMY I UWAGI:\n  ' + '\n  '.join(problems))

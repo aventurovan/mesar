@@ -91,6 +91,10 @@ export const planTasks = () => [
 ];
 export const TASK_ID_RE = /^(s0|t[0-9]+s[0-9]+|cel[0-9]+|T-[\w-]+)$/;
 export const planPoints = () => planFeatures('point').map((f) => ({ id: f.id || f.properties.id, ...f.properties, category: f.properties.category || f.properties.subtype, label: f.properties.label ?? f.properties.name ?? null, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] }));
+/** cele z planu (cel{nr}) w kolejności SARIA: priority 1 = sprawdzić najpierw; poa i priority to założenie projektowe SARIA, niezwalidowane na danych PL */
+export const planCele = () => planPoints().filter((p) => p.category === 'cel' && p.task_id && !p.sensitive).sort((a, b) => (a.priority ?? 999) - (b.priority ?? 999));
+/** punkty blokad/obserwacji z modułu SARIA „Rozstaw teraz” (umowa 0.4, kind: post) wg rankingu; MeSAR nie liczy własnej listy blokad */
+export const planPosts = () => planFeatures('post').map((f) => ({ id: f.id || 'post-' + f.properties.post_id, ...f.properties, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] })).sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999));
 /** uproszczenie wielokąta do ≤ n narożników (tylko na potrzeby ramki SEKTOR — transport, nie zmiana planu): usuwa wierzchołki o najmniejszym polu trójkąta */
 export function simplifyRing(geom, n = 5) {
   if (!geom || !geom.coordinates || !geom.coordinates[0]) return [];
@@ -120,6 +124,16 @@ export async function sendObservation(e, team = '') {
     if (e.acc != null) body.accuracy_m = e.acc;
     await call(`/actions/${encodeURIComponent(c.actionId)}/observations`, { method: 'POST', body });
     sentObs.add(external_id); store.set('sariaSent', [...sentObs].slice(-500));
+    return true;
+  } catch (err) { SP.err = err.message; changed(); return false; }
+}
+/** notatka z terenu jako obserwacja typu „inne” (np. obsadzenie posta — do czasu ustalenia z SARIA osobnego pola) */
+export async function sendNote({ external_id, lat, lon, description, team = '', at }) {
+  const c = sariaCfg(); if (!c.actionId || !sariaOn() || lat == null) return false;
+  const id = String(external_id).slice(0, 64); if (sentObs.has(id)) return true;
+  try {
+    await call(`/actions/${encodeURIComponent(c.actionId)}/observations`, { method: 'POST', body: { external_id: id, type: 'inne', observed_at: new Date(at || Date.now()).toISOString(), lat, lon, team_name: (team || 'MeSAR').slice(0, 40), source: 'MeSAR', description: String(description).slice(0, 280) } });
+    sentObs.add(id); store.set('sariaSent', [...sentObs].slice(-500));
     return true;
   } catch (err) { SP.err = err.message; changed(); return false; }
 }

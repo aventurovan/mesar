@@ -28,6 +28,8 @@ jobs:
       - run: pip install --quiet osmium
       - name: Wybór obiektów dla obszaru
         run: python3 tools/osm/export.py --bbox "${{ inputs.bbox || '18.82,49.66,19.27,49.96' }}" --out out/osm --pbf slaskie.osm.pbf malopolskie.osm.pbf
+      - name: Sieć dróg i ścieżek do wyznaczania tras
+        run: python3 tools/osm/roads.py --bbox "${{ inputs.bbox || '18.82,49.66,19.27,49.96' }}" --out out/osm --pbf slaskie.osm.pbf malopolskie.osm.pbf
       - name: Wgranie do R2
         run: |
           set -eo pipefail

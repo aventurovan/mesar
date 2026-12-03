@@ -11,21 +11,22 @@ import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TA
 import { PROFILES, HINTS, rings, parseOwn, normProfile, RING_PCT } from './isrid.js';
 import { drones, DR, connectUsb as droneUsb, connectBle as droneBle, disconnectDrones, droneName, setDroneName, activeDrones, usbAvailable as droneUsbOk, bleAvailable as droneBleOk, tooHigh } from './drones.js';
 import { photos, shrink, putPhoto, sendPhoto, hasPhoto, photoSync, warmPhotos, pendingPhotos } from './photos.js';
-import { fmtLL, parseGrid, COORD_FMTS, corridorSectors, areaHa as areaHaM, lineLen, bearing, sampleLine, profileStats } from './maptools.js';
+import { fmtLL, parseGrid, COORD_FMTS, corridorSectors, areaHa as areaHaM, lineLen, bearing, sampleLine, profileStats, distM } from './maptools.js';
 import { demo, startDemo, stopDemo, DEMO_BASE } from './demo.js';
 import { gps, G, startPhone, setMode as setGpsMode, enableWioGps, openSettings, status as gpsStatus } from './gps.js';
 import { store, esc, ago, distBearing, fmtDist } from './util.js';
 import { exportMyGpx, exportAllGpx, exportReport, exportTaskCard } from './export.js';
-import { BASES, OVERLAYS, mapCfg, setMapCfg, mapyKey, applyLayers, setSimpleMaps, overlaysFor, overlayOpacity, overlayHasOpacity, OVERLAY_GROUPS, ASPECT_LEGEND, DOLY_LEGEND, elevAt, tileCount, tileClear, downloadArea, estimateTiles, OFFLINE_KEYS, SLOPE_LEGEND, userLayers, addUserLayer, removeUserLayer, parseGeoFile } from './maps.js';
+import { BASES, OVERLAYS, mapCfg, setMapCfg, mapyKey, applyLayers, setSimpleMaps, overlaysFor, overlayOpacity, overlayHasOpacity, OVERLAY_GROUPS, ASPECT_LEGEND, DOLY_LEGEND, elevAt, tileCount, tileClear, downloadArea, estimateTiles, OFFLINE_KEYS, SLOPE_LEGEND, userLayers, addUserLayer, removeUserLayer, parseGeoFile , getText } from './maps.js';
 import { net, NS, netSend, netOn, startNet, stopNet, setNet, netUrl, netEnabled } from './net.js';
 import { loadConditions, lastConditions, windChill, dirName, sunInfo } from './imgw.js';
 import { loadMeteo, lastMeteo, nowRow, next as meteoNext, bsp, BSP_LVL, wmo } from './meteo.js';
 import { simulate, weatherFn, CLO, THRESH } from './hypo.js';
-import { saria, SP, sariaCfg, setSariaCfg, sariaOn, listActions, loadPlan, planFeatures, planPls, planZones, planInfo, planTasks, planPoints, simplifyRing, sendObservation, sendTaskStatus, zoneSectors } from './saria.js';
+import { saria, SP, sariaCfg, setSariaCfg, sariaOn, listActions, loadPlan, planFeatures, planPls, planZones, planInfo, planTasks, planPoints, planCele, planPosts, simplifyRing, sendObservation, sendTaskStatus, sendNote, zoneSectors } from './saria.js';
+import { routeBetween, simplify as simplifyLine } from './routes.js';
 import { ACC, canCommand, refreshAccount, logout, onAccount, hasAccountPin, verifyAccountPin, setAccountPin, groupChannel, needLogin, isDevice, accountLabel, loginPassword, pairDevice, forgotPassword, updateMe, whoIs } from './account.js';
 import { guests, GS, startGuestDemo, guestsOn, guestsAvailable, openGuests, closeGuests, decide as guestDecide, pushPoints as guestPoints, photoUrl as guestPhoto, guestName, startPolling as guestPoll, newLocator, locSay, locStop, locName, LOC_STATE } from './guests.js';
 import QR from '../vendor/qrcode.js';
-import { osm, OS, OSM_CATS, OSM_PRESETS, presetFor, catOf, setOsmCats, setOsmOn, clearOsm, loadOsm, osmTitle, TAG_PL, osmUrl, osmEditUrl } from './osm.js';
+import { osm, OS, OSM_CATS, OSM_PRESETS, presetFor, catOf, setOsmCats, setOsmOn, clearOsm, loadOsm, localJson, osmTitle, TAG_PL, osmUrl, osmEditUrl } from './osm.js';
 import { car, C, setCarRpt, loadRepeaters, pingCar, startCarLink, snrClass, fmtDb } from './carlink.js';
 
 const $ = (id) => document.getElementById(id);
@@ -212,7 +213,7 @@ function holdButton(el, ms, fn) {
 
 /* ---------- nawigacja ---------- */
 const TABS_R = [['mapa', 'Mapa', IC.map], ['meldunki', 'Meldunki', IC.msg], ['punkt', 'Punkty', IC.pin], ['start', 'Menu', IC.menu]];
-const DTABS = [['wywiad', 'Wywiad'], ['mapa', 'Mapa'], ['zespoly', 'Zespoły'], ['sektory', 'Sektory'], ['zadania', 'Zadania'], ['znaleziska', 'Tropy'], ['pokrycie', 'Pokrycie'], ['warunki', 'Warunki']];
+const DTABS = [['wywiad', 'Wywiad'], ['mapa', 'Mapa'], ['zespoly', 'Zespoły'], ['sektory', 'Sektory'], ['cele', 'Cele'], ['zadania', 'Zadania'], ['znaleziska', 'Tropy'], ['pokrycie', 'Pokrycie'], ['warunki', 'Warunki']];
 /** współrzędne w formacie wybranym w Ustawieniach (DD / DMS / UTM / MGRS) */
 const ll = (lat, lon) => fmtLL(lat, lon, store.get('coordFmt', 'dd'));
 /* Wywiad: ostatnie znane miejsce — mapa na cały ekran, współrzędne albo adres */
@@ -261,7 +262,7 @@ async function lkpSearch() {
     res.querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => { const x = list[+b.dataset.i]; res.classList.add('hidden'); setLkp(+x.lat, +x.lon, 16); }));
   } catch { res.innerHTML = '<div class="t13 muted" style="padding:8px 10px">Wyszukiwanie adresu wymaga internetu. Współrzędne działają zawsze.</div>'; }
 }
-function go(s) { lkpFull = false; linePts = null; measPts = null; presetMenu = false; if (layerDraw && $('sheet')) { $('sheet').remove(); layerDraw = null; } document.body.classList.remove('lyopen'); if (me.isCmd) { dtab = s; store.set('dtab', s); } else { screen = s; store.set('screen', s); } destroyMap(); render(true); }
+function go(s) { celFit = false; lkpFull = false; linePts = null; measPts = null; celAdd = false; presetMenu = false; if (layerDraw && $('sheet')) { $('sheet').remove(); layerDraw = null; } document.body.classList.remove('lyopen'); if (me.isCmd) { dtab = s; store.set('dtab', s); } else { screen = s; store.set('screen', s); } destroyMap(); render(true); }
 function renderTabs() {
   // pasek dolny tylko na mapie ratownika (podstrony mają przycisk „wstecz”, jak na makiecie)
   if (me.isCmd) { tabsEl.classList.add('hidden'); return; }
@@ -273,10 +274,11 @@ const subHeader = (title, sub, to = null) => `<div class="hdr">${to ? `<button c
 
 /* ---------- mapa (wspólna) ---------- */
 /* pas wzdłuż linii (Sektory) i pomiar z profilem (Mapa) */
+let lineFit = false;
 let linePts = null, lineW = 50, lineSeg = 300, measPts = null, measSeq = 0;
 let map = null, layers = null, drawPts = null, mapLayers = {}, selSector = null;
 let keepView = null; // widok mapy do zachowania przy przebudowie ekranu (zmiana dzień/noc)
-function destroyMap() { if (map) { map.stop(); map._animatingZoom = false; map.remove(); map = null; layers = null; mapLayers = {}; fittedSector = null; fittedAll = 0; } } // _animatingZoom: zaplanowane zakończenie animacji zoomu nie sięga do usuniętej mapy
+function destroyMap() { celFit = false; if (map) { map.stop(); map._animatingZoom = false; map.remove(); map = null; layers = null; mapLayers = {}; fittedSector = null; fittedAll = 0; } } // _animatingZoom: zaplanowane zakończenie animacji zoomu nie sięga do usuniętej mapy
 function ensureMap(el) {
   if (map) return;
   const c = A.action ? [A.action.baseLat, A.action.baseLon] : pos.lat != null ? [pos.lat, pos.lon] : [49.8, 19.05];
@@ -287,6 +289,7 @@ function ensureMap(el) {
     if (tropMode && me.isCmd) { tropMode = false; tropSheet({ lat: e.latlng.lat, lon: e.latlng.lng }); }
     else if (pointMode && me.isCmd) { pointMode = false; const b = $('ptBtn'); if (b) b.classList.remove('on'); pointSheet(null, { lat: e.latlng.lat, lon: e.latlng.lng }); }
     else if (measPts && me.isCmd && dtab === 'mapa') { measPts.push({ lat: e.latlng.lat, lon: e.latlng.lng }); updateMap(); renderMeas(); }
+    else if (celAdd && me.isCmd && dtab === 'cele') { const own = store.get('celeOwn', []); const o = { id: 'own' + Date.now().toString(36), name: 'Cel ' + (own.length + 1), lat: e.latlng.lat, lon: e.latlng.lng }; store.set('celeOwn', [...own, o].slice(-20)); celAdd = false; celAddUi(); pickCel({ type: 'own', ...o }); }
     else if (linePts && linePts.length < 40) { linePts.push({ lat: e.latlng.lat, lon: e.latlng.lng }); updateMap(); renderSide(); }
     else if (drawPts && drawPts.length < 5) { drawPts.push({ lat: e.latlng.lat, lon: e.latlng.lng }); updateMap(); renderSide(); }
     else if (me.isCmd && dtab === 'wywiad') setLkp(e.latlng.lat, e.latlng.lng);
@@ -616,7 +619,8 @@ function updateMap() {
   if (!map) return;
   layers.clearLayers();
   if (me.isCmd && dtab === 'wywiad') { drawSaria(); return drawLkp(); }
-  if (me.isCmd && ['mapa', 'sektory'].includes(dtab)) drawSaria(true);
+  if (me.isCmd && ['mapa', 'sektory', 'cele'].includes(dtab)) drawSaria(true);
+  if (me.isCmd && dtab === 'cele') drawCele();
   if (me.isCmd && dtab === 'pokrycie') return drawCoverage();
   if (me.isCmd && dtab === 'znaleziska') { drawSectors(false); drawLkp(true); drawClues(clueSel); return fitClues(); }
   if (me.isCmd && dtab === 'mapa' && store.get('ringsOn', true)) drawLkp(true);
@@ -636,6 +640,7 @@ function updateMap() {
   }
   if (linePts && linePts.length) {
     const c = cssv('--text'), acc = cssv('--acc');
+    if (lineFit && map && linePts.length > 1) { lineFit = false; map.fitBounds(L.latLngBounds(linePts.map((p) => [p.lat, p.lon])).pad(0.3), { animate: false, maxZoom: 17 }); }
     for (const q of corridorSectors(linePts, lineW, lineSeg)) L.polygon(q.map((p) => [p.lat, p.lon]), { color: acc, weight: 2, fillColor: acc, fillOpacity: 0.15, interactive: false }).addTo(layers);
     L.polyline(linePts.map((p) => [p.lat, p.lon]), { color: c, weight: 2, dashArray: '6 5', interactive: false }).addTo(layers);
     linePts.forEach((p) => L.circleMarker([p.lat, p.lon], { radius: 6, color: '#fff', weight: 3, fillColor: acc, fillOpacity: 1, interactive: false }).addTo(layers));
@@ -1007,8 +1012,10 @@ function sariaCard() {
         <div class="kpi"><span>Ostatnio widziany (PLS)</span><b>${pls && pls.time ? hhmm(Date.parse(pls.time)) : '—'}</b><div class="t12 muted">${pls ? ll(pls.lat, pls.lon) : ''}</div></div>
         ${zones.map((z) => `<div class="kpi"><span>${z.code ? esc(z.code) + ' · ' : ''}${z.percentile_min != null ? z.percentile_min + '–' : ''}${z.percentile}%${info && info.twin_track ? ' · ' + esc(z.track_label || z.track) : ''}</span><b>${kmTxt(z.radius_m)}</b><div class="t12 muted">POA ${pct(z.poa)}${z.poa_residual != null ? ' · resztkowe ' + pct(z.poa_residual) : ''}</div></div>`).join('')}</div>
       ${tasks.length ? `<div class="t13"><b>Zadania SARIA:</b> ${tasks.map((t) => `${esc(t.id)} ${t.sensitive ? '<span class="warn">' + esc(t.name) + '</span>' : esc(t.name)} (${esc(String(t.status || 'nowe').replace('_', ' '))}${t.pod_pct ? ', POD ' + Math.round(t.pod_pct) + '%' : ''})`).join(' · ')}</div>` : ''}
+      ${planCele().length ? `<div class="t13"><b>Cele wg kolejności SARIA:</b> ${planCele().map((x) => `${x.priority ?? '•'}. ${esc(x.label || x.task_id)}${x.poa != null ? ' (waga ' + Math.round(x.poa * 100) + '%)' : ''}`).join(' · ')} <span class="warn">— waga i kolejność to założenie projektowe SARIA, niezwalidowane na polskich danych.</span></div>` : ''}
+      ${planPosts().length ? `<div class="t13"><b>Punkty blokad SARIA:</b> ${planPosts().length} (${planPosts().filter((x) => x.choke).length} gardeł) — lista z kolejnością obsadzania w zakładce Cele.</div>` : ''}
       ${pts.filter((p) => !p.task_id).length ? `<div class="t13"><b>Punkty:</b> ${pts.filter((p) => !p.task_id).map((p) => (p.sensitive ? '<span class="warn">punkt istotny (tylko dowódca)</span>' : esc(p.label || p.category))).join(' · ')}</div>` : ''}
-      <div class="row" style="flex-wrap:wrap;gap:6px">${pls ? '<button class="btn small" id="srPls">Ustaw jako ostatnie znane miejsce</button>' : ''}<button class="btn small" data-go="sektory">Zadania SARIA → sektory →</button></div>
+      <div class="row" style="flex-wrap:wrap;gap:6px">${pls ? '<button class="btn small" id="srPls">Ustaw jako ostatnie znane miejsce</button>' : ''}<button class="btn small" data-go="sektory">Zadania SARIA → sektory →</button><button class="btn small" data-go="cele">Cele i trasy →</button></div>
       <div class="t12 muted">Strefy, klin i POA liczy wyłącznie SARIA — MeSAR je tylko pokazuje. Plan zmienia dowódca w SARIA; MeSAR sprawdza nową wersję co 90 s. Znaleziska ${c.auto ? 'idą automatycznie' : 'nie idą'} do skrzynki SARIA „do zatwierdzenia”, raporty z sektorów powiązanych z zadaniem SARIA też. Punkty istotne nie są wysyłane ratownikom.</div>` : ''}
   </div>`;
 }
@@ -1025,6 +1032,11 @@ function drawSaria(light) {
   const linked = new Set([...A.sectors.values()].map((x) => x.sariaTask).filter(Boolean));
   for (const t of planTasks()) if (t.kind === 'shape' && !linked.has(t.id)) { const g = L.geoJSON(t.geometry, { style: { color: cssv('--purple') || '#c06bff', weight: 2, dashArray: '6 4', fillOpacity: 0.06 }, interactive: false }).addTo(layers); tip(g, `SARIA ${esc(t.id)} · ${esc(t.name)}`, 'ml', 'center'); }
   for (const p of planPoints()) { const col = cssv(PT_COL[p.category] || '--muted'); L.circleMarker([p.lat, p.lon], { radius: 6, color: col, weight: 3, fillColor: cssv('--bg'), fillOpacity: 1 }).addTo(layers).bindTooltip(p.sensitive ? 'Punkt istotny (SARIA, tylko dowódca)' : `SARIA: ${esc(p.label || p.category)}`, { className: 'mlbox' }); }
+  for (const p of planPosts()) {
+    const m = L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '', html: `<div class="postmk ${p.choke ? 'choke' : ''} ${celSel && celSel.id === p.id ? 'sel' : ''}"><span>${p.rank}</span></div>`, iconSize: [26, 26], iconAnchor: [13, 13] }) }).addTo(layers);
+    m.bindTooltip(`SARIA · blokada ${esc(p.post_id)} (kolejność ${p.rank}): ${esc(p.line_class || '')}${p.name ? ' — ' + esc(p.name) : ''}${p.choke ? ' · gardło' : ''}`, { className: 'mlbox' });
+    if (dtab === 'cele') m.on('click', () => pickCel({ type: 'post', id: p.id, name: `Blokada ${p.post_id}`, lat: p.lat, lon: p.lon, post: p }));
+  }
   const pls = planPls(); if (pls) L.circleMarker([pls.lat, pls.lon], { radius: 8, color: '#fff', weight: 3, fillColor: cssv('--acc'), fillOpacity: 1 }).addTo(layers).bindTooltip(`SARIA: PLS${pls.time ? ' · ' + hhmm(Date.parse(pls.time)) : ''}`, { className: 'mlbox' });
 }
 /* pierścienie ISRID wokół ostatniego znanego miejsca; light = na mapie akcji (cienkie, bez dopasowania widoku) */
@@ -1320,6 +1332,122 @@ function scrSektory() {
     </div>
     <div class="dcol r" style="width:330px" id="side"></div></div>`;
 }
+/* ---------- Cele i trasy: dokąd osoba mogła iść i którędy — cele z planu SARIA (z ich kolejnością), miejsca z mapy OSM (bez kolejności),
+ * trasy po drogach i ścieżkach OSM od miejsca ostatniego widzenia. MeSAR liczy tylko geometrię tras; wagi celów i punkty blokad są z SARIA. ---------- */
+let celFit = false;
+let celSel = null, celRoute = null, celBusy = false, celErr = '', celAdd = false, celTeam = 0, celSeq = 0;
+const celStart = () => { const p = sariaCfg().actionId && SP.plan ? planPls() : null; return p ? { lat: p.lat, lon: p.lon, src: 'SARIA' } : wyw.lkp ? { ...wyw.lkp, src: 'wywiad' } : A.action && A.action.baseLat != null ? { lat: A.action.baseLat, lon: A.action.baseLon, src: 'akcja' } : null; };
+function celOsm() {   // miejsca z mapy pod profil: tylko te w zasięgu kręgu 95% (albo 5 km), posortowane wg odległości — to nie jest ranking
+  const st = celStart(); if (!st) return [];
+  const R = Math.max(1500, Math.min(8000, (myRings()[3] || 5000)));
+  return OS.list.map((o) => ({ o, d: distM(st, o) })).filter((x) => x.d <= R).sort((a, b) => a.d - b.d).slice(0, 40);
+}
+function pickCel(c) {
+  celSel = c; celRoute = null; celErr = ''; const st = celStart(), seq = ++celSeq;
+  if (st && c && c.type !== 'post') {
+    celBusy = true;
+    routeBetween(st, c, { localJson, getText }).then((r) => { if (seq !== celSeq) return; celRoute = r; celErr = r ? '' : 'Nie znalazłem połączenia po drogach i ścieżkach z mapy OSM (cel albo start leży dalej niż 400 m od najbliższej drogi).'; })
+      .catch((e) => { if (seq === celSeq) celErr = navigator.onLine === false ? 'Brak zapisanej sieci dróg dla tego miejsca — potrzebny internet.' : (e.message || 'Nie udało się pobrać sieci dróg.'); })
+      .finally(() => { if (seq !== celSeq) return; celBusy = false; updateMap(); renderSide(); });
+  }
+  updateMap(); renderSide();
+}
+const celAddUi = () => { const b = $('celAddBtn'); if (b) { b.classList.toggle('on', celAdd); b.style.background = celAdd ? '' : 'var(--surf)'; b.textContent = celAdd ? 'Dotknij mapy…' : '+ Cel z mapy'; } };
+function drawCele() {
+  const st = celStart(), acc = cssv('--acc');
+  if (!celFit && map && st) {   // pierwszy raz na tej zakładce: pokaż start, cele i blokady naraz
+    const pts = [st, ...planCele(), ...planPosts()].map((p) => [p.lat, p.lon]);
+    celFit = true; if (pts.length > 1) map.fitBounds(L.latLngBounds(pts).pad(0.25), { animate: false, maxZoom: 16 }); else map.setView(pts[0], 15, { animate: false });
+  }
+  if (celRoute) {
+    L.polyline(celRoute.pts.map((p) => [p.lat, p.lon]), { color: '#000', weight: 8, opacity: 0.35, interactive: false }).addTo(layers);
+    L.polyline(celRoute.pts.map((p) => [p.lat, p.lon]), { color: '#5aa9ff', weight: 4, interactive: false }).addTo(layers);
+  }
+  for (const c of planCele()) {
+    const m = L.marker([c.lat, c.lon], { icon: L.divIcon({ className: '', html: `<div class="celmk ${celSel && celSel.id === c.id ? 'sel' : ''}">${c.priority ?? '•'}</div>`, iconSize: [30, 30], iconAnchor: [15, 15] }), zIndexOffset: 500 }).addTo(layers);
+    m.bindTooltip(`SARIA · ${esc(c.task_id)}: ${esc(c.label || 'cel')}`, { className: 'mlbox' }); m.on('click', () => pickCel({ type: 'saria', id: c.id, name: c.label || c.task_id, lat: c.lat, lon: c.lon, taskId: c.task_id }));
+  }
+  for (const { o } of celOsm()) {
+    const cat = catOf(o.cat) || [], sel = celSel && celSel.id === 'osm' + o.id;
+    const m = L.circleMarker([o.lat, o.lon], { radius: sel ? 9 : 6, color: sel ? acc : '#fff', weight: 2, fillColor: cat[4] || '#9aa0a6', fillOpacity: 1 }).addTo(layers);
+    m.bindTooltip(esc(osmTitle(o)), { className: 'mlbox' }); m.on('click', () => pickCel({ type: 'osm', id: 'osm' + o.id, name: osmTitle(o), lat: o.lat, lon: o.lon, osm: o }));
+  }
+  for (const c of store.get('celeOwn', [])) {
+    const sel = celSel && celSel.id === c.id;
+    const m = L.circleMarker([c.lat, c.lon], { radius: sel ? 10 : 7, color: '#fff', weight: 3, fillColor: '#c06bff', fillOpacity: 1 }).addTo(layers);
+    m.bindTooltip(esc(c.name), { className: 'mlbox' }); m.on('click', () => pickCel({ type: 'own', ...c }));
+  }
+  if (st && !(sariaCfg().actionId && SP.plan)) L.circleMarker([st.lat, st.lon], { radius: 8, color: '#fff', weight: 3, fillColor: cssv('--red'), fillOpacity: 1, interactive: false }).addTo(layers);
+}
+function scrCele() {
+  return `${dHeader()}<div class="dbody">
+    <div class="dmap"><div id="map" class="map"></div>
+      <div style="position:absolute;right:12px;top:12px;z-index:601;display:flex;flex-direction:column;gap:8px;align-items:flex-end"><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button></div>
+      <div class="chips"><button class="btn small ${celAdd ? 'on' : ''}" id="celAddBtn" style="background:${celAdd ? '' : 'var(--surf)'}">${celAdd ? 'Dotknij mapy…' : '+ Cel z mapy'}</button></div>
+    </div>
+    <div class="dcol r" style="width:360px" id="side"></div></div>`;
+}
+function celeSide(el) {
+  const st = celStart(), cele = planCele(), posts = planPosts(), osmL = celOsm(), own = store.get('celeOwn', []), c = celSel, hasSaria = !!(sariaCfg().actionId && SP.plan);
+  const teams = [...A.teams.values()], tname = () => (celTeam && A.teams.get(celTeam) ? A.teams.get(celTeam).name || 'Zespół ' + celTeam : '');
+  const stTxt = (x) => String(x || 'nowe').replace('_', ' ');
+  let detail = '';
+  if (c) {
+    const line = st ? distM(st, c) : null, p = c.post;
+    detail = `<div class="card" style="margin:0;border-color:var(--acc)"><div class="row between"><b>${esc(c.name)}</b><button class="ibtn" id="celX" aria-label="Zamknij cel">✕</button></div>
+      <div class="t12 muted">${ll(c.lat, c.lon)}${line != null ? ' · w linii prostej ' + fmtDist(line) : ''}</div>
+      ${p ? `<div class="t13">${esc(p.line_class || '')}${p.name ? ' — ' + esc(p.name) : ''}${p.choke ? ' · <b>gardło</b>' : ''}${p.corridor ? ' · korytarz' : ''}${p.in_wedge ? ' · w klinie kierunku' : ''}</div>${p.action ? `<div class="t13">Zalecenie SARIA: ${esc(p.action)}</div>` : ''}<div class="t12 muted">Pierścień zasięgu ${kmTxt(p.ring_radius_m || 0)} wyliczony ${p.computed_at ? hhmm(Date.parse(p.computed_at)) : '—'} — rośnie z czasem, SARIA przelicza go przy zapisie planu.</div>`
+        : celBusy ? '<div class="t13 muted">Szukam trasy po drogach i ścieżkach…</div>'
+        : celRoute ? `<div class="rings" style="grid-template-columns:repeat(2,1fr)"><div><span>Trasa po drogach</span><b>${fmtDist(celRoute.len)}</b></div><div><span>Pieszo ok.</span><b>${Math.max(1, Math.round(celRoute.len / 1000 / 4 * 60))} min</b></div></div><div class="t12 muted">Najkrótsza droga po sieci OSM (${celRoute.src === 'MeSAR' ? 'dane z serwera MeSAR' : 'Overpass'}); czas przy 4 km/h. To geometria, nie prawdopodobieństwo.${celRoute.offEnd > 60 ? ' Cel leży ' + fmtDist(celRoute.offEnd) + ' od najbliższej drogi.' : ''}</div>`
+        : `<div class="t13 warn">${esc(celErr || (st ? '' : 'Brak miejsca ostatniego widzenia — ustaw je w Wywiadzie.'))}</div>`}
+      <div class="col" style="gap:6px">
+        <button class="btn small" id="celPoint">${p ? 'Wyślij zespołom jako punkt (radio)' : 'Zadanie: sprawdź cel — punkt dla zespołów (radio)'}</button>
+        ${celRoute ? '<button class="btn small" id="celStrip">Zadanie: przejdź trasę od celu — pas wzdłuż trasy → sektory</button>' : ''}
+        ${c.type === 'own' ? '<button class="btn small" id="celDel">Usuń ten cel</button>' : ''}
+      </div>
+      ${hasSaria && (c.taskId || p) ? `<div class="sec">Meldunek do SARIA</div>
+        ${teams.length ? `<div class="row" style="gap:6px;flex-wrap:wrap"><span class="t12 muted">Zespół:</span>${teams.map((t) => `<button class="chipsel ${celTeam === t.no ? 'on' : ''}" data-celteam="${t.no}">${esc(t.name || 'Zespół ' + t.no)}</button>`).join('')}</div>` : ''}
+        <div class="row" style="gap:6px;flex-wrap:wrap">${p ? '<button class="btn small" data-celrep="post">Blokada obsadzona</button>'
+          : '<button class="btn small" data-celrep="w_toku">W toku</button><button class="btn small" data-celrep="zakonczone">Cel sprawdzony</button>' + (celRoute ? '<button class="btn small" data-celrep="trasa">Trasa cel→PLS przebyta</button>' : '')}</div>
+        <div class="t12 muted">Trafia do skrzynki SARIA „do zatwierdzenia”. Trasa nie przenosi POD na strefy.</div>` : ''}
+    </div>`;
+  }
+  el.innerHTML = `<div class="sec">Cele i trasy</div>
+    <div class="t13 muted">${st ? `Start: miejsce ostatniego widzenia (${st.src}) · ${ll(st.lat, st.lon)}` : '<span class="warn">Brak miejsca ostatniego widzenia — ustaw je w Wywiadzie albo pobierz plan z SARIA.</span>'}</div>
+    ${detail}
+    ${cele.length ? `<div class="sec">Cele SARIA · w kolejności SARIA</div>${cele.map((x) => `<button class="ditem ${c && c.id === x.id ? 'on' : ''}" data-celsaria="${esc(x.id)}" style="text-align:left;width:100%"><span class="celbadge">${x.priority ?? '•'}</span><span style="flex:1;min-width:0"><b>${esc(x.label || x.task_id)}</b><span class="t12 muted" style="display:block">${esc(x.task_id)} · ${stTxt(x.status)}${x.poa != null ? ' · waga ' + Math.round(x.poa * 100) + '%' : ''}${st ? ' · ' + fmtDist(distM(st, x)) : ''}</span></span></button>`).join('')}
+      <div class="t12 warn">Waga i kolejność celów to założenie projektowe SARIA, niezwalidowane na polskich danych.</div>` : hasSaria ? '<div class="t13 muted">Plan SARIA nie zawiera celów.</div>' : ''}
+    ${posts.length ? `<div class="sec">Punkty blokad SARIA · wg kolejności obsadzania</div>${posts.map((x) => `<button class="ditem ${c && c.id === x.id ? 'on' : ''}" data-celpost="${esc(x.id)}" style="text-align:left;width:100%"><span class="celbadge post ${x.choke ? 'choke' : ''}">${x.rank}</span><span style="flex:1;min-width:0"><b>${esc(x.post_id)} · ${esc(x.line_class || '')}</b><span class="t12 muted" style="display:block">${[x.name, x.choke && 'gardło', x.corridor && 'korytarz — obserwacja', x.in_wedge && 'w klinie'].filter(Boolean).map(esc).join(' · ') || '—'}</span></span></button>`).join('')}
+      <div class="t12 muted">Listę i kolejność blokad wyznacza SARIA („Rozstaw teraz”). MeSAR ich nie liczy.</div>` : ''}
+    <div class="sec">Miejsca z mapy (OSM) · bez kolejności</div>
+    ${osmL.length ? osmL.map(({ o, d }) => `<button class="ditem ${c && c.id === 'osm' + o.id ? 'on' : ''}" data-celosm="${o.id}" style="text-align:left;width:100%"><span class="sq" style="background:${(catOf(o.cat) || [])[4] || '#9aa0a6'}"></span><span style="flex:1;min-width:0"><b>${esc(osmTitle(o))}</b><span class="t12 muted" style="display:block">${esc((catOf(o.cat) || [])[1] || '')} · ${fmtDist(d)} od startu</span></span></button>`).join('') : `<div class="t13 muted">${OS.busy ? 'Pobieram obiekty…' : 'Brak pobranych obiektów w zasięgu.'}</div>`}
+    <button class="btn small" id="celOsmGet" ${OS.busy || !st ? 'disabled' : ''}>Pobierz miejsca pod profil osoby</button>
+    <div class="t12 muted">Lista jest ułożona wg odległości od startu — to nie jest ranking. Miejsca z OSM nie mają wagi SARIA.</div>
+    ${own.length ? `<div class="sec">Własne cele</div>${own.map((x) => `<button class="ditem ${c && c.id === x.id ? 'on' : ''}" data-celown="${x.id}" style="text-align:left;width:100%"><span class="sq" style="background:#c06bff"></span><b style="flex:1">${esc(x.name)}</b>${st ? `<span class="t12 muted">${fmtDist(distM(st, x))}</span>` : ''}</button>`).join('')}` : ''}`;
+  const q = (s2) => el.querySelector(s2), all = (s2, f) => el.querySelectorAll(s2).forEach(f);
+  all('[data-celsaria]', (b) => (b.onclick = () => { const x = cele.find((y) => y.id === b.dataset.celsaria); pickCel({ type: 'saria', id: x.id, name: x.label || x.task_id, lat: x.lat, lon: x.lon, taskId: x.task_id }); if (map) map.panTo([x.lat, x.lon]); }));
+  all('[data-celpost]', (b) => (b.onclick = () => { const x = posts.find((y) => y.id === b.dataset.celpost); pickCel({ type: 'post', id: x.id, name: `Blokada ${x.post_id}`, lat: x.lat, lon: x.lon, post: x }); if (map) map.panTo([x.lat, x.lon]); }));
+  all('[data-celosm]', (b) => (b.onclick = () => { const x = osmL.find((y) => String(y.o.id) === b.dataset.celosm).o; pickCel({ type: 'osm', id: 'osm' + x.id, name: osmTitle(x), lat: x.lat, lon: x.lon, osm: x }); if (map) map.panTo([x.lat, x.lon]); }));
+  all('[data-celown]', (b) => (b.onclick = () => { const x = own.find((y) => y.id === b.dataset.celown); pickCel({ type: 'own', ...x }); if (map) map.panTo([x.lat, x.lon]); }));
+  all('[data-celteam]', (b) => (b.onclick = () => { celTeam = celTeam === +b.dataset.celteam ? 0 : +b.dataset.celteam; renderSide(); }));
+  q('#celOsmGet').onclick = () => act(async () => {
+    setOsmCats(OSM_PRESETS[presetFor(wyw.profile)] || OSM_PRESETS.zagrozenia);
+    const R = Math.max(1500, Math.min(8000, myRings()[3] || 5000)), dLat = R / 111320, dLon = dLat / Math.cos(st.lat * Math.PI / 180);
+    await loadOsm(L.latLngBounds([st.lat - dLat, st.lon - dLon], [st.lat + dLat, st.lon + dLon])); updateMap(); renderSide();
+    if (OS.err) toast(OS.err, 4000);
+  });
+  if (!c) return;
+  q('#celX').onclick = () => { celSel = null; celRoute = null; celSeq++; updateMap(); renderSide(); };
+  q('#celPoint').onclick = () => pointSheet(null, { lat: c.lat, lon: c.lon, kind: c.post ? 5 : 6, name: c.name.slice(0, 12), note: c.post ? `Blokada SARIA ${c.post.post_id}: ${c.post.action || ''}` : `Cel do sprawdzenia: ${c.name}`, radius: c.post ? 0 : 100 });
+  if (q('#celStrip')) q('#celStrip').onclick = () => { linePts = simplifyLine([...celRoute.pts].reverse(), 25).slice(0, 40); lineFit = true; lineW = 50; lineSeg = 300; dtab = 'sektory'; store.set('dtab', dtab); selSector = null; edit = null; render(true); toast('Pas wzdłuż trasy od celu w stronę startu — ustaw szerokość i utwórz sektory', 4500); };
+  if (q('#celDel')) q('#celDel').onclick = () => { store.set('celeOwn', own.filter((y) => y.id !== c.id)); celSel = null; celRoute = null; updateMap(); renderSide(); };
+  all('[data-celrep]', (b) => (b.onclick = () => act(async () => {
+    const k = b.dataset.celrep, stamp = Date.now().toString(36), team = tname() || 'MeSAR';
+    const ok = k === 'post' ? await sendNote({ external_id: `mesar-post-${c.post.post_id}-${SP.version}-${stamp}`, lat: c.lat, lon: c.lon, description: `post ${c.post.post_id} obsadzony`, team })
+      : await sendTaskStatus(c.taskId, { external_id: `mesar-${c.taskId}-${k}-${stamp}`, status: k === 'w_toku' ? 'w_toku' : 'zakonczone', team_name: team, note: k === 'trasa' ? `trasa cel→PLS przebyta (${fmtDist(celRoute.len)})` : k === 'zakonczone' ? 'cel sprawdzony' : '' });
+    toast(ok ? 'Wysłano do skrzynki SARIA' : 'Nie udało się wysłać do SARIA' + (SP.err ? ': ' + SP.err : ''), 3500);
+  })));
+}
 /* Mapa dowódcy: pomiar linią — długość, azymut ostatniego odcinka, profil wysokości (model ok. 30 m, działa z zapisanych kafelków) */
 function renderMeas() {
   const el = $('measBox'); if (!el) return;
@@ -1366,6 +1494,7 @@ function lineSide(el) {
 }
 function renderSide() {
   const el = $('side'); if (!el) return;
+  if (dtab === 'cele') { celeSide(el); return; }
   if (linePts) { lineSide(el); return; }
   const drawing = !!drawPts, s = selSector ? A.sectors.get(selSector) : null;
   if (drawPts) { const btn = $('drawBtn'); if (btn) btn.textContent = `Rysuję… ${drawPts.length}/5`; }
@@ -1949,7 +2078,7 @@ function renderSos() {
 
 /* ---------- render ---------- */
 const SCR_R = { mapa: scrMapaR, meldunki: scrMeldunki, punkt: scrPunkt, start: scrStart, ustawienia: scrUstawienia, slady: scrSlady };
-const SCR_D = { warunki: scrWarunki, wywiad: scrWywiad, mapa: scrMapaD, zespoly: scrZespoly, sektory: scrSektory, zadania: scrZadania, znaleziska: scrZnaleziska, pokrycie: scrPokrycie, ustawienia: scrDUst };
+const SCR_D = { warunki: scrWarunki, wywiad: scrWywiad, mapa: scrMapaD, zespoly: scrZespoly, sektory: scrSektory, cele: scrCele, zadania: scrZadania, znaleziska: scrZnaleziska, pokrycie: scrPokrycie, ustawienia: scrDUst };
 let lastFull = 0, sosShown = false;
 function render(force) {
   applyTheme(); renderTabs();
@@ -1977,11 +2106,11 @@ function render(force) {
     return;
   }
   // inne zakładki dowódcy z mapą: częste zdarzenia (pozycje, dron, goście) tylko odświeżają warstwy — mapa nie skacze i nie gubi kafli
-  if (map && !force && me.isCmd && ['sektory', 'pokrycie', 'wywiad'].includes(dtab) && !(dtab === 'pokrycie' && Date.now() - lastFull > 60000)) {
+  if (map && !force && me.isCmd && ['sektory', 'cele', 'pokrycie', 'wywiad'].includes(dtab) && !(dtab === 'pokrycie' && Date.now() - lastFull > 60000)) {
     updateMap();
     if ($('hdrChips')) $('hdrChips').innerHTML = hdrChips();
     if ($('alarmBar')) { $('alarmBar').innerHTML = alarmBar(); bindAlarm(); }
-    if (dtab === 'sektory' && !focus) renderSide();
+    if (['sektory', 'cele'].includes(dtab) && !focus) renderSide();
     return;
   }
   if (focus && !force) return;
@@ -1997,7 +2126,7 @@ function render(force) {
   app.classList.toggle('cmd', me.isCmd);
   bind();
   if ($('map')) { const kv = keepView; ensureMap($('map')); updateMap(); setTimeout(() => { if (!map) return; map.invalidateSize(); if (kv) map.setView(kv.c, kv.z, { animate: false }); else { fittedAll = 0; fittedSector = null; } updateMap(); }, 60); }
-  if (me.isCmd && dtab === 'sektory') renderSide();
+  if (me.isCmd && ['sektory', 'cele'].includes(dtab)) renderSide();
   if (!me.isCmd && screen === 'punkt') drawCompass();
 }
 sar.on('change', () => render());
@@ -2098,6 +2227,7 @@ function bind() {
   if ($('sf9Btn')) $('sf9Btn').onclick = () => toast('Przełączanie na SF9 wymaga firmware MeSAR RPT (etap 2)', 3500);
   if ($('drawBtn')) $('drawBtn').onclick = () => { drawPts = drawPts ? null : []; selSector = null; edit = null; render(true); };
   if ($('undoBtn')) $('undoBtn').onclick = () => { drawPts.pop(); render(true); };
+  if ($('celAddBtn')) $('celAddBtn').onclick = () => { celAdd = !celAdd; celAddUi(); };
   if ($('lineBtn')) $('lineBtn').onclick = () => { linePts = linePts ? null : []; selSector = null; edit = null; render(true); };
   if ($('lineUndo')) $('lineUndo').onclick = () => { linePts.pop(); render(true); };
   if ($('measBtn')) $('measBtn').onclick = () => { measPts = measPts ? null : []; pointMode = false; render(true); };
