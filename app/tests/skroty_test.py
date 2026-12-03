@@ -24,6 +24,23 @@ with sync_playwright() as p:
     c.keyboard.press('Escape'); c.wait_for_timeout(300); assert c.locator('#measBox:not(.hidden)').count() == 0
     c.keyboard.press('n'); c.wait_for_timeout(500); assert dtab() == 'sektory' and 'Rysuję' in c.inner_text('#drawBtn')
     c.keyboard.press('Escape'); c.wait_for_timeout(300)
+    # edycja skrótów: kolizje i własne przypisanie
+    c.keyboard.press('?'); c.wait_for_selector('[data-kset="fit"]')
+    c.click('[data-kset="fit"]'); c.keyboard.press('a'); c.wait_for_timeout(1300)
+    assert 'Ten skrót ma już' in c.inner_text('#sheet'), c.inner_text('#sheet')[:300]
+    c.click('[data-kset="fit"]'); c.keyboard.press('g'); c.wait_for_timeout(1300)
+    assert 'zaczyna skróty dwuklawiszowe' in c.inner_text('#sheet')
+    c.click('[data-kset="fit"]'); c.keyboard.press('5'); c.wait_for_timeout(1300)
+    assert 'Cyfry 1–9' in c.inner_text('#sheet')
+    c.click('[data-kset="car"]'); c.keyboard.press('k'); c.wait_for_timeout(1300)
+    assert c.evaluate("JSON.parse(localStorage.getItem('mesar.keyMap')).car") == 'K'
+    c.click('[data-kset="go:lacznosc"]'); c.keyboard.press('x'); c.keyboard.press('l'); c.wait_for_timeout(300)
+    assert c.evaluate("JSON.parse(localStorage.getItem('mesar.keyMap'))['go:lacznosc']") == 'X L'
+    c.screenshot(path=f'{OUT}/skroty_edycja.png')
+    c.keyboard.press('Escape'); c.wait_for_timeout(200); c.keyboard.press('Escape'); c.wait_for_timeout(200)
+    c.keyboard.press('x'); c.keyboard.press('l'); c.wait_for_timeout(400); assert dtab() == 'lacznosc', dtab()
+    c.keyboard.press('k'); c.wait_for_timeout(500); assert dtab() == 'mapa', dtab()
+    c.keyboard.press('?'); c.wait_for_selector('#keyReset'); c.click('#keyReset'); c.keyboard.press('Escape'); c.wait_for_timeout(200)
     # pisanie w polu nie uruchamia skrótów
     c.keyboard.press('g'); c.keyboard.press('w'); c.wait_for_timeout(400); assert dtab() == 'wywiad'
     c.click('#acName') if c.locator('#acName').count() else c.locator('input').first.click()

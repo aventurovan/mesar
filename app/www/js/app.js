@@ -2537,22 +2537,91 @@ onAccount(() => {
 
 /* ---------- skróty klawiszowe dowódcy (laptop) ----------
  * Tylko widok i narzędzia — nic nie wysyła radiem i nie zmienia stanu akcji (Apel, SF9, wysyłanie sektorów i zadań,
- * zatwierdzanie i koniec akcji celowo bez skrótów). Nie działają przy pisaniu w polach. Lista: „?”. Wyłącznik: Ustawienia. */
-const KEYS = [
-  ['Ogólne', [['?', 'Lista skrótów'], ['G, potem litera', 'Zakładka: W wywiad · M mapa · Z zespoły · S sektory · C cele · D zadania · T tropy · P pokrycie · Ł/L łączność · R warunki · U ustawienia'], ['Esc', 'Przerwij narzędzie / zamknij okienko']]],
-  ['Alarmy', [['Shift + S', 'Pokaż aktywny SOS na mapie'], ['A', 'Pokaż najnowszy alarm (brak kontaktu, po czasie powrotu, SOS gościa)']]],
-  ['Mapa', [['F', 'Dopasuj do całej akcji'], ['1–9', 'Pokaż zespół nr 1–9 z listy zespołów'], ['W', 'Panel warstw'], ['L', 'Następny podkład z szybkiego przełącznika'], ['H', 'Podpisy przy znacznikach: pokaż / ukryj'], ['T', 'Ślady: 15 min → 1 h → 3 h → całe'], ['P', 'Pomiar'], ['N', 'Narysuj nowy sektor']]],
+ * zatwierdzanie i koniec akcji celowo nie mają akcji do skrótu). Nie działają przy pisaniu w polach. Lista i edycja: „?”.
+ * Skrót = jeden klawisz („F”, „Shift+S”, „1”) albo dwa po kolei („G Z”). Własne przypisania w `keyMap` {akcja: skrót | ''}. */
+const KEY_ACTIONS = [
+  // [id, grupa, opis, domyślny skrót]
+  ['help', 'Ogólne', 'Lista i edycja skrótów', '?'],
+  ['go:wywiad', 'Zakładki', 'Wywiad', 'G W'], ['go:mapa', 'Zakładki', 'Mapa', 'G M'], ['go:zespoly', 'Zakładki', 'Zespoły', 'G Z'], ['go:sektory', 'Zakładki', 'Sektory', 'G S'],
+  ['go:cele', 'Zakładki', 'Cele', 'G C'], ['go:zadania', 'Zakładki', 'Zadania', 'G D'], ['go:znaleziska', 'Zakładki', 'Tropy', 'G T'], ['go:pokrycie', 'Zakładki', 'Pokrycie', 'G P'],
+  ['go:lacznosc', 'Zakładki', 'Łączność', 'G L'], ['go:warunki', 'Zakładki', 'Warunki', 'G R'], ['go:ustawienia', 'Zakładki', 'Ustawienia', 'G U'],
+  ['sos', 'Alarmy', 'Pokaż aktywny SOS na mapie', 'Shift+S'], ['alarm', 'Alarmy', 'Pokaż najnowszy alarm', 'A'],
+  ['fit', 'Mapa', 'Dopasuj do całej akcji', 'F'], ['layers', 'Mapa', 'Panel warstw', 'W'], ['base', 'Mapa', 'Następny podkład', 'L'], ['labels', 'Mapa', 'Podpisy przy znacznikach', 'H'],
+  ['tracks', 'Mapa', 'Ślady: 15 min → 1 h → 3 h → całe', 'T'], ['measure', 'Mapa', 'Pomiar', 'P'], ['sector', 'Mapa', 'Narysuj nowy sektor', 'N'],
+  // bez domyślnego klawisza — do przypisania
+  ['car', 'Mapa', 'Pokaż wóz (bazę)', ''], ['rings', 'Mapa', 'Kręgi ISRID: pokaż / ukryj', ''], ['osm', 'Mapa', 'Obiekty OSM', ''], ['point', 'Mapa', 'Nowy punkt (dotknij mapy)', ''],
+  ['vis:ludzie', 'Na mapie', 'Ratownicy: pokaż / ukryj', ''], ['vis:slady', 'Na mapie', 'Ślady: pokaż / ukryj', ''], ['vis:sektory', 'Na mapie', 'Sektory: pokaż / ukryj', ''], ['vis:saria', 'Na mapie', 'Plan SARIA: pokaż / ukryj', ''], ['vis:all', 'Na mapie', 'Pokaż wszystkie warstwy akcji', ''],
+  ['theme', 'Ogólne', 'Dzień / noc', ''], ['full', 'Ogólne', 'Pełny ekran', ''], ['win:tablica', 'Ekrany', 'Okno: Tablica zespołów', ''], ['win:mapa', 'Ekrany', 'Okno: Mapa sztabowa', ''],
 ];
-const GO_KEYS = { w: 'wywiad', m: 'mapa', z: 'zespoly', s: 'sektory', c: 'cele', d: 'zadania', t: 'znaleziska', p: 'pokrycie', 'ł': 'lacznosc', l: 'lacznosc', r: 'warunki', u: 'ustawienia' };
+const KEY_FIXED = [['1–9', 'Pokaż zespół nr 1–9 z listy zespołów'], ['Esc', 'Przerwij narzędzie / zamknij okienko']]; // nie do zmiany
 function keysOn() { return store.get('keysOn', true); }
+const keyMap = () => store.get('keyMap', {});
+const keyOf = (id) => { const m = keyMap(); return id in m ? m[id] : (KEY_ACTIONS.find((x) => x[0] === id) || [])[3] || ''; };
+/* zapis skrótu: litery wielkie, „Shift+” przed literą/cyfrą, sekwencja ze spacją */
+function keyName(e) {
+  let k = e.key; if (k === ' ') k = 'Spacja';
+  if (k.length === 1) k = k.toUpperCase();
+  if (k === 'Ł' || k === 'ł') k = 'L';
+  return (e.shiftKey && k.length === 1 && /[A-Z0-9]/.test(k) ? 'Shift+' : '') + k;
+}
+const KEY_RESERVED = ['ESCAPE', 'ESC', 'TAB', 'ENTER', 'BACKSPACE', 'DELETE', 'SPACJA', 'ARROWUP', 'ARROWDOWN', 'ARROWLEFT', 'ARROWRIGHT', 'F5', 'F11', 'F12'];
+/* kolizje: ten sam skrót, klawisz pojedynczy = początek sekwencji, cyfry 1–9 (zespoły), klawisze systemowe */
+function keyConflict(id, combo) {
+  if (!combo) return null;
+  const parts = combo.split(' '), up = combo.toUpperCase();
+  if (parts.some((p) => KEY_RESERVED.includes(p.toUpperCase()))) return 'Ten klawisz jest zarezerwowany (Esc, Tab, Enter, strzałki, F5/F11/F12).';
+  if (parts.length === 1 && /^[1-9]$/.test(combo)) return 'Cyfry 1–9 pokazują zespoły z listy.';
+  for (const [oid, , name] of KEY_ACTIONS) {
+    if (oid === id) continue; const o = keyOf(oid); if (!o) continue; const op = o.split(' ');
+    if (o.toUpperCase() === up) return `Ten skrót ma już „${name}”.`;
+    if (parts.length === 1 && op.length === 2 && op[0].toUpperCase() === up) return `„${combo}” zaczyna skróty dwuklawiszowe (np. „${o}” — ${name}).`;
+    if (parts.length === 2 && op.length === 1 && op[0].toUpperCase() === parts[0].toUpperCase()) return `„${parts[0]}” to już osobny skrót („${name}”) — nie może zaczynać sekwencji.`;
+  }
+  return null;
+}
+function setKey(id, combo) { const m = { ...keyMap() }, def = (KEY_ACTIONS.find((x) => x[0] === id) || [])[3] || ''; if (combo === def) delete m[id]; else m[id] = combo; store.set('keyMap', m); }
+let keyCapture = null; // {id, keys:[], t, onDone}
 function keysSheet() {
   const el = openSheet('', () => {}), box = el.querySelector('.sheetbox');
-  box.innerHTML = `<div class="row between"><div class="t17">Skróty klawiszowe</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
-    <label class="row" style="gap:8px;align-items:center"><input type="checkbox" id="keysOn" ${keysOn() ? 'checked' : ''} style="width:22px;height:22px;min-height:0"><span class="t13">Skróty włączone na tym urządzeniu</span></label>
-    ${KEYS.map(([g, list]) => `<div class="sec">${g}</div><table class="tbl">${list.map(([k, d]) => `<tr><td style="width:150px"><kbd style="font:700 13px Inter,sans-serif;padding:3px 8px;border:1px solid var(--bord);border-radius:6px;background:var(--surf)">${k}</kbd></td><td>${d}</td></tr>`).join('')}</table>`).join('')}
-    <div class="t12 muted">Skróty nie działają podczas pisania w polach. Celowo bez skrótów: Apel, tryb SF9, wysyłanie sektorów i zadań, zatwierdzanie ratowników, koniec akcji.</div>`;
-  box.querySelector('[data-x]').onclick = () => el.remove();
-  box.querySelector('#keysOn').onchange = (e) => store.set('keysOn', e.target.checked);
+  let msg = '', filter = '';
+  const draw = () => {
+    const groups = [...new Set(KEY_ACTIONS.map((x) => x[1]))];
+    const kbd = (k) => (k ? k.split(' ').map((p) => `<kbd style="font:700 13px Inter,sans-serif;padding:3px 8px;border:1px solid var(--bord);border-radius:6px;background:var(--surf)">${esc(p)}</kbd>`).join(' ') : '<span class="t12 muted">brak</span>');
+    const cap = keyCapture ? keyCapture.id : null, q = filter.trim().toLowerCase();
+    box.innerHTML = `<div class="row between"><div class="t17">Skróty klawiszowe</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+      <div class="row" style="gap:10px;align-items:center;flex-wrap:wrap"><label class="row" style="gap:8px;align-items:center"><input type="checkbox" id="keysOn" ${keysOn() ? 'checked' : ''} style="width:22px;height:22px;min-height:0"><span class="t13">Włączone na tym urządzeniu</span></label><span class="grow"></span>
+        <input id="keyQ" value="${esc(filter)}" placeholder="Szukaj akcji…" style="max-width:220px;min-height:36px" aria-label="Szukaj akcji">${Object.keys(keyMap()).length ? '<button class="btn small" id="keyReset">Przywróć domyślne</button>' : ''}</div>
+      ${msg ? `<div class="t13 ${msg.startsWith('✓') ? 'ok' : 'bad'}" role="alert">${esc(msg)}</div>` : ''}
+      ${groups.map((g) => { const list = KEY_ACTIONS.filter((x) => x[1] === g && (!q || x[2].toLowerCase().includes(q) || keyOf(x[0]).toLowerCase().includes(q))); return list.length ? `<div class="sec">${g}</div><table class="tbl">${list.map(([id, , name, def]) => `<tr><td style="width:150px">${cap === id ? `<b class="acc">${keyCapture.keys.length ? esc(keyCapture.keys.join(' ')) + ' …' : 'Naciśnij klawisz…'}</b>` : kbd(keyOf(id))}</td><td>${esc(name)}${keyOf(id) !== def ? ' <span class="t12 muted">(własny)</span>' : ''}</td>
+          <td style="width:170px;text-align:right">${cap === id ? '<button class="btn small" data-kcancel>Anuluj</button>' : `<button class="btn small" data-kset="${id}">${keyOf(id) ? 'Zmień' : 'Przypisz'}</button>${keyOf(id) ? ` <button class="btn small" data-kclr="${id}" aria-label="Usuń skrót: ${esc(name)}">✕</button>` : ''}`}</td></tr>`).join('')}</table>` : ''; }).join('')}
+      ${!q ? `<div class="sec">Stałe</div><table class="tbl">${KEY_FIXED.map(([k, d]) => `<tr><td style="width:150px">${kbd(k)}</td><td>${d}</td><td></td></tr>`).join('')}</table>` : ''}
+      <div class="t12 muted">Zmień: naciśnij jeden klawisz (z Shift albo bez) albo dwa po kolei w ciągu sekundy (np. G, potem Z). Skróty z Ctrl i Alt zostają dla przeglądarki. Nie działają podczas pisania w polach. Apel, SF9, wysyłanie sektorów i zadań, zatwierdzanie i koniec akcji nie mają skrótów.</div>`;
+    box.querySelector('[data-x]').onclick = () => { keyCapture = null; el.remove(); };
+    box.querySelector('#keysOn').onchange = (e) => { store.set('keysOn', e.target.checked); render(); };
+    const qi = box.querySelector('#keyQ'); qi.oninput = () => { filter = qi.value; const pos = qi.selectionStart; draw(); const n = box.querySelector('#keyQ'); n.focus(); n.setSelectionRange(pos, pos); };
+    if (box.querySelector('#keyReset')) box.querySelector('#keyReset').onclick = () => { store.set('keyMap', {}); msg = '✓ Przywrócono domyślne skróty'; draw(); };
+    box.querySelectorAll('[data-kset]').forEach((b) => (b.onclick = () => { msg = ''; keyCapture = { id: b.dataset.kset, keys: [], t: 0, redraw: draw, done: (res) => { msg = res; draw(); if (res) toast(res, res.startsWith('✓') ? 2500 : 5000); } }; draw(); }));
+    box.querySelectorAll('[data-kclr]').forEach((b) => (b.onclick = () => { setKey(b.dataset.kclr, ''); msg = '✓ Usunięto skrót'; draw(); }));
+    if (box.querySelector('[data-kcancel]')) box.querySelector('[data-kcancel]').onclick = () => { keyCapture = null; msg = ''; draw(); };
+  };
+  draw();
+}
+/* przechwytywanie nowego skrótu w okienku edycji */
+let capTimer = null;
+function captureKey(e) {
+  const c = keyCapture; e.preventDefault(); e.stopPropagation();
+  if (e.key === 'Escape') { keyCapture = null; return c.done(''); }
+  if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(e.key)) return;
+  if (e.ctrlKey || e.altKey || e.metaKey) return c.done('Skróty z Ctrl, Alt i Cmd zostają dla przeglądarki.');
+  c.keys.push(keyName(e)); c.redraw();
+  clearTimeout(capTimer);
+  const finish = () => {
+    const combo = c.keys.slice(0, 2).join(' '), why = keyConflict(c.id, combo);
+    keyCapture = null;
+    if (why) return c.done(`Nie zapisano „${combo}”: ${why}`);
+    setKey(c.id, combo); c.done(`✓ Zapisano „${combo}” — ${(KEY_ACTIONS.find((x) => x[0] === c.id) || [])[2]}`);
+  };
+  if (c.keys.length >= 2 || c.keys[0].startsWith('Shift+') || c.keys[0] === '?') finish(); else capTimer = setTimeout(finish, 1000);
 }
 /* na mapie: przejdź do zakładki Mapa i pokaż miejsce / obszar */
 function showOnMap(pts, zoom = 17) {
@@ -2562,54 +2631,68 @@ function showOnMap(pts, zoom = 17) {
   if (!['mapa', 'sektory', 'cele'].includes(dtab)) { go('mapa'); setTimeout(doIt, 250); } else doIt();
   return true;
 }
-let goPending = 0;
+function runKey(id) {
+  const mapTab = ['mapa', 'sektory', 'cele', 'wywiad'].includes(dtab);
+  if (id.startsWith('go:')) return go(id.slice(3));
+  if (id.startsWith('vis:')) {
+    if (!visMapTab()) go('mapa');
+    if (id === 'vis:all') { store.set('mapVis', {}); store.set('ringsOn', true); } else setVis(id.slice(4), !visOn(id.slice(4)));
+    updateMap(); mountLayerUi(); if (layerDraw) layerDraw();
+    return toast(id === 'vis:all' ? 'Wszystkie warstwy akcji widoczne' : `${(KEY_ACTIONS.find((x) => x[0] === id) || [])[2].split(':')[0]}: ${visOn(id.slice(4)) ? 'widoczne' : 'ukryte'}`, 1500);
+  }
+  if (id.startsWith('win:')) { const w = window.open('ekran.html?okno=1#r=' + id.slice(4), 'mesar-ekran-' + id.slice(4), 'popup,width=1280,height=760'); if (!w) toast('Przeglądarka zablokowała nowe okno', 3000); return; }
+  switch (id) {
+    case 'help': return keysSheet();
+    case 'sos': { const m = [...A.members.values()].filter((x) => x.sos && x.lat != null).sort((a, b) => b.sos.since - a.sos.since)[0], g = (GS.list || []).find((x) => x.sos && x.lat != null);
+      if (!showOnMap([m ? [m.lat, m.lon] : g ? [g.lat, g.lon] : null])) toast('Brak aktywnego SOS', 2000); return; }
+    case 'alarm': { const a = [...A.alarms].filter((x) => !x.acked).sort((x, y) => y.at - x.at)[0] || [...A.alarms].sort((x, y) => y.at - x.at)[0];
+      if (!a) return toast('Brak alarmów', 2000);
+      const m = A.members.get(a.id), sec = a.kind === 'powrot' ? A.sectors.get(a.id) : null, gg = a.kind === 'gsos' ? (GS.list || []).find((x) => x.gid === a.id) : null, lc = a.kind === 'loc' ? GS.locs.find((x) => x.lid === a.id) : null;
+      showOnMap(sec ? (sec.points || []).map((p) => [p.lat, p.lon]) : gg ? [[gg.lat, gg.lon]] : lc ? [[lc.lat, lc.lon]] : m ? [[m.lat, m.lon]] : [], 16); return toast(alarmText(a), 4000); }
+    case 'fit': if (dtab !== 'mapa') return go('mapa'); fittedAll = -1; return fitAll();
+    case 'car': { const b = A.action ? [A.action.baseLat, A.action.baseLon] : null, cm = A.members.get(0); if (!showOnMap([cm && cm.lat != null ? [cm.lat, cm.lon] : b], 16)) toast('Brak pozycji wozu', 2000); return; }
+    case 'layers': if (!mapTab) go('mapa'); return setTimeout(layerSheet, mapTab ? 0 : 200);
+    case 'base': { if (!mapTab) return; const f = favBases(), i = f.indexOf(mapCfg().base); setLayers((x) => { x.base = f[(i + 1) % f.length]; }); return toast(BASES[mapCfg().base].name, 1500); }
+    case 'labels': if (!visMapTab()) return; setVis('podpisy', !visOn('podpisy')); updateMap(); mountLayerUi(); return toast(visOn('podpisy') ? 'Podpisy widoczne' : 'Podpisy po najechaniu', 1500);
+    case 'tracks': { if (!visMapTab()) return; const seq = [15, 60, 180, 0], cur = store.get('trackMin', 0), nx = seq[(seq.indexOf(cur) + 1) % seq.length]; store.set('trackMin', nx); updateMap(); if (layerDraw) layerDraw(); return toast('Ślady: ' + (TRACK_MIN.find(([v]) => v === nx) || [0, 'całe'])[1], 1500); }
+    case 'measure': if (dtab !== 'mapa') { go('mapa'); setTimeout(() => { measPts = []; render(true); }, 50); return; } measPts = measPts ? null : []; pointMode = false; return render(true);
+    case 'sector': if (dtab !== 'sektory') go('sektory'); drawPts = []; selSector = null; edit = null; return render(true);
+    case 'rings': store.set('ringsOn', !store.get('ringsOn', true)); return render(true);
+    case 'osm': if (dtab !== 'mapa') go('mapa'); return setTimeout(() => osmSheet(), 150);
+    case 'point': if (dtab !== 'mapa') go('mapa'); setTimeout(() => { pointMode = true; measPts = null; render(true); toast('Dotknij mapy, żeby dodać punkt', 2500); }, 100); return;
+    case 'theme': return document.querySelector('[data-themetg]')?.click();
+    case 'full': return (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
+  }
+}
+let keyPrefix = '', keyPrefixAt = 0;
 document.addEventListener('keydown', (e) => {
+  if (keyCapture) return captureKey(e);
   if (!me.isCmd || !keysOn() || e.ctrlKey || e.metaKey || e.altKey) return;
   const t = e.target, tag = (t && t.tagName) || '';
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag) || (t && t.isContentEditable)) return;
   if (document.getElementById('pinScreen') || document.getElementById('confirm')) return;
-  const k = e.key, lk = k.length === 1 ? k.toLowerCase() : k;
-  const done = () => { e.preventDefault(); };
-  if (k === 'Escape') {
+  if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(e.key)) return;
+  if (e.key === 'Escape') {
+    keyPrefix = '';
     if ($('sheet')) { $('sheet').remove(); layerDraw = null; document.body.classList.remove('lyopen'); if (map) setTimeout(() => map && map.invalidateSize(), 30); }
     if (measPts || drawPts || linePts || pointMode || lkpFull) { measPts = null; drawPts = null; linePts = null; pointMode = false; lkpFull = false; render(true); }
     return;
   }
-  if (Date.now() - goPending < 1500 && GO_KEYS[lk]) { goPending = 0; done(); return go(GO_KEYS[lk]); }
-  goPending = 0;
-  if (k === '?') { done(); return keysSheet(); }
-  if (k === 'S' && e.shiftKey) {
-    done(); const m = [...A.members.values()].filter((x) => x.sos && x.lat != null).sort((a, b) => b.sos.since - a.sos.since)[0];
-    const g = (GS.list || []).find((x) => x.sos && x.lat != null);
-    if (!showOnMap([m ? [m.lat, m.lon] : g ? [g.lat, g.lon] : null])) toast('Brak aktywnego SOS', 2000);
-    return;
+  const k = keyName(e), all = KEY_ACTIONS.map(([id]) => [id, keyOf(id).toUpperCase()]).filter(([, c]) => c);
+  if (keyPrefix && Date.now() - keyPrefixAt < 1500) {
+    const hit = all.find(([, c]) => c === (keyPrefix + ' ' + k).toUpperCase()); keyPrefix = '';
+    if (hit) { e.preventDefault(); return runKey(hit[0]); }
   }
-  if (e.shiftKey) return;
-  if (lk === 'g') { goPending = Date.now(); done(); return; }
-  if (lk === 'a') {
-    done(); const a = [...A.alarms].filter((x) => !x.acked).sort((x, y) => y.at - x.at)[0] || [...A.alarms].sort((x, y) => y.at - x.at)[0];
-    if (!a) return toast('Brak alarmów', 2000);
-    const m = A.members.get(a.id), sec = a.kind === 'powrot' ? A.sectors.get(a.id) : null, gg = a.kind === 'gsos' ? (GS.list || []).find((x) => x.gid === a.id) : null, lc = a.kind === 'loc' ? GS.locs.find((x) => x.lid === a.id) : null;
-    const pts = sec ? (sec.points || []).map((p) => [p.lat, p.lon]) : gg ? [[gg.lat, gg.lon]] : lc ? [[lc.lat, lc.lon]] : m ? [[m.lat, m.lon]] : [];
-    if (!showOnMap(pts, 16)) toast(alarmText(a), 4000); else toast(alarmText(a), 4000);
-    return;
-  }
-  if (/^[1-9]$/.test(k)) {
-    const tm = teamList()[+k - 1]; if (!tm) return;
-    done(); const pts = (tm.ids || []).map((id) => A.members.get(id)).filter((m) => m && m.lat != null).map((m) => [m.lat, m.lon]);
+  keyPrefix = '';
+  const one = all.find(([, c]) => c === k.toUpperCase());
+  if (one) { e.preventDefault(); return runKey(one[0]); }
+  if (all.some(([, c]) => c.startsWith(k.toUpperCase() + ' '))) { keyPrefix = k; keyPrefixAt = Date.now(); e.preventDefault(); return; }
+  if (/^[1-9]$/.test(e.key) && !e.shiftKey) {
+    const tm = teamList()[+e.key - 1]; if (!tm) return;
+    e.preventDefault(); const pts = (tm.ids || []).map((id) => A.members.get(id)).filter((m) => m && m.lat != null).map((m) => [m.lat, m.lon]);
     const sec = teamSectors(tm.no)[0];
-    if (!showOnMap(pts.length ? pts : sec ? sec.points.map((p) => [p.lat, p.lon]) : [], 17)) toast(`${tm.name || teamName(tm.no)}: brak pozycji i sektora`, 2500);
-    else toast(tm.name || teamName(tm.no), 1500);
-    return;
+    if (!showOnMap(pts.length ? pts : sec ? sec.points.map((p) => [p.lat, p.lon]) : [], 17)) toast(`${tm.name || teamName(tm.no)}: brak pozycji i sektora`, 2500); else toast(tm.name || teamName(tm.no), 1500);
   }
-  const mapTab = ['mapa', 'sektory', 'cele', 'wywiad'].includes(dtab);
-  if (lk === 'f') { done(); if (dtab !== 'mapa') { go('mapa'); return; } fittedAll = -1; fitAll(); return; }
-  if (lk === 'w') { if (!mapTab) return; done(); return layerSheet(); }
-  if (lk === 'l') { if (!mapTab) return; done(); const f = favBases(), i = f.indexOf(mapCfg().base); setLayers((x) => { x.base = f[(i + 1) % f.length]; }); return toast(BASES[mapCfg().base].name, 1500); }
-  if (lk === 'h') { if (!visMapTab()) return; done(); setVis('podpisy', !visOn('podpisy')); updateMap(); mountLayerUi(); return toast(visOn('podpisy') ? 'Podpisy widoczne' : 'Podpisy po najechaniu', 1500); }
-  if (lk === 't') { if (!visMapTab()) return; done(); const seq = [15, 60, 180, 0], cur = store.get('trackMin', 0); const nx = seq[(seq.indexOf(cur) + 1) % seq.length]; store.set('trackMin', nx); updateMap(); if (layerDraw) layerDraw(); return toast('Ślady: ' + (TRACK_MIN.find(([v]) => v === nx) || [0, 'całe'])[1], 1500); }
-  if (lk === 'p') { done(); if (dtab !== 'mapa') { go('mapa'); setTimeout(() => { measPts = []; render(true); }, 50); return; } measPts = measPts ? null : []; pointMode = false; return render(true); }
-  if (lk === 'n') { done(); if (dtab !== 'sektory') go('sektory'); drawPts = []; selSector = null; edit = null; return render(true); }
 });
 
 initScreens({ linkInfo: () => ({ radio: S.connected, radioName: S.connected ? radioName() : '', net: NS.state, peers: NS.peers, air: myAirPct(), demo: demo.on }) });
