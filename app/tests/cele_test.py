@@ -18,6 +18,7 @@ E6 = lambda v: round(v * 1e6)
 mid = [cel[0], pls[1]]
 ways = [[1, 'path', [E6(pls[0]), E6(pls[1]), E6((pls[0] + mid[0]) / 2), E6(pls[1]), E6(mid[0]), E6(mid[1])]], [2, 'track', [E6(mid[0]), E6(mid[1]), E6(cel[0]), E6(cel[1])]], [3, 'path', [E6(mid[0]), E6(mid[1]), E6(mid[0] + 0.01), E6(mid[1] - 0.01)]]]
 overpass = {'elements': [{'type': 'way', 'id': w[0], 'tags': {'highway': w[1]}, 'geometry': [{'lon': w[2][i] / 1e6, 'lat': w[2][i + 1] / 1e6} for i in range(0, len(w[2]), 2)]} for w in ways]}
+overpass['elements'].append({'type': 'node', 'id': 99, 'lat': pls[1] + 0.003, 'lon': pls[0] + 0.002, 'tags': {'amenity': 'shelter', 'name': 'Wiata testowa'}})
 errors = []
 try:
     with sync_playwright() as p:
@@ -38,6 +39,9 @@ try:
         assert 'P1' in side and 'gardło' in side and 'korytarz' in side and 'MeSAR ich nie liczy' in side, 'posty SARIA'
         assert 'bez kolejności' in side.lower() and 'nie jest ranking' in side, 'OSM oddzielone od celów SARIA'
         assert pg.locator('.postmk').count() == 3 and pg.locator('.celmk').count() == 2, 'znaczniki na mapie'
+        # miejsca z mapy pod profil (Overpass w atrapie zwraca drogi — jako „obiekty” wystarczą do sprawdzenia listy)
+        pg.click('#celOsmGet'); pg.wait_for_timeout(1500)
+        assert pg.locator('[data-celosm]').count() >= 1, 'miejsca OSM na liście'
         # cel SARIA → trasa po drogach
         pg.click('[data-celsaria="pt-cel-0"]'); pg.wait_for_selector('#celStrip', timeout=8000)
         side = pg.inner_text('#side'); straight = math.hypot((cel[0] - pls[0]) * 111320 * math.cos(math.radians(pls[1])), (cel[1] - pls[1]) * 111320)

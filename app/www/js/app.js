@@ -1337,9 +1337,10 @@ function scrSektory() {
 let celFit = false;
 let celSel = null, celRoute = null, celBusy = false, celErr = '', celAdd = false, celTeam = 0, celSeq = 0;
 const celStart = () => { const p = sariaCfg().actionId && SP.plan ? planPls() : null; return p ? { lat: p.lat, lon: p.lon, src: 'SARIA' } : wyw.lkp ? { ...wyw.lkp, src: 'wywiad' } : A.action && A.action.baseLat != null ? { lat: A.action.baseLat, lon: A.action.baseLon, src: 'akcja' } : null; };
-function celOsm() {   // miejsca z mapy pod profil: tylko te w zasięgu kręgu 95% (albo 5 km), posortowane wg odległości — to nie jest ranking
+const celR = () => Math.max(1500, Math.min(4000, (myRings()[2] || 2000) * 1.3));   // zasięg miejsc z mapy: trochę ponad krąg 75%, 1,5–4 km
+function celOsm() {   // miejsca z mapy pod profil: tylko te w zasięgu celR(), posortowane wg odległości — to nie jest ranking
   const st = celStart(); if (!st) return [];
-  const R = Math.max(1500, Math.min(8000, (myRings()[3] || 5000)));
+  const R = celR();
   return OS.list.map((o) => ({ o, d: distM(st, o) })).filter((x) => x.d <= R).sort((a, b) => a.d - b.d).slice(0, 40);
 }
 function pickCel(c) {
@@ -1432,9 +1433,9 @@ function celeSide(el) {
   all('[data-celteam]', (b) => (b.onclick = () => { celTeam = celTeam === +b.dataset.celteam ? 0 : +b.dataset.celteam; renderSide(); }));
   q('#celOsmGet').onclick = () => act(async () => {
     setOsmCats(OSM_PRESETS[presetFor(wyw.profile)] || OSM_PRESETS.zagrozenia);
-    const R = Math.max(1500, Math.min(8000, myRings()[3] || 5000)), dLat = R / 111320, dLon = dLat / Math.cos(st.lat * Math.PI / 180);
-    await loadOsm(L.latLngBounds([st.lat - dLat, st.lon - dLon], [st.lat + dLat, st.lon + dLon])); updateMap(); renderSide();
-    if (OS.err) toast(OS.err, 4000);
+    const R = celR(), dLat = R / 111320, dLon = dLat / Math.cos(st.lat * Math.PI / 180);
+    try { await loadOsm({ s: st.lat - dLat, n: st.lat + dLat, w: st.lon - dLon, e: st.lon + dLon }); } finally { updateMap(); renderSide(); }
+    if (!celOsm().length) toast('W tym zasięgu mapa OSM nie ma miejsc z kategorii dla tego profilu', 3500);
   });
   if (!c) return;
   q('#celX').onclick = () => { celSel = null; celRoute = null; celSeq++; updateMap(); renderSide(); };
