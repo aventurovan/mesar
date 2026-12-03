@@ -39,7 +39,7 @@ To companion z polskim ekranem MC SF6 i mapperem. Pierwsza strona to **SAR** (jo
 
 **Akcja:** radio dołącza samo, gdy usłyszy ramkę AKCJA od dowódcy. Bez akcji nie wysyła meldunków, bo nie zna punktu bazowego.
 
-## Companion SAR (Elecrow ThinkNode M1) — firmware 0.3.1
+## Companion SAR (Elecrow ThinkNode M1) — firmware 0.3.2
 
 Ta sama logika SAR co w Wio Tracker L1 (`SarCore`), osobny ekran `companion_sar/ui-m1/` według makiety zatwierdzonej 3.12.2026. Companion MeshCore w presecie **SF6** (869,618 MHz, BW 62,5 kHz), Bluetooth do aplikacji MeSAR; kanał akcji (prywatny, z kluczem) ustawia aplikacja.
 
@@ -48,7 +48,7 @@ Baza 1.19 jest dla M1 konieczna: w 1.18 drugi przycisk miał zły pin (11 zamias
 **Przyciski** (podpisy są zawsze na dolnym pasku ekranu):
 - **● górny:** wybierz / potwierdź; **przytrzymanie 3 s = SOS** (na każdym ekranie).
 - **▼ dolny:** dalej; **przytrzymanie 2 s = wstecz**; w trakcie SOS przytrzymanie 2 s = odwołanie.
-- Który fizyczny przycisk jest „górny”, nie było sprawdzone na urządzeniu — **Ustawienia → Ręka** zamienia przyciski miejscami, **Obrót ekranu** obraca obraz o 180°.
+- Górny (●) to przycisk 2 (pin 39), dolny (▼) to przycisk 1 (pin 42) — sprawdzone na urządzeniu 3.12.2026 (w 0.3.1 były odwrotnie). **Ustawienia → Ręka: lewa** zamienia przyciski miejscami, **Obrót ekranu** obraca obraz o 180°.
 
 **Ekrany:**
 - **Start:** logo MeSAR, w odwróconym pasku „Ratownik N · fw wersja” (4 s albo do naciśnięcia).

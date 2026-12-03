@@ -16,7 +16,7 @@
 #include <Arduino.h>
 #include <Mesh.h>
 
-#define SAR_FW_VERSION "0.3.1"
+#define SAR_FW_VERSION "0.3.2"
 
 namespace sar {
   enum Type : uint8_t { POS = 1, REPORT = 2, ACK = 3, APEL = 4, APEL_REPLY = 5, SOS = 6, SOS_END = 7, SECTOR = 8, SECTOR_STATUS = 9, ACTION = 10, TEAM = 0x10, HELLO = 0x11 };

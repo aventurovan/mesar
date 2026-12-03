@@ -228,7 +228,7 @@ void UITask::loop() {
   bool swap = sarCore.ui(2) != 0;
   for (int i = 0; i < 2; i++) {
     Btn& b = _b[i]; if (b.pin == 255) continue;
-    bool upper = (i == 0) != swap;
+    bool upper = (i == 1) != swap;   // sprawdzone na urządzeniu 3.12.2026: górny (●) to przycisk 2 (pin 39), dolny (▼) to przycisk 1 (pin 42)
     bool d = digitalRead(b.pin) == LOW;
     if (d && !b.down) { b.down = true; b.done = false; b.t0 = now; light(); }
     if (d && b.down && !b.done && now - b.t0 >= (upper ? SOS_HOLD_MS : BACK_HOLD_MS)) {
