@@ -26,6 +26,7 @@ import { routeBetween, simplify as simplifyLine } from './routes.js';
 import { ACC, apiReady, canCommand, refreshAccount, logout, onAccount, hasAccountPin, verifyAccountPin, setAccountPin, groupChannel, needLogin, isDevice, accountLabel, loginPassword, pairDevice, forgotPassword, updateMe, whoIs } from './account.js';
 import { guests, GS, startGuestDemo, guestsOn, guestsAvailable, openGuests, closeGuests, decide as guestDecide, pushPoints as guestPoints, photoUrl as guestPhoto, guestName, startPolling as guestPoll, newLocator, locSay, locStop, locName, LOC_STATE } from './guests.js';
 import QR from '../vendor/qrcode.js';
+import { chat, messages as chatMsgs, unread as chatUnread, markSeen as chatSeen, sendChat, convOf as chatConvOf, pendingOut as chatPending, clearChat } from './chat.js';
 import { screens, SCR, initScreens, addLink, removeLink, screenUrl, pairScreen, endScreens, OUR_LINK } from './screens.js';
 import { osm, OS, OSM_CATS, OSM_PRESETS, presetFor, catOf, setOsmCats, setOsmOn, clearOsm, loadOsm, localJson, osmTitle, TAG_PL, osmUrl, osmEditUrl } from './osm.js';
 import { car, C, setCarRpt, loadRepeaters, pingCar, startCarLink, snrClass, fmtDb } from './carlink.js';
@@ -219,6 +220,7 @@ const DTABS = [['wywiad', 'Wywiad'], ['mapa', 'Mapa'], ['zespoly', 'Zespoły'], 
 const ll = (lat, lon) => fmtLL(lat, lon, store.get('coordFmt', 'dd'));
 /* Wywiad: ostatnie znane miejsce — mapa na cały ekran, współrzędne albo adres */
 let lkpFull = false;
+let chatOpen = false, chatConv = null; // czat akcji (panel)
 const lkpHint = () => (wyw.lkp ? `${ll(wyw.lkp.lat, wyw.lkp.lon)} · dotknij mapy, by przesunąć punkt` : 'Dotknij mapy, by wskazać miejsce');
 function setLkp(lat, lon, zoom) {
   wyw.lkp = { lat, lon }; store.set('wywiad', wyw); updateMap();
@@ -736,7 +738,7 @@ function scrMapaR() {
   return `<div class="screen">
     <div class="mapfull"><div id="map" class="map"></div></div>
     <div class="ov-top">
-      <div class="card row between" style="padding:12px 14px;flex-direction:row;align-items:center">${head}${carChip()}</div>
+      <div class="card row between" style="padding:12px 14px;flex-direction:row;align-items:center">${head}<span class="row" style="gap:8px;align-items:center">${A.action ? chatBtn() : ''}${carChip()}</span></div>
       ${act && !amApproved() ? `<div class="card" style="padding:10px 14px;border-color:var(--warn)">${approvalLine()}</div>` : ''}
       <div class="row"><div class="pill">${esc(radioName())} · <b>${batTxt(bat)}</b></div><div class="pill">Szum · <b>${demo.on ? "−112" : C.noise != null ? String(C.noise).replace("-", "−") : "—"}</b></div><div class="pill">${pos.src === 'wio' ? 'GPS Wio' : 'GPS'} · <b>${pos.acc != null ? '±' + Math.round(pos.acc) + ' m' : '—'}</b></div></div>
     </div>
@@ -845,6 +847,7 @@ function scrStart() {
     ${offer}${action}
     <button class="menuitem" data-go="mapa">${svg(IC.map)}MAPA</button>
     <button class="menuitem" data-go="slady">${svg(IC.route)}MOJE ŚLADY</button>
+    ${A.action ? `<button class="menuitem" data-chat>${svg(IC.route).replace(/<path[^>]*>/g, '')}CZAT${chatUnread() ? ` <span class="badge">${chatUnread()}</span>` : ''}</button>` : ''}
     ${A.action && !demo.full ? '' : `<button class="menuitem" id="fullDemoBtn">${svg(IC.map)}${demo.full ? 'ZAKOŃCZ DEMO AKCJI' : 'DEMO AKCJI (ĆWICZENIE)'}</button>`}
     <button class="menuitem" data-go="ustawienia">${svg(IC.gear)}USTAWIENIA</button>
   </div></div>
@@ -973,7 +976,7 @@ function dHeader() {
   const act = A.action;
   const sub = dtab === 'mapa' && act ? `<span data-clock="${act.startedAt}">${fmtClock(Date.now() - act.startedAt)}</span> · ${S.self?.sf ? 'SF' + S.self.sf : 'SF6'} · ${esc(channelCfg().name)} · tryb akcji` : act && dtab !== 'wywiad' ? DSUB[dtab] || '' : DSUB[dtab] || 'brak akcji';
   return `<div class="dhead"><div class="row" style="gap:14px;min-width:0"><h1>${act ? esc(act.name) : '[Nazwa akcji]'}</h1><span class="t13 muted" style="white-space:nowrap">${sub}</span></div>
-    <div class="row"><span id="hdrChips" class="row">${hdrChips()}</span>${themeBtn()}${innerWidth >= 900 && keysOn() ? '<button class="ibtn" id="keysBtn" aria-label="Skróty klawiszowe" title="Skróty klawiszowe (?)" style="font-weight:800;font-size:18px">?</button>' : ''}<button class="ibtn" data-go="ustawienia" aria-label="Ustawienia">${svg(IC.gear)}</button><button class="btn small" id="sf9Btn" style="min-height:44px">Tryb awaryjny SF9</button><button class="btn acc small" id="apelBtn" style="min-height:44px;min-width:80px">Apel</button></div></div>
+    <div class="row"><span id="hdrChips" class="row">${hdrChips()}</span>${A.action ? chatBtn() : ''}${themeBtn()}${innerWidth >= 900 && keysOn() ? '<button class="ibtn" id="keysBtn" aria-label="Skróty klawiszowe" title="Skróty klawiszowe (?)" style="font-weight:800;font-size:18px">?</button>' : ''}<button class="ibtn" data-go="ustawienia" aria-label="Ustawienia">${svg(IC.gear)}</button><button class="btn small" id="sf9Btn" style="min-height:44px">Tryb awaryjny SF9</button><button class="btn acc small" id="apelBtn" style="min-height:44px;min-width:80px">Apel</button></div></div>
     <div class="dtabs">${DTABS.map(([k, n]) => `<button data-go="${k}" class="${dtab === k ? 'on' : ''}">${n}${k === 'znaleziska' && clues().length ? ` <span class="badge">${clues().length}</span>` : ''}</button>`).join('')}</div>
     <div id="alarmBar">${alarmBar()}</div>`;
 }
@@ -2073,6 +2076,7 @@ async function stopFullDemo() {
   if (A.action) await endAction().catch(() => {});
   if (guestsOn()) await closeGuests().catch(() => {});
   await endScreens().catch(() => {});
+  clearChat();
   resetLocal(); stopDemo(); updTransport(); startNet(channelCfg().secret);
   toast('Demo zakończone', 2500); render(true);
 }
@@ -2215,6 +2219,7 @@ const SCR_D = { warunki: scrWarunki, wywiad: scrWywiad, mapa: scrMapaD, zespoly:
 let lastFull = 0, sosShown = false;
 function render(force) {
   applyTheme(); renderTabs();
+  if (chatOpen && !A.action) { chatOpen = false; renderChat(); }
   if (!!A.mySos !== sosShown || A.mySos) { sosShown = !!A.mySos; renderSos(); }
   const focus = document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName);
   if (map && !force && ((!me.isCmd && screen === 'mapa') || (me.isCmd && dtab === 'mapa'))) {
@@ -2382,6 +2387,7 @@ function bind() {
       await endAction();
       if (me.isCmd && guestsOn()) await closeGuests().catch(() => {});
       if (me.isCmd) await endScreens().catch(() => {});
+      clearChat();
       if (me.isCmd) { for (const k of Object.keys(wyw)) if (k !== 'profile') delete wyw[k]; store.set('wywiad', wyw); render(true); }
     });
   };
@@ -2535,6 +2541,70 @@ onAccount(() => {
   if (!canCommand() && me.isCmd) { me.id = store.get('rescuerId', 10 + Math.floor(Math.random() * (MAX_ID - 10))); pushSarVars(me.id, me.team); destroyMap(); toast('Konto ratownika — przełączono na rolę ratownika', 4000); render(true); }
   const rc = document.getElementById('pinScreen'); if (rc && !store.get('roleChosen', false)) { rc.remove(); roleChooser(); } if (dtab === 'ustawienia' || screen === 'ustawienia') render(true); });
 
+
+/* ---------- czat akcji (tylko internet) ---------- */
+function chatBtn() {
+  const n = chatUnread();
+  return `<button class="btn small ${chatOpen ? 'on' : ''}" data-chat aria-label="Czat${n ? ', nieprzeczytane: ' + n : ''}" style="min-height:40px;${n ? 'border-color:var(--acc)' : ''}">Czat${n ? ` <span class="badge">${n}</span>` : ''}</button>`;
+}
+const convName = (c) => c === 'all' ? 'Wszyscy' : c === 'cmd' ? 'Dowódca' : c[0] === 't' ? teamName(+c.slice(1)) : label(+c.slice(1)) + (teamOf(+c.slice(1)) ? ' · ' + teamName(teamOf(+c.slice(1))) : '');
+function chatConvs() {
+  if (!me.isCmd) { const t = teamOf(me.id); return ['cmd', ...(t ? ['t' + t] : []), 'all']; }
+  const people = [...new Set(chatMsgs().map((m) => chatConvOf(m)).filter((c) => c[0] === 'r'))];
+  return ['all', ...teamList().map((t) => 't' + t.no), ...people];
+}
+function readTxt(m) {
+  if (!m.out && m.f !== me.id) return '';
+  if (!m.sent) return '<span class="warn">czeka na internet</span>';
+  const rd = (m.rd || []).length;
+  if (m.to === 'cmd' || m.to[0] === 'r') return rd ? '<span class="ok">przeczytane</span>' : 'wysłane';
+  if (m.to[0] === 't') { const t = teamList().find((x) => x.no === +m.to.slice(1)); const n = t ? (t.ids || []).filter((id) => id !== me.id).length : 0; return `przeczytało ${rd}${n ? '/' + n : ''}`; }
+  return `przeczytało ${rd}`;
+}
+function chatHtml() {
+  const convs = chatConvs(); if (!chatConv || !convs.includes(chatConv)) chatConv = convs[0];
+  const msgs = chatMsgs(chatConv), canAll = me.isCmd, online = netOn();
+  const others = me.isCmd ? [...A.members.values()].filter((m) => m.id && !convs.includes('r' + m.id)) : [];
+  return `<div class="row between" style="gap:8px"><b class="t17">Czat akcji</b><span class="t12 ${online ? 'ok' : 'warn'}">${online ? 'internet' : 'bez internetu — wiadomości poczekają'}${chatPending() ? ' · w kolejce ' + chatPending() : ''}</span><button class="ibtn" data-chatx aria-label="Zamknij czat">✕</button></div>
+    <div class="t12 muted">Tylko przez internet — nie zajmuje radia. Pilne (SOS, apel, wiadomość do wszystkich na radiach) zostają w radiu.</div>
+    <div class="chips" role="tablist" aria-label="Rozmowy">${convs.map((c) => { const n = chatUnread(c); return `<button class="chipsel ${c === chatConv ? 'on' : ''}" role="tab" aria-selected="${c === chatConv}" data-conv="${c}">${esc(convName(c))}${n ? ` <span class="badge">${n}</span>` : ''}</button>`; }).join('')}
+      ${others.length ? `<select id="chatNew" aria-label="Napisz do ratownika" style="min-height:36px;max-width:170px;padding:4px 8px;font-size:14px"><option value="">+ do ratownika…</option>${others.map((m) => `<option value="r${m.id}">${esc(label(m.id))}${teamOf(m.id) ? ' · ' + esc(teamName(teamOf(m.id))) : ''}</option>`).join('')}</select>` : ''}</div>
+    <div id="chatList" class="chatlist" aria-live="polite">${msgs.length ? msgs.map((m) => { const mine = m.f === me.id; return `<div class="cmsg ${mine ? 'mine' : ''}"><div class="t12 muted">${mine ? 'Ty' : esc(label(m.f))}${chatConv === 'all' && m.to !== 'all' ? '' : ''} · ${hhmm(m.ts)}${mine ? ' · ' + readTxt(m) : ''}</div><div class="cbody">${esc(m.x).replace(/\n/g, '<br>')}</div></div>`; }).join('') : `<div class="t13 muted" style="padding:12px 0">Brak wiadomości w rozmowie „${esc(convName(chatConv))}”.</div>`}</div>
+    ${chatConv === 'all' && !canAll ? '<div class="t13 muted">Do wszystkich pisze dowódca. Ty piszesz do dowódcy albo do swojego zespołu.</div>' : `<div class="row" style="gap:8px;align-items:flex-end"><textarea id="chatIn" rows="2" maxlength="500" placeholder="Wiadomość do: ${esc(convName(chatConv))}" style="flex:1;min-height:48px;resize:vertical"></textarea><button class="btn acc" id="chatSend">Wyślij</button></div>`}`;
+}
+function renderChat(keepInput = true) {
+  let el = $('chatPanel');
+  const wasOpen = document.body.classList.contains('chatopen');
+  if (!chatOpen || !A.action) { if (el) el.remove(); document.body.classList.remove('chatopen'); if (wasOpen && map) setTimeout(() => map && map.invalidateSize(), 30); return; }
+  const prev = keepInput && $('chatIn') ? $('chatIn').value : '', focused = document.activeElement && document.activeElement.id === 'chatIn';
+  if (!el) { el = document.createElement('div'); el.id = 'chatPanel'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Czat akcji'); document.body.appendChild(el); }
+  document.body.classList.add('chatopen'); if (!wasOpen && map) setTimeout(() => map && map.invalidateSize(), 30);
+  el.innerHTML = chatHtml();
+  const db = document.querySelector('.dbody'); if (me.isCmd && db && innerWidth >= 900) el.style.top = Math.round(db.getBoundingClientRect().top) + 'px'; else el.style.top = '';
+  const list = el.querySelector('#chatList'); list.scrollTop = list.scrollHeight;
+  chatSeen(chatConv);
+  el.querySelector('[data-chatx]').onclick = () => { chatOpen = false; renderChat(); render(); };
+  el.querySelectorAll('[data-conv]').forEach((b) => (b.onclick = () => { chatConv = b.dataset.conv; renderChat(false); }));
+  const nw = el.querySelector('#chatNew'); if (nw) nw.onchange = () => { if (nw.value) { chatConv = nw.value; renderChat(false); setTimeout(() => $('chatIn')?.focus(), 30); } };
+  const inp = el.querySelector('#chatIn');
+  if (inp) {
+    inp.value = prev; if (focused) { inp.focus(); inp.setSelectionRange(prev.length, prev.length); }
+    const send = () => { const t = inp.value.trim(); if (!t) return; if (sendChat(chatConv, t)) { inp.value = ''; renderChat(false); $('chatIn')?.focus(); } };
+    el.querySelector('#chatSend').onclick = send;
+    inp.onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } if (e.key === 'Escape') { chatOpen = false; renderChat(); render(); } };
+  }
+}
+function openChat(conv) { chatOpen = true; if (conv) chatConv = conv; renderChat(); render(); setTimeout(() => $('chatIn')?.focus(), 50); }
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-chat]'); if (b) { if (chatOpen) { chatOpen = false; renderChat(); render(); } else openChat(); } });
+const chatBadges = () => document.querySelectorAll('#app [data-chat]').forEach((b) => { if (b.classList.contains('menuitem')) return; const t = document.createElement('div'); t.innerHTML = chatBtn(); b.replaceWith(t.firstElementChild); });
+chat.on('change', () => { if (chatOpen) renderChat(); chatBadges(); if (!me.isCmd && screen === 'start') render(); });
+chat.on('msg', (m) => {
+  const c = chatConvOf(m);
+  if (chatOpen && chatConv === c) return;
+  toast(`Czat · ${label(m.f)}${m.to === 'all' ? ' (do wszystkich)' : ''}: ${m.x.slice(0, 80)}`, 5000);
+  try { navigator.vibrate?.(120); } catch { /* nic */ }
+});
+
 /* ---------- skróty klawiszowe dowódcy (laptop) ----------
  * Tylko widok i narzędzia — nic nie wysyła radiem i nie zmienia stanu akcji (Apel, SF9, wysyłanie sektorów i zadań,
  * zatwierdzanie i koniec akcji celowo nie mają akcji do skrótu). Nie działają przy pisaniu w polach. Lista i edycja: „?”.
@@ -2551,7 +2621,7 @@ const KEY_ACTIONS = [
   // bez domyślnego klawisza — do przypisania
   ['car', 'Mapa', 'Pokaż wóz (bazę)', ''], ['rings', 'Mapa', 'Kręgi ISRID: pokaż / ukryj', ''], ['osm', 'Mapa', 'Obiekty OSM', ''], ['point', 'Mapa', 'Nowy punkt (dotknij mapy)', ''],
   ['vis:ludzie', 'Na mapie', 'Ratownicy: pokaż / ukryj', ''], ['vis:slady', 'Na mapie', 'Ślady: pokaż / ukryj', ''], ['vis:sektory', 'Na mapie', 'Sektory: pokaż / ukryj', ''], ['vis:saria', 'Na mapie', 'Plan SARIA: pokaż / ukryj', ''], ['vis:all', 'Na mapie', 'Pokaż wszystkie warstwy akcji', ''],
-  ['theme', 'Ogólne', 'Dzień / noc', ''], ['full', 'Ogólne', 'Pełny ekran', ''], ['win:tablica', 'Ekrany', 'Okno: Tablica zespołów', ''], ['win:mapa', 'Ekrany', 'Okno: Mapa sztabowa', ''],
+  ['chat', 'Ogólne', 'Czat akcji: otwórz / zamknij', 'C'], ['theme', 'Ogólne', 'Dzień / noc', ''], ['full', 'Ogólne', 'Pełny ekran', ''], ['win:tablica', 'Ekrany', 'Okno: Tablica zespołów', ''], ['win:mapa', 'Ekrany', 'Okno: Mapa sztabowa', ''],
 ];
 const KEY_FIXED = [['1–9', 'Pokaż zespół nr 1–9 z listy zespołów'], ['Esc', 'Przerwij narzędzie / zamknij okienko']]; // nie do zmiany
 function keysOn() { return store.get('keysOn', true); }
@@ -2661,6 +2731,7 @@ function runKey(id) {
     case 'osm': if (dtab !== 'mapa') go('mapa'); return setTimeout(() => osmSheet(), 150);
     case 'point': if (dtab !== 'mapa') go('mapa'); setTimeout(() => { pointMode = true; measPts = null; render(true); toast('Dotknij mapy, żeby dodać punkt', 2500); }, 100); return;
     case 'theme': return document.querySelector('[data-themetg]')?.click();
+    case 'chat': if (!A.action) return toast('Czat działa w trakcie akcji', 2000); if (chatOpen) { chatOpen = false; renderChat(); return render(); } return openChat();
     case 'full': return (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
   }
 }
