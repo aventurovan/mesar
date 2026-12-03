@@ -8,14 +8,6 @@
 //   {"t":"rid","mac":"…","id":"…","op":"…","lat":…,"lon":…,"alt":…,"h":…,"spd":…,"dir":…,"vs":…,"st":…,"plat":…,"plon":…,"rssi":…,"src":"wifi|nan|ble"}
 // oraz co 5 s {"t":"hb","n":<liczba dronów>,"ch":<kanał>,"up":<s>,"v":"…"}.
 // Wyjście: USB (115200) i Bluetooth LE Nordic UART („MeSAR-RID”, powiadomienia na 6E400003).
-//
-// Tryb „szukaj telefonu” (polecenie z aplikacji przez USB albo zapis na 6E400002, jedna linia):
-//   find ssid=<sieć domowa>\tpass=<hasło>\tmac=<12 hex>      (pola opcjonalne, oddzielone tabulatorem)   ·   find off
-//   • zapytania sond Wi-Fi (probe request) z nazwą sieci domowej → {"t":"dev","k":"probe","rssi":…}
-//   • znany adres MAC (np. zegarek / opaska z Bluetooth albo telefon z adresem z routera) → {"t":"dev","k":"mac","src":"wifi|ble","rssi":…}
-//   • z hasłem: punkt dostępu o nazwie sieci domowej (przynęta) — telefon z zapisaną siecią łączy się sam → {"t":"dev","k":"ap","rssi":…}
-//     (kanał 6, bez przełączania kanałów; tylko za zgodą rodziny — do sprawdzenia prawnego)
-//   • co 2 s {"t":"near","wifi":<urządzeń Wi-Fi w 10 s>,"ble":<urządzeń BLE w 10 s>,"best":<najsilniejszy RSSI>} — tylko liczby, bez adresów obcych osób.
 #include <Arduino.h>
 #include <WiFi.h>
 #include <esp_wifi.h>
@@ -33,23 +25,6 @@ static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
 // ---------- kolejka surowych ramek z callbacku Wi-Fi (callback musi być krótki) ----------
 struct Raw { uint8_t mac[6]; int8_t rssi; uint8_t kind; uint16_t len; uint8_t data[300]; };
 static QueueHandle_t rawQ;
-
-// ---------- szukanie telefonu ----------
-static volatile bool findOn = false, findAp = false, findHasMac = false;
-static char findSsid[33] = "", findPass[65] = "";
-static uint8_t findMac[6];
-static uint8_t findSsidLen = 0;
-struct Seen { uint32_t h; uint32_t at; };
-static Seen seenW[96], seenB[96];
-static volatile int8_t bestRssi = -127;
-static uint32_t hashMac(const uint8_t* m) { uint32_t h = 2166136261u; for (int i = 0; i < 6; i++) { h ^= m[i]; h *= 16777619u; } return h ? h : 1; }
-static void IRAM_ATTR note(Seen* t, const uint8_t* m, int8_t rssi) {
-  uint32_t h = hashMac(m), now = millis(); int slot = -1, old = 0;
-  for (int i = 0; i < 96; i++) { if (t[i].h == h) { t[i].at = now; slot = i; break; } if (t[i].at < t[old].at) old = i; }
-  if (slot < 0) { t[old].h = h; t[old].at = now; }
-  if (rssi > bestRssi) bestRssi = rssi;
-}
-static int countSeen(Seen* t, uint32_t now) { int n = 0; for (int i = 0; i < 96; i++) if (t[i].h && now - t[i].at < 10000) n++; return n; }
 
 static Drone* find(const uint8_t* mac, bool create) {
   int free_ = -1, oldest = 0;
@@ -81,19 +56,6 @@ static void IRAM_ATTR onWifi(void* buf, wifi_promiscuous_pkt_type_t type) {
   if (len < 40) return;
   uint8_t sub = f[0];
   uint8_t kind = 0;
-  if (findOn) {
-    const uint8_t* src = f + 10;
-    if (sub == 0x40) {   // zapytanie sondy: liczymy urządzenia; nazwa sieci domowej = trop
-      note(seenW, src, pk->rx_ctrl.rssi);
-      if (findSsidLen && len > 26 && f[24] == 0 && f[25] == findSsidLen && memcmp(f + 26, findSsid, findSsidLen) == 0) kind = 3;
-    }
-    if (!kind && findHasMac && memcmp(src, findMac, 6) == 0) kind = 4;
-    if (kind) {
-      Raw r; memcpy(r.mac, src, 6); r.rssi = pk->rx_ctrl.rssi; r.kind = kind; r.len = 0;
-      xQueueSendFromISR(rawQ, &r, nullptr);
-      return;
-    }
-  }
   if (sub == 0x80) {  // beacon: elementy od bajtu 36, szukamy 221 / FA:0B:BC / 0x0D
     for (int i = 36; i + 6 < len;) {
       uint8_t id = f[i], l = f[i + 1];
@@ -120,11 +82,6 @@ static volatile int bleClients = 0;
 class ScanCb : public NimBLEAdvertisedDeviceCallbacks {
   void onResult(NimBLEAdvertisedDevice* a) override {
     static const NimBLEUUID RID((uint16_t)0xFFFA);
-    if (findOn) {
-      uint8_t mb[6]; const uint8_t* nb = a->getAddress().getNative(); for (int i = 0; i < 6; i++) mb[i] = nb[5 - i];
-      note(seenB, mb, a->getRSSI());
-      if (findHasMac && memcmp(mb, findMac, 6) == 0) { Raw r; memcpy(r.mac, mb, 6); r.rssi = a->getRSSI(); r.kind = 5; r.len = 0; xQueueSend(rawQ, &r, 0); }
-    }
     if (!a->haveServiceData()) return;
     std::string sd = a->getServiceData(RID);
     if (sd.size() < 2 + 25 || (uint8_t)sd[0] != 0x0D) return;
@@ -176,51 +133,6 @@ static void emit(const Drone& d) {
   out(b);
 }
 
-// ---------- polecenia z aplikacji ----------
-static String cmdBuf;
-static volatile bool apStarted = false;
-static void findStop() {
-  findOn = false; findAp = false; findHasMac = false; findSsidLen = 0; findSsid[0] = 0; findPass[0] = 0;
-  if (apStarted) { WiFi.softAPdisconnect(true); WiFi.mode(WIFI_STA); esp_wifi_set_promiscuous(true); apStarted = false; }
-  out("{\"t\":\"find\",\"on\":false}");
-}
-static int hexv(char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1; }
-static void command(String l) {
-  l.trim();
-  if (!l.startsWith("find")) return;
-  if (l == "find off") { findStop(); return; }
-  findStop();
-  String rest = l.substring(4); rest.trim();
-  int i = 0;
-  while (i < (int)rest.length()) {
-    int j = rest.indexOf('\t', i); if (j < 0) j = rest.length();
-    String kv = rest.substring(i, j); int e = kv.indexOf('=');
-    if (e > 0) {
-      String k = kv.substring(0, e), v = kv.substring(e + 1);
-      if (k == "ssid") { strncpy(findSsid, v.c_str(), 32); findSsid[32] = 0; findSsidLen = strlen(findSsid); }
-      else if (k == "pass") { strncpy(findPass, v.c_str(), 64); findPass[64] = 0; }
-      else if (k == "mac") { String h; for (char c : v) if (hexv(c) >= 0) h += c; if (h.length() == 12) { for (int b = 0; b < 6; b++) findMac[b] = hexv(h[b * 2]) * 16 + hexv(h[b * 2 + 1]); findHasMac = true; } }
-    }
-    i = j + 1;
-  }
-  memset(seenW, 0, sizeof(seenW)); memset(seenB, 0, sizeof(seenB));
-  findOn = true;
-  // przynęta: punkt dostępu z nazwą i hasłem sieci domowej (telefon z zapisaną siecią połączy się sam)
-  if (findSsidLen && (strlen(findPass) >= 8 || strlen(findPass) == 0) && rest.indexOf("pass=") >= 0) {
-    WiFi.mode(WIFI_AP_STA);
-    apStarted = WiFi.softAP(findSsid, strlen(findPass) ? findPass : nullptr, 6, 0, 4);
-    esp_wifi_set_promiscuous(true);
-    esp_wifi_set_channel(6, WIFI_SECOND_CHAN_NONE);
-    findAp = apStarted;
-  }
-  char b[120]; snprintf(b, sizeof(b), "{\"t\":\"find\",\"on\":true,\"ssid\":%s,\"mac\":%s,\"ap\":%s}", findSsidLen ? "true" : "false", findHasMac ? "true" : "false", findAp ? "true" : "false");
-  out(b);
-}
-class RxCb : public NimBLECharacteristicCallbacks {
-  void onWrite(NimBLECharacteristic* c) override { std::string v = c->getValue(); for (char ch : v) { if (ch == '\n') { command(cmdBuf); cmdBuf = ""; } else if (cmdBuf.length() < 200) cmdBuf += ch; } }
-};
-static String serBuf;
-
 // ---------- kanały Wi-Fi: Remote ID najczęściej na 6, pozostałe sprawdzamy co jakiś czas ----------
 static const uint8_t HOP[] = { 6, 1, 6, 11, 6, 3, 6, 9, 6, 13 };
 static uint8_t hopIx = 0, curCh = 6;
@@ -246,7 +158,7 @@ void setup() {
   srv->setCallbacks(new SrvCb());
   NimBLEService* nus = srv->createService("6E400001-B5A3-F393-E0A9-E50E24DCCA9E");
   txChar = nus->createCharacteristic("6E400003-B5A3-F393-E0A9-E50E24DCCA9E", NIMBLE_PROPERTY::NOTIFY);
-  nus->createCharacteristic("6E400002-B5A3-F393-E0A9-E50E24DCCA9E", NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR)->setCallbacks(new RxCb());
+  nus->createCharacteristic("6E400002-B5A3-F393-E0A9-E50E24DCCA9E", NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR);
   nus->start();
   NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
   adv->addServiceUUID("6E400001-B5A3-F393-E0A9-E50E24DCCA9E");
@@ -264,16 +176,8 @@ void setup() {
 }
 
 void loop() {
-  while (Serial.available()) { char c = Serial.read(); if (c == '\n') { command(serBuf); serBuf = ""; } else if (serBuf.length() < 200) serBuf += c; }
   Raw r;
-  static uint32_t devSent[6] = {0};
   while (xQueueReceive(rawQ, &r, 0) == pdTRUE) {
-    if (r.kind >= 3) {   // trafienie w trybie szukania — najwyżej raz na sekundę na rodzaj
-      uint32_t t = millis(); if (t - devSent[r.kind] < 1000) continue; devSent[r.kind] = t;
-      char b[120]; snprintf(b, sizeof(b), "{\"t\":\"dev\",\"k\":\"%s\",\"src\":\"%s\",\"rssi\":%d,\"ch\":%u}", r.kind == 3 ? "probe" : "mac", r.kind == 5 ? "ble" : "wifi", r.rssi, curCh);
-      out(b);
-      continue;
-    }
     portENTER_CRITICAL(&mux);
     Drone* d = find(r.mac, true);
     bool pos = false;
@@ -297,18 +201,7 @@ void loop() {
     if (go) emit(copy);
   }
 
-  static uint32_t nearAt = 0;
-  if (findOn) {   // co 2 s: liczby urządzeń w pobliżu i ewentualny telefon połączony z przynętą
-    if (now - nearAt >= 2000) {
-      nearAt = now;
-      char b[120]; snprintf(b, sizeof(b), "{\"t\":\"near\",\"wifi\":%d,\"ble\":%d,\"best\":%d,\"ap\":%s}", countSeen(seenW, now), countSeen(seenB, now), (int)bestRssi, findAp ? "true" : "false");
-      out(b); bestRssi = -127;
-      if (findAp) {
-        wifi_sta_list_t sl; if (esp_wifi_ap_get_sta_list(&sl) == ESP_OK) for (int i = 0; i < sl.num; i++) { char d[100]; snprintf(d, sizeof(d), "{\"t\":\"dev\",\"k\":\"ap\",\"src\":\"wifi\",\"rssi\":%d,\"ch\":6}", sl.sta[i].rssi); out(d); }
-      }
-    }
-  }
-  if (!findAp && now - hopAt > (curCh == 6 ? 600 : 200)) {
+  if (now - hopAt > (curCh == 6 ? 600 : 200)) {
     hopAt = now;
     hopIx = (hopIx + 1) % sizeof(HOP);
     curCh = HOP[hopIx];

@@ -9,7 +9,7 @@ import {
 } from './sar.js';
 import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TASK_KIND, DEBRIEF_COND, cutText, TEAM_TYPE, MAX_ID, POINT_KIND } from './sarproto.js';
 import { PROFILES, HINTS, rings, parseOwn, normProfile, RING_PCT } from './isrid.js';
-import { drones, DR, connectUsb as droneUsb, connectBle as droneBle, disconnectDrones, droneName, setDroneName, activeDrones, usbAvailable as droneUsbOk, bleAvailable as droneBleOk, tooHigh, FIND, finder, startFind, stopFind, hitName, rssiLevel, rssiWord, recentHits, macOk } from './drones.js';
+import { drones, DR, connectUsb as droneUsb, connectBle as droneBle, disconnectDrones, droneName, setDroneName, activeDrones, usbAvailable as droneUsbOk, bleAvailable as droneBleOk, tooHigh } from './drones.js';
 import { photos, shrink, putPhoto, sendPhoto, hasPhoto, photoSync, warmPhotos, pendingPhotos } from './photos.js';
 import { fmtLL, parseGrid, toUTM, fromUTM, COORD_FMTS, corridorSectors, areaHa as areaHaM, lineLen, bearing, sampleLine, profileStats, distM } from './maptools.js';
 import { demo, startDemo, stopDemo, DEMO_BASE } from './demo.js';
@@ -978,12 +978,7 @@ function settingsBody() {
       <div class="t13">Przed lotem sprawdź strefy: <a href="https://dronemap.pansa.pl/" target="_blank" rel="noopener">DroneMap PAŻP</a>. Akcje ratownicze mogą latać w strefach na zasadach z wytycznych ULC — zgłoszenie w DroneTower.</div>
       <label class="row" style="gap:10px;align-items:center"><input type="checkbox" id="drRelay" ${store.get('droneRelay', false) ? 'checked' : ''} style="width:22px;height:22px;min-height:0"><span class="t13">Wysyłaj pozycję drona zespołom co minutę (radio + internet, ok. 14 B)</span></label>
       ${[...DR.list.values()].map((d) => `<div class="row"><span class="t13" style="min-width:110px">${esc(d.id || d.mac)}</span><input data-drname="${esc(d.mac)}" value="${esc(droneName(d))}" placeholder="nazwa, np. BSP-1"></div>`).join('')}
-      <div class="row between"><span class="t13">Ten sam odbiornik szuka też telefonu zaginionego.</span><button class="btn small" data-findtel>${FIND.on ? 'Szukanie trwa…' : 'Szukaj telefonu…'}</button></div>
-    </div>` : `<div class="card"><div class="sec">Szukanie telefonu (odbiornik ESP32)</div>
-      <div class="t13 muted">Odbiornik MeSAR-RID w ręce (Bluetooth z telefonu) pokazuje „ciepło–zimno”, gdy w pobliżu jest telefon albo zegarek zaginionego. Dane do szukania dostajesz od dowódcy — aplikacja ich nie zapisuje.</div>
-      <div class="t13">Odbiornik: <b class="${DR.state === 'on' ? 'ok' : ''}">${DR.state === 'on' ? 'połączono · ' + esc(DR.name) : 'rozłączony'}</b>${DR.hb ? ' · firmware ' + esc(DR.hb.v || '') : ''}${DR.err ? ` · <span class="bad">${esc(DR.err)}</span>` : ''}</div>
-      <div class="row">${DR.state === 'on' ? '<button class="btn small" id="drOff">Rozłącz</button>' : `${droneBleOk() ? '<button class="btn small grow" id="drBle">Połącz przez Bluetooth</button>' : ''}${droneUsbOk() ? '<button class="btn small grow" id="drUsb">Połącz przez USB</button>' : ''}`}<button class="btn small grow ${FIND.on ? 'acc' : ''}" data-findtel>${FIND.on ? 'Szukanie trwa…' : 'Szukaj telefonu…'}</button></div>
-    </div>`}
+    </div>` : ''}
     ${me.isCmd ? (() => { const u = unitBase(); return `<div class="card"><div class="sec">Remiza — punkt wyjazdu</div>
       <div class="t13 muted">Start mapy przed akcją, dojazd do miejsca zdarzenia w Wywiadzie (km i czas), cel „Remiza” u ratowników w „Prowadź do punktu”.</div>
       <div class="row"><div class="field grow"><label for="ubName">Nazwa</label><input id="ubName" value="${esc(u.name)}"></div></div>
@@ -2531,7 +2526,6 @@ function bind() {
   if ($('drOff')) $('drOff').onclick = () => act(async () => { await disconnectDrones(); render(true); });
   if ($('ubSave')) $('ubSave').onclick = () => { const lat = +String($('ubLat').value).replace(',', '.'), lon = +String($('ubLon').value).replace(',', '.'); if (!(lat > 48 && lat < 56 && lon > 13 && lon < 25)) return toast('Współrzędne poza Polską — sprawdź', 3000); store.set('unitBase', { name: $('ubName').value.trim() || UNIT_DEF.name, addr: $('ubAddr').value.trim(), lat, lon }); toast('Remiza zapisana', 2000); render(true); };
   if ($('ubDef')) $('ubDef').onclick = () => { store.set('unitBase', {}); toast('Przywrócono OSP Stare Bielsko', 2000); render(true); };
-  app.querySelectorAll('[data-findtel]').forEach((b) => (b.onclick = () => findSheet()));
   if ($('drRelay')) $('drRelay').onchange = () => { store.set('droneRelay', $('drRelay').checked); render(true); };
   app.querySelectorAll('[data-drname]').forEach((i) => (i.onchange = () => setDroneName(i.dataset.drname, i.value.trim())));
   if ($('pinBtn')) $('pinBtn').onclick = () => changeCmdPin();
@@ -2870,81 +2864,6 @@ function voiceSheet() {
     };
   };
   const upd = () => { const sb = box.querySelector('#vSend'); if (sb) { sb.disabled = !text.trim(); sb.textContent = 'Wyślij: ' + REPORT_LABEL[code]; } box.querySelectorAll('[data-vc]').forEach((b) => b.classList.toggle('on', +b.dataset.vc === code)); };
-  draw();
-}
-
-/* ---------- szukanie telefonu zaginionego (odbiornik ESP32 MeSAR-RID) ----------
- * Nazwa sieci domowej, hasło i adres MAC to dane z wywiadu: wpisuje je osoba przy odbiorniku, nic nie jest zapisywane ani wysyłane.
- * Do dowódcy idzie tylko „trop” — znalezisko z pozycją i siłą sygnału. */
-let findBeep = true, findOff = null, audioCtx = null;
-function findTone(r) {
-  if (!findBeep) return;
-  try {
-    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-    o.frequency.value = 400 + rssiLevel(r) * 1200; g.gain.value = 0.15;
-    o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.08);
-  } catch { /* brak dźwięku */ }
-}
-function findSheet() {
-  let err = '';
-  const el = openSheet('', () => {}), box = el.querySelector('.sheetbox');
-  const close = () => { if (findOff) { findOff(); findOff = null; } el.remove(); };
-  const form = () => `<div class="row between"><div class="t17">Szukaj telefonu zaginionego</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
-    ${DR.state !== 'on' ? `<div class="t13 bad" role="alert">Najpierw połącz odbiornik ESP32 (MeSAR-RID) — w ustawieniach.</div>` : ''}
-    <div class="t13 muted">Telefon szuka znanych sieci Wi-Fi i wysyła ich nazwy. Podaj nazwę sieci domowej zaginionego (od rodziny). Z hasłem odbiornik udaje tę sieć — telefon połączy się sam i silniej się zdradzi. Adres MAC (zegarek, opaska, telefon z listy w routerze) pozwala śledzić jedno urządzenie.</div>
-    <div class="field"><label for="fSsid">Nazwa sieci domowej (SSID)</label><input id="fSsid" maxlength="32" autocomplete="off" spellcheck="false" placeholder="np. Dom_Nowak"></div>
-    <div class="field"><label for="fPass">Hasło do tej sieci (opcjonalne — przynęta)</label><input id="fPass" type="password" maxlength="64" autocomplete="off"></div>
-    <div class="field"><label for="fMac">Adres MAC urządzenia (opcjonalny)</label><input id="fMac" maxlength="17" autocomplete="off" spellcheck="false" placeholder="np. a4:5e:60:12:34:56"></div>
-    <div class="t12 muted">Te dane nie są zapisywane ani wysyłane — zostają tylko w odbiorniku do końca szukania. Przynętę włączaj tylko za zgodą rodziny. Zasięg: zwykle kilkadziesiąt metrów, w lesie mniej. Nowe telefony często zmieniają adres MAC — wtedy pomaga nazwa sieci.</div>
-    ${err ? `<div class="t13 bad" role="alert">${esc(err)}</div>` : ''}
-    <button class="btn acc" id="fStart" style="min-height:56px" ${DR.state === 'on' ? '' : 'disabled'}>Zacznij szukać</button>`;
-  const live = () => {
-    const h = FIND.last, age = h ? Math.round((Date.now() - h.at) / 1000) : null, fresh = h && age < 15;
-    const lv = fresh ? rssiLevel(h.rssi) : 0, n = FIND.near, rec = recentHits(60000);
-    const bars = Array.from({ length: 30 }, (_, i) => { const t0 = Date.now() - (30 - i) * 2000; const x = rec.filter((q) => q.at >= t0 && q.at < t0 + 2000); const r = x.length ? Math.max(...x.map((q) => q.rssi)) : null; return `<span style="flex:1;align-self:flex-end;height:${r == null ? 2 : Math.max(6, rssiLevel(r) * 100)}%;background:var(${r == null ? '--line' : r >= -67 ? '--ok' : '--warn'});border-radius:2px"></span>`; }).join('');
-    return `<div class="row between"><div class="t17">Szukam telefonu</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
-      <div class="t13 muted">${[FIND.ssid ? 'sieć domowa' : '', FIND.ap ? 'przynęta' : '', FIND.mac ? 'adres MAC' : ''].filter(Boolean).join(' · ')}${FIND.conf ? ' · odbiornik potwierdził' : ' · czekam na odbiornik…'}${FIND.conf && FIND.ap && !FIND.conf.ap ? ' · <span class="bad">przynęta nie wystartowała</span>' : ''}</div>
-      <div style="text-align:center;padding:10px 0" aria-live="polite">
-        <div style="font-size:34px;font-weight:800" class="${fresh ? (h.rssi >= -67 ? 'ok' : 'warn') : 'muted'}">${fresh ? esc(rssiWord(h.rssi)) : 'brak sygnału'}</div>
-        <div class="t13">${h ? `${h.rssi} dBm · ${esc(hitName(h.k))} · ${age} s temu` : 'Idź powoli, zatrzymuj się co kilkanaście metrów.'}</div>
-      </div>
-      <div style="height:16px;border-radius:8px;background:var(--line);overflow:hidden"><div style="height:100%;width:${Math.round(lv * 100)}%;background:var(${lv > 0.55 ? '--ok' : '--warn'})"></div></div>
-      <div style="display:flex;gap:2px;height:60px;margin:10px 0" aria-label="Siła sygnału z ostatniej minuty">${bars}</div>
-      <div class="t12 muted">W pobliżu (10 s): Wi-Fi ${n ? n.wifi : '–'} · Bluetooth ${n ? n.ble : '–'}${FIND.best ? ` · najsilniej: ${FIND.best.rssi} dBm o ${hhmm(FIND.best.at)}` : ''}. Sygnał rośnie, gdy idziesz w dobrą stronę — obróć się powoli, ciało tłumi sygnał.</div>
-      <label class="row" style="gap:10px;align-items:center"><input type="checkbox" id="fBeep" ${findBeep ? 'checked' : ''} style="width:22px;height:22px;min-height:0"><span class="t13">Dźwięk przy trafieniu (wyższy = bliżej)</span></label>
-      <div class="row"><button class="btn acc grow" id="fClue" ${h ? '' : 'disabled'} style="min-height:52px">Wyślij trop do dowódcy</button><button class="btn grow" id="fStop" style="min-height:52px">Zakończ szukanie</button></div>`;
-  };
-  const draw = () => {
-    box.innerHTML = FIND.on ? live() : form();
-    box.querySelector('[data-x]').onclick = close;
-    const st = box.querySelector('#fStart');
-    if (st) st.onclick = async () => {
-      const ssid = box.querySelector('#fSsid').value.trim(), pass = box.querySelector('#fPass').value, mac = box.querySelector('#fMac').value.trim();
-      if (!macOk(mac)) { err = 'Adres MAC: 12 znaków szesnastkowych, np. a4:5e:60:12:34:56'; return draw(); }
-      try { err = ''; await startFind({ ssid, pass, mac }); } catch (e) { err = e.message; }
-      draw();
-    };
-    const sp = box.querySelector('#fStop'); if (sp) sp.onclick = async () => { await stopFind(); draw(); render(true); };
-    const bp = box.querySelector('#fBeep'); if (bp) bp.onchange = () => { findBeep = bp.checked; };
-    const cl = box.querySelector('#fClue');
-    if (cl) cl.onclick = () => {
-      const b = FIND.best && Date.now() - FIND.best.at < 120000 ? FIND.best : FIND.last; if (!b) return;
-      const t = `TEL ${b.rssi}dBm`;
-      confirmAct(`Znalezisko „${t}” w moim miejscu`, () => act(async () => {
-        await report(REPORT.CLUE, t);
-        if (A.action && !me.isCmd) sendChat('cmd', `📶 Trop telefonu: ${b.rssi} dBm (${hitName(b.k)})${pos.lat != null ? ` (${pos.lat.toFixed(5)}, ${pos.lon.toFixed(5)})` : ''}`);
-        toast('Wysłano trop', 2500);
-      }));
-    };
-  };
-  if (findOff) findOff();
-  let t = 0, pend = 0;
-  const onCh = () => { if (!document.body.contains(el)) { if (findOff) { findOff(); findOff = null; } return; } if (pend) return; pend = setTimeout(() => { pend = 0; if (!document.body.contains(el)) return; const a = document.activeElement; if (!(a && a.tagName === 'INPUT' && a.type !== 'checkbox' && box.contains(a))) draw(); }, Math.max(0, 500 - (Date.now() - t))); t = Date.now(); };
-  const onHit = (h) => findTone(h.rssi);
-  const u1 = finder.on('change', onCh), u2 = finder.on('hit', onHit);
-  const iv = setInterval(onCh, 2000);
-  findOff = () => { u1(); u2(); clearInterval(iv); };
   draw();
 }
 
