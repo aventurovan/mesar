@@ -67,7 +67,8 @@ function tile(t, n) {
   const note = w === 'sos' ? `<div class="note" style="color:var(--red-t)">SOS ${hhmm(t.sos.at)}${t.sos.acked ? ' · przyjęte przez dowódcę' : ' · CZEKA NA DOWÓDCĘ'}</div>`
     : w === 'lost' ? '<div class="note" style="color:var(--warn-t)">Brak kontaktu — ostatnia pozycja na mapie</div>'
     : w === 'late' ? `<div class="note" style="color:var(--red-t)">Po czasie powrotu (${hhmm(t.due)})</div>`
-    : w === 'soon' ? `<div class="note" style="color:var(--warn-t)">Powrót za ${dur(t.due - n)}${t.secPct ? ' — sektor ' + t.secPct + '%' : ''}</div>` : '';
+    : w === 'soon' ? `<div class="note" style="color:var(--warn-t)">Powrót za ${dur(t.due - n)}${t.secPct ? ' — sektor ' + t.secPct + '%' : ''}</div>`
+    : t.work && t.work.level && (t.work.inField || t.work.level === 'total') ? `<div class="note" style="color:${t.work.level === 'warn' ? 'var(--warn-t)' : 'var(--red-t)'}">${t.work.level === 'total' ? 'Łącznie ' + dur(t.work.total) + ' w terenie — do zmiany' : dur(t.work.cont) + ' w terenie bez przerwy'}</div>` : '';
   const badge = w === 'sos' ? ['SOS', 'var(--red)'] : w === 'lost' ? ['Brak kontaktu', 'var(--warn)'] : st;
   return `<div class="tile ${w === 'sos' ? 'sos' : w ? 'warn' : ''}" data-team="${t.no}">
     <div class="h"><b>${esc(t.name.toUpperCase())}</b><span>${esc(t.kind.toLowerCase())}</span></div>

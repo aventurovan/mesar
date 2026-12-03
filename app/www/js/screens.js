@@ -12,6 +12,7 @@ import { store, Emitter } from './util.js';
 import { A, sar, me, teamList, teamName, teamStatus, clues } from './sar.js';
 import { REPORT, REPORT_LABEL, CLUE_KINDS, SECTOR_STATUS, TEAM_TYPE, POINT_KIND } from './sarproto.js';
 import { areaHa } from './maptools.js';
+import { teamWork } from './worktime.js';
 import { GS } from './guests.js';
 import { netUrl } from './net.js';
 import { apiCall } from './account.js';
@@ -52,6 +53,7 @@ export function snapshot() {
       bat: bats.length ? Math.min(...bats) : null,
       sos: sos ? { at: sos.sos.since, acked: !!sos.sos.acked, r: 'R' + sos.id, lat: r6(sos.lat), lon: r6(sos.lon) } : null,
       lost: mem.some((m) => lost.has(m.id)),
+      work: (() => { const w = teamWork(tm.no, t); return { cont: w.cont, total: w.total, inField: w.inField, level: w.level }; })(),
     };
   });
   const members = ms.filter((m) => m.lat != null).map((m) => {

@@ -26,6 +26,7 @@ import { routeBetween, simplify as simplifyLine } from './routes.js';
 import { ACC, apiReady, canCommand, refreshAccount, logout, onAccount, hasAccountPin, verifyAccountPin, setAccountPin, groupChannel, needLogin, isDevice, accountLabel, loginPassword, pairDevice, forgotPassword, updateMe, whoIs } from './account.js';
 import { guests, GS, startGuestDemo, guestsOn, guestsAvailable, openGuests, closeGuests, decide as guestDecide, pushPoints as guestPoints, photoUrl as guestPhoto, guestName, startPolling as guestPoll, newLocator, locSay, locStop, locName, LOC_STATE } from './guests.js';
 import QR from '../vendor/qrcode.js';
+import { worktime, teamWork, tiredTeams, wtCfg, setWtCfg, WT_DEF, hm as wtHm } from './worktime.js';
 import { chat, messages as chatMsgs, unread as chatUnread, markSeen as chatSeen, sendChat, convOf as chatConvOf, pendingOut as chatPending, clearChat } from './chat.js';
 import { screens, SCR, initScreens, addLink, removeLink, screenUrl, pairScreen, endScreens, OUR_LINK } from './screens.js';
 import { osm, OS, OSM_CATS, OSM_PRESETS, presetFor, catOf, setOsmCats, setOsmOn, clearOsm, loadOsm, localJson, osmTitle, TAG_PL, osmUrl, osmEditUrl } from './osm.js';
@@ -981,10 +982,12 @@ function dHeader() {
     <div id="alarmBar">${alarmBar()}</div>`;
 }
 /* pasek alarmów kontroli czasu: brak kontaktu z ratownikiem, spóźniony powrót */
+const wtAcked = new Set(); // odnotowane ostrzeżenia zmęczenia („nr:poziom”)
 function alarmBar() {
   const act = activeAlarms();
-  if (!act.length) return '';
-  return `<div class="alarms">${act.map((a) => `<div class="alarm"><span class="d"></span><b>${esc(alarmText(a))}</b><span style="flex:1"></span>${a.kind === 'gsos' || a.kind === 'loc' ? `<button class="btn small" data-go="mapa">Mapa</button>` : a.kind === 'kontakt' ? `<button class="btn small" data-call="${a.id}">Wywołaj</button>` : `<button class="btn small" data-go="zadania" data-tsel="${a.id}">Karta</button>`}<button class="btn small acc" data-alack="${a.kind}:${a.id}">Przyjmij</button></div>`).join('')}</div>`;
+  const tired = me.isCmd ? tiredTeams().filter(({ t, w }) => !wtAcked.has(t.no + ':' + w.level)) : [];
+  if (!act.length && !tired.length) return '';
+  return `<div class="alarms">${tired.map(({ t, w }) => `<div class="alarm" style="${w.level === 'warn' ? 'border-color:var(--warn)' : ''}"><span class="d" style="${w.level === 'warn' ? 'background:var(--warn)' : ''}"></span><b style="${w.level === 'warn' ? 'color:var(--warn)' : ''}">${esc(t.name || teamName(t.no))}: ${w.level === 'total' ? `łącznie ${wtHm(w.total)} w terenie — czas na zmianę` : `${wtHm(w.cont)} w terenie bez przerwy`}</b><span style="flex:1"></span><button class="btn small" data-go="zespoly">Zespoły</button><button class="btn small acc" data-wtack="${t.no}:${w.level}">Odnotuj</button></div>`).join('')}${act.map((a) => `<div class="alarm"><span class="d"></span><b>${esc(alarmText(a))}</b><span style="flex:1"></span>${a.kind === 'gsos' || a.kind === 'loc' ? `<button class="btn small" data-go="mapa">Mapa</button>` : a.kind === 'kontakt' ? `<button class="btn small" data-call="${a.id}">Wywołaj</button>` : `<button class="btn small" data-go="zadania" data-tsel="${a.id}">Karta</button>`}<button class="btn small acc" data-alack="${a.kind}:${a.id}">Przyjmij</button></div>`).join('')}</div>`;
 }
 
 /* ---------- dowódca: Wywiad ---------- */
@@ -1150,6 +1153,7 @@ function teamRow(t) {
     <td>${secs.map((x) => `<span class="stag" style="border-color:${secCol(x.status)}">${secName(x.no)}</span>`).join(' ') || '—'}</td>
     <td>${t.nav ? esc(label(t.nav)) : '—'}</td><td>${persons}</td><td class="t13">${t.phone ? `<a href="tel:${esc(t.phone)}">${esc(t.phone)}</a>` : '—'}</td>
     <td><div class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn small" style="min-height:34px;padding:0 8px" data-tst="${t.no}:-1" aria-label="Poprzedni status">‹</button><b style="${stCls};white-space:nowrap;font-size:13px">${esc(REPORT_LABEL[st.status] || '')}</b><button class="btn small" style="min-height:34px;padding:0 8px" data-tst="${t.no}:1" aria-label="Następny status">›</button></div><div class="t12 muted">${st.at ? shortAgo(Date.now() - st.at) : ''}</div></td>
+    <td>${(() => { const w = teamWork(t.no), cls = w.level === 'alarm' || w.level === 'total' ? 'bad' : w.level === 'warn' ? 'warn' : ''; return `<b class="${cls}" style="white-space:nowrap" title="Ciągła praca bez przerwy dłuższej niż ${wtCfg().minBreak} min">${w.inField ? '⏱ ' + wtHm(w.cont) : w.brk ? 'przerwa ' + wtHm(w.brk) : '—'}</b><div class="t12 muted" style="white-space:nowrap">łącznie ${wtHm(w.total)}${w.level === 'total' ? ' · do zmiany' : ''}</div>`; })()}</td>
     <td class="${lost ? 'bad' : minAgo != null && minAgo > 3 * 60e3 ? 'warn' : ''}" style="font-weight:700">${mesh ? (minAgo == null ? '—' : shortAgo(minAgo)) : '<span class="muted t12">ręcznie</span>'}</td>
     <td>${task ? `<span class="${late ? 'bad' : ''}" style="font-weight:700">${task.due ? hhmm(task.due) + (late ? ' · po czasie' : '') : 'bez godz.'}</span>` : '—'}</td>
     <td class="t13 ${lost ? 'bad' : ''}">${lost ? esc(label(lost.id)) + ': BRAK KONTAKTU' : esc(t.comment || '')}</td>
@@ -1166,8 +1170,9 @@ function scrZespoly() {
     ${extTab === 'lok' ? locatorCard() : extTab === 'gos' ? guestsCard() : extTab === 'ekr' ? screensCard() : ''}
     <div class="card" style="grid-column:1/3"><div class="row between" style="flex-wrap:wrap"><div class="row" style="gap:12px"><div class="sec">Zespoły · ${teams.length} · osób ${persons}</div><button class="btn acc small" id="teamAdd">+ Nowy zespół</button></div>
         <div class="row" style="gap:6px;flex-wrap:wrap"><span class="t13 muted">Alarm braku kontaktu po</span>${[5, 10, 15, 20, 30].map((v) => `<button class="chipsel ${watchMin() === v ? 'on' : ''}" data-watch="${v}">${v} min</button>`).join('')}</div></div>
-      <div style="overflow-x:auto"><table class="tbl"><tr><th></th><th>Kryptonim</th><th>Sektory</th><th>Nawigator</th><th>Osób</th><th>Tel.</th><th>Status</th><th>Słyszany</th><th>Powrót</th><th>Komentarz</th><th></th></tr>${teams.map(teamRow).join('') || '<tr><td colspan="11" class="muted">Brak zespołów. Dodaj zespół i przypisz do niego ratowników słyszanych w sieci albo podaj liczbę osób bez radia (np. PSP, policja).</td></tr>'}</table></div>
+      <div style="overflow-x:auto"><table class="tbl"><tr><th></th><th>Kryptonim</th><th>Sektory</th><th>Nawigator</th><th>Osób</th><th>Tel.</th><th>Status</th><th>Czas pracy</th><th>Słyszany</th><th>Powrót</th><th>Komentarz</th><th></th></tr>${teams.map(teamRow).join('') || '<tr><td colspan="11" class="muted">Brak zespołów. Dodaj zespół i przypisz do niego ratowników słyszanych w sieci albo podaj liczbę osób bez radia (np. PSP, policja).</td></tr>'}</table></div>
       ${free.length ? `<div class="row" style="flex-wrap:wrap;gap:8px;align-items:center"><span class="t13"><b>W sieci bez zespołu:</b></span>${free.map((m) => `<span class="chip warn">${esc(label(m.id))} · nr ${m.id}</span>`).join('')}<span class="t12 muted">— dodaj ich w edycji zespołu</span></div>` : ''}
+      <div class="row t12" style="gap:6px;align-items:center;flex-wrap:wrap"><span class="muted">Czas pracy: ostrzeżenie po</span>${[120, 180, 240].map((v) => `<button class="chipsel ${wtCfg().warn === v ? 'on' : ''}" data-wt="warn:${v}">${v / 60} h</button>`).join('')}<span class="muted">alarm po</span>${[180, 240, 300].map((v) => `<button class="chipsel ${wtCfg().alarm === v ? 'on' : ''}" data-wt="alarm:${v}">${v / 60} h</button>`).join('')}<span class="muted">bez przerwy · do zmiany po</span>${[480, 600, 720].map((v) => `<button class="chipsel ${wtCfg().total === v ? 'on' : ''}" data-wt="total:${v}">${v / 60} h</button>`).join('')}<span class="muted">w terenie łącznie · przerwa liczy się od ${wtCfg().minBreak} min</span></div>
       <div class="t12 muted">Kontrola czasu: po ${watchMin()} min bez żadnej ramki od ratownika — alarm. Zespoły bez radia prowadzisz ręcznie (status strzałkami). Skład zespołu z radiem idzie do telefonów i radiów ramką ZESPÓŁ.</div></div>
     <div class="card"><div class="sec">Sektory nieprzypisane</div>
       <div class="row" style="flex-wrap:wrap">${freeSec.map((x) => `<span class="stag" style="padding:8px 12px">${secName(x.no)}</span>`).join('') || '<span class="t13 muted">Brak</span>'}</div>
@@ -2276,6 +2281,7 @@ setInterval(() => { // zegar akcji i licznik SOS co sekundę, bez przebudowy ekr
 async function act(fn) { try { await fn(); } catch (e) { toast(e.message || String(e)); } }
 function bindPoints() { app.querySelectorAll('[data-ptedit]').forEach((b) => (b.onclick = () => { const p = A.points.get(+b.dataset.ptedit); if (!p) return; pointSheet(p.no); if (map) map.setView([p.lat, p.lon], Math.max(map.getZoom(), 16)); })); }
 function bindAlarm() {
+  app.querySelectorAll('[data-wtack]').forEach((b) => (b.onclick = () => { wtAcked.add(b.dataset.wtack); if ($('alarmBar')) { $('alarmBar').innerHTML = alarmBar(); bindAlarm(); } }));
   app.querySelectorAll('[data-alack]').forEach((b) => (b.onclick = () => { const [k, id] = b.dataset.alack.split(':'); ackAlarm(k, +id); }));
   app.querySelectorAll('[data-call]').forEach((b) => (b.onclick = () => act(async () => { const n = label(+b.dataset.call); await broadcast(cutText(`${n} odezwij`)); ackAlarm('kontakt', +b.dataset.call); toast(`Wywołano ${n}`, 2000); })));
   app.querySelectorAll('[data-tsel]').forEach((b) => (b.onclick = () => { taskSel = +b.dataset.tsel; taskDraft = null; if (dtab !== 'zadania') go('zadania'); else render(true); }));
@@ -2343,6 +2349,7 @@ function bind() {
   if ($('gShare')) $('gShare').onclick = () => guestShare();
   app.querySelectorAll('[data-scrwin]').forEach((b) => (b.onclick = () => { const w = window.open('ekran.html?okno=1#r=' + b.dataset.scrwin, 'mesar-ekran-' + b.dataset.scrwin, 'popup,width=1280,height=760'); if (!w) toast('Przeglądarka zablokowała nowe okno — zezwól na wyskakujące okna dla MeSAR', 4000); }));
   if ($('scrPair')) $('scrPair').onclick = () => screenPairSheet();
+  app.querySelectorAll('[data-wt]').forEach((b) => (b.onclick = () => { const [k, v] = b.dataset.wt.split(':'); setWtCfg(k, +v); if (wtCfg().alarm <= wtCfg().warn) setWtCfg('alarm', wtCfg().warn + 60); render(true); }));
   if ($('keysBtn')) $('keysBtn').onclick = () => keysSheet();
   if ($('keysSet')) $('keysSet').onclick = () => keysSheet();
   app.querySelectorAll('[data-ext]').forEach((b) => (b.onclick = () => { extTab = extTab === b.dataset.ext ? '' : b.dataset.ext; render(true); }));
@@ -2597,6 +2604,8 @@ function renderChat(keepInput = true) {
 function openChat(conv) { chatOpen = true; if (conv) chatConv = conv; renderChat(); render(); setTimeout(() => $('chatIn')?.focus(), 50); }
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-chat]'); if (b) { if (chatOpen) { chatOpen = false; renderChat(); render(); } else openChat(); } });
 const chatBadges = () => document.querySelectorAll('#app [data-chat]').forEach((b) => { if (b.classList.contains('menuitem')) return; const t = document.createElement('div'); t.innerHTML = chatBtn(); b.replaceWith(t.firstElementChild); });
+worktime.on('change', () => { if (me.isCmd && $('alarmBar')) { $('alarmBar').innerHTML = alarmBar(); bindAlarm(); } });
+setInterval(() => { if (me.isCmd && A.action && $('alarmBar')) { $('alarmBar').innerHTML = alarmBar(); bindAlarm(); } }, 60000);
 chat.on('change', () => { if (chatOpen) renderChat(); chatBadges(); if (!me.isCmd && screen === 'start') render(); });
 chat.on('msg', (m) => {
   const c = chatConvOf(m);
