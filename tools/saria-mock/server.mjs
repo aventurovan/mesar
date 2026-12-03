@@ -72,7 +72,8 @@ http.createServer(async (req, res) => {
   }
   if (sub === '/observations' && req.method === 'POST') {
     const o = await readJson(req);
-    const bad = !o || !o.external_id || !['znalezisko', 'slad', 'swiadek', 'zagrozenie', 'inne', 'odnaleziono_osobe'].includes(o.type) || !iso(o.observed_at) || !isFinite(o.lat) || !isFinite(o.lon) || !o.team_name || o.source !== 'MeSAR' || (o.description && o.description.length > 280);
+    const postBad = o && o.type === 'post_obsadzony' && (!o.post_id || !Number.isFinite(o.plan_version) || !plan().features.some((f) => f.properties.kind === 'post' && f.properties.post_id === o.post_id));
+    const bad = !o || !o.external_id || !['znalezisko', 'slad', 'swiadek', 'zagrozenie', 'inne', 'odnaleziono_osobe', 'post_obsadzony'].includes(o.type) || postBad || !iso(o.observed_at) || !isFinite(o.lat) || !isFinite(o.lon) || !o.team_name || o.source !== 'MeSAR' || (o.description && o.description.length > 280);
     if (bad) return send(res, 422, { error: 'invalid', details: 'Wymagane: external_id, type (enum), observed_at, lat, lon, team_name, source=MeSAR' });
     const old = inbox.observations.find((x) => x.external_id === o.external_id);
     if (old) return send(res, 200, { id: old.id, status: 'do_zatwierdzenia', duplicate: true });

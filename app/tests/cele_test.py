@@ -55,7 +55,7 @@ try:
         pg.click('[data-celpost="post-P1"]'); pg.wait_for_timeout(400)
         assert 'Zalecenie SARIA' in pg.inner_text('#side') and pg.locator('#celStrip').count() == 0
         pg.click('[data-celrep="post"]'); pg.wait_for_timeout(700)
-        ob = get('/_inbox')['observations']; assert ob and ob[-1]['type'] == 'inne' and 'post P1 obsadzony' in ob[-1]['description'], ob
+        ob = get('/_inbox')['observations']; assert ob and ob[-1]['type'] == 'post_obsadzony' and ob[-1]['post_id'] == 'P1' and isinstance(ob[-1]['plan_version'], int), ob
         # własny cel z mapy
         pg.click('#celAddBtn'); pg.wait_for_timeout(300); box = pg.locator('#map').bounding_box(); pg.mouse.click(box['x'] + box['width'] * 0.3, box['y'] + box['height'] * 0.7); pg.wait_for_timeout(1200)
         assert 'własne cele' in pg.inner_text('#side').lower() and pg.locator('#celDel').count() == 1 and pg.inner_text('#celAddBtn') == '+ Cel z mapy'

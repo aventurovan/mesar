@@ -127,7 +127,18 @@ export async function sendObservation(e, team = '') {
     return true;
   } catch (err) { SP.err = err.message; changed(); return false; }
 }
-/** notatka z terenu jako obserwacja typu „inne” (np. obsadzenie posta — do czasu ustalenia z SARIA osobnego pola) */
+/** obsadzenie posta blokady (umowa v0.5): typ post_obsadzony z post_id, plan_version i współrzędnymi posta.
+ *  W SARIA trafia tylko do chronologii sztabu — nie do zeszytu obserwacji i nie zmienia planu. Jeden meldunek na post w danej wersji planu. */
+export async function sendPostManned({ post_id, lat, lon, team = '', at }) {
+  const c = sariaCfg(); if (!c.actionId || !sariaOn() || lat == null) return false;
+  const id = `mesar-post-${post_id}-v${SP.version}`.slice(0, 64); if (sentObs.has(id)) return true;
+  try {
+    await call(`/actions/${encodeURIComponent(c.actionId)}/observations`, { method: 'POST', body: { external_id: id, type: 'post_obsadzony', post_id: String(post_id), plan_version: SP.version, observed_at: new Date(at || Date.now()).toISOString(), lat, lon, team_name: (team || 'MeSAR').slice(0, 40), source: 'MeSAR' } });
+    sentObs.add(id); store.set('sariaSent', [...sentObs].slice(-500));
+    return true;
+  } catch (err) { SP.err = err.message; changed(); return false; }
+}
+/** notatka z terenu jako obserwacja typu „inne” */
 export async function sendNote({ external_id, lat, lon, description, team = '', at }) {
   const c = sariaCfg(); if (!c.actionId || !sariaOn() || lat == null) return false;
   const id = String(external_id).slice(0, 64); if (sentObs.has(id)) return true;

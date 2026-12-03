@@ -21,7 +21,7 @@ import { net, NS, netSend, netOn, startNet, stopNet, setNet, netUrl, netEnabled 
 import { loadConditions, lastConditions, windChill, dirName, sunInfo } from './imgw.js';
 import { loadMeteo, lastMeteo, nowRow, next as meteoNext, bsp, BSP_LVL, wmo } from './meteo.js';
 import { simulate, weatherFn, CLO, THRESH } from './hypo.js';
-import { saria, SP, sariaCfg, setSariaCfg, sariaOn, listActions, loadPlan, planFeatures, planPls, planZones, planInfo, planTasks, planPoints, planCele, planPosts, simplifyRing, sendObservation, sendTaskStatus, sendNote, zoneSectors } from './saria.js';
+import { saria, SP, sariaCfg, setSariaCfg, sariaOn, listActions, loadPlan, planFeatures, planPls, planZones, planInfo, planTasks, planPoints, planCele, planPosts, simplifyRing, sendObservation, sendPostManned, sendTaskStatus, sendNote, zoneSectors } from './saria.js';
 import { routeBetween, simplify as simplifyLine } from './routes.js';
 import { ACC, apiReady, canCommand, refreshAccount, logout, onAccount, hasAccountPin, verifyAccountPin, setAccountPin, groupChannel, needLogin, isDevice, accountLabel, loginPassword, pairDevice, forgotPassword, updateMe, whoIs } from './account.js';
 import { guests, GS, startGuestDemo, guestsOn, guestsAvailable, openGuests, closeGuests, decide as guestDecide, pushPoints as guestPoints, photoUrl as guestPhoto, guestName, startPolling as guestPoll, newLocator, locSay, locStop, locName, LOC_STATE } from './guests.js';
@@ -1510,7 +1510,7 @@ function celeSide(el) {
   if (q('#celDel')) q('#celDel').onclick = () => { store.set('celeOwn', own.filter((y) => y.id !== c.id)); celSel = null; celRoute = null; updateMap(); renderSide(); };
   all('[data-celrep]', (b) => (b.onclick = () => act(async () => {
     const k = b.dataset.celrep, stamp = Date.now().toString(36), team = tname() || 'MeSAR';
-    const ok = k === 'post' ? await sendNote({ external_id: `mesar-post-${c.post.post_id}-${SP.version}-${stamp}`, lat: c.lat, lon: c.lon, description: `post ${c.post.post_id} obsadzony`, team })
+    const ok = k === 'post' ? await sendPostManned({ post_id: c.post.post_id, lat: c.lat, lon: c.lon, team })
       : await sendTaskStatus(c.taskId, { external_id: `mesar-${c.taskId}-${k}-${stamp}`, status: k === 'w_toku' ? 'w_toku' : 'zakonczone', team_name: team, note: k === 'trasa' ? `trasa cel→PLS przebyta (${fmtDist(celRoute.len)})` : k === 'zakonczone' ? 'cel sprawdzony' : '' });
     toast(ok ? 'Wysłano do skrzynki SARIA' : 'Nie udało się wysłać do SARIA' + (SP.err ? ': ' + SP.err : ''), 3500);
   })));

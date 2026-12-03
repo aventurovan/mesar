@@ -144,3 +144,12 @@ Odpowiedź SARIA w issue #1 (2.12, 21:58) i zmiany w `saria-api.openapi.yaml`. S
 - **Cele `cel{nr}`** dostają `poa` (0–1) i `priority` (1 = sprawdzić najpierw). To założenie projektowe SARIA, niezwalidowane na danych polskich — pokazać to dowódcy. Obiekty dobrane przez MeSAR z OSM nie mają wagi: w ekranie muszą być wyraźnie oddzielone od celów SARIA i bez liczbowego priorytetu.
 - **Przejście trasy** = meldunek zadania `cel{nr}` (status + notatka, np. „trasa cel→PLS przebyta”). Trasa nie przenosi POD na strefy. Znaleziska z trasy idą jako obserwacje. Trasy z POD ewentualnie w v2, razem ze śladami GPS.
 - Nadal brak: klucza testowego i działającego `test.saria.one`.
+
+## Odpowiedź SARIA 3.12.2026 (issue #1) — zapowiedź v0.5
+
+- Klucz testowy: generują w panelu admina, przekażą Pawłowi bezpośrednio (nie w issue). Trafi do sekretów `SARIA_KEY` / `SARIA_PROXY_TOKEN`.
+- Adres potwierdzony: `https://test.saria.one/api/mesar/v1` (przetestowane: lista, plan + 304, obserwacje + duplikat, meldunki, 401/403/404/409/422).
+- Akcja testowa z celem i postami pojawi się w `GET /actions?status=active` z `test: true`.
+- **Obsadzenie posta — NIE jako obserwacja „inne”** (zatwierdzona obserwacja może przesunąć kotwicę planu). v0.5: typ obserwacji `post_obsadzony` z polami `post_id`, `plan_version` i `lat`/`lon` posta. W SARIA dowódca tylko „odnotowuje” — trafia do chronologii sztabu, nie do zeszytu obserwacji, nie zmienia planu.
+  MeSAR (3.12.2026): `sendPostManned()` w `app/www/js/saria.js` wysyła `{external_id: "mesar-post-<post_id>-v<plan_version>", type: "post_obsadzony", post_id, plan_version, observed_at, lat, lon, team_name, source: "MeSAR"}` — jeden meldunek na post w danej wersji planu. Atrapa przyjmuje ten typ. Do sprawdzenia z `saria-api.openapi.yaml` v0.5, gdy się pojawi (stan repo: v0.4, commit e3abf22).
+- ETag z Vercel bywa słaby (`W/"…"`); serwer SARIA przyjmuje w `If-None-Match` obie postacie. MeSAR odsyła ETag bez zmian — nic do zmiany.
