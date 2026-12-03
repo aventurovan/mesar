@@ -227,3 +227,9 @@ Po wybraniu sektora na mapie:
 - **Połącz z:** wybrany sektor przejmuje obrys obu (obrys wypukły, do 5 narożników — może objąć trochę więcej niż suma), drugi sektor znika. Sektorów z różnych zadań SARIA nie łączy.
 - **Usuń sektor:** kasuje sektor u dowódcy i u zespołów (ramka SEKTOR bez narożników).
 - Każdy kształt ma najwyżej 5 narożników (limit ramki radiowej); nadmiarowe są usuwane tak, by kształt zmienił się najmniej.
+
+## Poprawki 3.12.2026 (noc)
+
+- **Mapa nie skacze przy zmianie zakładek:** widok (środek i przybliżenie) jest pamiętany między zakładkami z mapą; ponowne dopasowanie tylko wtedy, gdy pojawi się coś nowego (sektor, ratownik). Wywiad ma osobno pamiętany widok.
+- **Czat na iPhonie:** panel czatu uwzględnia górny margines ekranu (wycięcie, pasek stanu) — przycisk zamknięcia jest dostępny.
+- **Ustawienia → Pozycja:** współrzędne, dokładność i źródło, gdy GPS działa. Nazwa „Wio” zmieniona na „LoRa” (GPS LoRa, pozycja z LoRa).

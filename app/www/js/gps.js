@@ -148,7 +148,7 @@ ble.on('state', (s) => {
 /* źródło i wiek ostatniej pozycji — do paska stanu */
 export function status() {
   const p = pick();
-  if (!p) return { text: G.mode === 'wio' ? 'Brak fixa GPS w Wio' : 'Szukam GPS…', ok: false };
+  if (!p) return { text: G.mode === 'wio' ? 'Brak fixa GPS w radiu LoRa' : 'Szukam GPS…', ok: false };
   const age = Math.round((now() - p.at) / 1000);
-  return { text: `${p.src === 'wio' ? 'GPS Wio' : 'GPS telefonu'}${G.bg && p.src === 'telefon' ? ' (w tle)' : ''} · ${age} s`, ok: age < 30 };
+  return { text: `${p.src === 'wio' ? 'GPS LoRa' : 'GPS telefonu'}${G.bg && p.src === 'telefon' ? ' (w tle)' : ''} · ${age} s`, ok: age < 30 };
 }

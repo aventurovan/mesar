@@ -293,11 +293,18 @@ let lineFit = false;
 let linePts = null, lineW = 50, lineSeg = 300, measPts = null, measSeq = 0, measArea = store.get('measArea', false);
 let map = null, layers = null, drawPts = null, mapLayers = {}, selSector = null;
 let keepView = null; // widok mapy do zachowania przy przebudowie ekranu (zmiana dzień/noc)
-function destroyMap() { celFit = false; if (map) { map.stop(); map._animatingZoom = false; map.remove(); map = null; layers = null; mapLayers = {}; fittedSector = null; fittedAll = 0; } } // _animatingZoom: zaplanowane zakończenie animacji zoomu nie sięga do usuniętej mapy
+// lastView: widok mapy z poprzedniej zakładki — po przejściu na inną zakładkę z mapą wracamy do niego bez ponownego dopasowania (obraz nie skacze)
+// Wywiad ma własny mały podgląd (ostatnie znane miejsce), więc pamiętamy osobno widok Wywiadu i widok pozostałych map.
+const lastViews = {}; let mapKey = 'm', lastView = null;
+const viewKey = () => (me.isCmd && dtab === 'wywiad' ? 'w' : 'm');
+function destroyMap() { celFit = false; if (map) { try { lastViews[mapKey] = { c: map.getCenter(), z: map.getZoom(), fa: fittedAll, fs: fittedSector }; } catch { /* mapa bez widoku */ } map.stop(); map._animatingZoom = false; map.remove(); map = null; layers = null; mapLayers = {}; fittedSector = null; fittedAll = 0; } } // _animatingZoom: zaplanowane zakończenie animacji zoomu nie sięga do usuniętej mapy
 function ensureMap(el) {
   if (map) return;
   const c = A.action ? [A.action.baseLat, A.action.baseLon] : pos.lat != null ? [pos.lat, pos.lon] : [unitBase().lat, unitBase().lon];
-  map = L.map(el, { zoomControl: false, attributionControl: false }).setView(keepView ? keepView.c : c, keepView ? keepView.z : me.isCmd ? 15 : 16);
+  mapKey = viewKey(); lastView = lastViews[mapKey] || null;
+  const kv0 = keepView || lastView;
+  map = L.map(el, { zoomControl: false, attributionControl: false }).setView(kv0 ? kv0.c : c, kv0 ? kv0.z : me.isCmd ? 15 : 16);
+  if (!keepView && lastView) { fittedAll = lastView.fa; fittedSector = lastView.fs; }
   setSimpleMaps(!me.isCmd); applyLayers(map, mapLayers);
   layers = L.layerGroup().addTo(map);
   map.on('click', (e) => {
@@ -309,7 +316,7 @@ function ensureMap(el) {
     else if (drawPts && drawPts.length < 5) { drawPts.push({ lat: e.latlng.lat, lon: e.latlng.lng }); updateMap(); renderSide(); }
     else if (me.isCmd && dtab === 'wywiad') setLkp(e.latlng.lat, e.latlng.lng);
   });
-  if (!keepView && !me.isCmd && pos.lat != null && !A.action) map.setView([pos.lat, pos.lon], 16);
+  if (!keepView && !lastView && !me.isCmd && pos.lat != null && !A.action) map.setView([pos.lat, pos.lon], 16);
 }
 /* ---------- wybór warstw: szybki przełącznik podkładu i zestawy na mapie, pełna lista w panelu z boku (telefon: arkusz od dołu) ---------- */
 const BASE_SHORT = { ortom: 'Zdjęcie', osmm: 'Mapa', topom: 'Topo', osm: 'OSM', topo: 'Topo GUGiK', orto: 'Orto', ortohr: 'Orto HR', otm: 'OpenTopo', mapycz: 'Mapy.com', mapyzima: 'Zima', esri: 'Esri', esritopo: 'Esri Topo', cyclosm: 'CyclOSM', hot: 'Miasto', none: 'Brak' };
@@ -926,7 +933,7 @@ function scrStart() {
     <div class="card"><div class="sec">Radio</div><div class="kv">
       <span>${esc(radioName())} <b class="${S.connected || demo.on ? 'ok' : 'bad'}">${demo.on ? 'demo' : S.connected ? 'połączony' : 'rozłączony'}</b></span><span>Bateria <b>${batTxt(bat)}</b></span>
       <span>Sieć <b>${S.self?.sf ? 'SF' + S.self.sf : '—'} · ${esc(channelCfg().name)}</b></span><span>GPS <b>${pos.acc != null ? '±' + Math.round(pos.acc) + ' m' : '—'}</b></span>
-      <span>Pozycja z <b>${pos.src === 'wio' ? 'Wio' : 'telefonu'}</b></span><span>Szum <b>${noiseTxt()}</b></span>
+      <span>Pozycja z <b>${pos.src === 'wio' ? 'LoRa' : 'telefonu'}</b></span><span>Szum <b>${noiseTxt()}</b></span>
       <span>Internet <b class="${NS.state === 'on' ? 'ok' : ''}">${NS.state === 'on' ? 'połączono' : netEnabled() ? 'brak' : 'wyłączony'}</b></span><span></span>
     </div>${carLinkLine()}</div>
     ${offer}${action}
@@ -1025,9 +1032,10 @@ function settingsBody() {
       <button class="btn small" id="chSave">Zapisz kanał</button>`}
     </div>
     <div class="card"><div class="sec">Pozycja</div>
-      <div class="grid4" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[['auto', 'Auto'], ['wio', 'GPS Wio'], ['telefon', 'Telefon']].map(([k, n]) => `<button class="stbtn ${G.mode === k ? 'on' : ''}" style="font-size:13px" data-gps="${k}">${n}</button>`).join('')}</div>
+      <div class="grid4" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[['auto', 'Auto'], ['wio', 'GPS LoRa'], ['telefon', 'Telefon']].map(([k, n]) => `<button class="stbtn ${G.mode === k ? 'on' : ''}" style="font-size:13px" data-gps="${k}">${n}</button>`).join('')}</div>
+      <div class="t13">${pos.lat != null ? `Współrzędne: <b>${esc(ll(pos.lat, pos.lon))}</b>${pos.acc != null ? ' · ±' + Math.round(pos.acc) + ' m' : ''} · z ${pos.src === 'wio' ? 'radia LoRa' : 'telefonu'}` : '<span class="muted">Brak pozycji — GPS jeszcze nie złapał sygnału</span>'}</div>
       <div class="t13 muted">${esc(gpsStatus().text)}${G.bg ? ' · śledzenie w tle włączone' : ble.native ? '' : ' · w przeglądarce tylko z włączonym ekranem'}</div>
-      <div class="t13 muted">${G.mode === 'telefon' ? 'Pozycja z telefonu. Działa w kieszeni, ale dokładność spada pod kurtką.' : 'GPS Wio jest dokładniejszy tylko z widokiem nieba: radio na zewnątrz – szelka plecaka albo ramię kurtki, antena w górę.'}</div>
+      <div class="t13 muted">${G.mode === 'telefon' ? 'Pozycja z telefonu. Działa w kieszeni, ale dokładność spada pod kurtką.' : 'GPS radia LoRa jest dokładniejszy tylko z widokiem nieba: radio na zewnątrz – szelka plecaka albo ramię kurtki, antena w górę.'}</div>
       ${S.connected && G.mode !== 'telefon' && G.wioGpsOn === false ? '<button class="btn small acc" id="wioGpsOn">Włącz GPS w radiu</button>' : ''}
       ${G.err ? `<div class="t13 bad">${esc(G.err)}</div>${ble.native ? '<button class="btn small" id="gpsSettings">Ustawienia lokalizacji</button>' : ''}` : ''}
     </div>
@@ -2474,7 +2482,7 @@ function render(force) {
   const newSc = app.querySelector('.scroll, .dgrid'); if (newSc && keepTop) newSc.scrollTop = keepTop;
   app.classList.toggle('cmd', me.isCmd);
   bind();
-  if ($('map')) { const kv = keepView; ensureMap($('map')); updateMap(); setTimeout(() => { if (!map) return; map.invalidateSize(); if (kv) map.setView(kv.c, kv.z, { animate: false }); else { fittedAll = 0; fittedSector = null; } updateMap(); }, 60); }
+  if ($('map')) { const fresh = !map, kv = keepView || (fresh ? lastViews[viewKey()] || null : null); ensureMap($('map')); updateMap(); setTimeout(() => { if (!map) return; map.invalidateSize(); if (kv) map.setView(kv.c, kv.z, { animate: false }); else if (fresh) { fittedAll = 0; fittedSector = null; } updateMap(); }, 60); }
   if (me.isCmd && ['sektory', 'cele'].includes(dtab)) renderSide();
   if (!me.isCmd && screen === 'punkt') drawCompass();
 }
