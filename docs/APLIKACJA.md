@@ -211,3 +211,10 @@ Firmware 0.2.0 radia ThinkNode M1 wysyła dwa nowe kody, które aplikacja rozumi
 - Na mapie znacznik „Wóz (przekaźnik)” pojawia się, gdy przekaźnik rozgłasza pozycję (GPS + `set advert.loc share`, MeshCore 1.19) i nie ma pozycji dowódcy — pozycja dowódcy ma pierwszeństwo.
 - Kontakty radia (a z nimi pozycję) aplikacja odświeża przy sprawdzaniu łącza z wozem, najwyżej co 15 min.
 - Kanał akcji pozostaje prywatny, z kluczem z aplikacji; firmware 0.3.0 nie przyjmuje kanałów `#nazwa`.
+
+## Zmiany 3.12.2026 (wieczór)
+
+- **Łączność → Radio dowódcy:** dodatkowo rodzaj połączenia (USB/Bluetooth), urządzenie, firmware, nazwa w sieci, klucz publiczny, napięcie baterii, czas pracy, kolejka nadawania, błędy, RSSI i SNR ostatniego pakietu, łączny czas nadawania i odbioru, liczniki pakietów, limity kontaktów i kanałów, pozycja radia. Dane z ramek STATS (co 30 s).
+- **Wywiad → mapa:** przycisk „Usuń punkt” kasuje ostatnie znane miejsce. Po wyjściu z całego ekranu mapa centruje się na wybranym punkcie; bez punktu — na wozie (pozycja dowódcy albo przekaźnika wozu), a bez niej na remizie.
+- **Przekaźnik wozu:** lista pokazuje tylko przekaźniki z „MeSAR” w nazwie.
+- **Bluetooth:** aplikacja wyszukuje radia o nazwach `MeSAR-…` i `MeshCore-…`.

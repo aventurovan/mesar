@@ -60,9 +60,10 @@ export async function startScan(showAll = false) {
   await ensureLocationOn();
   if (scanning) await stopScan();
   scanning = true;
-  const opts = showAll ? { optionalServices: [NUS] } : { namePrefix: 'MeshCore', optionalServices: [NUS] };
-  await Ble.requestLEScan(opts, (r) => {
+  // radia z firmware MeSAR nazywają się „MeSAR-…” (wcześniej „MeshCore-…”) — skan bez filtra nazwy, wybór po nazwie tutaj
+  await Ble.requestLEScan({ optionalServices: [NUS] }, (r) => {
     const name = r.localName || (r.device && r.device.name) || '';
+    if (!showAll && !/^(MeSAR|MeshCore)/i.test(name)) return;
     ble.emit('scan', { id: r.device.deviceId, name: name || r.device.deviceId, rssi: r.rssi });
   });
   setTimeout(() => { if (scanning) stopScan(); }, 12000);
@@ -262,7 +263,7 @@ export async function connect(dev, mode = 'radio') {
   if (dev && (dev.tcp || dev.serial)) { /* WiFi / USB — bez wyboru urządzenia Bluetooth */ }
   else if (!dev && !ble.native && !MOCK()) {
     if (!navigator.bluetooth) throw new Error('Ta przeglądarka nie obsługuje Bluetooth — użyj aplikacji albo Chrome.');
-    const raw = await navigator.bluetooth.requestDevice({ filters: [{ services: [NUS] }, { namePrefix: 'MeshCore' }], optionalServices: [NUS] });
+    const raw = await navigator.bluetooth.requestDevice({ filters: [{ services: [NUS] }, { namePrefix: 'MeSAR' }, { namePrefix: 'MeshCore' }], optionalServices: [NUS] });
     raw.addEventListener('gattserverdisconnected', onDrop);
     dev = { id: raw.id, name: raw.name || 'Radio MeshCore', raw };
   }

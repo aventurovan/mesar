@@ -10,7 +10,7 @@ int main() {
   GFXcanvas1 c(200, 200); using namespace m1;
   Hdr h = { true, 3, 2, 3, true, 30, true, 9, 87 };
   Hdr hw = { true, 12, 10, 1, true, -50, true, 12, 100 };
-  start(c, true, 3, "0.3.2"); save(c, "01_start");
+  start(c, true, 3, "0.4.0"); save(c, "01_start");
   home(c, h, true, "SZUKA", 1240, 55, "SW", 2, "Dowódca: wracajcie wzdłuż potoku", false, 123456); save(c, "02_glowny");
   home(c, hw, true, "PRZERWA", 85, -1, "SW", -1, "Przydział: sektor 10", false, 123456); save(c, "03_glowny_ciasno");
   Hdr h0 = { true, 3, 0, 0, false, 0, false, 0, 64 };
@@ -29,7 +29,7 @@ int main() {
   const char* vl[] = { "tylko alarmy", "auto 15 s", "wg dowódcy", "prawa", "0°", "3", "szukaj rpt", 0 };
   settings(c, 0, 8, nm, vl, "Zmień"); save(c, "15_ustawienia");
   settings(c, 7, 8, nm, vl, "Wyłącz"); save(c, "16_ustawienia_koniec");
-  Rpt r[3] = { { "Szyndzielnia", 30, 3 }, { "Klimczok", -8, 2 }, { "A3F29C01", -38, 1 } };
+  Rpt r[3] = { { "MeSAR Wóz", 30, 3 }, { "MeSAR Szyndz.", -8, 2 }, { "MeSAR RPT 3", -38, 1 } };
   discovery(c, r, 3, "14:36", false); save(c, "17_discovery");
   off(c); save(c, "18_wylaczony");
   return 0;

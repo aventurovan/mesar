@@ -16,7 +16,7 @@
 #include <Arduino.h>
 #include <Mesh.h>
 
-#define SAR_FW_VERSION "0.3.2"
+#define SAR_FW_VERSION "0.4.0"
 
 namespace sar {
   enum Type : uint8_t { POS = 1, REPORT = 2, ACK = 3, APEL = 4, APEL_REPLY = 5, SOS = 6, SOS_END = 7, SECTOR = 8, SECTOR_STATUS = 9, ACTION = 10, TEAM = 0x10, HELLO = 0x11 };
@@ -64,6 +64,8 @@ public:
   bool onChannelText(int channel_idx, const char* text, float snr);
   // czy przekazac pakiet dalej (tryb akcji: tylko pakiety kanalu akcji)
   bool shouldForward(const mesh::Packet* packet);
+  // radio MeSAR obsługuje tylko kanał akcji: wiadomości z innych kanałów (Public, hashtagi) nie idą ani na ekran, ani do aplikacji
+  bool blocked(int channel_idx) const { return channel_idx != _ch; }
   // zmienne ustawien z aplikacji („sar_id”, „sar_ch”); zwraca true, jesli obsluzone
   bool setVar(const char* name, const char* value, bool& ok);
   int  listVars(char* dest, int max);
@@ -137,6 +139,7 @@ private:
 
   void load(); void save();
   void refreshChannel();
+  void builtinChannel();
   bool phone();
   bool gps(int32_t& lat_e6, int32_t& lon_e6, int& sats);
   uint8_t battPct();

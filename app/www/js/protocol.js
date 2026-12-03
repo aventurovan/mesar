@@ -79,7 +79,7 @@ export function parseStats(b) {
   const d = dv(b), t = b[1];
   if (t === STATS.CORE && b.length >= 11) return { type: t, mv: d.getUint16(2, true), uptime: d.getUint32(4, true), errFlags: d.getUint16(8, true), queue: b[10] };
   if (t === STATS.RADIO && b.length >= 14) return { type: t, noise: d.getInt16(2, true), lastRssi: s8(b[4]), lastSnr: s8(b[5]) / 4, txAir: d.getUint32(6, true), rxAir: d.getUint32(10, true) };
-  if (t === STATS.PACKETS && b.length >= 30) return { type: t, recv: d.getUint32(2, true), sent: d.getUint32(6, true) };
+  if (t === STATS.PACKETS && b.length >= 30) return { type: t, recv: d.getUint32(2, true), sent: d.getUint32(6, true), sentFlood: d.getUint32(10, true), sentDirect: d.getUint32(14, true), recvFlood: d.getUint32(18, true), recvDirect: d.getUint32(22, true), recvErr: d.getUint32(26, true) };
   return { type: t };
 }
 

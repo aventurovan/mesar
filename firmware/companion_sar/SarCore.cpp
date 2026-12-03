@@ -2,6 +2,7 @@
 #include "MyMesh.h"
 #include <target.h>
 #include <Utils.h>
+#include <strings.h>
 #include <InternalFileSystem.h>
 
 using namespace Adafruit_LittleFS_Namespace;
@@ -60,8 +61,36 @@ void SarCore::save() {
   if (!f) return;
   f.write(b, 18); f.close();
 }
+// Kanał akcji wgrany razem z firmware: klucz podaje się przy budowaniu (sekret GitHub MESAR_CHANNEL_KEY → -D MESAR_CH_KEY),
+// nigdy nie jest w repozytorium. Przy starcie radio dopisuje kanał (jeśli go nie ma) i ustawia go jako kanał akcji.
+#ifndef MESAR_CH_NAME
+  #define MESAR_CH_NAME "mesar"
+#endif
+void SarCore::builtinChannel() {
+#ifdef MESAR_CH_KEY
+  const char* hex = MESAR_CH_KEY; uint8_t key[16];
+  if (strlen(hex) != 32 || !mesh::Utils::fromHex(key, 16, hex)) return;
+  int found = -1, free_slot = -1; ChannelDetails cd;
+  for (int i = 0; i < MAX_GROUP_CHANNELS; i++) {
+    if (!the_mesh.getChannel(i, cd)) break;
+    if (memcmp(cd.channel.secret, key, 16) == 0) { found = i; break; }
+    bool empty = !cd.name[0]; for (int k = 0; k < 16 && empty; k++) if (cd.channel.secret[k]) empty = false;
+    if (empty && free_slot < 0) free_slot = i;
+  }
+  if (found < 0 && free_slot >= 0) {
+    memset(&cd, 0, sizeof(cd)); strncpy(cd.name, MESAR_CH_NAME, sizeof(cd.name) - 1); memcpy(cd.channel.secret, key, 16);
+    if (the_mesh.sarSetChannel(free_slot, cd)) found = free_slot;
+  }
+  if (found >= 0 && _ch != found) { _ch = found; save(); }
+#endif
+}
+static bool hasMesar(const char* name) {   // „MeSAR” w nazwie, bez względu na wielkość liter
+  for (const char* p = name; *p; p++) if (strncasecmp(p, "mesar", 5) == 0) return true;
+  return false;
+}
 void SarCore::begin() {
   load();
+  builtinChannel();
   the_mesh.mpRandom((uint8_t*)&_seq, 2);
   refreshChannel();
 }
@@ -223,13 +252,14 @@ bool SarCore::onControl(const mesh::Packet* pkt, int8_t snr_x4) {
   if (tag != _disc_tag) return false;
   const uint8_t* pk = &pkt->payload[6];
   _link_snr = snr_x4; _link_ms = millis();
+  // na liście tylko przekaźniki MeSAR (nazwa z kontaktów radia); SNR łącza liczy się z każdej odpowiedzi
+  ContactInfo* ci = pkt->payload_len >= 6 + PUB_KEY_SIZE ? the_mesh.lookupContactByPubKey(pk, PUB_KEY_SIZE) : the_mesh.lookupContactByPubKey(pk, 8);
+  if (!ci || !hasMesar(ci->name)) return true;
   int k = -1;
   for (int i = 0; i < _rpt_n; i++) if (memcmp(_rpt[i].pk, pk, 4) == 0) k = i;
   if (k < 0) { if (_rpt_n < 4) k = _rpt_n++; else { k = 0; for (int i = 1; i < 4; i++) if (_rpt[i].snr_x4 < _rpt[k].snr_x4) k = i; if (_rpt[k].snr_x4 >= snr_x4) return true; } }
   memcpy(_rpt[k].pk, pk, 4); _rpt[k].snr_x4 = snr_x4;
-  ContactInfo* ci = pkt->payload_len >= 6 + PUB_KEY_SIZE ? the_mesh.lookupContactByPubKey(pk, PUB_KEY_SIZE) : the_mesh.lookupContactByPubKey(pk, 8);
-  if (ci && ci->name[0]) { strncpy(_rpt[k].name, ci->name, sizeof(_rpt[k].name) - 1); _rpt[k].name[sizeof(_rpt[k].name) - 1] = 0; }
-  else snprintf(_rpt[k].name, sizeof(_rpt[k].name), "%02X%02X%02X%02X", pk[0], pk[1], pk[2], pk[3]);
+  strncpy(_rpt[k].name, ci->name, sizeof(_rpt[k].name) - 1); _rpt[k].name[sizeof(_rpt[k].name) - 1] = 0;
   return true;
 }
 int SarCore::getRpts(Rpt* dest, int max) {

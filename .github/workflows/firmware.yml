@@ -49,6 +49,9 @@ jobs:
       - run: pip install -U platformio
       - name: Buduj
         working-directory: MeshCore
+        env:
+          # klucz kanału akcji wgrywany do companionów (32 znaki hex); sekret repozytorium — bez niego firmware buduje się bez kanału
+          MESAR_CHANNEL_KEY: ${{ secrets.MESAR_CHANNEL_KEY }}
         run: |
           pio run -e WioTrackerL1_companion_sar_ble -e Xiao_nrf52_companion_sar_usb -e ThinkNode_M1_companion_sar_ble -e RAK_4631_repeater
           for E in WioTrackerL1_companion_sar_ble Xiao_nrf52_companion_sar_usb ThinkNode_M1_companion_sar_ble RAK_4631_repeater; do

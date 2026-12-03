@@ -206,7 +206,7 @@ const SEC_VAR = ['--red', '--warn', '--ok', '--blue', '--blue', '--bord2', '--ac
 const SEC_CLS = ['bad', 'warn', 'ok', '', '', '', 'acc'];
 const cssv = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const secCol = (st) => cssv(SEC_VAR[st] || '--red');
-const radioName = () => (demo.on ? 'Demo' : S.connected ? (ble.device?.name || 'Radio').replace(/^MeshCore-?/i, '') || 'Radio' : 'Radio');
+const radioName = () => (demo.on ? 'Demo' : S.connected ? (ble.device?.name || 'Radio').replace(/^(MeshCore|MeSAR)-?/i, '') || 'Radio' : 'Radio');
 
 function holdButton(el, ms, fn) {
   const fill = document.createElement('div'); fill.className = 'fill'; el.classList.add('hold'); el.prepend(fill);
@@ -226,6 +226,14 @@ const ll = (lat, lon) => fmtLL(lat, lon, store.get('coordFmt', 'dd'));
 let lkpFull = false;
 let chatOpen = false, chatConv = null; // czat akcji (panel)
 const lkpHint = () => (wyw.lkp ? `${ll(wyw.lkp.lat, wyw.lkp.lon)} · dotknij mapy, by przesunąć punkt` : 'Dotknij mapy, by wskazać miejsce');
+function lkpCenter() {
+  if (wyw.lkp) return [wyw.lkp.lat, wyw.lkp.lon];
+  const c0 = A.members.get(0), rp = carRptPos();
+  if (c0 && c0.lat != null) return [c0.lat, c0.lon];
+  if (me.isCmd && pos.lat != null) return [pos.lat, pos.lon];
+  if (rp) return [rp.lat, rp.lon];
+  const u = unitBase(); return [u.lat, u.lon];
+}
 function setLkp(lat, lon, zoom) {
   wyw.lkp = { lat, lon }; store.set('wywiad', wyw); updateMap();
   if (map && zoom) map.setView([lat, lon], Math.max(map.getZoom(), zoom));
@@ -966,7 +974,7 @@ function settingsBody() {
       <div class="t13">${C.rpt ? `Wybrany: <b>${esc(C.rpt.name)}</b> <span class="muted">${esc(C.rpt.pk.slice(0, 8).toUpperCase())}</span>` : 'Nie wybrano'}</div>
       ${carLinkLine()}
       <div class="row"><button class="btn small grow" id="rptLoad" ${S.connected ? '' : 'disabled'}>${rptList ? 'Odśwież listę' : 'Wybierz z kontaktów radia'}</button>${C.rpt ? `<button class="btn small grow" id="rptPing" ${S.connected && !C.busy ? '' : 'disabled'}>${C.busy ? 'Sprawdzam…' : 'Sprawdź teraz'}</button>` : ''}</div>
-      ${rptList ? (rptList.length ? `<div class="list">${rptList.map((c) => `<button class="item ${C.rpt && C.rpt.pk === c.pubKey ? 'sel' : ''}" data-rpt="${c.pubKey}"><span class="col"><b>${esc(c.name)}</b><span class="s">${c.pubKey.slice(0, 8).toUpperCase()} · ${c.outPathLen < 0 ? 'trasa nieznana' : c.outPathLen === 0 ? 'bezpośrednio' : (c.outPathLen & 63) + ' hop'}</span></span></button>`).join('')}</div>` : '<div class="t13 muted">Brak repeaterów w kontaktach radia — dodaj RPT wozu w MeshSpeed albo poczekaj na jego advert.</div>') : ''}
+      ${rptList ? (rptList.length ? `<div class="list">${rptList.map((c) => `<button class="item ${C.rpt && C.rpt.pk === c.pubKey ? 'sel' : ''}" data-rpt="${c.pubKey}"><span class="col"><b>${esc(c.name)}</b><span class="s">${c.pubKey.slice(0, 8).toUpperCase()} · ${c.outPathLen < 0 ? 'trasa nieznana' : c.outPathLen === 0 ? 'bezpośrednio' : (c.outPathLen & 63) + ' hop'}</span></span></button>`).join('')}</div>` : '<div class="t13 muted">Brak przekaźników MeSAR w kontaktach radia (nazwa musi zawierać „MeSAR”) — dodaj RPT wozu w MeshSpeed albo poczekaj na jego advert.</div>') : ''}
       ${C.rpt ? '<button class="btn small" id="rptClear">Usuń wybór</button>' : ''}
     </div>
     <div class="card"><div class="sec">Łącze internetowe</div>
@@ -1107,7 +1115,7 @@ function scrWywiad() {
     </div>
     <div class="card"><div class="sec">Ostatnie znane miejsce</div>
       <div id="lkpBox" class="lkpbox ${lkpFull ? 'full' : ''}"><div id="map" class="map"></div>
-        <div class="lkptop"><input id="lkpQ" placeholder="współrzędne (także UTM, MGRS) albo adres, np. 49.7805 18.9752 · Tartaczna, Bielsko-Biała" autocomplete="off" aria-label="Współrzędne albo adres"><button class="btn small" id="lkpGo">Pokaż</button><button class="btn small" id="lkpFull" aria-label="Mapa na cały ekran">${lkpFull ? 'Gotowe' : 'Cały ekran'}</button></div>
+        <div class="lkptop"><input id="lkpQ" placeholder="współrzędne (także UTM, MGRS) albo adres, np. 49.7805 18.9752 · Tartaczna, Bielsko-Biała" autocomplete="off" aria-label="Współrzędne albo adres"><button class="btn small" id="lkpGo">Pokaż</button><button class="btn small" id="lkpFull" aria-label="Mapa na cały ekran">${lkpFull ? 'Gotowe' : 'Cały ekran'}</button>${wyw.lkp ? '<button class="btn small" id="lkpDel" aria-label="Usuń ostatnie znane miejsce">Usuń punkt</button>' : ''}</div>
         <div id="lkpRes" class="lkpres hidden"></div>
         <div style="position:absolute;left:10px;bottom:10px;z-index:600" class="chip" id="lkpHint">${lkpHint()}</div></div>
       <div class="row" style="gap:6px">${[['gory', 'Teren górzysty'], ['plaski', 'Teren płaski']].map(([k, n]) => `<button class="chipsel ${wyw.teren === k ? 'on' : ''}" data-teren="${k}">${n}</button>`).join('')}</div>
@@ -1942,6 +1950,33 @@ function scrPokrycie() {
 /* ---------- dowódca: Warunki (IMGW, słońce) ---------- */
 function wxPoint() { return A.action ? { lat: A.action.baseLat, lon: A.action.baseLon } : wyw.lkp || (pos.lat != null ? { lat: pos.lat, lon: pos.lon } : null); }
 const nf1 = (v, d = 1) => (v == null ? '—' : v.toLocaleString('pl-PL', { maximumFractionDigits: d }).replace('-', '−'));
+/* więcej o podłączonym radiu (USB albo Bluetooth): urządzenie, firmware, napięcie, czas pracy, ostatni pakiet, liczniki — z ramek SELF_INFO, DEVICE_INFO i STATS */
+function radioMore() {
+  if (!S.connected) return '';
+  const kv = (k, v, cls = '') => `<div><span>${k}</span><b class="${cls}">${v}</b></div>`;
+  const d = S.dev || {}, sf = S.self || {}, co = C.core, ra = C.radio, pk = C.packets, nf = (x) => x.toLocaleString('pl-PL');
+  const up = (s) => (s >= 86400 ? Math.floor(s / 86400) + ' d ' : '') + Math.floor((s % 86400) / 3600) + ' h ' + Math.floor((s % 3600) / 60) + ' min';
+  const air = (s) => (s >= 3600 ? Math.floor(s / 3600) + ' h ' : '') + Math.floor((s % 3600) / 60) + ' min ' + (s % 60) + ' s';
+  const usb = ble.device && ble.device.id === 'usb';
+  return [
+    kv('Rodzaj połączenia', usb ? 'USB (kabel)' : 'Bluetooth'),
+    kv('Urządzenie', d.model ? esc(d.model) : '—'),
+    kv('Firmware', d.version ? esc(d.version) + (d.build ? ' · ' + esc(d.build) : '') : '—'),
+    kv('Nazwa w sieci', sf.name ? esc(sf.name) : '—'),
+    kv('Klucz publiczny', sf.pubKey ? sf.pubKey.slice(0, 12).toUpperCase() + '…' : '—'),
+    kv('Napięcie baterii', S.battMv ? (S.battMv / 1000).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' V' : '—'),
+    kv('Czas pracy radia', co ? up(co.uptime) : '—'),
+    kv('Kolejka nadawania', co ? String(co.queue) : '—', co && co.queue > 8 ? 'warn' : ''),
+    kv('Błędy radia', co ? (co.errFlags ? 'flagi 0x' + co.errFlags.toString(16).toUpperCase() : 'brak') : '—', co && co.errFlags ? 'warn' : ''),
+    kv('Ostatni pakiet', ra ? `RSSI ${String(ra.lastRssi).replace('-', '−')} dBm · SNR ${fmtDb(ra.lastSnr)} dB` : '—'),
+    kv('Nadawanie łącznie', ra ? air(ra.txAir) : '—'),
+    kv('Odbiór łącznie', ra ? air(ra.rxAir) : '—'),
+    kv('Pakiety odebrane', pk ? nf(pk.recv) + (pk.recvErr ? ' · błędne ' + nf(pk.recvErr) : '') : '—', pk && pk.recvErr > pk.recv / 10 ? 'warn' : ''),
+    kv('Pakiety wysłane', pk ? nf(pk.sent) + (pk.sentFlood != null ? ` (flood ${nf(pk.sentFlood)} · direct ${nf(pk.sentDirect)})` : '') : '—'),
+    kv('Kontakty · kanały', d.maxContacts ? `do ${d.maxContacts} · do ${d.maxChannels}` : '—'),
+    kv('Pozycja radia', sf.hasPos ? ll(sf.lat, sf.lon) : 'brak'),
+  ].join('');
+}
 /* ---------- dowódca: Łączność (LoRa / MeshCore) — tylko dla dowódcy, nie idzie na ekrany sztabowe ---------- */
 function scrLacznosc() {
   const sf = S.self || {}, n = Date.now(), air = myAirPct(), cfg = channelCfg();
@@ -1958,7 +1993,8 @@ function scrLacznosc() {
       <div class="rings" style="grid-template-columns:repeat(2,1fr)">${kv('Połączenie', S.connected ? esc(radioName()) : demo.on ? 'demo' : 'brak', S.connected ? 'ok' : demo.on ? 'warn' : 'bad')}${kv('Bateria radia', batTxt(battPct()))}
         ${kv('Częstotliwość', mhz ? mhz.toLocaleString('pl-PL', { maximumFractionDigits: 3 }) + ' MHz' : '—')}${kv('SF · pasmo · CR', sf.sf ? `SF${sf.sf} · ${(sf.bwHz / 1000).toLocaleString('pl-PL')} kHz · 4/${sf.cr}` : '—')}
         ${kv('Moc nadawania', sf.txPower != null ? sf.txPower + ' dBm' : '—')}${kv('Szum', C.noise != null ? String(C.noise).replace('-', '−') + ' dBm' : '—')}
-        ${kv('Kanał akcji', cfg.name ? esc(cfg.name) + (S.channelOk ? '' : ' · nieustawiony w radiu') : 'brak', cfg.name && S.channelOk ? 'ok' : 'warn')}${kv('Ostatnia ramka', S.lastRx ? shortAgo(n - S.lastRx) + ' temu' : '—')}</div>
+        ${kv('Kanał akcji', cfg.name ? esc(cfg.name) + (S.channelOk ? '' : ' · nieustawiony w radiu') : 'brak', cfg.name && S.channelOk ? 'ok' : 'warn')}${kv('Ostatnia ramka', S.lastRx ? shortAgo(n - S.lastRx) + ' temu' : '—')}
+        ${radioMore()}</div>
       ${S.connected ? '' : '<button class="btn small acc" data-go="ustawienia">Połącz radio (Ustawienia)</button>'}</div>
     <div class="card"><div class="sec">Przekaźnik wozu i internet</div>${carLinkLine()}
       <div class="rings" style="grid-template-columns:repeat(2,1fr)">${kv('Internet akcji', { on: 'połączony', connecting: 'łączę', off: 'wyłączony', offline: 'brak sieci' }[NS.state] || NS.state, NS.state === 'on' ? 'ok' : 'warn')}${kv('Urządzeń w pokoju', NS.state === 'on' ? String(NS.peers) : '—')}</div>
@@ -2405,7 +2441,9 @@ function bind() {
   app.querySelectorAll('[data-czon]').forEach((b) => (b.onclick = () => { czuwak.on = b.dataset.czon === '1'; pushSarVars(me.id, me.team); render(true); }));
   app.querySelectorAll('[data-czmin]').forEach((b) => (b.onclick = () => { czuwak.min = +b.dataset.czmin; pushSarVars(me.id, me.team); render(true); }));
   app.querySelectorAll('[data-watch]').forEach((b) => (b.onclick = () => setWatchMin(+b.dataset.watch)));
-  if ($('lkpFull')) $('lkpFull').onclick = () => { lkpFull = !lkpFull; $('lkpBox').classList.toggle('full', lkpFull); $('lkpFull').textContent = lkpFull ? 'Gotowe' : 'Cały ekran'; if (map) { const c = map.getCenter(); setTimeout(() => { map.invalidateSize(); map.setView(c, map.getZoom(), { animate: false }); }, 50); } };
+  // po wyjściu z całego ekranu: środek na wybrany punkt; bez punktu — na wóz (pozycja dowódcy albo przekaźnika wozu), a bez GPS wozu — na remizę
+  if ($('lkpFull')) $('lkpFull').onclick = () => { lkpFull = !lkpFull; $('lkpBox').classList.toggle('full', lkpFull); $('lkpFull').textContent = lkpFull ? 'Gotowe' : 'Cały ekran'; if (map) { const c = lkpFull ? map.getCenter() : lkpCenter(); setTimeout(() => { map.invalidateSize(); map.setView(c, map.getZoom(), { animate: false }); }, 50); } };
+  if ($('lkpDel')) $('lkpDel').onclick = () => { wyw.lkp = null; store.set('wywiad', wyw); drawLkp.fit = false; toast('Usunięto ostatnie znane miejsce', 2000); render(true); };
   if ($('lkpGo')) { $('lkpGo').onclick = () => lkpSearch(); $('lkpQ').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); lkpSearch(); } }; }
   app.querySelectorAll('[data-teren]').forEach((b) => (b.onclick = () => { wyw.teren = b.dataset.teren; store.set('wywiad', wyw); render(true); }));
   if ($('osmBtn')) $('osmBtn').onclick = () => osmSheet();
@@ -2540,7 +2578,7 @@ function bind() {
   if ($('netOnBtn')) $('netOnBtn').onclick = () => { setNet(!netEnabled(), null); render(true); };
   if ($('netSave')) $('netSave').onclick = () => { setNet(true, $('netUrlIn').value); toast('Adres serwera zapisany', 2000); render(true); };
   if ($('meBtn')) $('meBtn').onclick = centerMe;
-  if ($('rptLoad')) $('rptLoad').onclick = () => act(async () => { rptList = await loadRepeaters(); render(true); });
+  if ($('rptLoad')) $('rptLoad').onclick = () => act(async () => { rptList = (await loadRepeaters()).filter((c) => /mesar/i.test(c.name)); render(true); });   // tylko przekaźniki MeSAR
   if ($('rptPing')) $('rptPing').onclick = () => act(async () => { await pingCar(); render(true); });
   if ($('rptClear')) $('rptClear').onclick = () => { setCarRpt(null); pushSarVars(me.id, me.team); render(true); };
   app.querySelectorAll('[data-rpt]').forEach((b) => (b.onclick = () => { const c = rptList.find((x) => x.pubKey === b.dataset.rpt); setCarRpt(c); pushSarVars(me.id, me.team); rptList = null; toast('Przekaźnik wozu: ' + c.name, 2000); pingCar(); render(true); }));
@@ -3080,7 +3118,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     keyPrefix = '';
     if ($('sheet')) { $('sheet').remove(); layerDraw = null; document.body.classList.remove('lyopen'); if (map) setTimeout(() => map && map.invalidateSize(), 30); }
-    if (measPts || drawPts || linePts || pointMode || lkpFull) { measPts = null; drawPts = null; linePts = null; pointMode = false; lkpFull = false; render(true); }
+    if (measPts || drawPts || linePts || pointMode || lkpFull) { const wasFull = lkpFull; measPts = null; drawPts = null; linePts = null; pointMode = false; lkpFull = false; render(true); if (wasFull && map) setTimeout(() => map && map.setView(lkpCenter(), map.getZoom(), { animate: false }), 80); }
     return;
   }
   const k = keyName(e), all = KEY_ACTIONS.map(([id]) => [id, keyOf(id).toUpperCase()]).filter(([, c]) => c);

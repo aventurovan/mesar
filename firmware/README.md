@@ -35,11 +35,17 @@ To companion z polskim ekranem MC SF6 i mapperem. Pierwsza strona to **SAR** (jo
 
 **Kanał akcji jest zawsze prywatny (z kluczem).** Klucz jest w aplikacji; radio dostaje go tylko od niej. Kanałów `#nazwa` radio nie przyjmuje jako kanału akcji (ich klucz wynika z nazwy, więc zna go każdy), a zapas „pierwszy kanał `#mesar…`” i „pierwsza ramka SAR wskazuje kanał” zostały usunięte (firmware 0.3.0). Radio, którego nigdy nie połączono z aplikacją, nie ma kanału akcji.
 
+**Kanał wgrany z firmware (0.4.0):** gdy w repozytorium jest sekret GitHub `MESAR_CHANNEL_KEY` (32 znaki hex — klucz kanału z aplikacji: Ustawienia → Kanał akcji → pokaż klucz), build wkłada go do companionów (Wio L1, M1, XIAO USB). Radio przy starcie samo dopisuje kanał `mesar` z tym kluczem i ustawia go jako kanał akcji — działa od razu po wgraniu, bez łączenia z aplikacją. Klucza nie ma w repozytorium ani w logach; jest w plikach `.uf2`, więc nie wolno ich udostępniać poza grupę. Bez sekretu firmware buduje się jak dotąd (kanał wpisuje aplikacja). Po zmianie klucza: zmień sekret i uruchom build.
+
+**Tylko kanał akcji (0.4.0):** radio MeSAR nie przekazuje na ekran ani do aplikacji wiadomości z innych kanałów (Public, hashtagi). Wiadomości prywatne działają.
+
+**Nazwa Bluetooth (0.4.0):** `MeSAR-<nazwa radia>` (wcześniej `MeshCore-…`). Aplikacja od 3.12.2026 widzi obie nazwy; starsza wersja aplikacji pokaże takie radio dopiero po „Pokaż wszystkie”.
+
 **Pozycja wozu:** gdy w aplikacji wybrano „Przekaźnik wozu”, radio bierze pozycję wozu z advertu tego przekaźnika (repeater z GPS i `set advert.loc share`, MeshCore 1.19). „Do wozu” liczy się wtedy do tej pozycji (advert z ostatnich 12 h), a bez niej do punktu bazowego akcji. Pozycje ratowników nie idą advertami — tylko zaszyfrowaną ramką na kanale akcji.
 
 **Akcja:** radio dołącza samo, gdy usłyszy ramkę AKCJA od dowódcy. Bez akcji nie wysyła meldunków, bo nie zna punktu bazowego.
 
-## Companion SAR (Elecrow ThinkNode M1) — firmware 0.3.2
+## Companion SAR (Elecrow ThinkNode M1) — firmware 0.4.0
 
 Ta sama logika SAR co w Wio Tracker L1 (`SarCore`), osobny ekran `companion_sar/ui-m1/` według makiety zatwierdzonej 3.12.2026. Companion MeshCore w presecie **SF6** (869,618 MHz, BW 62,5 kHz), Bluetooth do aplikacji MeSAR; kanał akcji (prywatny, z kluczem) ustawia aplikacja.
 
@@ -61,7 +67,7 @@ Baza 1.19 jest dla M1 konieczna: w 1.18 drugi przycisk miał zły pin (11 zamias
 - **Bateria:** alarm przy 20% i 10% + meldunek „Niska bateria” do dowódcy; przy 3,3 V radio samo się wyłącza.
 - **Podświetlenie:** włącza się na 15 s po każdym naciśnięciu przycisku, przy zdarzeniu (30 s przy alarmie) i przez cały czuwak; Ustawienia → Podświetlenie: auto 15 s / wyłączone / stałe. (W 0.3.0 nie świeciło wcale: w MeshCore 1.19 sterownik sam go nie włącza.)
 - **Ustawienia:** Dźwięk (włączony / tylko alarmy / wyłączony), Podświetlenie, GPS co (wg dowódcy / 15 s / 30 s / 1 min / 2 min), Ręka, Obrót ekranu, Wiadomości, Discovery, Wyłącz radio.
-- **Discovery:** zapytanie discover (zero-hop) o przekaźniki; lista do 3 najlepiej słyszanych z SNR (nazwa z kontaktów radia, inaczej początek klucza). Radio pyta też samo co 5 min, gdy w akcji przez 5 min nie przyszedł żaden pakiet od dowódcy.
+- **Discovery:** zapytanie discover (zero-hop) o przekaźniki; lista do 3 najlepiej słyszanych z SNR — tylko przekaźniki, które mają „MeSAR” w nazwie (nazwa z kontaktów radia). Radio pyta też samo co 5 min, gdy w akcji przez 5 min nie przyszedł żaden pakiet od dowódcy.
 - **Wyłączony:** logo i „Znalazłeś? OSP Stare Bielsko, tel. 33 815 93 91” — rysowany przy „Wyłącz radio” i przy samoczynnym wyłączeniu (e-papier trzyma obraz bez prądu). Wyłączenie suwakiem zasilania tego ekranu nie narysuje.
 
 **Strzałki:** radio nie ma kompasu, więc kierunek marszu liczy z kolejnych pozycji GPS (po przejściu 10 m, przy co najmniej 5 satelitach). W ruchu strzałka pokazuje kierunek względem marszu: góra ekranu = tam, gdzie idę. Po 30 s bez ruchu kierunek jest nieznany i zamiast strzałki jest skrót strony świata (N, NE, E…). Dotyczy ekranu głównego, „Poza sektorem” i „SOS innego ratownika”.

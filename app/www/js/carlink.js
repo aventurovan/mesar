@@ -109,7 +109,11 @@ export async function radioStats() {
   if (!S.connected) return;
   try {
     const b = await ask(Uint8Array.of(56, 1), [24, RESP.ERR], 3000);
-    if (b[0] === 24) { const x = parseStats(b); if (x.noise != null) { C.noise = x.noise; C.rssi = x.lastRssi; changed(); } }
+    if (b[0] === 24) { const x = parseStats(b); if (x.noise != null) { C.noise = x.noise; C.rssi = x.lastRssi; C.radio = x; changed(); } }
+    // stan urządzenia i liczniki pakietów (zakładka Łączność)
+    const c = await ask(Uint8Array.of(56, 0), [24, RESP.ERR], 3000); if (c[0] === 24) { const x = parseStats(c); if (x.uptime != null) C.core = { ...x, at: Date.now() }; }
+    const p = await ask(Uint8Array.of(56, 2), [24, RESP.ERR], 3000); if (p[0] === 24) { const x = parseStats(p); if (x.recv != null) C.packets = x; }
+    changed();
   } catch { /* stary firmware */ }
 }
 

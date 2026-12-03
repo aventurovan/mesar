@@ -120,6 +120,7 @@ public:
   int  uiMaxTxPower() const { return MAX_LORA_TX_POWER; }
   bool uiAdvertFlood();
   bool uiSendChannelText(int channel_idx, const char* text);
+  bool sarSetChannel(int idx, const ChannelDetails& cd) { if (!setChannel(idx, cd)) return false; saveChannels(); return true; }   // MeSAR: kanał akcji wgrany z firmware
   // SF6: aktualizacja firmware przez Bluetooth (bootloader OTAFIX) — komenda 0xB0 i menu na ekranie
   uint8_t sf6OtaStatus(char* bl, size_t max_len);   // 0 = można (OTAFIX), 1 = brak bootloadera nRF52, 2 = bez OTAFIX
   bool sf6OtaStart();                               // po ~0,6 s restart do trybu aktualizacji przez Bluetooth (AdaDFU)

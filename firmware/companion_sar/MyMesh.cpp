@@ -574,6 +574,7 @@ void MyMesh::onChannelMessageRecv(const mesh::GroupChannel &channel, mesh::Packe
 
   uint8_t channel_idx = findChannelIdx(channel);
   sarCore.onChannelText(channel_idx, text, pkt->getSNR());   // MeSAR: ramki SAR (aplikacja i tak dostaje wiadomosc)
+  if (sarCore.blocked(channel_idx)) return;                  // MeSAR: tylko kanał akcji — Public i inne kanały nie idą na ekran ani do aplikacji
   out_frame[i++] = channel_idx;
   uint8_t path_len = out_frame[i++] = pkt->isRouteFlood() ? pkt->path_len : 0xFF;
 
