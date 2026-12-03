@@ -109,4 +109,18 @@ Wgrywanie: Chrome → https://espressif.github.io/esptool-js/ → Connect → pl
 
 W aplikacji dowódca widzi drona na mapie (ikona, ślad przelotu, pilot), na liście „Drony” obok obsady i w nagłówku („BSP · n”). Opcja „Wysyłaj pozycję drona zespołom” nadaje co minutę ramkę DRON (0x0F, 14 B) przez radio i internet — ratownicy widzą drona na swojej mapie.
 
+### Tryb „szukaj telefonu” (od 0.2.0)
+
+Aplikacja wysyła do odbiornika jedną linię (USB albo zapis na charakterystykę 6E400002, kawałki po 20 B):
+`find ssid=<sieć>\tpass=<hasło>\tmac=<12 hex>` (pola opcjonalne, rozdzielone tabulatorem) i `find off`.
+
+- **Zapytania sond Wi-Fi** (probe request, podtyp 0x40) z nazwą sieci domowej → `{"t":"dev","k":"probe","src":"wifi","rssi":…,"ch":…}`. Telefony wysyłają nazwy tylko części zapamiętanych sieci (sieci ukryte, starsze Androidy) — przynęta działa pewniej.
+- **Znany adres MAC** (Wi-Fi albo BLE, np. zegarek/opaska) → `{"t":"dev","k":"mac","src":"wifi|ble",…}`.
+- **Przynęta** (z hasłem ≥ 8 znaków): punkt dostępu o tej nazwie i haśle na kanale 6, bez przeskakiwania kanałów. Telefon z zapisaną siecią łączy się sam → co 2 s `{"t":"dev","k":"ap","rssi":…}` dla każdego połączonego urządzenia. Telefon dostaje Wi-Fi bez internetu — może się po chwili rozłączyć, ale zwykle próbuje ponownie.
+- Co 2 s `{"t":"near","wifi":n,"ble":m,"best":rssi,"ap":bool}` — tylko liczby urządzeń z ostatnich 10 s (skróty adresów w pamięci odbiornika, adresy obcych osób nie wychodzą z płytki).
+- Potwierdzenie polecenia: `{"t":"find","on":true,"ssid":bool,"mac":bool,"ap":bool}`.
+- Trafienia są wysyłane najwyżej raz na sekundę na rodzaj.
+
+Ograniczenia: zasięg kilkadziesiąt metrów (antena płytki), telefon wyłączony / w trybie samolotowym / rozładowany nie nadaje; iOS i nowy Android losują adres MAC dla każdej sieci (adres z routera domowego działa tylko w domu tej sieci, czyli też przy przynęcie). Użycie przynęty i danych rodziny — do sprawdzenia prawnego (zgoda rodziny, RODO). Nie sprawdzone na sprzęcie.
+
 Ograniczenia: Bluetooth 5 Long Range (Coded PHY) jeszcze nie jest odbierany (tylko reklamy klasyczne). Drony bez Remote ID (stare, klasa C0 bez modułu) nie będą widoczne. Firmware nie był jeszcze sprawdzony na sprzęcie.

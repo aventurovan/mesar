@@ -119,6 +119,11 @@ kbd{background:#1c2027;border:1px solid #3a3d44;border-radius:6px;padding:1px 7p
 <figure class="fig"><a href="img/d-alarm-sos.webp"><img src="img/d-alarm-sos.webp" alt="Alarm SOS ratownika i alarm lokalizatora na pasku." loading="lazy"></a><figcaption>Alarm SOS ratownika i alarm lokalizatora na pasku.</figcaption></figure>
 <h2 id="drony">16. Drony</h2>
 <ul><li>Odbiornik Remote ID (mała płytka ESP32 przy tablecie) pokazuje drony i pilotów w okolicy. Pozycja drona idzie radiem do zespołów.</li></ul>
+<h3 id="telefon">16a. Szukanie telefonu zaginionego</h3>
+<ul><li>Ten sam odbiornik (firmware od 0.2.0) szuka telefonu albo zegarka zaginionego. Ustawienia → Odbiornik dronów → <b>Szukaj telefonu…</b>; ratownik z odbiornikiem w ręce: Ustawienia → Szukanie telefonu.</li>
+<li>Wpisz <b>nazwę sieci Wi-Fi z domu</b> zaginionego (od rodziny). Telefon szuka znanych sieci i podaje ich nazwy, a odbiornik to wyłapuje. Z <b>hasłem</b> odbiornik udaje tę sieć i telefon łączy się sam (przynęta — tylko za zgodą rodziny). <b>Adres MAC</b> (np. z listy urządzeń w domowym routerze, z pudełka zegarka) śledzi jedno urządzenie.</li>
+<li>Ekran pokazuje „ciepło–zimno”: siłę sygnału, wykres z ostatniej minuty i liczbę urządzeń w pobliżu. Obracaj się powoli. <b>Wyślij trop do dowódcy</b> zapisuje znalezisko „TEL −62dBm” z pozycją.</li>
+<li>Dane do szukania nie są zapisywane ani wysyłane do innych telefonów. Zasięg: zwykle kilkadziesiąt metrów. Wyłączony albo rozładowany telefon nie zostanie znaleziony; nowe telefony często zmieniają adres MAC.</li></ul>
 <h2 id="koniec">17. Koniec akcji</h2>
 <ol><li>Odwołaj zespoły, poczekaj na status „Praca zakończona”.</li><li><b>Zakończ dostęp gości</b>.</li><li><b>Raport + GPX</b>: raport do druku / PDF i ślady.</li><li><b>Zakończ akcję</b> — dane osobowe z wywiadu są usuwane z urządzenia.</li></ol>
 <h2 id="konta">18. Konta i PIN</h2>
