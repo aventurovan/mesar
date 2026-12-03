@@ -331,3 +331,35 @@ button.ditem { font: inherit; color: inherit; cursor: pointer; justify-content: 
 .cmsg.mine { align-self: flex-end; text-align: right; }
 .cmsg.mine .cbody { background: var(--acc-t); border-color: var(--acc-b); border-radius: 12px 12px 4px 12px; text-align: left; }
 @media (min-width: 900px) { body.chatopen .dbody { margin-right: 420px; } }
+
+/* wydruk mapy */
+#printView { position: fixed; inset: 0; z-index: 3000; background: #777; overflow: auto; padding: 16px 16px 72px; color: #111; }
+#printView .pv-page { background: #fff; margin: 0 auto; overflow: hidden; display: flex; flex-direction: column; gap: 3mm; box-shadow: 0 4px 24px rgba(0,0,0,.4); padding: 0; font-family: Inter, sans-serif; }
+#printView .pv-head { display: flex; align-items: center; gap: 6mm; border-bottom: .6mm solid #111; font-size: 3.4mm; }
+#printView .pv-head b { font-size: 5mm; }
+#printView .pv-logo { margin-left: auto; font-weight: 800; letter-spacing: .05em; }
+#printView .pv-body { display: flex; gap: 4mm; flex: 1; min-height: 0; }
+#printView #pvMap { border: .4mm solid #111; background: #eee; }
+#printView .pv-side { display: flex; flex-direction: column; gap: 3mm; font-size: 2.8mm; overflow: hidden; }
+#printView .pv-leg { display: flex; flex-direction: column; gap: 1.2mm; }
+#printView .pv-leg i { display: inline-block; width: 6mm; height: 3mm; border: .5mm solid; margin-right: 2mm; vertical-align: middle; }
+#printView .pv-dot { width: 2.4mm !important; height: 2.4mm !important; border-radius: 50%; background: #111; border: .3mm solid #fff !important; }
+#printView .pv-car, .pv-car { display: inline-block; width: 3.2mm; height: 3.2mm; background: #ffd400; border: .5mm solid #000; transform: rotate(45deg); }
+#printView .pv-tbl { border-collapse: collapse; width: 100%; }
+#printView .pv-tbl th, #printView .pv-tbl td { border-bottom: .2mm solid #999; padding: .6mm 1mm; text-align: left; }
+#printView .pv-note { color: #444; }
+#printView .pv-north { position: absolute; right: 3mm; top: 3mm; z-index: 800; background: #fff; border: .4mm solid #111; border-radius: 1mm; padding: .5mm 1.5mm; font: 800 3.2mm Inter, sans-serif; text-align: center; line-height: 1; }
+#printView .pv-bar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 10px; align-items: center; justify-content: flex-end; padding: 10px 16px; background: var(--surf); color: var(--text); border-top: 1px solid var(--bord); }
+#printView .pv-bar span { margin-right: auto; }
+.leaflet-tooltip.psec, .leaflet-tooltip.ppt, .leaflet-tooltip.pgrid { background: rgba(255,255,255,.85); border: 0; box-shadow: none; color: #111; font: 800 12px Inter, sans-serif; padding: 1px 4px; border-radius: 3px; text-align: center; }
+.leaflet-tooltip.ppt { font-weight: 600; font-size: 11px; } .leaflet-tooltip.ppt.small { font-size: 10px; }
+.leaflet-tooltip.pgrid { color: #1d4ed8; font-size: 10px; background: rgba(255,255,255,.7); }
+.leaflet-tooltip.psec:before, .leaflet-tooltip.ppt:before, .leaflet-tooltip.pgrid:before { display: none; }
+@media print {
+  body.printing > *:not(#printView) { display: none !important; }
+  html, body.printing { background: #fff !important; height: auto !important; overflow: visible !important; }
+  #printView { position: static; background: #fff; padding: 0; overflow: visible; }
+  #printView .pv-page { box-shadow: none; margin: 0; }
+  #printView .noprint { display: none !important; }
+  #printView * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

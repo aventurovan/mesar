@@ -135,6 +135,10 @@ Panel „Warstwy” na Mapie, w Sektorach i Celach ma na górze sekcję **Na map
 
 Zakładki dowódcy mieszczą się bez przewijania strony na laptopie 1920×1080 (obszar ok. 1920×945 w Chrome). W Zespołach zamiast kart Lokalizatora, Gości i Ekranów jest jeden wąski pasek: „Zgłoszenia” (z licznikiem, „auto”), „Lokalizator SMS”, „Goście QR”, „Ekrany” — panel otwiera się po kliknięciu, a karta zgłoszeń pokazuje się sama tylko, gdy ktoś czeka (w dwóch kolumnach). Długie listy (obsada, dziennik) przewijają się w swoich kolumnach. Sprawdzenie: skrypt w teście mierzy `scrollHeight` każdej zakładki w demo.
 
+## Wydruk mapy A4 / A3 (dowódca, 3.12.2026)
+
+Mapa → **Drukuj** (albo przypisany skrót): format A4/A3, poziomo/pionowo, obszar (cała akcja, jak na ekranie, wybrany sektor), opcje: siatka UTM z opisami w km (krok 500 m / 1 km / 2 km zależnie od obszaru), ratownicy, punkty akcji, punkty istotne (dom, praca — domyślnie wyłączone, z ostrzeżeniem), ślady, tabela sektorów (zespół, ha, stan). Podgląd strony z nagłówkiem (akcja, data, godzina, skala liczbowa ok. 1:N), podziałką, północą i legendą; „Drukuj / PDF” otwiera okno drukowania (też „Zapisz jako PDF”). Podkład jak w Warstwach. Test: `app/tests/wydruk_test.py` (sprawdza też, że PDF ma jedną stronę).
+
 ## Czas pracy zespołów (dowódca, 3.12.2026)
 
 Zespoły → kolumna **Czas pracy**: ⏱ ciągła praca w terenie (status Przeszukuje / Powrót) albo „przerwa H:MM”, pod spodem łącznie w terenie w akcji. Krótka przerwa (domyślnie < 20 min) nie zeruje licznika. Progi pod tabelą: ostrzeżenie po 2/3/4 h, alarm po 3/4/5 h ciągłej pracy, „do zmiany” po 8/10/12 h łącznie. Przekroczenie → wiersz w pasku alarmów (żółty — ostrzeżenie, czerwony — alarm i „czas na zmianę”) z „Odnotuj”, a na Tablicy zespołów (ekran sztabowy) notka na kaflu. Historia statusów zapisywana w urządzeniu dowódcy (`app/www/js/worktime.js`, `wt:<akcja>`), działa też dla zespołów bez radia. Test: `app/tests/czas_pracy_test.py`.

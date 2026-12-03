@@ -11,12 +11,12 @@ import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TA
 import { PROFILES, HINTS, rings, parseOwn, normProfile, RING_PCT } from './isrid.js';
 import { drones, DR, connectUsb as droneUsb, connectBle as droneBle, disconnectDrones, droneName, setDroneName, activeDrones, usbAvailable as droneUsbOk, bleAvailable as droneBleOk, tooHigh } from './drones.js';
 import { photos, shrink, putPhoto, sendPhoto, hasPhoto, photoSync, warmPhotos, pendingPhotos } from './photos.js';
-import { fmtLL, parseGrid, COORD_FMTS, corridorSectors, areaHa as areaHaM, lineLen, bearing, sampleLine, profileStats, distM } from './maptools.js';
+import { fmtLL, parseGrid, toUTM, fromUTM, COORD_FMTS, corridorSectors, areaHa as areaHaM, lineLen, bearing, sampleLine, profileStats, distM } from './maptools.js';
 import { demo, startDemo, stopDemo, DEMO_BASE } from './demo.js';
 import { gps, G, startPhone, setMode as setGpsMode, enableWioGps, openSettings, status as gpsStatus } from './gps.js';
 import { store, esc, ago, distBearing, fmtDist } from './util.js';
 import { exportMyGpx, exportAllGpx, exportReport, exportTaskCard } from './export.js';
-import { BASES, OVERLAYS, mapCfg, setMapCfg, mapyKey, applyLayers, setSimpleMaps, overlaysFor, overlayOpacity, overlayHasOpacity, OVERLAY_GROUPS, ASPECT_LEGEND, DOLY_LEGEND, elevAt, tileCount, tileClear, downloadArea, estimateTiles, OFFLINE_KEYS, SLOPE_LEGEND, userLayers, addUserLayer, removeUserLayer, parseGeoFile , getText } from './maps.js';
+import { BASES, makeTileLayer, OVERLAYS, mapCfg, setMapCfg, mapyKey, applyLayers, setSimpleMaps, overlaysFor, overlayOpacity, overlayHasOpacity, OVERLAY_GROUPS, ASPECT_LEGEND, DOLY_LEGEND, elevAt, tileCount, tileClear, downloadArea, estimateTiles, OFFLINE_KEYS, SLOPE_LEGEND, userLayers, addUserLayer, removeUserLayer, parseGeoFile , getText } from './maps.js';
 import { net, NS, netSend, netOn, startNet, stopNet, setNet, netUrl, netEnabled } from './net.js';
 import { loadConditions, lastConditions, windChill, dirName, sunInfo } from './imgw.js';
 import { loadMeteo, lastMeteo, nowRow, next as meteoNext, bsp, BSP_LVL, wmo } from './meteo.js';
@@ -1118,7 +1118,7 @@ function scrMapaD() {
       <div style="flex:1"></div><div class="t12 muted" id="apelInfo" style="border:1px dashed var(--bord);border-radius:12px;padding:10px 12px">${apelTxt(list)}</div></div>
     <div class="dmap"><div id="map" class="map"></div>
       <div class="chips" id="secChips">${secChips()}</div>
-      <div style="position:absolute;right:12px;top:12px;z-index:601;display:flex;flex-direction:column;gap:8px;align-items:flex-end"><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button>${wyw.lkp ? `<button class="btn small ${store.get('ringsOn', true) ? 'on' : ''}" id="ringsBtn" style="background:var(--surf)">Kręgi ISRID</button>` : ''}<button class="btn small ${pointMode ? 'on' : ''}" id="ptBtn" style="background:var(--surf)">${pointMode ? 'Dotknij mapy…' : '+ Punkt'}</button><button class="btn small ${OS.on && OS.list.length ? 'on' : ''}" id="osmBtn" style="background:var(--surf)">Obiekty OSM${OS.on && OS.list.length ? ' · ' + OS.list.length : ''}</button><button class="btn small ${measPts ? 'on' : ''}" id="measBtn" style="background:${measPts ? '' : 'var(--surf)'}">Pomiar</button></div>
+      <div style="position:absolute;right:12px;top:12px;z-index:601;display:flex;flex-direction:column;gap:8px;align-items:flex-end"><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button>${wyw.lkp ? `<button class="btn small ${store.get('ringsOn', true) ? 'on' : ''}" id="ringsBtn" style="background:var(--surf)">Kręgi ISRID</button>` : ''}<button class="btn small ${pointMode ? 'on' : ''}" id="ptBtn" style="background:var(--surf)">${pointMode ? 'Dotknij mapy…' : '+ Punkt'}</button><button class="btn small ${OS.on && OS.list.length ? 'on' : ''}" id="osmBtn" style="background:var(--surf)">Obiekty OSM${OS.on && OS.list.length ? ' · ' + OS.list.length : ''}</button><button class="btn small ${measPts ? 'on' : ''}" id="measBtn" style="background:${measPts ? '' : 'var(--surf)'}">Pomiar</button><button class="btn small" id="printBtn" style="background:var(--surf)">Drukuj</button></div>
       <div id="measBox" class="measbox hidden"></div>
       <div class="br"><span class="chip" id="airChip" style="border-radius:10px;padding:8px 12px">Kanał zajęty ${myAirPct().toFixed(1)}% · ostatnia godzina</span></div>
     </div>
@@ -2349,6 +2349,7 @@ function bind() {
   if ($('gShare')) $('gShare').onclick = () => guestShare();
   app.querySelectorAll('[data-scrwin]').forEach((b) => (b.onclick = () => { const w = window.open('ekran.html?okno=1#r=' + b.dataset.scrwin, 'mesar-ekran-' + b.dataset.scrwin, 'popup,width=1280,height=760'); if (!w) toast('Przeglądarka zablokowała nowe okno — zezwól na wyskakujące okna dla MeSAR', 4000); }));
   if ($('scrPair')) $('scrPair').onclick = () => screenPairSheet();
+  if ($('printBtn')) $('printBtn').onclick = () => printSheet();
   app.querySelectorAll('[data-wt]').forEach((b) => (b.onclick = () => { const [k, v] = b.dataset.wt.split(':'); setWtCfg(k, +v); if (wtCfg().alarm <= wtCfg().warn) setWtCfg('alarm', wtCfg().warn + 60); render(true); }));
   if ($('keysBtn')) $('keysBtn').onclick = () => keysSheet();
   if ($('keysSet')) $('keysSet').onclick = () => keysSheet();
@@ -2549,6 +2550,117 @@ onAccount(() => {
   const rc = document.getElementById('pinScreen'); if (rc && !store.get('roleChosen', false)) { rc.remove(); roleChooser(); } if (dtab === 'ustawienia' || screen === 'ustawienia') render(true); });
 
 
+
+/* ---------- wydruk mapy A4 / A3 (dowódca) ----------
+ * Osobny widok do druku (albo „Zapisz jako PDF” w oknie drukowania): podkład jak na mapie, sektory z numerami i zespołami,
+ * punkty, siatka UTM z opisami (km), skala liczbowa i podziałka, północ, legenda i tabela sektorów, nagłówek akcji. */
+const PAPER = { A4: [297, 210], A3: [420, 297] };
+function printSheet() {
+  const o = { fmt: 'A4', orient: 'l', area: 'akcja', grid: true, pts: true, sens: false, teams: true, tracks: false, table: true, ...store.get('printOpt', {}) };
+  const el = openSheet('', () => {}), box = el.querySelector('.sheetbox');
+  const draw = () => {
+    const ch = (k, v, n) => `<button class="chipsel ${o[k] === v ? 'on' : ''}" data-po="${k}:${v}">${n}</button>`;
+    const tg = (k, n) => `<button class="stbtn ${o[k] ? 'on' : ''}" style="font-size:13px;min-height:38px" data-pt="${k}" aria-pressed="${!!o[k]}">${n}</button>`;
+    box.innerHTML = `<div class="row between"><div class="t17">Wydruk mapy</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+      <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><span class="t13 muted" style="width:80px">Format</span>${ch('fmt', 'A4', 'A4')}${ch('fmt', 'A3', 'A3')}<span style="width:12px"></span>${ch('orient', 'l', 'poziomo')}${ch('orient', 'p', 'pionowo')}</div>
+      <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><span class="t13 muted" style="width:80px">Obszar</span>${ch('area', 'akcja', 'cała akcja')}${ch('area', 'widok', 'jak na ekranie')}${selSector ? ch('area', 'sektor', secName(selSector)) : ''}</div>
+      <div class="grid2" style="gap:6px">${tg('grid', 'Siatka UTM (km)')}${tg('teams', 'Ratownicy na mapie')}${tg('pts', 'Punkty akcji')}${tg('sens', 'Punkty istotne (dom, praca)')}${tg('tracks', 'Ślady ratowników')}${tg('table', 'Tabela sektorów')}</div>
+      <div class="t12 muted">Podkład: ${esc((BASES[mapCfg().base] || {}).name || '')} (zmienisz w Warstwach). W oknie drukowania wybierz drukarkę albo „Zapisz jako PDF”; skala wydruku zgodna przy marginesach domyślnych i 100%.${o.sens ? ' <b class="warn">Wydruk z punktami istotnymi — nie zostawiaj go na widoku.</b>' : ''}</div>
+      <button class="btn acc" id="printGo">Przygotuj wydruk</button>`;
+    box.querySelector('[data-x]').onclick = () => el.remove();
+    box.querySelectorAll('[data-po]').forEach((b) => (b.onclick = () => { const [k, v] = b.dataset.po.split(':'); o[k] = v; store.set('printOpt', o); draw(); }));
+    box.querySelectorAll('[data-pt]').forEach((b) => (b.onclick = () => { o[b.dataset.pt] = !o[b.dataset.pt]; store.set('printOpt', o); draw(); }));
+    box.querySelector('#printGo').onclick = () => { el.remove(); doPrint(o); };
+  };
+  draw();
+}
+function utmGrid(g, b, step) {
+  const c = b.getCenter(), z = toUTM(c.lat, c.lng).zone;
+  const corners = [b.getSouthWest(), b.getNorthEast(), b.getNorthWest(), b.getSouthEast()].map((p) => toUTM(p.lat, p.lng, z));
+  const e0 = Math.floor(Math.min(...corners.map((x) => x.e)) / step) * step, e1 = Math.ceil(Math.max(...corners.map((x) => x.e)) / step) * step;
+  const n0 = Math.floor(Math.min(...corners.map((x) => x.n)) / step) * step, n1 = Math.ceil(Math.max(...corners.map((x) => x.n)) / step) * step;
+  const sty = { color: '#1d4ed8', weight: 1, opacity: 0.7, interactive: false };
+  const kmLab = (v) => { const k = (v / 1000) % 100; return step % 1000 ? k.toLocaleString('pl-PL', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).padStart(4, '0') : String(Math.round(k)).padStart(2, '0'); };
+  const lab = (ll, t, dir) => g.addLayer(L.tooltip({ permanent: true, direction: dir, className: 'pgrid', offset: [0, 0], interactive: false }).setLatLng(ll).setContent(t));
+  for (let e = e0; e <= e1; e += step) {
+    const line = []; for (let n = n0; n <= n1; n += step / 4) { const p = fromUTM(z, e, n); line.push([p.lat, p.lon]); }
+    L.polyline(line, sty).addTo(g);
+    const top = fromUTM(z, e, n1); if (b.contains([top.lat, b.getNorth()])) lab([b.getNorth(), top.lon], kmLab(e), 'bottom');
+  }
+  for (let n = n0; n <= n1; n += step) {
+    const line = []; for (let e = e0; e <= e1; e += step / 4) { const p = fromUTM(z, e, n); line.push([p.lat, p.lon]); }
+    L.polyline(line, sty).addTo(g);
+    const lp = fromUTM(z, e0, n); if (lp.lat > b.getSouth() && lp.lat < b.getNorth()) lab([lp.lat, b.getWest()], kmLab(n), 'right');
+  }
+  return z;
+}
+function doPrint(o) {
+  document.getElementById('printView')?.remove();
+  const [W, H] = o.orient === 'l' ? PAPER[o.fmt] : [...PAPER[o.fmt]].reverse();
+  const M = 8, head = 14, side = o.table ? (o.orient === 'l' ? 62 : 0) : 0, foot = o.table && o.orient === 'p' ? 48 : 0;
+  const mapW = W - 2 * M - side - (side ? 4 : 0) - 1, mapH = H - 2 * M - head - foot - (foot ? 4 : 0) - 5;
+  const pv = document.createElement('div'); pv.id = 'printView';
+  const act = A.action, secs = [...A.sectors.values()];
+  const now = new Date();
+  pv.innerHTML = `<style>@page { size: ${o.fmt} ${o.orient === 'l' ? 'landscape' : 'portrait'}; margin: ${M}mm; }</style>
+    <div class="pv-page" style="width:${W - 2 * M - 0.5}mm;height:${H - 2 * M - 1.5}mm">
+      <div class="pv-head" style="height:${head}mm"><b>${esc(act ? act.name : 'MeSAR')}</b><span>${now.toLocaleDateString('pl-PL')} ${now.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}${act ? ' · start ' + hhmm(act.startedAt) : ''}</span><span id="pvScale"></span><span class="pv-logo">MeSAR</span></div>
+      <div class="pv-body" style="flex-direction:${o.orient === 'l' ? 'row' : 'column'}">
+        <div id="pvMap" style="width:${mapW}mm;height:${mapH}mm"></div>
+        ${o.table ? `<div class="pv-side" style="${o.orient === 'l' ? `width:${side}mm` : `height:${foot}mm;flex-direction:row;gap:6mm`}">
+          <div class="pv-leg"><b>Legenda</b>${[[0, 'do przeszukania'], [6, 'w trakcie'], [2, 'przeszukany'], [1, 'do ponownego'], [3, 'woda / dron'], [5, 'wyłączony']].map(([st, n]) => `<span><i style="border-color:${secCol(st)};background:${secCol(st)}33"></i>${n}</span>`).join('')}${o.grid ? '<span><i style="border-color:#1d4ed8;border-width:0 0 0 2px;width:2px"></i>siatka UTM, opis w km</span>' : ''}<span><i class="pv-dot"></i>ratownik</span><span><i class="pv-car"></i>wóz / baza</span></div>
+          <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2mm"><table class="pv-tbl"><tr><th>Sektor</th><th>Zespół</th><th>ha</th><th>Stan</th></tr>${secs.map((x) => `<tr><td><b>${secName(x.no)}</b></td><td>${x.team ? esc(teamName(x.team)) : '—'}</td><td>${areaHa(x.points).toLocaleString('pl-PL', { maximumFractionDigits: 1 })}</td><td>${esc((SECTOR_STATUS[x.status] || '').toLowerCase())}${x.pct ? ' ' + x.pct + '%' : ''}</td></tr>`).join('') || '<tr><td colspan="4">brak sektorów</td></tr>'}</table>
+          <div class="pv-note" id="pvUtm"></div></div></div>` : ''}
+      </div></div>
+    <div class="pv-bar noprint"><span id="pvStat">Wczytuję mapę…</span><button class="btn small" id="pvClose">Zamknij</button><button class="btn small acc" id="pvPrint" disabled>Drukuj / PDF</button></div>`;
+  document.body.appendChild(pv); document.body.classList.add('printing');
+  const pm = L.map('pvMap', { zoomControl: false, attributionControl: false, zoomSnap: 0.25, fadeAnimation: false, zoomAnimation: false, inertia: false });
+  const base = makeTileLayer(BASES[mapCfg().base] || BASES.osmm) || makeTileLayer(BASES.osmm);
+  let loading = 0, loaded = false;
+  const ready = () => { $('pvStat').textContent = 'Gotowe — sprawdź podgląd i drukuj'; $('pvPrint').disabled = false; };
+  if (base) { base.on('loading', () => { loading++; }); base.on('load', () => { loaded = true; ready(); }); base.addTo(pm); }
+  const g = L.layerGroup().addTo(pm), pts = [];
+  for (const x of secs) {
+    if (!x.points || x.points.length < 3) continue; const ll = x.points.map((p) => [p.lat, p.lon]); pts.push(...ll);
+    L.polygon(ll, { color: secCol(x.status), weight: 2.5, fillColor: secCol(x.status), fillOpacity: 0.12, dashArray: [0, 1, 6].includes(x.status) ? '7 5' : null, interactive: false }).addTo(g);
+    g.addLayer(L.tooltip({ permanent: true, direction: 'center', className: 'psec', interactive: false }).setLatLng(L.polygon(ll).getBounds().getCenter()).setContent(`${secName(x.no)}${x.team ? '<br>' + esc(teamName(x.team)) : ''}`));
+  }
+  if (o.pts) for (const p of A.points.values()) {
+    if ((p.kind === 1 || p.sensitive) && !o.sens) continue;
+    pts.push([p.lat, p.lon]);
+    if (p.radius) L.circle([p.lat, p.lon], { radius: p.radius, color: '#b45309', weight: 1.5, dashArray: '5 5', fill: false, interactive: false }).addTo(g);
+    L.circleMarker([p.lat, p.lon], { radius: 5, color: '#000', weight: 2, fillColor: '#ffd400', fillOpacity: 1, interactive: false }).addTo(g);
+    g.addLayer(L.tooltip({ permanent: true, direction: 'right', offset: [6, 0], className: 'ppt', interactive: false }).setLatLng([p.lat, p.lon]).setContent(esc(p.name || POINT_KIND[p.kind] || 'Punkt')));
+  }
+  if (o.tracks) for (const m of A.members.values()) if (m.id && m.track.length > 1) L.polyline(m.track.map((x) => [x[0], x[1]]), { color: '#16a34a', weight: 2, opacity: 0.8, interactive: false }).addTo(g);
+  if (o.teams) for (const m of A.members.values()) {
+    if (m.lat == null) continue; pts.push([m.lat, m.lon]);
+    if (m.id === 0) { L.marker([m.lat, m.lon], { icon: L.divIcon({ className: '', iconSize: [14, 14], html: '<div class="pv-car"></div>' }), interactive: false }).addTo(g); continue; }
+    L.circleMarker([m.lat, m.lon], { radius: 4.5, color: '#fff', weight: 1.5, fillColor: '#111', fillOpacity: 1, interactive: false }).addTo(g);
+    const t = teamOf(m.id); g.addLayer(L.tooltip({ permanent: true, direction: 'right', offset: [5, 0], className: 'ppt small', interactive: false }).setLatLng([m.lat, m.lon]).setContent(esc(t ? teamName(t) : 'R' + m.id)));
+  }
+  if (act) pts.push([act.baseLat, act.baseLon]);
+  let b;
+  if (o.area === 'widok' && map) b = map.getBounds();
+  else if (o.area === 'sektor' && selSector && A.sectors.get(selSector)) b = L.latLngBounds(A.sectors.get(selSector).points.map((p) => [p.lat, p.lon])).pad(0.15);
+  else b = pts.length > 1 ? L.latLngBounds(pts).pad(0.08) : L.latLng(act ? [act.baseLat, act.baseLon] : [49.8, 19.0]).toBounds(2000);
+  pm.fitBounds(b, { animate: false });
+  setTimeout(() => {
+    pm.invalidateSize(); pm.fitBounds(b, { animate: false });
+    const vb = pm.getBounds(), mpp = pm.distance(pm.containerPointToLatLng([0, 0]), pm.containerPointToLatLng([100, 0])) / 100; // m na piksel
+    const pxPerMm = $('pvMap').clientWidth / mapW, scale = Math.round(mpp * pxPerMm * 1000 / 500) * 500;
+    $('pvScale').textContent = `skala ok. 1:${scale.toLocaleString('pl-PL')}`;
+    L.control.scale({ metric: true, imperial: false, maxWidth: 160, position: 'bottomleft' }).addTo(pm);
+    pm.getContainer().insertAdjacentHTML('beforeend', '<div class="pv-north">N<br>▲</div>');
+    if (o.grid) { const w = vb.getEast() - vb.getWest(), km = pm.distance([vb.getSouth(), vb.getWest()], [vb.getSouth(), vb.getEast()]) / 1000; const step = km > 12 ? 2000 : km > 5 ? 1000 : 500; const z = utmGrid(g, vb, step); if ($('pvUtm')) $('pvUtm').textContent = `Siatka UTM strefa ${z}N, co ${step >= 1000 ? step / 1000 + ' km' : step + ' m'}. WGS84.`; void w; }
+    if (!base || loaded) ready();
+    setTimeout(() => { if ($('pvPrint') && $('pvPrint').disabled) { $('pvStat').textContent = 'Część kafelków jeszcze się wczytuje — możesz drukować'; $('pvPrint').disabled = false; } }, 8000);
+  }, 150);
+  const close = () => { pm.remove(); pv.remove(); document.body.classList.remove('printing'); };
+  $('pvClose').onclick = close;
+  $('pvPrint').onclick = () => window.print();
+}
+
 /* ---------- czat akcji (tylko internet) ---------- */
 function chatBtn() {
   const n = chatUnread();
@@ -2628,7 +2740,7 @@ const KEY_ACTIONS = [
   ['fit', 'Mapa', 'Dopasuj do całej akcji', 'F'], ['layers', 'Mapa', 'Panel warstw', 'W'], ['base', 'Mapa', 'Następny podkład', 'L'], ['labels', 'Mapa', 'Podpisy przy znacznikach', 'H'],
   ['tracks', 'Mapa', 'Ślady: 15 min → 1 h → 3 h → całe', 'T'], ['measure', 'Mapa', 'Pomiar', 'P'], ['sector', 'Mapa', 'Narysuj nowy sektor', 'N'],
   // bez domyślnego klawisza — do przypisania
-  ['car', 'Mapa', 'Pokaż wóz (bazę)', ''], ['rings', 'Mapa', 'Kręgi ISRID: pokaż / ukryj', ''], ['osm', 'Mapa', 'Obiekty OSM', ''], ['point', 'Mapa', 'Nowy punkt (dotknij mapy)', ''],
+  ['car', 'Mapa', 'Pokaż wóz (bazę)', ''], ['print', 'Mapa', 'Wydruk mapy A4 / A3', ''], ['rings', 'Mapa', 'Kręgi ISRID: pokaż / ukryj', ''], ['osm', 'Mapa', 'Obiekty OSM', ''], ['point', 'Mapa', 'Nowy punkt (dotknij mapy)', ''],
   ['vis:ludzie', 'Na mapie', 'Ratownicy: pokaż / ukryj', ''], ['vis:slady', 'Na mapie', 'Ślady: pokaż / ukryj', ''], ['vis:sektory', 'Na mapie', 'Sektory: pokaż / ukryj', ''], ['vis:saria', 'Na mapie', 'Plan SARIA: pokaż / ukryj', ''], ['vis:all', 'Na mapie', 'Pokaż wszystkie warstwy akcji', ''],
   ['chat', 'Ogólne', 'Czat akcji: otwórz / zamknij', 'C'], ['theme', 'Ogólne', 'Dzień / noc', ''], ['full', 'Ogólne', 'Pełny ekran', ''], ['win:tablica', 'Ekrany', 'Okno: Tablica zespołów', ''], ['win:mapa', 'Ekrany', 'Okno: Mapa sztabowa', ''],
 ];
@@ -2739,6 +2851,7 @@ function runKey(id) {
     case 'rings': store.set('ringsOn', !store.get('ringsOn', true)); return render(true);
     case 'osm': if (dtab !== 'mapa') go('mapa'); return setTimeout(() => osmSheet(), 150);
     case 'point': if (dtab !== 'mapa') go('mapa'); setTimeout(() => { pointMode = true; measPts = null; render(true); toast('Dotknij mapy, żeby dodać punkt', 2500); }, 100); return;
+    case 'print': return printSheet();
     case 'theme': return document.querySelector('[data-themetg]')?.click();
     case 'chat': if (!A.action) return toast('Czat działa w trakcie akcji', 2000); if (chatOpen) { chatOpen = false; renderChat(); return render(); } return openChat();
     case 'full': return (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
