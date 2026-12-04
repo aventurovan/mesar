@@ -17,7 +17,7 @@ with sync_playwright() as p:
     t = c.inner_text('#driveInfo'); assert 'remizy' in c.get_attribute('#driveInfo','title') and '12,4 km' in t and '18 min' in t and 'drogą' in t, t
     assert c.locator('text=🚒').count() >= 1
     c.screenshot(path=f'{OUT}/remiza_wywiad.png')
-    c.evaluate("localStorage.setItem('mesar.dtab','\"ustawienia\"')"); c.reload(); c.wait_for_selector('#ubLat', timeout=10000)
+    c.evaluate("localStorage.setItem('mesar.dtab','\"ustawienia\"'); localStorage.setItem('mesar.setCat','\"jedn\"')"); c.reload(); c.wait_for_selector('#ubLat', timeout=10000)
     assert c.input_value('#ubLat') == '49.820372' and c.input_value('#ubLon') == '18.995509'
     c.fill('#ubLat', '99'); c.click('#ubSave'); c.wait_for_selector('text=poza Polską')
     r = b.new_context(viewport={'width': 390, 'height': 844}).new_page(); r.on('pageerror', lambda e: errs.append('r ' + str(e)))

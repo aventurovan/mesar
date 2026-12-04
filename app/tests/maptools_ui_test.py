@@ -20,9 +20,9 @@ with sync_playwright() as p:
     c.route('**/elevation-tiles-prod/**', lambda r: r.fulfill(body=DEM, content_type='image/png', headers={'access-control-allow-origin': '*'}))
     c.add_init_script(INIT % 0); c.add_init_script("if(!localStorage.getItem('mesar.mapcfg'))localStorage.setItem('mesar.mapcfg', JSON.stringify({base:'osm',over:[]}))"); c.goto('http://127.0.0.1:8796/index.html'); c.wait_for_timeout(600)
     # format współrzędnych
-    c.click('[data-cfmt="mgrs"]'); c.wait_for_timeout(300)
+    c.click('[data-setcat=mapy]'); c.wait_for_timeout(200); c.click('[data-cfmt="mgrs"]'); c.wait_for_timeout(300)
     assert c.evaluate("localStorage.getItem('mesar.coordFmt')") == '"mgrs"'
-    c.click('#fullDemoBtn'); c.wait_for_timeout(8000)
+    c.click('[data-setcat=radio]'); c.click('#fullDemoBtn'); c.wait_for_timeout(8000)
     c.click('.dtabs [data-go=wywiad]'); c.wait_for_timeout(600)
     assert c.inner_text('#lkpHint').startswith('34U '), c.inner_text('#lkpHint')
     c.fill('#lkpQ', '34U CA 54000 16000'); c.click('#lkpGo'); c.wait_for_timeout(400)

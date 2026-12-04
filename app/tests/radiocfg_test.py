@@ -72,7 +72,7 @@ with sync_playwright() as p:
     c.goto('http://127.0.0.1:8802/index.html'); c.wait_for_timeout(700)
     # bez radia: obie karty są, ale tylko z opisem
     assert c.locator('#rcCard').count() == 1 and c.locator('#rcNameSave').count() == 0
-    grp = c.evaluate("(() => { const x = document.querySelector('#rcCard'); return x.parentElement.previousElementSibling ? x.parentElement.previousElementSibling.textContent : null; })()")
+    grp = c.evaluate("(() => { const x = document.querySelector('#rcCard'); return x.closest('.setpane').getAttribute('aria-label'); })()")
     assert grp == 'Radio i łączność', grp
     c.evaluate("import('./js/ble.js').then((m) => m.connect({ id: 'm1', name: 'MeSAR-TEST' }))"); c.wait_for_timeout(2500)
     assert c.locator('#rcNameSave').count() == 1, c.locator('#rcCard').inner_text()

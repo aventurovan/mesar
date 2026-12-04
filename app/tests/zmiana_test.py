@@ -22,7 +22,7 @@ with sync_playwright() as p:
     # drugie urządzenie
     d = b.new_context(viewport={'width': 1920, 'height': 945}).new_page(); d.on('pageerror', lambda e: errs.append('d ' + str(e)))
     d.add_init_script(INIT); d.goto('http://127.0.0.1:8774/index.html'); d.wait_for_timeout(800)
-    d.click('#takeOver'); d.set_input_files('#toFile', path); d.fill('#toPass', 'zle-haslo'); d.click('#toGo'); d.wait_for_timeout(1500)
+    d.click('[data-setcat=akcja]'); d.wait_for_timeout(200); d.click('#takeOver'); d.set_input_files('#toFile', path); d.fill('#toPass', 'zle-haslo'); d.click('#toGo'); d.wait_for_timeout(1500)
     assert 'Złe hasło' in d.inner_text('#toErr'), d.inner_text('#toErr')
     d.fill('#toPass', 'tajne-haslo-1'); d.click('#toGo'); d.wait_for_timeout(3000)
     d.click('[data-go=zespoly]'); d.wait_for_timeout(800)

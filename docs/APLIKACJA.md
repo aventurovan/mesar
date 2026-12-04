@@ -452,3 +452,11 @@ Czego na pulpicie nie ma: danych z wywiadu (dane osobowe), stanu osoby odnalezio
 przy sektorach jest wyłącznie „pokrycie śladem” (liczone najwyżej raz na minutę na sektor).
 
 Test: `app/tests/pulpit_test.py`.
+
+### Ustawienia dowódcy — zakładki (4.12.2026)
+
+Na ekranie od 900 px ustawienia dowódcy mają zwykłe zakładki u góry (Radio i łączność · Jednostka i konto · Akcja i alarmy ·
+Mapy · SARIA i integracje · Aplikacja i wygląd) i pokazują tylko wybraną kategorię. Zastąpiło to menu z lewej, które przewijało
+jedną długą stronę. Wybrana zakładka jest pamiętana (`mesar.setCat`). Kod: `arrangeSettings()` — karty trafiają do
+`section.setpane[data-pane]`, przyciski `[data-setcat]`. Testy przed kliknięciem w kartę wybierają jej zakładkę.
+Na telefonie (ratownik, wąski ekran) bez zmian: jedna lista.

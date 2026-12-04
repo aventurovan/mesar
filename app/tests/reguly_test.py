@@ -14,7 +14,9 @@ with sync_playwright() as p:
     c.goto('http://127.0.0.1:8801/index.html'); c.wait_for_timeout(600)
     c.click('#fullDemoBtn'); c.wait_for_timeout(9000)
     c.click('.dhead [data-go=ustawienia]'); c.wait_for_timeout(900)
-    grp = c.evaluate("(() => { const card = [...document.querySelectorAll('.setgrp .card')].find((x) => /Reguły akcji/.test(x.textContent)); return card ? card.parentElement.previousElementSibling.textContent : null; })()")
+    c.click('[data-setcat=akcja]'); c.wait_for_timeout(300)
+    assert c.locator('.setpane:not([hidden])').count() == 1 and not c.locator('#rcCard').is_visible()   # zakładki: widać tylko wybraną kategorię
+    grp = c.evaluate("(() => { const card = [...document.querySelectorAll('.setgrp .card')].find((x) => /Reguły akcji/.test(x.textContent)); return card ? card.closest('.setpane').getAttribute('aria-label') : null; })()")
     assert grp == 'Akcja i alarmy', grp
     assert c.locator('[data-rule]').count() == 6 and c.locator('[data-rulec]').count() == 2
     c.fill('[data-rule=lowBat]', '95'); c.locator('[data-rule=lowBat]').dispatch_event('change'); c.wait_for_timeout(700)

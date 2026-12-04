@@ -1344,18 +1344,19 @@ function arrangeSettings() {
   pad.dataset.arr = '1'; pad.classList.add('setwrap');
   const nav = document.createElement('nav'); nav.className = 'setnav'; nav.setAttribute('aria-label', 'Kategorie ustawień');
   const used = SET_CATS.filter(([k]) => by.get(k).length);
-  nav.innerHTML = used.map(([k, n]) => `<button class="${k === cur ? 'on' : ''}" data-setcat="${k}">${n}<span>${by.get(k).length}</span></button>`).join('');
+  nav.innerHTML = used.map(([k, n]) => `<button class="${k === cur ? 'on' : ''}" data-setcat="${k}">${n}</button>`).join('');
   const body = document.createElement('div'); body.className = 'setbody';
-  for (const [k, n] of used) {   // wszystkie kategorie na jednej stronie, pod nagłówkami; menu z lewej przewija do wybranej
-    const h = document.createElement('h3'); h.className = 'sethd'; h.id = 'setcat-' + k; h.textContent = n;
+  const tab = used.some(([k]) => k === cur) ? cur : used[0][0];
+  for (const [k, n] of used) {   // zakładki: widać tylko wybraną kategorię
+    const sec = document.createElement('section'); sec.className = 'setpane'; sec.dataset.pane = k; sec.setAttribute('aria-label', n); sec.hidden = k !== tab;
     const g = document.createElement('div'); g.className = 'setgrp'; by.get(k).forEach((c) => g.appendChild(c));
-    body.append(h, g);
+    sec.appendChild(g); body.appendChild(sec);
   }
   pad.append(nav, body);
-  const jump = (k, smooth) => { const h = document.getElementById('setcat-' + k); if (h) h.scrollIntoView({ block: 'start', behavior: smooth ? 'smooth' : 'auto' }); nav.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.setcat === k)); };
-  nav.querySelectorAll('[data-setcat]').forEach((b) => (b.onclick = () => { store.set('setCat', b.dataset.setcat); jump(b.dataset.setcat, true); }));
-  if (cur !== used[0][0] && !arrangeSettings.done) jump(cur, false);
-  arrangeSettings.done = true;
+  nav.setAttribute('role', 'tablist');
+  const show = (k) => { body.querySelectorAll('.setpane').forEach((x) => { x.hidden = x.dataset.pane !== k; }); nav.querySelectorAll('button').forEach((b) => { b.classList.toggle('on', b.dataset.setcat === k); b.setAttribute('aria-selected', b.dataset.setcat === k); }); };
+  nav.querySelectorAll('[data-setcat]').forEach((b) => { b.setAttribute('role', 'tab'); b.onclick = () => { store.set('setCat', b.dataset.setcat); show(b.dataset.setcat); const sc = pad.closest('.scroll'); if (sc) sc.scrollTop = 0; }; });
+  show(tab);
 }
 function scrUstawienia() { return `${subHeader('Ustawienia', '', 'start')}<div class="scroll"><div class="pad">${settingsBody()}</div></div>`; }
 

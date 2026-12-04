@@ -27,8 +27,9 @@ with sync_playwright() as p:
     pg.goto('http://127.0.0.1:8767/index.html'); pg.wait_for_timeout(600)
     pg.set_input_files('#ulFile', files=[{'name': 'strefy.kml', 'mimeType': 'application/vnd.google-earth.kml+xml', 'buffer': KML.encode()}])
     pg.wait_for_timeout(500)
+    pg.click('[data-setcat=mapy]'); pg.wait_for_timeout(200)
     assert 'strefy · 1 obiektów' in pg.inner_text('#app'), 'brak własnej warstwy'
-    pg.click('#demoBtn'); pg.click('[data-go=wywiad]'); pg.fill('#acName', 'Test warstw'); pg.click('#startBtn'); pg.wait_for_timeout(2500)
+    pg.click('[data-setcat=radio]'); pg.click('#demoBtn'); pg.click('[data-go=wywiad]'); pg.fill('#acName', 'Test warstw'); pg.click('#startBtn'); pg.wait_for_timeout(2500)
     pg.click('[data-mt="mapa:ptBtn"]'); pg.locator('#map').click(position={'x': 300, 'y': 300}); pg.wait_for_selector('#sheet')
     pg.click('#sheet [data-pk="2"]'); pg.fill('#ptName', 'Pustostan'); pg.click('#sheet [data-pr="100"]'); pg.click('#ptSave'); pg.wait_for_timeout(800)
     assert 'Pustostan' in pg.inner_text('#droneList'), 'brak punktu na liście'

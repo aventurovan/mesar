@@ -37,7 +37,7 @@ with sync_playwright() as p:
     ctx.route('https://app.mesar.pl/**', files); ctx.route('https://api.mesar.pl/**', api)
     ctx.route(lambda url: 'app.mesar.pl' not in url and 'api.mesar.pl' not in url and not url.startswith('data:'), lambda r: r.abort())
     page = ctx.new_page(); errs = []; page.on('pageerror', lambda e: errs.append(str(e)))
-    page.add_init_script("if(!sessionStorage.getItem('x')){sessionStorage.setItem('x','1');localStorage.clear(); localStorage.setItem('mesar.roleChosen','true'); localStorage.setItem('mesar.myId','5'); localStorage.setItem('mesar.screen','\"ustawienia\"');}")
+    page.add_init_script("if(!sessionStorage.getItem('x')){sessionStorage.setItem('x','1');localStorage.clear(); localStorage.setItem('mesar.roleChosen','true'); localStorage.setItem('mesar.setCat','\"jedn\"'); localStorage.setItem('mesar.myId','5'); localStorage.setItem('mesar.screen','\"ustawienia\"');}")
     page.goto('https://app.mesar.pl/index.html'); page.wait_for_timeout(1200)
     assert page.locator('#logoutBtn').count() == 1, 'brak karty Konto z Wyloguj'
     # 1) pierwsze przejście na dowódcę: ustalenie PIN-u

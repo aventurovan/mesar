@@ -466,14 +466,14 @@ body.lyopen .dbody > .dcol.r.pl { display: flex; }
 .dbody.onemap .dmap:has(.tlbar) .windchip { bottom: 66px; }
 
 /* ustawienia dowódcy na szerokim ekranie */
-.pad.setwrap { display: flex; flex-direction: row; gap: 18px; align-items: flex-start; max-width: 1400px !important; width: 100%; margin: 0 auto; box-sizing: border-box; }
-.setnav { flex: none; width: 250px; position: sticky; top: 12px; display: flex; flex-direction: column; gap: 4px; }
-.setnav button { display: flex; justify-content: space-between; align-items: center; text-align: left; min-height: 46px; padding: 0 14px; border-radius: 12px; background: none; border: 1px solid transparent; color: var(--dim); font-weight: 700; font-size: 14px; }
-.setnav button span { font-size: 12px; font-weight: 600; color: var(--muted); }
-.setnav button.on { background: var(--acc-t); border-color: var(--acc-b); color: var(--acc); }
-.setbody { flex: 1; min-width: 0; }
-.sethd { margin: 6px 0 10px; font-size: 13px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--acc); scroll-margin-top: 12px; }
-.setgrp { columns: 2 420px; column-gap: 14px; margin-bottom: 18px; padding-bottom: 6px; border-bottom: 1px solid var(--bord); }
+.pad.setwrap { display: flex; flex-direction: column; gap: 14px; align-items: stretch; max-width: 1400px !important; width: 100%; margin: 0 auto; box-sizing: border-box; }
+.setnav { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 2px; background: var(--bg); border-bottom: 1px solid var(--bord); padding-top: 4px; }
+.setnav button { min-height: 46px; padding: 0 16px; background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 10px 10px 0 0; color: var(--dim); font-weight: 700; font-size: 14px; cursor: pointer; margin-bottom: -1px; }
+.setnav button:hover { background: var(--surf); }
+.setnav button.on { background: var(--surf); border-bottom-color: var(--acc); color: var(--text); }
+.setbody { min-width: 0; }
+.setpane[hidden] { display: none; }
+.setgrp { columns: 2 420px; column-gap: 14px; }
 .setgrp > * { break-inside: avoid; margin: 0 0 14px; width: 100%; }
 
 /* reguły akcji */
