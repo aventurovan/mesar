@@ -13,7 +13,9 @@ import { FOUND_STATE, FOUND_LETTER } from './sarproto.js';
 import { rules, setRules, RULES_DEF } from './sar.js';
 import { PROFILES, HINTS, rings, parseOwn, normProfile, RING_PCT } from './isrid.js';
 import { drones, DR, connectUsb as droneUsb, connectBle as droneBle, disconnectDrones, droneName, setDroneName, activeDrones, usbAvailable as droneUsbOk, bleAvailable as droneBleOk, tooHigh } from './drones.js';
-import { photos, shrink, putPhoto, sendPhoto, hasPhoto, photoSync, warmPhotos, pendingPhotos } from './photos.js';
+import { photos, shrink, putPhoto, sendPhoto, hasPhoto, photoSync, warmPhotos, pendingPhotos, getPhoto } from './photos.js';
+import { queueFull, setSyncDemo, fetchFull } from './sync.js';
+import { outbox, OB, outboxTotal } from './outbox.js';
 import { fmtLL, parseGrid, toUTM, fromUTM, COORD_FMTS, corridorSectors, areaHa as areaHaM, lineLen, bearing, sampleLine, profileStats, distM } from './maptools.js';
 import { demo, startDemo, stopDemo, DEMO_BASE } from './demo.js';
 import { gps, G, startPhone, setMode as setGpsMode, enableWioGps, openSettings, status as gpsStatus } from './gps.js';
@@ -59,16 +61,17 @@ const heard = new Map(); // tekst ramki → {radio: czas, net: czas}
 const mark = (text, via) => { const h = heard.get(text) || {}; h[via] = Date.now(); heard.set(text, h); if (heard.size > 2000) heard.delete(heard.keys().next().value); return h; };
 const myName = () => roster()[me.id] || label(me.id);
 const dualTransport = {
-  async send(text) {
+  async send(text, t = 0) {
     mark(text, 'radio'); mark(text, 'net');
     let ok = false;
     if (S.connected) { try { await sendChannel(text); ok = true; } catch { /* spróbuj internetem */ } }
-    if (await netSend(text, myName())) ok = true;
+    if (await netSend(text, myName(), t)) ok = true;
     if (!ok) throw new Error(S.connected ? 'Nie wysłano' : 'Brak radia i internetu');
   },
   netReady: () => netOn(),
   async sendNet(text) { mark(text, 'net'); if (!(await netSend(text, myName()))) throw new Error('Brak internetu'); },   // tylko internet (częsta pozycja)
 };
+setSyncDemo(() => demo.on);
 const updTransport = () => { if (!demo.on) setTransport(S.connected || netOn() ? dualTransport : null); };
 let bridgeQ = [], bridgeT = null;
 function bridgeToRadio(text) { // kolejka do radia: odstęp 1,5 s, pozycje odrzucane przy zatorze
@@ -84,10 +87,10 @@ session.on('chmsg', (m) => {
   onText(m.from, m.text, m);
   if (me.isCmd && !h.net && m.text.startsWith('§') && netOn()) { mark(m.text, 'net'); netSend(m.text, m.from); } // most: radio → internet
 });
-net.on('text', ({ from, text }) => {
+net.on('text', ({ from, text, t }) => {
   if (demo.on) return;
   const h = mark(text, 'net');
-  onText(from, text, { via: 'net' });
+  onText(from, text, { via: 'net', t });
   if (me.isCmd && !h.radio && S.connected && !isNetOnly(text)) setTimeout(() => { if (!(heard.get(text) || {}).radio) bridgeToRadio(text); }, 3000); // most: internet → radio (bez częstych pozycji tylko-internetowych)
 });
 let netState = null;
@@ -3373,7 +3376,7 @@ function openSheet(html, onBind) {
   return el;
 }
 function clueSheet(preText = '') {
-  let kind = preText ? REPORT.CL_OTHER : null, photo = null;
+  let kind = preText ? REPORT.CL_OTHER : null, photo = null, photoFull = null;
   const el = openSheet(`<div class="row between"><div class="t17">Znalezisko</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
     <div class="t13 muted">Pozycja ${pos.acc != null ? '±' + Math.round(pos.acc) + ' m ' : ''}dołączona automatycznie${A.mySector ? ' · sektor ' + A.mySector : ''}</div>
     <div class="grid2" style="gap:8px" id="clKinds"></div>
@@ -3386,7 +3389,7 @@ function clueSheet(preText = '') {
     el.querySelector('#clPhoto').onchange = (ev) => act(async () => {
       const f = ev.target.files && ev.target.files[0]; if (!f) return;
       el.querySelector('#clPhLbl').textContent = 'Zmniejszam…';
-      photo = await shrink(f);
+      photo = await shrink(f); photoFull = await shrink(f, 1280, 240000).catch(() => null);   // pełne ≈ 180 kB (base64 do 240 kB)
       el.querySelector('#clPhLbl').textContent = 'Zmień zdjęcie';
       el.querySelector('#clPrev').innerHTML = `<img class="thumb" src="${photo}" alt="Podgląd zdjęcia">`;
     });
@@ -3398,9 +3401,10 @@ function clueSheet(preText = '') {
       if (photo) {
         const key = me.id + ':' + f.seq, e = A.log.find((x) => x.id === me.id && x.seq === f.seq);
         if (e) e.photo = true;
-        await putPhoto(key, photo); sendPhoto(key, photo);
+        await putPhoto(key, photo); sendPhoto(key, photo);   // miniatura: od razu, tylko internet
+        if (photoFull) queueFull(key, photoFull);   // pełne: czeka w lokalnej bazie na stabilny internet (sync.js)
       }
-      close(); toast('Wysłano: ' + REPORT_LABEL[kind] + (photo && !netOn() ? ' · zdjęcie czeka na internet' : ''), 2500);
+      close(); toast((f.queued ? 'W kolejce (brak radia i internetu): ' : 'Wysłano: ') + REPORT_LABEL[kind] + (photo && !netOn() ? ' · zdjęcie czeka na internet' : ''), 2500);
     });
   });
   void el;
@@ -3588,8 +3592,8 @@ function bind() {
     if (code === REPORT.CLUE) { clueSheet(t); if ($('repText')) $('repText').value = ''; return; }
     if (code === REPORT.FOUND) { foundSheet(t); return; }
     confirmAct(REPORT_LABEL[code] + (t ? ` „${t}”` : ''), () => act(async () => {
-      await report(code, t); if ($('repText')) $('repText').value = '';
-      toast('Wysłano: ' + REPORT_LABEL[code], 2000);
+      const f = await report(code, t); if ($('repText')) $('repText').value = '';
+      toast((f.queued ? 'W kolejce (brak radia i internetu): ' : 'Wysłano: ') + REPORT_LABEL[code], 2000);
     }), code === REPORT.FOUND);
   }));
   app.querySelectorAll('[data-st]').forEach((b) => (b.onclick = () => { const c = +b.dataset.st; if (c === A.myStatus) return; confirmAct('Status: ' + REPORT_LABEL[c], () => act(() => setStatus(c))); }));
@@ -3630,7 +3634,10 @@ function bind() {
   app.querySelectorAll('[data-tlkp]').forEach((b) => (b.onclick = () => { const e = clueBy(b.dataset.tlkp); if (!e) return; wyw.lkp = { lat: e.lat, lon: e.lon }; store.set('wywiad', wyw); toast('Ustawiono ostatnie znane miejsce', 2000); render(true); }));
   app.querySelectorAll('[data-tpt]').forEach((b) => (b.onclick = () => { const e = clueBy(b.dataset.tpt); if (e) pointSheet(null, { lat: e.lat, lon: e.lon, kind: 7, name: ('Trop ' + (clues().indexOf(e) + 1)).slice(0, 12), note: e.text }); }));
   if ($('tropBtn')) $('tropBtn').onclick = () => { tropMode = !tropMode; $('tropBtn').classList.toggle('on', tropMode); $('tropBtn').textContent = tropMode ? 'Dotknij mapy…' : '+ Trop'; };
-  app.querySelectorAll('[data-big]').forEach((b) => (b.onclick = () => openSheet(`<div class="row between"><div class="t17">Zdjęcie znaleziska</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div><img src="${photoSync(b.dataset.big)}" alt="Zdjęcie znaleziska" style="width:100%;border-radius:12px">`, () => {})));
+  app.querySelectorAll('[data-big]').forEach((b) => (b.onclick = () => openSheet(`<div class="row between"><div class="t17">Zdjęcie znaleziska</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div><img id="bigPh" src="${photoSync(b.dataset.big + ':full') || photoSync(b.dataset.big)}" alt="Zdjęcie znaleziska" style="width:100%;border-radius:12px"><div class="t12 muted" id="bigPhSt"></div>`, (el) => {
+    const k = b.dataset.big, st = el.querySelector('#bigPhSt'), show = (d) => { el.querySelector('#bigPh').src = d; st.textContent = 'Pełne zdjęcie (1280 px)'; };
+    getPhoto(k + ':full').then((d) => { if (d) return show(d); st.textContent = 'Miniatura — pełne zdjęcie przyjdzie, gdy ratownik złapie stabilny internet'; if (netOn()) fetchFull(k).then((ok) => ok && getPhoto(k + ':full').then((x) => x && show(x))); });
+  })));
   app.querySelectorAll('[data-cfmt]').forEach((b) => (b.onclick = () => { store.set('coordFmt', b.dataset.cfmt); render(true); }));
   app.querySelectorAll('[data-thm]').forEach((b) => (b.onclick = () => { store.set('theme', b.dataset.thm); render(true); }));
   app.querySelectorAll('[data-dev]').forEach((b) => (b.onclick = () => act(async () => { const d = scanList.find((x) => x.id === b.dataset.dev); await stopScan(); await connect(d); scanList = []; })));
@@ -4095,9 +4102,9 @@ function voiceSheet() {
       const full = text.trim(); if (!full) return;
       const go = () => act(async () => {
         if (listening) { listening = false; await voiceStop(); }
-        await report(code, cutText(full));
+        const f = await report(code, cutText(full));
         if (A.action) sendChat('cmd', `🎤 ${REPORT_LABEL[code]}: ${full}${pos.lat != null ? ` (${pos.lat.toFixed(5)}, ${pos.lon.toFixed(5)})` : ''}`);
-        el.remove(); toast('Wysłano: ' + REPORT_LABEL[code], 2500);
+        el.remove(); toast((f.queued ? 'W kolejce (brak radia i internetu): ' : 'Wysłano: ') + REPORT_LABEL[code], 2500);
       });
       confirmAct(`${REPORT_LABEL[code]} „${cutText(full)}”`, go, code === REPORT.FOUND);
     };

@@ -89,7 +89,8 @@ function connect() {
       const o = await open(m.d);
       if (o && (o.k === 'ch' || o.k === 'cr')) { NS.lastRx = Date.now(); net.emit('chat', o); } // czat (tylko internet)
       else if (o && o.k === 'ph') net.emit('photo', o); // kawałek zdjęcia znaleziska
-      else if (o && typeof o.x === 'string') { NS.lastRx = Date.now(); net.emit('text', { from: o.f || 'internet', text: o.x }); changed(); }
+      else if (o && (o.k === 'tr' || o.k === 'phf')) net.emit('obj', o); // dosłany ślad, pełne zdjęcie gotowe (sync.js)
+      else if (o && typeof o.x === 'string') { NS.lastRx = Date.now(); net.emit('text', { from: o.f || 'internet', text: o.x, t: o.t || 0 }); changed(); }
     }
     catch { /* inny klucz albo uszkodzone — pomijamy */ }
   };
@@ -100,12 +101,18 @@ function retry() { clearTimeout(timer); timer = setTimeout(connect, backoff); ba
 window.addEventListener('online', () => { if (want && NS.state !== 'on') { backoff = 1000; close(); connect(); } });
 
 /* wysyłka ramki SAR (tekst „§…”); false, gdy łącze nie działa */
-export async function netSend(text, from = '') {
+/* t = czas UTC zdarzenia, gdy ramka czekała w kolejce (dowódca wpisze meldunek z prawdziwą godziną) */
+export async function netSend(text, from = '', t = 0) {
   if (!ws || NS.state !== 'on' || !key) return false;
-  try { ws.send(JSON.stringify({ t: 'm', d: await seal({ f: from, x: text }) })); acks.push(null); NS.lastTx = Date.now(); changed(); return true; }
+  try { ws.send(JSON.stringify({ t: 'm', d: await seal(t ? { f: from, x: text, t } : { f: from, x: text }) })); acks.push(null); NS.lastTx = Date.now(); changed(); return true; }
   catch { return false; }
 }
 export const netOn = () => NS.state === 'on';
+/* do wysyłki przez HTTP (pełne zdjęcia): ten sam klucz i pokój co WebSocket */
+export const netSeal = (o) => (key ? seal(o) : Promise.reject(new Error('Brak klucza kanału')));
+export const netOpen = (d) => (key ? open(d) : Promise.reject(new Error('Brak klucza kanału')));
+export const netRoom = () => NS.room;
+export const netHttp = () => netUrl().replace(/^ws/, 'http').replace(/\/$/, '');
 /* obiekt tylko internetem (czat), szyfrowany kluczem kanału akcji; false, gdy brak łącza */
 /* czeka na potwierdzenie serwera („ok”, 8 s) — bez niego wiadomość zostaje w kolejce, a połączenie jest zrywane (martwe gniazdo po utracie zasięgu) */
 export async function netSendObj(o) {

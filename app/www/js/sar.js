@@ -2,6 +2,7 @@
  * Transport podawany z zewnątrz (radio albo tryb demo): setTransport({send(text)}); odbiór: onText(from, text, meta). */
 import { T, REPORT, REPORT_LABEL, isStatus, isClue, toText, fromText, isSarText, ACTION_FLAG, POS_FLAG, inRange, TASK_KIND, DEBRIEF_COND, MAX_ID, cutText, POINT_KIND, POINT_DEL } from './sarproto.js';
 import { Emitter, store } from './util.js';
+import { trkAdd, trkAll, qAdd, qList, qDel, setOutboxAction, cleanup } from './outbox.js';
 
 export const sar = new Emitter(); // zdarzenia: change, log(entry), sos(member), alert(text), alarm({kind,id}), czuwak
 const now = () => Date.now();
@@ -53,14 +54,33 @@ const changed = () => { save(); sar.emit('change'); };
 
 /* ---------- transport ---------- */
 let transport = null;
-export const setTransport = (t) => { transport = t; };
+export const setTransport = (t) => { transport = t; if (t) flushQueue(); };
+/* ramki, które muszą dojść (meldunki, znaleziska, SOS, raport z sektora): bez radia i internetu czekają w lokalnej bazie */
+const QUEUE_TYPES = new Set([T.REPORT, T.SOS, T.SOS_END, T.DEBRIEF, T.APEL_REPLY]);
+let flushing = false;
+export async function flushQueue() {
+  if (flushing || !transport) return;
+  flushing = true;
+  try {
+    for (const r of await qList()) {
+      if (!transport) break;
+      try { await transport.send(r.text, r.t); await qDel(r.u); markLog(r.seq, me.isCmd ? 'dowódca' : 'czeka'); }
+      catch { break; }   // łącze znów padło — spróbujemy później
+    }
+  } finally { flushing = false; }
+}
+setInterval(() => { if (transport) flushQueue(); }, 15000);
 let seq = store.get('seq', Math.floor(Math.random() * 60000));
 const nextSeq = () => { seq = (seq + 1) & 0xffff; store.set('seq', seq); return seq; };
 async function tx(frame) {
-  if (!transport) throw new Error('Brak połączenia z radiem');
+  if (!transport && !QUEUE_TYPES.has(frame.type)) throw new Error('Brak połączenia z radiem');
   const f = { id: me.id, seq: nextSeq(), ...frame };
   const text = toText(f, base());
-  await transport.send(text);
+  if (QUEUE_TYPES.has(f.type)) {
+    let sent = false;
+    if (transport) { try { await transport.send(text); sent = true; } catch { /* do kolejki */ } }
+    if (!sent) { await qAdd(text, { seq: f.seq, type: f.type }); f.queued = true; sar.emit('change'); return f; }
+  } else await transport.send(text);
   A.air.push({ ts: now(), bytes: text.length + 20 });
   A.air = A.air.filter((x) => now() - x.ts < 3600e3);
   return f;
@@ -73,7 +93,7 @@ export function setMyPos(p) {
   Object.assign(pos, p, { at: now() });
   const m = member(me.id);
   Object.assign(m, { lat: pos.lat, lon: pos.lon, heard: now(), bat: pos.bat ?? m.bat, pbat: pos.pbat, batRadio: pos.batRadio });
-  pushTrack(m, pos.lat, pos.lon);
+  if (pushTrack(m, pos.lat, pos.lon) && A.action && A.action.joined) trkAdd(actionKey(), pos, !!(transport && transport.netReady && transport.netReady() && netPosIv()));   // ślad do lokalnej bazy (UUID, UTC)
   maybeSendPos();
   sar.emit('change');
 }
@@ -122,9 +142,33 @@ function member(id) {
 function pushTrack(m, lat, lon) {
   if (lat == null) return;
   const t = m.track, last = t[t.length - 1];
-  if (!last || Math.abs(last[0] - lat) + Math.abs(last[1] - lon) > 0.00003) t.push([lat, lon, now()]);
-  if (t.length > 2000) t.splice(0, t.length - 2000);
+  let added = false;
+  if (!last || Math.abs(last[0] - lat) + Math.abs(last[1] - lon) > 0.00003) { t.push([lat, lon, now()]); added = true; }
+  if (t.length > 2000 && m.id !== me.id) t.splice(0, t.length - 2000);   // własny ślad: cały (jest też w lokalnej bazie)
+  return added;
 }
+/* dosłane internetem punkty śladu (luki, gdy nie było zasięgu): wstawiamy wg czasu, bez powtórek */
+export function mergeTrack(id, pts) {
+  if (!A.action || !pts || !pts.length) return 0;
+  const m = member(id), t = m.track; let n = 0;
+  for (const [ts, lat, lon] of pts) {
+    if (t.some((q) => Math.abs((q[2] || 0) - ts) < 2000 && Math.abs(q[0] - lat) + Math.abs(q[1] - lon) < 0.00005)) continue;   // ten sam punkt (np. już doszedł jako częsta pozycja)
+    t.push([lat, lon, ts]); n++;
+  }
+  if (n) { t.sort((a, b) => (a[2] || 0) - (b[2] || 0)); m.trackFill = (m.trackFill || 0) + n; sar.emit('change'); }
+  return n;
+}
+/* po ponownym uruchomieniu: własny ślad z lokalnej bazy */
+export const actionKey = () => (A.action ? A.action.id ?? A.action.startedAt : null);
+async function restoreMyTrack() {
+  if (!A.action || !A.action.joined) return;
+  setOutboxAction(actionKey());
+  const pts = await trkAll(actionKey()); if (!pts.length) return;
+  const m = member(me.id), have = m.track.length;
+  m.track = [...pts.map((r) => [r.lat, r.lon, r.t]), ...m.track.filter((q) => (q[2] || 0) > pts[pts.length - 1].t)];
+  if (m.track.length !== have) sar.emit('change');
+}
+setTimeout(() => restoreMyTrack().catch(() => {}), 0);
 export const membersList = () => [...A.members.values()].filter((m) => m.id !== me.id || me.isCmd).sort((a, b) => a.id - b.id);
 export const GAP_MS = 3 * 60e3; // cisza dłuższa niż 3 min = przerwa w łączności
 export const silentFor = (m) => (m.heard ? now() - m.heard : Infinity);
@@ -132,7 +176,7 @@ export const silentFor = (m) => (m.heard ? now() - m.heard : Infinity);
 function keepMe() { if (pos.lat != null) { const m = member(me.id); Object.assign(m, { lat: pos.lat, lon: pos.lon, heard: now(), bat: pos.bat }); pushTrack(m, pos.lat, pos.lon); } }
 
 /* ---------- dziennik ---------- */
-function logEntry(e) { const x = { ts: now(), ...e }; A.log.push(x); sar.emit('log', x); }
+function logEntry(e) { const x = { ts: now(), ...e }; if (x.late && x.text) x.text += ` · z kolejki, doszło ${new Date(x.late).toTimeString().slice(0, 5)}`; A.log.push(x); sar.emit('log', x); }
 
 /* ---------- akcja ---------- */
 export async function startAction({ name, lat, lon, interval = 60 }) {
@@ -180,6 +224,7 @@ export function joinOffered() {
   if (!A.offered) return;
   A.action = { ...A.offered, joined: true, startedAt: now() };
   A.offered = null; A.log = []; A.gaps = []; A.members.clear(); A.tasks.clear(); A.alarms = []; A.points.clear(); A.myApproval = null; keepMe();
+  setOutboxAction(actionKey()); cleanup().catch(() => {});
   logEntry({ id: me.id, kind: 'akcja', text: 'Dołączono do akcji' });
   changed();
   hello().catch(() => {});
@@ -215,7 +260,7 @@ function markLog(seqNo, ack) { const e = A.log.find((x) => x.id === me.id && x.s
 export async function report(code, text = '', state = 0) {
   const ref = code === REPORT.FOUND && state ? ((state & 3) << 6) | (A.mySector < 64 ? A.mySector : 0) : A.mySector;   // ODNALEZIONO: stan osoby w dwóch górnych bitach
   const f = await sendWithAck({ type: T.REPORT, lat: pos.lat ?? base()?.lat, lon: pos.lon ?? base()?.lon, code, ref, text });
-  logEntry({ id: me.id, kind: isStatus(code) ? 'status' : 'meldunek', code, text: REPORT_LABEL[code] + (text ? ` „${text}”` : ''), note: f.text || '', lat: pos.lat, lon: pos.lon, acc: pos.acc, seq: f.seq, sector: A.mySector, state: code === REPORT.FOUND ? state : undefined, ack: me.isCmd ? 'dowódca' : 'czeka' });
+  logEntry({ id: me.id, kind: isStatus(code) ? 'status' : 'meldunek', code, text: REPORT_LABEL[code] + (text ? ` „${text}”` : ''), note: f.text || '', lat: pos.lat, lon: pos.lon, acc: pos.acc, seq: f.seq, sector: A.mySector, state: code === REPORT.FOUND ? state : undefined, ack: me.isCmd ? 'dowódca' : f.queued ? 'w kolejce' : 'czeka' });
   poke();
   changed();
   return f;
@@ -554,7 +599,7 @@ export function onText(fromName, text, meta = {}) {
     case T.REPORT:
       if (isStatus(f.code)) m.status = f.code;
       if (f.lat != null) { m.lat = m.lat ?? f.lat; m.lon = m.lon ?? f.lon; }
-      logEntry({ id: f.id, kind: isStatus(f.code) ? 'status' : 'meldunek', code: f.code, text: (REPORT_LABEL[f.code] || 'Meldunek') + (f.code === REPORT.GOING && f.ref ? ` → ${label(f.ref)}` : '') + (f.text ? ` „${f.text}”` : ''), note: f.text || '', lat: f.lat, lon: f.lon, seq: f.seq, sector: f.code === REPORT.GOING ? 0 : f.code === REPORT.FOUND ? f.ref & 63 : f.ref, state: f.code === REPORT.FOUND ? f.ref >> 6 : undefined, ack: me.isCmd ? 'przyjęte' : undefined });
+      logEntry({ ...(meta.t && now() - meta.t > 60000 ? { ts: meta.t, late: now() } : {}), id: f.id, kind: isStatus(f.code) ? 'status' : 'meldunek', code: f.code, text: (REPORT_LABEL[f.code] || 'Meldunek') + (f.code === REPORT.GOING && f.ref ? ` → ${label(f.ref)}` : '') + (f.text ? ` „${f.text}”` : ''), note: f.text || '', lat: f.lat, lon: f.lon, seq: f.seq, sector: f.code === REPORT.GOING ? 0 : f.code === REPORT.FOUND ? f.ref & 63 : f.ref, state: f.code === REPORT.FOUND ? f.ref >> 6 : undefined, ack: me.isCmd ? 'przyjęte' : undefined });
       if (me.isCmd && isClue(f.code)) sar.emit('alert', `${label(f.id)}: ${REPORT_LABEL[f.code]}${f.text ? ' „' + f.text + '”' : ''}`);
       if (me.isCmd) tx({ type: T.ACK, ackId: f.id, ackSeq: f.seq }).catch(() => {}); // dowódca potwierdza meldunki od razu
       if (f.code === REPORT.TEXT && f.id === 0) sar.emit('alert', `Dowódca: ${f.text}`);

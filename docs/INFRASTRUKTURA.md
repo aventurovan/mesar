@@ -152,3 +152,7 @@ Kontrola po wdrożeniu: `https://api.mesar.pl/health`, `https://app.mesar.pl`, w
 - Workflow **„Wysokość NMT na serwer”** (`.github/workflows/nmt.yml`, wejście: województwo, zmax 13 domyślnie) → `tools/tiles/nmt.py`: dla każdej paczki z12 z prostokąta województwa (`WOJ_BBOX`, ta sama tabela w `server/src/mapy.js`) gdalwarp z WCS NMT GUGiK (1 m) do siatki z13 (ok. 12 m), kodowanie Terrarium PNG (0,1 m), paczka `tiles/nmt/12-x-y.pmtiles` (z12–13) w R2. Wznawialne (pomija paczki już na serwerze), równoległe zadania.
 - `tiles/nmt/manifest.json` — `woj.<kod> = { built, zmax, complete }`. Worker: warstwa `nmt` w `server/src/tiles.js` (`/tiles/nmt/{z}/{x}/{y}.png`, 404 poza paczkami i poniżej z12).
 - Aplikacja (mapa wektorowa i nowa mapa): źródło wysokości `mesar://…/tiles/nmt/{z}/{x}/{y}.png#fb=<Terrarium AWS>` — poza zbudowanymi województwami i na niskich przybliżeniach bierze Terrarium z AWS. Ustawienia → „Mapy na serwerze”: „Zbuduj” uruchamia razem BDOT10k i NMT; „Usuń” kasuje paczki wysokości województwa poza wspólnymi z innym zbudowanym województwem.
+
+
+## Pełne zdjęcia znalezisk (od 4.12.2026)
+- Worker `mesar-api`: `POST/GET /ph?room=<64 hex>&id=<nr:seq>` — zaszyfrowane w telefonie (AES-GCM, klucz z klucza kanału), przechowywane w Durable Object pokoju akcji (`Room`, tabela SQLite `ph`), 48 h, maks. 300 na akcję, maks. 420 kB na zdjęcie. Bez R2. Klucz kanału nigdy nie trafia na serwer.

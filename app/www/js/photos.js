@@ -23,8 +23,8 @@ export async function clearPhotos() { cache.clear(); try { await tx('readwrite',
 /* wczytaj zapisane klucze do pamięci (miniatury pokazujemy synchronicznie) */
 export async function warmPhotos(keys) { for (const k of keys) if (!cache.has(k)) await getPhoto(k); }
 
-/* plik z aparatu → JPEG maks. 640 px, jakość dobierana do ok. 30 kB */
-export function shrink(file, max = 640) {
+/* plik z aparatu → JPEG maks. 640 px, jakość dobierana do ok. 30 kB (miniatura); pełne: shrink(f, 1280, 240000) ≈ 180 kB */
+export function shrink(file, max = 640, maxLen = 40000) {
   return new Promise((res, rej) => {
     const img = new Image(), url = URL.createObjectURL(file);
     img.onload = () => {
@@ -32,7 +32,7 @@ export function shrink(file, max = 640) {
       const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
       let q = 0.7, d = c.toDataURL('image/jpeg', q);
-      while (d.length > 40000 && q > 0.3) { q -= 0.1; d = c.toDataURL('image/jpeg', q); }
+      while (d.length > maxLen && q > 0.3) { q -= 0.1; d = c.toDataURL('image/jpeg', q); }
       res(d);
     };
     img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Nie udało się odczytać zdjęcia')); };

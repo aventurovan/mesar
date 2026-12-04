@@ -6,6 +6,7 @@
  *
  *   GET  /            → informacja
  *   GET  /health      → „ok”
+ *   POST/GET /ph?room=<64 hex>&id=<nr:seq>  → pełne zdjęcie znaleziska (zaszyfrowane w telefonie, 48 h, maks. 300 w akcji)
  *   GET  /ws?room=<64 hex>&since=<ms>   → WebSocket; po połączeniu serwer wysyła ramki z ostatnich 12 h nowsze niż „since”
  *   /auth/…                            → konta i logowanie (src/auth.js)
  *   /mapy/woj…                         → mapa BDOT10k na serwerze: stan i budowa województw (src/mapy.js)
@@ -30,6 +31,9 @@ const ROOM_RE = /^[0-9a-f]{64}$/;
 const KEEP_MS = 12 * 3600 * 1000;     // historia pokoju: 12 h
 const KEEP_MAX = 2000;                // i najwyżej tyle ramek
 const MAX_LEN = 2048;
+const PH_ID_RE = /^\d{1,5}:\d{1,5}$/;   // „numer ratownika:numer ramki” znaleziska
+const PH_MAX = 420000;                  // zaszyfrowane pełne zdjęcie (ok. 180 kB JPEG → base64 + szyfr)
+const PH_KEEP_MS = 48 * 3600 * 1000, PH_PER_ROOM = 300;
 const RATE_PER_MIN = 240;             // na połączenie
 const SCR_MAX = 60000;                // migawka ekranu sztabowego (base64)
 
@@ -71,6 +75,13 @@ export default {
     if (url.pathname.startsWith('/saria/')) return sariaProxy(req, env, url);
     if (url.pathname.startsWith('/scr/')) return screenRoute(req, env, url);
     if (url.pathname.startsWith('/mapy/')) return mapyRoute(req, env, url);
+    if (url.pathname === '/ph') {   // pełne zdjęcia znalezisk: zaszyfrowane w telefonie kluczem kanału, przechowywane w pokoju akcji 48 h
+      const room = url.searchParams.get('room') || '';
+      if (!ROOM_RE.test(room) || !PH_ID_RE.test(url.searchParams.get('id') || '')) return new Response('zły identyfikator', { status: 400, headers: cors });
+      if (req.method !== 'GET' && req.method !== 'POST') return new Response('metoda', { status: 405, headers: cors });
+      const r = await env.ROOMS.get(env.ROOMS.idFromName(room)).fetch(req);
+      return new Response(r.body, { status: r.status, headers: { ...cors, 'content-type': 'text/plain', 'cache-control': 'no-store' } });
+    }
     if (url.pathname === '/ws') {
       const room = url.searchParams.get('room') || '';
       if (!ROOM_RE.test(room)) return new Response('zły identyfikator pokoju', { status: 400, headers: cors });
@@ -88,11 +99,13 @@ export class Room {
     this.sql = state.storage.sql;
     this.sql.exec('CREATE TABLE IF NOT EXISTS f (ts INTEGER PRIMARY KEY, d TEXT NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS ph (id TEXT PRIMARY KEY, ts INTEGER NOT NULL, d TEXT NOT NULL)');
   }
 
   async fetch(req) {
     const url = new URL(req.url);
     if (url.pathname.startsWith('/pair/')) return pairInDo(this.sql, req, url);
+    if (url.pathname === '/ph') return this.photo(req, url);
     const scr = url.searchParams.get('kind') === 's';
     const since = Math.max(0, Number(url.searchParams.get('since')) || 0, Date.now() - KEEP_MS);
     const pair = new WebSocketPair();
@@ -139,6 +152,21 @@ export class Room {
     this.sql.exec('INSERT INTO f (ts, d) VALUES (?, ?)', ts, m.d);
     this.broadcast(JSON.stringify({ t: 'm', d: m.d, ts }), ws);
     ws.send(JSON.stringify({ t: 'ok', ts, n: this.state.getWebSockets().length - 1 }));
+  }
+
+  async photo(req, url) {
+    const id = url.searchParams.get('id');
+    this.sql.exec('DELETE FROM ph WHERE ts < ?', Date.now() - PH_KEEP_MS);
+    if (req.method === 'GET') {
+      const r = this.sql.exec('SELECT d FROM ph WHERE id = ?', id).toArray()[0];
+      return r ? new Response(r.d) : new Response('brak', { status: 404 });
+    }
+    const d = await req.text();
+    if (d.length > PH_MAX) return new Response('za duże', { status: 413 });
+    if (!/^[A-Za-z0-9+/=]+$/.test(d)) return new Response('zły format', { status: 400 });
+    if (this.sql.exec('SELECT COUNT(*) AS n FROM ph').one().n >= PH_PER_ROOM) return new Response('limit zdjęć w akcji', { status: 429 });
+    this.sql.exec('INSERT OR REPLACE INTO ph (id, ts, d) VALUES (?, ?, ?)', id, Date.now(), d);
+    return new Response('ok');
   }
 
   webSocketClose(ws) { this.afterLeave(ws); }

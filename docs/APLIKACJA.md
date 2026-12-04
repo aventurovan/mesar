@@ -549,3 +549,28 @@ Test: `app/tests/sektory_plan_test.py`.
 - W trybie rysowania widać tylko przyciski tego trybu (np. Rysuję…, Cofnij punkt, Przyciąganie).
 - Pełna mapa: bez zakładek, paska trybów i list; pasek stanu na dole (wymaga uwagi, w terenie, sektory), „⤡ Zwiń”.
 - 3D na telefonie dowódcy tylko z menu (nie przywraca się samo). Klasy `body.cmdph` / `body.phfull`, test `tests/telefon_dowodcy_test.py`.
+
+## Offline-first: lokalna baza i dwutorowa wysyłka (4.12.2026, wieczór)
+Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione etapy 1–2:
+- **Lokalna baza zdarzeń** (`js/outbox.js`, IndexedDB `mesar-outbox`, zapis transakcyjny — odpowiednik SQLite WAL w PWA i w IPA/APK):
+  - `trk` — każdy punkt własnego śladu z UUID i czasem UTC, do końca akcji bez limitu; po ponownym uruchomieniu ślad wraca z bazy.
+    Punkt zapisany, gdy działała częsta pozycja przez internet, ma `s = 1` (już doszedł); bez internetu `s = 0` (do dosłania).
+  - `q` — meldunki, znaleziska, SOS, raport z sektora, odpowiedź na apel, których nie dało się nadać (brak radia i internetu).
+    Meldunek nie przepada: ratownik widzi „W kolejce”, w dzienniku „w kolejce”; wychodzi sam, gdy wróci radio albo internet
+    (ten sam numer ramki — dowódca odrzuca powtórki). Przez internet ramka niesie czas zdarzenia; dowódca wpisuje meldunek
+    z prawdziwą godziną i dopiskiem „z kolejki, doszło HH:MM” (gdy opóźnienie > 1 min).
+  - `ph` — pełne zdjęcia znalezisk czekające na stabilny internet.
+  - Ślad starszy niż 7 dni czyści się przy dołączeniu do nowej akcji.
+- **Tor lekki** (radio + internet) bez zmian w protokole radiowym.
+- **Tor ciężki** (`js/sync.js`, tylko internet):
+  - ślad z czasu bez internetu — paczki po 25 punktów (ramka `tr`, szyfrowana kluczem kanału); dowódca wstawia punkty
+    w ślad ratownika wg czasu, bez powtórek (`sar.mergeTrack`) — „pokrycie śladem” bez dziur;
+  - zdjęcie znaleziska: **miniatura** (640 px, ok. 30 kB) od razu, tylko internetem (jak dotąd); **pełne** (1280 px, ok. 180 kB)
+    zapisane w telefonie i wysłane, gdy internet jest stabilny (trzy szybkie odpowiedzi serwera z rzędu). Zaszyfrowane
+    w telefonie kluczem kanału, POST `api.mesar.pl/ph?room=…&id=nr:seq` → pokój akcji (Durable Object, tabela `ph`, 48 h,
+    maks. 300 zdjęć w akcji, maks. 420 kB). Serwer nie zna klucza. Dowódca dostaje ramkę `phf` i pobiera zdjęcie sam;
+    w podglądzie znaleziska pokazuje się pełne, a do tego czasu miniatura z dopiskiem.
+- Test: `app/tests/offline_e2e.py` (dwie przeglądarki + `wrangler dev`): brak łączności → ślad i znalezisko ze zdjęciem
+  w kolejce → zamknięcie aplikacji → internet wraca → dowódca ma meldunek (raz), brakujący ślad, miniaturę i pełne zdjęcie.
+- Dalej: etap 3 (licznik „KOLEJKA” na pasku — najpierw makieta), 4 (paczka misji: QR i przy „Dołącz”), 5 (ratownik na
+  mapie wektorowej BDOT, płaska, ciemna), 6 (Wi-Fi sztabowe na Raspberry Pi 5 — później).
