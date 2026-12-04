@@ -198,11 +198,30 @@ async function fetchBin(url, signal) {
   return r.arrayBuffer();
 }
 async function glTile(url, signal) {
-  const k = keyOf(url), hit = await tileGet(k);
-  if (hit) return hit.arrayBuffer();
-  const buf = await fetchBin(url, signal);
+  const [u, fb] = url.split('#fb=');   // #fb=<adres zapasowy> — gdy serwer MeSAR nie ma kafelka (poza obszarem paczki)
+  const k = keyOf(u), hit = await tileGet(k);
+  if (hit && hit.size) return hit.arrayBuffer();
+  if (fb) { const k2 = keyOf(decodeURIComponent(fb)), h2 = await tileGet(k2); if (h2 && h2.size) return h2.arrayBuffer(); }
+  let buf = await fetchBin(u, signal);
+  if (!buf.byteLength && fb) { const f = decodeURIComponent(fb); buf = await fetchBin(f, signal); if (buf.byteLength) tilePut(keyOf(f), new Blob([buf])); return buf; }
   tilePut(k, new Blob([buf]));
   return buf;
+}
+/* dla nowej mapy (glmap.js): rejestracja protokołu i adresy kafelków w postaci szablonów MapLibre */
+export function glSetup() { glProtocol(); }
+function wmsTpl(def) {
+  const o = def.opts || {}, q = `service=WMS&request=GetMap&version=1.3.0&layers=${encodeURIComponent(o.layers || '')}&styles=&format=${encodeURIComponent(o.format || 'image/png')}&transparent=${o.transparent ? 'true' : 'false'}&crs=EPSG:3857&width=256&height=256&bbox={bbox-epsg-3857}`;
+  return def.url + (def.url.includes('?') ? '&' : '?') + q;
+}
+const toProto = (u) => u.replace(/^https?:/, 'mesar:');
+export function glUrls() {
+  const raster = (def) => {
+    let t = def.kind === 'xyz' ? def.url.replace('{key}', mapyKey()).replace('{aip}', aipKey()) : def.kind === 'wms' ? wmsTpl(def) : null;
+    if (!t) return null;
+    const fb = def.fallback && BASES[def.fallback] ? raster(BASES[def.fallback]) : null;
+    return toProto(t) + (fb ? '#fb=' + fb.replace(/^mesar:/, 'https:') : '');
+  };
+  return { raster, bdot: GL_TILES(), dem: GL_DEM(), glyphs: GLYPHS() };
 }
 function glProtocol() {
   if (glProto || !window.maplibregl) return; glProto = true;

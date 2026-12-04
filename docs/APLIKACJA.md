@@ -528,3 +528,10 @@ Test: `app/tests/sektory_plan_test.py`.
 - Technicznie: MapLibre GL jako warstwa w obecnej mapie Leaflet (`vendor/maplibre-gl.js`, `vendor/leaflet-maplibre-gl.js`, wczytywane dopiero przy wyborze), styl `js/mapstyle.js`. Etap przejściowy przed pełną mapą MapLibre (obrót, 2.5D, 3D).
 - Offline: kafelki wektorowe i wysokości idą przez protokół `mesar://` do tej samej pamięci co rastry (obejrzane zostają; „Pobierz obszar” pobiera BDOT z8–15 i wysokość z8–14). Czcionki podpisów Noto Sans (polskie znaki) w `vendor/glyphs`, w pamięci aplikacji.
 - Test: `tests/bdot_podklad_test.py`.
+
+## Nowa mapa (test) — MapLibre (4.12.2026)
+
+- Ustawienia → Mapy → „Nowa mapa (test)” (dowódca): mapa główna na silniku MapLibre GL — obrót i pochylenie (prawy przycisk myszy / dwa palce), wektor BDOT10k, cieniowanie liczone w telefonie. Zmiana przeładowuje aplikację (index.html wczytuje wtedy `vendor/maplibre-gl.js`).
+- `js/glmap.js` (klasa GLMap) ma interfejs mapy Leaflet: aplikacja dalej tworzy zwykłe warstwy Leaflet (L.polygon, L.circleMarker, L.circle, L.marker z divIcon, L.layerGroup, L.geoJSON, L.imageOverlay, L.popup, bindTooltip), a GLMap rysuje je w MapLibre: kształty we wspólnych źródłach GeoJSON (osobna warstwa na każdy wzór przerywanej linii), znaczniki i podpisy jako znaczniki HTML z tymi samymi klasami CSS. Kliknięcia, najechanie i przeciąganie znaczników idą jako zdarzenia Leaflet (L.DomEvent.stop działa). Przybliżenie liczone jak w Leaflet (MapLibre = Leaflet − 1).
+- Podkład i nakładki: rastry XYZ i WMS (EPSG:3857) przez protokół `mesar://` z pamięcią offline i zapasowym źródłem (np. topo MeSAR → Geoportal poza obszarem); BDOT10k ze stylu `mapstyle.js`.
+- Jeszcze nie na nowej mapie: nakładki siatka / radar / repeatery / własne warstwy KML/GPX, „wmsauto” (BDL), minimapa pulpitu i wydruk (zostają na Leaflet), zrzut mapy. Test: `tests/nowa_mapa_test.py` (demo akcji, znaczniki, podpisy, rysowanie sektora).

@@ -19,6 +19,7 @@ import { demo, startDemo, stopDemo, DEMO_BASE } from './demo.js';
 import { gps, G, startPhone, setMode as setGpsMode, enableWioGps, openSettings, status as gpsStatus } from './gps.js';
 import { store, esc, ago, distBearing, fmtDist } from './util.js';
 import { exportMyGpx, exportAllGpx, exportReport, exportTaskCard, exportTeamCard } from './export.js';
+import { glMap } from './glmap.js';
 import { BASES, makeTileLayer, OVERLAYS, mapCfg, setMapCfg, mapyKey, applyLayers, setSimpleMaps, overlaysFor, overlayOpacity, overlayHasOpacity, OVERLAY_GROUPS, ASPECT_LEGEND, DOLY_LEGEND, elevAt, tileCount, tileClear, downloadArea, estimateTiles, OFFLINE_KEYS, SLOPE_LEGEND, userLayers, addUserLayer, removeUserLayer, parseGeoFile , getText } from './maps.js';
 import { net, NS, netSend, netOn, startNet, stopNet, setNet, netUrl, netEnabled } from './net.js';
 import { loadConditions, lastConditions, windChill, dirName, sunInfo } from './imgw.js';
@@ -342,9 +343,9 @@ function ensureMap(el) {
   const c = A.action ? [A.action.baseLat, A.action.baseLon] : pos.lat != null ? [pos.lat, pos.lon] : [unitBase().lat, unitBase().lon];
   mapKey = viewKey(); lastView = lastViews[mapKey] || null;
   const kv0 = keepView || lastView;
-  map = L.map(el, { zoomControl: false, attributionControl: false }).setView(kv0 ? kv0.c : c, kv0 ? kv0.z : me.isCmd ? 15 : 16);
+  map = (GL_MAP ? glMap(el) : L.map(el, { zoomControl: false, attributionControl: false })).setView(kv0 ? kv0.c : c, kv0 ? kv0.z : me.isCmd ? 15 : 16);
   if (!keepView && lastView) { fittedAll = lastView.fa; fittedSector = lastView.fs; }
-  setSimpleMaps(!me.isCmd); applyLayers(map, mapLayers);
+  setSimpleMaps(!me.isCmd); applyMapLayers();
   layers = L.layerGroup().addTo(map);
   terLayer = L.layerGroup().addTo(map); terDraw();
   map.on('zoomend', () => { if (me.isCmd && oneMap()) updateMap(); });
@@ -379,7 +380,10 @@ if (store.get('mapcfg', null) == null && store.get('roleChosen', false) && store
 const allPresets = () => [...MAP_PRESETS, ...userPresets()];
 const presetSub = (p) => p.sub || [BASE_SHORT[p.base] || '', ...p.over.map((k) => ((OVERLAYS[k] || {}).name || '').replace(/\s*\(.*\)$/, '').split(/[,:—]/)[0].trim().toLowerCase()).filter(Boolean)].join(' · ');
 const samePreset = (p, c) => p.base === c.base && p.over.length === (c.over || []).length && p.over.every((k) => (c.over || []).includes(k));
-function setLayers(fn) { const x = mapCfg(); fn(x); setMapCfg(x); if (map) applyLayers(map, mapLayers); refreshLayerUi(); }
+function setLayers(fn) { const x = mapCfg(); fn(x); setMapCfg(x); if (map) applyMapLayers(); refreshLayerUi(); }
+/* nowa mapa (MapLibre, glmap.js) ma własne podkłady i nakładki; Leaflet — maps.js */
+const GL_MAP = !!(window.maplibregl && store.get('glMap', false));
+function applyMapLayers() { if (map && map.applyLayers) map.applyLayers(); else if (map) applyLayers(map, mapLayers); }
 function applyPreset(p) { setLayers((x) => { x.base = BASES[p.base] && !(BASES[p.base].needsKey && !mapyKey()) ? p.base : x.base; x.over = [...p.over.filter((k) => OVERLAYS[k]), ...(x.over || []).filter((k) => k.startsWith('user:'))]; if (p.op) x.op = { ...(x.op || {}), ...p.op }; }); toast(`Zestaw: ${p.name}`, 1800); }
 let presetMenu = false, layerDraw = null;
 /* przyciski na mapie dowódcy: dokładane obok przycisku warstw po każdym narysowaniu ekranu */
@@ -473,7 +477,7 @@ function layerSheet() {
     if (el.querySelector('#lyMore')) el.querySelector('#lyMore').onclick = () => { lyMoreBases = true; draw(); };
     if (el.querySelector('#lyLess')) el.querySelector('#lyLess').onclick = () => { lyMoreBases = false; draw(); };
     el.querySelectorAll('[data-grp]').forEach((b) => (b.onclick = () => { const g = b.dataset.grp; lyOpen.has(g) ? lyOpen.delete(g) : lyOpen.add(g); draw(); }));
-    el.querySelectorAll('[data-op]').forEach((r) => { r.oninput = () => { const v = el.querySelector(`[data-opv="${r.dataset.op}"]`); if (v) v.textContent = r.value + '%'; }; r.onchange = () => { const x = mapCfg(); x.op = { ...(x.op || {}), [r.dataset.op]: +r.value / 100 }; setMapCfg(x); if (map) applyLayers(map, mapLayers); }; });
+    el.querySelectorAll('[data-op]').forEach((r) => { r.oninput = () => { const v = el.querySelector(`[data-opv="${r.dataset.op}"]`); if (v) v.textContent = r.value + '%'; }; r.onchange = () => { const x = mapCfg(); x.op = { ...(x.op || {}), [r.dataset.op]: +r.value / 100 }; setMapCfg(x); applyMapLayers(); }; });
     const move = (k, d) => setLayers((x) => { const o = [...(x.over || [])], i = o.indexOf(k), j = i + d; if (i < 0 || j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; x.over = o; });
     el.querySelectorAll('[data-ovup]').forEach((b) => (b.onclick = () => move(b.dataset.ovup, 1)));
     el.querySelectorAll('[data-ovdn]').forEach((b) => (b.onclick = () => move(b.dataset.ovdn, -1)));
@@ -1328,6 +1332,7 @@ function settingsBody() {
       ${userLayers().map((u) => `<div class="row between"><span class="row" style="gap:8px"><span class="sq" style="background:${u.color}"></span><span class="t13">${esc(u.name)} · ${u.gj.features.length} obiektów</span></span><button class="btn small" data-ulrm="${u.id}">Usuń</button></div>`).join('')}
       <label class="btn small" style="display:inline-flex;align-items:center;justify-content:center;cursor:pointer">Wczytaj plik…<input type="file" id="ulFile" accept=".kml,.gpx,.geojson,.json,application/vnd.google-earth.kml+xml,application/gpx+xml,application/geo+json,application/json" hidden></label>
       <button class="btn small" id="offClear">Usuń zapisane mapy</button>
+      ${me.isCmd ? `<div class="row between" style="gap:10px;margin-top:6px"><span class="col"><b>Nowa mapa (test)</b><span class="t12 muted">Silnik MapLibre: obrót i pochylenie mapy (prawy przycisk / dwa palce), szybki wektor. Część nakładek jeszcze nie działa. Po zmianie aplikacja się przeładuje.</span></span><label class="vischk"><input type="checkbox" id="glMapChk" ${store.get('glMap', false) ? 'checked' : ''}> włączona</label></div>` : ''}
     </div>
     ${me.isCmd && ACC.user && ACC.user.role !== 'ratownik' && apiReady() ? `<div class="card" id="bdotCard"><div class="sec">Mapy na serwerze (BDOT10k)</div>
       <div class="t12 muted">Mapa wektorowa lasów, dróg, ścieżek, cieków i budynków z BDOT10k dla wybranych województw — szybka w całej Polsce i lekka offline. Budowę i usuwanie województw włącza administrator.</div>
@@ -3739,6 +3744,7 @@ function bind() {
   });
   if ($('mapyKeySave')) $('mapyKeySave').onclick = () => { store.set('mapyKey', $('mapyKey').value.trim()); toast('Klucz Mapy.com zapisany', 2000); render(true); };
   if ($('bdotBody')) { if (bdotSt) bdotDraw(); if (!bdotSt || Date.now() - bdotAt > 30000) bdotLoad(); }
+  if ($('glMapChk')) $('glMapChk').onchange = () => { store.set('glMap', $('glMapChk').checked); location.reload(); };
   if ($('offClear')) $('offClear').onclick = () => act(async () => { if (!confirm('Usunąć wszystkie zapisane kafelki map?')) return; await tileClear(); offN = 0; render(true); });
   if ($('offGet')) $('offGet').onclick = () => act(async () => {
     const r = +$('offR').value, c = A.action ? { lat: A.action.baseLat, lon: A.action.baseLon } : pos.lat != null ? { lat: pos.lat, lon: pos.lon } : null;
