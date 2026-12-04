@@ -24,7 +24,7 @@ int main() {
   SHOT("02_glowny", home(g, h, true, "SZUKA", 1240, 55, "SW", 2, "Dowódca: wracajcie wzdłuż potoku", false, 123456))
   SHOT("03_glowny_stoi", home(g, hw, true, "PRZERWA", 12300, -1, "SW", -1, "Przydział: sektor 10", false, 123456))
   SHOT("04_brak_akcji", home(g, h0, false, "", -1, -1, "N", -1, "", false, 123456))
-  SHOT("05_menu", picker(g, "MELDUNEK", 1, 8, "Ślad / przedmiot", "WSPARCIE", "Odnaleziono", "góra/dół  OK  < wróć"))
+  SHOT("05_menu", picker(g, "MELDUNEK", 1, 8, "Znalezisko", "WSPARCIE", "Odnaleziono", "góra/dół  OK  < wróć"))
   SHOT("06_menu_dlugi", picker(g, "MELDUNEK", 4, 8, "Wezwij do mnie", "TEREN NIEDOSTĘPNY", "Status", "góra/dół  OK  < wróć"))
   SHOT("07_potwierdzenie", confirm(g, "WSPARCIE", 3, 4, 5))
   SHOT("08_sos", sos(g, true, 3, "14:32", true, 49780510, 18975190))

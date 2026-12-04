@@ -72,6 +72,12 @@ Wspólne:
 - **Zgłoszenie i zatwierdzenie:** każde urządzenie zgłasza się do akcji (radiem i internetem), dowódca widzi listę „Oczekujące”, zatwierdza (kod zatwierdzenia idzie radiem i internetem), potem przypisuje zespół i sektor. Przełącznik „zatwierdzaj automatycznie” na duże akcje. Niezatwierdzeni są na mapie szarzy, ich meldunki osobno.
 - Dane osobowe gości (imię, telefon) usuwane razem z danymi akcji po jej zamknięciu i eksporcie raportu.
 
+## Nazewnictwo: ślad, znalezisko, trop (4.12.2026)
+- **Ślad** (ślady) — tylko zapis trasy GPS (np. „Moje ślady”, eksport GPX, ślady na mapie).
+- **Znalezisko** — to, co zgłasza ratownik: przycisk na mapie, „Znalezisko…” w Meldunkach, meldunek 0x03 w radiu (dawniej „Ślad / przedmiot”).
+- **Tropy** — u dowódcy zbiorcza oś czasu: znaleziska ratowników + świadkowie, kamery, pies wpisane przez dowódcę.
+- „Ślady stóp” zostają jako rodzaj znaleziska.
+
 ## Do zrobienia później
 - **ThinkNode M5 (Elecrow) jako companion SAR**: firmware MeSAR companion (jak dla Wio Tracker L1 Pro) na ThinkNode M5 — Paweł kupuje urządzenie (1.12.2026). Sprawdzić wariant MeshCore dla M5, GPS, przycisk SOS, ekran.
 

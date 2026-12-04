@@ -30,7 +30,7 @@ let linkInfo = () => ({});
 export function initScreens(opts = {}) { if (opts.linkInfo) linkInfo = opts.linkInfo; startBc(); for (const l of SCR.links) open(l); }
 
 /* ---------- migawka ---------- */
-const CLUE_NAME = Object.fromEntries([...CLUE_KINDS, [REPORT.CLUE, 'Ślad / przedmiot'], [REPORT.FOUND, 'ODNALEZIONO']]);
+const CLUE_NAME = Object.fromEntries([...CLUE_KINDS, [REPORT.CLUE, 'Znalezisko'], [REPORT.FOUND, 'ODNALEZIONO']]);
 const r6 = (v) => (v == null ? null : Math.round(v * 1e5) / 1e5);
 const secNo = (no) => 'S-' + String(no).padStart(2, '0');
 export function snapshot() {
@@ -66,7 +66,7 @@ export function snapshot() {
   const secs = [...A.sectors.values()].map((s) => ({ no: s.no, name: secNo(s.no), pts: (s.points || []).map((p) => [r6(p.lat), r6(p.lon)]), st: s.status, stl: SECTOR_STATUS[s.status] || '', pct: s.pct || 0, team: s.team ? teamName(s.team) : null, ha: Math.round(areaHa(s.points || []) * 10) / 10 }));
   const cl = clues().filter((e) => (A.clueMeta[e.id + ':' + e.seq] || {}).rating !== 2).slice(-40).map((e) => {
     const tm = teamOfId.get(e.id);
-    return { ts: e.ts, k: CLUE_NAME[e.code] || 'Ślad', found: e.code === REPORT.FOUND, team: tm ? tm.name || teamName(tm.no) : e.id ? 'R' + e.id : 'Dowódca', sec: e.sector ? secNo(e.sector) : null, lat: r6(e.lat), lon: r6(e.lon), imp: (A.clueMeta[e.id + ':' + e.seq] || {}).rating === 1 };
+    return { ts: e.ts, k: CLUE_NAME[e.code] || 'Znalezisko', found: e.code === REPORT.FOUND, team: tm ? tm.name || teamName(tm.no) : e.id ? 'R' + e.id : 'Dowódca', sec: e.sector ? secNo(e.sector) : null, lat: r6(e.lat), lon: r6(e.lon), imp: (A.clueMeta[e.id + ':' + e.seq] || {}).rating === 1 };
   });
   const alarms = [];
   for (const tm of teams) if (tm.sos) alarms.push({ k: 'sos', at: tm.sos.at, team: tm.name, sec: tm.sec, lat: tm.sos.lat, lon: tm.sos.lon, acked: tm.sos.acked });

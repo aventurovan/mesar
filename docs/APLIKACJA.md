@@ -8,7 +8,7 @@ Makieta: artefakt „MeSAR – makieta” w Claude.
 2. **Mapa w terenie:** własna pozycja i ślad, pozostali ratownicy, wóz, sektor z pokryciem, szybkie przyciski (Ślad, Wsparcie, Meldunek…) i **SOS**.
 3. **Status i meldunek:** status zespołu (W gotowości / Sprawdzanie sektora / Powrót / Praca zakończona), duży przycisk **ODNALEZIONO**, kafle meldunków, krótki opis, lista ostatnich meldunków ze stanem ACK.
 4. **Prowadzenie do punktu:** strzałka kierunku, odległość, azymut; punkty akcji (wóz, znaleziska, miejsca niedostępne); „Oznacz punkt w moim miejscu”.
-5. **Znalezisko:** przycisk „Ślad” na mapie albo „Znalezisko…” w Meldunkach → rodzaj (odzież, przedmiot, ślady stóp, świadek, wskazanie psa, ślady pobytu, inne), opis do 12 znaków, opcjonalnie zdjęcie (zmniejszone do ok. 30 kB, idzie tylko internetem; bez zasięgu czeka w kolejce).
+5. **Znalezisko:** przycisk „Znalezisko” na mapie albo „Znalezisko…” w Meldunkach → rodzaj (odzież, przedmiot, ślady stóp, świadek, wskazanie psa, ślady pobytu, inne), opis do 12 znaków, opcjonalnie zdjęcie (zmniejszone do ok. 30 kB, idzie tylko internetem; bez zasięgu czeka w kolejce).
 6. **Zadanie i raport z sektora:** karta od dowódcy (rodzaj, priorytet, cel, godzina powrotu) w Meldunkach i jednej linii na mapie; po zakończeniu „Raport z sektora…”: przeszukane %, warunki, liczba znalezisk, uwagi, opcjonalnie status „Powrót”.
 7. **Czuwak:** podczas „Sprawdzania sektora” brak ruchu i dotyku przez 10–30 min → pytanie „Wszystko w porządku?”, bez odpowiedzi w 60 s → SOS (brak ruchu). Włączany w Ustawieniach.
 8. **SOS:** alarm aktywny, licznik kolejnego nadania, pozycja, przyczyna; odwołanie przez przytrzymanie 3 s.
@@ -18,7 +18,7 @@ Makieta: artefakt „MeSAR – makieta” w Claude.
 2. Dowódca ogłasza akcję: **Dołącz do akcji**.
 3. Dojście na sektor: status **Sprawdzanie sektora**.
 4. Nawigator trójki trzyma kierunek i odstęp od poprzedniej linii, boczni idą obok.
-5. Znalezisko: **Meldunek → Ślad / przedmiot**. Pozycja dołącza się sama, czekaj na potwierdzenie dowódcy.
+5. Znalezisko: **Znalezisko** (na mapie albo w Meldunkach). Pozycja dołącza się sama, czekaj na potwierdzenie dowódcy.
 6. Koniec sektora: **Sektor zakończony**, czekaj na przydział.
 7. Zagrożenie: **SOS** (przytrzymaj 2 s albo przycisk na L1 Pro). Odwołanie: przytrzymaj 3 s.
 8. Apel: telefon odpowiada sam.

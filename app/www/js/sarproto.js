@@ -19,7 +19,7 @@ export const REPORT = {
 export const CLUE_KINDS = [[0x30, 'Odzież'], [0x31, 'Przedmiot'], [0x32, 'Ślady stóp'], [0x33, 'Świadek'], [0x34, 'Wskazanie psa'], [0x35, 'Ślady pobytu'], [0x36, 'Inne']];
 export const isClue = (code) => code === 0x03 || (code >= 0x30 && code <= 0x36);
 export const REPORT_LABEL = {
-  0x01: 'Sektor zakończony', 0x02: 'Miejsce niedostępne', 0x03: 'Ślad / przedmiot', 0x04: 'Potrzebuję wsparcia',
+  0x01: 'Sektor zakończony', 0x02: 'Miejsce niedostępne', 0x03: 'Znalezisko', 0x04: 'Potrzebuję wsparcia',
   0x05: 'ODNALEZIONO', 0x06: 'Wezwij do mnie', 0x07: 'Niska bateria', 0x08: 'Wszystko OK', 0x09: 'Idę na pomoc', 0x10: 'Wiadomość',
   0x30: 'Znalezisko: odzież', 0x31: 'Znalezisko: przedmiot', 0x32: 'Znalezisko: ślady stóp', 0x33: 'Znalezisko: świadek',
   0x34: 'Znalezisko: wskazanie psa', 0x35: 'Znalezisko: ślady pobytu', 0x36: 'Znalezisko: inne',
