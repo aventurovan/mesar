@@ -13,7 +13,8 @@ def init(role):
             f"localStorage.setItem('mesar.authApi', JSON.stringify('{API}/auth')); localStorage.setItem('mesar.authToken', JSON.stringify('tok'));"
             f"localStorage.setItem('mesar.account', JSON.stringify({u})); localStorage.setItem('mesar.dtab','\"ustawienia\"'); localStorage.setItem('mesar.setCat','\"mapy\"');}}")
 state = {'woj': {'24': {'nazwa': 'śląskie', 'parts': [{'file': '24.pmtiles', 'bounds': [18, 49, 20, 51]}], 'bytes': 240e6, 'built': '2026-12-04'}},
-         'runs': [{'woj': '12', 'status': 'in_progress', 'conclusion': None, 'url': 'https://github.com/x', 'at': '2026-12-04T18:00:00Z'}], 'can': True}
+         'nmt': {'24': {'built': '2026-12-04', 'zmax': 13, 'complete': True}},
+         'runs': [{'kind': 'bdot', 'woj': '12', 'status': 'in_progress', 'conclusion': None, 'url': 'https://github.com/x', 'at': '2026-12-04T18:00:00Z'}], 'can': True}
 calls = []
 def handle(route, req, role):
     u = req.url
@@ -33,7 +34,7 @@ with sync_playwright() as p:
             if c.locator('[data-setcat=mapy]').count(): c.click('[data-setcat=mapy]'); c.wait_for_timeout(300)
         c.wait_for_function("document.querySelector('#bdotBody') && /śląskie/.test(document.querySelector('#bdotBody').textContent) && /MB/.test(document.querySelector('#bdotBody').textContent)", timeout=10000)
         t = c.locator('#bdotBody').inner_text()
-        assert 'buduje się' in t and '240 MB' in t, t[:300]
+        assert 'buduje się' in t and '240 MB' in t and 'rzeźba 2026-12-04' in t, t[:300]
         if role == 'admin':
             assert c.locator('[data-bdot="12"]').is_disabled() and c.locator('[data-bdotdel="24"]').count() == 1
             c.click('[data-bdot="06"]'); c.wait_for_timeout(600)

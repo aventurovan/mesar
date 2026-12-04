@@ -1335,7 +1335,7 @@ function settingsBody() {
       ${me.isCmd ? `<div class="row between" style="gap:10px;margin-top:6px"><span class="col"><b>Nowa mapa (test)</b><span class="t12 muted">Silnik MapLibre: obrót i pochylenie mapy (prawy przycisk / dwa palce), szybki wektor. Część nakładek jeszcze nie działa. Po zmianie aplikacja się przeładuje.</span></span><label class="vischk"><input type="checkbox" id="glMapChk" ${store.get('glMap', false) ? 'checked' : ''}> włączona</label></div>` : ''}
     </div>
     ${me.isCmd && ACC.user && ACC.user.role !== 'ratownik' && apiReady() ? `<div class="card" id="bdotCard"><div class="sec">Mapy na serwerze (BDOT10k)</div>
-      <div class="t12 muted">Mapa wektorowa lasów, dróg, ścieżek, cieków i budynków z BDOT10k dla wybranych województw — szybka w całej Polsce i lekka offline. Budowę i usuwanie województw włącza administrator.</div>
+      <div class="t12 muted">Mapa wektorowa lasów, dróg, ścieżek, cieków i budynków z BDOT10k oraz wysokość z NMT GUGiK (rzeźba terenu, 3D) dla wybranych województw — szybkie w całej Polsce i lekkie offline. Budowę i usuwanie województw włącza administrator.</div>
       <div id="bdotBody" class="t13 muted">Wczytuję stan…</div></div>` : ''}
     <div class="card"><div class="sec">Wygląd</div><div class="grid4" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[['auto', 'Auto (słońce)'], ['noc', 'Noc'], ['dzien', 'Dzień']].map(([k, n]) => `<button class="stbtn ${store.get('theme', 'auto') === k ? 'on' : ''}" style="font-size:13px" data-thm="${k}">${n}</button>`).join('')}</div></div>
     <div class="card"><div class="sec">Format współrzędnych</div><div class="grid2" style="gap:8px">${COORD_FMTS.map(([k, n, ex]) => `<button class="stbtn ${store.get('coordFmt', 'dd') === k ? 'on' : ''}" style="font-size:13px" data-cfmt="${k}">${n}<span class="t12 muted" style="display:block;font-weight:400">${ex}</span></button>`).join('')}</div>
@@ -1390,21 +1390,24 @@ function bdotDraw() {
   const admin = ACC.user && ACC.user.role === 'admin', W = bdotSt.woj || {}, runs = bdotSt.runs || [];
   const tot = Object.values(W).reduce((a, e) => a + (e.bytes || 0), 0);
   const row = (k) => {
-    const e = W[k], run = runs.find((x) => x.woj === k), going = run && run.status !== 'completed', failed = run && !going && run.conclusion !== 'success' && (!e || run.at > e.built);
-    const st = going ? `<a href="${esc(run.url)}" target="_blank" rel="noopener" class="warn">buduje się…</a>` : e ? `${esc(e.built)} · ${Math.round(e.bytes / 1e6)} MB` : '<span class="muted">brak</span>';
-    const btn = !admin ? '' : `<button class="btn small" data-bdot="${k}" ${going || !bdotSt.can ? 'disabled' : ''}>${e ? 'Odśwież' : 'Zbuduj'}</button>${e ? `<button class="btn small" data-bdotdel="${k}" ${going ? 'disabled' : ''}>Usuń</button>` : ''}`;
-    return `<div class="row between" style="gap:8px;padding:4px 0;border-bottom:1px solid var(--bord)"><span class="col"><b>${WOJ_N[k]}</b><span class="t12">${st}${failed ? ` · <a href="${esc(run.url)}" target="_blank" rel="noopener" class="bad">ostatnia budowa: błąd</a>` : ''}</span></span><span class="row" style="gap:6px">${btn}</span></div>`;
+    const e = W[k], nm = (bdotSt.nmt || {})[k], rs = runs.filter((x) => x.woj === k), going = rs.find((x) => x.status !== 'completed');
+    const run = rs.find((x) => x.kind === 'bdot'), rn = rs.find((x) => x.kind === 'nmt');
+    const failed = [run, rn].find((x) => x && x.status === 'completed' && x.conclusion !== 'success' && x.at.slice(0, 10) >= ((x.kind === 'nmt' ? nm : e) || { built: '' }).built);
+    const st = going ? `<a href="${esc(going.url)}" target="_blank" rel="noopener" class="warn">buduje się (${going.kind === 'nmt' ? 'wysokość' : 'mapa'})…</a>`
+      : e || nm ? `${e ? `mapa ${esc(e.built)} · ${Math.round(e.bytes / 1e6)} MB` : 'mapa: brak'} · ${nm ? `rzeźba ${esc(nm.built)}${nm.complete === false ? ' (niepełna)' : ''}` : 'rzeźba: brak'}` : '<span class="muted">brak</span>';
+    const btn = !admin ? '' : `<button class="btn small" data-bdot="${k}" ${going || !bdotSt.can ? 'disabled' : ''}>${e || nm ? 'Odśwież' : 'Zbuduj'}</button>${e || nm ? `<button class="btn small" data-bdotdel="${k}" ${going ? 'disabled' : ''}>Usuń</button>` : ''}`;
+    return `<div class="row between" style="gap:8px;padding:4px 0;border-bottom:1px solid var(--bord)"><span class="col"><b>${WOJ_N[k]}</b><span class="t12">${st}${failed ? ` · <a href="${esc(failed.url)}" target="_blank" rel="noopener" class="bad">ostatnia budowa (${failed.kind === 'nmt' ? 'wysokość' : 'mapa'}): błąd</a>` : ''}</span></span><span class="row" style="gap:6px">${btn}</span></div>`;
   };
   el.innerHTML = `<div class="t12 muted">Na serwerze: ${Object.keys(W).length} z 16 województw · ${(tot / 1e9).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} GB${admin ? '' : ' · zmiany: administrator'}</div>
     ${admin && !bdotSt.can ? '<div class="t12 warn">Budowanie z aplikacji jest wyłączone: brak sekretu GH_ACTIONS_TOKEN na serwerze (GitHub → Settings → Secrets → Actions, token z prawem Actions: odczyt i zapis do repozytorium).</div>' : ''}
     <div>${Object.keys(WOJ_N).map(row).join('')}</div>`;
   el.querySelectorAll('[data-bdot]').forEach((b) => (b.onclick = () => act(async () => {
-    const k = b.dataset.bdot; if (!confirm(`Zbudować mapę BDOT10k dla województwa ${WOJ_N[k]}? Trwa to zwykle godzinę lub dłużej na serwerze GitHub.`)) return;
+    const k = b.dataset.bdot; if (!confirm(`Zbudować mapę BDOT10k i wysokość (rzeźba terenu, 3D) dla województwa ${WOJ_N[k]}? Trwa to zwykle 1–3 godziny na serwerze GitHub.`)) return;
     const r = await apiCall('/mapy/woj/' + k, { method: 'POST' }); if (!r.ok) throw new Error(r.message || 'Serwer nie uruchomił budowy');
     toast(`Budowa: ${WOJ_N[k]} — uruchomiona`, 3000); setTimeout(bdotLoad, 4000);
   })));
   el.querySelectorAll('[data-bdotdel]').forEach((b) => (b.onclick = () => act(async () => {
-    const k = b.dataset.bdotdel; if (!confirm(`Usunąć mapę BDOT10k województwa ${WOJ_N[k]} z serwera? Można ją potem zbudować ponownie.`)) return;
+    const k = b.dataset.bdotdel; if (!confirm(`Usunąć mapę BDOT10k i wysokość województwa ${WOJ_N[k]} z serwera? Można je potem zbudować ponownie.`)) return;
     const r = await apiCall(`/mapy/woj/${k}/usun`, { method: 'POST' }); if (!r.ok) throw new Error(r.message || 'Nie udało się usunąć');
     toast(`Usunięto: ${WOJ_N[k]}`, 2500); bdotLoad();
   })));

@@ -181,7 +181,8 @@ function glLoad() {
 /* protokół mesar://… — kafelki wektorowe i wysokości przez pamięć offline (ta sama baza co kafelki rastrowe):
  * najpierw IndexedDB, potem sieć z zapisem; 204 z serwera (brak danych) zapisujemy jako pusty kafelek. */
 const GL_TILES = () => MESAR_TILES.replace(/^https?:/, 'mesar:') + '/bdot/{z}/{x}/{y}.pbf';
-const GL_DEM = () => DEM.replace(/^https?:/, 'mesar:');
+/* wysokość: kafelki z NMT GUGiK z serwera MeSAR (województwa zbudowane w ustawieniach, z12–13), poza nimi Terrarium z AWS */
+const GL_DEM = () => MESAR_TILES.replace(/^https?:/, 'mesar:') + '/nmt/{z}/{x}/{y}.png#fb=' + DEM;
 const GLYPHS = () => new URL('vendor/glyphs/{fontstack}/{range}.pbf', document.baseURI).href.replace(/%7B/g, '{').replace(/%7D/g, '}');
 let glProto = false;
 async function fetchBin(url, signal) {
@@ -202,7 +203,7 @@ async function glTile(url, signal) {
   const k = keyOf(u), hit = await tileGet(k);
   if (hit && hit.size) return hit.arrayBuffer();
   if (fb) { const k2 = keyOf(decodeURIComponent(fb)), h2 = await tileGet(k2); if (h2 && h2.size) return h2.arrayBuffer(); }
-  let buf = await fetchBin(u, signal);
+  let buf; try { buf = await fetchBin(u, signal); } catch (e) { if (!fb || (signal && signal.aborted)) throw e; buf = new ArrayBuffer(0); }
   if (!buf.byteLength && fb) { const f = decodeURIComponent(fb); buf = await fetchBin(f, signal); if (buf.byteLength) tilePut(keyOf(f), new Blob([buf])); return buf; }
   tilePut(k, new Blob([buf]));
   return buf;
@@ -517,7 +518,7 @@ export async function downloadArea(center, radiusKm, keys, onProgress) {
     const def = BASES[key] || OVERLAYS[key]; if (!def || !(def.gugik || def.offline)) continue;
     if (def.kind === 'maplibre') {
       for (const t of tilesFor(b, 8, 15)) bin.push(`${MESAR_TILES}/bdot/${t.z}/${t.x}/${t.y}.pbf`);
-      for (const t of tilesFor(b, 8, 14)) bin.push(DEM.replace('{z}', t.z).replace('{x}', t.x).replace('{y}', t.y));
+      for (const t of tilesFor(b, 8, 13)) bin.push(GL_DEM().replace(/^mesar:/, 'https:').replace(/\{z\}/g, t.z).replace(/\{x\}/g, t.x).replace(/\{y\}/g, t.y));
       continue;
     }
     const lyr = makeTileLayer(def); lyr.addTo(fake);
@@ -535,7 +536,7 @@ export async function downloadArea(center, radiusKm, keys, onProgress) {
     }
     while (bin.length) {
       const url = bin.shift();
-      if (!(await tileGet(keyOf(url)))) { try { await tilePut(keyOf(url), new Blob([await fetchBin(url)])); ok++; } catch { fail++; } } else ok++;
+      try { await glTile(url); ok++; } catch { fail++; }   // z zapisem w pamięci; wysokość: NMT MeSAR, a poza nim Terrarium
       done++; onProgress && onProgress(done, total, fail);
     }
   };

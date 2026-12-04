@@ -37,7 +37,7 @@ export function bdotStyle(v = 'A', { tiles, dem, glyphs } = {}) {
     glyphs: glyphs || 'https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf',   // w aplikacji: vendor/glyphs (Noto Sans, offline)
     sources: {
       bdot: { type: 'vector', tiles: [tiles], minzoom: 8, maxzoom: 15, attribution: 'BDOT10k © GUGiK' },
-      dem: { type: 'raster-dem', tiles: [dem], encoding: 'terrarium', tileSize: 256, maxzoom: 14, attribution: 'wysokość: Mapzen Terrarium' },
+      dem: { type: 'raster-dem', tiles: [dem], encoding: 'terrarium', tileSize: 256, maxzoom: 13, attribution: 'wysokość: NMT GUGiK / Mapzen Terrarium' },
     },
     layers: [
       { id: 'tlo', type: 'background', paint: { 'background-color': c.bg } },

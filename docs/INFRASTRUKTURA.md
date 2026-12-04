@@ -146,3 +146,9 @@ Kontrola po wdrożeniu: `https://api.mesar.pl/health`, `https://app.mesar.pl`, w
 - Szybszy pierwszy kafelek (4.12.2026): `server/src/r2src.js` — nagłówek (10 min) i katalogi paczek PMTiles (7 dni, klucz z etagiem pliku) w pamięci podręcznej Cloudflare; nowy proces Workera nie czyta ich z R2. Używają go `tiles.js` (orto/topo/mapa/doly) i `bdot.js`.
 - Mokradła (bagno, teren podmokły) są w BDOT10k w klasie OT_OIMK_A (Vademecum BDOT10k) — dodane do mapy (k=MK) i do modelu „Teren” (klasa 4). Kategoria drogi: pole kategoriaZarzadzania.
 - Model „Teren” (4.12.2026): OT_SKTR_L to w BDOT10k **tory kolejowe** — tylko bariera do podziału obszaru, nie ścieżka; ścieżki piesze i rowerowe to OT_SKRP_L (klasa 7). Dodana klasa OT_PTNZ_A (tereny techniczne, przemysłowo-składowe) → zabudowa. Do zastosowania potrzebny ponowny przebieg „Teren na serwer”.
+
+## Wysokość NMT do cieniowania i 3D (od 2026-12-04)
+
+- Workflow **„Wysokość NMT na serwer”** (`.github/workflows/nmt.yml`, wejście: województwo, zmax 13 domyślnie) → `tools/tiles/nmt.py`: dla każdej paczki z12 z prostokąta województwa (`WOJ_BBOX`, ta sama tabela w `server/src/mapy.js`) gdalwarp z WCS NMT GUGiK (1 m) do siatki z13 (ok. 12 m), kodowanie Terrarium PNG (0,1 m), paczka `tiles/nmt/12-x-y.pmtiles` (z12–13) w R2. Wznawialne (pomija paczki już na serwerze), równoległe zadania.
+- `tiles/nmt/manifest.json` — `woj.<kod> = { built, zmax, complete }`. Worker: warstwa `nmt` w `server/src/tiles.js` (`/tiles/nmt/{z}/{x}/{y}.png`, 404 poza paczkami i poniżej z12).
+- Aplikacja (mapa wektorowa i nowa mapa): źródło wysokości `mesar://…/tiles/nmt/{z}/{x}/{y}.png#fb=<Terrarium AWS>` — poza zbudowanymi województwami i na niskich przybliżeniach bierze Terrarium z AWS. Ustawienia → „Mapy na serwerze”: „Zbuduj” uruchamia razem BDOT10k i NMT; „Usuń” kasuje paczki wysokości województwa poza wspólnymi z innym zbudowanym województwem.

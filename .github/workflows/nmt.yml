@@ -1,0 +1,67 @@
+# Kafelki wysokości z NMT GUGiK (Terrarium PNG) dla województwa → R2 tiles/nmt/12-x-y.pmtiles + tiles/nmt/manifest.json.
+# Do cieniowania i 3D w mapie MapLibre. Uruchamiane ręcznie albo z ustawień aplikacji (razem z mapą BDOT10k). Wznawialne.
+name: Wysokość NMT na serwer
+run-name: NMT ${{ inputs.woj }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      woj: { description: 'Województwo (kod TERYT)', default: '24', type: choice,
+             options: ['02', '04', '06', '08', '10', '12', '14', '16', '18', '20', '22', '24', '26', '28', '30', '32'] }
+      zmax: { description: 'Najwyższe przybliżenie (13 ≈ 12 m, 14 ≈ 6 m)', default: '13' }
+      groups: { description: 'Na ile zadań podzielić', default: '6' }
+
+concurrency:
+  group: nmt-${{ inputs.woj }}
+  cancel-in-progress: false
+
+env:
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs: { groups: '${{ steps.p.outputs.groups }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet numpy pillow pmtiles
+      - id: p
+        run: echo "groups=$(python3 tools/tiles/nmt.py plan --woj ${{ inputs.woj }} --groups ${{ inputs.groups }})" >> $GITHUB_OUTPUT
+
+  shard:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix: { shards: '${{ fromJSON(needs.plan.outputs.groups) }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq gdal-bin && pip install --quiet numpy pillow pmtiles
+      - name: NMT → Terrarium → PMTiles → R2
+        run: |
+          python3 tools/tiles/nmt.py shard --woj ${{ inputs.woj }} --zmax ${{ inputs.zmax }} --shards '${{ matrix.shards }}' --out out \
+            --have "https://api.${{ vars.MESAR_DOMAIN }}/tiles/nmt" \
+            --upload 'npx --yes wrangler@4 r2 object put "mesar-tiles/tiles/nmt/{name}" --file "{file}" --content-type application/octet-stream --remote'
+
+  spis:
+    needs: shard
+    if: always() && needs.shard.result != 'cancelled'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Spis województw z wysokością
+        run: |
+          curl -sf "https://api.${{ vars.MESAR_DOMAIN }}/tiles/nmt/manifest.json" -o old.json || echo '{}' > old.json
+          python3 - "${{ inputs.woj }}" "${{ inputs.zmax }}" "${{ needs.shard.result }}" <<'PY'
+          import json, sys, time
+          w, z, res = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+          try: m = json.load(open('old.json'))
+          except Exception: m = {}
+          m.setdefault('woj', {}); m['v'] = 1
+          m['woj'][w] = {'built': time.strftime('%Y-%m-%d'), 'zmax': z, 'complete': res == 'success'}
+          json.dump(m, open('manifest.json', 'w'))
+          PY
+          npx --yes wrangler@4 r2 object put "mesar-tiles/tiles/nmt/manifest.json" --file manifest.json --content-type application/json --remote
