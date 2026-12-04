@@ -370,3 +370,22 @@ Uzupełnione na mapie dowódcy:
   Odtwarzanie; nowe: Symbole na mapie, Dziennik, Ustawienia; u ratownika — stan osoby przy ODNALEZIONO, powiadomienia
   i ekran. Nowe zrzuty z demo: `d-mapa`, `d-legenda`, `d-dziennik`, `d-ustawienia` (bez podkładu mapy — środowisko
   budujące nie ma dostępu do kafli); `d-sektory`, `d-tropy`, `d-pokrycie` pokazują starszy wygląd.
+
+### Reguły akcji i alarmy (4.12.2026)
+
+Ustawienia dowódcy → grupa „Akcja i alarmy” → karta **Reguły akcji i alarmy** (`rulesCard`, dane w `mesar.rules`,
+domyślne w `RULES_DEF` w `sar.js`). Dotyczą stanowiska dowódcy, nie idą radiem.
+
+| Reguła | Domyślnie | Gdzie działa |
+|---|---|---|
+| Brak kontaktu — alarm po | 10 min | alarm „kontakt”, czerwony pierścień (to dotychczasowe `watchMin`) |
+| Łączność opóźniona po | 3 min | bursztynowy przerywany pierścień |
+| Próg niskiej baterii | 15% | czerwony pierścień, nagłówek zespołu, alarm „bat” (radio albo telefon) |
+| Alarm słabej baterii | włączony | alarm znika, gdy bateria wróci 5 pkt powyżej progu |
+| Geofencing | wyłączony | alarm „geo”, gdy ratownik jest poza wszystkimi sektorami swojego zespołu |
+| Tolerancja granicy / kolejne pozycje | 30 m / 3 | ile metrów za granicą i ile kolejnych pozycji, zanim będzie alarm |
+| Sektor „pokryty” od | 90% | kolor i dopisek w panelu Pokrycie |
+| Kontrola „czy wszystko OK?” | 0 (ręcznie) | automatyczny apel co N minut |
+
+Nie ma (inaczej niż w SAR TRACK): pomijania małych luk w pokryciu (pokrycie liczymy siatką, bez wielokątów luk),
+osobnego progu „GPS nieaktualny” i wymuszania dźwięków na telefonach ratowników. Test: `app/tests/reguly_test.py`.

@@ -373,6 +373,22 @@ export const clues = () => A.log.filter((e) => isClue(e.code) || e.code === REPO
 
 /* ---------- kontrola czasu (dowódca): brak kontaktu z ratownikiem i spóźniony powrót zespołu ---------- */
 export const watchMin = () => store.get('watchMin', 10);
+/* ---------- reguły akcji i alarmów (Ustawienia dowódcy → Reguły akcji i alarmy) ---------- */
+export const RULES_DEF = { lateMin: 3, lowBat: 15, batAlarm: true, geoOn: false, geoTol: 30, geoN: 3, covDone: 90, autoApelMin: 0 };
+export const rules = () => ({ ...RULES_DEF, ...store.get('rules', {}) });
+export const setRules = (patch, quiet = false) => { store.set('rules', { ...store.get('rules', {}), ...patch }); if (!quiet) changed(); };
+/* odległość punktu od wielokąta w metrach (0 = w środku) */
+function outsideM(p, poly) {
+  const k = Math.cos(p.lat * Math.PI / 180) * 111320, X = (q) => (q.lon - p.lon) * k, Y = (q) => (q.lat - p.lat) * 111320;
+  let inside = false, best = Infinity;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const ax = X(poly[i]), ay = Y(poly[i]), bx = X(poly[j]), by = Y(poly[j]);
+    if ((ay > 0) !== (by > 0) && 0 < ((bx - ax) * (0 - ay)) / (by - ay) + ax) inside = !inside;
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, t = l2 ? Math.max(0, Math.min(1, (-ax * dx - ay * dy) / l2)) : 0;
+    best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
+  }
+  return inside ? 0 : best;
+}
 export const setWatchMin = (v) => { store.set('watchMin', v); changed(); };
 const alarmOf = (kind, id) => A.alarms.find((a) => a.kind === kind && a.id === id);
 /** demo: czyści cały stan akcji w tym urządzeniu (nic nie wysyła) */
@@ -408,6 +424,23 @@ function watchTick() {
     else if (s <= thr && a) { clear('kontakt', m.id, `${label(m.id)} znów w kontakcie (cisza ${Math.max(1, Math.round((m.heard - a.since) / 60e3))} min)`); ch = true; }
     else if (a && a.acked && t - a.ackedAt > thr) { a.acked = false; a.at = t; sar.emit('alarm', { kind: 'kontakt', id: m.id }); ch = true; } // przypomnienie po kolejnym progu ciszy
   }
+  const R = rules();
+  for (const m of A.members.values()) {   // bateria i wyjście poza sektor
+    if (!m.id) continue;
+    const lo = Math.min(m.bat || 101, m.pbat ?? 101), ab = alarmOf('bat', m.id);
+    if (R.batAlarm && lo < R.lowBat && m.heard && t - m.heard < thr && !ab) { raise('bat', m.id, `Słaba bateria: ${label(m.id)} ${lo}%`); ch = true; }
+    else if (ab && (lo >= R.lowBat + 5 || !R.batAlarm)) { clear('bat', m.id); ch = true; }
+    const ag = alarmOf('geo', m.id);
+    if (!R.geoOn || m.lat == null || m.status === REPORT.ST_DONE || m.status === REPORT.ST_BREAK) { if (ag) { clear('geo', m.id); ch = true; } m._out = 0; continue; }
+    const tm = teamList().find((x) => (x.ids || []).includes(m.id)), secs = tm ? [...A.sectors.values()].filter((x) => x.team === tm.no && x.points && x.points.length >= 3) : [];
+    if (!secs.length) { if (ag) { clear('geo', m.id); ch = true; } continue; }
+    if (m._geoAt === m.heard) continue;   // liczymy kolejne NOWE pozycje
+    m._geoAt = m.heard;
+    const d = Math.min(...secs.map((x) => outsideM(m, x.points)));
+    if (d > R.geoTol) { m._out = (m._out || 0) + 1; if (m._out >= R.geoN && !ag) { raise('geo', m.id, `Poza sektorem: ${label(m.id)} · ${Math.round(d)} m od granicy`); ch = true; } }
+    else { m._out = 0; if (ag) { clear('geo', m.id, `${label(m.id)} wrócił do sektora`); ch = true; } }
+  }
+  if (R.autoApelMin > 0 && t - Math.max((A.apel && A.apel.at) || 0, A.action.startedAt || 0) > R.autoApelMin * 60e3) apel().catch(() => {});   // automatyczna kontrola „czy wszystko OK?”
   for (const k of A.tasks.values()) {
     if (!k.due || k.debrief || !k.sentAt) continue;
     if (t > k.due && !alarmOf('powrot', k.no)) { k.overdue = { at: t }; raise('powrot', k.no, `Sektor ${k.no}: minął czas powrotu ${hm(k.due)}, brak raportu`); ch = true; }

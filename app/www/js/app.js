@@ -10,6 +10,7 @@ import {
 import { logKey, logNeedsAck, logUnacked, ackLog } from './sar.js';
 import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TASK_KIND, DEBRIEF_COND, cutText, TEAM_TYPE, MAX_ID, POINT_KIND } from './sarproto.js';
 import { FOUND_STATE, FOUND_LETTER } from './sarproto.js';
+import { rules, setRules, RULES_DEF } from './sar.js';
 import { PROFILES, HINTS, rings, parseOwn, normProfile, RING_PCT } from './isrid.js';
 import { drones, DR, connectUsb as droneUsb, connectBle as droneBle, disconnectDrones, droneName, setDroneName, activeDrones, usbAvailable as droneUsbOk, bleAvailable as droneBleOk, tooHigh } from './drones.js';
 import { photos, shrink, putPhoto, sendPhoto, hasPhoto, photoSync, warmPhotos, pendingPhotos } from './photos.js';
@@ -176,7 +177,7 @@ function beep(n = 3, f = 880) {
     }
   } catch { /* brak dźwięku */ }
 }
-const alarmText = (a) => (a.kind === 'loc' ? `Lokalizator: ${locName(a.id)} wysłał(a) pozycję` : a.kind === 'gsos' ? `SOS — gość ${guestName(a.id)}` : a.kind === 'kontakt' ? `Brak kontaktu: ${label(a.id)} · ${shortAgo(Date.now() - (A.members.get(a.id)?.heard || a.at))}` : `Sektor ${secName(a.id)}: po czasie powrotu ${hhmm(A.tasks.get(a.id)?.due || a.at)}`);
+const alarmText = (a) => (a.kind === 'loc' ? `Lokalizator: ${locName(a.id)} wysłał(a) pozycję` : a.kind === 'gsos' ? `SOS — gość ${guestName(a.id)}` : a.kind === 'bat' ? `Słaba bateria: ${label(a.id)} · ${Math.min(A.members.get(a.id)?.bat || 101, A.members.get(a.id)?.pbat ?? 101)}%` : a.kind === 'geo' ? `Poza sektorem: ${label(a.id)}` : a.kind === 'kontakt' ? `Brak kontaktu: ${label(a.id)} · ${shortAgo(Date.now() - (A.members.get(a.id)?.heard || a.at))}` : `Sektor ${secName(a.id)}: po czasie powrotu ${hhmm(A.tasks.get(a.id)?.due || a.at)}`);
 sar.on('alarm', (a) => { const x = A.alarms.find((y) => y.kind === a.kind && y.id === a.id); if (x) { toast(alarmText(x), 8000); pushNote({ title: 'Alarm', body: alarmText(x), alarm: true, group: 'alarm', extra: { go: 'alarm' } }); } beep(4); navigator.vibrate?.([400, 150, 400, 150, 400]); });
 setInterval(() => { if (me.isCmd && activeAlarms().length) { beep(2); navigator.vibrate?.([300, 150, 300]); } }, 30000);
 document.addEventListener('pointerdown', () => { if (!me.isCmd) poke(); }, { passive: true });
@@ -579,7 +580,7 @@ function drawMembers() {
     const now = Date.now(), age = Math.min(...ms.map((m) => (m.heard ? now - m.heard : Infinity))), lo = Math.min(...ms.map((m) => Math.min(m.bat || 101, m.pbat ?? 101)));
     const lead = ms.find((m) => m.id === t.nav) || ms[0], at = map.layerPointToLatLng(L.point(cx, cy));
     const pillT = visOn('podpisy') ? `${esc(t.name || teamName(t.no))} · ${ms.length} os.${lo <= 100 ? ' · ' + lo + '%' : ''}` : '';
-    L.marker(at, { icon: teamIcon(lead, { ring: age > 10 * 60e3 || lo < 15 ? 'lost' : age > 3 * 60e3 ? 'late' : 'ok', pill: pillT, bad: false, count: ms.length, k: map.getZoom() >= 16 ? 1 : map.getZoom() >= 14 ? 0.78 : 0.6 }), interactive: false, zIndexOffset: 320 }).addTo(layers);
+    L.marker(at, { icon: teamIcon(lead, { ring: age > watchMin() * 60e3 || lo < rules().lowBat ? 'lost' : age > rules().lateMin * 60e3 ? 'late' : 'ok', pill: pillT, bad: false, count: ms.length, k: map.getZoom() >= 16 ? 1 : map.getZoom() >= 14 ? 0.78 : 0.6 }), interactive: false, zIndexOffset: 320 }).addTo(layers);
   }
   for (const m of A.members.values()) {
     if (m.lat == null) continue;
@@ -594,8 +595,8 @@ function drawMembers() {
     if (me.isCmd && visMapTab() && visOn('dokl') && m.acc > 0) L.circle([m.lat, m.lon], { radius: Math.min(m.acc, 500), color: col, weight: 1, fillColor: col, fillOpacity: 0.08, interactive: false }).addTo(layers);
     if (m.sos) L.circleMarker([m.lat, m.lon], { radius: 14, color: sosC, weight: 3, fill: false }).addTo(layers);
     if (me.isCmd) {   // dowódca: kształt według rodzaju zespołu, pierścień łączności, stożek kursu, etykieta z baterią
-      const age = m.heard ? Date.now() - m.heard : Infinity, lowBat = Math.min(m.bat || 101, m.pbat ?? 101) < 15;
-      const ringM = m.sos || lost || age > 10 * 60e3 || lowBat ? 'lost' : age > 3 * 60e3 ? 'late' : 'ok';
+      const age = m.heard ? Date.now() - m.heard : Infinity, lowBat = Math.min(m.bat || 101, m.pbat ?? 101) < rules().lowBat;
+      const ringM = m.sos || lost || age > watchMin() * 60e3 || lowBat ? 'lost' : age > rules().lateMin * 60e3 ? 'late' : 'ok';
       const pillT = visOn('podpisy') || m.sos || lost ? `${esc(label(m.id))}${m.bat ? ' · ' + m.bat + '%' : ''}${m.sos ? ' · SOS' : lost ? ' · brak kontaktu' : unapp ? ' · niezatwierdzony' : ''}` : '';
       L.marker([m.lat, m.lon], { icon: teamIcon(m, { ring: ringM, grey: unapp && !m.sos, pill: pillT, bad: m.sos || lost, k: map.getZoom() >= 16 ? 1 : map.getZoom() >= 14 ? 0.78 : 0.6 }), interactive: false, zIndexOffset: m.sos ? 900 : 300 }).addTo(layers);
       continue;
@@ -1240,7 +1241,7 @@ function settingsBody() {
 const SET_CATS = [
   ['radio', 'Radio i łączność', ['Radio', 'Przekaźnik wozu', 'Łącze internetowe', 'Kanał akcji', 'Odbiornik dronów']],
   ['jedn', 'Jednostka i konto', ['Konto', 'Kim jestem', 'Remiza']],
-  ['akcja', 'Akcja i alarmy', ['Powiadomienia i ekran', 'Czuwak', 'Pozycja', 'Przekazanie zmiany']],
+  ['akcja', 'Akcja i alarmy', ['Reguły akcji', 'Powiadomienia i ekran', 'Czuwak', 'Pozycja', 'Przekazanie zmiany']],
   ['mapy', 'Mapy', ['Mapy', 'Własne warstwy', 'Format współrzędnych']],
   ['integ', 'SARIA i integracje', ['SARIA']],
   ['app', 'Aplikacja i wygląd', ['Wygląd']],
@@ -1327,7 +1328,7 @@ function mapSide() {
   const pop = sidePop === 'vis' ? `<div class="mspop"><div class="sec">Co widać na mapie</div>${VIS.map(([k, n]) => `<label class="vischk" style="font-size:13px"><input type="checkbox" data-visq="${k}" ${visOn(k) ? 'checked' : ''}> ${n}</label>`).join('')}</div>`
     : sidePop === 'leg' ? `<div class="mspop legpop"><div class="sec">Legenda</div>${[
       [`<rect x="-9" y="-9" width="18" height="18" fill="${MK.cy}" transform="rotate(45)"/>`, 'Zespół pieszy / szybka trójka (numer ratownika)'], [`<rect x="-15" y="-10" width="30" height="20" rx="3" fill="${MK.cy}"/><path d="M-7 -5v10M0 -5v10M7 -5v10" stroke="#000" stroke-width="2.5"/>`, 'Tyraliera'], [`<circle r="12" fill="${MK.am}"/>`, 'Zespół z psem (T tropiący, R rewirowy)'], [`<path d="M-9 -9L9 9M9 -9L-9 9" stroke="${MK.am}" stroke-width="3"/><circle cx="-10" cy="-10" r="5" fill="none" stroke="${MK.am}" stroke-width="2"/><circle cx="10" cy="-10" r="5" fill="none" stroke="${MK.am}" stroke-width="2"/><circle cx="-10" cy="10" r="5" fill="none" stroke="${MK.am}" stroke-width="2"/><circle cx="10" cy="10" r="5" fill="none" stroke="${MK.am}" stroke-width="2"/>`, 'Dron'], [`<rect x="-15" y="-9" width="30" height="18" rx="6" fill="${MK.bl}"/>`, 'Pojazd terenowy'],
-      [`<circle r="13" fill="none" stroke="${MK.cy}" stroke-width="2.5"/>`, 'Pakiet świeży'], [`<circle r="13" fill="none" stroke="${MK.am}" stroke-width="2.5" stroke-dasharray="5 4"/>`, 'Cisza 3–10 min'], [`<circle class="mkpulse" r="13" fill="none" stroke="${MK.rd}" stroke-width="2.5"/>`, 'Brak łączności ponad 10 min, SOS albo bateria poniżej 15%'],
+      [`<circle r="13" fill="none" stroke="${MK.cy}" stroke-width="2.5"/>`, 'Pakiet świeży'], [`<circle r="13" fill="none" stroke="${MK.am}" stroke-width="2.5" stroke-dasharray="5 4"/>`, `Cisza ${rules().lateMin}–${watchMin()} min`], [`<circle class="mkpulse" r="13" fill="none" stroke="${MK.rd}" stroke-width="2.5"/>`, `Brak łączności ponad ${watchMin()} min, SOS albo bateria poniżej ${rules().lowBat}%`],
       [`<circle r="11" fill="none" stroke="${MK.mg}" stroke-width="2.5"/><path d="M-16 0h32M0 -16v32" stroke="${MK.mg}" stroke-width="1.5"/>`, 'Ostatnie znane miejsce i kręgi'], [`<path d="M0 15C-8 4-11 0-11-5a11 11 0 0 1 22 0c0 5-3 9-11 20z" fill="${MK.am}"/>`, 'Trop (biała kropka = zdjęcie)'], [`<polygon points="0,-15 4,-6 14,-6 6,1 9,12 0,6 -9,12 -6,1 -14,-6 -4,-6" fill="${MK.mg}"/>`, 'Odnalezienie'],
       [`<rect x="-15" y="-8" width="30" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="6 6"/>`, 'Sektor do przeszukania'], [`<rect x="-15" y="-8" width="30" height="16" fill="rgba(255,171,0,.15)" stroke="${MK.am}" stroke-width="2.5"/>`, 'Sektor w trakcie'], [`<rect x="-15" y="-8" width="30" height="16" fill="rgba(0,230,118,.18)" stroke="${MK.gr}" stroke-width="2"/>`, 'Sektor przeszukany'], [`<rect x="-15" y="-8" width="30" height="16" fill="rgba(255,23,68,.18)" stroke="${MK.rd}" stroke-width="2.5" stroke-dasharray="10 4"/>`, 'Sektor do ponownego'],
       [`<path d="M0 -12l13 22h-26z" fill="${MK.rd}"/>`, 'Zagrożenie'], [`<rect x="-10" y="-10" width="20" height="20" rx="3" fill="${MK.bl}"/>`, 'Punkt: PZ zbiórka, H lądowisko, B budynek'], [`<path d="M-14 6L12 -6M12 -6l-7 0M12 -6l-3 6" fill="none" stroke="${MK.bl}" stroke-width="2.4"/>`, 'Wiatr: dokąd niesie zapach'],
@@ -1526,7 +1527,7 @@ function obsadaHtml(list) {
     ms.forEach((m) => used.add(m.id));
     const heard = ms.filter((m) => m.heard), last = heard.length ? Math.max(...heard.map((m) => m.heard)) : 0, age = last ? Date.now() - last : null;
     const lo = Math.min(...ms.map(batMin)), sos = ms.some((m) => m.sos), secs = [...A.sectors.values()].filter((x) => x.team === t.no).map((x) => secName(x.no)).join(', ');
-    out.push(`<div class="tmhead ${sos ? 'sos' : age != null && age > 5 * 60e3 ? 'warn' : ''}"><div class="row between"><b>${esc(t.name)}</b><b class="${lo <= 20 ? 'bad' : ''}">${lo <= 100 ? lo + '%' : '—'}</b></div><div class="row between"><span>${secs ? 'sektor ' + esc(secs) : 'bez sektora'} · ${ms.length} os.</span><span>pakiet: ${age == null ? 'brak' : shortAgo(age) + ' temu'}</span></div></div>` + ms.map(obsadaItem).join(''));
+    out.push(`<div class="tmhead ${sos ? 'sos' : age != null && age > 5 * 60e3 ? 'warn' : ''}"><div class="row between"><b>${esc(t.name)}</b><b class="${lo < rules().lowBat ? 'bad' : ''}">${lo <= 100 ? lo + '%' : '—'}</b></div><div class="row between"><span>${secs ? 'sektor ' + esc(secs) : 'bez sektora'} · ${ms.length} os.</span><span>pakiet: ${age == null ? 'brak' : shortAgo(age) + ' temu'}</span></div></div>` + ms.map(obsadaItem).join(''));
   }
   const rest = list.filter((m) => !used.has(m.id));
   if (rest.length) out.push((out.length ? '<div class="tmhead"><b>Bez zespołu</b></div>' : '') + rest.map(obsadaItem).join(''));
@@ -2370,7 +2371,7 @@ function scrPokrycie() {
       <div class="sec">Zakres czasu</div>
       <div class="row">${[[1, '1 h'], [3, '3 h'], [0, 'cała akcja']].map(([v, n]) => `<button class="btn small grow ${covT === v ? 'on' : ''}" data-covt="${v}">${n}</button>`).join('')}</div>
       <div class="sec">Sektory</div>
-      <div class="list">${secs.map(({ s, pct }) => `<div class="ditem" style="flex-direction:column;align-items:stretch;gap:8px"><div class="row between"><b>${secName(s.no)}</b><b style="color:${pct >= 90 ? 'var(--ok-t)' : pct >= 50 ? 'var(--acc)' : 'var(--warn)'}">${pct}%</b></div><div class="bar"><div style="width:${pct}%;background:${pct >= 90 ? 'var(--ok)' : pct >= 50 ? 'var(--acc)' : 'var(--warn)'}"></div></div><span class="s">${(SECTOR_STATUS[s.status] || '').toLowerCase()}</span></div>`).join('') || '<div class="t13 muted">Brak sektorów</div>'}</div>
+      <div class="list">${secs.map(({ s, pct }) => `<div class="ditem" style="flex-direction:column;align-items:stretch;gap:8px"><div class="row between"><b>${secName(s.no)}</b><b style="color:${pct >= rules().covDone ? 'var(--ok-t)' : pct >= 50 ? 'var(--acc)' : 'var(--warn)'}">${pct}%${pct >= rules().covDone ? ' · pokryty' : ''}</b></div><div class="bar"><div style="width:${pct}%;background:${pct >= rules().covDone ? 'var(--ok)' : pct >= 50 ? 'var(--acc)' : 'var(--warn)'}"></div></div><span class="s">${(SECTOR_STATUS[s.status] || '').toLowerCase()}</span></div>`).join('') || '<div class="t13 muted">Brak sektorów</div>'}</div>
       <div style="flex:1"></div>
       <div class="t12 muted">Szacunek z punktów pozycji, które doszły przez radio (co ${A.action ? A.action.interval : 60} s). Gęsty ślad z telefonów dojdzie po powrocie do wozu.</div>
       <div class="row"><button class="btn grow" data-report ${A.action ? '' : 'disabled'}>Raport + GPX</button><button class="btn grow" id="endBtn" ${A.action ? '' : 'disabled'}>Zakończ akcję</button></div>
@@ -2521,7 +2522,25 @@ function hourlyCard() {
   return `<div class="card" style="grid-column:span 2"><div class="sec">Prognoza godzinowa</div><div style="overflow-x:auto"><table class="tbl"><tr><th>Godz.</th><th>Temp. / odczuw.</th><th>Opad</th><th>Wiatr 10 m / porywy</th><th>Wiatr 120 m</th><th>Widoczność</th><th>Pogoda</th><th>BSP</th></tr>
     ${rows.map((r) => `<tr><td><b>${hhmm(r.t)}</b></td><td>${nf1(r.temperature_2m)}° / ${nf1(r.apparent_temperature)}°</td><td>${r.precipitation ? nf1(r.precipitation) + ' mm' : '—'}${r.precipitation_probability != null ? ' · ' + r.precipitation_probability + '%' : ''}</td><td>${nf1(r.wind_speed_10m)} / ${nf1(r.wind_gusts_10m)} m/s ${dirName(r.wind_direction_10m)}</td><td>${nf1(r.wind_speed_120m)} m/s</td><td>${r.visibility == null ? '—' : r.visibility >= 10000 ? '> 10 km' : nf1(r.visibility / 1000) + ' km'}</td><td>${esc(wmo(r.weather_code))}</td><td>${dot(r)}</td></tr>`).join('')}</table></div></div>`;
 }
-function scrDUst() { return `${dHeader()}<div class="scroll"><div class="pad" style="max-width:640px;margin:0 auto;width:100%;padding-top:16px">${settingsBody()}<div class="card"><div class="row between"><div class="sec">Przekazanie zmiany</div><span class="row" style="gap:6px">${A.action ? '<button class="btn small" data-handover>Przekaż zmianę</button>' : ''}<button class="btn small" id="takeOver">Przejmij akcję z pliku</button></span></div><div class="t13 muted">Raport zmiany i zaszyfrowany plik akcji dla następnego dowódcy (na jego tablecie: „Przejmij akcję z pliku”).</div></div><div class="card"><div class="row between"><div class="sec">Skróty klawiszowe</div><button class="btn small" id="keysSet">Lista i wyłącznik</button></div><div class="t13 muted">${keysOn() ? 'Włączone' : 'Wyłączone'} na tym urządzeniu. Na laptopie: „?” pokazuje listę.</div></div></div></div>`; }
+/* Reguły akcji i alarmy — progi używane przez mapę, listę zespołów i pasek alarmów dowódcy */
+function rulesCard() {
+  const R = rules(), num = (k, label, unit, min, max, step = 1) => `<label class="rule"><span>${label}</span><span class="row" style="gap:6px"><input type="number" data-rule="${k}" value="${R[k]}" min="${min}" max="${max}" step="${step}" inputmode="numeric" aria-label="${label}"><i>${unit}</i></span></label>`;
+  const chk = (k, label) => `<label class="row" style="gap:10px;align-items:center"><input type="checkbox" data-rulec="${k}" ${R[k] ? 'checked' : ''} style="width:22px;height:22px;min-height:0;flex:none"><span class="t13">${label}</span></label>`;
+  return `<div class="card"><div class="sec">Reguły akcji i alarmy</div>
+    <div class="t12 muted">Progi dla mapy, listy zespołów i paska alarmów. Dotyczą tego stanowiska dowódcy.</div>
+    <div class="rulegrid">
+      <label class="rule"><span>Brak kontaktu — alarm po</span><span class="row" style="gap:6px"><input type="number" data-watchmin value="${watchMin()}" min="2" max="60" inputmode="numeric" aria-label="Alarm braku kontaktu po"><i>min</i></span></label>
+      ${num('lateMin', 'Łączność opóźniona (pierścień przerywany) po', 'min', 1, 30)}
+      ${num('lowBat', 'Próg niskiej baterii', '%', 5, 50)}
+      ${num('covDone', 'Sektor „pokryty” od', '% śladu', 50, 100)}
+      ${num('autoApelMin', 'Kontrola „czy wszystko OK?” (apel) co', 'min · 0 = ręcznie', 0, 180, 5)}
+    </div>
+    ${chk('batAlarm', 'Alarm, gdy bateria radia albo telefonu spadnie poniżej progu')}
+    ${chk('geoOn', 'Alarm po wyjściu ratownika poza sektor swojego zespołu (geofencing)')}
+    <div class="rulegrid">${num('geoTol', 'Tolerancja granicy sektora', 'm', 5, 300, 5)}${num('geoN', 'Kolejnych pozycji poza sektorem do alarmu', 'poz.', 1, 10)}</div>
+    <button class="btn small" id="rulesReset">Przywróć domyślne</button></div>`;
+}
+function scrDUst() { return `${dHeader()}<div class="scroll"><div class="pad" style="max-width:640px;margin:0 auto;width:100%;padding-top:16px">${settingsBody()}${rulesCard()}<div class="card"><div class="row between"><div class="sec">Przekazanie zmiany</div><span class="row" style="gap:6px">${A.action ? '<button class="btn small" data-handover>Przekaż zmianę</button>' : ''}<button class="btn small" id="takeOver">Przejmij akcję z pliku</button></span></div><div class="t13 muted">Raport zmiany i zaszyfrowany plik akcji dla następnego dowódcy (na jego tablecie: „Przejmij akcję z pliku”).</div></div><div class="card"><div class="row between"><div class="sec">Skróty klawiszowe</div><button class="btn small" id="keysSet">Lista i wyłącznik</button></div><div class="t13 muted">${keysOn() ? 'Włączone' : 'Wyłączone'} na tym urządzeniu. Na laptopie: „?” pokazuje listę.</div></div></div></div>`; }
 
 /* ---------- PIN dowódcy (zabezpieczenie przed przypadkowym przełączeniem roli) ---------- */
 const PIN_SALT = 'mesar-pin:';
@@ -2844,6 +2863,10 @@ function render(force) {
 }
 app.addEventListener('click', (ev) => { const x = ev.target.closest('[data-logack]'); if (!x || ev.target.closest('button')) return; ackLog(x.dataset.logack); });
 app.addEventListener('keydown', (ev) => { if (ev.key !== 'Enter' && ev.key !== ' ') return; const x = ev.target.closest?.('[data-logack]'); if (x && ev.target === x) { ev.preventDefault(); ackLog(x.dataset.logack); } });
+/* reguły akcji: zapis przez delegację — ekran ustawień odświeża się co chwilę i pole nie może zgubić wpisanej wartości */
+const ruleVal = (i) => Math.max(+i.min, Math.min(+i.max, +i.value || 0));
+app.addEventListener('input', (ev) => { const i = ev.target; if (i && i.dataset && i.dataset.rule) setRules({ [i.dataset.rule]: ruleVal(i) }, true); });
+app.addEventListener('change', (ev) => { const i = ev.target; if (i && i.dataset && i.dataset.rule) { const v = ruleVal(i); i.value = v; setRules({ [i.dataset.rule]: v }); } });
 sar.on('change', () => render());
 setInterval(() => { // zegar akcji i licznik SOS co sekundę, bez przebudowy ekranu
   document.querySelectorAll('[data-clock]').forEach((e) => { e.textContent = fmtClock(Date.now() - +e.dataset.clock); });
@@ -2860,6 +2883,9 @@ function bindAlarm() {
 }
 function bindAcks() { app.querySelectorAll('[data-ack]').forEach((b) => (b.onclick = () => { const [id, s] = b.dataset.ack.split(':').map(Number); act(() => ack(id, s)); })); }
 function bind() {
+  app.querySelectorAll('[data-rulec]').forEach((i) => (i.onchange = () => setRules({ [i.dataset.rulec]: i.checked })));
+  app.querySelectorAll('[data-watchmin]').forEach((i) => (i.onchange = () => { const v = Math.max(2, Math.min(60, +i.value || 10)); i.value = v; setWatchMin(v); }));
+  if ($('rulesReset')) $('rulesReset').onclick = () => { store.set('rules', {}); setWatchMin(10); render(true); toast('Przywrócono domyślne reguły', 2500); };
   setTimeout(arrangeSettings, 0);
   app.querySelectorAll('[data-visq]').forEach((c) => (c.onchange = () => { setVis(c.dataset.visq, c.checked); updateMap(); }));
   if ($('logAckAll')) $('logAckAll').onclick = () => { ackLog(null); render(true); };

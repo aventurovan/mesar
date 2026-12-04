@@ -475,3 +475,8 @@ body.lyopen .dbody > .dcol.r.pl { display: flex; }
 .sethd { margin: 6px 0 10px; font-size: 13px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--acc); scroll-margin-top: 12px; }
 .setgrp { columns: 2 420px; column-gap: 14px; margin-bottom: 18px; padding-bottom: 6px; border-bottom: 1px solid var(--bord); }
 .setgrp > * { break-inside: avoid; margin: 0 0 14px; width: 100%; }
+
+/* reguły akcji */
+.rulegrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 14px; }
+.rule { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--dim); }
+.rule input { width: 90px; min-height: 42px; text-align: right; } .rule i { font-style: normal; font-size: 12px; color: var(--muted); }
