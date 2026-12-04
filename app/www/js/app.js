@@ -363,15 +363,15 @@ function ensureMap(el) {
   if (!keepView && !lastView && !me.isCmd && pos.lat != null && !A.action) map.setView([pos.lat, pos.lon], 16);
 }
 /* ---------- wybór warstw: szybki przełącznik podkładu i zestawy na mapie, pełna lista w panelu z boku (telefon: arkusz od dołu) ---------- */
-const BASE_SHORT = { ortom: 'Zdjęcie', osmm: 'Mapa', topom: 'Topo', osm: 'OSM', topo: 'Topo GUGiK', orto: 'Orto', ortohr: 'Orto HR', otm: 'OpenTopo', mapycz: 'Mapy.com', mapyzima: 'Zima', esri: 'Esri', esritopo: 'Esri Topo', cyclosm: 'CyclOSM', hot: 'Miasto', none: 'Brak' };
-const favBases = () => { const f = (mapCfg().fav || ['ortom', 'osmm', 'topom']).filter((k) => BASES[k]); return f.length ? f.slice(0, 3) : ['ortom', 'osmm', 'topom']; };
+const BASE_SHORT = { osmm: 'Mapa', topom: 'Topo', osm: 'OSM', topo: 'Topo GUGiK', orto: 'Zdjęcie', ortohr: 'Orto HR', otm: 'OpenTopo', mapycz: 'Mapy.com', mapyzima: 'Zima', esri: 'Esri', esritopo: 'Esri Topo', cyclosm: 'CyclOSM', hot: 'Miasto', none: 'Brak' };
+const favBases = () => { const f = (mapCfg().fav || ['orto', 'osmm', 'topom']).filter((k) => BASES[k]); return f.length ? f.slice(0, 3) : ['orto', 'osmm', 'topom']; };
 /* zestawy: podkład + nakładki pod typ działań; własne zestawy dowódcy w store 'mapPresets' */
 const MAP_PRESETS = [
   { name: 'Topo + rzeźba terenu', sub: 'topo · cieniowanie 35%', base: 'topom', over: ['relief'], op: { relief: 0.35 } },
-  { id: 'las', name: 'Las', base: 'ortom', over: ['bdl', 'hike', 'doly'], sub: 'zdjęcie · oddziały leśne · szlaki · zagłębienia' },
+  { id: 'las', name: 'Las', base: 'orto', over: ['bdl', 'hike', 'doly'], sub: 'zdjęcie · oddziały leśne · szlaki · zagłębienia' },
   { id: 'miasto', name: 'Miasto', base: 'osmm', over: ['adresy', 'plkPrzej'], sub: 'mapa OSM · adresy · przejazdy kolejowe' },
-  { id: 'woda', name: 'Woda', base: 'ortom', over: ['powodz', 'doly', 'water'], sub: 'zdjęcie · powódź · zagłębienia · hydranty' },
-  { id: 'dron', name: 'Dron', base: 'ortom', over: ['pansa', 'pansaObst'], sub: 'zdjęcie · strefy PANSA · przeszkody' },
+  { id: 'woda', name: 'Woda', base: 'orto', over: ['powodz', 'doly', 'water'], sub: 'zdjęcie · powódź · zagłębienia · hydranty' },
+  { id: 'dron', name: 'Dron', base: 'orto', over: ['pansa', 'pansaObst'], sub: 'zdjęcie · strefy PANSA · przeszkody' },
   { id: 'gory', name: 'Góry', base: 'topom', over: ['slope', 'contour', 'hike'], sub: 'topo · nachylenie · poziomice · szlaki' },
 ];
 const userPresets = () => store.get('mapPresets', []);

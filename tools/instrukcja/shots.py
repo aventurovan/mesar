@@ -30,7 +30,7 @@ made, problems = [], []
 
 def init(my_id, screen, extra=''):
     ls = {'mesar.roleChosen': 'true', 'mesar.myId': str(my_id), 'mesar.demoBase': json.dumps(BASE),
-          'mesar.mapcfg': json.dumps({'base': 'ortom', 'over': []}), 'mesar.screen': f'"{screen}"', 'mesar.dtab': f'"{screen}"', 'mesar.demoSilent': '100000'}
+          'mesar.mapcfg': json.dumps({'base': 'orto', 'over': []}), 'mesar.screen': f'"{screen}"', 'mesar.dtab': f'"{screen}"', 'mesar.demoSilent': '100000'}
     sets = ''.join(f"localStorage.setItem({json.dumps(k)}, {json.dumps(v)});" for k, v in ls.items())
     return "if(!sessionStorage.getItem('x')){sessionStorage.setItem('x','1');localStorage.clear();" + sets + extra + "}"
 
@@ -148,7 +148,7 @@ def ratownik(b):
 def kontrola(b):
     """Zrzuty kontrolne (nie do instrukcji): czy nakładki z usług publicznych i nasze warstwy naprawdę się rysują."""
     sets = [('kolej', 'osmm', ['plkLinie', 'plkPrzej', 'plkPkt'], 0), ('lotnictwo', 'osmm', ['pansa', 'pansaDss', 'pansaTwr', 'pansaObst'], -1), ('woda-pozar', 'osmm', ['powodz', 'bdlPoz', 'bdlZagr'], 0),
-            ('adresy', 'ortom', ['adresy', 'esrinames', 'esriroads'], 1), ('las', 'osmm', ['bdlLow', 'szczyty', 'bdl'], -1), ('teren', 'osmm', ['aspect', 'doly'], 0), ('doly', 'ortom', ['doly'], 0), ('doly-blisko', 'osmm', ['doly'], 1),
+            ('adresy', 'orto', ['adresy', 'esrinames', 'esriroads'], 1), ('las', 'osmm', ['bdlLow', 'szczyty', 'bdl'], -1), ('teren', 'osmm', ['aspect', 'doly'], 0), ('doly', 'orto', ['doly'], 0), ('doly-blisko', 'osmm', ['doly'], 1),
             ('esri', 'esri', [], 0), ('cyclosm', 'cyclosm', [], 0), ('hot', 'hot', [], 0), ('esritopo', 'esritopo', [], 0)]
     for name, base, over, dz in sets:
         ctx = b.new_context(viewport={'width': 1100, 'height': 760}, locale='pl-PL', timezone_id='Europe/Warsaw')

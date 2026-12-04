@@ -1,0 +1,30 @@
+# Usunięcie własnego podkładu rastrowego (paczki PMTiles z workflow „Podkłady na serwer”) z kosza R2 mesar-tiles.
+# Uruchamiane ręcznie; trzeba wpisać USUN. Odtworzenie: workflow „Podkłady na serwer” z tą samą warstwą i obszarem.
+name: Usuń podkład z serwera
+
+on:
+  workflow_dispatch:
+    inputs:
+      layer: { description: 'Warstwa do usunięcia', default: 'orto', type: choice, options: [orto, topo] }
+      bbox: { description: 'Obszar, dla którego był robiony', default: '18.82,49.66,19.27,49.96' }
+      confirm: { description: 'Wpisz USUN', default: '' }
+
+env:
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+jobs:
+  usun:
+    if: inputs.confirm == 'USUN'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet pillow pmtiles
+      - name: Lista plików i usuwanie
+        run: |
+          names=$(python3 -c "import sys; sys.path.insert(0,'tools/tiles'); import harvest as H; b=tuple(map(float,'${{ inputs.bbox }}'.split(','))); print(' '.join(f'{H.SHARD}-{x}-{y}.pmtiles' for x,y in H.shard_list(b)))")
+          n=0
+          for f in $names base.pmtiles manifest.json; do
+            npx --yes wrangler@4 r2 object delete "mesar-tiles/tiles/${{ inputs.layer }}/$f" --remote && n=$((n+1)) || echo "brak: $f"
+          done
+          echo "Usunięto $n plików z tiles/${{ inputs.layer }}/" >> $GITHUB_STEP_SUMMARY

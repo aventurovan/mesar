@@ -5,6 +5,7 @@
  * Paczki tworzy tools/tiles/harvest.py w workflow „Podkłady na serwer” (z12 → paczka 12-x-y.pmtiles, niżej → base.pmtiles).
  * Dane GUGiK są otwarte („dowolne wykorzystanie”); kafelki są publiczne, z długim cache. */
 import { PMTiles } from 'pmtiles';
+import { bdotRoute } from './bdot.js';
 
 const SHARD = 12;
 const LAYER_RE = /^\/tiles\/(orto|topo|mapa|doly)\/(?:(manifest\.json)|(\d{1,2})\/(\d{1,7})\/(\d{1,7})\.(jpg|jpeg|png))$/;
@@ -24,6 +25,7 @@ class R2Source {
 const OSM_RE = /^\/tiles\/osm\/([a-z0-9_]{1,32})\.json$/;   // kategorie obiektów oraz sieć dróg: drogi, drogi_<x>_<y>
 const TEREN_RE = /^\/tiles\/teren\/(?:(manifest)\.json|(\d{1,5})_(\d{1,5})\.bin)$/;   // paczka „Teren” (workflow „Teren na serwer”): wysokość + pokrycie, siatka z13
 export async function tilesRoute(req, env, url, ctx) {
+  if (url.pathname.startsWith('/tiles/bdot/')) return (await bdotRoute(req, env, url, ctx)) || new Response('nie ma', { status: 404, headers: cors });
   const tm = url.pathname.match(TEREN_RE);
   if (tm) {
     const o = env.TILES && await env.TILES.get(tm[1] ? 'teren/manifest.json' : `teren/${tm[2]}_${tm[3]}.bin.gz`);

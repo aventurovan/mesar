@@ -134,3 +134,11 @@ Kontrola po wdrożeniu: `https://api.mesar.pl/health`, `https://app.mesar.pl`, w
 - Klasy BDOT10k: OT_PTxx_A (pokrycie) + OT_SKDR_L/SKJZ_L/SKTR_L (drogi) + OT_SWRS_L/SWKN_L/SWRM_L (cieki). Bagna, młodniki i drogi gruntowe rozpoznawane po słowach w polach tekstowych (np. RODZAJ, KATEGORIA).
 - Pułapki (4.12.2026): `ogr2ogr -spat_srs` nie działa z `-sql` → przycinanie `-clipdst` w EPSG:3857; `ogrinfo -q` nie wypisuje pól (pola czytamy bez `-q`); tło rastra = 255 (nieznane), żeby miejsca poza powiatami nie udawały otwartego terenu. Pierwszy przebieg (run 47350959897) wgrał wysokość poprawnie (0–1127 m, 85 plików), ale pokrycie było puste — po poprawce trzeba uruchomić workflow jeszcze raz.
 - Poza obszarem paczki aplikacja liczy z kafelków Terrarium (EU-DEM ~30 m) bez pokrycia terenu i pisze to w panelu.
+
+## Mapa wektorowa BDOT10k (od 2026-12-04)
+
+- Workflow **„Mapa BDOT10k na serwer”** (`.github/workflows/bdot.yml`, wejście: kod województwa TERYT) → `tools/tiles/bdot.py`: wszystkie powiaty województwa (paczki GPKG z opendata.geoportal.gov.pl), klasy OT_PT**_A, OT_BUBD_A, OT_SK**_L, OT_SW**_L, OT_ADMS_P → jeden GPKG → `ogr2ogr -f PMTiles` (GDAL 3.8, z8–z15). Plik > 280 MB dzielony `pmtiles extract` (go-pmtiles) na części n×n — limit wgrywania wranglera.
+- R2: `tiles/bdot/<woj>.pmtiles` albo `<woj>-<n>.pmtiles`, `tiles/bdot/manifest.json` (`woj.<kod>.parts[{file,bounds}]`, `built`, `bytes`), `tiles/bdot/raport-<woj>.json` (pola i liczność klas k/rodzaj).
+- Worker `server/src/bdot.js`: `/tiles/bdot/{z}/{x}/{y}.pbf` — kafelek z części, która go ma; na granicy województw kafelki z kilku plików są sklejane (warstwy o tej samej nazwie łączone). 204 = brak danych. Cache brzegowy 1 dzień.
+- Warstwy w kafelkach: `pokrycie`, `budynki`, `komunikacja`, `wody`, `nazwy`; pole `k` = dwuliterowy kod klasy BDOT10k, atrybuty `rodzaj`, `kat`, `klasa`, `naw`, `nazwa`, `kond`, `fun`.
+- Ortofotomapa MeSAR (`tiles/orto/*`, ok. 5 GB) usunięta 4.12.2026 workflow „Usuń podkład z serwera” (`r2-usun.yml`); aplikacja przenosi zapisane ustawienia `ortom` na ortofotomapę Geoportalu.

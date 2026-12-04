@@ -24,7 +24,6 @@ export const BASES = {
   osm: { name: 'OpenStreetMap', kind: 'xyz', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', max: 19, dark: true, attr: '© OpenStreetMap' },
   osmm: { name: 'OpenStreetMap MeSAR (offline)', kind: 'xyz', url: `${MESAR_TILES}/mapa/{z}/{x}/{y}.png`, max: 17, dark: true, offline: true, fallback: 'osm', attr: '© OpenStreetMap' },
   topo: { name: 'Topograficzna GUGiK', ...wms(`${GUGIK}/img/guest/TOPO/MapServer/WMSServer`, 'Raster'), max: 18, dark: false, gugik: true, attr: 'GUGiK' },
-  ortom: { name: 'Ortofotomapa MeSAR (szybka)', kind: 'xyz', url: `${MESAR_TILES}/orto/{z}/{x}/{y}.jpg`, max: 18, dark: false, gugik: true, fallback: 'orto', attr: 'GUGiK' },
   topom: { name: 'Topograficzna MeSAR (szybka)', kind: 'xyz', url: `${MESAR_TILES}/topo/{z}/{x}/{y}.jpg`, max: 17, dark: false, gugik: true, fallback: 'topo', attr: 'GUGiK' },
   orto: { name: 'Ortofotomapa', ...wms(`${GUGIK}/PZGIK/ORTO/WMS/StandardResolution`, 'Raster', { crs: L.CRS.EPSG3857 }), max: 19, dark: false, gugik: true, attr: 'GUGiK' },
   ortohr: { name: 'Orto – wysoka rozdz.', ...wms(`${GUGIK}/PZGIK/ORTO/WMS/HighResolution`, 'Raster', { crs: L.CRS.EPSG3857 }), max: 20, dark: false, gugik: true, attr: 'GUGiK' },
@@ -84,7 +83,9 @@ export const overlaysFor = (isCmd) => Object.entries(OVERLAYS).filter(([, d]) =>
 /* ratownik ma jeden podkład (OSM z serwera MeSAR, jasny w dzień i ciemny w nocy); wybór podkładów jest dla dowódcy */
 let simpleMaps = false;
 export const setSimpleMaps = (v) => { simpleMaps = !!v; };
-export const mapCfg = () => store.get('mapcfg', { base: 'osm', over: [] });
+/* ortofotomapa MeSAR (ortom) usunięta z serwera 4.12.2026 — zapisane ustawienia przenosimy na ortofotomapę Geoportalu */
+const OLD_BASE = { ortom: 'orto' };
+export const mapCfg = () => { const c = store.get('mapcfg', { base: 'osm', over: [] }); if (OLD_BASE[c.base]) c.base = OLD_BASE[c.base]; if (c.fav) c.fav = c.fav.map((k) => OLD_BASE[k] || k); return c; };
 export const setMapCfg = (c) => store.set('mapcfg', c);
 export const mapyKey = () => store.get('mapyKey', '');
 export const aipKey = () => store.get('openaipKey', '');
@@ -416,7 +417,7 @@ export function tilesFor(bounds, zmin, zmax) {
   }
   return out;
 }
-export const OFFLINE_KEYS = ['ortom', 'topom', 'osmm', 'doly', 'relief'];
+export const OFFLINE_KEYS = ['orto', 'topom', 'osmm', 'doly', 'relief'];
 export async function downloadArea(center, radiusKm, keys, onProgress) {
   const k = 111.32, kx = k * Math.cos(center.lat * Math.PI / 180);
   const b = { n: center.lat + radiusKm / k, s: center.lat - radiusKm / k, w: center.lon - radiusKm / kx, e: center.lon + radiusKm / kx };

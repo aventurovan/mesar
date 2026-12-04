@@ -52,7 +52,7 @@ with sync_playwright() as p:
     c.click('#lyPresetBtn'); c.wait_for_timeout(200); assert c.locator('.lypreset').count() == 6
     c.screenshot(path=f'{OUT}/narzedzia_zestawy.png')
     c.locator('.lypreset', has_text='Las').click(); c.wait_for_timeout(400)
-    cfg = c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg'))"); assert cfg['base'] == 'ortom' and cfg['over'] == ['bdl', 'hike', 'doly'], cfg
+    cfg = c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg'))"); assert cfg['base'] == 'orto' and cfg['over'] == ['bdl', 'hike', 'doly'], cfg
     c.click('#lyPresetBtn'); c.click('#lyPresetSave'); c.wait_for_timeout(300); c.click('#lyPresetBtn') if c.locator('.lypreset').count() == 0 else None; c.wait_for_timeout(200)
     assert c.locator('.lypreset').count() == 7, 'własny zestaw zapisany'
     c.click('#lyPresetBtn'); c.wait_for_timeout(200)

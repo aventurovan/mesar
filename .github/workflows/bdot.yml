@@ -1,0 +1,60 @@
+# Mapa wektorowa BDOT10k dla jednego województwa → PMTiles w R2 (tiles/bdot/<woj>[-n].pmtiles + tiles/bdot/manifest.json).
+# Uruchamiane ręcznie albo z ustawień aplikacji (Worker → GitHub API). Skrypt: tools/tiles/bdot.py. Serwuje Worker: api.<domena>/tiles/bdot/{z}/{x}/{y}.pbf
+name: Mapa BDOT10k na serwer
+
+on:
+  workflow_dispatch:
+    inputs:
+      woj: { description: 'Województwo (kod TERYT: 02 dolnośląskie … 24 śląskie … 32 zachodniopomorskie)', default: '24', type: choice,
+             options: ['02', '04', '06', '08', '10', '12', '14', '16', '18', '20', '22', '24', '26', '28', '30', '32'] }
+      max_mb: { description: 'Największy plik do R2 (MB; większe dzielone na części)', default: '280' }
+
+concurrency:
+  group: bdot-${{ inputs.woj }}
+  cancel-in-progress: false
+
+env:
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+jobs:
+  bdot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - name: Miejsce na dysku
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL; df -h / | tail -1
+      - name: GDAL i go-pmtiles
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq gdal-bin
+          ogr2ogr --version
+          gh release download -R protomaps/go-pmtiles -p '*Linux_x86_64.tar.gz' -O pm.tgz && tar xzf pm.tgz pmtiles && sudo mv pmtiles /usr/local/bin/
+          pmtiles version || true
+      - name: BDOT10k → PMTiles
+        run: python3 tools/tiles/bdot.py --woj ${{ inputs.woj }} --out out --max-mb ${{ inputs.max_mb }}
+      - name: Wgranie do R2 i spis
+        run: |
+          W=${{ inputs.woj }}
+          for f in $(python3 -c "import json;print(' '.join(p['file'] for p in json.load(open('out/bdot/$W.entry.json'))['parts']))"); do
+            npx --yes wrangler@4 r2 object put "mesar-tiles/tiles/bdot/$f" --file "out/bdot/$f" --content-type application/octet-stream --remote
+          done
+          npx --yes wrangler@4 r2 object put "mesar-tiles/tiles/bdot/raport-$W.json" --file "out/bdot/$W.raport.json" --content-type application/json --remote
+          curl -sf "https://api.${{ vars.MESAR_DOMAIN }}/tiles/bdot/manifest.json" -o old.json || echo '{}' > old.json
+          python3 - "$W" <<'EOF'
+          import json, sys
+          w = sys.argv[1]
+          try: m = json.load(open('old.json'))
+          except Exception: m = {}
+          m.setdefault('woj', {})
+          old = m['woj'].get(w, {}).get('parts', [])
+          new = json.load(open(f'out/bdot/{w}.entry.json'))
+          m['woj'][w] = new; m['v'] = 1
+          json.dump(m, open('manifest.json', 'w'), ensure_ascii=False)
+          stale = [p['file'] for p in old if p['file'] not in {q['file'] for q in new['parts']}]
+          open('stale.txt', 'w').write(' '.join(stale))
+          EOF
+          npx --yes wrangler@4 r2 object put "mesar-tiles/tiles/bdot/manifest.json" --file manifest.json --content-type application/json --remote
+          for f in $(cat stale.txt); do npx --yes wrangler@4 r2 object delete "mesar-tiles/tiles/bdot/$f" --remote || true; done
+          python3 -c "import json;e=json.load(open('out/bdot/$W.entry.json'));print(f\"### {e['nazwa']}: {len(e['parts'])} plik(ów), {e['bytes']/1e6:.0f} MB, {e['powiaty']} powiatów, {e['minutes']} min\")" >> $GITHUB_STEP_SUMMARY

@@ -1,0 +1,160 @@
+"""MeSAR — wektorowa mapa BDOT10k dla jednego województwa → PMTiles (kafelki wektorowe MVT) do kosza R2.
+
+Każdy powiat: paczka GPKG z opendata.geoportal.gov.pl (schemat 2021) → wybrane klasy do jednego GPKG województwa → PMTiles z14/15.
+Warstwy w kafelkach (pole k = dwuliterowy kod klasy BDOT10k, np. LZ las, WP woda, DR droga, RS rzeka/strumień):
+  pokrycie   OT_PT**_A  (las, woda, łąki, uprawy, zabudowa, grunty…)            od z8
+  budynki    OT_BUBD_A  (funkcja, liczba kondygnacji — do 2.5D/3D)             od z14
+  komunikacja OT_SK**_L (drogi, jezdnie, ciągi piesze, tory…)                 od z9
+  wody       OT_SW**_L  (rzeki i strumienie, kanały, rowy)                     od z10
+  nazwy      OT_ADMS_P  (miejscowości)                                         od z8
+Atrybuty skrócone: rodzaj, kat (kategoria), klasa, naw (materiał nawierzchni), nazwa, kond (kondygnacje), fun (funkcja ogólna).
+Raport (log i raport.json): pola w paczkach i liczba obiektów dla każdej pary (k, rodzaj) — z niego dopasowujemy styl i „Teren”.
+
+  python3 tools/tiles/bdot.py --woj 24 --out out
+Wymaga GDAL ≥ 3.8 (sterownik PMTiles). Plik większy niż --max-mb dzieli go-pmtiles (pmtiles extract) na części 2×2, 3×3…"""
+import argparse, glob, json, os, re, shutil, subprocess, sys, time, urllib.request, zipfile
+
+BDOT = 'https://opendata.geoportal.gov.pl/bdot10k/schemat2021/GPKG/{woj}/{pow}_GPKG.zip'
+WOJ = {'02': 'dolnośląskie', '04': 'kujawsko-pomorskie', '06': 'lubelskie', '08': 'lubuskie', '10': 'łódzkie', '12': 'małopolskie',
+       '14': 'mazowieckie', '16': 'opolskie', '18': 'podkarpackie', '20': 'podlaskie', '22': 'pomorskie', '24': 'śląskie',
+       '26': 'świętokrzyskie', '28': 'warmińsko-mazurskie', '30': 'wielkopolskie', '32': 'zachodniopomorskie'}
+LAYERS = [  # (wzorzec klasy, warstwa w kafelkach, minzoom)
+    (r'OT_PT([A-Z]{2})_A', 'pokrycie', 8),
+    (r'OT_BU(BD)_A', 'budynki', 14),
+    (r'OT_SK([A-Z]{2})_L', 'komunikacja', 9),
+    (r'OT_SW([A-Z]{2})_L', 'wody', 10),
+    (r'OT_AD(MS)_P', 'nazwy', 8),
+]
+FIELDS = [  # (wzorzec nazwy pola BDOT, krótka nazwa)
+    (r'^rodzaj', 'rodzaj'), (r'^kategori', 'kat'), (r'^klasa', 'klasa'), (r'^material', 'naw'), (r'^nazwa$', 'nazwa'),
+    (r'kondygn', 'kond'), (r'^funogol', 'fun'),
+]
+
+def sh(cmd, check=True):
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if check and r.returncode: raise RuntimeError(f'{cmd[0]}: {r.stderr.strip()[:400]}')
+    return r
+
+def exists(url):
+    for i in range(3):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, method='HEAD'), timeout=60) as r: return r.status == 200
+        except urllib.error.HTTPError as e:
+            if e.code == 404: return False
+        except Exception: pass
+        time.sleep(5)
+    return False
+
+def powiaty(woj):
+    codes = [f'{woj}{n:02d}' for n in list(range(1, 41)) + list(range(61, 81))]
+    found = [c for c in codes if exists(BDOT.format(woj=woj, pow=c))]
+    print(f'województwo {woj} ({WOJ.get(woj, "?")}): {len(found)} powiatów: {" ".join(found)}', flush=True)
+    return found
+
+def layer_info(gpkg):
+    """{warstwa: (pola, kolumna geometrii)}"""
+    out = {}
+    for ln in sh(['ogrinfo', '-q', gpkg], check=False).stdout.splitlines():
+        m = re.match(r'\s*\d+:\s*(\S+)', ln)
+        if not m: continue
+        name = m.group(1); info = sh(['ogrinfo', '-so', gpkg, name], check=False).stdout
+        g = re.search(r'Geometry Column = (\S+)', info)
+        flds = re.findall(r'^(\w+): (?:String|Integer|Integer64|Real|Date|DateTime|Boolean)', info, re.M)
+        out[name] = (flds, g.group(1) if g else 'geom')
+    return out
+
+def collect(woj, pows, tmp, gpkg, report):
+    for p in pows:
+        z = os.path.join(tmp, f'{p}.zip'); d = os.path.join(tmp, p)
+        for i in range(4):
+            try: urllib.request.urlretrieve(BDOT.format(woj=woj, pow=p), z); break
+            except Exception as e: print(f'  {p}: {e} ({i + 1}/4)', file=sys.stderr, flush=True); time.sleep(20)
+        else: print(f'UWAGA: nie pobrano {p}', file=sys.stderr); continue
+        zipfile.ZipFile(z).extractall(d); os.remove(z)
+        n = 0
+        for src in glob.glob(os.path.join(d, '**', '*.gpkg'), recursive=True):
+            for lay, (flds, geom) in layer_info(src).items():
+                for pat, tgt, _ in LAYERS:
+                    m = re.search(pat, lay.upper())
+                    if not m: continue
+                    k = m.group(1); sel = []
+                    report['pola'].setdefault(m.group(0), flds)
+                    for fp, short in FIELDS:
+                        f = next((x for x in flds if re.search(fp, x, re.I)), None)
+                        if f and short not in [s for _, s in sel]: sel.append((f, short))
+                    cols = ', '.join(f'"{f}" AS {s}' for f, s in sel)
+                    sql = f'SELECT "{geom}", \'{k}\' AS k{", " + cols if cols else ""} FROM "{lay}"'
+                    first = not os.path.exists(gpkg)
+                    r = sh(['ogr2ogr', *(['-f', 'GPKG'] if first else ['-update', '-append']), gpkg, src, '-nln', tgt, '-t_srs', 'EPSG:4326',
+                            '-nlt', 'PROMOTE_TO_MULTI', '-skipfailures', '-dialect', 'SQLite', '-sql', sql], check=False)
+                    if r.returncode: print(f'  {p} {lay}: {r.stderr.strip()[:200]}', file=sys.stderr, flush=True)
+                    else: n += 1
+                    break
+        shutil.rmtree(d, ignore_errors=True)
+        print(f'  {p}: {n} warstw', flush=True)
+
+def stats(gpkg, report):
+    for _, tgt, _ in LAYERS:
+        cols = sh(['ogrinfo', '-so', gpkg, tgt], check=False).stdout
+        if 'Feature Count' not in cols: continue
+        has_r = re.search(r'^rodzaj:', cols, re.M)
+        q = f'SELECT k, {"rodzaj" if has_r else "NULL"} AS r, COUNT(*) AS n FROM {tgt} GROUP BY k, r ORDER BY k, n DESC'
+        rows = []
+        for ln in sh(['ogrinfo', '-q', '-dialect', 'SQLite', '-sql', q, gpkg], check=False).stdout.split('OGRFeature')[1:]:
+            v = dict(re.findall(r'^\s*(\w+) \(\w+\) = (.*)$', ln, re.M)); rows.append([v.get('k'), v.get('r'), int(v.get('n', 0))])
+        report['klasy'][tgt] = rows
+        print(f'{tgt}: ' + '; '.join(f'{k}/{r}: {n}' for k, r, n in rows[:60]), flush=True)
+
+def build(gpkg, out):
+    conf = {tgt: {'target_name': tgt, 'minzoom': mz, 'maxzoom': 15} for _, tgt, mz in LAYERS}
+    if os.path.exists(out): os.remove(out)
+    t = time.time()
+    sh(['ogr2ogr', '-f', 'PMTiles', out, gpkg, '-dsco', 'MINZOOM=8', '-dsco', 'MAXZOOM=15', '-dsco', 'CONF=' + json.dumps(conf),
+        '-dsco', 'MAX_SIZE=1500000', '-dsco', 'MAX_FEATURES=300000', '-dsco', 'NAME=BDOT10k', '--config', 'OGR_MVT_ENCODE_FEATURE_ID', 'NO'])
+    print(f'PMTiles: {os.path.getsize(out) / 1e6:.0f} MB w {(time.time() - t) / 60:.0f} min', flush=True)
+
+def bounds(path):
+    h = json.loads(sh(['pmtiles', 'show', path, '--header-json']).stdout)
+    return [h['min_lon'], h['min_lat'], h['max_lon'], h['max_lat']]
+
+def split(path, woj, max_mb, outdir):
+    """części ≤ max_mb: siatka n×n (pmtiles extract kopiuje całe kafelki; na granicy części kafelek bywa w dwóch — Worker bierze pierwszy)"""
+    if os.path.getsize(path) <= max_mb * 1e6:
+        f = f'{woj}.pmtiles'; shutil.move(path, os.path.join(outdir, f)); return [{'file': f, 'bounds': bounds(os.path.join(outdir, f))}]
+    w, s, e, n = bounds(path)
+    for k in range(2, 6):
+        parts = []
+        for i in range(k):
+            for j in range(k):
+                bb = [w + (e - w) * i / k, s + (n - s) * j / k, w + (e - w) * (i + 1) / k, s + (n - s) * (j + 1) / k]
+                f = f'{woj}-{len(parts) + 1}.pmtiles'; o = os.path.join(outdir, f)
+                sh(['pmtiles', 'extract', path, o, '--bbox=' + ','.join(f'{v:.6f}' for v in bb)])
+                parts.append({'file': f, 'bounds': [round(v, 6) for v in bb]})
+        if all(os.path.getsize(os.path.join(outdir, p['file'])) <= max_mb * 1e6 for p in parts): return parts
+        for p in parts: os.remove(os.path.join(outdir, p['file']))
+    raise RuntimeError('nie udało się podzielić pliku')
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--woj', required=True); ap.add_argument('--out', default='out'); ap.add_argument('--max-mb', type=int, default=280)
+    ap.add_argument('--powiaty', default='', help='tylko te powiaty (test)')
+    a = ap.parse_args()
+    woj = a.woj.zfill(2); tmp = os.path.join(a.out, 'tmp'); dst = os.path.join(a.out, 'bdot'); os.makedirs(tmp, exist_ok=True); os.makedirs(dst, exist_ok=True)
+    t0 = time.time(); report = {'woj': woj, 'nazwa': WOJ.get(woj, ''), 'pola': {}, 'klasy': {}}
+    pows = [p.strip() for p in a.powiaty.split(',') if p.strip()] or powiaty(woj)
+    gpkg = os.path.join(tmp, f'bdot_{woj}.gpkg')
+    if os.path.exists(gpkg): os.remove(gpkg)
+    collect(woj, pows, tmp, gpkg, report)
+    print(f'GPKG: {os.path.getsize(gpkg) / 1e6:.0f} MB', flush=True)
+    stats(gpkg, report)
+    full = os.path.join(tmp, f'{woj}_full.pmtiles'); build(gpkg, full)
+    size = os.path.getsize(full)
+    parts = split(full, woj, a.max_mb, dst)
+    entry = {'nazwa': WOJ.get(woj, ''), 'powiaty': len(pows), 'parts': parts, 'bytes': size,
+             'built': time.strftime('%Y-%m-%d'), 'minutes': round((time.time() - t0) / 60)}
+    json.dump(entry, open(os.path.join(dst, f'{woj}.entry.json'), 'w'), ensure_ascii=False)
+    json.dump(report, open(os.path.join(dst, f'{woj}.raport.json'), 'w'), ensure_ascii=False, indent=1)
+    print(f'gotowe: {len(parts)} części, {size / 1e6:.0f} MB, {entry["minutes"]} min', flush=True)
+
+if __name__ == '__main__':
+    main()
