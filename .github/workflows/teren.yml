@@ -1,0 +1,30 @@
+# „Teren” na serwer MeSAR: wysokość (NMT GUGiK 1 m → ok. 12 m) i pokrycie terenu (BDOT10k) dla obszaru grupy, plus bariery (drogi, cieki).
+# Aplikacja liczy z tego nachylenie, zagrożenia terenu, czas pracy w sektorach, czas dojścia, widoczność i łączność.
+# tools/tiles/teren.py → R2: teren/<x>_<y>.bin.gz, teren/manifest.json, osm/bariery_<x>_<y>.json.gz. Uruchamiane ręcznie (dane zmieniają się rzadko).
+name: Teren na serwer
+
+on:
+  workflow_dispatch:
+    inputs:
+      bbox: { description: 'Obszar lon_min,lat_min,lon_max,lat_max', default: '18.82,49.66,19.27,49.96' }
+      powiaty: { description: 'Powiaty BDOT10k (TERYT)', default: '2402,2461,2403,2417,1218' }
+      coverage: { description: 'Pokrycie WCS modelu terenu', default: 'DTM_PL-KRON86-NH_TIFF' }
+
+concurrency: { group: teren, cancel-in-progress: false }
+
+env:
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+jobs:
+  teren:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq gdal-bin && pip install --quiet numpy pillow
+      - run: gdalinfo --version
+      - name: Teren, pokrycie, bariery i wgranie do R2
+        run: |
+          python3 tools/tiles/teren.py --bbox "${{ inputs.bbox }}" --powiaty "${{ inputs.powiaty }}" --coverage "${{ inputs.coverage }}" --out out \
+            --upload 'npx --yes wrangler@4 r2 object put "mesar-tiles/{name}" --file "{file}" --remote'

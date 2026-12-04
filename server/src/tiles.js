@@ -22,7 +22,15 @@ class R2Source {
 }
 
 const OSM_RE = /^\/tiles\/osm\/([a-z0-9_]{1,32})\.json$/;   // kategorie obiektów oraz sieć dróg: drogi, drogi_<x>_<y>
+const TEREN_RE = /^\/tiles\/teren\/(?:(manifest)\.json|(\d{1,5})_(\d{1,5})\.bin)$/;   // paczka „Teren” (workflow „Teren na serwer”): wysokość + pokrycie, siatka z13
 export async function tilesRoute(req, env, url, ctx) {
+  const tm = url.pathname.match(TEREN_RE);
+  if (tm) {
+    const o = env.TILES && await env.TILES.get(tm[1] ? 'teren/manifest.json' : `teren/${tm[2]}_${tm[3]}.bin.gz`);
+    if (!o) return new Response('poza obszarem', { status: 404, headers: { ...cors, 'cache-control': 'public, max-age=600' } });
+    return tm[1] ? new Response(o.body, { headers: { ...cors, 'content-type': 'application/json', 'cache-control': 'public, max-age=600' } })
+      : new Response(o.body, { encodeBody: 'manual', headers: { ...cors, 'content-type': 'application/octet-stream', 'content-encoding': 'gzip', 'cache-control': 'public, max-age=86400' } });
+  }
   const om = url.pathname.match(OSM_RE);
   if (om) { // obiekty OSM dla obszaru grupy (workflow „Obiekty OSM na serwer”), gzip
     const o = env.TILES && await env.TILES.get(`osm/${om[1]}.json.gz`);
