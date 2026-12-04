@@ -114,8 +114,11 @@ def build(gpkg, out):
     print(f'PMTiles: {os.path.getsize(out) / 1e6:.0f} MB w {(time.time() - t) / 60:.0f} min', flush=True)
 
 def bounds(path):
-    h = json.loads(sh(['pmtiles', 'show', path, '--header-json']).stdout)
-    return [h['min_lon'], h['min_lat'], h['max_lon'], h['max_lat']]
+    """zasięg pliku PMTiles z nagłówka (biblioteka pmtiles; go-pmtiles zmieniał nazwy pól w --header-json)"""
+    from pmtiles.reader import Reader, MmapSource
+    with open(path, 'rb') as f:
+        h = Reader(MmapSource(f)).header()
+    return [round(h['min_lon_e7'] / 1e7, 6), round(h['min_lat_e7'] / 1e7, 6), round(h['max_lon_e7'] / 1e7, 6), round(h['max_lat_e7'] / 1e7, 6)]
 
 def split(path, woj, max_mb, outdir):
     """części ≤ max_mb: siatka n×n (pmtiles extract kopiuje całe kafelki; na granicy części kafelek bywa w dwóch — Worker bierze pierwszy)"""
@@ -146,6 +149,7 @@ def main():
     if os.path.exists(gpkg): os.remove(gpkg)
     collect(woj, pows, tmp, gpkg, report)
     print(f'GPKG: {os.path.getsize(gpkg) / 1e6:.0f} MB', flush=True)
+    for k, f in sorted(report['pola'].items()): print(f'pola {k}: {" ".join(f)}', flush=True)
     stats(gpkg, report)
     full = os.path.join(tmp, f'{woj}_full.pmtiles'); build(gpkg, full)
     size = os.path.getsize(full)
