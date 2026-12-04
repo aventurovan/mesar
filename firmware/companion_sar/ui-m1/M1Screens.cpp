@@ -234,15 +234,16 @@ void nav(Adafruit_GFX& g, const char* title, const char* right, int arr, const c
   bar2(g, l, r);
 }
 
-void message(Adafruit_GFX& g, const char* hhmm, const char* txt, int idx, int n, bool acked) {
-  clear(g); hdrInv(g, "DOWÓDCA", hhmm);
+// wpis dziennika: kind 0 = wiadomość dowódcy (można potwierdzić), 1 = rozkaz, 2 = czat
+void message(Adafruit_GFX& g, const char* hhmm, const char* txt, int idx, int n, bool acked, uint8_t kind) {
+  clear(g); hdrInv(g, n <= 0 ? "DZIENNIK" : kind == 1 ? "ROZKAZ" : kind == 2 ? "CZAT" : "DOWÓDCA", hhmm);
   char b[40];
-  if (n <= 0) { text(g, 100, 96, &M1_B16, "Brak wiadomości", 1); bar2(g, "Wróć", ""); return; }
+  if (n <= 0) { text(g, 100, 96, &M1_B16, "Dziennik jest pusty", 1); bar2(g, "Wróć", ""); return; }
   char ln[4][40]; int k = wrap(&M1_B16, txt, 188, ln, 4);
   int y = 92 - (k - 1) * 11;
   for (int i = 0; i < k; i++) text(g, 100, y + i * 22, &M1_B16, ln[i], 1);
-  snprintf(b, sizeof(b), "wiadomość %d z %d%s", idx + 1, n, acked ? " · przyjęta" : ""); text(g, 100, 164, &M1_R12, b, 1);
-  bar2(g, n > 1 ? "Lista" : "Wróć", acked ? "" : "Przyjąłem");
+  snprintf(b, sizeof(b), "wpis %d z %d%s", idx + 1, n, acked ? " · przyjęta" : ""); text(g, 100, 164, &M1_R12, b, 1);
+  bar2(g, idx + 1 < n ? "Starsze" : "Wróć", kind != 0 || acked ? "" : "Przyjąłem");
 }
 
 void battery(Adafruit_GFX& g, uint8_t id, uint8_t pct, bool reported) {

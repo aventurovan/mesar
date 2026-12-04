@@ -48,7 +48,7 @@ Podgląd ekranów bez urządzenia: `sh firmware/tools/m1sim/run.sh` → `out/ekr
 
 **Akcja:** radio dołącza samo, gdy usłyszy ramkę AKCJA od dowódcy. Bez akcji nie wysyła meldunków, bo nie zna punktu bazowego.
 
-## Companion SAR (Elecrow ThinkNode M1) — firmware 0.5.0
+## Companion SAR (Elecrow ThinkNode M1) — firmware 0.6.0
 
 Ta sama logika SAR co w Wio Tracker L1 (`SarCore`), osobny ekran `companion_sar/ui-m1/` według makiety zatwierdzonej 3.12.2026. Companion MeshCore w presecie **SF6** (869,618 MHz, BW 62,5 kHz), Bluetooth do aplikacji MeSAR; kanał akcji (prywatny, z kluczem) ustawia aplikacja.
 
@@ -62,14 +62,15 @@ Baza 1.19 jest dla M1 konieczna: w 1.18 drugi przycisk miał zły pin (11 zamias
 **Ekrany:**
 - **Start:** logo MeSAR, w odwróconym pasku „Ratownik N · fw wersja” (4 s albo do naciśnięcia).
 - **Główny:** pasek `R3·S2` (ratownik, sektor), kreski zasięgu z SNR w dB, satelita z liczbą satelitów, bateria z procentami. Niżej status, strzałka i odległość do wozu, „słyszany N min”, na dole ostatnia wiadomość dowódcy albo komunikat. Bez akcji: PIN Bluetooth do parowania.
-- **Meldunek (▼):** Ślad / przedmiot, Wsparcie, Odnaleziono, Wezwij do mnie, Teren niedostępny, Status, Wiadomości, Ustawienia. Meldunek trzeba potwierdzić w 5 s (pierścień), inaczej się anuluje.
-- **Status:** Gotowy, Szuka, Przerwa (kod 0x24, nowy), Wraca, Koniec pracy.
+- **Menu (▼) — od 0.6.0 skrócone do minimum** (ratownik i tak ma telefon): **SOS, Odnaleziony, Wsparcie**, Dziennik, Ustawienia. Meldunek trzeba potwierdzić w 5 s (pierścień), inaczej się anuluje. SOS z menu też pyta o potwierdzenie; przytrzymanie ● 3 s wysyła SOS od razu. Zniknęły: Ślad / przedmiot, Wezwij do mnie, Teren niedostępny i wybór statusu (status ustawia aplikacja, radio go tylko pokazuje).
 - **SOS:** cały ekran w negatywie, potwierdzenie dowódcy, liczba wysłań, godzina i współrzędne.
 - **Czuwak, Poza sektorem, SOS innego ratownika:** pełny ekran z odliczaniem albo strzałką i odległością. „Idę” wysyła meldunek 0x09 z numerem ratownika; „Wiem” wycisza „poza sektorem” do powrotu, „Zamknij” na 5 min.
-- **Wiadomość dowódcy:** pełny tekst, pamięć 3 ostatnich; „Przyjąłem” wysyła meldunek „Wszystko OK” (0x08).
+- **Dziennik (0.6.0):** 10 ostatnich wpisów — wiadomości dowódcy („DOWÓDCA”, do 63 znaków, „Przyjąłem” wysyła meldunek „Wszystko OK” 0x08), rozkazy („ROZKAZ”: przydział sektora, zespół, nowa akcja, koniec akcji) i czat akcji / wiadomości prywatne („CZAT”). ▼ pokazuje starsze wpisy. Dziennik jest w pamięci radia — znika po wyłączeniu i przy nowej akcji.
+- **Każda wiadomość = głośny sygnał i wybudzenie ekranu (0.6.0):** nowy wpis dziennika gra długi sygnał w paśmie, gdzie brzęczyk jest najgłośniejszy (ok. 2,6–3,5 kHz), włącza podświetlenie na 30 s i pokazuje wpis na całym ekranie (także z menu i ustawień). Dopóki nikt nie naciśnie przycisku, sygnał wraca po 30 i 90 s. Ustawienie Dźwięk → „wyłączony” wycisza także to; „tylko alarmy” — nie.
 - **Bateria:** alarm przy 20% i 10% + meldunek „Niska bateria” do dowódcy; przy 3,3 V radio samo się wyłącza.
 - **Podświetlenie:** włącza się na 15 s po każdym naciśnięciu przycisku, przy zdarzeniu (30 s przy alarmie) i przez cały czuwak; Ustawienia → Podświetlenie: auto 15 s / wyłączone / stałe. (W 0.3.0 nie świeciło wcale: w MeshCore 1.19 sterownik sam go nie włącza.)
-- **Ustawienia:** Dźwięk (włączony / tylko alarmy / wyłączony), Podświetlenie, GPS co (wg dowódcy / 15 s / 30 s / 1 min / 2 min), Ręka, Obrót ekranu, Wiadomości, Discovery, Wyłącz radio.
+- **Ustawienia:** Dźwięk (włączony / tylko alarmy / wyłączony), Podświetlenie, **GPS (włącz / wyłącz)**, GPS co (wg dowódcy / 15 s / 30 s / 1 min / 2 min), Ręka, Obrót ekranu, Discovery, Wyłącz radio.
+- **GPS — dlaczego nie było satelitów:** MeshCore ma GPS domyślnie **wyłączony w ustawieniach radia** (`gps_enabled = 0`) i suwak z boku sam go nie włącza — suwak tylko pozwala. Od 0.6.0 nowe radio ma GPS włączony, a w Ustawieniach jest pozycja „GPS” z podpowiedzią: „wyłączony”, „suwak wył.” (suwak z boku obudowy), „szuka sat.” / „szuka · 3 sat”, „wł. · 9 sat”. Radio wgrane wcześniej pamięta stare ustawienie — trzeba raz włączyć GPS w Ustawieniach (albo z aplikacji: Ustawienia radia → GPS w radiu). Pierwsze złapanie satelitów na dworze trwa do kilku minut.
 - **Discovery:** zapytanie discover (zero-hop) o przekaźniki; lista do 3 najlepiej słyszanych z SNR — tylko przekaźniki, które mają „MeSAR” w nazwie (nazwa z kontaktów radia). Radio pyta też samo co 5 min, gdy w akcji przez 5 min nie przyszedł żaden pakiet od dowódcy.
 - **Wyłączony:** logo i „Znalazłeś? OSP Stare Bielsko, tel. 33 815 93 91” — rysowany przy „Wyłącz radio” i przy samoczynnym wyłączeniu (e-papier trzyma obraz bez prądu). Wyłączenie suwakiem zasilania tego ekranu nie narysuje.
 

@@ -24,7 +24,7 @@ public:
   void loop() override;
 
 private:
-  enum Scr : uint8_t { S_START, S_HOME, S_MENU, S_CONFIRM, S_STATUS, S_MSG, S_SET, S_DISC };
+  enum Scr : uint8_t { S_START, S_HOME, S_MENU, S_CONFIRM, S_MSG, S_SET, S_DISC };
   enum Alert : uint8_t { A_NONE, A_SOS, A_CZUWAK, A_SOS_OTHER, A_OUTSIDE, A_BATT };
   struct Btn { uint8_t pin; bool down, done; unsigned long t0; };
 
@@ -33,7 +33,8 @@ private:
   NodePrefs* _prefs = NULL;
   Scr _scr = S_START;
   Alert _alert = A_NONE;
-  int _sel = 0, _st_sel = 0, _set_sel = 0, _msg_i = 0;
+  int _sel = 0, _set_sel = 0, _msg_i = 0;
+  uint16_t _log_seen = 0; unsigned long _msg_at = 0; uint8_t _msg_rem = 0;   // dziennik: ostatnio widziany wpis, przypomnienia o nieodebranej wiadomości
   uint8_t _confirm_code = 0;
   bool _dirty = true, _full = true;
   unsigned long _next_render = 0, _input_at = 0, _note_until = 0, _confirm_until = 0, _off_arm_until = 0, _start_until = 0, _sig_at = 0, _batt_at = 0, _last_render = 0, _light_until = 0;

@@ -41,7 +41,7 @@ namespace m1 {
   void sos(Adafruit_GFX& g, bool acked, int sent, const char* hhmm, bool fix, int32_t lat_e6, int32_t lon_e6);
   void czuwak(Adafruit_GFX& g, uint8_t id, int left_s, int total_s);
   void nav(Adafruit_GFX& g, const char* title, const char* right, int arrow, const char* dir, long dist_m, const char* sub, const char* l, const char* r);
-  void message(Adafruit_GFX& g, const char* hhmm, const char* text, int idx, int n, bool acked);
+  void message(Adafruit_GFX& g, const char* hhmm, const char* text, int idx, int n, bool acked, uint8_t kind = 0);   // wpis dziennika radia
   void battery(Adafruit_GFX& g, uint8_t id, uint8_t pct, bool reported);
   void settings(Adafruit_GFX& g, int sel, int n, const char* const* names, const char* const* values, const char* r);
   void discovery(Adafruit_GFX& g, const Rpt* items, int n, const char* last_hhmm, bool searching);

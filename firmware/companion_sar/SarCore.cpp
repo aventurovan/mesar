@@ -216,7 +216,13 @@ bool SarCore::reportRef(uint8_t code, uint8_t ref) { _rep_ref = ref; return repo
 bool SarCore::going() { return _sos_from ? reportRef(sar::GOING, _sos_from) : false; }
 bool SarCore::lowBatt() { return report(sar::LOW_BATT); }
 bool SarCore::getMsg(int i, Msg& m) { if (i < 0 || i >= _msg_n) return false; m = _msgs[i]; return true; }
-bool SarCore::ackMsg(int i) { if (i < 0 || i >= _msg_n || _msgs[i].acked) return false; if (!report(sar::OK)) return false; _msgs[i].acked = true; return true; }
+void SarCore::logAdd(uint8_t kind, const char* text) {
+  for (int i = SAR_LOG_N - 1; i > 0; i--) _msgs[i] = _msgs[i - 1];
+  if (_msg_n < SAR_LOG_N) _msg_n++;
+  strncpy(_msgs[0].text, text ? text : "", sizeof(_msgs[0].text) - 1); _msgs[0].text[sizeof(_msgs[0].text) - 1] = 0;
+  _msgs[0].rtc = the_mesh.getRTCClock()->getCurrentTime(); _msgs[0].acked = false; _msgs[0].kind = kind; _log_seq++;
+}
+bool SarCore::ackMsg(int i) { if (i < 0 || i >= _msg_n || _msgs[i].acked || _msgs[i].kind != 0) return false; if (!report(sar::OK)) return false; _msgs[i].acked = true; return true; }
 // --- pozycja wozu z advertu przekaźnika (MeshCore 1.19: repeater z GPS i „advert.loc share”) ---
 void SarCore::onAdvert(const uint8_t* pk, int32_t lat, int32_t lon) {
   if (!_car_pk_ok || memcmp(pk, _car_pk, 6) != 0 || (lat == 0 && lon == 0)) return;
@@ -323,11 +329,11 @@ void SarCore::onFrame(const uint8_t* f, int n, float snr) {
       if (dl < 12) return;
       uint16_t aid = d[0] | (d[1] << 8);
       uint8_t flags = d[11];
-      if (flags & 2) { if (_action && aid == _action_id) { _action = false; event("Akcja zakończona"); } return; }
+      if (flags & 2) { if (_action && aid == _action_id) { _action = false; event("Akcja zakończona"); logAdd(1, "Akcja zakończona"); } return; }
       bool fresh = !_action || aid != _action_id;
       _action = true; _action_id = aid; _base_lat = r32(d + 2); _base_lon = r32(d + 6); _interval = d[10] ? d[10] : 60;
       _action_heard = millis();
-      if (fresh) { _sector = 0; _sos.on = false; _rep.on = false; _pos_at = 0; _msg_n = 0; _car_ms = millis(); event("Nowa akcja — dołączono"); }
+      if (fresh) { _sector = 0; _sos.on = false; _rep.on = false; _pos_at = 0; _msg_n = 0; _car_ms = millis(); event("Nowa akcja — dołączono"); logAdd(1, "Nowa akcja — dołączono"); }
       break;
     }
     case sar::ACK:
@@ -354,7 +360,7 @@ void SarCore::onFrame(const uint8_t* f, int n, float snr) {
     case sar::SECTOR:
       // protokół 0.2: bajt 1 = numer zespołu, któremu przydzielono sektor
       if (dl >= 2 && _team && d[1] == _team) {
-        if (_sector != d[0]) { _sector = d[0]; char t[32]; snprintf(t, sizeof(t), "Przydział: sektor %d", d[0]); event(t); }
+        if (_sector != d[0]) { _sector = d[0]; char t[32]; snprintf(t, sizeof(t), "Przydział: sektor %d", d[0]); event(t); logAdd(1, t); }
         // obrys: n punktów, każdy i16 wschód, i16 północ (jednostka 5 m) względem bazy akcji
         int np = dl >= 3 ? d[2] : 0; if (np > 5) np = 5;
         if (np >= 3 && dl >= 3 + np * 4) {
@@ -368,16 +374,16 @@ void SarCore::onFrame(const uint8_t* f, int n, float snr) {
       if (dl >= 4 && from == 0) {
         int k = d[3]; bool in = false;
         for (int i = 0; i < k && 4 + i < dl; i++) if (d[4 + i] == _id) in = true;
-        if (in && _team != d[0]) { _team = d[0]; save(); char t[32]; snprintf(t, sizeof(t), "Zespół %d%s", d[0], d[2] == _id ? " (nawigator)" : ""); event(t); }
-        else if (!in && _team == d[0]) { _team = 0; _sector = 0; save(); event("Wypisano z zespołu"); }
+        if (in && _team != d[0]) { _team = d[0]; save(); char t[32]; snprintf(t, sizeof(t), "Zespół %d%s", d[0], d[2] == _id ? " (nawigator)" : ""); event(t); logAdd(1, t); }
+        else if (!in && _team == d[0]) { _team = 0; _sector = 0; save(); event("Wypisano z zespołu"); logAdd(1, "Wypisano z zespołu"); }
       }
       break;
     case sar::REPORT:
       if (from == 0 && dl >= 8 && d[6] == sar::TEXT) {
-        int tl = dl - 8; if (tl > (int) sizeof(_msg) - 1) tl = sizeof(_msg) - 1;
-        memcpy(_msg, d + 8, tl); _msg[tl] = 0;
-        _msgs[2] = _msgs[1]; _msgs[1] = _msgs[0]; if (_msg_n < 3) _msg_n++;
-        strncpy(_msgs[0].text, _msg, sizeof(_msgs[0].text) - 1); _msgs[0].text[sizeof(_msgs[0].text) - 1] = 0; _msgs[0].rtc = _car_heard; _msgs[0].acked = false;
+        char full[64]; int fl = dl - 8; if (fl > (int) sizeof(full) - 1) fl = sizeof(full) - 1;
+        memcpy(full, d + 8, fl); full[fl] = 0;
+        strncpy(_msg, full, sizeof(_msg) - 1); _msg[sizeof(_msg) - 1] = 0;   // skrót na ekran główny
+        logAdd(0, full);
         char t[40]; snprintf(t, sizeof(t), "Dowódca: %s", _msg); event(t);
       }
       break;

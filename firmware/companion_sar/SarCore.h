@@ -16,7 +16,8 @@
 #include <Arduino.h>
 #include <Mesh.h>
 
-#define SAR_FW_VERSION "0.5.0"
+#define SAR_FW_VERSION "0.6.0"
+#define SAR_LOG_N 10   // dziennik radia: tyle ostatnich wiadomości i rozkazów dowódcy
 
 namespace sar {
   enum Type : uint8_t { POS = 1, REPORT = 2, ACK = 3, APEL = 4, APEL_REPLY = 5, SOS = 6, SOS_END = 7, SECTOR = 8, SECTOR_STATUS = 9, ACTION = 10, TEAM = 0x10, HELLO = 0x11 };
@@ -50,7 +51,7 @@ struct SarView {
   bool link_ok;              // jest odczyt łącza młodszy niż 10 min
   int8_t link_snr_x4;        // SNR ostatniego pakietu SAR albo odpowiedzi discover
   uint16_t link_age_s;       // ile sekund temu
-  uint8_t msg_n;             // ile wiadomości dowódcy w pamięci (0..3)
+  uint8_t msg_n;             // ile wpisów w dzienniku radia (0..SAR_LOG_N)
   bool heading_ok;           // znany kierunek marszu (z kolejnych pozycji GPS, tylko w ruchu)
   uint16_t heading;          // kierunek marszu, stopnie od północy
   bool car_pos;              // „do wozu” liczone do pozycji z advertu przekaźnika wozu (inaczej do punktu bazowego akcji)
@@ -80,7 +81,10 @@ public:
   void poke();                          // ktos obsluguje radio (przycisk) — czuwak: „jestem OK”
   static const char* dir8(int brg);     // N, NE, E… z kierunku w stopniach
   // --- ekran ThinkNode M1 (0.2.0) ---
-  struct Msg { char text[24]; uint32_t rtc; bool acked; };
+  // wpis dziennika: kind 0 = wiadomość dowódcy (da się potwierdzić „Przyjąłem”), 1 = rozkaz (przydział sektora, zespół, akcja), 2 = czat / inna wiadomość
+  struct Msg { char text[64]; uint32_t rtc; bool acked; uint8_t kind; };
+  void logAdd(uint8_t kind, const char* text);   // dopisz wpis do dziennika (najnowszy ma numer 0)
+  uint16_t logSeq() const { return _log_seq; }   // rośnie z każdym wpisem — ekran po tym poznaje nową wiadomość
   struct Rpt { uint8_t pk[4]; char name[14]; int8_t snr_x4; };
   bool getMsg(int i, Msg& m);           // 0 = najnowsza
   bool ackMsg(int i);                   // „Przyjąłem” → meldunek „Wszystko OK” do dowódcy
@@ -126,7 +130,7 @@ private:
   // ekran M1: łącze, discover, wiadomości, ustawienia
   int8_t _link_snr = 0; unsigned long _link_ms = 0, _car_ms = 0;
   Rpt _rpt[4]; uint8_t _rpt_n = 0; uint32_t _disc_tag = 0, _disc_rtc = 0; unsigned long _disc_ms = 0;
-  Msg _msgs[3]; uint8_t _msg_n = 0;
+  Msg _msgs[SAR_LOG_N]; uint8_t _msg_n = 0; uint16_t _log_seq = 0;
   uint8_t _ui[5] = { 0, 0, 0, 0, 0 };
   uint8_t _rep_ref = 0; uint32_t _sos_rtc = 0; uint16_t _out_brg = 0;
   // kierunek marszu z GPS
