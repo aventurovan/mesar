@@ -85,6 +85,30 @@ export class GLMap {
   remove() { for (const m of this._marks.values()) for (const x of m) x.remove(); this._marks.clear(); this.gl.remove(); this._el.classList.remove('glmap'); this._removed = true; return this; }
   get _animatingZoom() { return this.gl.isZooming(); }
   set _animatingZoom(v) { /* Leaflet: obejście animacji zoomu — w MapLibre bez znaczenia */ }
+  /* ---------- widok 3D: teren z wysokości (NMT MeSAR / Terrarium), budynki BDOT10k podniesione wg kondygnacji, niebo ----------
+   * Kształty i znaczniki aplikacji leżą na terenie (MapLibre). Włącz/wyłącz: set3D(true|false); stan w is3D(). */
+  is3D() { return !!this._3d; }
+  set3D(on) {
+    this._3d = !!on;
+    if (!this._ready) { this.gl.once('load', () => this.set3D(this._3d)); return this; }
+    const gl = this.gl, U = glUrls();
+    if (on) {
+      if (!gl.getSource('dem3d')) gl.addSource('dem3d', { type: 'raster-dem', tiles: [U.dem], encoding: 'terrarium', tileSize: 256, maxzoom: 13 });
+      if (!gl.getSource('bud3d')) gl.addSource('bud3d', { type: 'vector', tiles: [U.bdot], minzoom: 8, maxzoom: 15 });
+      if (!gl.getLayer('bud3d')) gl.addLayer({ id: 'bud3d', type: 'fill-extrusion', source: 'bud3d', 'source-layer': 'budynki', minzoom: 14, paint: {
+        'fill-extrusion-color': '#b9b2a8', 'fill-extrusion-opacity': 0.9, 'fill-extrusion-base': 0,
+        'fill-extrusion-height': ['*', 3.2, ['max', 1, ['to-number', ['coalesce', ['get', 'kond'], 1], 1]]] } }, this._before());
+      gl.setTerrain({ source: 'dem3d', exaggeration: 1.4 });
+      try { gl.setSky({ 'sky-color': '#9cc9ef', 'horizon-color': '#dfeefa', 'fog-color': '#dfeefa', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.5, 'fog-ground-blend': 0.6 }); } catch { /* starsze MapLibre */ }
+      if (gl.getPitch() < 30) gl.easeTo({ pitch: 60, duration: 600 });
+    } else {
+      gl.setTerrain(null);
+      if (gl.getLayer('bud3d')) gl.removeLayer('bud3d');
+      gl.easeTo({ pitch: 0, duration: 400 });
+    }
+    this.fire('rotate');
+    return this;
+  }
   getBearing() { return this.gl.getBearing(); }
   resetNorth() { this.gl.easeTo({ bearing: 0, pitch: 0, duration: 400 }); return this; }
   /* ---------- podkład i nakładki: te same warstwy co w Leaflet (maps.js applyLayers), tu zamieniane na źródła MapLibre ---------- */

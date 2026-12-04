@@ -8,12 +8,13 @@ class Q(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 srv = http.server.ThreadingHTTPServer(('127.0.0.1', 8833), functools.partial(Q, directory=WWW)); threading.Thread(target=srv.serve_forever, daemon=True).start()
 im = Image.new('RGB', (256, 256), (200, 210, 190)); b = io.BytesIO(); im.save(b, 'PNG'); PNG = b.getvalue()
+im = Image.new('RGB', (256, 256), (129, 144, 0)); b = io.BytesIO(); im.save(b, 'PNG'); DEMPNG = b.getvalue()   # Terrarium: 400 m
 INIT = re.search(r'add_init_script\("(.*)"\)', open(os.path.join(T, 'full_demo_test.py'), encoding='utf-8').read().split('# --- dowódca ---')[1]).group(1)
 INIT = INIT.replace("localStorage.clear();", "localStorage.clear(); localStorage.setItem('mesar.glMap','true');")
 with sync_playwright() as p:
     br = p.chromium.launch(args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']); errs = []
     c = br.new_page(viewport={'width': 1440, 'height': 880}); c.on('pageerror', lambda e: errs.append(str(e) + ' @ ' + (e.stack or '')[:600])); c.on('dialog', lambda d: d.accept())
-    c.route(re.compile(r'.*(tile|WMS|wms|terrarium|MapServer|tiles/).*'), lambda r: r.fulfill(status=200, body=PNG, headers={'content-type': 'image/png', 'access-control-allow-origin': '*'}))
+    c.route(re.compile(r'.*(tile|WMS|wms|terrarium|MapServer|tiles/).*'), lambda r: r.fulfill(status=200, body=DEMPNG if re.search(r'terrarium|/tiles/nmt/', r.request.url) else PNG, headers={'content-type': 'image/png', 'access-control-allow-origin': '*'}))
     c.add_init_script(INIT); c.goto('http://127.0.0.1:8833/index.html'); c.wait_for_timeout(800)
     assert c.evaluate('!!window.maplibregl'), 'MapLibre nie wczytany'
     c.click('#fullDemoBtn'); c.wait_for_timeout(9000)
@@ -50,6 +51,14 @@ with sync_playwright() as p:
     c.click('[data-ms=north]'); c.wait_for_timeout(800)
     assert abs(c.evaluate('window.mesarMap.getBearing()')) < 0.5, 'kompas nie wrócił na północ'
     c.screenshot(path=os.path.join(T, 'out', 'nowa_mapa_nakladki.png'))
+    # widok 3D: teren z wysokości, budynki podniesione, pochylenie; znaczniki dalej na mapie; wyłączenie
+    c.click('[data-ms=d3]'); c.wait_for_timeout(1500)
+    s3 = c.evaluate("(() => { const g = window.mesarMap.gl; return { t: !!g.getTerrain(), p: g.getPitch(), b: !!g.getLayer('bud3d'), m: document.querySelectorAll('#map .maplibregl-marker').length, on: !!document.querySelector('[data-ms=d3].on') }; })()")
+    assert s3['t'] and s3['p'] > 30 and s3['b'] and s3['m'] > 10 and s3['on'], s3
+    assert c.evaluate("JSON.parse(localStorage.getItem('mesar.gl3d'))") is True
+    c.screenshot(path=os.path.join(T, 'out', 'nowa_mapa_3d.png'))
+    c.click('[data-ms=d3]'); c.wait_for_timeout(900)
+    assert not c.evaluate('!!window.mesarMap.gl.getTerrain()'), 'teren 3D nie wyłączony'
     assert not errs, errs
     br.close()
 srv.shutdown(); print('NOWA MAPA OK')

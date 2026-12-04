@@ -349,7 +349,7 @@ function ensureMap(el) {
   layers = L.layerGroup().addTo(map);
   terLayer = L.layerGroup().addTo(map); terDraw();
   map.on('zoomend', () => { if (me.isCmd && oneMap()) updateMap(); });
-  if (GL_MAP) window.mesarMap = map;   // nowa mapa: dostęp z testów i konsoli
+  if (GL_MAP) { window.mesarMap = map; if (store.get('gl3d', false)) map.set3D(true); }   // nowa mapa: dostęp z testów i konsoli; widok 3D zapamiętany
   if (map.getBearing) map.on('rotate', () => { const ic = document.getElementById('northIc'); if (ic) ic.style.transform = `rotate(${-map.getBearing()}deg)`; const b = ic && ic.closest('button'); if (b) b.classList.toggle('on', Math.abs(map.getBearing()) > 1 || map.gl.getPitch() > 1); });
   map.on('moveend', () => { if (me.isCmd && (drawPts || linePts || areaPts)) loadSnap(); });
   map.on('click', (e) => {
@@ -1482,7 +1482,7 @@ function mapSide() {
       [`<path d="M-16 0h32" stroke="${MK.cy}" stroke-width="14" opacity=".25"/><path d="M-16 0h32" stroke="${MK.cy}" stroke-width="2.5"/>`, 'Ślad i bufor pokrycia'],
     ].map(([g, t]) => `<div class="legrow"><svg width="40" height="36" viewBox="-20 -18 40 36" aria-hidden="true">${g}</svg><span>${t}</span></div>`).join('')}</div>`
     : sidePop === 'szuk' ? '<div class="mspop"><div class="sec">Szukaj na mapie</div><div class="row"><input id="msQ" placeholder="adres albo współrzędne" aria-label="Adres albo współrzędne"><button class="btn small acc" id="msGo">Pokaż</button></div><div id="msRes" class="t12 muted">Współrzędne (DD, DMS, UTM, MGRS) działają bez internetu.</div></div>' : '';
-  return `<div class="mside"><div class="grp">${ib('szuk', RIC.szuk, 'Szukaj adresu lub współrzędnych')}${ib('vis', RIC.oko, 'Co widać na mapie')}${ib('fit', RIC.fit, 'Dopasuj do całej akcji (F)')}${ib('druk', RIC.druk, 'Drukuj mapę')}${ib('foto', '<rect x="3" y="6" width="18" height="13" rx="2"/><circle cx="12" cy="12.5" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/>', 'Zdjęcia z terenu')}${ib('leg', '<path d="M5 6h2M5 12h2M5 18h2M11 6h8M11 12h8M11 18h8"/>', 'Legenda symboli')}</div>${GL_MAP ? `<div class="grp">${ib('north', '<g id="northIc" style="transform-origin:12px 12px;transform:rotate(${map && map.getBearing ? -map.getBearing() : 0}deg)"><path d="M12 3l4.5 9h-9z" fill="currentColor" stroke="none"/><path d="M12 21l-4.5-9h9z"/></g>', 'Północ u góry (obróć mapę prawym przyciskiem albo dwoma palcami)')}</div>` : ''}<div class="grp">${ib('in', RIC.plus, 'Przybliż')}${ib('out', RIC.minus, 'Oddal')}</div></div>${pop}`;
+  return `<div class="mside"><div class="grp">${ib('szuk', RIC.szuk, 'Szukaj adresu lub współrzędnych')}${ib('vis', RIC.oko, 'Co widać na mapie')}${ib('fit', RIC.fit, 'Dopasuj do całej akcji (F)')}${ib('druk', RIC.druk, 'Drukuj mapę')}${ib('foto', '<rect x="3" y="6" width="18" height="13" rx="2"/><circle cx="12" cy="12.5" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/>', 'Zdjęcia z terenu')}${ib('leg', '<path d="M5 6h2M5 12h2M5 18h2M11 6h8M11 12h8M11 18h8"/>', 'Legenda symboli')}</div>${GL_MAP ? `<div class="grp">${ib('d3', '<text x="12" y="16" text-anchor="middle" font-size="11" font-weight="800" fill="currentColor" stroke="none">3D</text>', 'Widok 3D: teren i budynki (pochylenie: prawy przycisk albo dwa palce)').replace('class="', `class="${map && map.is3D && map.is3D() ? 'on ' : ''}`)}${ib('north', '<g id="northIc" style="transform-origin:12px 12px;transform:rotate(${map && map.getBearing ? -map.getBearing() : 0}deg)"><path d="M12 3l4.5 9h-9z" fill="currentColor" stroke="none"/><path d="M12 21l-4.5-9h9z"/></g>', 'Północ u góry (obróć mapę prawym przyciskiem albo dwoma palcami)')}</div>` : ''}<div class="grp">${ib('in', RIC.plus, 'Przybliż')}${ib('out', RIC.minus, 'Oddal')}</div></div>${pop}`;
 }
 async function mapSearch() {
   const q = ($('msQ') || {}).value || '', res = $('msRes'); if (!q.trim() || !map) return;
@@ -1501,6 +1501,7 @@ function bindSide() {
     const k = b.dataset.ms;
     if (k === 'in') return map && map.zoomIn(); if (k === 'out') return map && map.zoomOut();
     if (k === 'north') return map && map.resetNorth && map.resetNorth();
+    if (k === 'd3') { if (!map || !map.set3D) return; const on = !map.is3D(); store.set('gl3d', on); map.set3D(on); b.classList.toggle('on', on); return; }
     if (k === 'fit') { fittedAll = -1; return fitAll(); }
     if (k === 'druk') return app.querySelector('[data-mt="mapa:printBtn"]')?.click();
     if (k === 'foto') return phWin.open ? phClose() : phOpen();
