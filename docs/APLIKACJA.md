@@ -521,3 +521,10 @@ Test: `app/tests/sektory_plan_test.py`.
 - **Podziel obszar na sektory** (Sektory): obrys 3–20 punktów, ludzie, odstęp, cel minut na sektor → podgląd z czasem każdego kawałka, cięcia wzdłuż dróg/ścieżek/cieków (BDOT10k, zapas OSM), każdy sektor ≤ 5 narożników, najwyżej 20 sektorów; „Utwórz” tworzy sektory (przed akcją jako plan).
 - **Teren** (nowy tryb mapy): zagrożenia terenu (stoki od progu, woda, bagna), czas dojścia ratowników 15/30/60 min z punktu albo od wozu (Tobler + teren), widoczność z punktu (1,7 m / 8 m / dron 120 m, promień 3 km), łącze radiowe 869 MHz z profilem, krzywizną Ziemi i strefą Fresnela (antena 2/8/15 m). Model: `js/teren.js`, dane — patrz INFRASTRUKTURA „Model terenu”. To szacunki dla dowódcy; POA i model zaginionego liczy SARIA.
 - Testy: `npm test` (w tym `tests/teren.test.mjs`), `tests/teren_test.py`.
+
+## Mapa wektorowa BDOT10k — podkład testowy (4.12.2026)
+
+- Podkłady „BDOT10k wektor — Topo dzień / Noc / Teren kontrast (test)” w arkuszu warstw: kafelki wektorowe z `api.mesar.pl/tiles/bdot` (województwa zbudowane w Ustawienia → Mapy → „Mapy na serwerze”), cieniowanie liczone w telefonie z kafelków wysokości Terrarium (bez wolnego cieniowania Geoportalu — przy tym podkładzie nakładka „Cieniowanie terenu” jest pomijana).
+- Technicznie: MapLibre GL jako warstwa w obecnej mapie Leaflet (`vendor/maplibre-gl.js`, `vendor/leaflet-maplibre-gl.js`, wczytywane dopiero przy wyborze), styl `js/mapstyle.js`. Etap przejściowy przed pełną mapą MapLibre (obrót, 2.5D, 3D).
+- Jeszcze nie: zapis offline kafelków wektorowych, własne czcionki podpisów (teraz z demotiles.maplibre.org — bez sieci brak nazw).
+- Test: `tests/bdot_podklad_test.py`.

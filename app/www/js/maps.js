@@ -34,6 +34,9 @@ export const BASES = {
   esritopo: { name: 'Esri Topo', kind: 'xyz', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', max: 19, dark: true, attr: 'Esri' },
   cyclosm: { name: 'CyclOSM (ścieżki, drogi leśne)', kind: 'xyz', url: 'https://a.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', max: 20, dark: true, attr: '© CyclOSM, OpenStreetMap' },
   hot: { name: 'OSM Humanitarian (miasto)', kind: 'xyz', url: 'https://a.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', max: 19, dark: true, attr: '© OpenStreetMap, HOT' },
+  bdot: { name: 'BDOT10k wektor — Topo dzień (test)', kind: 'maplibre', variant: 'A', max: 20, dark: false, attr: 'BDOT10k © GUGiK, wysokość © Mapzen' },
+  bdotn: { name: 'BDOT10k wektor — Noc (test)', kind: 'maplibre', variant: 'B', max: 20, dark: true, attr: 'BDOT10k © GUGiK, wysokość © Mapzen' },
+  bdotc: { name: 'BDOT10k wektor — Teren kontrast (test)', kind: 'maplibre', variant: 'C', max: 20, dark: false, attr: 'BDOT10k © GUGiK, wysokość © Mapzen' },
   none: { name: 'Bez podkładu', kind: 'none' },
 };
 const wms3 = (url, layers, extra = {}) => ({ kind: 'wms', url, opts: { layers, format: 'image/png', transparent: true, version: '1.1.1', crs: L.CRS.EPSG3857, ...extra } });
@@ -157,7 +160,38 @@ const CachedWMS = L.TileLayer.WMS.extend({ createTile: cachedCreateTile });
 export function makeTileLayer(def, extra = {}) {
   if (def.kind === 'xyz') return new CachedXYZ(def.url.replace('{key}', mapyKey()).replace('{aip}', aipKey()), { maxZoom: 20, maxNativeZoom: def.max, fallback: def.fallback, ...extra });
   if (def.kind === 'wms') return new CachedWMS(def.url, { ...def.opts, maxZoom: 20, maxNativeZoom: def.max || 19, minZoom: def.minZoom || 0, ...extra });
+  if (def.kind === 'maplibre') return glBase(def);
   return null;
+}
+
+/* ---------- mapa wektorowa BDOT10k (MapLibre jako warstwa Leaflet) — etap przejściowy przed pełną mapą MapLibre ----------
+ * Biblioteki (ok. 1 MB) wczytujemy dopiero, gdy ktoś wybierze ten podkład. Styl: js/mapstyle.js (warianty z makiety). */
+let glLibs = null;
+const loadScript = (src) => new Promise((ok, err) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => err(new Error('Nie wczytano ' + src)); document.head.appendChild(s); });
+function glLoad() {
+  glLibs ||= (async () => {
+    if (!document.querySelector('link[data-mlgl]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'vendor/maplibre-gl.css'; l.dataset.mlgl = '1'; document.head.appendChild(l); }
+    if (!window.maplibregl) await loadScript('vendor/maplibre-gl.js');
+    if (!L.maplibreGL) await loadScript('vendor/leaflet-maplibre-gl.js');
+    return import('./mapstyle.js');
+  })().catch((e) => { glLibs = null; throw e; });
+  return glLibs;
+}
+function glBase(def) {
+  const outer = L.layerGroup(); let inner = null, alive = false;
+  outer.onAdd = function (m) {
+    L.LayerGroup.prototype.onAdd.call(this, m); alive = true;
+    glLoad().then((S) => {
+      if (!alive) return;
+      const style = S.bdotStyle(def.variant, { tiles: `${MESAR_TILES}/bdot/{z}/{x}/{y}.pbf`, dem: DEM });
+      inner = L.maplibreGL({ style, interactive: false, attribution: def.attr });
+      inner.addTo(this);
+      const gl = inner.getMaplibreMap && inner.getMaplibreMap();
+      if (gl) gl.on('styleimagemissing', (e) => { if (e.id.startsWith('bagno-') && !gl.hasImage(e.id)) gl.addImage(e.id, S.marshPattern(e.id.slice(6))); });
+    }).catch((e) => console.warn('[MeSAR] mapa wektorowa:', e.message));
+  };
+  outer.onRemove = function (m) { alive = false; inner = null; L.LayerGroup.prototype.onRemove.call(this, m); };
+  return outer;
 }
 
 /* ---------- siatka w metrach (wokół środka widoku) ---------- */
@@ -398,6 +432,7 @@ export function applyLayers(map, holder) {
   for (const k of cfg.over || []) {
     if (k.startsWith('user:')) { const u = userLayers().find((x) => 'user:' + x.id === k); if (u) { const l = userLayer(u); l.addTo(map); holder.list.push(l); } continue; }
     const d = OVERLAYS[k]; if (!d) continue;
+    if (k === 'relief' && base.kind === 'maplibre') continue;   // podkład wektorowy ma własne cieniowanie z kafelków wysokości
     if (d.needsKey && !store.get(d.needsKey, '')) continue;
     if (d.cmd && simpleMaps) continue;
     const op = overlayOpacity(k), zi = 20 + holder.list.length; // kolejność na liście = kolejność rysowania (późniejsze wyżej)

@@ -363,7 +363,7 @@ function ensureMap(el) {
   if (!keepView && !lastView && !me.isCmd && pos.lat != null && !A.action) map.setView([pos.lat, pos.lon], 16);
 }
 /* ---------- wybór warstw: szybki przełącznik podkładu i zestawy na mapie, pełna lista w panelu z boku (telefon: arkusz od dołu) ---------- */
-const BASE_SHORT = { osmm: 'Mapa', topom: 'Topo', osm: 'OSM', topo: 'Topo GUGiK', orto: 'Zdjęcie', ortohr: 'Orto HR', otm: 'OpenTopo', mapycz: 'Mapy.com', mapyzima: 'Zima', esri: 'Esri', esritopo: 'Esri Topo', cyclosm: 'CyclOSM', hot: 'Miasto', none: 'Brak' };
+const BASE_SHORT = { bdot: 'BDOT', bdotn: 'BDOT noc', bdotc: 'BDOT kontrast', osmm: 'Mapa', topom: 'Topo', osm: 'OSM', topo: 'Topo GUGiK', orto: 'Zdjęcie', ortohr: 'Orto HR', otm: 'OpenTopo', mapycz: 'Mapy.com', mapyzima: 'Zima', esri: 'Esri', esritopo: 'Esri Topo', cyclosm: 'CyclOSM', hot: 'Miasto', none: 'Brak' };
 const favBases = () => { const f = (mapCfg().fav || ['orto', 'osmm', 'topom']).filter((k) => BASES[k]); return f.length ? f.slice(0, 3) : ['orto', 'osmm', 'topom']; };
 /* zestawy: podkład + nakładki pod typ działań; własne zestawy dowódcy w store 'mapPresets' */
 const MAP_PRESETS = [
