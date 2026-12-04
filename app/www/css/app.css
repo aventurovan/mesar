@@ -538,3 +538,7 @@ button.pkpi { cursor: pointer; } button.pkpi:hover { border-color: var(--acc); }
 
 .dhead .ppick { margin-left: 8px; flex-wrap: nowrap; overflow-x: auto; min-width: 0; }
 .dhead .ppick .btn { white-space: nowrap; flex: none; }
+/* dół mapy dowódcy: plakietki warstw stoją nad plakietką wiatru i nad paskiem osi czasu, a nie na nich */
+.dbody.onemap .dmap:has(.windchip) .lychips { bottom: 48px; }
+.dbody.onemap .dmap:has(.tlbar) .lychips { bottom: 66px; }
+.dbody.onemap .dmap:has(.tlbar):has(.windchip) .lychips { bottom: 102px; }

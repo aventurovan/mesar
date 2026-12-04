@@ -38,6 +38,7 @@ import { screens, SCR, initScreens, addLink, removeLink, screenUrl, pairScreen, 
 import { osm, OS, OSM_CATS, OSM_PRESETS, presetFor, catOf, setOsmCats, setOsmOn, clearOsm, loadOsm, localJson, osmTitle, TAG_PL, osmUrl, osmEditUrl } from './osm.js';
 import { notify, N as NT, notifCfg, setNotifCfg, initNotify, askNotify, push as pushNote, keepScreen, refreshKeep } from './notify.js';
 import { car, C, setCarRpt, loadRepeaters, pingCar, startCarLink, snrClass, fmtDb, carRptPos } from './carlink.js';
+import { MK, kindCol, headingOf, teamSvg, pointSvg, TEAM_S, spread } from './symbols.js';
 import { pulpit, CATALOG, COLS as P_COLS, MIN_W as P_MIN_W, MAX_H as P_MAX_H, MAX_PULPITS, catOf as pCatOf, pulpits, current as curPulpit, selectPulpit, addPulpit, renamePulpit, removePulpit, resetPulpit, hasKind as pHasKind, addItem, removeItem, moveItem, shiftItem, resizeItem, setItemText } from './pulpit.js';
 import { rcfg, RC, RP as RPT, RPT_FIELDS, readCompanion, clockDrift, setName as rcSetName, setPosition as rcSetPos, setTxPower as rcSetTx, otherParams, setOther as rcSetOther, setVar as rcSetVar, sendAdvert as rcAdvert, syncClock as rcSyncClock, rebootCompanion, loginRpt, logoutRpt, readRpt, setRptField, rptCmd, rebootRpt, cliBlocked } from './radiocfg.js';
 
@@ -538,31 +539,10 @@ function drawSectors(mine) {
   }
 }
 /* ---------- symbole mapy dowódcy (makieta „Symbole na mapie” / „Legenda symboli”) ---------- */
-const MK = { cy: '#00E5FF', am: '#FFAB00', bl: '#40C4FF', mg: '#E040FB', rd: '#FF1744', gr: '#00E676', halo: '#05070A' };
 const kindOf = (id) => { const no = me.isCmd ? teamOf(id) : null, t = no ? A.teams.get(no) : null; return t ? t.kind || 0 : 0; };
-const kindCol = (k) => ([1, 2, 9, 10].includes(k) ? MK.am : k === 3 ? MK.bl : MK.cy);
-/* kurs z ostatnich pozycji (co najmniej 10 m ruchu, ślad młodszy niż 3 min); stoi → brak stożka */
-function headingOf(m) {
-  const t = m.track; if (!t || t.length < 2) return null;
-  const b = t[t.length - 1]; if (b[2] && Date.now() - b[2] > 3 * 60e3) return null;
-  for (let i = t.length - 2; i >= 0 && i >= t.length - 15; i--) {
-    const a = t[i], dy = (b[0] - a[0]) * 111320, dx = (b[1] - a[1]) * 111320 * Math.cos(b[0] * Math.PI / 180);
-    if (dx * dx + dy * dy >= 100) return (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360;
-  }
-  return null;
-}
 function teamIcon(m, o) {
-  const k = kindOf(m.id), c = o.grey ? '#9aa3ad' : kindCol(k), hd = headingOf(m), S = 76, C = 38;
-  const cone = hd == null ? '' : (() => { const a1 = (hd - 22.5 - 90) * Math.PI / 180, a2 = (hd + 22.5 - 90) * Math.PI / 180, r = 36; return `<path d="M${C} ${C}L${(C + r * Math.cos(a1)).toFixed(1)} ${(C + r * Math.sin(a1)).toFixed(1)}A${r} ${r} 0 0 1 ${(C + r * Math.cos(a2)).toFixed(1)} ${(C + r * Math.sin(a2)).toFixed(1)}Z" fill="${c}" opacity=".28"/>`; })();
-  const ring = o.ring === 'lost' ? `<circle class="mkpulse" cx="${C}" cy="${C}" r="22" fill="none" stroke="${MK.rd}" stroke-width="2.5"/>` : o.ring === 'late' ? `<circle cx="${C}" cy="${C}" r="22" fill="none" stroke="${MK.am}" stroke-width="2.5" stroke-dasharray="5 4"/>` : `<circle cx="${C}" cy="${C}" r="22" fill="none" stroke="${c}" stroke-width="2.5"/>`;
-  const txt = (t, fs = 12) => `<text x="${C}" y="${C + fs / 2.6}" font-size="${fs}" font-weight="800" text-anchor="middle" fill="#000" font-family="Inter,sans-serif">${t}</text>`;
-  const shape = k === 2 ? `<path d="M${C - 11} ${C - 11}L${C + 11} ${C + 11}M${C + 11} ${C - 11}L${C - 11} ${C + 11}" stroke="${MK.halo}" stroke-width="6" stroke-linecap="round"/><path d="M${C - 11} ${C - 11}L${C + 11} ${C + 11}M${C + 11} ${C - 11}L${C - 11} ${C + 11}" stroke="${c}" stroke-width="3" stroke-linecap="round"/>${[[-12, -12], [12, -12], [-12, 12], [12, 12]].map(([x, y]) => `<circle cx="${C + x}" cy="${C + y}" r="6.5" fill="rgba(5,7,10,.85)" stroke="${c}" stroke-width="2.5"/>`).join('')}<rect x="${C - 6}" y="${C - 5}" width="12" height="10" rx="3" fill="${c}" stroke="${MK.halo}" stroke-width="1.5"/>`
-    : k === 3 ? `<rect x="${C - 19}" y="${C - 12}" width="38" height="24" rx="8" fill="${c}" stroke="${MK.halo}" stroke-width="2"/>${txt('4x4', 11)}`
-    : k === 1 || k === 9 || k === 10 ? `<circle cx="${C}" cy="${C}" r="15" fill="${c}" stroke="${MK.halo}" stroke-width="2"/>${k === 1 ? txt('K9', 11) : txt(k === 9 ? 'T' : 'R', 14)}`
-    : k === 8 ? `<rect x="${C - 18}" y="${C - 12}" width="36" height="24" rx="3" fill="${c}" stroke="${MK.halo}" stroke-width="2"/><path d="M${C - 8} ${C - 6}v12M${C} ${C - 6}v12M${C + 8} ${C - 6}v12" stroke="#000" stroke-width="3"/>`
-    : `<rect x="${C - 11}" y="${C - 11}" width="22" height="22" fill="${c}" stroke="${MK.halo}" stroke-width="2" transform="rotate(45 ${C} ${C})"/>${txt(o.count ? '×' + o.count : m.id, o.count || m.id > 99 ? 10 : 12)}`;
-  const pill = o.pill ? `<div class="mkpill ${o.bad ? 'bad' : ''}">${o.pill}</div>` : '';
-  return L.divIcon({ className: 'mkteam', iconSize: [S, S], iconAnchor: [C, C], html: `<div class="mkwrap" style="transform:scale(${o.k || 1})"><svg width="${S}" height="${S}" viewBox="0 0 ${S} ${S}" aria-hidden="true">${cone}${ring}${shape}</svg>${pill}</div>` });
+  const k = kindOf(m.id);
+  return L.divIcon({ className: 'mkteam', iconSize: [TEAM_S, TEAM_S], iconAnchor: [TEAM_S / 2, TEAM_S / 2], html: teamSvg({ kind: k, text: o.count ? '×' + o.count : m.id, heading: headingOf(m), ring: o.ring, grey: o.grey, pill: o.pill, bad: o.bad, k: o.k }) });
 }
 function drawMembers() {
   const ok = cssv('--ok'), warn = cssv('--warn'), sosC = cssv('--sos'), bg = cssv('--bg');
@@ -571,7 +551,7 @@ function drawMembers() {
     if (rp && !(c0 && c0.lat != null)) tip(L.marker([rp.lat, rp.lon], { icon: carIcon() }).addTo(layers), 'Wóz (przekaźnik)', 'ml acc', 'bottom', [0, 10]);
   }
   // dowódca: ratownicy jednego zespołu stojący razem (w promieniu ~34 px) rysują się jako JEDEN znacznik zespołu z liczbą osób — po przybliżeniu rozdzielają się
-  const grouped = new Set();
+  const grouped = new Set(), mks = [];   // mks: znaczniki dowódcy do postawienia — najpierw zbieramy, potem rozsuwamy te, które na siebie zachodzą
   if (me.isCmd && map) for (const t of A.teams.values()) {
     const ms = (t.ids || []).map((id) => A.members.get(id)).filter((m) => m && m.id && m.lat != null && !m.sos && isApproved(m.id) && !A.alarms.some((x) => x.kind === 'kontakt' && x.id === m.id));
     if (ms.length < 2) continue;
@@ -581,7 +561,7 @@ function drawMembers() {
     const now = Date.now(), age = Math.min(...ms.map((m) => (m.heard ? now - m.heard : Infinity))), lo = Math.min(...ms.map((m) => Math.min(m.bat || 101, m.pbat ?? 101)));
     const lead = ms.find((m) => m.id === t.nav) || ms[0], at = map.layerPointToLatLng(L.point(cx, cy));
     const pillT = visOn('podpisy') ? `${esc(t.name || teamName(t.no))} · ${ms.length} os.${lo <= 100 ? ' · ' + lo + '%' : ''}` : '';
-    L.marker(at, { icon: teamIcon(lead, { ring: age > watchMin() * 60e3 || lo < rules().lowBat ? 'lost' : age > rules().lateMin * 60e3 ? 'late' : 'ok', pill: pillT, bad: false, count: ms.length, k: map.getZoom() >= 16 ? 1 : map.getZoom() >= 14 ? 0.78 : 0.6 }), interactive: false, zIndexOffset: 320 }).addTo(layers);
+    mks.push({ ll: [at.lat, at.lng], z: 320, col: kindCol(t.kind || 0), icon: teamIcon(lead, { ring: age > watchMin() * 60e3 || lo < rules().lowBat ? 'lost' : age > rules().lateMin * 60e3 ? 'late' : 'ok', pill: pillT, bad: false, count: ms.length, k: map.getZoom() >= 16 ? 1 : map.getZoom() >= 14 ? 0.78 : 0.6 }) });
   }
   for (const m of A.members.values()) {
     if (m.lat == null) continue;
@@ -599,11 +579,18 @@ function drawMembers() {
       const age = m.heard ? Date.now() - m.heard : Infinity, lowBat = Math.min(m.bat || 101, m.pbat ?? 101) < rules().lowBat;
       const ringM = m.sos || lost || age > watchMin() * 60e3 || lowBat ? 'lost' : age > rules().lateMin * 60e3 ? 'late' : 'ok';
       const pillT = visOn('podpisy') || m.sos || lost ? `${esc(label(m.id))}${m.bat ? ' · ' + m.bat + '%' : ''}${m.sos ? ' · SOS' : lost ? ' · brak kontaktu' : unapp ? ' · niezatwierdzony' : ''}` : '';
-      L.marker([m.lat, m.lon], { icon: teamIcon(m, { ring: ringM, grey: unapp && !m.sos, pill: pillT, bad: m.sos || lost, k: map.getZoom() >= 16 ? 1 : map.getZoom() >= 14 ? 0.78 : 0.6 }), interactive: false, zIndexOffset: m.sos ? 900 : 300 }).addTo(layers);
+      mks.push({ ll: [m.lat, m.lon], z: m.sos ? 900 : 300, col: m.sos || lost ? MK.rd : kindCol(kindOf(m.id)), icon: teamIcon(m, { ring: ringM, grey: unapp && !m.sos, pill: pillT, bad: m.sos || lost, k: map.getZoom() >= 16 ? 1 : map.getZoom() >= 14 ? 0.78 : 0.6 }) });
       continue;
     }
     const mk = L.circleMarker([m.lat, m.lon], { radius: 7, color: bg, weight: 2, fillColor: col, fillOpacity: 1 }).addTo(layers);
     tip(mk, `${esc(label(m.id))}${unapp && !m.sos ? ' · niezatwierdzony' : ''}${m.sos ? ' · SOS' : lost ? ' · brak kontaktu ' + heardTxt(m) : silent ? ' · ' + heardTxt(m) : ''}`, `ml ${m.sos || lost ? 'bad' : silent ? 'warn' : ''}`);
+  }  if (mks.length) {   // znaczniki różnych zespołów w tym samym miejscu: stają w kolumnie obok, z kreską do prawdziwej pozycji
+    const kz = map.getZoom() >= 16 ? 1 : map.getZoom() >= 14 ? 0.78 : 0.6, pills = visOn('podpisy');
+    const sp = spread(map, mks.map((x) => x.ll), (pills ? 124 : 50) * kz, (pills ? 64 : 50) * kz, (pills ? 68 : 54) * kz, (pills ? 176 : 58) * kz);
+    mks.forEach((x, i) => {
+      if (sp[i].moved) { L.polyline([x.ll, sp[i].ll], { color: x.col, weight: 1.5, opacity: 0.75, interactive: false }).addTo(layers); L.circleMarker(x.ll, { radius: 3.5, color: MK.halo, weight: 1.5, fillColor: x.col, fillOpacity: 1, interactive: false }).addTo(layers); }
+      L.marker(sp[i].ll, { icon: x.icon, interactive: false, zIndexOffset: x.z }).addTo(layers);
+    });
   }
 }
 function drawMe() {
@@ -704,10 +691,7 @@ function drawPoints() {
   for (const p of A.points.values()) {
     const col = cssv(POINT_COL[p.kind] || '--muted');
     if (p.radius) L.circle([p.lat, p.lon], { radius: p.radius, color: col, weight: 2, dashArray: '5 5', fillColor: col, fillOpacity: 0.08, interactive: false }).addTo(layers);
-    const sym = !me.isCmd ? null
-      : p.kind === 0 ? `<svg width="34" height="34" viewBox="-17 -17 34 34" aria-hidden="true"><rect x="-15" y="-15" width="30" height="30" fill="rgba(5,7,10,.5)" stroke="${MK.cy}" stroke-width="2"/><rect x="-10" y="-10" width="20" height="20" fill="#fff" stroke="${MK.halo}"/><path d="M-3 6v-12l8 3-8 3" fill="#000" stroke="#000"/></svg>`
-      : p.kind === 5 ? `<svg width="34" height="34" viewBox="-17 -17 34 34" aria-hidden="true"><path d="M0 -14l15 26h-30z" fill="${MK.rd}" stroke="${MK.halo}" stroke-width="2"/><text y="8" font-size="14" font-weight="900" text-anchor="middle" fill="#000" font-family="Inter,sans-serif">!</text></svg>`
-      : [2, 3, 4, 7].includes(p.kind) ? `<svg width="34" height="34" viewBox="-17 -17 34 34" aria-hidden="true"><rect x="-11" y="-11" width="22" height="22" rx="3" fill="${MK.bl}" stroke="${MK.halo}" stroke-width="2"/><text y="4" font-size="10" font-weight="800" text-anchor="middle" fill="#000" font-family="Inter,sans-serif">${['', '', 'B', 'PZ', 'H', '', '', '•'][p.kind]}</text></svg>` : null;
+    const sym = me.isCmd ? pointSvg(p.kind) : null;
     const mk = L.marker([p.lat, p.lon], { icon: sym ? L.divIcon({ className: '', iconSize: [34, 34], iconAnchor: [17, 17], html: sym }) : L.divIcon({ className: '', iconSize: [28, 28], iconAnchor: [14, 14], html: `<div style="width:28px;height:28px;border-radius:7px;background:${col};color:${cssv('--bg')};font:800 14px/28px Inter,sans-serif;text-align:center;border:2px solid ${cssv('--bg')}">${POINT_IC[p.kind] || '•'}</div>` }), zIndexOffset: 400 }).addTo(layers);
     tip(mk, esc(p.name || POINT_KIND[p.kind] || ''), 'ml', 'right', [14, 0]);
     if (me.isCmd) mk.on('click', (e) => { L.DomEvent.stop(e); pointSheet(p.no); });

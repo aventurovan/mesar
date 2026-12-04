@@ -6,6 +6,7 @@
  * Klawisze: 1 / 2 — widok, F — pełny ekran. */
 import { store, esc } from './util.js';
 import { BASES, makeTileLayer } from './maps.js';
+import { MK, kindCol, teamSvg, pointSvg, TEAM_S, spread } from './symbols.js';
 import { linkKeys, openSnap, pairKeys, unbox, KEY_RE } from './scrwire.js';
 
 const L = window.L;
@@ -104,7 +105,7 @@ function viewTablica() {
 let map = null, inset = null, lay = null, insLay = null, baseL = null, manualAt = 0, fitted = false;
 function mapShell() {
   return `<div id="map" aria-label="Mapa sztabowa"></div>
-    <div class="box legend"><b>Legenda</b><span><i style="background:#ffd400"></i>sektor w pracy</span><span><i style="background:#7ee2a0"></i>przeszukany</span><span><i style="background:#e5484d"></i>do przeszukania</span><span><i style="background:#ff9b14"></i>do ponownego</span><span><i style="background:#5aa9ff"></i>woda / dron</span><span><i style="background:#fff;border-radius:50%;width:.75rem"></i>ratownik (zespół)</span><span><i style="background:#ff2d2d;border-radius:50%;width:.75rem"></i>SOS / brak kontaktu</span><span><i style="background:#c9b8ff;transform:rotate(45deg);width:.75rem"></i>trop</span></div>
+    <div class="box legend"><b>Legenda</b><span><i style="background:none;border:2px dashed #e8e8e8"></i>do przeszukania</span><span><i style="background:none;border:2px solid ${MK.am}"></i>w trakcie</span><span><i style="background:${MK.gr}"></i>przeszukany</span><span><i style="background:none;border:2px dashed ${MK.rd}"></i>do ponownego</span><span><i style="background:${MK.cy};transform:rotate(45deg);width:.75rem"></i>zespół pieszy</span><span><i style="background:${MK.am};border-radius:50%;width:.75rem"></i>pies / dron</span><span><i style="background:${MK.bl};border-radius:.25rem"></i>quad / 4x4</span><span><i style="background:none;border:2px solid ${MK.rd};border-radius:50%;width:.75rem"></i>SOS / brak kontaktu</span><span><i style="background:${MK.am};border-radius:50% 50% 50% 0;transform:rotate(-45deg);width:.75rem"></i>trop</span><span><i style="background:${MK.mg};transform:rotate(45deg);width:.75rem"></i>odnalezienie</span></div>
     <div class="box sosbox hidden" id="sosBox"><div class="hd"><b id="sosT"></b><span id="sosA"></span></div><div id="inset"></div><div id="sosD" style="font-size:1.2rem"></div></div>
     <button class="box manual hidden" id="manBtn">Wróć do całej akcji</button>`;
 }
@@ -123,6 +124,7 @@ function initMap() {
   lay = L.layerGroup().addTo(map);
   map.on('dragstart zoomstart', (e) => { if (e.originalEvent || e.type === 'dragstart') { manualAt = now(); $('manBtn')?.classList.remove('hidden'); } });
   $('manBtn').onclick = () => { manualAt = 0; $('manBtn').classList.add('hidden'); fitAll(); };
+  map.on('zoomend', () => { if (S.snap && lay) { lay.clearLayers(); drawLayers(lay, S.snap); } });
   fitted = false;
 }
 function fitAll() {
@@ -131,33 +133,57 @@ function fitAll() {
   if (pts.length > 1) map.fitBounds(L.latLngBounds(pts).pad(0.12), { animate: false, maxZoom: 16 }); else if (pts.length) map.setView(pts[0], 15, { animate: false });
 }
 const label = (ll, text, cls = '', dir = 'right') => L.tooltip({ permanent: true, direction: dir, className: 'ml ' + cls, offset: dir === 'right' ? [10, 0] : [0, 0], interactive: false }).setLatLng(ll).setContent(text);
+/* styl sektora jak na mapie dowódcy: 0 do przeszukania (biały, kreski), 1 w trakcie (czerwony), 2 zamknięty (zielony), 5 wyłączony, 6 do powtórki */
+const secStyle = (st) => (st === 6 ? { c: MK.am, w: 3, d: null, f: 0.10 } : st === 2 ? { c: MK.gr, w: 2.5, d: null, f: 0.14 } : st === 1 ? { c: MK.rd, w: 3, d: '10 4', f: 0.18 }
+  : st === 0 ? { c: '#e8e8e8', w: 2, d: '6 6', f: 0.03 } : { c: SEC_COL[st] || '#5aa9ff', w: 2.5, d: st === 5 ? null : '7 6', f: st === 5 ? 0.35 : 0.13 });
+const clueSvg = (n, found) => (found
+  ? L.divIcon({ className: '', iconSize: [44, 44], iconAnchor: [22, 22], html: `<svg width="44" height="44" viewBox="-22 -22 44 44" aria-hidden="true"><polygon points="${Array.from({ length: 16 }, (_, i) => { const r = i % 2 ? 9 : 18, a = (i * 22.5 - 90) * Math.PI / 180; return (r * Math.cos(a)).toFixed(1) + ',' + (r * Math.sin(a)).toFixed(1); }).join(' ')}" fill="${MK.mg}" stroke="${MK.halo}" stroke-width="1.5"/><circle r="8" fill="#000" stroke="#fff" stroke-width="2.5"/><text y="4" font-size="11" font-weight="800" text-anchor="middle" fill="#fff" font-family="Inter,sans-serif">!</text></svg>` })
+  : L.divIcon({ className: '', iconSize: [32, 42], iconAnchor: [16, 40], html: `<svg width="32" height="42" viewBox="0 0 32 42" aria-hidden="true"><path d="M16 40C7 27 3 23 3 16a13 13 0 0 1 26 0c0 7-4 11-13 24z" fill="${MK.am}" stroke="${MK.halo}" stroke-width="2"/><text x="16" y="21" font-size="12" font-weight="800" text-anchor="middle" fill="#000" font-family="Inter,sans-serif">${n}</text></svg>` }));
+/* te same symbole co na mapie dowódcy (symbols.js): kształt według rodzaju zespołu, pierścień łączności, stożek kursu.
+   Ratownicy jednego zespołu stojący razem to jeden znacznik z liczbą osób; znaczniki, które na siebie zachodzą, rozsuwają się. */
 function drawLayers(g, s, small = false) {
-  const n = now();
+  const n = now(), mp = small ? inset : map, K = small ? 0.7 : 1;
   for (const x of s.secs) {
     if (x.pts.length < 3) continue;
-    const col = x.team && x.st !== 2 && x.st !== 5 ? '#ffd400' : SEC_COL[x.st] || '#e5484d';
-    L.polygon(x.pts, { color: col, weight: small ? 2 : 3, fillColor: col, fillOpacity: 0.14, interactive: false }).addTo(g);
+    const ss = secStyle(x.st);
+    L.polygon(x.pts, { color: ss.c, weight: small ? ss.w - 0.5 : ss.w, dashArray: ss.d, fillColor: ss.c, fillOpacity: ss.f, interactive: false }).addTo(g);
     if (!small) g.addLayer(label(L.polygon(x.pts).getBounds().getCenter(), `${esc(x.name)}${x.team ? ' · ' + esc(x.team) : ''}${x.pct ? ' · ' + x.pct + '%' : ''}`, 'sec', 'center'));
   }
   for (const p of s.pts) {
-    if (p.rad) L.circle([p.lat, p.lon], { radius: p.rad, color: PT_COL[p.kind] || '#aab0b6', weight: 2, dashArray: '6 6', fill: false, interactive: false }).addTo(g);
-    L.circleMarker([p.lat, p.lon], { radius: 7, color: PT_COL[p.kind] || '#aab0b6', weight: 3, fillColor: '#0b0d11', fillOpacity: 1, interactive: false }).addTo(g);
+    const col = p.kind === 1 ? MK.mg : PT_COL[p.kind] || '#aab0b6', sym = pointSvg(p.kind);
+    if (p.rad) L.circle([p.lat, p.lon], { radius: p.rad, color: col, weight: 2, dashArray: '6 6', fill: false, interactive: false }).addTo(g);
+    if (sym) L.marker([p.lat, p.lon], { interactive: false, icon: L.divIcon({ className: '', iconSize: [34, 34], iconAnchor: [17, 17], html: sym }) }).addTo(g);
+    else L.circleMarker([p.lat, p.lon], { radius: 8, color: col, weight: 3, fillColor: '#0b0d11', fillOpacity: 1, interactive: false }).addTo(g);
     if (!small) g.addLayer(label([p.lat, p.lon], esc(p.k), 'small'));
   }
+  let ci = 0;
   for (const c of s.clues) {
-    const col = c.found ? '#7ee2a0' : '#c9b8ff';
+    if (!c.found) ci++;
     if (c.lat == null) continue;
-    L.marker([c.lat, c.lon], { interactive: false, icon: L.divIcon({ className: '', iconSize: [16, 16], html: `<div style="width:14px;height:14px;background:${col};border:2px solid #000;transform:rotate(45deg)"></div>` }) }).addTo(g);
+    L.marker([c.lat, c.lon], { interactive: false, icon: clueSvg(ci, c.found), zIndexOffset: c.found ? 500 : 0 }).addTo(g);
   }
-  const seenTeam = new Set();
+  const ringOf = (m) => (m.sos || m.lost ? 'lost' : m.heard && n - m.heard > 3 * 60e3 ? 'late' : 'ok');
+  const mks = [], byTeam = new Map(), done = new Set();
+  for (const m of s.members) if (m.lat != null && m.t && !m.g && !m.sos && !m.lost) { if (!byTeam.has(m.t)) byTeam.set(m.t, []); byTeam.get(m.t).push(m); }
+  if (mp) for (const [t, ms] of byTeam) {
+    if (ms.length < 2) continue;
+    const pts = ms.map((m) => mp.latLngToLayerPoint([m.lat, m.lon])), cx = pts.reduce((a, q) => a + q.x, 0) / pts.length, cy = pts.reduce((a, q) => a + q.y, 0) / pts.length;
+    if (pts.some((q) => Math.hypot(q.x - cx, q.y - cy) > 34)) continue;
+    ms.forEach((m) => done.add(m)); const lead = ms.find((m) => m.nav) || ms[0], at = mp.layerPointToLatLng(L.point(cx, cy));
+    mks.push({ ll: [at.lat, at.lng], z: 320, col: kindCol(lead.kd || 0), html: teamSvg({ kind: lead.kd || 0, text: '×' + ms.length, heading: lead.hd, ring: ms.some((m) => ringOf(m) === 'late') ? 'late' : 'ok', pill: small ? '' : `${esc(t)} · ${ms.length} os.`, k: K }) });
+  }
   for (const m of s.members) {
-    if (m.lat == null) continue;
-    const bad = m.sos || m.lost, stale = m.heard && n - m.heard > 3 * 60e3;
-    if (m.sos) L.circleMarker([m.lat, m.lon], { radius: small ? 16 : 20, color: '#ff2d2d', weight: 3, fill: false, interactive: false, className: 'ring' }).addTo(g);
-    L.circleMarker([m.lat, m.lon], { radius: small ? 7 : 8, color: '#fff', weight: 3, fillColor: bad ? '#ff2d2d' : m.g ? '#5aa9ff' : stale ? '#ff9b14' : '#ffd400', fillOpacity: 1, interactive: false }).addTo(g);
-    const key = m.t || m.r;
-    if (!small && (m.nav || !seenTeam.has(key))) { seenTeam.add(key); g.addLayer(label([m.lat, m.lon], `${esc(m.t || m.r)}${m.sos ? ' · SOS' : m.lost ? ' · brak kontaktu' : ''}`, '')); }
+    if (m.lat == null || done.has(m)) continue;
+    const bad = m.sos || m.lost;
+    if (m.sos) L.circleMarker([m.lat, m.lon], { radius: small ? 18 : 28, color: MK.rd, weight: 3, fill: false, interactive: false, className: 'ring' }).addTo(g);
+    mks.push({ ll: [m.lat, m.lon], z: m.sos ? 900 : 300, col: bad ? MK.rd : kindCol(m.kd || 0), html: teamSvg({ kind: m.kd || 0, text: m.g ? 'G' : String(m.r || '').replace(/^R/, ''), heading: m.hd, ring: ringOf(m), grey: !!m.g && !bad, pill: small ? '' : `${esc(m.t || m.r)}${m.t && !m.g ? ' · ' + esc(m.r) : ''}${m.sos ? ' · SOS' : m.lost ? ' · brak kontaktu' : ''}`, bad, k: K }) });
   }
+  if (!mks.length) return;
+  const sp = mp ? spread(mp, mks.map((x) => x.ll), (small ? 50 : 124) * K, (small ? 50 : 64) * K, (small ? 54 : 68) * K, (small ? 58 : 176) * K) : mks.map((x) => ({ ll: x.ll, moved: false }));
+  mks.forEach((x, i) => {
+    if (sp[i].moved) { L.polyline([x.ll, sp[i].ll], { color: x.col, weight: 1.5, opacity: 0.75, interactive: false }).addTo(g); L.circleMarker(x.ll, { radius: 3.5, color: MK.halo, weight: 1.5, fillColor: x.col, fillOpacity: 1, interactive: false }).addTo(g); }
+    L.marker(sp[i].ll, { interactive: false, zIndexOffset: x.z, icon: L.divIcon({ className: 'mkteam', iconSize: [TEAM_S, TEAM_S], iconAnchor: [TEAM_S / 2, TEAM_S / 2], html: x.html }) }).addTo(g);
+  });
 }
 function updMap() {
   const s = S.snap; if (!map || !s) return;

@@ -8,6 +8,7 @@
  * Migawka NIE zawiera danych osobowych: bez danych z wywiadu, bez imion ratowników (tylko numer w sieci „R12” i kryptonim zespołu),
  * bez treści meldunków i znalezisk (tylko rodzaj, zespół, sektor, miejsce), bez punktów „Dom zaginionego” i punktów istotnych SARIA.
  * Nazwa akcji jest widoczna na ekranie. */
+import { headingOf } from './symbols.js';
 import { store, Emitter } from './util.js';
 import { A, sar, me, teamList, teamName, teamStatus, clues } from './sar.js';
 import { REPORT, REPORT_LABEL, CLUE_KINDS, SECTOR_STATUS, TEAM_TYPE, POINT_KIND } from './sarproto.js';
@@ -58,7 +59,8 @@ export function snapshot() {
   });
   const members = ms.filter((m) => m.lat != null).map((m) => {
     const tm = teamOfId.get(m.id);
-    return { r: 'R' + m.id, t: tm ? tm.name || teamName(tm.no) : null, lat: r6(m.lat), lon: r6(m.lon), heard: m.heard || null, sos: !!m.sos, lost: lost.has(m.id), nav: tm ? tm.nav === m.id : false };
+    const hd = headingOf(m);
+    return { r: 'R' + m.id, t: tm ? tm.name || teamName(tm.no) : null, lat: r6(m.lat), lon: r6(m.lon), heard: m.heard || null, sos: !!m.sos, lost: lost.has(m.id), nav: tm ? tm.nav === m.id : false, kd: tm ? tm.kind || 0 : 0, hd: hd == null ? null : Math.round(hd) };   // kd: rodzaj zespołu (kształt znacznika), hd: kurs
   });
   for (const g of GS.list || []) if (g.status === 'approved' && g.lat != null) members.push({ r: 'gość', t: g.team || null, lat: r6(g.lat), lon: r6(g.lon), heard: g.posAt || null, sos: !!g.sos, lost: false, g: 1 });
   const secs = [...A.sectors.values()].map((s) => ({ no: s.no, name: secNo(s.no), pts: (s.points || []).map((p) => [r6(p.lat), r6(p.lon)]), st: s.status, stl: SECTOR_STATUS[s.status] || '', pct: s.pct || 0, team: s.team ? teamName(s.team) : null, ha: Math.round(areaHa(s.points || []) * 10) / 10 }));

@@ -468,3 +468,20 @@ Mapy · SARIA i integracje · Aplikacja i wygląd) i pokazują tylko wybraną ka
 jedną długą stronę. Wybrana zakładka jest pamiętana (`mesar.setCat`). Kod: `arrangeSettings()` — karty trafiają do
 `section.setpane[data-pane]`, przyciski `[data-setcat]`. Testy przed kliknięciem w kartę wybierają jej zakładkę.
 Na telefonie (ratownik, wąski ekran) bez zmian: jedna lista.
+
+### Wspólne symbole, rozsuwanie znaczników, ekran sztabu (4.12.2026)
+
+- **`app/www/js/symbols.js`** — wspólne dla aplikacji i ekranu sztabu: paleta `MK`, `kindCol`, `headingOf`, `teamSvg` (znacznik
+  zespołu: kształt według rodzaju, pierścień łączności, stożek kursu, etykieta), `pointSvg` (punkty akcji), `spread`.
+- **Nakładające się znaczniki** (różne zespoły w tym samym miejscu): `spread()` wykrywa znaczniki, które na ekranie na siebie
+  zachodzą (z etykietami: 124×64 px razy skala), i ustawia je w kolumnie wokół wspólnego środka (do 6 w kolumnie). Od każdego
+  idzie cienka kreska do kropki w prawdziwej pozycji. Dotyczy mapy dowódcy, mini-mapy na pulpicie i ekranu sztabu.
+  Ratownicy jednego zespołu stojący razem nadal łączą się w jeden znacznik „×n”.
+- **Ekran sztabu (mapa)**: te same symbole co u dowódcy — znaczniki 46 px według rodzaju zespołu, grupowanie zespołu, style
+  sektorów według stanu, nowe ikony punktów, tropy z numerem, odnalezienie jako gwiazda (bez stanu osoby — tego ekran nie dostaje).
+  Migawka (`screens.js`) niesie dodatkowo `kd` (rodzaj zespołu) i `hd` (kurs) — żadnych danych osobowych. Legenda zaktualizowana.
+- **Dół mapy**: plakietki warstw (`.lychips`) stoją nad plakietką wiatru i paskiem osi czasu. Wcześniej leżały na nich —
+  plakietka zasłaniała przycisk odtwarzania (stąd niedziałający `odtwarzanie_test`).
+- **Testy wymagające serwera**: `net_test.py`, `guests_e2e.py`, `locator_e2e.py`, `ekrany_net_e2e.py` potrzebują
+  `npx wrangler dev --port 8788 --local` w katalogu `server/`. `net_test` z serwerem przechodzi; bez niego pada na czekaniu
+  na znaczek „Internet” — to nie błąd aplikacji. `guests_e2e` dodatkowo wymaga konfiguracji poczty testowej (`/auth/forgot` ma zwrócić link).

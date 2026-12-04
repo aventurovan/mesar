@@ -66,6 +66,14 @@ button{font:inherit;color:inherit;cursor:pointer}
 .ml:before{display:none}
 .ml.sec{font-size:1.2rem}.ml.small{font-weight:600;font-size:1rem}
 .ring{border-radius:50%;animation:sos 1.2s infinite}
+/* znaczniki zespołów — te same co w aplikacji dowódcy (symbols.js) */
+@keyframes mkpulse{0%,100%{opacity:1}50%{opacity:.2}}
+.mkpulse{animation:mkpulse 1.2s infinite}
+.mkteam{pointer-events:none}.mkteam svg{display:block}
+.mkwrap{position:relative;width:76px;height:76px;transform-origin:38px 38px}
+.mkpill{position:absolute;left:50%;top:62px;transform:translateX(-50%);white-space:nowrap;background:rgba(15,20,26,.92);border:1px solid rgba(255,255,255,.25);color:#fff;border-radius:9px;padding:1px 9px;font:700 13px/19px Inter,sans-serif}
+.mkpill.bad{border-color:#FF1744;background:rgba(120,10,30,.92)}
+@media (prefers-reduced-motion:reduce){.mkpulse{animation:none}}
 .manual{left:50%;transform:translateX(-50%);bottom:1.5rem;font-size:1.1rem}
 .ticker{padding:.7rem 2rem;border-top:1px solid var(--bord);font-size:1.2rem;display:flex;gap:1.8rem;white-space:nowrap;overflow:hidden}
 /* łączność */
