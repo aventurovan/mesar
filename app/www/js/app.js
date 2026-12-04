@@ -3471,12 +3471,14 @@ sar.on('debrief', (d) => {
   sendTaskStatus(x.sariaTask, { external_id: `mesar-${x.sariaTask}-r${d.id}-${d.seq}`, status: g.done >= g.n ? 'zakonczone' : 'w_toku', coverage_pct: Math.round(g.cov), pod_pct: g.pod, team_name: x.team ? teamName(x.team) : label(d.id),
     note: [`obszar ${secName(d.no)}: ${d.pct}%, warunki ${cond}`, `raporty z ${g.done}/${g.n} obszarów`, d.clues ? `znalezisk ${d.clues}` : '', d.text].filter(Boolean).join(' · ') });
 });
-guests.on('change', () => { if (me.isCmd && ['zespoly', 'mapa'].includes(dtab)) render(dtab === 'zespoly'); });
+/* otwarta lista rozwijana albo pole w trakcie pisania: nie przebudowujemy ekranu (lista by się zamknęła) */
+const typing = () => { const a = document.activeElement; return !!a && ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName) && app.contains(a); };
+guests.on('change', () => { if (me.isCmd && ['zespoly', 'mapa'].includes(dtab)) render(dtab === 'zespoly' && !typing()); });
 guests.on('pending', (gid) => { if (me.isCmd) { toast(`Zgłoszenie gościa: ${guestName(gid)} — zatwierdź w Zespołach`, 6000); beep(1); } });
 guests.on('event', (e) => { if (me.isCmd) toast(`Gość ${guestName(e.gid)}: ${e.kind === 'znalezisko' ? 'ZNALEZISKO ' : ''}${e.text || ''}`, 6000); });
 if (me.isCmd && guestsOn()) guestPoll();
 setInterval(() => { if (me.isCmd && guestsOn()) guestPoints().catch(() => {}); }, 60e3);
-sar.on('pending', (id) => { if (!me.isCmd) return; toast(`Zgłoszenie do akcji: ${label(id)} · nr ${id} — zatwierdź w Zespołach`, 5000); if (dtab === 'zespoly') render(true); });
+sar.on('pending', (id) => { if (!me.isCmd) return; toast(`Zgłoszenie do akcji: ${label(id)} · nr ${id} — zatwierdź w Zespołach`, 5000); if (dtab === 'zespoly') render(!typing()); });
 render(true);
 if (needLogin()) loginScreen(); else { if (ACC.web && ACC.user && !canCommand()) store.set('roleChosen', true); roleChooser(); }
 onAccount(() => {
