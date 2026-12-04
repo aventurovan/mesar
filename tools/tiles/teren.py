@@ -22,9 +22,9 @@ BDOT = 'https://opendata.geoportal.gov.pl/bdot10k/schemat2021/{fmt}/{woj}/{pow}_
 N = 512                     # pikseli na kafelek z12 (= siatka z13)
 # klasy BDOT10k → pokrycie; kolejność = kolejność wypalania (późniejsze przykrywają wcześniejsze)
 AREA = [('OT_PTTR_A', 0), ('OT_PTUT_A', 0), ('OT_PTKM_A', 0), ('OT_PTPL_A', 0), ('OT_PTGN_A', 8), ('OT_PTSO_A', 8), ('OT_PTWZ_A', 8),
-        ('OT_PTLZ_A', 1), ('OT_PTRK_A', 2), ('OT_PTZB_A', 5), ('OT_PTWP_A', 3)]
+        ('OT_PTLZ_A', 1), ('OT_PTRK_A', 2), ('OT_PTNZ_A', 5), ('OT_PTZB_A', 5), ('OT_PTWP_A', 3)]
 LINE_W = [('OT_SWRS_L', 9), ('OT_SWKN_L', 9), ('OT_SWRM_L', 9)]
-LINE_R = [('OT_SKDR_L', 6), ('OT_SKJZ_L', 6), ('OT_SKTR_L', 7)]
+LINE_R = [('OT_SKDR_L', 6), ('OT_SKJZ_L', 6), ('OT_SKRP_L', 7), ('OT_SKTR_L', None)]   # SKRP ciąg pieszy i rowerowy; SKTR = tory kolejowe — tylko bariera, bez wypalania
 WET = ('bagn', 'bagien', 'mokrad', 'torfow', 'trzcin')     # wartości atrybutów oznaczające bagno (sprawdzane we wszystkich polach tekstowych)
 YOUNG = ('zagajnik', 'młodnik', 'mlodnik', 'krzew')
 DIRT = ('grunt', 'gruntow', 'ścież', 'sciez', 'leśn', 'lesn', 'polna')
@@ -107,6 +107,7 @@ def rasterize(gpkg, order, cls, ext, w, h, tmp):
         for k, i in sorted(order.items(), key=lambda kv: kv[1]):
             if (tgt == 'pow') != k.endswith('_A'): continue
             c = cls[k]
+            if c is None: continue   # klasa tylko do barier
             sql_base = f'SELECT * FROM {tgt} WHERE k = \'{k}\''
             steps = [(sql_base, c)]
             if k == 'OT_PTLZ_A': steps.append((sql_base + f' AND ({like(YOUNG)})', 2))

@@ -4,21 +4,13 @@
  *   GET /tiles/bdot/<z>/<x>/<y>.pbf      → kafelek MVT (gzip); z kilku województw naraz — sklejany (warstwy o tej samej nazwie łączone)
  * W obrębie województwa części pliku mogą mieć wspólny kafelek na granicy (pmtiles extract kopiuje całe kafelki) — bierzemy pierwszy. */
 import { PMTiles } from 'pmtiles';
+import { R2Source } from './r2src.js';
 
 const RE = /^\/tiles\/bdot\/(?:(manifest\.json)|raport-(\d{2})\.json|(\d{1,2})\/(\d{1,6})\/(\d{1,6})\.pbf)$/;
 const cors = { 'Access-Control-Allow-Origin': '*' };
 const files = new Map();
 let man = null, manAt = 0;
 
-class R2Source {
-  constructor(bucket, key) { this.bucket = bucket; this.key = key; }
-  getKey() { return this.key; }
-  async getBytes(offset, length) {
-    const o = await this.bucket.get(this.key, { range: { offset, length } });
-    if (!o) throw new Error('missing');
-    return { data: await o.arrayBuffer(), etag: o.etag };
-  }
-}
 async function manifest(env) {
   if (man && Date.now() - manAt < 600e3) return man;
   const o = await env.TILES.get('tiles/bdot/manifest.json');
