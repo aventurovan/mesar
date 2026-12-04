@@ -48,7 +48,7 @@ function allowedOrigin(origin, env) {
   if (ok.includes(origin) || /^https:\/\/[a-z0-9-]+\.mesar(-www)?\.pages\.dev$/.test(origin) || /^http:\/\/localhost:\d+$/.test(origin)) return origin;
   return '';
 }
-function corsHeaders(req, env) {
+export function corsHeaders(req, env) {
   const o = allowedOrigin(req.headers.get('Origin'), env);
   return o ? { 'Access-Control-Allow-Origin': o, 'Access-Control-Allow-Credentials': 'true', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS', Vary: 'Origin' } : { Vary: 'Origin' };
 }

@@ -26,7 +26,7 @@ import { loadMeteo, lastMeteo, nowRow, next as meteoNext, bsp, BSP_LVL, wmo } fr
 import { simulate, weatherFn, CLO, THRESH } from './hypo.js';
 import { saria, SP, sariaCfg, setSariaCfg, sariaOn, listActions, loadPlan, planFeatures, planPls, planZones, planInfo, planTasks, planPoints, planCele, planPosts, simplifyRing, sendObservation, sendPostManned, sendTaskStatus, sendNote, zoneSectors } from './saria.js';
 import { routeBetween, simplify as simplifyLine, loadRoads } from './routes.js';
-import { ACC, apiReady, canCommand, refreshAccount, logout, onAccount, hasAccountPin, verifyAccountPin, setAccountPin, groupChannel, needLogin, isDevice, accountLabel, loginPassword, pairDevice, forgotPassword, updateMe, whoIs } from './account.js';
+import { ACC, apiCall, apiReady, canCommand, refreshAccount, logout, onAccount, hasAccountPin, verifyAccountPin, setAccountPin, groupChannel, needLogin, isDevice, accountLabel, loginPassword, pairDevice, forgotPassword, updateMe, whoIs } from './account.js';
 import { guests, GS, startGuestDemo, guestsOn, guestsAvailable, openGuests, closeGuests, decide as guestDecide, pushPoints as guestPoints, photoUrl as guestPhoto, guestName, startPolling as guestPoll, newLocator, locSay, locStop, locName, LOC_STATE } from './guests.js';
 import QR from '../vendor/qrcode.js';
 import { exportState, importState } from './handover.js';
@@ -1319,7 +1319,7 @@ function settingsBody() {
       ${czuwak.on ? `<div class="row" style="gap:6px;flex-wrap:wrap">${[10, 15, 20, 30].map((v) => `<button class="chipsel ${czuwak.min === v ? 'on' : ''}" data-czmin="${v}">${v} min</button>`).join('')}</div>` : ''}</div>`}
     <div class="card"><div class="sec">Mapy</div>
       <div class="t13 muted">Podkład i nakładki wybierasz przyciskiem warstw na mapie. Obejrzane kafelki zostają w telefonie (teraz: ${offN == null ? '…' : offN}).</div>
-      <div class="field"><label>${me.isCmd ? 'Pobierz obszar akcji offline (ortofotomapa, topograficzna, mapa OpenStreetMap i zagłębienia terenu z serwera MeSAR, cieniowanie GUGiK)' : 'Pobierz obszar akcji offline (mapa OpenStreetMap z serwera MeSAR)'}</label><div class="row"><select id="offR" style="width:40%"><option value="1">1 km</option><option value="2" selected>2 km</option><option value="3">3 km</option><option value="5">5 km</option></select><button class="btn small grow" id="offGet">Pobierz (~${estimateTiles(2, OFFLINE_KEYS)} kafelków)</button></div></div>
+      <div class="field"><label>${me.isCmd ? 'Pobierz obszar akcji offline (ortofotomapa i cieniowanie GUGiK; topograficzna, mapa OpenStreetMap i zagłębienia terenu z serwera MeSAR)' : 'Pobierz obszar akcji offline (mapa OpenStreetMap z serwera MeSAR)'}</label><div class="row"><select id="offR" style="width:40%"><option value="1">1 km</option><option value="2" selected>2 km</option><option value="3">3 km</option><option value="5">5 km</option></select><button class="btn small grow" id="offGet">Pobierz (~${estimateTiles(2, OFFLINE_KEYS)} kafelków)</button></div></div>
       <div class="t12 muted">Pobieraj na Wi-Fi przed wyjazdem albo w wozie. OpenStreetMap i Mapy.com nie pozwalają pobierać obszarów — tylko to, co obejrzysz.</div>
       <div class="field"><label for="mapyKey">Klucz API Mapy.com (mapa turystyczna, opcjonalnie)</label><div class="row"><input id="mapyKey" value="${esc(mapyKey())}" placeholder="z developer.mapy.com"><button class="btn small" id="mapyKeySave">Zapisz</button></div></div>
       <div class="field"><label for="aipKey">Klucz API openAIP (przestrzeń powietrzna: CTR, ATZ, strefy R/D/P — bezpłatny z openaip.net)</label><div class="row"><input id="aipKey" value="${esc(store.get('openaipKey', ''))}" placeholder="z openaip.net → konto → API"><button class="btn small" id="aipKeySave">Zapisz</button></div></div>
@@ -1329,6 +1329,9 @@ function settingsBody() {
       <label class="btn small" style="display:inline-flex;align-items:center;justify-content:center;cursor:pointer">Wczytaj plik…<input type="file" id="ulFile" accept=".kml,.gpx,.geojson,.json,application/vnd.google-earth.kml+xml,application/gpx+xml,application/geo+json,application/json" hidden></label>
       <button class="btn small" id="offClear">Usuń zapisane mapy</button>
     </div>
+    ${me.isCmd && ACC.user && ACC.user.role !== 'ratownik' && apiReady() ? `<div class="card" id="bdotCard"><div class="sec">Mapy na serwerze (BDOT10k)</div>
+      <div class="t12 muted">Mapa wektorowa lasów, dróg, ścieżek, cieków i budynków z BDOT10k dla wybranych województw — szybka w całej Polsce i lekka offline. Budowę i usuwanie województw włącza administrator.</div>
+      <div id="bdotBody" class="t13 muted">Wczytuję stan…</div></div>` : ''}
     <div class="card"><div class="sec">Wygląd</div><div class="grid4" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[['auto', 'Auto (słońce)'], ['noc', 'Noc'], ['dzien', 'Dzień']].map(([k, n]) => `<button class="stbtn ${store.get('theme', 'auto') === k ? 'on' : ''}" style="font-size:13px" data-thm="${k}">${n}</button>`).join('')}</div></div>
     <div class="card"><div class="sec">Format współrzędnych</div><div class="grid2" style="gap:8px">${COORD_FMTS.map(([k, n, ex]) => `<button class="stbtn ${store.get('coordFmt', 'dd') === k ? 'on' : ''}" style="font-size:13px" data-cfmt="${k}">${n}<span class="t12 muted" style="display:block;font-weight:400">${ex}</span></button>`).join('')}</div>
       <div class="t12 muted">Tak aplikacja pokazuje współrzędne punktów, znalezisk i Twojej pozycji. Wpisywać można w każdym z tych formatów.</div></div>
@@ -1364,6 +1367,42 @@ function arrangeSettings() {
   const show = (k) => { body.querySelectorAll('.setpane').forEach((x) => { x.hidden = x.dataset.pane !== k; }); nav.querySelectorAll('button').forEach((b) => { b.classList.toggle('on', b.dataset.setcat === k); b.setAttribute('aria-selected', b.dataset.setcat === k); }); };
   nav.querySelectorAll('[data-setcat]').forEach((b) => { b.setAttribute('role', 'tab'); b.onclick = () => { store.set('setCat', b.dataset.setcat); show(b.dataset.setcat); const sc = pad.closest('.scroll'); if (sc) sc.scrollTop = 0; }; });
   show(tab);
+}
+
+/* ---------- Ustawienia → Mapy na serwerze (BDOT10k): stan województw, budowa i usuwanie (administrator) ---------- */
+const WOJ_N = { '02': 'dolnośląskie', '04': 'kujawsko-pomorskie', '06': 'lubelskie', '08': 'lubuskie', '10': 'łódzkie', '12': 'małopolskie', '14': 'mazowieckie', '16': 'opolskie', '18': 'podkarpackie', '20': 'podlaskie', '22': 'pomorskie', '24': 'śląskie', '26': 'świętokrzyskie', '28': 'warmińsko-mazurskie', '30': 'wielkopolskie', '32': 'zachodniopomorskie' };
+let bdotSt = null, bdotBusy = false, bdotTimer = null, bdotAt = 0;
+async function bdotLoad() {
+  if (bdotBusy) return; bdotBusy = true; bdotAt = Date.now();
+  try { const r = await apiCall('/mapy/woj'); bdotSt = r.ok ? r : { err: r.message || 'Nie udało się pobrać stanu map z serwera.' }; } catch (e) { bdotSt = { err: e.message }; }
+  bdotBusy = false; bdotDraw();
+  clearTimeout(bdotTimer);
+  if (bdotSt && (bdotSt.runs || []).some((x) => x.status !== 'completed') && $('bdotBody')) bdotTimer = setTimeout(bdotLoad, 30000);   // trwa budowa: odświeżaj co 30 s
+}
+function bdotDraw() {
+  const el = $('bdotBody'); if (!el || !bdotSt) return;
+  if (bdotSt.err) { el.innerHTML = `<span class="bad">${esc(bdotSt.err)}</span>`; return; }
+  const admin = ACC.user && ACC.user.role === 'admin', W = bdotSt.woj || {}, runs = bdotSt.runs || [];
+  const tot = Object.values(W).reduce((a, e) => a + (e.bytes || 0), 0);
+  const row = (k) => {
+    const e = W[k], run = runs.find((x) => x.woj === k), going = run && run.status !== 'completed', failed = run && !going && run.conclusion !== 'success' && (!e || run.at > e.built);
+    const st = going ? `<a href="${esc(run.url)}" target="_blank" rel="noopener" class="warn">buduje się…</a>` : e ? `${esc(e.built)} · ${Math.round(e.bytes / 1e6)} MB` : '<span class="muted">brak</span>';
+    const btn = !admin ? '' : `<button class="btn small" data-bdot="${k}" ${going || !bdotSt.can ? 'disabled' : ''}>${e ? 'Odśwież' : 'Zbuduj'}</button>${e ? `<button class="btn small" data-bdotdel="${k}" ${going ? 'disabled' : ''}>Usuń</button>` : ''}`;
+    return `<div class="row between" style="gap:8px;padding:4px 0;border-bottom:1px solid var(--bord)"><span class="col"><b>${WOJ_N[k]}</b><span class="t12">${st}${failed ? ` · <a href="${esc(run.url)}" target="_blank" rel="noopener" class="bad">ostatnia budowa: błąd</a>` : ''}</span></span><span class="row" style="gap:6px">${btn}</span></div>`;
+  };
+  el.innerHTML = `<div class="t12 muted">Na serwerze: ${Object.keys(W).length} z 16 województw · ${(tot / 1e9).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} GB${admin ? '' : ' · zmiany: administrator'}</div>
+    ${admin && !bdotSt.can ? '<div class="t12 warn">Budowanie z aplikacji jest wyłączone: brak sekretu GH_ACTIONS_TOKEN na serwerze (GitHub → Settings → Secrets → Actions, token z prawem Actions: odczyt i zapis do repozytorium).</div>' : ''}
+    <div>${Object.keys(WOJ_N).map(row).join('')}</div>`;
+  el.querySelectorAll('[data-bdot]').forEach((b) => (b.onclick = () => act(async () => {
+    const k = b.dataset.bdot; if (!confirm(`Zbudować mapę BDOT10k dla województwa ${WOJ_N[k]}? Trwa to zwykle godzinę lub dłużej na serwerze GitHub.`)) return;
+    const r = await apiCall('/mapy/woj/' + k, { method: 'POST' }); if (!r.ok) throw new Error(r.message || 'Serwer nie uruchomił budowy');
+    toast(`Budowa: ${WOJ_N[k]} — uruchomiona`, 3000); setTimeout(bdotLoad, 4000);
+  })));
+  el.querySelectorAll('[data-bdotdel]').forEach((b) => (b.onclick = () => act(async () => {
+    const k = b.dataset.bdotdel; if (!confirm(`Usunąć mapę BDOT10k województwa ${WOJ_N[k]} z serwera? Można ją potem zbudować ponownie.`)) return;
+    const r = await apiCall(`/mapy/woj/${k}/usun`, { method: 'POST' }); if (!r.ok) throw new Error(r.message || 'Nie udało się usunąć');
+    toast(`Usunięto: ${WOJ_N[k]}`, 2500); bdotLoad();
+  })));
 }
 function scrUstawienia() { return `${subHeader('Ustawienia', '', 'start')}<div class="scroll"><div class="pad">${settingsBody()}</div></div>`; }
 
@@ -3699,6 +3738,7 @@ function bind() {
     addUserLayer(f.name.replace(/\.[^.]+$/, ''), gj); toast(`Wczytano ${gj.features.length} obiektów — warstwa włączona`, 2500); render(true);
   });
   if ($('mapyKeySave')) $('mapyKeySave').onclick = () => { store.set('mapyKey', $('mapyKey').value.trim()); toast('Klucz Mapy.com zapisany', 2000); render(true); };
+  if ($('bdotBody')) { if (bdotSt) bdotDraw(); if (!bdotSt || Date.now() - bdotAt > 30000) bdotLoad(); }
   if ($('offClear')) $('offClear').onclick = () => act(async () => { if (!confirm('Usunąć wszystkie zapisane kafelki map?')) return; await tileClear(); offN = 0; render(true); });
   if ($('offGet')) $('offGet').onclick = () => act(async () => {
     const r = +$('offR').value, c = A.action ? { lat: A.action.baseLat, lon: A.action.baseLon } : pos.lat != null ? { lat: pos.lat, lon: pos.lon } : null;

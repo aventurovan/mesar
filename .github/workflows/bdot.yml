@@ -1,6 +1,7 @@
 # Mapa wektorowa BDOT10k dla jednego województwa → PMTiles w R2 (tiles/bdot/<woj>[-n].pmtiles + tiles/bdot/manifest.json).
 # Uruchamiane ręcznie albo z ustawień aplikacji (Worker → GitHub API). Skrypt: tools/tiles/bdot.py. Serwuje Worker: api.<domena>/tiles/bdot/{z}/{x}/{y}.pbf
 name: Mapa BDOT10k na serwer
+run-name: BDOT10k ${{ inputs.woj }}
 
 on:
   workflow_dispatch:

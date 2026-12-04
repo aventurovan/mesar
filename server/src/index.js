@@ -8,6 +8,7 @@
  *   GET  /health      → „ok”
  *   GET  /ws?room=<64 hex>&since=<ms>   → WebSocket; po połączeniu serwer wysyła ramki z ostatnich 12 h nowsze niż „since”
  *   /auth/…                            → konta i logowanie (src/auth.js)
+ *   /mapy/woj…                         → mapa BDOT10k na serwerze: stan i budowa województw (src/mapy.js)
  *   /guest/…                           → goście akcji przez kod QR (src/guests.js)
  *   /tiles/<warstwa>/<z>/<x>/<y>.jpg   → własne podkłady z R2 (src/tiles.js)
  *   /scr/…                             → ekrany sztabowe: parowanie kodem (src/screens.js); pokój ekranu: /ws?room=…&kind=s
@@ -21,6 +22,7 @@
 import { authRoute, Accounts } from './auth.js';
 import { guestRoute, Guests } from './guests.js';
 import { tilesRoute } from './tiles.js';
+import { mapyRoute } from './mapy.js';
 import { screenRoute, pairInDo } from './screens.js';
 export { Accounts, Guests };
 
@@ -68,6 +70,7 @@ export default {
     if (url.pathname.startsWith('/tiles/')) return tilesRoute(req, env, url, ctx);
     if (url.pathname.startsWith('/saria/')) return sariaProxy(req, env, url);
     if (url.pathname.startsWith('/scr/')) return screenRoute(req, env, url);
+    if (url.pathname.startsWith('/mapy/')) return mapyRoute(req, env, url);
     if (url.pathname === '/ws') {
       const room = url.searchParams.get('room') || '';
       if (!ROOM_RE.test(room)) return new Response('zły identyfikator pokoju', { status: 400, headers: cors });

@@ -24,6 +24,7 @@ jobs:
       # konta: pierwszy admin (domyślnie kontakt@<domena>) i poczta do wysyłki linków (hasło skrzynki jako sekret SMTP_PASS)
       ADMIN_EMAIL: ${{ vars.MESAR_ADMIN_EMAIL }}
       SMTP_PASS: ${{ secrets.SMTP_PASS }}
+      GH_ACTIONS_TOKEN: ${{ secrets.GH_ACTIONS_TOKEN }}
       SMTP_USER: ${{ vars.SMTP_USER }}
       SMTP_HOST: ${{ vars.SMTP_HOST }}
       SMTP_PORT: ${{ vars.SMTP_PORT }}
@@ -69,6 +70,9 @@ jobs:
             printf '%s' "$SARIA_PROXY_TOKEN" | npx wrangler secret put SARIA_PROXY_TOKEN
             printf '%s' "${SARIA_URL:-https://test.saria.one/api/mesar/v1}" | npx wrangler secret put SARIA_URL
           else echo "::notice::Pośrednik SARIA wyłączony (brak sekretów SARIA_KEY / SARIA_PROXY_TOKEN)"; fi
+          # mapa BDOT10k z ustawień aplikacji (opcjonalnie): sekret repozytorium GH_ACTIONS_TOKEN (Actions: read/write)
+          if [ -n "$GH_ACTIONS_TOKEN" ]; then printf '%s' "$GH_ACTIONS_TOKEN" | npx wrangler secret put GH_ACTIONS_TOKEN; printf '%s' "${{ github.repository }}" | npx wrangler secret put GH_REPO
+          else echo "::notice::Budowa map BDOT10k z ustawień wyłączona (brak sekretu GH_ACTIONS_TOKEN)"; fi
           if [ -n "$SMTP_PASS" ]; then printf '%s' "$SMTP_PASS" | npx wrangler secret put SMTP_PASS
           else echo "::warning::Brak sekretu SMTP_PASS — linki do ustawienia hasła nie pójdą e-mailem (admin zobaczy je w panelu)."; fi
 
