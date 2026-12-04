@@ -451,6 +451,14 @@ przeciągania: sekcja „Pulpit dowódcy” w `app.js` (`scrPulpit`, `P_BODY`, `
 Czego na pulpicie nie ma: danych z wywiadu (dane osobowe), stanu osoby odnalezionej oraz POA/POD/stref — to liczy tylko SARIA;
 przy sektorach jest wyłącznie „pokrycie śladem” (liczone najwyżej raz na minutę na sektor).
 
+Poprawki z 4.12 (po pierwszym użyciu):
+- **Mini-mapa** rysuje to samo co mapa akcji — sektory, punkty, kręgi, zespoły, ślady, tropy, drony — tymi samymi funkcjami
+  (`drawSectors`, `drawPoints`, `drawMembers`, `drawClues`, `drawDrones`, `drawLkp`); `pMapDraw` na chwilę podstawia swoją mapę
+  i warstwę pod zmienne `map`/`layers`. O tym, co widać, decydują te same ptaszki „na mapie”. Kadr: sektory, ludzie, punkty, tropy.
+- **Nagłówek (ekran od 900 px)**: nazwy pulpitów i „+” są zaraz za nazwą akcji, a „Edytuj układ” / „Gotowe” obok koła zębatego.
+  Osobny pasek nad oknami pojawia się tylko w edycji (nazwa, „Przywróć domyślny”, „Usuń pulpit”) i na wąskim ekranie.
+- **Mapa**: przycisk „Ukryte: n · pokaż” stoi w jednym wierszu z „Zestawy”, więc nie nachodzi na ikony z prawej strony mapy.
+
 Test: `app/tests/pulpit_test.py`.
 
 ### Ustawienia dowódcy — zakładki (4.12.2026)

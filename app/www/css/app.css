@@ -535,3 +535,6 @@ button.pkpi { cursor: pointer; } button.pkpi:hover { border-color: var(--acc); }
   .pgrid { grid-template-columns: 1fr; grid-auto-rows: 132px; } .pwin { grid-column: 1 / -1 !important; }
   .pmain { flex-direction: column; } .ppal { width: auto; border-left: 0; border-top: 1px solid var(--bord); max-height: 40vh; } .prs { display: none; }
 }
+
+.dhead .ppick { margin-left: 8px; flex-wrap: nowrap; overflow-x: auto; min-width: 0; }
+.dhead .ppick .btn { white-space: nowrap; flex: none; }

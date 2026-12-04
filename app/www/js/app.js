@@ -373,8 +373,7 @@ function mountLayerUi() {
   let q = host.querySelector('#lyQuick'); if (!q) { q = document.createElement('div'); q.id = 'lyQuick'; q.className = 'lyquick'; lb.insertAdjacentElement('afterend', q); }
   const c = mapCfg(), fav = favBases();
   q.innerHTML = `<div class="lyseg" role="group" aria-label="Podkład mapy">${fav.map((k) => `<button class="${c.base === k ? 'on' : ''}" data-qbase="${k}">${BASE_SHORT[k] || BASES[k].name}</button>`).join('')}</div>
-    <button class="btn small ${presetMenu ? 'on' : ''}" id="lyPresetBtn" style="background:${presetMenu ? '' : 'var(--surf)'}">Zestawy</button>
-    ${visMapTab() && visHidden() ? `<button class="btn small" id="lyVisAll" style="background:var(--surf);border-color:var(--warn);color:var(--warn)" title="Część warstw akcji jest ukryta — pokaż wszystko">Ukryte: ${visHidden()} · pokaż</button>` : ''}
+    <div class="row" style="gap:8px;justify-content:flex-end">${visMapTab() && visHidden() ? `<button class="btn small" id="lyVisAll" style="background:var(--surf);border-color:var(--warn);color:var(--warn)" title="Część warstw akcji jest ukryta — pokaż wszystko">Ukryte: ${visHidden()} · pokaż</button>` : ''}<button class="btn small ${presetMenu ? 'on' : ''}" id="lyPresetBtn" style="background:${presetMenu ? '' : 'var(--surf)'}">Zestawy</button></div>
     ${presetMenu ? `<div class="lymenu">${allPresets().map((p, i) => `<button class="lypreset ${samePreset(p, c) ? 'on' : ''}" data-preset="${i}"><b>${esc(p.name)}</b><span>${esc(presetSub(p))}</span></button>`).join('')}<button class="btn small" id="lyPresetSave" style="border-style:dashed">+ Zapisz obecny układ</button>${userPresets().length ? '<button class="btn small" id="lyPresetDel">Usuń własny zestaw…</button>' : ''}</div>` : ''}`;
   q.querySelectorAll('[data-qbase]').forEach((b) => (b.onclick = () => setLayers((x) => { x.base = b.dataset.qbase; })));
   q.querySelector('#lyPresetBtn').onclick = () => { presetMenu = !presetMenu; mountLayerUi(); };
@@ -1464,8 +1463,8 @@ const layersBtn = () => `<div style="position:absolute;right:12px;top:12px;z-ind
 function dHeader() {
   const act = A.action;
   const sub = dtab === 'mapa' && act ? `<span data-clock="${act.startedAt}">${fmtClock(Date.now() - act.startedAt)}</span> · ${S.self?.sf ? 'SF' + S.self.sf : 'SF6'} · ${esc(channelCfg().name)} · tryb akcji` : act && dtab !== 'wywiad' ? DSUB[dtab] || '' : DSUB[dtab] || 'brak akcji';
-  return `<div class="dhead"><div class="row" style="gap:14px;min-width:0"><h1>${act ? esc(act.name) : '[Nazwa akcji]'}</h1><span class="t13 muted" style="white-space:nowrap">${sub}</span></div>
-    <div class="row"><span id="hdrChips" class="row">${hdrChips()}</span>${A.action ? chatBtn() : ''}${themeBtn()}${innerWidth >= 900 && keysOn() ? '<button class="ibtn" id="keysBtn" aria-label="Skróty klawiszowe" title="Skróty klawiszowe (?)" style="font-weight:800;font-size:18px">?</button>' : ''}${innerWidth >= 900 ? '<button class="btn small" data-scrwin="mapa" style="min-height:44px" title="Otwórz ekran sztabu w drugim oknie (na telewizor)">Ekran sztabu</button>' : ''}<button class="ibtn" data-go="ustawienia" aria-label="Ustawienia">${svg(IC.gear)}</button><button class="btn small" id="sf9Btn" style="min-height:44px">Tryb awaryjny SF9</button><button class="btn acc small" id="apelBtn" style="min-height:44px;min-width:80px">Apel</button></div></div>
+  return `<div class="dhead"><div class="row" style="gap:14px;min-width:0"><h1>${act ? esc(act.name) : '[Nazwa akcji]'}</h1><span class="t13 muted" style="white-space:nowrap">${sub}</span>${pHead() ? pChips() : ''}</div>
+    <div class="row"><span id="hdrChips" class="row">${hdrChips()}</span>${A.action ? chatBtn() : ''}${themeBtn()}${innerWidth >= 900 && keysOn() ? '<button class="ibtn" id="keysBtn" aria-label="Skróty klawiszowe" title="Skróty klawiszowe (?)" style="font-weight:800;font-size:18px">?</button>' : ''}${innerWidth >= 900 ? '<button class="btn small" data-scrwin="mapa" style="min-height:44px" title="Otwórz ekran sztabu w drugim oknie (na telewizor)">Ekran sztabu</button>' : ''}${pHead() ? `<button class="btn small ${pEdit ? 'acc' : ''}" id="pEditBtn" style="min-height:44px">${pEdit ? 'Gotowe' : 'Edytuj układ'}</button>` : ''}<button class="ibtn" data-go="ustawienia" aria-label="Ustawienia">${svg(IC.gear)}</button><button class="btn small" id="sf9Btn" style="min-height:44px">Tryb awaryjny SF9</button><button class="btn acc small" id="apelBtn" style="min-height:44px;min-width:80px">Apel</button></div></div>
     <div class="dtabs">${DTABS.map(([k, n]) => `<button data-go="${k}" class="${dtab === k || (k === '@mapa' && MAPTABS.includes(dtab)) ? 'on' : ''}">${n}${k === 'dziennik' ? ` <span class="badge ${logUnacked() ? '' : 'hidden'}" data-railb="dziennik">${logUnacked()}</span>` : ''}</button>`).join('')}${statusPills()}</div>
     <div id="alarmBar">${alarmBar()}</div>`;
 }
@@ -2704,27 +2703,48 @@ function pWin(it) {
     <header><b>${c[1]}</b><span class="row" style="gap:4px">${pEdit ? `<i class="psize">${it.w}×${it.h}</i>` : ''}${tools}</span></header>
     <div class="pwbody" data-pwb>${P_BODY[it.k](it)}</div>${pEdit ? '<i class="prs" data-prs title="Przeciągnij, żeby zmienić rozmiar" aria-hidden="true"></i>' : ''}</section>`;
 }
+/* na szerokim ekranie nazwy pulpitów i „Edytuj układ” są w nagłówku (obok nazwy akcji i ustawień); na wąskim — w pasku nad oknami */
+const pHead = () => me.isCmd && dtab === 'pulpit' && innerWidth >= 900;
+const pChips = () => `<span class="row ppick" style="gap:6px">${pulpits().map((x) => `<button class="btn small ${x.id === curPulpit().id ? 'on' : ''}" data-psel="${x.id}">${esc(x.name)}</button>`).join('')}${pulpits().length < MAX_PULPITS ? '<button class="btn small" id="pNew" aria-label="Nowy pulpit" title="Nowy pulpit">+</button>' : ''}</span>`;
 function scrPulpit() {
   const p = curPulpit(), list = pulpits();
-  const chips = list.map((x) => `<button class="btn small ${x.id === p.id ? 'on' : ''}" data-psel="${x.id}">${esc(x.name)}</button>`).join('');
   const pal = pEdit ? `<aside class="ppal" aria-label="Okna do wyboru"><div class="sec">Okna</div><div class="t12 muted">Przeciągnij okno na pulpit albo kliknij, żeby dodać je na końcu. Okna na pulpicie przestawiasz przeciąganiem, a rozmiar zmieniasz rogiem.</div>
       ${CATALOG.map(([k, n, d, , , multi]) => { const used = !multi && pHasKind(k); return `<button class="pitem ${used ? 'used' : ''}" data-padd="${k}" ${used ? 'disabled' : 'draggable="true"'}><b>${n}</b><span>${used ? 'już na pulpicie' : d}</span></button>`; }).join('')}</aside>` : '';
+  const editTools = `<input id="pName" value="${esc(p.name)}" maxlength="24" aria-label="Nazwa pulpitu" style="width:170px;min-height:40px"><button class="btn small" id="pReset">Przywróć domyślny</button><button class="btn small" id="pDelete" ${list.length > 1 ? '' : 'disabled'}>Usuń pulpit</button>`;
+  const bar = pHead() ? (pEdit ? `<div class="ppbar"><span class="t13 muted">Edycja pulpitu „${esc(p.name)}”</span><div class="row" style="gap:6px;flex-wrap:wrap">${editTools}</div></div>` : '')
+    : `<div class="ppbar">${pChips()}<div class="row" style="gap:6px;flex-wrap:wrap">${pEdit ? editTools : ''}<button class="btn small ${pEdit ? 'acc' : ''}" id="pEditBtn">${pEdit ? 'Gotowe' : 'Edytuj układ'}</button></div></div>`;
   return `${dHeader()}<div class="pwrap ${pEdit ? 'edit' : ''}">
-    <div class="ppbar"><div class="row" style="gap:6px;flex-wrap:wrap">${chips}${list.length < MAX_PULPITS ? '<button class="btn small" id="pNew" aria-label="Nowy pulpit" title="Nowy pulpit">+</button>' : ''}</div>
-      <div class="row" style="gap:6px;flex-wrap:wrap">${pEdit ? `<input id="pName" value="${esc(p.name)}" maxlength="24" aria-label="Nazwa pulpitu" style="width:170px;min-height:40px"><button class="btn small" id="pReset">Przywróć domyślny</button><button class="btn small" id="pDelete" ${list.length > 1 ? '' : 'disabled'}>Usuń pulpit</button><button class="btn small acc" id="pDone">Gotowe</button>` : '<button class="btn small" id="pEditBtn">Edytuj układ</button>'}</div></div>
+    ${bar}
     <div class="pmain"><div class="pscroll" id="pscroll"><div class="pgrid" id="pgrid">${p.items.map(pWin).join('')}</div>
       ${p.items.length ? '' : `<div class="pempty">${pEdit ? 'Pulpit jest pusty. Przeciągnij tu okno z listy po prawej.' : 'Pulpit jest pusty. Naciśnij „Edytuj układ” i wybierz okna.'}</div>`}</div>${pal}</div></div>`;
 }
 function pMapKill() { if (pMap) { try { pMap.remove(); } catch { /* już usunięta */ } pMap = null; pMapGroup = null; pMapHold.list = []; } }
+/* mini-mapa rysuje to samo co mapa akcji (sektory, punkty, kręgi, zespoły, ślady, tropy, drony) — tymi samymi funkcjami,
+   na chwilę podstawiając swoją mapę i warstwę; o tym, co widać, decydują te same ptaszki „na mapie” */
 function pMapDraw() {
   if (!pMap) return;
-  pMapGroup.clearLayers();
-  const pts = [];
-  for (const s of A.sectors.values()) { if (!s.points || s.points.length < 3) continue; const ss = secStyle(s), ring = s.points.map((q) => [q.lat, q.lon]); L.polygon(ring, { color: ss.c, weight: ss.w, opacity: ss.o, dashArray: ss.d, fillColor: ss.c, fillOpacity: ss.f, interactive: false }).addTo(pMapGroup).bindTooltip(secName(s.no), { permanent: true, direction: 'center', className: 'seclab' }); pts.push(...ring); }
-  const n = Date.now();
-  for (const m of membersList()) { if (m.id === 0 || m.lat == null) continue; const age = m.heard ? n - m.heard : Infinity; L.marker([m.lat, m.lon], { icon: teamIcon(m, { ring: m.sos || age > watchMin() * 60e3 ? 'lost' : age > rules().lateMin * 60e3 ? 'late' : 'ok', bad: !!m.sos, k: 0.6 }), interactive: false, zIndexOffset: m.sos ? 900 : 300 }).addTo(pMapGroup); pts.push([m.lat, m.lon]); }
-  if (A.action) pts.push([A.action.baseLat, A.action.baseLon]);
-  if (!pMapFit && pts.length) { pMapFit = true; pts.length > 1 ? pMap.fitBounds(pts, { padding: [24, 24], maxZoom: 16, animate: false }) : pMap.setView(pts[0], 14, { animate: false }); }
+  const sm = map, sl = layers, sd = dtab;
+  map = pMap; layers = pMapGroup; dtab = 'mapa';
+  try {
+    layers.clearLayers();
+    if (store.get('ringsOn', true)) drawLkp(true);
+    if (visOn('sektory')) drawSectors(false);
+    if (visOn('slady')) for (const m of A.members.values()) if (m.id && m.track.length > 1) L.polyline(m.track.map((x) => [x[0], x[1]]), { color: kindCol(kindOf(m.id)), weight: 2, opacity: 0.7, interactive: false }).addTo(layers);
+    if (visOn('punkty')) drawPoints();
+    if (visOn('ludzie')) drawMembers();
+    if (visOn('tropy')) drawClues(undefined);
+    if (visOn('drony')) drawDrones();
+  } catch (e) { console.error(e); } finally { map = sm; layers = sl; dtab = sd; }
+  if (!pMapFit) {
+    const pts = [];   // kadr: sektory, ludzie, punkty i tropy (bez kręgów, które sięgają kilku kilometrów)
+    for (const x of A.sectors.values()) (x.points || []).forEach((q) => pts.push([q.lat, q.lon]));
+    for (const m of A.members.values()) if (m.id && m.lat != null) pts.push([m.lat, m.lon]);
+    for (const q of A.points.values()) if (q.lat != null) pts.push([q.lat, q.lon]);
+    for (const e of clues()) if (e.lat != null) pts.push([e.lat, e.lon]);
+    if (A.action) pts.push([A.action.baseLat, A.action.baseLon]);
+    if (pts.length > 1) { pMapFit = true; pMap.fitBounds(L.latLngBounds(pts), { padding: [28, 28], maxZoom: 16, animate: false }); }
+    else if (pts.length) { pMapFit = true; pMap.setView(pts[0], 14, { animate: false }); }
+  }
 }
 function pMapInit() {
   const el = $('pmap'); if (!el || pMap) return;
@@ -2749,8 +2769,7 @@ function bindPulpit() {
   const sc = $('pscroll'); sc.scrollTop = pScroll; sc.onscroll = () => { pScroll = sc.scrollTop; };
   app.querySelectorAll('[data-psel]').forEach((b) => (b.onclick = () => { pScroll = 0; selectPulpit(b.dataset.psel); }));
   if ($('pNew')) $('pNew').onclick = () => act(() => { addPulpit(); pEdit = true; pScroll = 0; render(true); });
-  if ($('pEditBtn')) $('pEditBtn').onclick = () => { pEdit = true; render(true); };
-  if ($('pDone')) $('pDone').onclick = () => { pEdit = false; render(true); };
+  if ($('pEditBtn')) $('pEditBtn').onclick = () => { pEdit = !pEdit; render(true); };
   if ($('pName')) $('pName').onchange = () => renamePulpit($('pName').value);
   if ($('pReset')) $('pReset').onclick = () => { if (confirm('Przywrócić domyślny układ tego pulpitu? Obecne okna i notatki z niego znikną.')) resetPulpit(); };
   if ($('pDelete')) $('pDelete').onclick = () => { if (confirm(`Usunąć pulpit „${curPulpit().name}”?`)) act(() => { pScroll = 0; removePulpit(); }); };

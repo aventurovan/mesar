@@ -24,6 +24,12 @@ with sync_playwright() as p:
     assert c.locator('[data-pk=sektory] tbody tr').count() > 0 and 'Pokrycie śladem' in c.locator('[data-pk=sektory]').inner_text()
     assert c.locator('#pmap .leaflet-pane').count() > 0 and c.locator('#pmap .leaflet-marker-icon').count() > 0
     txt = c.locator('.pgrid').inner_text(); assert 'POD' not in txt and 'POA' not in txt
+    # mini-mapa ma to samo co mapa akcji: punkty (Sztab, Dom…) i ludzi, nie tylko sektory
+    pm = c.locator('#pmap').inner_text(); assert 'Sztab' in pm and 'S-01' in pm, pm
+    assert c.locator('#pmap .leaflet-marker-icon').count() >= 8, c.locator('#pmap .leaflet-marker-icon').count()
+    # szeroki ekran: nazwy pulpitów i „Edytuj układ” są w nagłówku, osobnego paska nie ma
+    assert c.locator('.dhead [data-psel]').count() == 1 and c.locator('.dhead #pNew').count() == 1 and c.locator('.dhead #pEditBtn').count() == 1 and c.locator('.ppbar').count() == 0
+    hb = c.locator('.dhead .ppick').bounding_box(); ch = c.locator('#hdrChips').bounding_box(); assert hb['x'] + hb['width'] <= ch['x'], (hb, ch)
     # odświeżanie danych nie przebudowuje układu (mini-mapa zostaje ta sama)
     c.evaluate("document.querySelector('#pmap').dataset.mark = '1'"); c.wait_for_timeout(4000)
     assert c.evaluate("document.querySelector('#pmap').dataset.mark") == '1'
@@ -57,7 +63,7 @@ with sync_playwright() as p:
     c.click('.pwin[data-pk=baterie] [data-pdel]'); c.wait_for_timeout(400); assert 'baterie' not in kinds(c)
     # notatka: kilka sztuk, tekst zostaje po odświeżeniu danych i po przeładowaniu
     c.click('[data-padd=notatka]'); c.wait_for_timeout(300); c.click('[data-padd=notatka]'); c.wait_for_timeout(400); assert kinds(c).count('notatka') == 2
-    c.click('#pDone'); c.wait_for_timeout(500); assert c.locator('.ppal').count() == 0 and c.locator('.prs').count() == 0
+    c.click('#pEditBtn'); c.wait_for_timeout(500); assert c.locator('.ppal').count() == 0 and c.locator('.prs').count() == 0
     c.locator('.pnote').first.fill('Zbiórka 14:00 przy wozie'); c.wait_for_timeout(4000)
     assert c.locator('.pnote').first.input_value() == 'Zbiórka 14:00 przy wozie'
     # drugi pulpit
@@ -66,7 +72,7 @@ with sync_playwright() as p:
     e = c.locator('.pempty').bounding_box()
     c.locator('[data-padd=lacznosc]').hover(); c.mouse.down(); c.mouse.move(e['x'] + 200, e['y'] + 30, steps=8); c.mouse.move(e['x'] + 220, e['y'] + 40, steps=3); c.mouse.up(); c.wait_for_timeout(600)
     assert kinds(c) == ['lacznosc'], kinds(c)
-    c.click('#pDone'); c.wait_for_timeout(400)
+    c.click('#pEditBtn'); c.wait_for_timeout(400)
     s = saved(c); assert [x['name'] for x in s['list']] == ['Sztab', 'Łączność'] and s['cur'] == s['list'][1]['id']
     # przeładowanie: układ i notatka zostają
     c.reload(); c.wait_for_timeout(900); c.click('.dtabs [data-go=pulpit]'); c.wait_for_timeout(900)
@@ -81,6 +87,12 @@ with sync_playwright() as p:
     c.evaluate("localStorage.setItem('mesar.pulpity', JSON.stringify({ cur: 'x', list: [{ id: 'a', name: 'Zły', items: [{ k: 'nieznane', w: 99, h: -3 }, { k: 'slonce', w: 99, h: 0 }] }] }))")
     c.reload(); c.wait_for_timeout(900); c.click('.dtabs [data-go=pulpit]'); c.wait_for_timeout(700)
     assert kinds(c) == ['slonce'] and 'span 12' in c.locator('.pwin').get_attribute('style')
+    # mapa: przycisk „Ukryte: n · pokaż” nie nachodzi na ikony z prawej strony mapy
+    c.evaluate("localStorage.setItem('mesar.mapVis', JSON.stringify({ ludzie: false }))"); c.click('.dtabs [data-go="@mapa"]'); c.wait_for_timeout(1200)
+    u = c.locator('#lyVisAll').bounding_box(); m = c.locator('.mside').bounding_box(); assert u and m and u['y'] + u['height'] <= m['y'], (u, m)
+    # wąski ekran: pasek z pulpitami wraca nad okna
+    c.set_viewport_size({'width': 800, 'height': 900}); c.click('.dtabs [data-go=pulpit]'); c.wait_for_timeout(800)
+    assert c.locator('.ppbar [data-psel]').count() == 1 and c.locator('.ppbar #pEditBtn').count() == 1 and c.locator('.dhead [data-psel]').count() == 0
     assert not errs, errs
     c.evaluate("localStorage.removeItem('mesar.pulpity')")
     b.close()
