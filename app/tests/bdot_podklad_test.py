@@ -27,6 +27,14 @@ with sync_playwright() as p:
     c.wait_for_function('!!window.maplibregl && !!document.querySelector(".leaflet-gl-layer, .maplibregl-canvas")', timeout=20000)
     c.wait_for_timeout(4000)
     assert hits['bdot'] > 0 and hits['dem'] > 0, hits
+    # obejrzane kafelki są w pamięci offline; „Pobierz obszar” dla bdot pobiera kafelki wektorowe i wysokości
+    n0 = c.evaluate("import('./js/maps.js').then((m) => m.tileCount())")
+    res = c.evaluate("import('./js/maps.js').then((m) => m.downloadArea({ lat: 49.78, lon: 19.0 }, 1, ['bdot']))")
+    assert res['ok'] > 20 and res['fail'] == 0, res
+    n1 = c.evaluate("import('./js/maps.js').then((m) => m.tileCount())")
+    assert n1 > n0, (n0, n1)
+    glyph = c.evaluate("fetch('vendor/glyphs/Noto Sans Medium/256-511.pbf').then((r) => r.status)")
+    assert glyph == 200, glyph
     c.screenshot(path=os.path.join(T, 'out', 'bdot_podklad.png'))
     assert not errs, errs
     assert not [w for w in warn if 'mapa wektorowa' in w], warn

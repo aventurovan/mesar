@@ -526,5 +526,5 @@ Test: `app/tests/sektory_plan_test.py`.
 
 - Podkłady „BDOT10k wektor — Topo dzień / Noc / Teren kontrast (test)” w arkuszu warstw: kafelki wektorowe z `api.mesar.pl/tiles/bdot` (województwa zbudowane w Ustawienia → Mapy → „Mapy na serwerze”), cieniowanie liczone w telefonie z kafelków wysokości Terrarium (bez wolnego cieniowania Geoportalu — przy tym podkładzie nakładka „Cieniowanie terenu” jest pomijana).
 - Technicznie: MapLibre GL jako warstwa w obecnej mapie Leaflet (`vendor/maplibre-gl.js`, `vendor/leaflet-maplibre-gl.js`, wczytywane dopiero przy wyborze), styl `js/mapstyle.js`. Etap przejściowy przed pełną mapą MapLibre (obrót, 2.5D, 3D).
-- Jeszcze nie: zapis offline kafelków wektorowych, własne czcionki podpisów (teraz z demotiles.maplibre.org — bez sieci brak nazw).
+- Offline: kafelki wektorowe i wysokości idą przez protokół `mesar://` do tej samej pamięci co rastry (obejrzane zostają; „Pobierz obszar” pobiera BDOT z8–15 i wysokość z8–14). Czcionki podpisów Noto Sans (polskie znaki) w `vendor/glyphs`, w pamięci aplikacji.
 - Test: `tests/bdot_podklad_test.py`.

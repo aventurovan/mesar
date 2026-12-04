@@ -34,7 +34,7 @@ export const BASES = {
   esritopo: { name: 'Esri Topo', kind: 'xyz', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', max: 19, dark: true, attr: 'Esri' },
   cyclosm: { name: 'CyclOSM (ścieżki, drogi leśne)', kind: 'xyz', url: 'https://a.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', max: 20, dark: true, attr: '© CyclOSM, OpenStreetMap' },
   hot: { name: 'OSM Humanitarian (miasto)', kind: 'xyz', url: 'https://a.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', max: 19, dark: true, attr: '© OpenStreetMap, HOT' },
-  bdot: { name: 'BDOT10k wektor — Topo dzień (test)', kind: 'maplibre', variant: 'A', max: 20, dark: false, attr: 'BDOT10k © GUGiK, wysokość © Mapzen' },
+  bdot: { name: 'BDOT10k wektor — Topo dzień (test)', kind: 'maplibre', variant: 'A', max: 20, offline: true, dark: false, attr: 'BDOT10k © GUGiK, wysokość © Mapzen' },
   bdotn: { name: 'BDOT10k wektor — Noc (test)', kind: 'maplibre', variant: 'B', max: 20, dark: true, attr: 'BDOT10k © GUGiK, wysokość © Mapzen' },
   bdotc: { name: 'BDOT10k wektor — Teren kontrast (test)', kind: 'maplibre', variant: 'C', max: 20, dark: false, attr: 'BDOT10k © GUGiK, wysokość © Mapzen' },
   none: { name: 'Bez podkładu', kind: 'none' },
@@ -173,9 +173,40 @@ function glLoad() {
     if (!document.querySelector('link[data-mlgl]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'vendor/maplibre-gl.css'; l.dataset.mlgl = '1'; document.head.appendChild(l); }
     if (!window.maplibregl) await loadScript('vendor/maplibre-gl.js');
     if (!L.maplibreGL) await loadScript('vendor/leaflet-maplibre-gl.js');
+    glProtocol();
     return import('./mapstyle.js');
   })().catch((e) => { glLibs = null; throw e; });
   return glLibs;
+}
+/* protokół mesar://… — kafelki wektorowe i wysokości przez pamięć offline (ta sama baza co kafelki rastrowe):
+ * najpierw IndexedDB, potem sieć z zapisem; 204 z serwera (brak danych) zapisujemy jako pusty kafelek. */
+const GL_TILES = () => MESAR_TILES.replace(/^https?:/, 'mesar:') + '/bdot/{z}/{x}/{y}.pbf';
+const GL_DEM = () => DEM.replace(/^https?:/, 'mesar:');
+const GLYPHS = () => new URL('vendor/glyphs/{fontstack}/{range}.pbf', document.baseURI).href.replace(/%7B/g, '{').replace(/%7D/g, '}');
+let glProto = false;
+async function fetchBin(url, signal) {
+  if (natHttp()) {
+    const r = await natHttp().get({ url, responseType: 'arraybuffer' });
+    if (r.status === 204 || r.status === 404) return new ArrayBuffer(0);
+    if (r.status !== 200) throw new Error('HTTP ' + r.status);
+    const bin = atob(r.data), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return u8.buffer;
+  }
+  const r = await fetch(url, { signal });
+  if (r.status === 204 || r.status === 404) return new ArrayBuffer(0);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.arrayBuffer();
+}
+async function glTile(url, signal) {
+  const k = keyOf(url), hit = await tileGet(k);
+  if (hit) return hit.arrayBuffer();
+  const buf = await fetchBin(url, signal);
+  tilePut(k, new Blob([buf]));
+  return buf;
+}
+function glProtocol() {
+  if (glProto || !window.maplibregl) return; glProto = true;
+  maplibregl.addProtocol('mesar', async (p, ctl) => ({ data: await glTile(p.url.replace(/^mesar:/, 'https:'), ctl && ctl.signal) }));
 }
 function glBase(def) {
   const outer = L.layerGroup(); let inner = null, alive = false;
@@ -183,7 +214,7 @@ function glBase(def) {
     L.LayerGroup.prototype.onAdd.call(this, m); alive = true;
     glLoad().then((S) => {
       if (!alive) return;
-      const style = S.bdotStyle(def.variant, { tiles: `${MESAR_TILES}/bdot/{z}/{x}/{y}.pbf`, dem: DEM });
+      const style = S.bdotStyle(def.variant, { tiles: GL_TILES(), dem: GL_DEM(), glyphs: GLYPHS() });
       inner = L.maplibreGL({ style, interactive: false, attribution: def.attr });
       inner.addTo(this);
       const gl = inner.getMaplibreMap && inner.getMaplibreMap();
@@ -452,7 +483,7 @@ export function tilesFor(bounds, zmin, zmax) {
   }
   return out;
 }
-export const OFFLINE_KEYS = ['orto', 'topom', 'osmm', 'doly', 'relief'];
+export const OFFLINE_KEYS = ['orto', 'topom', 'osmm', 'doly', 'relief', 'bdot'];
 export async function downloadArea(center, radiusKm, keys, onProgress) {
   const k = 111.32, kx = k * Math.cos(center.lat * Math.PI / 180);
   const b = { n: center.lat + radiusKm / k, s: center.lat - radiusKm / k, w: center.lon - radiusKm / kx, e: center.lon + radiusKm / kx };
@@ -462,19 +493,30 @@ export async function downloadArea(center, radiusKm, keys, onProgress) {
   document.body.appendChild(div);
   const fake = L.map(div, { zoomControl: false, attributionControl: false }).setView([center.lat, center.lon], 1);
   const jobs = [];
+  const bin = [];   // kafelki binarne (mapa wektorowa BDOT10k i wysokość do cieniowania): z8–15
   for (const key of keys) {
     const def = BASES[key] || OVERLAYS[key]; if (!def || !(def.gugik || def.offline)) continue;
+    if (def.kind === 'maplibre') {
+      for (const t of tilesFor(b, 8, 15)) bin.push(`${MESAR_TILES}/bdot/${t.z}/${t.x}/${t.y}.pbf`);
+      for (const t of tilesFor(b, 8, 14)) bin.push(DEM.replace('{z}', t.z).replace('{x}', t.x).replace('{y}', t.y));
+      continue;
+    }
     const lyr = makeTileLayer(def); lyr.addTo(fake);
     for (const t of tiles) { if (def.max && t.z > def.max) continue; const c = L.point(t.x, t.y); c.z = t.z; jobs.push(lyr.getTileUrl(c)); }
     fake.removeLayer(lyr);
   }
   fake.remove(); div.remove();
-  const total = jobs.length;
+  const total = jobs.length + bin.length;
   let done = 0, ok = 0, fail = 0;
   const run = async () => {
     while (jobs.length) {
       const url = jobs.shift();
       if (!(await tileGet(keyOf(url)))) { try { await tilePut(keyOf(url), await fetchTile(url)); ok++; } catch { fail++; } } else ok++;
+      done++; onProgress && onProgress(done, total, fail);
+    }
+    while (bin.length) {
+      const url = bin.shift();
+      if (!(await tileGet(keyOf(url)))) { try { await tilePut(keyOf(url), new Blob([await fetchBin(url)])); ok++; } catch { fail++; } } else ok++;
       done++; onProgress && onProgress(done, total, fail);
     }
   };

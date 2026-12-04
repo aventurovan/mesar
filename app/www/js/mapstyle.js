@@ -34,7 +34,7 @@ export function bdotStyle(v = 'A', { tiles, dem, glyphs } = {}) {
   const roadLike = ['==', ['geometry-type'], 'LineString'];
   return {
     version: 8, name: 'MeSAR BDOT10k ' + c.name,
-    glyphs: glyphs || 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
+    glyphs: glyphs || 'https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf',   // w aplikacji: vendor/glyphs (Noto Sans, offline)
     sources: {
       bdot: { type: 'vector', tiles: [tiles], minzoom: 8, maxzoom: 15, attribution: 'BDOT10k © GUGiK' },
       dem: { type: 'raster-dem', tiles: [dem], encoding: 'terrarium', tileSize: 256, maxzoom: 14, attribution: 'wysokość: Mapzen Terrarium' },
@@ -57,8 +57,8 @@ export function bdotStyle(v = 'A', { tiles, dem, glyphs } = {}) {
       { id: 'drogi-gruntowe', type: 'line', source: 'bdot', 'source-layer': 'komunikacja', minzoom: 11, filter: ['all', ['in', ['get', 'k'], ['literal', ['DR', 'JZ']]], DIRT], paint: { 'line-color': c.dirt, 'line-width': W(0.8, 3), 'line-dasharray': [5, 2] } },
       { id: 'drogi-obrys', type: 'line', source: 'bdot', 'source-layer': 'komunikacja', filter: ['all', ['in', ['get', 'k'], ['literal', ['DR', 'JZ']]], ['!', DIRT]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': c.roadCase, 'line-width': WR([2.6, 2.2, 1.4], [12, 10, 7]) } },
       { id: 'drogi', type: 'line', source: 'bdot', 'source-layer': 'komunikacja', filter: ['all', ['in', ['get', 'k'], ['literal', ['DR', 'JZ']]], ['!', DIRT]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['case', MAIN, c.main, MAIN2, c.main2, c.road], 'line-width': WR([1.6, 1.3, 0.7], [9, 7.5, 5]) } },
-      { id: 'nazwy-ciekow', type: 'symbol', source: 'bdot', 'source-layer': 'wody', minzoom: 13, filter: ['has', 'nazwa'], layout: { 'symbol-placement': 'line', 'text-field': ['get', 'nazwa'], 'text-font': ['Open Sans Italic'], 'text-size': 12 }, paint: { 'text-color': c.waterLine, 'text-halo-color': c.halo, 'text-halo-width': 1.5 } },
-      { id: 'nazwy', type: 'symbol', source: 'bdot', 'source-layer': 'nazwy', layout: { 'text-field': ['get', 'nazwa'], 'text-font': ['Open Sans Semibold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 9, 11, 14, 16] }, paint: { 'text-color': c.label, 'text-halo-color': c.halo, 'text-halo-width': 2 } },
+      { id: 'nazwy-ciekow', type: 'symbol', source: 'bdot', 'source-layer': 'wody', minzoom: 13, filter: ['has', 'nazwa'], layout: { 'symbol-placement': 'line', 'text-field': ['get', 'nazwa'], 'text-font': ['Noto Sans Italic'], 'text-size': 12 }, paint: { 'text-color': c.waterLine, 'text-halo-color': c.halo, 'text-halo-width': 1.5 } },
+      { id: 'nazwy', type: 'symbol', source: 'bdot', 'source-layer': 'nazwy', layout: { 'text-field': ['get', 'nazwa'], 'text-font': ['Noto Sans Medium'], 'text-size': ['interpolate', ['linear'], ['zoom'], 9, 11, 14, 16] }, paint: { 'text-color': c.label, 'text-halo-color': c.halo, 'text-halo-width': 2 } },
     ],
   };
 }
