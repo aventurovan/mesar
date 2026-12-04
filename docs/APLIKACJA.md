@@ -429,3 +429,26 @@ Hasło administratora żyje tylko w pamięci aplikacji (zmienna w module) do jej
 dziennika ani podglądu poleceń. W podglądzie maskowane są też `password …`, `set guest.password …`, `set ro.password …` i `sar channel …`.
 
 Test: `app/tests/radiocfg_test.py` (atrapa radia `window.__MS_MOCK_BLE`). Nie sprawdzone na prawdziwym radiu i przekaźniku.
+
+### Pulpit dowódcy — własny układ okien (4.12.2026)
+
+Zakładka **Pulpit** w górnym menu dowódcy (pierwsza z lewej). Model i zapis: `app/www/js/pulpit.js`; okna i obsługa
+przeciągania: sekcja „Pulpit dowódcy” w `app.js` (`scrPulpit`, `P_BODY`, `bindPulpit`, `pRefresh`).
+
+- **Siatka 12 kolumn**, wiersz 132 px. Okno ma szerokość 2–12 kolumn i wysokość 1–6 wierszy. Okna układają się po kolei
+  (kolejność na liście = kolejność na ekranie), więc nic na siebie nie nachodzi. Poniżej 900 px szerokości — jedna kolumna.
+- **Okna** (`CATALOG`): liczniki akcji, mini-mapa, zespoły, alarmy, dziennik, sektory i pokrycie, tropy i znaleziska, łączność,
+  pogoda, zegar i słońce, czas pracy zespołów, baterie, drony, notatka (jedyna, której może być kilka).
+- **Edycja** („Edytuj układ”): z prawej lista okien — przeciągnięcie na pulpit wstawia okno w wybrane miejsce, kliknięcie dodaje
+  na końcu. Okna przestawia się przeciąganiem (pasek z lewej/prawej pokazuje miejsce), rozmiar zmienia rogiem, ✕ usuwa.
+  Przyciski ‹ › przestawiają bez przeciągania (tablet). Przeciąganie to natywne „drag and drop” przeglądarki.
+- **Kilka pulpitów** (do 8): przyciski z nazwami, „+” dodaje pusty, w edycji nazwa, „Usuń pulpit”, „Przywróć domyślny”.
+- **Zapis** w pamięci urządzenia (`mesar.pulpity`) — układ jest tego stanowiska, nie idzie radiem ani na serwer.
+  Odczyt naprawia zapis: nieznane rodzaje okien wypadają, rozmiary wracają w zakres.
+- **Odświeżanie**: przy nowych danych podmieniana jest tylko treść okien (`pRefresh`) — układ, mini-mapa i notatki zostają.
+- Strzałka ↗ w nagłówku okna otwiera całą stronę (Mapa, Zespoły, Dziennik…).
+
+Czego na pulpicie nie ma: danych z wywiadu (dane osobowe), stanu osoby odnalezionej oraz POA/POD/stref — to liczy tylko SARIA;
+przy sektorach jest wyłącznie „pokrycie śladem” (liczone najwyżej raz na minutę na sektor).
+
+Test: `app/tests/pulpit_test.py`.

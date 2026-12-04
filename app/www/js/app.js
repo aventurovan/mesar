@@ -38,6 +38,7 @@ import { screens, SCR, initScreens, addLink, removeLink, screenUrl, pairScreen, 
 import { osm, OS, OSM_CATS, OSM_PRESETS, presetFor, catOf, setOsmCats, setOsmOn, clearOsm, loadOsm, localJson, osmTitle, TAG_PL, osmUrl, osmEditUrl } from './osm.js';
 import { notify, N as NT, notifCfg, setNotifCfg, initNotify, askNotify, push as pushNote, keepScreen, refreshKeep } from './notify.js';
 import { car, C, setCarRpt, loadRepeaters, pingCar, startCarLink, snrClass, fmtDb, carRptPos } from './carlink.js';
+import { pulpit, CATALOG, COLS as P_COLS, MIN_W as P_MIN_W, MAX_H as P_MAX_H, MAX_PULPITS, catOf as pCatOf, pulpits, current as curPulpit, selectPulpit, addPulpit, renamePulpit, removePulpit, resetPulpit, hasKind as pHasKind, addItem, removeItem, moveItem, shiftItem, resizeItem, setItemText } from './pulpit.js';
 import { rcfg, RC, RP as RPT, RPT_FIELDS, readCompanion, clockDrift, setName as rcSetName, setPosition as rcSetPos, setTxPower as rcSetTx, otherParams, setOther as rcSetOther, setVar as rcSetVar, sendAdvert as rcAdvert, syncClock as rcSyncClock, rebootCompanion, loginRpt, logoutRpt, readRpt, setRptField, rptCmd, rebootRpt, cliBlocked } from './radiocfg.js';
 
 const $ = (id) => document.getElementById(id);
@@ -243,7 +244,7 @@ function holdButton(el, ms, fn) {
 const TABS_R = [['mapa', 'Mapa', IC.map], ['meldunki', 'Meldunki', IC.msg], ['punkt', 'Punkty', IC.pin], ['start', 'Menu', IC.menu]];
 /* jedna mapa: Ludzie, Sektory, Tropy, Pokrycie i Dziennik to tryby tej samej strony (listwa z lewej), nie osobne zakładki */
 const MAPTABS = ['mapa', 'sektory', 'znaleziska', 'pokrycie', 'cele'];
-const DTABS = [['wywiad', 'Wywiad'], ['@mapa', 'Mapa'], ['dziennik', 'Dziennik'], ['zespoly', 'Zespoły'], ['zadania', 'Zadania'], ['lacznosc', 'Łączność'], ['warunki', 'Warunki']];
+const DTABS = [['pulpit', 'Pulpit'], ['wywiad', 'Wywiad'], ['@mapa', 'Mapa'], ['dziennik', 'Dziennik'], ['zespoly', 'Zespoły'], ['zadania', 'Zadania'], ['lacznosc', 'Łączność'], ['warunki', 'Warunki']];
 /** współrzędne w formacie wybranym w Ustawieniach (DD / DMS / UTM / MGRS) */
 const ll = (lat, lon) => fmtLL(lat, lon, store.get('coordFmt', 'dd'));
 /* Wywiad: ostatnie znane miejsce — mapa na cały ekran, współrzędne albo adres */
@@ -1359,7 +1360,7 @@ function arrangeSettings() {
 function scrUstawienia() { return `${subHeader('Ustawienia', '', 'start')}<div class="scroll"><div class="pad">${settingsBody()}</div></div>`; }
 
 /* ---------- dowódca: wspólny nagłówek ---------- */
-const DSUB = { lacznosc: 'radio dowódcy, przekaźnik wozu, eter, słyszalność ratowników', warunki: 'pogoda IMGW, warunki BSP, prognoza, słońce, ostrzeżenia', wywiad: 'przygotowanie akcji', zespoly: 'zespoły i kontrola czasu', sektory: 'rysowanie sektora', zadania: 'karty zadań i raporty po powrocie', znaleziska: 'rejestr znalezisk', pokrycie: 'pokrycie terenu ze śladów', ustawienia: 'ustawienia' };
+const DSUB = { pulpit: 'własny układ okien', lacznosc: 'radio dowódcy, przekaźnik wozu, eter, słyszalność ratowników', warunki: 'pogoda IMGW, warunki BSP, prognoza, słońce, ostrzeżenia', wywiad: 'przygotowanie akcji', zespoly: 'zespoły i kontrola czasu', sektory: 'rysowanie sektora', zadania: 'karty zadań i raporty po powrocie', znaleziska: 'rejestr znalezisk', pokrycie: 'pokrycie terenu ze śladów', ustawienia: 'ustawienia' };
 /* znaczki stanu w nagłówku (Internet, Radio, BSP, szum) — odświeżane także wtedy, gdy reszta ekranu się nie przerysowuje */
 function hdrChips() {
   const radio = demo.on ? '<span class="chip acc">DEMO</span>' : S.connected ? `<span class="chip ${S.channelOk ? 'ok' : 'warn'}"><span class="d"></span>${S.channelOk ? 'Radio · kanał OK' : 'Radio · brak kanału'}</span>` : '<span class="chip bad"><span class="d"></span>Radio rozłączone</span>';
@@ -2631,6 +2632,181 @@ function rulesCard() {
 }
 function scrDUst() { return `${dHeader()}<div class="scroll"><div class="pad" style="max-width:640px;margin:0 auto;width:100%;padding-top:16px">${settingsBody()}${rulesCard()}<div class="card"><div class="row between"><div class="sec">Przekazanie zmiany</div><span class="row" style="gap:6px">${A.action ? '<button class="btn small" data-handover>Przekaż zmianę</button>' : ''}<button class="btn small" id="takeOver">Przejmij akcję z pliku</button></span></div><div class="t13 muted">Raport zmiany i zaszyfrowany plik akcji dla następnego dowódcy (na jego tablecie: „Przejmij akcję z pliku”).</div></div><div class="card"><div class="row between"><div class="sec">Skróty klawiszowe</div><button class="btn small" id="keysSet">Lista i wyłącznik</button></div><div class="t13 muted">${keysOn() ? 'Włączone' : 'Wyłączone'} na tym urządzeniu. Na laptopie: „?” pokazuje listę.</div></div></div></div>`; }
 
+/* ---------- Pulpit dowódcy: własny układ okien (model w pulpit.js) ---------- */
+let pEdit = false, pBusy = false, pDrag = null, pDrop = null, pScroll = 0;
+let pMap = null, pMapGroup = null, pMapFit = false;
+const pMapHold = {};
+const PROW = 132, PGAP = 12;   // wysokość wiersza siatki i odstęp (te same liczby są w CSS)
+const P_GO = { minimapa: '@mapa', zespoly: 'zespoly', dziennik: 'dziennik', sektory: 'sektory', tropy: 'znaleziska', lacznosc: 'lacznosc', pogoda: 'warunki', czaspracy: 'zespoly', alarmy: 'zespoly' };
+const pCov = new Map();   // pokrycie śladem liczymy najwyżej raz na minutę na sektor
+const pCoverage = (s) => { const c = pCov.get(s.no); if (c && Date.now() - c.at < 60e3) return c.v; const v = Math.round(coverage(s)); pCov.set(s.no, { v, at: Date.now() }); return v; };
+const pNone = (t) => `<div class="t13 muted">${t}</div>`;
+const pKpi = (v, label, cls = '', go = '') => `<${go ? `button data-go="${go}"` : 'div'} class="pkpi"><b class="${cls}">${v}</b><span>${label}</span></${go ? 'button' : 'div'}>`;
+const P_BODY = {
+  liczniki() {
+    const ms = membersList().filter((m) => m.id !== 0), n = Date.now(), heard = ms.filter((m) => m.heard), silent = heard.filter((m) => n - m.heard > watchMin() * 60e3).length;
+    const secs = [...A.sectors.values()], done = secs.filter((s) => s.status === 2).length, al = activeAlarms().length, sosN = ms.filter((m) => m.sos).length, wait = logUnacked();
+    return `<div class="pkpis">${pKpi(heard.length, 'w terenie', 'ok', 'zespoly')}${pKpi(A.teams.size, 'zespoły', '', 'zespoly')}${pKpi(`${done}/${secs.length}`, 'sektory zamknięte', '', 'sektory')}${pKpi(clues().length, 'tropy i znaleziska', '', 'znaleziska')}${pKpi(silent, 'bez kontaktu', silent ? 'bad' : '', 'lacznosc')}${pKpi(al + sosN, 'alarmy', al + sosN ? 'bad' : 'ok', 'zespoly')}${pKpi(wait, 'do potwierdzenia', wait ? 'warn' : '', 'dziennik')}</div>`;
+  },
+  minimapa: () => '<div id="pmap" class="map pmap"></div>',
+  zespoly() { const l = membersList().filter((m) => m.id !== 0); return l.length ? obsadaHtml(l) : pNone('Nikt jeszcze nie nadaje.'); },
+  alarmy() {
+    const sosL = membersList().filter((m) => m.sos).map((m) => `<div class="ditem sos"><div class="col"><b>${esc(label(m.id))} · SOS</b><span class="s">${esc((SOS_REASON[m.sos.reason] || 'SOS').toLowerCase())} · ${shortAgo(Date.now() - m.sos.since)} temu</span></div>${m.sos.acked ? '<span class="t12 ok" style="font-weight:700">przyjęte</span>' : ''}</div>`).join('');
+    return sosL + alarmBar() || '<div class="note-ok">Brak alarmów.</div>';
+  },
+  dziennik: () => `<div class="list">${A.log.slice(-30).reverse().map(logItem).join('') || pNone('Dziennik jest pusty.')}</div>`,
+  sektory() {
+    const secs = [...A.sectors.values()].sort((a, b) => a.no - b.no);
+    if (!secs.length) return pNone('Nie ma jeszcze sektorów.');
+    return `<table class="ptab"><thead><tr><th>Sektor</th><th>Zespół</th><th>Stan</th><th title="Jaka część sektora leży w zasięgu śladów GPS">Pokrycie śladem</th></tr></thead><tbody>${secs.map((s) => { const pc = pCoverage(s); return `<tr><td><b>${secName(s.no)}</b></td><td>${s.team ? esc(teamName(s.team)) : '<span class="muted">—</span>'}</td><td>${esc((SECTOR_STATUS[s.status] || '').toLowerCase())}</td><td><span class="pbarc"><i style="width:${Math.min(100, pc)}%" class="${pc >= rules().covDone ? 'ok' : ''}"></i></span> ${pc}%</td></tr>`; }).join('')}</tbody></table>`;
+  },
+  tropy() {
+    const l = clues().slice(-12).reverse();
+    return l.length ? `<div class="list">${l.map((e) => `<div class="ditem ${e.code === REPORT.FOUND ? 'sos' : ''}"><div class="col"><b>${esc(e.text)}</b><span class="s">${hhmm(e.ts)} · ${esc(label(e.id))}${e.lat != null ? ' · ' + esc(ll(e.lat, e.lon)) : ''}</span></div></div>`).join('')}</div>` : pNone('Nie ma jeszcze zgłoszeń z terenu.');
+  },
+  lacznosc() {
+    const n = Date.now(), ms = membersList().filter((m) => m.id), h = (m) => (m.heard ? n - m.heard : Infinity);
+    const ok = ms.filter((m) => h(m) < 3 * 60e3).length, mid = ms.filter((m) => h(m) >= 3 * 60e3 && h(m) < 10 * 60e3).length, bad = ms.length - ok - mid, air = myAirPct();
+    const kv = (k, v, cls = '') => `<div><span>${k}</span><b class="${cls}">${v}</b></div>`;
+    return `<div class="pkv">${kv('Radio', demo.on ? 'demo' : S.connected ? (S.channelOk ? 'połączone · kanał OK' : 'połączone · brak kanału') : 'rozłączone', demo.on ? '' : S.connected && S.channelOk ? 'ok' : 'bad')}
+      ${kv('Bateria radia', batTxt(battPct()))}${kv('Internet', NS.state === 'on' ? 'połączono' : netEnabled() ? 'brak' : 'wyłączony', NS.state === 'on' ? 'ok' : '')}
+      ${kv('Kanał zajęty', air.toFixed(1) + '%', air > 8 ? 'bad' : air > 5 ? 'warn' : '')}${kv('Słyszalność', `<span class="ok">${ok}</span> · <span class="warn">${mid}</span> · <span class="bad">${bad}</span>`)}</div>${carLinkLine()}`;
+  },
+  pogoda() {
+    const st = (lastConditions() || {}).station, r = nowRow(lastMeteo()), b = r ? bsp(r) : null;
+    if (!st && !r) return pNone('Brak danych pogodowych — otwórz „Warunki”.');
+    const kv = (k, v, cls = '') => `<div><span>${k}</span><b class="${cls}">${v}</b></div>`;
+    return `<div class="pkv">${st && st.temp != null ? kv('Temperatura', Math.round(st.temp) + '°C') : ''}${st && st.wind != null ? kv('Wiatr', `${Math.round(st.wind * 3.6)} km/h ${dirName(st.dir) || ''}`) : ''}${st && st.dir != null ? kv('Zapach niesie na', dirName((st.dir + 180) % 360) || '—') : ''}${b ? kv('Dron (BSP)', BSP_LVL[b.lvl][0], BSP_LVL[b.lvl][1]) : ''}</div>${st && st.name ? `<div class="t12 muted">Stacja IMGW: ${esc(st.name)}</div>` : ''}`;
+  },
+  slonce() {
+    const a = A.action, c = wxPoint(), noon = new Date(); noon.setHours(12, 0, 0, 0);
+    const sun = c ? sunInfo(c.lat, c.lon, noon) : null, left = sun && sun.set ? sun.set - Date.now() : null;
+    return `<div class="pclock"><b data-pnow>${new Date().toLocaleTimeString('pl-PL')}</b>${a ? `<span>czas akcji <b data-clock="${a.startedAt}">${fmtClock(Date.now() - a.startedAt)}</b></span>` : '<span class="muted">brak akcji</span>'}</div>
+      ${sun && sun.rise && sun.set ? `<div class="t13">Wschód <b>${hhmm(sun.rise)}</b> · zachód <b>${hhmm(sun.set)}</b>${left != null ? (left > 0 && left < 12 * 3600e3 ? ` · do zachodu <b class="${left < 3600e3 ? 'warn' : ''}">${fmtClock(left).slice(0, 5)}</b>` : left <= 0 ? ' · <b class="warn">po zachodzie</b>' : '') : ''}</div>` : ''}`;
+  },
+  czaspracy() {
+    const l = teamList().map((t) => ({ t, w: teamWork(t.no) }));
+    return l.length ? `<table class="ptab"><thead><tr><th>Zespół</th><th>Bez przerwy</th><th>Łącznie</th></tr></thead><tbody>${l.map(({ t, w }) => `<tr><td><b>${esc(t.name || teamName(t.no))}</b>${w.inField ? '' : ' <span class="muted">· w bazie</span>'}</td><td class="${w.level === 'warn' ? 'warn' : ''}">${wtHm(w.cont)}</td><td class="${w.level === 'total' ? 'bad' : ''}">${wtHm(w.total)}</td></tr>`).join('')}</tbody></table>` : pNone('Nie ma jeszcze zespołów.');
+  },
+  baterie() {
+    const l = membersList().filter((m) => m.id !== 0 && batMin(m) <= 100).sort((a, b) => batMin(a) - batMin(b)).slice(0, 12);
+    return l.length ? `<table class="ptab"><tbody>${l.map((m) => `<tr><td><b>${esc(label(m.id))}</b></td><td class="${batMin(m) < rules().lowBat ? 'bad' : ''}">${bat2(m)}</td></tr>`).join('')}</tbody></table>` : pNone('Nikt jeszcze nie podał stanu baterii.');
+  },
+  drony() { const l = activeDrones(5 * 60e3); return l.length ? `<div class="list">${l.map(droneItem).join('')}</div>` : pNone(DR.state === 'on' ? 'Odbiornik działa — nie widać dronów.' : 'Odbiornik dronów rozłączony.'); },
+  notatka: (it) => `<textarea class="pnote" data-pnote="${it.id}" maxlength="2000" placeholder="Ustalenia, numery, zadania na później…" aria-label="Notatka">${esc(it.text || '')}</textarea>`,
+};
+const P_STATIC = ['minimapa', 'notatka'];   // tych okien nie przerysowujemy przy odświeżaniu danych
+function pWin(it) {
+  const c = pCatOf(it.k), goTo = P_GO[it.k];
+  const tools = pEdit ? `<button class="pwb-b" data-pshift="-1" aria-label="Przesuń wcześniej" title="Przesuń wcześniej">‹</button><button class="pwb-b" data-pshift="1" aria-label="Przesuń dalej" title="Przesuń dalej">›</button><button class="pwb-b" data-pdel aria-label="Usuń okno ${c[1]}" title="Usuń okno">✕</button>` : goTo ? `<button class="pwb-b" data-go="${goTo}" aria-label="Otwórz: ${c[1]}" title="Otwórz całą stronę">↗</button>` : '';
+  return `<section class="pwin" data-pw="${it.id}" data-pk="${it.k}" style="grid-column:span ${it.w};grid-row:span ${it.h}" ${pEdit ? 'draggable="true"' : ''}>
+    <header><b>${c[1]}</b><span class="row" style="gap:4px">${pEdit ? `<i class="psize">${it.w}×${it.h}</i>` : ''}${tools}</span></header>
+    <div class="pwbody" data-pwb>${P_BODY[it.k](it)}</div>${pEdit ? '<i class="prs" data-prs title="Przeciągnij, żeby zmienić rozmiar" aria-hidden="true"></i>' : ''}</section>`;
+}
+function scrPulpit() {
+  const p = curPulpit(), list = pulpits();
+  const chips = list.map((x) => `<button class="btn small ${x.id === p.id ? 'on' : ''}" data-psel="${x.id}">${esc(x.name)}</button>`).join('');
+  const pal = pEdit ? `<aside class="ppal" aria-label="Okna do wyboru"><div class="sec">Okna</div><div class="t12 muted">Przeciągnij okno na pulpit albo kliknij, żeby dodać je na końcu. Okna na pulpicie przestawiasz przeciąganiem, a rozmiar zmieniasz rogiem.</div>
+      ${CATALOG.map(([k, n, d, , , multi]) => { const used = !multi && pHasKind(k); return `<button class="pitem ${used ? 'used' : ''}" data-padd="${k}" ${used ? 'disabled' : 'draggable="true"'}><b>${n}</b><span>${used ? 'już na pulpicie' : d}</span></button>`; }).join('')}</aside>` : '';
+  return `${dHeader()}<div class="pwrap ${pEdit ? 'edit' : ''}">
+    <div class="ppbar"><div class="row" style="gap:6px;flex-wrap:wrap">${chips}${list.length < MAX_PULPITS ? '<button class="btn small" id="pNew" aria-label="Nowy pulpit" title="Nowy pulpit">+</button>' : ''}</div>
+      <div class="row" style="gap:6px;flex-wrap:wrap">${pEdit ? `<input id="pName" value="${esc(p.name)}" maxlength="24" aria-label="Nazwa pulpitu" style="width:170px;min-height:40px"><button class="btn small" id="pReset">Przywróć domyślny</button><button class="btn small" id="pDelete" ${list.length > 1 ? '' : 'disabled'}>Usuń pulpit</button><button class="btn small acc" id="pDone">Gotowe</button>` : '<button class="btn small" id="pEditBtn">Edytuj układ</button>'}</div></div>
+    <div class="pmain"><div class="pscroll" id="pscroll"><div class="pgrid" id="pgrid">${p.items.map(pWin).join('')}</div>
+      ${p.items.length ? '' : `<div class="pempty">${pEdit ? 'Pulpit jest pusty. Przeciągnij tu okno z listy po prawej.' : 'Pulpit jest pusty. Naciśnij „Edytuj układ” i wybierz okna.'}</div>`}</div>${pal}</div></div>`;
+}
+function pMapKill() { if (pMap) { try { pMap.remove(); } catch { /* już usunięta */ } pMap = null; pMapGroup = null; pMapHold.list = []; } }
+function pMapDraw() {
+  if (!pMap) return;
+  pMapGroup.clearLayers();
+  const pts = [];
+  for (const s of A.sectors.values()) { if (!s.points || s.points.length < 3) continue; const ss = secStyle(s), ring = s.points.map((q) => [q.lat, q.lon]); L.polygon(ring, { color: ss.c, weight: ss.w, opacity: ss.o, dashArray: ss.d, fillColor: ss.c, fillOpacity: ss.f, interactive: false }).addTo(pMapGroup).bindTooltip(secName(s.no), { permanent: true, direction: 'center', className: 'seclab' }); pts.push(...ring); }
+  const n = Date.now();
+  for (const m of membersList()) { if (m.id === 0 || m.lat == null) continue; const age = m.heard ? n - m.heard : Infinity; L.marker([m.lat, m.lon], { icon: teamIcon(m, { ring: m.sos || age > watchMin() * 60e3 ? 'lost' : age > rules().lateMin * 60e3 ? 'late' : 'ok', bad: !!m.sos, k: 0.6 }), interactive: false, zIndexOffset: m.sos ? 900 : 300 }).addTo(pMapGroup); pts.push([m.lat, m.lon]); }
+  if (A.action) pts.push([A.action.baseLat, A.action.baseLon]);
+  if (!pMapFit && pts.length) { pMapFit = true; pts.length > 1 ? pMap.fitBounds(pts, { padding: [24, 24], maxZoom: 16, animate: false }) : pMap.setView(pts[0], 14, { animate: false }); }
+}
+function pMapInit() {
+  const el = $('pmap'); if (!el || pMap) return;
+  const c = A.action ? [A.action.baseLat, A.action.baseLon] : pos.lat != null ? [pos.lat, pos.lon] : [unitBase().lat, unitBase().lon];
+  pMap = L.map(el, { zoomControl: false, attributionControl: false }).setView(c, 13);
+  applyLayers(pMap, pMapHold); pMapGroup = L.layerGroup().addTo(pMap); pMapFit = false;
+  pMapDraw(); setTimeout(() => { if (pMap) { pMap.invalidateSize({ pan: false }); pMapFit = false; pMapDraw(); } }, 60);
+}
+/* odświeżenie danych bez przebudowy układu (mapa nie skacze, notatka nie gubi kursora) */
+function pRefresh() {
+  if (pBusy) return;
+  const p = curPulpit();
+  for (const it of p.items) { if (P_STATIC.includes(it.k)) continue; const b = app.querySelector(`[data-pw="${it.id}"] [data-pwb]`); if (b) { const st = b.scrollTop; b.innerHTML = P_BODY[it.k](it); b.scrollTop = st; } }
+  pMapDraw();
+  if ($('hdrChips')) $('hdrChips').innerHTML = hdrChips();
+  if ($('alarmBar')) $('alarmBar').innerHTML = alarmBar();
+  app.querySelectorAll('.pgrid [data-go]').forEach((b) => (b.onclick = () => go(b.dataset.go)));
+  bindAcks(); bindAlarm(); updRail();
+}
+function bindPulpit() {
+  const grid = $('pgrid'); if (!grid) return;
+  const sc = $('pscroll'); sc.scrollTop = pScroll; sc.onscroll = () => { pScroll = sc.scrollTop; };
+  app.querySelectorAll('[data-psel]').forEach((b) => (b.onclick = () => { pScroll = 0; selectPulpit(b.dataset.psel); }));
+  if ($('pNew')) $('pNew').onclick = () => act(() => { addPulpit(); pEdit = true; pScroll = 0; render(true); });
+  if ($('pEditBtn')) $('pEditBtn').onclick = () => { pEdit = true; render(true); };
+  if ($('pDone')) $('pDone').onclick = () => { pEdit = false; render(true); };
+  if ($('pName')) $('pName').onchange = () => renamePulpit($('pName').value);
+  if ($('pReset')) $('pReset').onclick = () => { if (confirm('Przywrócić domyślny układ tego pulpitu? Obecne okna i notatki z niego znikną.')) resetPulpit(); };
+  if ($('pDelete')) $('pDelete').onclick = () => { if (confirm(`Usunąć pulpit „${curPulpit().name}”?`)) act(() => { pScroll = 0; removePulpit(); }); };
+  app.querySelectorAll('[data-pnote]').forEach((t) => { t.oninput = () => setItemText(t.dataset.pnote, t.value); });
+  pMapInit();
+  if (!pEdit) return;
+  const idOf = (el) => el.closest('.pwin').dataset.pw, idx = (id) => curPulpit().items.findIndex((i) => i.id === id);
+  app.querySelectorAll('[data-pdel]').forEach((b) => (b.onclick = () => removeItem(idOf(b))));
+  app.querySelectorAll('[data-pshift]').forEach((b) => (b.onclick = () => shiftItem(idOf(b), +b.dataset.pshift)));
+  app.querySelectorAll('[data-padd]').forEach((b) => {
+    b.onclick = () => act(() => { addItem(b.dataset.padd); pScroll = 1e6; });
+    b.ondragstart = (e) => { pDrag = { add: b.dataset.padd }; e.dataTransfer.effectAllowed = 'copy'; e.dataTransfer.setData('text/plain', b.dataset.padd); };
+    b.ondragend = () => pDragEnd();
+  });
+  const clear = () => { grid.querySelectorAll('.dropL, .dropR').forEach((x) => x.classList.remove('dropL', 'dropR')); sc.classList.remove('dropEnd'); };
+  const pDragEnd = () => { pDrag = null; pDrop = null; pBusy = false; clear(); grid.querySelectorAll('.dragging').forEach((x) => x.classList.remove('dragging')); };
+  grid.querySelectorAll('.pwin').forEach((w) => {
+    w.ondragstart = (e) => { if (pBusy && !pDrag) { e.preventDefault(); return; } pDrag = { mv: w.dataset.pw }; pBusy = true; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', w.dataset.pw); setTimeout(() => w.classList.add('dragging'), 0); };
+    w.ondragend = () => pDragEnd();
+  });
+  sc.ondragover = (e) => {
+    if (!pDrag) return;
+    e.preventDefault(); e.dataTransfer.dropEffect = pDrag.add ? 'copy' : 'move';
+    clear();
+    const w = e.target.closest ? e.target.closest('.pwin') : null;
+    if (w && w.dataset.pw !== pDrag.mv) { const r = w.getBoundingClientRect(), after = e.clientX > r.left + r.width / 2; w.classList.add(after ? 'dropR' : 'dropL'); pDrop = idx(w.dataset.pw) + (after ? 1 : 0); }
+    else if (!w) { pDrop = curPulpit().items.length; sc.classList.add('dropEnd'); }
+  };
+  sc.ondragleave = (e) => { if (!sc.contains(e.relatedTarget)) clear(); };
+  sc.ondrop = (e) => {
+    if (!pDrag) return;
+    e.preventDefault();
+    const d = pDrag, at = pDrop == null ? curPulpit().items.length : pDrop;
+    pDragEnd();
+    act(() => { if (d.add) addItem(d.add, at); else moveItem(d.mv, at); });
+  };
+  /* zmiana rozmiaru rogiem: szerokość w kolumnach siatki, wysokość w wierszach */
+  grid.querySelectorAll('[data-prs]').forEach((h) => {
+    h.onpointerdown = (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const win = h.closest('.pwin'), id = win.dataset.pw, g = grid.getBoundingClientRect(), r = win.getBoundingClientRect(), col = (g.width - PGAP * (P_COLS - 1)) / P_COLS, badge = win.querySelector('.psize');
+      let w = null, hh = null;
+      pBusy = true; win.classList.add('resizing'); win.draggable = false;
+      try { h.setPointerCapture(e.pointerId); } catch { /* starsza przeglądarka */ }
+      const mv = (ev) => {
+        w = Math.max(P_MIN_W, Math.min(P_COLS, Math.round((ev.clientX - r.left + PGAP) / (col + PGAP))));
+        hh = Math.max(1, Math.min(P_MAX_H, Math.round((ev.clientY - r.top + PGAP) / (PROW + PGAP))));
+        win.style.gridColumn = `span ${w}`; win.style.gridRow = `span ${hh}`; if (badge) badge.textContent = `${w}×${hh}`;
+      };
+      const up = () => { h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up); pBusy = false; win.classList.remove('resizing'); if (w != null) resizeItem(id, w, hh); else win.draggable = true; };
+      h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+    };
+  });
+}
+pulpit.on('change', () => { if (me.isCmd && dtab === 'pulpit') render(true); });
+setInterval(() => { document.querySelectorAll('[data-pnow]').forEach((e) => { e.textContent = new Date().toLocaleTimeString('pl-PL'); }); }, 1000);
+
 /* ---------- PIN dowódcy (zabezpieczenie przed przypadkowym przełączeniem roli) ---------- */
 const PIN_SALT = 'mesar-pin:';
 async function pinHash(pin) { const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(PIN_SALT + pin)); return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join(''); }
@@ -2894,7 +3070,7 @@ function renderSos() {
 
 /* ---------- render ---------- */
 const SCR_R = { mapa: scrMapaR, meldunki: scrMeldunki, punkt: scrPunkt, start: scrStart, ustawienia: scrUstawienia, slady: scrSlady };
-const SCR_D = { warunki: scrWarunki, wywiad: scrWywiad, mapa: scrMapaD, zespoly: scrZespoly, lacznosc: scrLacznosc, sektory: scrSektory, cele: scrCele, zadania: scrZadania, znaleziska: scrZnaleziska, pokrycie: scrPokrycie, dziennik: scrDziennik, ustawienia: scrDUst };
+const SCR_D = { warunki: scrWarunki, wywiad: scrWywiad, mapa: scrMapaD, zespoly: scrZespoly, lacznosc: scrLacznosc, sektory: scrSektory, cele: scrCele, zadania: scrZadania, znaleziska: scrZnaleziska, pokrycie: scrPokrycie, dziennik: scrDziennik, pulpit: scrPulpit, ustawienia: scrDUst };
 let lastFull = 0, sosShown = false;
 function render(force) {
   applyTheme(); renderTabs();
@@ -2931,6 +3107,7 @@ function render(force) {
     updRail();
     return;
   }
+  if (!force && me.isCmd && dtab === 'pulpit' && render.key === 'pulpit' && $('pgrid')) { pRefresh(); return; }
   if (focus && !force) return;
   if (!force && Date.now() - lastFull < 300) { clearTimeout(render.t); render.t = setTimeout(() => render(), 300); return; }
   lastFull = Date.now();
@@ -2939,6 +3116,7 @@ function render(force) {
   // jedna mapa: między trybami i przy przebudowie panelu ta sama mapa zostaje (nie skacze, nie gubi kafli)
   const keepMap = me.isCmd && map && MAPTABS.includes(render.key) && MAPTABS.includes(key) ? $('map') : null;
   if (!keepMap) destroyMap();
+  pMapKill();
   const oldSc = app.querySelector('.scroll, .dgrid'), keepTop = oldSc && render.key === key ? oldSc.scrollTop : 0;
   render.key = key;
   app.innerHTML = (SCR[key] || SCR.mapa)();
@@ -3142,6 +3320,7 @@ function bind() {
   app.querySelectorAll('[data-rptcmd]').forEach((el) => (el.onclick = () => act(async () => { const r = await rptCmd(el.dataset.rptcmd); toast(r.slice(0, 90)); })));
   if ($('rptCliSend')) { const go = () => act(async () => { const c = String(rcDraft.rptcli || '').trim(); if (cliBlocked(c)) throw new Error('Presetu radia i klucza przekaźnika aplikacja nie zmienia'); await rptCmd(c); delete rcDraft.rptcli; render(true); }); $('rptCliSend').onclick = go; $('rptCli').onkeydown = (e) => { if (e.key === 'Enter') go(); }; }
   if ($('rptReboot')) $('rptReboot').onclick = () => { if (!confirm('Zrestartować przekaźnik wozu? Przez około minutę nie będzie przekazywał ramek.')) return; act(async () => { await rebootRpt(); toast('Przekaźnik się restartuje — zaloguj się ponownie za minutę'); render(true); }); };
+  bindPulpit();
   if ($('discBtn')) $('discBtn').onclick = () => act(() => disconnect());
   if ($('fullDemoBtn')) $('fullDemoBtn').onclick = () => act(() => (demo.full ? stopFullDemo() : startFullDemo()));
   if ($('demoBtn')) $('demoBtn').onclick = () => { if (demo.on) { stopDemo(); updTransport(); } else startDemo(); render(true); };
