@@ -542,3 +542,12 @@ button.pkpi { cursor: pointer; } button.pkpi:hover { border-color: var(--acc); }
 .dbody.onemap .dmap:has(.windchip) .lychips { bottom: 48px; }
 .dbody.onemap .dmap:has(.tlbar) .lychips { bottom: 66px; }
 .dbody.onemap .dmap:has(.tlbar):has(.windchip) .lychips { bottom: 102px; }
+/* „Wymaga uwagi” */
+.attn { display: flex; flex-direction: column; gap: 5px; padding: 9px 11px; border: 1px solid var(--bord); border-left: 4px solid var(--warn); border-radius: 10px; background: var(--surf); }
+.attn > b { font-size: 13.5px; } .attn > span { font-size: 12px; color: var(--dim); line-height: 1.4; }
+.attn .btn.small { min-height: 32px; padding: 4px 10px; font-size: 12px; }
+/* okno „Zdjęcia z terenu” nad mapą */
+.phwin { position: fixed; right: 76px; bottom: 76px; z-index: 1500; width: 360px; max-width: calc(100vw - 32px); background: var(--surf); border: 1px solid var(--bord2); border-radius: 14px; box-shadow: 0 8px 28px rgba(0, 0, 0, .55); overflow: hidden; }
+.phwin .phhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; font-size: 13px; }
+.phwin .phimg { display: block; width: 100%; max-height: 300px; object-fit: contain; background: #000; }
+.phwin .phcap { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; font-size: 13px; } .phwin .phcap span { color: var(--muted); font-size: 12px; }

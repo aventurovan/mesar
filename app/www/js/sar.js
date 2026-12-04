@@ -93,7 +93,26 @@ export async function sendPos() {
   await tx({ type: T.POS, lat: pos.lat, lon: pos.lon, alt: pos.alt, acc: pos.acc, bat: pos.bat ?? 0, charging: pos.charging, flags, sector: A.mySector, pbat: pos.pbat ?? null, batRadio: !!pos.batRadio });
   lastSentPos = { lat: pos.lat, lon: pos.lon }; lastSentAt = now();
 }
-setInterval(() => maybeSendPos(), 5000);
+/* Częsta pozycja przez internet (domyślnie co 5 s): idzie TYLKO internetem (flaga NET_ONLY), radio dostaje pozycję jak dotąd,
+   co interwał akcji. Dowódca widzi wtedy ruch prawie na żywo, a kanał LoRa nie jest obciążony. 0 = wyłączone. */
+export const NETPOS_OPTS = [0, 5, 15, 30];
+export const netPosIv = () => { const v = store.get('netPosIv', 5); return NETPOS_OPTS.includes(v) ? v : 5; };
+export const setNetPosIv = (v) => { store.set('netPosIv', NETPOS_OPTS.includes(+v) ? +v : 5); sar.emit('change'); };
+let lastNetPos = null, lastNetAt = 0;
+function maybeSendNetPos() {
+  const iv = netPosIv() * 1000;
+  if (!iv || !A.action || !A.action.joined || pos.lat == null || !transport || !transport.sendNet || !transport.netReady || !transport.netReady()) return;
+  if (!inRange(pos.lat, pos.lon, base()) || now() - lastNetAt < iv || now() - lastSentAt < 2000) return;
+  const mv = lastNetPos ? Math.hypot((pos.lat - lastNetPos.lat) * 111320, (pos.lon - lastNetPos.lon) * 111320 * Math.cos(pos.lat * Math.PI / 180)) : Infinity;
+  if (mv < 3 && now() - lastNetAt < 30000) return;   // stoję: nie powtarzam tej samej pozycji częściej niż co 30 s
+  const flags = (mv > 3 ? POS_FLAG.MOVING : 0) | (A.mySos ? POS_FLAG.SOS : 0) | (A.mySector ? POS_FLAG.IN_SECTOR : 0) | (pos.src === 'wio' ? POS_FLAG.RADIO_GPS : 0) | POS_FLAG.NET_ONLY;
+  const f = { id: me.id, seq: nextSeq(), type: T.POS, lat: pos.lat, lon: pos.lon, alt: pos.alt, acc: pos.acc, bat: pos.bat ?? 0, charging: pos.charging, flags, sector: A.mySector, pbat: pos.pbat ?? null, batRadio: !!pos.batRadio };
+  lastNetAt = now(); lastNetPos = { lat: pos.lat, lon: pos.lon };
+  transport.sendNet(toText(f, base())).catch(() => {});
+}
+/* ramka tylko-internetowa (częsta pozycja) — most w wozie nie przekazuje jej do radia */
+export function isNetOnly(text) { try { const f = fromText(text, base()); return f.type === T.POS && !!(f.flags & POS_FLAG.NET_ONLY); } catch { return false; } }
+setInterval(() => { maybeSendPos(); maybeSendNetPos(); }, 1000);
 
 /* ---------- członkowie ---------- */
 function member(id) {
@@ -344,7 +363,7 @@ export async function deleteSector(no) {
   await tx({ type: T.SECTOR, no, team: 0, points: [] });
 }
 export async function sectorStatus(no, status, pct = 0) {
-  const s = A.sectors.get(no); if (s) { s.status = status; s.pct = pct; }
+  const s = A.sectors.get(no); if (s) { if (status === 6 && s.status !== 6) s.startAt = now(); s.status = status; s.pct = pct; }
   changed();
   if (!A.action) return;
   await tx({ type: T.SECTOR_STATUS, no, status, pct });
@@ -388,7 +407,7 @@ export const clues = () => A.log.filter((e) => isClue(e.code) || e.code === REPO
 /* ---------- kontrola czasu (dowódca): brak kontaktu z ratownikiem i spóźniony powrót zespołu ---------- */
 export const watchMin = () => store.get('watchMin', 10);
 /* ---------- reguły akcji i alarmów (Ustawienia dowódcy → Reguły akcji i alarmy) ---------- */
-export const RULES_DEF = { lateMin: 3, lowBat: 15, batAlarm: true, geoOn: false, geoTol: 30, geoN: 3, covDone: 90, autoApelMin: 0 };
+export const RULES_DEF = { lateMin: 3, lowBat: 15, batAlarm: true, geoOn: false, geoTol: 30, geoN: 3, covDone: 90, autoApelMin: 0, stillOn: true, stillMin: 5, hazOn: true, hazSlope: 30, hazM: 80, workOn: true, workPct: 20 };
 export const rules = () => ({ ...RULES_DEF, ...store.get('rules', {}) });
 export const setRules = (patch, quiet = false) => { store.set('rules', { ...store.get('rules', {}), ...patch }); if (!quiet) changed(); };
 /* odległość punktu od wielokąta w metrach (0 = w środku) */
@@ -411,8 +430,8 @@ export function resetLocal() {
   A.approved.clear(); A.pending.clear(); A.alarms = []; A.myApproval = null; A.mySos = null; A.mySector = 0; A.clueMeta = {}; me.team = 0;
   changed();
 }
-export function raiseAlarm(kind, id, text, extra = {}) { raise(kind, id, text, extra); changed(); }
-export function clearAlarm(kind, id, text) { clear(kind, id, text); changed(); }
+export function raiseAlarm(kind, id, text, extra = {}) { if (alarmOf(kind, id)) return; raise(kind, id, text, extra); changed(); }
+export function clearAlarm(kind, id, text) { if (!alarmOf(kind, id)) return; clear(kind, id, text); changed(); }
 export function addLog(e) { logEntry(e); changed(); }
 function raise(kind, id, text, extra = {}) {
   if (alarmOf(kind, id)) return;
@@ -453,6 +472,18 @@ function watchTick() {
     const d = Math.min(...secs.map((x) => outsideM(m, x.points)));
     if (d > R.geoTol) { m._out = (m._out || 0) + 1; if (m._out >= R.geoN && !ag) { raise('geo', m.id, `Poza sektorem: ${label(m.id)} · ${Math.round(d)} m od granicy`); ch = true; } }
     else { m._out = 0; if (ag) { clear('geo', m.id, `${label(m.id)} wrócił do sektora`); ch = true; } }
+  }
+  for (const m of A.members.values()) {   // bezruch w trakcie przeszukania: pozycje dochodzą, ale ratownik stoi w miejscu
+    if (!m.id) continue;
+    const ast = alarmOf('bezruch', m.id), tm = teamList().find((x) => (x.ids || []).includes(m.id));
+    const searching = m.status === REPORT.ST_SEARCHING || (!m.status && tm && teamStatus(tm).status === REPORT.ST_SEARCHING);
+    if (!R.stillOn || !searching || m.sos || m.lat == null || !m.posAt || t - m.heard > thr) { m._anc = null; if (ast) { clear('bezruch', m.id); ch = true; } continue; }
+    const tol = Math.max(25, (m.acc || 0) * 1.5);
+    if (!m._anc) { m._anc = { lat: m.lat, lon: m.lon, at: m.posAt }; continue; }
+    const d = Math.hypot((m.lat - m._anc.lat) * 111320, (m.lon - m._anc.lon) * 111320 * Math.cos(m.lat * Math.PI / 180));
+    if (d > tol) { m._anc = { lat: m.lat, lon: m.lon, at: m.posAt }; if (ast) { clear('bezruch', m.id, `${label(m.id)} znów w ruchu`); ch = true; } continue; }
+    const still = m.posAt - m._anc.at;   // ile czasu kolejne pozycje stoją w miejscu (liczone z pozycji, które naprawdę doszły)
+    if (still >= R.stillMin * 60e3 && !ast) { raise('bezruch', m.id, `Bez ruchu: ${label(m.id)} od ${Math.round(still / 60e3)} min (status „Szuka”)`, { since: m._anc.at }); ch = true; }
   }
   if (R.autoApelMin > 0 && t - Math.max((A.apel && A.apel.at) || 0, A.action.startedAt || 0) > R.autoApelMin * 60e3) apel().catch(() => {});   // automatyczna kontrola „czy wszystko OK?”
   for (const k of A.tasks.values()) {
@@ -513,10 +544,11 @@ export function onText(fromName, text, meta = {}) {
   const m = member(f.id);
   // przerwa w łączności (do mapy „gdzie brakowało radia”): ostatnia pozycja przed ciszą i pierwsza po niej
   if (m.heard && now() - m.heard >= GAP_MS && m.lat != null && f.id !== me.id) { A.gaps.push({ id: f.id, from: m.heard, to: now(), lat: m.lat, lon: m.lon }); if (A.gaps.length > 500) A.gaps.splice(0, A.gaps.length - 500); }
-  m.heard = now(); m.hops = meta.hops ?? m.hops; m.snr = meta.snr ?? m.snr;
+  m.heard = now(); m.hops = meta.via === 'net' ? m.hops : meta.hops ?? m.hops; m.snr = meta.via === 'net' ? m.snr : meta.snr ?? m.snr;
+  if (meta.via === 'net') m.rxNet = now(); else m.rxRadio = now();   // którą drogą ostatnio słyszany (ramka idzie obiema — liczy się pierwsza)
   switch (f.type) {
     case T.POS:
-      Object.assign(m, { lat: f.lat, lon: f.lon, alt: f.alt, acc: f.acc, bat: f.bat, charging: f.charging, flags: f.flags, sector: f.sector, pbat: f.pbat, batRadio: f.batRadio });
+      Object.assign(m, { lat: f.lat, lon: f.lon, alt: f.alt, acc: f.acc, bat: f.bat, charging: f.charging, flags: f.flags, sector: f.sector, pbat: f.pbat, batRadio: f.batRadio, gpsSrc: f.flags & POS_FLAG.RADIO_GPS ? 'radio' : 'tel', posVia: meta.via === 'net' ? 'net' : 'radio', posAt: now() });
       pushTrack(m, f.lat, f.lon);
       break;
     case T.REPORT:

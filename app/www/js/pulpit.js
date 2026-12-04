@@ -16,7 +16,7 @@ export const CATALOG = [
   ['liczniki', 'Liczniki akcji', 'Ludzie w terenie, zespoły, sektory, tropy, alarmy, meldunki do potwierdzenia', 12, 1],
   ['minimapa', 'Mini-mapa akcji', 'Sektory i zespoły na małej mapie; przycisk otwiera pełną mapę', 6, 3],
   ['zespoly', 'Zespoły', 'Zespoły z sektorem, ostatnim pakietem i baterią', 3, 3],
-  ['alarmy', 'Alarmy', 'Brak kontaktu, SOS, bateria, wyjście poza sektor, zmęczenie', 3, 2],
+  ['alarmy', 'Wymaga uwagi', 'Tylko odchylenia od normy: SOS, brak kontaktu, poza sektorem, bezruch, zagrożenia terenu, czas pracy, bateria', 3, 3],
   ['dziennik', 'Dziennik', 'Ostatnie wpisy; meldunki potwierdzasz kliknięciem', 4, 3],
   ['sektory', 'Sektory i pokrycie', 'Stan sektorów, przydział i pokrycie śladem', 4, 2],
   ['tropy', 'Tropy i znaleziska', 'Ostatnie zgłoszenia z terenu', 4, 2],

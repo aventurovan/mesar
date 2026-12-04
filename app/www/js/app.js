@@ -7,7 +7,7 @@ import {
   broadcast, teamList, teamOf, teamName, teamSectors, nextTeamNo, saveTeam, removeTeam, setTeamStatus, teamStatus, hello, APEL_WAIT, resetLocal, approve, revoke, isApproved, amApproved, autoApprove, setAutoApprove,
   sendDrone, savePoint, removePoint, nextPointNo, sendTask, saveTaskDraft, myTask, myClues, debrief, setClueMeta, clues, watchMin, setWatchMin, ackAlarm, activeAlarms, czuwak, czuwakOk, poke, addLog,
 } from './sar.js';
-import { logKey, logNeedsAck, logUnacked, ackLog } from './sar.js';
+import { raiseAlarm, clearAlarm, logKey, logNeedsAck, logUnacked, ackLog, isNetOnly, netPosIv, setNetPosIv, NETPOS_OPTS } from './sar.js';
 import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TASK_KIND, DEBRIEF_COND, cutText, TEAM_TYPE, MAX_ID, POINT_KIND } from './sarproto.js';
 import { FOUND_STATE, FOUND_LETTER } from './sarproto.js';
 import { rules, setRules, RULES_DEF } from './sar.js';
@@ -39,6 +39,7 @@ import { osm, OS, OSM_CATS, OSM_PRESETS, presetFor, catOf, setOsmCats, setOsmOn,
 import { notify, N as NT, notifCfg, setNotifCfg, initNotify, askNotify, push as pushNote, keepScreen, refreshKeep } from './notify.js';
 import { car, C, setCarRpt, loadRepeaters, pingCar, startCarLink, snrClass, fmtDb, carRptPos } from './carlink.js';
 import { MK, kindCol, headingOf, teamSvg, pointSvg, TEAM_S, spread } from './symbols.js';
+import * as TER from './teren.js';
 import { pulpit, CATALOG, COLS as P_COLS, MIN_W as P_MIN_W, MAX_H as P_MAX_H, MAX_PULPITS, catOf as pCatOf, pulpits, current as curPulpit, selectPulpit, addPulpit, renamePulpit, removePulpit, resetPulpit, hasKind as pHasKind, addItem, removeItem, moveItem, shiftItem, resizeItem, setItemText } from './pulpit.js';
 import { rcfg, RC, RP as RPT, RPT_FIELDS, readCompanion, clockDrift, setName as rcSetName, setPosition as rcSetPos, setTxPower as rcSetTx, otherParams, setOther as rcSetOther, setVar as rcSetVar, sendAdvert as rcAdvert, syncClock as rcSyncClock, rebootCompanion, loginRpt, logoutRpt, readRpt, setRptField, rptCmd, rebootRpt, cliBlocked } from './radiocfg.js';
 
@@ -64,6 +65,8 @@ const dualTransport = {
     if (await netSend(text, myName())) ok = true;
     if (!ok) throw new Error(S.connected ? 'Nie wysłano' : 'Brak radia i internetu');
   },
+  netReady: () => netOn(),
+  async sendNet(text) { mark(text, 'net'); if (!(await netSend(text, myName()))) throw new Error('Brak internetu'); },   // tylko internet (częsta pozycja)
 };
 const updTransport = () => { if (!demo.on) setTransport(S.connected || netOn() ? dualTransport : null); };
 let bridgeQ = [], bridgeT = null;
@@ -84,7 +87,7 @@ net.on('text', ({ from, text }) => {
   if (demo.on) return;
   const h = mark(text, 'net');
   onText(from, text, { via: 'net' });
-  if (me.isCmd && !h.radio && S.connected) setTimeout(() => { if (!(heard.get(text) || {}).radio) bridgeToRadio(text); }, 3000); // most: internet → radio
+  if (me.isCmd && !h.radio && S.connected && !isNetOnly(text)) setTimeout(() => { if (!(heard.get(text) || {}).radio) bridgeToRadio(text); }, 3000); // most: internet → radio (bez częstych pozycji tylko-internetowych)
 });
 let netState = null;
 let netSig = '';
@@ -217,6 +220,12 @@ const shortAgo = (ms) => (ms < 60e3 ? Math.max(1, Math.round(ms / 1000)) + ' s' 
 const heardTxt = (m) => (m.heard ? shortAgo(silentFor(m)) : '—');
 const isSilent = (m) => m.heard && silentFor(m) > 3 * 60e3;
 const fmtClock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((v) => String(v).padStart(2, '0')).join(':'); };
+/* skąd pozycja: GPS radia czy telefonu i którą drogą ostatnio doszła (LoRa / internet) */
+const linkTxt = (m) => {
+  const n = Date.now(), r = m.rxRadio && n - m.rxRadio < 10 * 60e3, i = m.rxNet && n - m.rxNet < 2 * 60e3;
+  const via = r && i ? 'LoRa + internet' : i ? 'internet' : r ? 'LoRa' : '';
+  return [m.gpsSrc ? (m.gpsSrc === 'radio' ? 'GPS radia' : 'GPS tel.') : '', via].filter(Boolean).join(' · ');
+};
 const hopTxt = (n) => (n == null ? '' : n === 1 ? '1 hop' : n + (n < 5 ? ' hopy' : ' hopów'));
 const secName = (no) => 'S-' + String(no).padStart(2, '0');
 /* kolory statusów sektora: 0 do przeszukania, 1 do ponownego, 2 przeszukany, 3 nad wodą, 4 dron, 5 zakaz, 6 w trakcie */
@@ -246,7 +255,7 @@ function holdButton(el, ms, fn) {
 /* ---------- nawigacja ---------- */
 const TABS_R = [['mapa', 'Mapa', IC.map], ['meldunki', 'Meldunki', IC.msg], ['punkt', 'Punkty', IC.pin], ['start', 'Menu', IC.menu]];
 /* jedna mapa: Ludzie, Sektory, Tropy, Pokrycie i Dziennik to tryby tej samej strony (listwa z lewej), nie osobne zakładki */
-const MAPTABS = ['mapa', 'sektory', 'znaleziska', 'pokrycie', 'cele'];
+const MAPTABS = ['mapa', 'sektory', 'znaleziska', 'pokrycie', 'cele', 'teren'];
 const DTABS = [['pulpit', 'Pulpit'], ['wywiad', 'Wywiad'], ['@mapa', 'Mapa'], ['dziennik', 'Dziennik'], ['zespoly', 'Zespoły'], ['zadania', 'Zadania'], ['lacznosc', 'Łączność'], ['warunki', 'Warunki']];
 /** współrzędne w formacie wybranym w Ustawieniach (DD / DMS / UTM / MGRS) */
 const ll = (lat, lon) => fmtLL(lat, lon, store.get('coordFmt', 'dd'));
@@ -305,7 +314,7 @@ async function lkpSearch() {
     res.querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => { const x = list[+b.dataset.i]; res.classList.add('hidden'); setLkp(+x.lat, +x.lon, 16); }));
   } catch { res.innerHTML = '<div class="t13 muted" style="padding:8px 10px">Wyszukiwanie adresu wymaga internetu. Współrzędne działają zawsze.</div>'; }
 }
-function go(s) { if (s === '@mapa') { const mm = store.get('mapMode', 'mapa'); s = MAPTABS.includes(dtab) || !MAPTABS.includes(mm) ? 'mapa' : mm; } if (me.isCmd && MAPTABS.includes(s)) store.set('mapMode', s); if (RP.on && s !== 'mapa') rpClose(); celFit = false; lkpFull = false; linePts = null; measPts = null; celAdd = false; presetMenu = false; if (layerDraw && $('sheet')) { $('sheet').remove(); layerDraw = null; } document.body.classList.remove('lyopen'); if (me.isCmd) { dtab = s; store.set('dtab', s); } else { screen = s; store.set('screen', s); } if (!(me.isCmd && map && MAPTABS.includes(render.key) && MAPTABS.includes(s))) destroyMap(); else { fitClues.k = clueSel; celFit = true; } render(true); }
+function go(s) { if (s === '@mapa') { const mm = store.get('mapMode', 'mapa'); s = MAPTABS.includes(dtab) || !MAPTABS.includes(mm) ? 'mapa' : mm; } if (me.isCmd && MAPTABS.includes(s)) store.set('mapMode', s); if (RP.on && s !== 'mapa') rpClose(); celFit = false; lkpFull = false; linePts = null; areaPts = null; splitPrev = null; TR.pick = ''; measPts = null; celAdd = false; presetMenu = false; if (layerDraw && $('sheet')) { $('sheet').remove(); layerDraw = null; } document.body.classList.remove('lyopen'); if (me.isCmd) { dtab = s; store.set('dtab', s); } else { screen = s; store.set('screen', s); } if (!(me.isCmd && map && MAPTABS.includes(render.key) && MAPTABS.includes(s))) destroyMap(); else { fitClues.k = clueSel; celFit = true; } render(true); }
 function renderTabs() {
   // pasek dolny tylko na mapie ratownika (podstrony mają przycisk „wstecz”, jak na makiecie)
   if (me.isCmd) { tabsEl.classList.add('hidden'); return; }
@@ -318,6 +327,8 @@ const subHeader = (title, sub, to = null) => `<div class="hdr">${to ? `<button c
 /* ---------- mapa (wspólna) ---------- */
 /* pas wzdłuż linii (Sektory) i pomiar z profilem (Mapa) */
 let lineFit = false;
+let areaPts = null, splitPrev = null, terLayer = null;
+const splitOpt = { people: store.get('splitPeople', 6), spacing: store.get('sweepSpacing', 15), target: store.get('splitTarget', 60) };
 let linePts = null, lineW = 50, lineSeg = 300, measPts = null, measSeq = 0, measArea = store.get('measArea', false);
 let map = null, layers = null, drawPts = null, mapLayers = {}, selSector = null;
 let keepView = null; // widok mapy do zachowania przy przebudowie ekranu (zmiana dzień/noc)
@@ -335,13 +346,16 @@ function ensureMap(el) {
   if (!keepView && lastView) { fittedAll = lastView.fa; fittedSector = lastView.fs; }
   setSimpleMaps(!me.isCmd); applyLayers(map, mapLayers);
   layers = L.layerGroup().addTo(map);
+  terLayer = L.layerGroup().addTo(map); terDraw();
   map.on('zoomend', () => { if (me.isCmd && oneMap()) updateMap(); });
-  map.on('moveend', () => { if (me.isCmd && (drawPts || linePts)) loadSnap(); });
+  map.on('moveend', () => { if (me.isCmd && (drawPts || linePts || areaPts)) loadSnap(); });
   map.on('click', (e) => {
     if (tropMode && me.isCmd) { tropMode = false; tropSheet({ lat: e.latlng.lat, lon: e.latlng.lng }); }
     else if (pointMode && me.isCmd) { pointMode = false; const b = $('ptBtn'); if (b) b.classList.remove('on'); pointSheet(null, { lat: e.latlng.lat, lon: e.latlng.lng }); }
     else if (measPts && oneMap()) { measPts.push({ lat: e.latlng.lat, lon: e.latlng.lng }); updateMap(); renderMeas(); }
     else if (celAdd && me.isCmd && dtab === 'cele') { const own = store.get('celeOwn', []); const o = { id: 'own' + Date.now().toString(36), name: 'Cel ' + (own.length + 1), lat: e.latlng.lat, lon: e.latlng.lng }; store.set('celeOwn', [...own, o].slice(-20)); celAdd = false; celAddUi(); pickCel({ type: 'own', ...o }); }
+    else if (me.isCmd && dtab === 'teren' && TR.pick) terPick(e.latlng);
+    else if (areaPts && areaPts.length < 20) { areaPts.push(snapLL(e.latlng)); splitPrev = null; updateMap(); renderSide(); }
     else if (linePts && linePts.length < 40) { linePts.push(snapLL(e.latlng)); updateMap(); renderSide(); }
     else if (drawPts && drawPts.length < 5) { drawPts.push(snapLL(e.latlng)); updateMap(); renderSide(); }
     else if (me.isCmd && dtab === 'wywiad') setLkp(e.latlng.lat, e.latlng.lng);
@@ -522,7 +536,7 @@ function drawSectors(mine) {
       mk.on('click', (e) => { L.DomEvent.stop(e); $('side')?.querySelector(`[data-merge="${nb.no}"]`)?.click(); });
     }
     if (me.isCmd) {
-      pg.on('click', (e) => { if (drawPts || linePts || measPts || pointMode || tropMode || celAdd || !MAPTABS.includes(dtab)) return; L.DomEvent.stop(e); if (dtab === 'sektory') { selSector = s.no; edit = null; render(true); } secPopup(s.no, e.latlng); });
+      pg.on('click', (e) => { if (drawPts || linePts || areaPts || measPts || pointMode || tropMode || celAdd || (dtab === 'teren' && TR.pick) || !MAPTABS.includes(dtab)) return; L.DomEvent.stop(e); if (dtab === 'sektory') { selSector = s.no; edit = null; render(true); } secPopup(s.no, e.latlng); });
       const sb = map ? pg.getBounds() : null, sw = sb ? Math.abs(map.latLngToLayerPoint(sb.getNorthEast()).x - map.latLngToLayerPoint(sb.getSouthWest()).x) : 999;
     if (sw < 120) tip(pg, `<div class="seclab" style="border-color:${ss ? ss.c : col};padding:1px 6px"><b>${esc(secName(s.no))}</b></div>`, 'mlbox seclabw', 'center', [0, 0]);
     else tip(pg, `<div class="seclab" style="border-color:${ss ? ss.c : col}"><b>${esc(secName(s.no))}${s.team ? ' · ' + esc(teamName(s.team)) : ''}</b><span>${areaHa(s.points).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} ha${s.pct ? ' · ' + s.pct + '%' : ''}</span></div>`, 'mlbox seclabw', 'center', [0, 0]);
@@ -856,7 +870,7 @@ function secNeighbours(s) {
 let snapWays = null, snapKey = '', snapBusy = false, snapErr = '';
 const snapOn = () => store.get('snapOn', true);
 async function loadSnap() {
-  if (!map || !snapOn() || snapBusy || !(drawPts || linePts)) return;
+  if (!map || !snapOn() || snapBusy || !(drawPts || linePts || areaPts)) return;
   const b = map.getBounds().pad(0.15), box = { w: b.getWest(), e: b.getEast(), s: b.getSouth(), n: b.getNorth() }, key = [box.w, box.s, box.e, box.n].map((x) => x.toFixed(3)).join();
   if (key === snapKey) return;
   snapBusy = true;
@@ -907,11 +921,17 @@ function updateMap() {
       L.polyline(m.track.map((x) => [x[0], x[1]]), { color: c, weight: own ? 3 : 2, opacity: own ? 0.6 : 0.3, dashArray: own ? null : '4 6', lineJoin: 'round' }).addTo(layers);
     }
   }
-  if (me.isCmd && (drawPts || linePts) && snapOn()) { loadSnap(); if (snapWays && snapWays.length) L.polyline(snapWays, { color: cssv('--text'), weight: 1.5, opacity: 0.45, dashArray: '2 5', interactive: false }).addTo(layers); }   // podpowiedź: do czego przyciąga
+  if (me.isCmd && (drawPts || linePts || areaPts) && snapOn()) { loadSnap(); if (snapWays && snapWays.length) L.polyline(snapWays, { color: cssv('--text'), weight: 1.5, opacity: 0.45, dashArray: '2 5', interactive: false }).addTo(layers); }   // podpowiedź: do czego przyciąga
   if (drawPts && drawPts.length) {
     const c = cssv('--text');
     L.polygon(drawPts.map((p) => [p.lat, p.lon]), { color: c, weight: 2, fillColor: cssv('--red'), fillOpacity: 0.15 }).addTo(layers);
     drawPts.forEach((p) => L.circleMarker([p.lat, p.lon], { radius: 7, color: '#fff', weight: 3, fillColor: cssv('--red'), fillOpacity: 1 }).addTo(layers));
+  }
+  if (areaPts && areaPts.length) {   // obszar do automatycznego podziału i podgląd sektorów z czasem pracy
+    const c = cssv('--text');
+    if (splitPrev) splitPrev.forEach((q, i) => { const col = q.est && q.est.min > splitOpt.target * 1.5 ? MK.rd : q.est && q.est.min > splitOpt.target * 1.15 ? MK.am : MK.gr; L.polygon(q.points.map((p) => [p.lat, p.lon]), { color: col, weight: 2, fillColor: col, fillOpacity: 0.16, interactive: false }).addTo(layers).bindTooltip(`${i + 1} · ${q.est ? fmtMin(q.est.min) : '?'}`, { permanent: true, direction: 'center', className: 'seclab' }); });
+    L.polygon(areaPts.map((p) => [p.lat, p.lon]), { color: c, weight: 2, dashArray: '3 6', fill: !splitPrev, fillColor: c, fillOpacity: 0.05, interactive: false }).addTo(layers);
+    areaPts.forEach((p) => L.circleMarker([p.lat, p.lon], { radius: 5, color: '#fff', weight: 2, fillColor: c, fillOpacity: 1, interactive: false }).addTo(layers));
   }
   if (linePts && linePts.length) {
     const c = cssv('--text'), acc = cssv('--acc');
@@ -1283,6 +1303,8 @@ function settingsBody() {
       <div class="t13 muted">${esc(gpsStatus().text)}${G.bg ? ' · śledzenie w tle włączone' : ble.native ? '' : ' · w przeglądarce tylko z włączonym ekranem'}</div>
       <div class="t13 muted">${G.mode === 'telefon' ? 'Pozycja z telefonu. Działa w kieszeni, ale dokładność spada pod kurtką.' : 'GPS radia LoRa jest dokładniejszy tylko z widokiem nieba: radio na zewnątrz – szelka plecaka albo ramię kurtki, antena w górę.'}</div>
       ${S.connected && G.mode !== 'telefon' && G.wioGpsOn === false ? '<button class="btn small acc" id="wioGpsOn">Włącz GPS w radiu</button>' : ''}
+      <div class="field" style="margin-top:6px"><label>Pozycja przez internet co</label><div class="grid4">${NETPOS_OPTS.map((v) => `<button class="stbtn ${netPosIv() === v ? 'on' : ''}" style="font-size:13px" data-netpos="${v}">${v ? v + ' s' : 'wył.'}</button>`).join('')}</div></div>
+      <div class="t12 muted">Radiem LoRa pozycja idzie jak dotąd — co ${A.action ? A.action.interval || 60 : 60} s (ustawia dowódca). Gdy jest internet, dodatkowo co tyle sekund — tylko internetem, kanał radiowy tego nie widzi. Działa z GPS telefonu i GPS radia.</div>
       ${G.err ? `<div class="t13 bad">${esc(G.err)}</div>${ble.native ? '<button class="btn small" id="gpsSettings">Ustawienia lokalizacji</button>' : ''}` : ''}
     </div>
     <div class="card"><div class="sec">Powiadomienia i ekran</div>
@@ -1356,7 +1378,7 @@ function hdrChips() {
   return `${dchip}${noise}${inet}${radio}`;
 }
 const RIC = { cel: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>', hide: '<path d="M14 6l-6 6 6 6"/>', show: '<path d="M10 6l6 6-6 6"/>', sek: '<path d="M4 7l8-3 8 4-2 10-9 2z"/>', trop: '<path d="M4 19c4-1 3-6 7-7s4-6 9-7"/><circle cx="4" cy="19" r="1.5"/><circle cx="20" cy="5" r="1.5"/>', pok: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 14l6-6M9 20 20 9M4 20l3-3"/>', lud: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14c2 0 4 1.5 4 4"/>', log: '<path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/>' };
-const RAIL = [['mapa', 'Zespoły', RIC.lud], ['sektory', 'Sektory', RIC.sek], ['znaleziska', 'Tropy', RIC.trop], ['pokrycie', 'Pokrycie', RIC.pok], ['cele', 'Cele', RIC.cel]];
+const RAIL = [['mapa', 'Zespoły', RIC.lud], ['sektory', 'Sektory', RIC.sek], ['znaleziska', 'Tropy', RIC.trop], ['pokrycie', 'Pokrycie', RIC.pok], ['cele', 'Cele', RIC.cel], ['teren', 'Teren', '<path d="M3 19l6-10 4 6 3-4 5 8z"/>']];
 const railN = (k) => (k === 'dziennik' ? logUnacked() : k === 'znaleziska' ? clues().length : k === 'sektory' ? A.sectors.size : 0);
 const rail = () => `<nav class="rail" aria-label="Tryby mapy">${RAIL.map(([k, n, ic]) => `<button data-go="${k}" class="${dtab === k ? 'on' : ''}">${svg(ic)}<span>${n}</span><span class="badge q ${railN(k) ? '' : 'hidden'}" data-railb="${k}">${railN(k)}</span></button>`).join('')}</nav>`;
 const panelHid = () => store.get('panelHid', false);
@@ -1411,7 +1433,7 @@ function mapSide() {
       [`<path d="M-16 0h32" stroke="${MK.cy}" stroke-width="14" opacity=".25"/><path d="M-16 0h32" stroke="${MK.cy}" stroke-width="2.5"/>`, 'Ślad i bufor pokrycia'],
     ].map(([g, t]) => `<div class="legrow"><svg width="40" height="36" viewBox="-20 -18 40 36" aria-hidden="true">${g}</svg><span>${t}</span></div>`).join('')}</div>`
     : sidePop === 'szuk' ? '<div class="mspop"><div class="sec">Szukaj na mapie</div><div class="row"><input id="msQ" placeholder="adres albo współrzędne" aria-label="Adres albo współrzędne"><button class="btn small acc" id="msGo">Pokaż</button></div><div id="msRes" class="t12 muted">Współrzędne (DD, DMS, UTM, MGRS) działają bez internetu.</div></div>' : '';
-  return `<div class="mside"><div class="grp">${ib('szuk', RIC.szuk, 'Szukaj adresu lub współrzędnych')}${ib('vis', RIC.oko, 'Co widać na mapie')}${ib('fit', RIC.fit, 'Dopasuj do całej akcji (F)')}${ib('druk', RIC.druk, 'Drukuj mapę')}${ib('leg', '<path d="M5 6h2M5 12h2M5 18h2M11 6h8M11 12h8M11 18h8"/>', 'Legenda symboli')}</div><div class="grp">${ib('in', RIC.plus, 'Przybliż')}${ib('out', RIC.minus, 'Oddal')}</div></div>${pop}`;
+  return `<div class="mside"><div class="grp">${ib('szuk', RIC.szuk, 'Szukaj adresu lub współrzędnych')}${ib('vis', RIC.oko, 'Co widać na mapie')}${ib('fit', RIC.fit, 'Dopasuj do całej akcji (F)')}${ib('druk', RIC.druk, 'Drukuj mapę')}${ib('foto', '<rect x="3" y="6" width="18" height="13" rx="2"/><circle cx="12" cy="12.5" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/>', 'Zdjęcia z terenu')}${ib('leg', '<path d="M5 6h2M5 12h2M5 18h2M11 6h8M11 12h8M11 18h8"/>', 'Legenda symboli')}</div><div class="grp">${ib('in', RIC.plus, 'Przybliż')}${ib('out', RIC.minus, 'Oddal')}</div></div>${pop}`;
 }
 async function mapSearch() {
   const q = ($('msQ') || {}).value || '', res = $('msRes'); if (!q.trim() || !map) return;
@@ -1431,11 +1453,43 @@ function bindSide() {
     if (k === 'in') return map && map.zoomIn(); if (k === 'out') return map && map.zoomOut();
     if (k === 'fit') { fittedAll = -1; return fitAll(); }
     if (k === 'druk') return app.querySelector('[data-mt="mapa:printBtn"]')?.click();
+    if (k === 'foto') return phWin.open ? phClose() : phOpen();
     sidePop = sidePop === k ? '' : k; render(true); if (sidePop === 'szuk') setTimeout(() => $('msQ')?.focus(), 60);
   }));
   if ($('tlBtn')) $('tlBtn').onclick = () => { tlOpen = !tlOpen; render(true); };
   if ($('msGo')) { $('msGo').onclick = mapSearch; $('msQ').onkeydown = (e) => { if (e.key === 'Enter') mapSearch(); }; }
 }
+/* ---------- okno „Zdjęcia z terenu”: pływa nad mapą, otwiera się samo przy nowym zdjęciu (dowódca, ekran od 900 px) ----------
+   Okno jest poza #app, więc przebudowa ekranu go nie zamyka. Zdjęcie przychodzi internetem (photos.js); radio niesie tylko trop. */
+const phWin = { open: false, key: null, min: false };
+const phList = () => clues().filter((e) => hasPhoto(clueKey(e))).sort((a, b) => b.ts - a.ts);
+function phOpen(key) {
+  const l = phList(); phWin.key = key || (l[0] ? clueKey(l[0]) : null); phWin.open = true; phWin.min = false; phRender();
+}
+function phClose() { phWin.open = false; const el = $('phWin'); if (el) el.remove(); }
+function phRender() {
+  let el = $('phWin');
+  if (!phWin.open || !me.isCmd) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'phWin'; el.className = 'phwin'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Zdjęcia z terenu'); document.body.appendChild(el); }
+  const l = phList(), i = Math.max(0, l.findIndex((e) => clueKey(e) === phWin.key)), e = l[i];
+  if (e) phWin.key = clueKey(e);
+  el.classList.toggle('min', phWin.min);
+  el.innerHTML = `<div class="phhead"><b>Zdjęcia z terenu${l.length ? ' · ' + (i + 1) + '/' + l.length : ''}</b><span class="row" style="gap:4px"><button class="pwb-b" data-ph="min" aria-label="${phWin.min ? 'Rozwiń' : 'Zwiń'}">${phWin.min ? '▴' : '▾'}</button><button class="pwb-b" data-ph="x" aria-label="Zamknij">✕</button></span></div>
+    ${phWin.min ? '' : e ? `<img class="phimg" src="${photoSync(clueKey(e))}" alt="${esc(e.text)}">
+    <div class="phcap"><b>${esc(e.text)}</b><span>${hhmm(e.ts)} · ${esc(label(e.id))}${e.lat != null ? ' · ' + esc(ll(e.lat, e.lon)) : ''}</span></div>
+    <div class="row" style="gap:6px;padding:0 10px 10px">${l.length > 1 ? '<button class="btn small" data-ph="prev" aria-label="Nowsze">‹</button><button class="btn small" data-ph="next" aria-label="Starsze">›</button>' : ''}${e.lat != null ? '<button class="btn small acc" data-ph="show">Pokaż na mapie</button>' : ''}<button class="btn small" data-ph="clue">Otwórz trop</button></div>`
+    : '<div class="t13 muted" style="padding:14px">Nie ma jeszcze zdjęć. Ratownik dodaje zdjęcie do tropu w aplikacji; idzie internetem.</div>'}`;
+  el.querySelectorAll('[data-ph]').forEach((b) => (b.onclick = () => {
+    const k = b.dataset.ph;
+    if (k === 'x') return phClose();
+    if (k === 'min') { phWin.min = !phWin.min; return phRender(); }
+    if (k === 'prev' || k === 'next') { const j = (i + (k === 'next' ? 1 : -1) + l.length) % l.length; phWin.key = clueKey(l[j]); return phRender(); }
+    if (k === 'show' && e) { if (!MAPTABS.includes(dtab)) go('@mapa'); setTimeout(() => map && map.setView([e.lat, e.lon], Math.max(map.getZoom(), 17)), 80); }
+    if (k === 'clue' && e) { clueSel = clueKey(e); go('znaleziska'); }
+  }));
+}
+photos.on('change', (key) => { if (!me.isCmd || innerWidth < 900) return; if (store.get('phAuto', true) && key && clues().some((e) => clueKey(e) === key)) phOpen(key); else if (phWin.open) phRender(); });
+
 /* oś czasu akcji na dole mapy: start → teraz, znaczniki SOS; ▶ włącza odtwarzanie */
 let tlOpen = false;
 function tlBar() {
@@ -1615,7 +1669,7 @@ function obsadaItem(m) {
   const lost = A.alarms.find((a) => a.kind === 'kontakt' && a.id === m.id);
   if (lost) return `<div class="ditem sos"><div class="col"><b>${esc(label(m.id))} · brak kontaktu</b><span class="s">${heardTxt(m)} cisza · ${bat2(m)}${lost.acked ? ' · przyjęte' : ''}</span></div><button class="btn small" style="font-size:12px;min-height:34px" data-call="${m.id}">Wywołaj</button></div>`;
   if (isSilent(m)) return `<div class="ditem warn"><div class="col"><b>${esc(label(m.id))}${sec}</b><span class="s">${heardTxt(m)} bez sygnału · ${bat2(m)}</span></div><span class="dot warn"></span></div>`;
-  return `<div class="ditem"><div class="col"><b>${esc(label(m.id))}${sec}</b><span class="s">${m.heard ? heardTxt(m) : 'nie słyszany'} · ${bat2(m)}${m.hops != null ? ' · ' + hopTxt(m.hops) : ''}</span></div><span class="dot ${m.heard ? '' : 'off'}"></span></div>`;
+  return `<div class="ditem"><div class="col"><b>${esc(label(m.id))}${sec}</b><span class="s">${m.heard ? heardTxt(m) : 'nie słyszany'} · ${bat2(m)}${m.hops != null && m.rxRadio ? ' · ' + hopTxt(m.hops) : ''}${linkTxt(m) ? ' · ' + linkTxt(m) : ''}</span></div><span class="dot ${m.heard ? '' : 'off'}"></span></div>`;
 }
 const LOG_COL = ['#85B7EB', '#5DCAA5', '#ED93B1', '#AFA9EC', '#F0997B', '#97C459', '#FAC775', '#9FE1CB'];
 const LOG_SYS = ['akcja', 'apel', 'zatwierdzenie', 'kontakt', 'alarm', 'punkt'];
@@ -1656,11 +1710,43 @@ const droneListHtml = () => {
   return (l.length ? `<div class="sec" style="margin-top:6px">Drony · ${l.length}${store.get('droneRelay', false) ? ' · do zespołów' : ''}</div><div class="list">${l.map(droneItem).join('')}</div>` : '')
     + (pts.length ? `<div class="sec" style="margin-top:6px">Punkty · ${pts.length}</div><div class="list">${pts.map((p) => `<button class="ditem" data-ptedit="${p.no}" style="text-align:left"><div class="col"><b>${esc(p.name)}</b><span class="s">${esc(POINT_KIND[p.kind] || '')}${p.radius ? ' · ' + p.radius + ' m' : ''}</span></div><span class="sq" style="background:var(${POINT_COL[p.kind] || '--muted'})"></span></button>`).join('')}</div>` : '');
 };
+/* ---------- „Wymaga uwagi”: tylko to, co odbiega od normy, od najpilniejszego, z akcją jednym kliknięciem ---------- */
+const ATT_PRI = { sos: 0, kontakt: 1, gsos: 1, geo: 2, teren: 3, bezruch: 4, powrot: 5, praca: 6, bat: 7, zmeczenie: 8 };
+function attnItems() {
+  if (!me.isCmd || !A.action) return [];
+  const out = [], n = Date.now(), at = (lat, lon) => (lat != null ? `${(+lat).toFixed(6)},${(+lon).toFixed(6)}` : '');
+  for (const m of A.members.values()) if (m.id && m.sos) out.push({ k: 'sos', id: m.id, col: 'var(--sos)', t: `SOS · ${label(m.id)}`, b: `${esc((SOS_REASON[m.sos.reason] || 'SOS').toLowerCase())} · ${shortAgo(n - m.sos.since)} temu${m.sos.acked ? ' · przyjęte' : ''}`, show: at(m.lat, m.lon) });
+  for (const a of activeAlarms()) {
+    const m = A.members.get(a.id) || {}, nm = esc(label(a.id)), tm = teamList().find((x) => (x.ids || []).includes(a.id)), sec = tm ? [...A.sectors.values()].find((x) => x.team === tm.no) : null;
+    if (a.kind === 'kontakt') out.push({ k: a.kind, id: a.id, col: 'var(--sos)', t: `${nm} — brak kontaktu`, b: `cisza ${heardTxt(m)}${m.lat != null ? ' · ostatnia pozycja na mapie' : ''}`, show: at(m.lat, m.lon), call: a.id });
+    else if (a.kind === 'geo') out.push({ k: a.kind, id: a.id, col: 'var(--sos)', t: `${nm} poza sektorem${sec ? ' ' + secName(sec.no) : ''}`, b: 'Kilka kolejnych pozycji za granicą — tyraliera mogła znieść azymut.', show: at(m.lat, m.lon), back: a.id });
+    else if (a.kind === 'teren') out.push({ k: a.kind, id: a.id, col: 'var(--sos)', t: `${nm} blisko zagrożenia`, b: esc(a.what || 'stromy stok albo woda'), show: at(m.lat, m.lon), warnTo: a.id });
+    else if (a.kind === 'bezruch') out.push({ k: a.kind, id: a.id, col: 'var(--warn)', t: `${nm} nie rusza się od ${Math.max(1, Math.round((n - a.since) / 60e3))} min`, b: `Status „Szuka”, pozycje dochodzą (${heardTxt(m)} temu${m.posVia === 'net' ? ', internetem' : ''}). Może trop albo uraz.`, show: at(m.lat, m.lon), call: a.id });
+    else if (a.kind === 'powrot') { const s = A.sectors.get(a.id); out.push({ k: a.kind, id: a.id, col: 'var(--warn)', t: `${secName(a.id)}: minął czas powrotu`, b: 'Zespół nie złożył raportu po powrocie.', show: s && s.points && s.points[0] ? at(s.points[0].lat, s.points[0].lon) : '' }); }
+    else if (a.kind === 'praca') { const s = A.sectors.get(a.id); out.push({ k: a.kind, id: a.id, col: 'var(--muted)', t: `${secName(a.id)}: czas pracy przekroczony`, b: esc(a.what || ''), show: s && s.points && s.points[0] ? at(s.points[0].lat, s.points[0].lon) : '' }); }
+    else if (a.kind === 'bat') out.push({ k: a.kind, id: a.id, col: 'var(--warn)', t: `${nm} — słaba bateria`, b: bat2(m), show: at(m.lat, m.lon) });
+    else if (a.kind === 'gsos') out.push({ k: a.kind, id: a.id, col: 'var(--sos)', t: 'SOS od gościa', b: '', show: '' });
+  }
+  for (const { t, w } of tiredTeams().filter(({ t, w }) => !wtAcked.has(t.no + ':' + w.level))) out.push({ k: 'zmeczenie', id: t.no, col: 'var(--warn)', t: `${esc(t.name || teamName(t.no))}: długo w terenie`, b: `bez przerwy ${wtHm(w.cont)} · łącznie ${wtHm(w.total)}`, wt: t.no + ':' + w.level });
+  return out.sort((a, b) => (ATT_PRI[a.k] ?? 9) - (ATT_PRI[b.k] ?? 9));
+}
+function attnHtml(compact = false) {
+  const it = attnItems();
+  if (!it.length) return A.action ? '<div class="note-ok">Wszystko w normie — pakiety, ruch i sektory bez uwag.</div>' : '';
+  const btn = (txt, attr, acc) => `<button class="btn small ${acc ? 'acc' : ''}" ${attr}>${txt}</button>`;
+  return it.map((x) => `<div class="attn" style="border-left-color:${x.col}"><b>${x.t}</b>${x.b && !compact ? `<span>${x.b}</span>` : ''}<div class="row" style="gap:6px;flex-wrap:wrap">${[
+    x.call != null ? btn('Wywołaj', `data-call="${x.call}"`, true) : '',
+    x.back != null ? btn('Wyślij: wróć', `data-attback="${x.back}"`, true) : '',
+    x.warnTo != null ? btn('Ostrzeż', `data-attwarn="${x.warnTo}"`, true) : '',
+    x.show ? btn('Pokaż', `data-attshow="${x.show}"`, x.call == null && x.back == null && x.warnTo == null) : '',
+    x.wt ? btn('Wiem', `data-wtack="${x.wt}"`) : x.k !== 'sos' ? btn('Wiem', `data-alack="${x.k}:${x.id}"`) : '',
+  ].join('')}</div></div>`).join('');
+}
 const apelTxt = (list) => (A.apel ? `Ostatni apel ${hhmm(A.apel.at)} · ${A.apel.replies.size}/${list.filter((m) => m.heard).length} odpowiedzi` : 'Apel: jeszcze nie było');
 function scrMapaD() {
   const list = membersList().filter((m) => m.id !== 0);
   return `${dHeader()}<div class="${onemapCls()}">${rail()}
-    <div class="dcol l"><div class="row between"><div class="sec" id="obsN">Obsada · ${list.length}</div>${visChk('ludzie')}</div><div class="list" id="obsada">${obsadaHtml(list)}</div>
+    <div class="dcol l">${A.action ? `<div class="sec" id="attN">Wymaga uwagi · ${attnItems().length}</div><div class="list" id="attn">${attnHtml()}</div>` : ''}<div class="row between"><div class="sec" id="obsN">Obsada · ${list.length}</div>${visChk('ludzie')}</div><div class="list" id="obsada">${obsadaHtml(list)}</div>
       <div id="droneList">${droneListHtml()}</div>
       <div style="flex:1"></div><div class="t12 muted" id="apelInfo" style="border:1px dashed var(--bord);border-radius:12px;padding:10px 12px">${apelTxt(list)}</div>
       <div class="row"><input id="bcText" maxlength="24" placeholder="Wiadomość do wszystkich" aria-label="Wiadomość do wszystkich (do 12 znaków)"><button class="btn acc small" id="bcBtn" style="min-height:48px">Wyślij</button></div>
@@ -2042,6 +2128,212 @@ function drawCele() {
   }
   if (st && !(sariaCfg().actionId && SP.plan)) L.circleMarker([st.lat, st.lon], { radius: 8, color: '#fff', weight: 3, fillColor: cssv('--red'), fillOpacity: 1, interactive: false }).addTo(layers);
 }
+
+/* ---------- Teren: zagrożenia, czas dojścia, widoczność, łączność radiowa (model w teren.js) ---------- */
+const fmtMin = (m) => (m == null ? '—' : m < 60 ? `${Math.max(1, Math.round(m))} min` : `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, '0')}`);
+const TR = { haz: store.get('terHaz', false), hazOv: null, hazKey: '', iso: null, vs: null, link: null, pick: '', eye: store.get('terEye', 1.7), mast: store.get('terMast', 8), busy: '', err: '', src: '' };
+const EYES = [[1.7, 'człowiek 1,7 m'], [8, 'maszt 8 m'], [120, 'dron 120 m']];
+/* obszar akcji do liczenia: sektory, baza, ludzie, LKP + zapas */
+function actionBox(padM = 1500) {
+  const pts = [];
+  for (const x of A.sectors.values()) (x.points || []).forEach((q) => pts.push(q));
+  for (const m of A.members.values()) if (m.lat != null) pts.push({ lat: m.lat, lon: m.lon });
+  if (A.action) pts.push({ lat: A.action.baseLat, lon: A.action.baseLon });
+  if (wyw.lkp) pts.push(wyw.lkp);
+  if (!pts.length && map) { const c = map.getCenter(); pts.push({ lat: c.lat, lon: c.lng }); }
+  if (!pts.length) return null;
+  const la = pts.map((q) => q.lat), lo = pts.map((q) => q.lon), lat = (Math.min(...la) + Math.max(...la)) / 2, dLat = padM / 111320, dLon = padM / (111320 * Math.cos(lat * Math.PI / 180));
+  return { w: Math.min(...lo) - dLon, e: Math.max(...lo) + dLon, s: Math.min(...la) - dLat, n: Math.max(...la) + dLat };
+}
+function terDraw() {
+  if (!terLayer) return;
+  terLayer.clearLayers();
+  const add = (ov, op = 1) => ov && L.imageOverlay(ov.url, ov.bounds, { opacity: op, interactive: false, className: 'terov' }).addTo(terLayer);
+  if (TR.haz && TR.hazOv) add(TR.hazOv);
+  if (TR.iso) { add(TR.iso.ov); L.circleMarker([TR.iso.lat, TR.iso.lon], { radius: 6, color: '#fff', weight: 3, fillColor: MK.cy, fillOpacity: 1, interactive: false }).addTo(terLayer); }
+  if (TR.vs) { add(TR.vs.ov); L.circleMarker([TR.vs.lat, TR.vs.lon], { radius: 7, color: '#fff', weight: 3, fillColor: MK.gr, fillOpacity: 1, interactive: false }).addTo(terLayer); }
+  if (TR.link && TR.link.a) {
+    const { a, b, res } = TR.link;
+    L.circleMarker([a.lat, a.lon], { radius: 6, color: '#fff', weight: 3, fillColor: cssv('--acc'), fillOpacity: 1, interactive: false }).addTo(terLayer);
+    if (b) {
+      const col = !res ? '#999' : res.clear ? MK.gr : res.blocked ? MK.rd : MK.am;
+      L.polyline([[a.lat, a.lon], [b.lat, b.lon]], { color: col, weight: 3, dashArray: res && res.clear ? null : '8 5', interactive: false }).addTo(terLayer);
+      L.circleMarker([b.lat, b.lon], { radius: 6, color: '#fff', weight: 3, fillColor: col, fillOpacity: 1, interactive: false }).addTo(terLayer);
+      if (res && res.worst && !res.clear) { const t = res.worst.d / res.D; L.circleMarker([a.lat + (b.lat - a.lat) * t, a.lon + (b.lon - a.lon) * t], { radius: 8, color: MK.rd, weight: 3, fill: false, interactive: false }).addTo(terLayer).bindTooltip('przeszkoda', { permanent: true, direction: 'top', className: 'ml bad' }); }
+    }
+  }
+}
+async function terHazLoad(force) {
+  const b = actionBox(1500); if (!b) return;
+  const key = [b.w, b.s, b.e, b.n].map((v) => v.toFixed(2)).join() + ':' + rules().hazSlope;
+  if (!force && key === TR.hazKey && TR.hazOv) return;
+  TR.busy = 'Liczę zagrożenia terenu…'; terUi();
+  try {
+    const g = await TER.grid(b); if (!g) throw new Error('Brak modelu terenu dla tego miejsca (bez internetu i bez zapisanej paczki).');
+    const hz = TER.hazards(g, rules().hazSlope);
+    TR.hazOv = TER.overlay(g, (k) => (hz[k] === 1 ? [255, 23, 68, 150] : hz[k] === 2 ? [64, 196, 255, 150] : hz[k] === 3 ? [0, 200, 170, 150] : null));
+    TR.hazKey = key; TR.src = g.src; TR.err = '';
+  } catch (e) { TR.err = e.message; }
+  TR.busy = ''; terDraw(); terUi();
+}
+async function terPick(ll) {
+  const p = { lat: ll.lat, lon: ll.lng }, what = TR.pick;
+  if (what === 'linkA') { TR.link = { a: p, b: null, res: null }; TR.pick = 'linkB'; terDraw(); terUi(); return; }
+  TR.pick = ''; TR.busy = 'Liczę…'; terUi();
+  try {
+    if (what === 'iso') {
+      const g = await TER.grid(TER.boxAround(p.lat, p.lon, 4500)); if (!g) throw new Error('Brak modelu terenu w tym miejscu.');
+      const T = TER.travelTime(g, p.lat, p.lon, 60); if (!T) throw new Error('Punkt poza modelem terenu.');
+      TR.iso = { ...p, ov: TER.overlay(g, (k) => (T[k] <= 15 ? [0, 229, 255, 95] : T[k] <= 30 ? [0, 229, 255, 55] : T[k] <= 60 ? [0, 229, 255, 26] : null)), src: g.src, cover: g.hasCover };
+    } else if (what === 'vs') {
+      const g = await TER.grid(TER.boxAround(p.lat, p.lon, 3200)); if (!g) throw new Error('Brak modelu terenu w tym miejscu.');
+      const v = TER.viewshed(g, p.lat, p.lon, TR.eye, 1.7, 3000); if (!v) throw new Error('Punkt poza modelem terenu.');
+      TR.vs = { ...p, pct: v.pct, eye: TR.eye, ov: TER.overlay(g, (k) => (v.mask[k] === 1 ? [0, 230, 118, 85] : v.mask[k] === 2 ? [0, 0, 0, 75] : null)), src: g.src };
+    } else if (what === 'linkB' && TR.link) {
+      const a = TR.link.a, b = p, la = [a.lat, b.lat], lo = [a.lon, b.lon];
+      const g = await TER.grid({ w: Math.min(...lo) - 0.003, e: Math.max(...lo) + 0.003, s: Math.min(...la) - 0.002, n: Math.max(...la) + 0.002 }); if (!g) throw new Error('Brak modelu terenu w tym miejscu.');
+      TR.link = { a, b, res: TER.linkProfile(g, a, b, TR.mast, 2), src: g.src };
+    }
+    TR.err = '';
+  } catch (e) { TR.err = e.message; }
+  TR.busy = ''; terDraw(); terUi();
+}
+function profileSvg(res) {
+  if (!res) return '';
+  const w = 300, h = 110, pts = res.pts, zs = pts.flatMap((q) => [q.ground, q.line - q.f1 * 0.6, q.line + q.f1]), lo = Math.min(...zs), hi = Math.max(...zs), Y = (z) => h - 6 - ((z - lo) / Math.max(1, hi - lo)) * (h - 16), X = (d) => (d / res.D) * w;
+  const ground = `M0 ${h} ` + pts.map((q) => `L${X(q.d).toFixed(1)} ${Y(q.ground).toFixed(1)}`).join(' ') + ` L${w} ${h} Z`;
+  const fr = pts.map((q) => `${X(q.d).toFixed(1)},${Y(q.line + q.f1).toFixed(1)}`).join(' ') + ' ' + pts.slice().reverse().map((q) => `${X(q.d).toFixed(1)},${Y(q.line - q.f1).toFixed(1)}`).join(' ');
+  return `<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:${h}px;background:var(--bg);border:1px solid var(--bord);border-radius:8px" aria-label="Profil terenu"><path d="${ground}" fill="#3b4a3e"/><polygon points="${fr}" fill="${MK.cy}" fill-opacity=".12" stroke="${MK.cy}" stroke-width=".7"/><path d="M${X(0)} ${Y(pts[0].line)} L${w} ${Y(pts[pts.length - 1].line)}" stroke="${res.clear ? MK.gr : MK.rd}" stroke-width="2" stroke-dasharray="${res.clear ? '' : '6 4'}"/></svg>`;
+}
+function terSideHtml() {
+  const busy = TR.busy ? 'disabled' : '', R = rules();
+  const pickBtn = (k, txt) => `<button class="btn small ${TR.pick === k || (k === 'linkA' && TR.pick === 'linkB') ? 'acc' : ''}" data-terpick="${k}" ${busy}>${TR.pick === k ? 'Dotknij mapy…' : k === 'linkA' && TR.pick === 'linkB' ? 'Dotknij drugiego punktu…' : txt}</button>`;
+  const lk = TR.link && TR.link.res, lkTxt = !lk ? '' : lk.clear ? `<div class="note-ok">Łączność bezpośrednia: czysto · ${fmtDist(lk.D)} · strefa Fresnela wolna w ${Math.min(100, Math.round(lk.worst ? lk.worst.ratio * 100 : 100))}%</div>`
+    : `<div class="attn" style="border-left-color:var(--sos)"><b>${lk.blocked ? 'Brak widoczności radiowej' : 'Łączność słaba — teren w strefie Fresnela'}</b><span>${fmtDist(lk.D)} · przeszkoda ${lk.worst ? Math.round(lk.worst.ground) + ' m n.p.m., ' + fmtDist(lk.worst.d) + ' od pierwszego punktu' : ''}. Przekaźnik na wzniesieniu między punktami pomoże.</span></div>`;
+  return `<div class="sec">Teren</div>
+    ${TR.busy ? `<div class="t13 muted">${esc(TR.busy)}</div>` : ''}${TR.err ? `<div class="t13 bad">${esc(TR.err)}</div>` : ''}
+    <div class="card" style="padding:10px 12px"><div class="row between"><b>Zagrożenia terenu</b><label class="vischk"><input type="checkbox" id="terHaz" ${TR.haz ? 'checked' : ''}> na mapie</label></div>
+      <div class="t12 muted">Stoki od ${R.hazSlope}° (próg w Regułach akcji), woda i bagna — dla obszaru akcji. <span style="color:${MK.rd}">■</span> stromo · <span style="color:${MK.bl}">■</span> woda · <span style="color:#00c8aa">■</span> bagno</div>
+      ${R.hazOn ? `<div class="t12 muted">Alarm, gdy ratownik jest bliżej niż ${R.hazM} m.</div>` : ''}</div>
+    <div class="card" style="padding:10px 12px"><b>Czas dojścia ratowników</b>
+      <div class="t12 muted">Pieszo z wybranego punktu: 15 / 30 / 60 min. Prędkość z nachylenia (funkcja Toblera) i rodzaju terenu. To czas ratownika, nie model zaginionego.</div>
+      <div class="row" style="gap:6px;flex-wrap:wrap">${pickBtn('iso', 'Wskaż punkt startu')}${A.action ? `<button class="btn small" data-teriso="base" ${busy}>Od wozu</button>` : ''}${TR.iso ? '<button class="btn small" data-terclr="iso">Ukryj</button>' : ''}</div>
+      ${TR.iso && !TR.iso.cover ? '<div class="t12 warn">Bez pokrycia terenu (poza obszarem paczki MeSAR) — czas liczony tylko ze stoków.</div>' : ''}</div>
+    <div class="card" style="padding:10px 12px"><b>Widoczność z punktu</b>
+      <div class="row" style="gap:6px;flex-wrap:wrap">${EYES.map(([v, n]) => `<button class="chipsel ${TR.eye === v ? 'on' : ''}" data-tereye="${v}">${n}</button>`).join('')}</div>
+      <div class="t12 muted">Zielone = widać z tego miejsca człowieka (promień 3 km). Pilot drona: skąd widzi BSP; obserwator: co widać z punktu.</div>
+      <div class="row" style="gap:6px;flex-wrap:wrap">${pickBtn('vs', 'Wskaż punkt')}${TR.vs ? '<button class="btn small" data-terclr="vs">Ukryj</button>' : ''}</div>
+      ${TR.vs ? `<div class="t13">Widać <b>${TR.vs.pct}%</b> terenu w promieniu 3 km (wysokość ${String(TR.vs.eye).replace('.', ',')} m).</div>` : ''}</div>
+    <div class="card" style="padding:10px 12px"><b>Łączność radiowa 869 MHz</b>
+      <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><span class="t12 muted">antena w pierwszym punkcie</span>${[2, 8, 15].map((v) => `<button class="chipsel ${TR.mast === v ? 'on' : ''}" data-termast="${v}">${v} m</button>`).join('')}</div>
+      <div class="row" style="gap:6px;flex-wrap:wrap">${pickBtn('linkA', 'Wskaż dwa punkty')}${TR.link ? '<button class="btn small" data-terclr="link">Ukryj</button>' : ''}</div>
+      ${lk ? profileSvg(lk) + lkTxt : '<div class="t12 muted">Profil terenu, krzywizna Ziemi i strefa Fresnela (60% wolnej = dobre łącze). Drugi punkt na 2 m.</div>'}</div>
+    <div class="t12 muted">Źródło: ${esc(TR.src || 'paczka „Teren” MeSAR (NMT GUGiK 12 m + BDOT10k) albo EU-DEM 30 m poza obszarem')}. To szacunki dla dowódcy.</div>`;
+}
+function terUi() { const el = $('tside'); if (!el) return; el.innerHTML = terSideHtml(); bindTer(el); }
+function bindTer(el) {
+  el.querySelectorAll('[data-terpick]').forEach((b) => (b.onclick = () => { const k = b.dataset.terpick; TR.pick = TR.pick === k || (k === 'linkA' && TR.pick === 'linkB') ? '' : k; terUi(); }));
+  el.querySelectorAll('[data-terclr]').forEach((b) => (b.onclick = () => { TR[b.dataset.terclr] = null; terDraw(); terUi(); }));
+  el.querySelectorAll('[data-tereye]').forEach((b) => (b.onclick = () => { TR.eye = +b.dataset.tereye; store.set('terEye', TR.eye); if (TR.vs) { TR.pick = 'vs'; terPick({ lat: TR.vs.lat, lng: TR.vs.lon }); } else terUi(); }));
+  el.querySelectorAll('[data-termast]').forEach((b) => (b.onclick = () => { TR.mast = +b.dataset.termast; store.set('terMast', TR.mast); if (TR.link && TR.link.b) { const bb = TR.link.b; TR.pick = 'linkB'; terPick({ lat: bb.lat, lng: bb.lon }); } else terUi(); }));
+  el.querySelectorAll('[data-teriso]').forEach((b) => (b.onclick = () => { TR.pick = 'iso'; terPick({ lat: A.action.baseLat, lng: A.action.baseLon }); }));
+  const hz = el.querySelector('#terHaz'); if (hz) hz.onchange = () => { TR.haz = hz.checked; store.set('terHaz', TR.haz); if (TR.haz) terHazLoad(); else terDraw(); terUi(); };
+}
+function scrTeren() {
+  return `${dHeader()}<div class="${onemapCls()}">${rail()}
+    <div class="dcol r pl" style="width:340px" id="tside">${terSideHtml()}</div>
+    <div class="dmap"><div id="map" class="map"></div>${mapTools()}${layersBtn()}</div></div>`;
+}
+
+/* ---------- czas pracy sektorów: szacunek z modelu terenu (ludzie × odstęp × tempo) ---------- */
+const secEst = new Map();   // klucz → { min, ... } | 'liczę'
+const teamSize = (no) => { const t = no ? A.teams.get(no) : null; return t ? Math.max(1, (t.ids || []).length + (t.extra || 0)) : splitOpt.people; };
+const estKey = (pts, people) => people + ':' + splitOpt.spacing + ':' + pts.map((q) => q.lat.toFixed(5) + ',' + q.lon.toFixed(5)).join(';');
+function sectorEst(pts, people) {
+  if (!pts || pts.length < 3) return null;
+  const k = estKey(pts, people), v = secEst.get(k);
+  if (v) return v === 'liczę' ? null : v;
+  secEst.set(k, 'liczę'); if (secEst.size > 300) secEst.delete(secEst.keys().next().value);
+  const la = pts.map((q) => q.lat), lo = pts.map((q) => q.lon);
+  TER.grid({ w: Math.min(...lo) - 0.002, e: Math.max(...lo) + 0.002, s: Math.min(...la) - 0.0015, n: Math.max(...la) + 0.0015 }, 12)
+    .then((g) => { secEst.set(k, (g && TER.sweepTime(g, pts, people, splitOpt.spacing)) || { min: null }); if (MAPTABS.includes(dtab)) renderSide(); })
+    .catch(() => secEst.set(k, { min: null }));
+  return null;
+}
+const estTxt = (e) => (!e ? 'liczę…' : e.min == null ? '—' : `≈ ${fmtMin(e.min)}`);
+
+/* ---------- podział obszaru (etap 4) ---------- */
+async function barriersFor(b) {
+  const lines = [];
+  const [x0, y0] = TER.llToPx(b.n, b.w).map((v) => Math.floor(v / TER.N)), [x1, y1] = TER.llToPx(b.s, b.e).map((v) => Math.floor(v / TER.N));
+  let found = false;
+  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+    try { const j = await localJson(`bariery_${x}_${y}`); found = true; for (const k of ['d', 'c']) for (const cs of j[k] || []) { const l = []; for (let i = 0; i + 1 < cs.length; i += 2) l.push({ lon: cs[i], lat: cs[i + 1] }); lines.push(l); } } catch { /* brak paczki */ }
+  }
+  if (!found) { try { const rd = await loadRoads(b, { localJson, getText }); for (const w of rd.ways) { const g = w[2], l = []; for (let i = 0; i + 1 < g.length; i += 2) l.push({ lon: g[i] / 1e6, lat: g[i + 1] / 1e6 }); lines.push(l); } } catch { /* bez barier: cięcia proste */ } }
+  return { lines, src: found ? 'BDOT10k' : 'OpenStreetMap' };
+}
+async function splitGo() {
+  if (!areaPts || areaPts.length < 3) return;
+  const la = areaPts.map((q) => q.lat), lo = areaPts.map((q) => q.lon), b = { w: Math.min(...lo) - 0.002, e: Math.max(...lo) + 0.002, s: Math.min(...la) - 0.0015, n: Math.max(...la) + 0.0015 };
+  const g = await TER.grid(b, 16); if (!g) throw new Error('Brak modelu terenu dla tego obszaru.');
+  const bar = await barriersFor(b);
+  splitPrev = TER.splitArea(g, areaPts, bar.lines, splitOpt); splitPrev.src = g.src + ' · bariery: ' + bar.src; splitPrev.known = g.hasCover;
+  updateMap(); renderSide();
+}
+function splitSide(el) {
+  const n = splitPrev ? splitPrev.length : 0, tot = splitPrev ? splitPrev.reduce((a, q) => a + (q.est ? q.est.min : 0), 0) : 0;
+  const num = (k, lab, unit, min, max, step) => `<label class="rule"><span>${lab}</span><span class="row" style="gap:6px"><input type="number" data-splitopt="${k}" value="${splitOpt[k]}" min="${min}" max="${max}" step="${step}" inputmode="numeric"><i>${unit}</i></span></label>`;
+  el.innerHTML = `<div class="sec">Podziel obszar na sektory</div>
+    <div class="t13 muted">Dotknij mapy 3–20 razy, żeby obrysować obszar. Podział idzie wzdłuż dróg, ścieżek i cieków; sektory mają podobny czas pracy.</div>
+    <div class="row"><div class="kpi grow"><span>Punkty</span><b>${areaPts.length} / 20</b></div><div class="kpi grow"><span>Powierzchnia</span><b>${areaPts.length >= 3 ? fmtArea(areaHa(areaPts)) : '—'}</b></div></div>
+    <div class="rulegrid">${num('people', 'Ludzi w zespole', 'os.', 1, 40, 1)}${num('spacing', 'Odstęp w tyralierze', 'm', 3, 100, 1)}${num('target', 'Cel na sektor', 'min', 15, 240, 5)}</div>
+    ${splitPrev ? `<div class="list">${splitPrev.map((q, i) => `<div class="item"><span class="col"><b>${i + 1} · ${q.est ? fmtArea(q.est.ha) : ''}</b><span class="s">${q.est ? esc(q.est.main) + ' · stok ' + Math.round(q.est.slope) + '°' + (q.est.water > 0.05 ? ' · woda ' + fmtArea(q.est.water) : '') : ''}</span></span><b style="color:${q.est && q.est.min > splitOpt.target * 1.5 ? 'var(--sos)' : q.est && q.est.min > splitOpt.target * 1.15 ? 'var(--warn)' : 'var(--ok)'}">${q.est ? fmtMin(q.est.min) : '?'}</b></div>`).join('')}</div>
+      <div class="t12 muted">${splitPrev.full ? '<b class="warn">Limit 20 sektorów — obszar za duży na ten cel: zwiększ cel albo liczbę ludzi.</b> ' : ''}${n} sektorów · razem ${fmtMin(tot)} pracy jednego zespołu. Każdy sektor ma najwyżej 5 narożników (ramka radiowa). ${splitPrev.known ? '' : '<span class="warn">Brak pokrycia terenu — czas tylko ze stoków.</span>'} Źródło: ${esc(splitPrev.src || '')}.</div>` : ''}
+    <div class="row"><button class="btn small" id="splitCancel">Anuluj</button>${areaPts.length ? '<button class="btn small" id="splitUndo">Cofnij punkt</button>' : ''}<button class="btn small ${splitPrev ? '' : 'acc'} grow" id="splitCalc" ${areaPts.length >= 3 ? '' : 'disabled'}>${splitPrev ? 'Przelicz' : 'Podziel'}</button></div>
+    ${splitPrev ? `<button class="btn acc" id="splitMake">Utwórz ${n} sektorów${A.action ? '' : ' (plan)'}</button>` : ''}`;
+  el.querySelector('#splitCancel').onclick = () => { areaPts = null; splitPrev = null; render(true); };
+  if (el.querySelector('#splitUndo')) el.querySelector('#splitUndo').onclick = () => { areaPts.pop(); splitPrev = null; updateMap(); renderSide(); };
+  el.querySelector('#splitCalc').onclick = () => act(async () => { el.querySelector('#splitCalc').textContent = 'Liczę…'; await splitGo(); });
+  el.querySelectorAll('[data-splitopt]').forEach((i) => (i.onchange = () => { const k = i.dataset.splitopt, v = +i.value; if (!Number.isFinite(v) || v <= 0) return; splitOpt[k] = v; store.set({ people: 'splitPeople', spacing: 'sweepSpacing', target: 'splitTarget' }[k], v); secEst.clear(); if (splitPrev) act(splitGo); }));
+  if (el.querySelector('#splitMake')) el.querySelector('#splitMake').onclick = () => act(async () => {
+    if (!confirm(A.action ? `Utworzyć ${n} sektorów i wysłać je radiem?` : `Utworzyć ${n} sektorów? Akcja jeszcze nie trwa — pójdą radiem po jej rozpoczęciu.`)) return;
+    let no = Math.max(0, ...A.sectors.keys());
+    for (const q of splitPrev) { no++; await sendSector({ no, team: 0, points: q.points }); }
+    toast(`Utworzono ${n} sektorów`, 2500); areaPts = null; splitPrev = null; render(true);
+  });
+}
+
+/* ---------- alarmy z modelu terenu: zbliżanie do zagrożenia, przekroczony czas pracy (co 20 s) ---------- */
+let terTickBusy = false;
+async function terTick() {
+  if (!me.isCmd || !A.action || terTickBusy) return;
+  terTickBusy = true;
+  try {
+    const R = rules(), t = Date.now();
+    if (R.hazOn) {
+      const b = actionBox(800), g = b ? await TER.grid(b).catch(() => null) : null;
+      if (g) {
+        const hz = TER.hazards(g, R.hazSlope);
+        for (const m of A.members.values()) {
+          if (!m.id || m.lat == null || !m.heard || t - m.heard > watchMin() * 60e3 || m.status === REPORT.ST_DONE) { clearAlarm('teren', m.id); continue; }
+          const h = TER.nearestHazard(g, hz, m.lat, m.lon, R.hazM * 1.5);
+          if (h && h.d <= R.hazM) raiseAlarm('teren', m.id, `Zagrożenie terenu: ${label(m.id)} ${Math.round(h.d)} m od: ${TER.hazName(h)}`, { what: `${Math.round(h.d)} m do: ${TER.hazName(h)} (model terenu)` });
+          else if (!h) clearAlarm('teren', m.id);
+        }
+      }
+    }
+    if (R.workOn) for (const s of A.sectors.values()) {
+      const task = A.tasks.get(s.no), start = (task && task.sentAt) || s.startAt;
+      if (!s.team || !start || s.status === 2 || (task && task.debrief)) { clearAlarm('praca', s.no); continue; }
+      const e = sectorEst(s.points, teamSize(s.team)); if (!e || !e.min) continue;
+      const el = (t - start) / 60e3, lim = e.min * (1 + R.workPct / 100);
+      if (el > lim) raiseAlarm('praca', s.no, `${secName(s.no)}: czas pracy przekroczony (szacunek ${fmtMin(e.min)}, trwa ${fmtMin(el)})`, { what: `Szacunek ${fmtMin(e.min)} dla ${teamSize(s.team)} os., trwa ${fmtMin(el)}. Pokrycie śladem ${Math.round(coverage(s))}%.` });
+    }
+  } finally { terTickBusy = false; }
+}
+setInterval(() => { terTick().catch(() => {}); }, 20000);
+
 function scrCele() {
   return `${dHeader()}<div class="${onemapCls()}">${rail()}
     <div class="dcol r pl" style="width:360px" id="side"></div>
@@ -2162,13 +2454,15 @@ function lineSide(el) {
   });
 }
 function renderSide() {
+  if (dtab === 'teren') { terUi(); return; }
   const el = $('side'); if (!el) return;
   if (dtab === 'cele') { celeSide(el); return; }
   if (linePts) { lineSide(el); return; }
+  if (areaPts) { splitSide(el); return; }
   const drawing = !!drawPts, s = selSector ? A.sectors.get(selSector) : null;
   if (drawPts) { const btn = $('drawBtn'); if (btn) btn.textContent = `Rysuję… ${drawPts.length}/5`; }
   if (!drawing && !s) {
-    el.innerHTML = `<div class="sec">Sektory</div><div class="list">${[...A.sectors.values()].map((x) => `<button class="item" data-selsec="${x.no}"><span class="row" style="gap:10px"><span class="sq" style="background:${secCol(x.status)}"></span><b>${secName(x.no)}</b></span><span class="s">${fmtArea(areaHa(x.points))} · ${(SECTOR_STATUS[x.status] || '').toLowerCase()}</span></button>`).join('') || '<div class="t13 muted">Brak sektorów.</div>'}</div>${A.sectors.size ? `<div class="t13 muted" id="secTotal">Razem ${A.sectors.size} sekt. · ${fmtArea([...A.sectors.values()].reduce((a, x) => a + areaHa(x.points), 0))} · przeszukane ${fmtArea([...A.sectors.values()].filter((x) => x.status === 2).reduce((a, x) => a + areaHa(x.points), 0))}</div>` : ''}<div class="t13 muted">„Rysuj wielokąt” i dotknij mapy 3–5 razy. Istniejący sektor wybierzesz dotykając go na mapie.</div>
+    el.innerHTML = `<div class="sec">Sektory</div><div class="list">${[...A.sectors.values()].map((x) => `<button class="item" data-selsec="${x.no}"><span class="row" style="gap:10px"><span class="sq" style="background:${secCol(x.status)}"></span><b>${secName(x.no)}</b></span><span class="s">${fmtArea(areaHa(x.points))} · ${(SECTOR_STATUS[x.status] || '').toLowerCase()} · ${estTxt(sectorEst(x.points, teamSize(x.team)))}</span></button>`).join('') || '<div class="t13 muted">Brak sektorów.</div>'}</div>${A.sectors.size ? `<div class="t13 muted" id="secTotal">Razem ${A.sectors.size} sekt. · ${fmtArea([...A.sectors.values()].reduce((a, x) => a + areaHa(x.points), 0))} · przeszukane ${fmtArea([...A.sectors.values()].filter((x) => x.status === 2).reduce((a, x) => a + areaHa(x.points), 0))}</div>` : ''}${me.isCmd ? `<button class="btn small" id="splitStart">Podziel obszar na sektory…</button>` : ''}<div class="t12 muted">Czas pracy: ${splitOpt.spacing} m odstępu, ludzie z zespołu (bez zespołu ${splitOpt.people} os.), tempo z terenu i stoków.</div><div class="t13 muted">„Rysuj wielokąt” i dotknij mapy 3–5 razy. Istniejący sektor wybierzesz dotykając go na mapie.</div>
       ${planTasks().length && sariaCfg().actionId ? `<div class="sec">Zadania SARIA</div><div class="list">${planTasks().map((t) => { const n = [...A.sectors.values()].filter((x) => x.sariaTask === t.id).length; return `<div class="item" style="flex-wrap:wrap;gap:6px"><span class="col"><b>${esc(t.id)} · ${t.sensitive ? '<span class="warn">' + esc(t.name) + '</span>' : esc(t.name)}</b><span class="s">${esc(String(t.status || 'nowe').replace('_', ' '))}${t.pod_pct ? ' · POD ' + Math.round(t.pod_pct) + '%' : ''}${n ? ' · sektorów MeSAR: ' + n : ''}</span></span><span class="row" style="gap:4px">${t.kind === 'zone' && !n ? `<button class="btn small" data-srzone="${esc(t.zoneId)}">Podziel</button>` : ''}${t.kind === 'shape' && !n ? `<button class="btn small" data-srtask="${esc(t.id)}">→ sektor</button>` : ''}<select data-srst="${esc(t.id)}" style="max-width:130px"><option value="">meldunek…</option><option value="w_toku">w toku</option><option value="zakonczone">zakończone</option><option value="do_ponowienia">do ponowienia</option></select></span></div>`; }).join('')}</div>
         <div class="t12 muted">Strefę dzielisz na obszary dla zespołów („Podziel”). Raporty zespołów z tych obszarów idą do SARIA zbiorczo jako meldunek z zadania strefy (średnie pokrycie i POD) — do zatwierdzenia przez dowódcę w SARIA. Meldunek można też wysłać ręcznie z listy.</div>` : ''}
       ${planZones().length && sariaCfg().actionId ? `<div class="sec">Obszary dowódcy ze stref SARIA (bez POA)</div><div class="row" style="flex-wrap:wrap;gap:6px">${planZones().map((z) => `<button class="chipsel ${genZone === z.id ? 'on' : ''}" data-genz="${esc(z.id)}">${z.percentile}%</button>`).join('')}</div>
@@ -2177,6 +2471,7 @@ function renderSide() {
         <div class="t12 muted">Pierścień między poprzednią a wybraną strefą dzielony na wycinki od północy; każdy do 5 narożników, jak w ramce SEKTOR. To obszary dowódcy: nie mają POA i nie wracają do SARIA jako zadania ani sektory — do SARIA idzie tylko zbiorczy meldunek z zadania strefy.</div>` : ''}`;
     // lista bywa odświeżana samym renderSide() (np. po ramce z radia) — wybór sektora podpinamy tutaj, inaczej klik przestaje działać
     el.querySelectorAll('[data-selsec]').forEach((b) => (b.onclick = () => { selSector = +b.dataset.selsec; edit = null; render(true); }));
+    if ($('splitStart')) $('splitStart').onclick = () => { drawPts = null; linePts = null; selSector = null; areaPts = []; splitPrev = null; render(true); };
     el.querySelectorAll('[data-srzone]').forEach((b) => (b.onclick = () => { genZone = b.dataset.srzone; renderSide(); }));
     el.querySelectorAll('[data-srst]').forEach((b) => (b.onchange = () => act(async () => {
       const st = b.value; if (!st) return; const id = b.dataset.srst; b.value = '';
@@ -2207,6 +2502,7 @@ function renderSide() {
   if (!edit) edit = { status: drawing ? 0 : s.status, team: drawing ? 0 : s.team || 0 };
   el.innerHTML = `<div class="field"><label>Nazwa</label><input value="${secName(no)}" readonly></div>
     <div class="row"><div class="kpi grow"><span>Powierzchnia</span><b>${areaHa(pts).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} ha</b></div><div class="kpi grow"><span>Punkty</span><b>${pts.length} / 5</b></div></div>
+    ${pts.length >= 3 ? (() => { const ppl = teamSize(edit.team), e = sectorEst(pts, ppl); return `<div class="kpi"><span>Szacunkowy czas przeszukania (${ppl} os. co ${splitOpt.spacing} m)</span><b>${estTxt(e)}</b>${e && e.min != null ? `<span class="t12 muted">${esc(e.main)} · śr. stok ${Math.round(e.slope)}°${e.water > 0.05 ? ' · woda/bagno ' + fmtArea(e.water) : ''}${e.known ? '' : ' · bez pokrycia terenu'}</span>` : ''}</div>`; })() : ''}
     <div class="sec">Status</div>
     <div class="grid2" style="gap:8px">${SECTOR_STATUS.map((n, i) => `<button class="statbtn ${edit.status === i ? 'on' : ''}" data-edst="${i}"><span class="sq" style="background:${secCol(i)}"></span>${n}</button>`).join('')}</div>
     <div class="sec">Przydziel</div>
@@ -2615,6 +2911,13 @@ function rulesCard() {
     ${chk('batAlarm', 'Alarm, gdy bateria radia albo telefonu spadnie poniżej progu')}
     ${chk('geoOn', 'Alarm po wyjściu ratownika poza sektor swojego zespołu (geofencing)')}
     <div class="rulegrid">${num('geoTol', 'Tolerancja granicy sektora', 'm', 5, 300, 5)}${num('geoN', 'Kolejnych pozycji poza sektorem do alarmu', 'poz.', 1, 10)}</div>
+    ${chk('stillOn', 'Alarm, gdy ratownik ze statusem „Szuka” stoi w miejscu (pozycje dochodzą, ale się nie zmieniają)')}
+    <div class="rulegrid">${num('stillMin', 'Bezruch — alarm po', 'min', 2, 30)}</div>
+    <div class="t12 muted">Bezruch liczy się z pozycji, które naprawdę doszły. Przez radio pozycja przychodzi co interwał akcji, przez internet co kilka sekund — z internetem alarm jest pewniejszy. Ruch poniżej 25 m (albo 1,5 × dokładność GPS) to szum GPS, nie ruch.</div>
+    ${chk('hazOn', 'Alarm, gdy ratownik zbliża się do stromego stoku albo wody (warstwa „Zagrożenia terenu”)')}
+    <div class="rulegrid">${num('hazSlope', 'Stromy stok od', '°', 20, 45)}${num('hazM', 'Ostrzegaj z odległości', 'm', 20, 300, 10)}</div>
+    ${chk('workOn', 'Alarm, gdy zespół pracuje w sektorze dłużej niż szacowany czas')}
+    <div class="rulegrid">${num('workPct', 'Zapas ponad szacunek', '%', 0, 200, 5)}</div>
     <button class="btn small" id="rulesReset">Przywróć domyślne</button></div>`;
 }
 function scrDUst() { return `${dHeader()}<div class="scroll"><div class="pad" style="max-width:640px;margin:0 auto;width:100%;padding-top:16px">${settingsBody()}${rulesCard()}<div class="card"><div class="row between"><div class="sec">Przekazanie zmiany</div><span class="row" style="gap:6px">${A.action ? '<button class="btn small" data-handover>Przekaż zmianę</button>' : ''}<button class="btn small" id="takeOver">Przejmij akcję z pliku</button></span></div><div class="t13 muted">Raport zmiany i zaszyfrowany plik akcji dla następnego dowódcy (na jego tablecie: „Przejmij akcję z pliku”).</div></div><div class="card"><div class="row between"><div class="sec">Skróty klawiszowe</div><button class="btn small" id="keysSet">Lista i wyłącznik</button></div><div class="t13 muted">${keysOn() ? 'Włączone' : 'Wyłączone'} na tym urządzeniu. Na laptopie: „?” pokazuje listę.</div></div></div></div>`; }
@@ -2637,10 +2940,7 @@ const P_BODY = {
   },
   minimapa: () => '<div id="pmap" class="map pmap"></div>',
   zespoly() { const l = membersList().filter((m) => m.id !== 0); return l.length ? obsadaHtml(l) : pNone('Nikt jeszcze nie nadaje.'); },
-  alarmy() {
-    const sosL = membersList().filter((m) => m.sos).map((m) => `<div class="ditem sos"><div class="col"><b>${esc(label(m.id))} · SOS</b><span class="s">${esc((SOS_REASON[m.sos.reason] || 'SOS').toLowerCase())} · ${shortAgo(Date.now() - m.sos.since)} temu</span></div>${m.sos.acked ? '<span class="t12 ok" style="font-weight:700">przyjęte</span>' : ''}</div>`).join('');
-    return sosL + alarmBar() || '<div class="note-ok">Brak alarmów.</div>';
-  },
+  alarmy: () => attnHtml(),
   dziennik: () => `<div class="list">${A.log.slice(-30).reverse().map(logItem).join('') || pNone('Dziennik jest pusty.')}</div>`,
   sektory() {
     const secs = [...A.sectors.values()].sort((a, b) => a.no - b.no);
@@ -3077,7 +3377,7 @@ function renderSos() {
 
 /* ---------- render ---------- */
 const SCR_R = { mapa: scrMapaR, meldunki: scrMeldunki, punkt: scrPunkt, start: scrStart, ustawienia: scrUstawienia, slady: scrSlady };
-const SCR_D = { warunki: scrWarunki, wywiad: scrWywiad, mapa: scrMapaD, zespoly: scrZespoly, lacznosc: scrLacznosc, sektory: scrSektory, cele: scrCele, zadania: scrZadania, znaleziska: scrZnaleziska, pokrycie: scrPokrycie, dziennik: scrDziennik, pulpit: scrPulpit, ustawienia: scrDUst };
+const SCR_D = { warunki: scrWarunki, wywiad: scrWywiad, mapa: scrMapaD, zespoly: scrZespoly, lacznosc: scrLacznosc, sektory: scrSektory, cele: scrCele, teren: scrTeren, zadania: scrZadania, znaleziska: scrZnaleziska, pokrycie: scrPokrycie, dziennik: scrDziennik, pulpit: scrPulpit, ustawienia: scrDUst };
 let lastFull = 0, sosShown = false;
 function render(force) {
   applyTheme(); renderTabs();
@@ -3090,6 +3390,7 @@ function render(force) {
       const list = membersList().filter((m) => m.id !== 0);
       const o = $('obsada'); if (o) o.innerHTML = obsadaHtml(list);
       if ($('obsN')) $('obsN').textContent = 'Obsada · ' + list.length;
+      if ($('attn')) { $('attn').innerHTML = attnHtml(); $('attN').textContent = 'Wymaga uwagi · ' + attnItems().length; }
       if ($('apelInfo')) $('apelInfo').textContent = apelTxt(list);
       if ($('secChips')) $('secChips').innerHTML = secChips();
       if ($('airChip')) $('airChip').textContent = `Kanał zajęty ${myAirPct().toFixed(1)}% · ostatnia godzina`;
@@ -3110,7 +3411,7 @@ function render(force) {
     updateMap();
     if ($('hdrChips')) $('hdrChips').innerHTML = hdrChips();
     if ($('alarmBar')) { $('alarmBar').innerHTML = alarmBar(); bindAlarm(); }
-    if (['sektory', 'cele'].includes(dtab) && !focus) renderSide();
+    if (['sektory', 'cele', 'teren'].includes(dtab) && !focus) renderSide();
     updRail();
     return;
   }
@@ -3139,7 +3440,7 @@ function render(force) {
   app.classList.toggle('cmd', me.isCmd);
   bind();
   if ($('map')) { const fresh = !map, kv = keepView || (fresh ? lastViews[viewKey()] || null : null); ensureMap($('map')); updateMap(); setTimeout(() => { if (!map) return; map.invalidateSize({ pan: false }); if (kv) map.setView(kv.c, kv.z, { animate: false }); else if (fresh) { fittedAll = 0; fittedSector = null; } updateMap(); }, 60); }
-  if (me.isCmd && ['sektory', 'cele'].includes(dtab)) renderSide();
+  if (me.isCmd && ['sektory', 'cele', 'teren'].includes(dtab)) renderSide();
   if (!me.isCmd && screen === 'punkt') drawCompass();
 }
 app.addEventListener('click', (ev) => { const x = ev.target.closest('[data-logack]'); if (!x || ev.target.closest('button')) return; ackLog(x.dataset.logack); });
@@ -3161,6 +3462,9 @@ function bindPoints() { app.querySelectorAll('[data-ptedit]').forEach((b) => (b.
 function bindAlarm() {
   app.querySelectorAll('[data-wtack]').forEach((b) => (b.onclick = () => { wtAcked.add(b.dataset.wtack); if ($('alarmBar')) { $('alarmBar').innerHTML = alarmBar(); bindAlarm(); } }));
   app.querySelectorAll('[data-alack]').forEach((b) => (b.onclick = () => { const [k, id] = b.dataset.alack.split(':'); ackAlarm(k, +id); }));
+  app.querySelectorAll('[data-attshow]').forEach((b) => (b.onclick = () => { const [la, lo] = b.dataset.attshow.split(',').map(Number); if (!MAPTABS.includes(dtab)) go('@mapa'); setTimeout(() => map && map.setView([la, lo], Math.max(map.getZoom(), 16)), 80); }));
+  app.querySelectorAll('[data-attback]').forEach((b) => (b.onclick = () => act(async () => { const id = +b.dataset.attback; await broadcast(cutText(`${label(id)} wróć do sektora`)); toast(`Wysłano: ${label(id)} wróć do sektora`, 2500); })));
+  app.querySelectorAll('[data-attwarn]').forEach((b) => (b.onclick = () => act(async () => { const id = +b.dataset.attwarn; await broadcast(cutText(`${label(id)} uwaga stok`)); ackAlarm('teren', id); toast(`Ostrzeżono ${label(id)}`, 2500); })));
   app.querySelectorAll('[data-call]').forEach((b) => (b.onclick = () => act(async () => { const n = label(+b.dataset.call); await broadcast(cutText(`${n} odezwij`)); ackAlarm('kontakt', +b.dataset.call); toast(`Wywołano ${n}`, 2000); })));
   app.querySelectorAll('[data-tsel]').forEach((b) => (b.onclick = () => { taskSel = +b.dataset.tsel; taskDraft = null; if (dtab !== 'zadania') go('zadania'); else render(true); }));
 }
@@ -3235,6 +3539,7 @@ function bind() {
   if ($('notifOn')) $('notifOn').onchange = (e) => { setNotifCfg({ on: e.target.checked }); if (e.target.checked && NT.perm !== 'granted') askNotify().then(() => render(true)); else render(true); };
   if ($('notifAsk')) $('notifAsk').onclick = () => askNotify().then(() => render(true));
   if ($('keepOn')) $('keepOn').onchange = (e) => { setNotifCfg({ keep: e.target.checked }); refreshKeep(); };
+  app.querySelectorAll('[data-netpos]').forEach((b) => (b.onclick = () => { setNetPosIv(+b.dataset.netpos); render(true); }));
   app.querySelectorAll('[data-gps]').forEach((b) => (b.onclick = () => { setGpsMode(b.dataset.gps); render(true); }));
   app.querySelectorAll('[data-prof]').forEach((b) => (b.onclick = () => { wyw.profile = b.dataset.prof; store.set('wywiad', wyw); drawLkp.fit = false; render(true); }));
   app.querySelectorAll('[data-w]').forEach((i) => (i.oninput = () => { wyw[i.dataset.w] = i.value; store.set('wywiad', wyw); }));

@@ -261,7 +261,7 @@ export const DOLY_LEGEND = [['0,6–1 m', '#e6d71e'], ['1–2 m', '#ff9b14'], ['
 export const ASPECT_LEGEND = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].map((n, i) => [n, `rgb(${ASPECT_COL[i].join(',')})`]);
 /* ---------- wysokość w punkcie (profil pomiaru): ten sam model co nachylenie, kafelki z=13 zapamiętane offline ---------- */
 const demMem = new Map();
-async function demTile(z, x, y) {
+export async function demTile(z, x, y) {
   const url = DEM.replace('{z}', z).replace('{x}', x).replace('{y}', y);
   if (demMem.has(url)) return demMem.get(url);
   const p = (async () => {

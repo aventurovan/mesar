@@ -510,3 +510,14 @@ i nic nie wysyłają. `startAction` zachowuje sektory z planu (resztę czyści j
 (z przydziałem i stanem, jeśli były ustawione). Przycisk w panelu sektora brzmi wtedy „Zapisz sektor”, z dopiskiem, że sektor pójdzie
 radiem po rozpoczęciu akcji. Sektory narysowane przed tą poprawką nie mają flagi planu — przy starcie akcji znikną.
 Test: `app/tests/sektory_plan_test.py`.
+
+## Wymaga uwagi, pozycja przez internet, teren (dowódca, 4.12.2026)
+
+- **Pozycja**: w obsadzie widać źródło GPS (radio / telefon) i drogę (LoRa / internet). Ustawienia → Pozycja → „Pozycja przez internet co” 5 / 15 / 30 s albo wyłączone. Częste pozycje internetowe mają flagę NET_ONLY (16) — dowódca nie przekazuje ich do radia, LoRa zostaje przy 30–60 s.
+- **Wymaga uwagi** (nad Obsadą na mapie dowódcy i okno pulpitu): SOS, brak kontaktu, poza sektorem, blisko zagrożenia terenu, **bez ruchu** (status „Szuka”, pozycje dochodzą, a ratownik stoi > 5 min, tolerancja max(25 m, 1,5 × dokładność)), po czasie powrotu, **czas pracy sektora przekroczony**, bateria, zmęczenie. Przyciski: pokaż, „wróć do sektora”, „uwaga stok”.
+- **Okno zdjęć z terenu** (ikona po prawej stronie mapy) — otwiera się samo przy nowym zdjęciu (można wyłączyć).
+- **Reguły akcji**: bezruch (min), zagrożenie terenu (próg stoku °, odległość m), czas pracy (+% ponad szacunek).
+- **Sektory**: przy każdym sektorze szacunkowy czas przeszukania (ludzie z zespołu × odstęp tyraliery × tempo z rodzaju terenu i stoku; bez zespołu 6 os.). Alarm „praca” po przekroczeniu szacunku o zadany %. Start liczony od wysłania zadania albo statusu „W trakcie”.
+- **Podziel obszar na sektory** (Sektory): obrys 3–20 punktów, ludzie, odstęp, cel minut na sektor → podgląd z czasem każdego kawałka, cięcia wzdłuż dróg/ścieżek/cieków (BDOT10k, zapas OSM), każdy sektor ≤ 5 narożników, najwyżej 20 sektorów; „Utwórz” tworzy sektory (przed akcją jako plan).
+- **Teren** (nowy tryb mapy): zagrożenia terenu (stoki od progu, woda, bagna), czas dojścia ratowników 15/30/60 min z punktu albo od wozu (Tobler + teren), widoczność z punktu (1,7 m / 8 m / dron 120 m, promień 3 km), łącze radiowe 869 MHz z profilem, krzywizną Ziemi i strefą Fresnela (antena 2/8/15 m). Model: `js/teren.js`, dane — patrz INFRASTRUKTURA „Model terenu”. To szacunki dla dowódcy; POA i model zaginionego liczy SARIA.
+- Testy: `npm test` (w tym `tests/teren.test.mjs`), `tests/teren_test.py`.

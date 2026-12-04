@@ -1,0 +1,318 @@
+/* MeSAR — model terenu w aplikacji: wysokość, nachylenie i pokrycie terenu na siatce ok. 12 m (piksele Web Mercator z=13).
+ *
+ * Źródło 1 (obszar grupy): paczka „Teren” z serwera MeSAR — NMT GUGiK 1 m uśredniony do 12 m + pokrycie z BDOT10k
+ *   (workflow „Teren na serwer”, tools/tiles/teren.py), plik na kafelek z=12: /tiles/teren/<x>_<y>.bin, zapamiętywany offline.
+ * Źródło 2 (poza obszarem albo bez paczki): wysokość z kafelków Terrarium (EU-DEM ok. 25–30 m), pokrycie nieznane.
+ *
+ * Z tego liczymy: nachylenie, zagrożenia terenu (stoki, woda, bagna), szacunek czasu przeszukania sektora, czas dojścia
+ * ratowników (izochrony), widoczność z punktu i linię łączności radiowej z profilem i strefą Fresnela.
+ * To szacunki dla dowódcy, nie model zaginionego — POA i strefy liczy SARIA. */
+/* maps.js wczytujemy dopiero przy pobieraniu (moduł obliczeń da się wtedy testować bez przeglądarki) */
+const MAPS = () => import('./maps.js');
+
+export const Z = 13, SH = 12, N = 512;   // siatka z13, plik na kafelek z12 (512 × 512)
+export const COVER = ['otwarty teren', 'las', 'młodnik / krzewy', 'woda', 'bagno', 'zabudowa', 'droga', 'droga gruntowa / ścieżka', 'nieużytek / skały', 'ciek'];
+export const UNKNOWN = 255;
+/* prędkości [km/h] dla rodzaju terenu: marsz (czas dojścia) i przeszukanie (tyraliera z zadanym odstępem); 0 = nie do przejścia */
+export const WALK = [4.0, 3.0, 1.2, 0, 1.0, 4.0, 5.0, 4.5, 2.0, 1.5];
+export const SWEEP = [2.0, 1.2, 0.4, 0, 0.4, 0.8, 2.0, 1.5, 0.6, 0.8];
+const WALK_UNK = 3.0, SWEEP_UNK = 1.0;
+const CACHE = 'mesar-teren';
+
+/* ---------- współrzędne: piksele globalne z13 ---------- */
+const rad = Math.PI / 180, WORLD = 256 * 2 ** Z;
+export const llToPx = (lat, lon) => { const r = lat * rad; return [((lon + 180) / 360) * WORLD, ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * WORLD]; };
+export const pxToLl = (x, y) => { const n = Math.PI - (2 * Math.PI * y) / WORLD; return { lat: Math.atan(Math.sinh(n)) / rad, lon: (x / WORLD) * 360 - 180 }; };
+export const mpp = (lat) => (40075016.686 * Math.cos(lat * rad)) / WORLD;   // metrów na piksel
+
+/* ---------- pobieranie paczek ---------- */
+const shards = new Map();   // "x_y" → Promise<{elev Float32Array (m, NaN = brak), cover Uint8Array, src}>
+let manP = null;
+async function manifest() {
+  manP ||= (async () => {
+    const { MESAR_TILES } = await MAPS();
+    try { const r = await fetch(`${MESAR_TILES}/teren/manifest.json`, { cache: 'no-cache' }); if (r.ok) return await r.json(); } catch { /* offline */ }
+    try { const c = await caches.open(CACHE), h = await c.match(`${MESAR_TILES}/teren/manifest.json`); if (h) return await h.json(); } catch { /* brak */ }
+    return null;
+  })();
+  return manP;
+}
+async function fromServer(x, y) {
+  const { MESAR_TILES } = await MAPS();
+  const url = `${MESAR_TILES}/teren/${x}_${y}.bin`;
+  let buf = null, c = null;
+  try { c = await caches.open(CACHE); } catch { /* brak Cache API */ }
+  try {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 15000);
+    const r = await fetch(url, { signal: ctl.signal }); clearTimeout(t);
+    if (r.ok) { if (c) c.put(url, r.clone()).catch(() => {}); buf = await r.arrayBuffer(); }
+  } catch { /* offline */ }
+  if (!buf && c) { const h = await c.match(url).catch(() => null); if (h) buf = await h.arrayBuffer(); }
+  if (!buf || buf.byteLength < 16 + N * N * 3) return null;
+  const dv = new DataView(buf);
+  if (String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3)) !== 'MST1') return null;
+  const e16 = new Int16Array(buf.slice(16, 16 + N * N * 2)), elev = new Float32Array(N * N);
+  for (let i = 0; i < elev.length; i++) elev[i] = e16[i] === -32768 ? NaN : e16[i] / 10;
+  return { elev, cover: new Uint8Array(buf.slice(16 + N * N * 2, 16 + N * N * 3)), src: 'MeSAR (NMT GUGiK + BDOT10k)' };
+}
+async function fromTerrarium(x, y) {
+  const { demTile } = await MAPS();
+  const elev = new Float32Array(N * N).fill(NaN); let any = false;
+  for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
+    const E = await demTile(Z, x * 2 + i, y * 2 + j); if (!E) continue; any = true;
+    for (let r = 0; r < 256; r++) elev.set(E.subarray(r * 256, r * 256 + 256), (j * 256 + r) * N + i * 256);
+  }
+  return any ? { elev, cover: new Uint8Array(N * N).fill(UNKNOWN), src: 'EU-DEM ok. 30 m (bez pokrycia terenu)' } : null;
+}
+export function shard(x, y) {
+  const k = x + '_' + y;
+  if (!shards.has(k)) {
+    shards.set(k, (async () => {
+      const man = await manifest();
+      const s = man && man.tiles && man.tiles.includes(k) ? await fromServer(x, y) : null;
+      return s || (await fromTerrarium(x, y));
+    })().catch(() => null));
+    if (shards.size > 60) shards.delete(shards.keys().next().value);
+  }
+  return shards.get(k);
+}
+
+/** siatka dla prostokąta {w, s, e, n}: { px0, py0, W, H, elev, cover, m (metrów na piksel), src } albo null */
+export async function grid(b, maxShards = 30) {
+  const [ax, ay] = llToPx(b.n, b.w), [bx, by] = llToPx(b.s, b.e);
+  const sx0 = Math.floor(ax / N), sy0 = Math.floor(ay / N), sx1 = Math.floor(bx / N), sy1 = Math.floor(by / N);
+  const nx = sx1 - sx0 + 1, ny = sy1 - sy0 + 1;
+  if (nx * ny > maxShards) throw new Error('Za duży obszar — przybliż albo zmniejsz zasięg.');
+  const parts = await Promise.all([...Array(nx * ny)].map((_, k) => shard(sx0 + (k % nx), sy0 + Math.floor(k / nx))));
+  if (!parts.some(Boolean)) return null;
+  const W = nx * N, H = ny * N, elev = new Float32Array(W * H).fill(NaN), cover = new Uint8Array(W * H).fill(UNKNOWN);
+  const srcs = new Set();
+  parts.forEach((p, k) => {
+    if (!p) return; srcs.add(p.src);
+    const ox = (k % nx) * N, oy = Math.floor(k / nx) * N;
+    for (let r = 0; r < N; r++) { elev.set(p.elev.subarray(r * N, r * N + N), (oy + r) * W + ox); cover.set(p.cover.subarray(r * N, r * N + N), (oy + r) * W + ox); }
+  });
+  const lat = (b.n + b.s) / 2;
+  return { px0: sx0 * N, py0: sy0 * N, W, H, elev, cover, m: mpp(lat), src: [...srcs].join(' + '), hasCover: cover.some((c) => c !== UNKNOWN) };
+}
+export const boxAround = (lat, lon, rM) => { const dLat = rM / 111320, dLon = rM / (111320 * Math.cos(lat * rad)); return { w: lon - dLon, e: lon + dLon, s: lat - dLat, n: lat + dLat }; };
+export const idxOf = (g, lat, lon) => { const [x, y] = llToPx(lat, lon), i = Math.floor(x - g.px0), j = Math.floor(y - g.py0); return i < 0 || j < 0 || i >= g.W || j >= g.H ? -1 : j * g.W + i; };
+
+/* ---------- nachylenie (stopnie), z różnic sąsiadów ---------- */
+export function slopeAt(g, i, j) {
+  const W = g.W, E = g.elev, c = E[j * W + i];
+  if (Number.isNaN(c) || i < 1 || j < 1 || i >= W - 1 || j >= g.H - 1) return 0;
+  const dx = (E[j * W + i + 1] - E[j * W + i - 1]) / (2 * g.m), dy = (E[(j + 1) * W + i] - E[(j - 1) * W + i]) / (2 * g.m);
+  const s = Math.atan(Math.hypot(dx || 0, dy || 0)) / rad;
+  return Number.isFinite(s) ? s : 0;
+}
+/* ---------- zagrożenia: 1 stromy stok, 2 woda, 3 bagno ---------- */
+export function hazards(g, slopeMin = 30) {
+  const out = new Uint8Array(g.W * g.H);
+  for (let j = 1; j < g.H - 1; j++) for (let i = 1; i < g.W - 1; i++) {
+    const k = j * g.W + i, c = g.cover[k];
+    if (c === 3) out[k] = 2; else if (c === 4) out[k] = 3; else if (slopeAt(g, i, j) >= slopeMin) out[k] = 1;
+  }
+  return out;
+}
+/** najbliższe zagrożenie w promieniu rM od punktu: { d (m), kind, slope } albo null */
+export function nearestHazard(g, haz, lat, lon, rM) {
+  const [x, y] = llToPx(lat, lon), ci = x - g.px0, cj = y - g.py0, r = Math.ceil(rM / g.m);
+  let best = null;
+  for (let j = Math.max(1, Math.floor(cj - r)); j <= Math.min(g.H - 2, Math.ceil(cj + r)); j++) for (let i = Math.max(1, Math.floor(ci - r)); i <= Math.min(g.W - 2, Math.ceil(ci + r)); i++) {
+    const h = haz[j * g.W + i]; if (!h) continue;
+    const d = Math.hypot(i + 0.5 - ci, j + 0.5 - cj) * g.m;
+    if (d <= rM && (!best || d < best.d)) best = { d, kind: h, slope: h === 1 ? slopeAt(g, i, j) : 0 };
+  }
+  return best;
+}
+export const hazName = (h) => (h.kind === 1 ? `stok ${Math.round(h.slope)}°` : h.kind === 2 ? 'woda' : 'bagno');
+
+/* ---------- wnętrze wielokąta na siatce ---------- */
+function polyMask(g, pts) {
+  const P = pts.map((p) => { const [x, y] = llToPx(p.lat, p.lon); return [x - g.px0, y - g.py0]; });
+  const ys = P.map((p) => p[1]), j0 = Math.max(0, Math.floor(Math.min(...ys))), j1 = Math.min(g.H - 1, Math.ceil(Math.max(...ys)));
+  const cells = [];
+  for (let j = j0; j <= j1; j++) {
+    const yc = j + 0.5, xs = [];
+    for (let k = 0; k < P.length; k++) { const a = P[k], b = P[(k + 1) % P.length]; if ((a[1] <= yc) !== (b[1] <= yc)) xs.push(a[0] + ((yc - a[1]) / (b[1] - a[1])) * (b[0] - a[0])); }
+    xs.sort((a, b) => a - b);
+    for (let k = 0; k + 1 < xs.length; k += 2) for (let i = Math.max(0, Math.ceil(xs[k] - 0.5)); i <= Math.min(g.W - 1, Math.floor(xs[k + 1] - 0.5)); i++) cells.push(j * g.W + i);
+  }
+  return cells;
+}
+const sweepSlope = (s) => Math.max(0.3, Math.cos(s * rad) * (1 - s / 60));
+/** szacunek czasu przeszukania sektora: ludzie × odstęp (m) — { min, ha, slope (średnie °), main (główny rodzaj terenu), water (ha nie do przejścia), known } */
+export function sweepTime(g, pts, people = 6, spacing = 15) {
+  const cells = polyMask(g, pts); if (!cells.length) return null;
+  const a = g.m * g.m; let hours = 0, sl = 0, n = 0, water = 0; const cnt = new Map();
+  for (const k of cells) {
+    const c = g.cover[k], i = k % g.W, j = (k - i) / g.W, s = slopeAt(g, i, j);
+    const v = (c === UNKNOWN ? SWEEP_UNK : SWEEP[c]) * sweepSlope(s);
+    if (!v) { water += a; continue; }
+    hours += a / (v * 1000 * spacing * Math.max(1, people)); sl += s; n++;
+    cnt.set(c, (cnt.get(c) || 0) + 1);
+  }
+  const main = [...cnt.entries()].sort((x, y) => y[1] - x[1])[0];
+  return { min: Math.round(hours * 60), ha: (cells.length * a) / 1e4, slope: n ? sl / n : 0, main: main ? (main[0] === UNKNOWN ? 'nieznany' : COVER[main[0]]) : '', water: water / 1e4, known: g.hasCover };
+}
+
+/* ---------- czas dojścia (izochrony): Dijkstra po siatce, prędkość z rodzaju terenu i funkcji Toblera ---------- */
+export function travelTime(g, lat, lon, maxMin = 60) {
+  const W = g.W, H = g.H, T = new Float64Array(W * H).fill(Infinity), s0 = idxOf(g, lat, lon);
+  if (s0 < 0) return null;
+  const heap = [], push = (k, t) => { heap.push([t, k]); let i = heap.length - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+  const NB = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
+  const flat = Math.exp(-3.5 * 0.05);
+  T[s0] = 0; push(s0, 0);
+  while (heap.length) {
+    const [t, k] = pop(); if (t > T[k] || t > maxMin) continue;
+    const i = k % W, j = (k - i) / W, e0 = g.elev[k];
+    for (const [dx, dy, f] of NB) {
+      const ni = i + dx, nj = j + dy; if (ni < 0 || nj < 0 || ni >= W || nj >= H) continue;
+      const nk = nj * W + ni, c = g.cover[nk], base = c === UNKNOWN ? WALK_UNK : WALK[c]; if (!base) continue;
+      const d = f * g.m, dh = (g.elev[nk] - e0) || 0, v = base * Math.exp(-3.5 * Math.abs(dh / d + 0.05)) / flat;   // Tobler: pod górę i stromo w dół wolniej
+      const nt = t + (d / 1000) / Math.max(0.2, v) * 60;
+      if (nt < T[nk]) { T[nk] = nt; push(nk, nt); }
+    }
+  }
+  return T;
+}
+
+/* ---------- widoczność z punktu (viewshed): promienie od obserwatora, krzywizna Ziemi z refrakcją ---------- */
+export function viewshed(g, lat, lon, eyeH = 1.7, tgtH = 1.7, rM = 3000) {
+  const W = g.W, H = g.H, out = new Uint8Array(W * H), [x, y] = llToPx(lat, lon), ci = x - g.px0, cj = y - g.py0, k0 = idxOf(g, lat, lon);
+  if (k0 < 0 || Number.isNaN(g.elev[k0])) return null;
+  const z0 = g.elev[k0] + eyeH, R = Math.ceil(rM / g.m), Re = 6371000 / 0.87;   // promień „efektywny” (refrakcja ok. 13%)
+  const rays = Math.ceil(2 * Math.PI * R);
+  let seen = 0, tot = 0;
+  for (let a = 0; a < rays; a++) {
+    const th = (a / rays) * 2 * Math.PI, sx = Math.cos(th), sy = Math.sin(th);
+    let maxT = -Infinity;
+    for (let s = 1; s <= R; s++) {
+      const i = Math.floor(ci + sx * s), j = Math.floor(cj + sy * s); if (i < 0 || j < 0 || i >= W || j >= H) break;
+      const k = j * W + i, e = g.elev[k]; if (Number.isNaN(e)) break;
+      const d = s * g.m, drop = (d * d) / (2 * Re);
+      const tg = (e + tgtH - drop - z0) / d, tgGround = (e - drop - z0) / d;
+      if (tg >= maxT && out[k] !== 1) { out[k] = 1; }
+      else if (!out[k]) out[k] = 2;
+      if (tgGround > maxT) maxT = tgGround;
+    }
+  }
+  for (let k = 0; k < out.length; k++) if (out[k]) { tot++; if (out[k] === 1) seen++; }
+  return { mask: out, pct: tot ? Math.round((seen / tot) * 100) : 0 };
+}
+
+/* ---------- profil i łączność radiowa: strefa Fresnela, krzywizna Ziemi (k = 4/3) ---------- */
+export function linkProfile(g, a, b, hA = 2, hB = 2, fMHz = 869.5) {
+  const [ax, ay] = llToPx(a.lat, a.lon), [bx, by] = llToPx(b.lat, b.lon);
+  const n = Math.max(2, Math.ceil(Math.hypot(bx - ax, by - ay))), D = n * g.m, lam = 299.792458 / fMHz, Re = 6371000 * 4 / 3;
+  const pts = []; let worst = null, clear = true, blocked = false;
+  const eA = g.elev[idxOf(g, a.lat, a.lon)], eB = g.elev[idxOf(g, b.lat, b.lon)];
+  if (Number.isNaN(eA) || Number.isNaN(eB)) return null;
+  const zA = eA + hA, zB = eB + hB;
+  for (let s = 0; s <= n; s++) {
+    const t = s / n, i = Math.floor(ax + (bx - ax) * t - g.px0), j = Math.floor(ay + (by - ay) * t - g.py0);
+    const k = i >= 0 && j >= 0 && i < g.W && j < g.H ? j * g.W + i : -1, e = k >= 0 ? g.elev[k] : NaN;
+    const d1 = t * D, d2 = D - d1, bulge = (d1 * d2) / (2 * Re), ground = (Number.isNaN(e) ? 0 : e) + bulge, line = zA + (zB - zA) * t;
+    const f1 = s && s < n ? Math.sqrt((lam * d1 * d2) / D) : 0, gap = line - ground, ratio = f1 ? gap / f1 : 9;
+    pts.push({ d: d1, ground, line, f1 });
+    if (s && s < n) {
+      if (gap < 0) blocked = true;
+      if (ratio < 0.6) clear = false;
+      if (!worst || ratio < worst.ratio) worst = { d: d1, ratio, ground: ground - bulge, gap };
+    }
+  }
+  return { pts, D, blocked, clear: !blocked && clear, worst, eA, eB };
+}
+
+/* ---------- obraz siatki jako nakładka na mapę (canvas → L.imageOverlay) ---------- */
+export function overlay(g, colorOf) {
+  const cv = document.createElement('canvas'); cv.width = g.W; cv.height = g.H;
+  const cx = cv.getContext('2d'), im = cx.createImageData(g.W, g.H), d = im.data;
+  for (let k = 0; k < g.W * g.H; k++) { const c = colorOf(k); if (!c) continue; d[k * 4] = c[0]; d[k * 4 + 1] = c[1]; d[k * 4 + 2] = c[2]; d[k * 4 + 3] = c[3]; }
+  cx.putImageData(im, 0, 0);
+  const nw = pxToLl(g.px0, g.py0), se = pxToLl(g.px0 + g.W, g.py0 + g.H);
+  return { url: cv.toDataURL(), bounds: [[se.lat, nw.lon], [nw.lat, se.lon]] };
+}
+
+/* ---------- automatyczny podział obszaru na sektory o podobnym czasie pracy ----------
+ * Cięcia proste: najpierw wzdłuż barier (drogi, ścieżki, cieki — cięciwa między wejściem i wyjściem bariery z obszaru),
+ * a gdy żadna bariera nie dzieli obszaru sensownie — prostopadle do dłuższej osi, w miejscu wyrównującym czas.
+ * Każdy kawałek ma najwyżej 5 narożników (ramka SEKTOR w radiu). Zwraca [{ points, est }]. */
+const proj = (pts) => { const la0 = pts.reduce((a, p) => a + p.lat, 0) / pts.length, lo0 = pts.reduce((a, p) => a + p.lon, 0) / pts.length, k = Math.cos(la0 * rad);
+  return { to: (p) => [(p.lon - lo0) * 111320 * k, (p.lat - la0) * 111320], back: ([x, y]) => ({ lat: la0 + y / 111320, lon: lo0 + x / (111320 * k) }) }; };
+const areaXY = (q) => Math.abs(q.reduce((a, p, i) => { const n = q[(i + 1) % q.length]; return a + p[0] * n[1] - n[0] * p[1]; }, 0)) / 2;
+function clipHalf(ring, A, B, side) {   // część wielokąta po jednej stronie prostej AB (Sutherland–Hodgman)
+  const f = (p) => ((B[0] - A[0]) * (p[1] - A[1]) - (B[1] - A[1]) * (p[0] - A[0])) * side, out = [];
+  for (let i = 0; i < ring.length; i++) {
+    const p = ring[i], q = ring[(i + 1) % ring.length], fp = f(p), fq = f(q);
+    if (fp >= 0) out.push(p);
+    if ((fp >= 0) !== (fq >= 0)) { const t = fp / (fp - fq); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+  }
+  return out;
+}
+function to5(ring, max = 5) {
+  const out = ring.slice();
+  while (out.length > max) {
+    let bi = 0, ba = Infinity;
+    for (let i = 0; i < out.length; i++) { const a = out[(i + out.length - 1) % out.length], b = out[i], c = out[(i + 1) % out.length]; const ar = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2; if (ar < ba) { ba = ar; bi = i; } }
+    out.splice(bi, 1);
+  }
+  return out;
+}
+function segX(p1, p2, q1, q2) {   // punkt przecięcia odcinków albo null
+  const d = (p2[0] - p1[0]) * (q2[1] - q1[1]) - (p2[1] - p1[1]) * (q2[0] - q1[0]); if (!d) return null;
+  const t = ((q1[0] - p1[0]) * (q2[1] - q1[1]) - (q1[1] - p1[1]) * (q2[0] - q1[0])) / d, u = ((q1[0] - p1[0]) * (p2[1] - p1[1]) - (q1[1] - p1[1]) * (p2[0] - p1[0])) / d;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? [p1[0] + (p2[0] - p1[0]) * t, p1[1] + (p2[1] - p1[1]) * t, t] : null;
+}
+export function splitArea(g, area, lines, { people = 6, spacing = 15, target = 60, max = 20 } = {}) {
+  const P = proj(area), ring0 = area.map(P.to), L = lines.map((l) => l.map(P.to)).filter((l) => l.length > 1);
+  const est = (ring) => sweepTime(g, ring.map(P.back), people, spacing);
+  const chords = (ring) => {   // cięciwy z barier: pierwsze i ostatnie przecięcie linii z brzegiem obszaru
+    const out = [];
+    for (const l of L) {
+      const hits = [];
+      for (let s = 0; s + 1 < l.length; s++) for (let e = 0; e < ring.length; e++) { const x = segX(l[s], l[s + 1], ring[e], ring[(e + 1) % ring.length]); if (x) hits.push([x[0], x[1], s + x[2]]); }
+      if (hits.length < 2) continue;
+      hits.sort((a, b) => a[2] - b[2]);
+      const A = hits[0], B = hits[hits.length - 1];
+      if (Math.hypot(B[0] - A[0], B[1] - A[1]) > 30) out.push([A, B, 'bariera']);
+    }
+    return out;
+  };
+  const axisCuts = (ring) => {   // prostopadle do dłuższej osi, w 30–70% długości
+    const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]), wx = Math.max(...xs) - Math.min(...xs), wy = Math.max(...ys) - Math.min(...ys), out = [];
+    for (const f of [0.3, 0.4, 0.5, 0.6, 0.7]) {
+      if (wx >= wy) { const x = Math.min(...xs) + wx * f; out.push([[x, Math.min(...ys) - 10], [x, Math.max(...ys) + 10], 'prosta']); }
+      else { const y = Math.min(...ys) + wy * f; out.push([[Math.min(...xs) - 10, y], [Math.max(...xs) + 10, y], 'prosta']); }
+    }
+    return out;
+  };
+  // zawsze dzielimy kawałek o najdłuższym czasie — przy limicie „max” sektory wychodzą wyrównane, a nie kilka małych i jeden ogromny
+  const best = (ring) => {
+    let out = null;
+    for (const [A, B, kind] of [...chords(ring), ...axisCuts(ring)]) {
+      const r1 = clipHalf(ring, A, B, 1), r2 = clipHalf(ring, A, B, -1);
+      if (r1.length < 3 || r2.length < 3 || areaXY(r1) < 5000 || areaXY(r2) < 5000) continue;
+      const t1 = est(r1), t2 = est(r2); if (!t1 || !t2) continue;
+      const bal = Math.min(t1.min, t2.min) / Math.max(1, t1.min + t2.min);   // 0,5 = równo
+      const score = bal + (kind === 'bariera' ? 0.15 : 0);                     // bariera wygrywa, jeśli dzieli w miarę równo
+      if (bal >= 0.2 && (!out || score > out.score)) out = { parts: [[r1, t1], [r2, t2]], score };
+    }
+    return out;
+  };
+  const t0 = est(ring0); if (!t0) return [];
+  const leaves = [{ ring: ring0, t: t0, done: false }];
+  while (leaves.length < max) {
+    const open = leaves.filter((l) => !l.done && l.t.min > target * 1.3 && areaXY(l.ring) >= 20000);
+    if (!open.length) break;
+    const l = open.sort((x, y) => y.t.min - x.t.min)[0], cut = best(l.ring);
+    if (!cut) { l.done = true; continue; }
+    leaves.splice(leaves.indexOf(l), 1, ...cut.parts.map(([ring, t]) => ({ ring, t, done: false })));
+  }
+  const out = leaves.map(({ ring }) => { const r = to5(ring), pts = r.map(P.back); return { points: pts, est: sweepTime(g, pts, people, spacing) }; });
+  out.full = leaves.length >= max && leaves.some((l) => l.t.min > target * 1.3);   // limit sektorów — obszar za duży na ten cel
+  return out;
+}

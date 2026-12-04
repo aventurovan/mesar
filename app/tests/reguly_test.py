@@ -18,7 +18,7 @@ with sync_playwright() as p:
     assert c.locator('.setpane:not([hidden])').count() == 1 and not c.locator('#rcCard').is_visible()   # zakładki: widać tylko wybraną kategorię
     grp = c.evaluate("(() => { const card = [...document.querySelectorAll('.setgrp .card')].find((x) => /Reguły akcji/.test(x.textContent)); return card ? card.closest('.setpane').getAttribute('aria-label') : null; })()")
     assert grp == 'Akcja i alarmy', grp
-    assert c.locator('[data-rule]').count() == 6 and c.locator('[data-rulec]').count() == 2
+    assert c.locator('[data-rule]').count() == 10 and c.locator('[data-rulec]').count() == 5
     c.fill('[data-rule=lowBat]', '95'); c.locator('[data-rule=lowBat]').dispatch_event('change'); c.wait_for_timeout(700)
     c.evaluate("(() => { const i = document.querySelector('[data-rule=geoN]'); i.value = '1'; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); })()")
     c.check('[data-rulec=geoOn]'); c.wait_for_timeout(300)

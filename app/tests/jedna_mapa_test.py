@@ -18,7 +18,7 @@ with sync_playwright() as p:
     assert '@mapa' in tabs and not {'sektory', 'znaleziska', 'pokrycie'} & set(tabs), tabs
     c.click('.dtabs [data-go="@mapa"]'); c.wait_for_timeout(800)
     rail = c.evaluate("[...document.querySelectorAll('.rail [data-go]')].map((b) => b.dataset.go)")
-    assert rail == ['mapa', 'sektory', 'znaleziska', 'pokrycie', 'cele'], rail
+    assert rail == ['mapa', 'sektory', 'znaleziska', 'pokrycie', 'cele', 'teren'], rail
     assert 'cele' not in tabs and c.locator('#mtools [data-mt]').count() >= 6
     POS = "() => { const t = document.querySelector('.leaflet-map-pane'), r = document.querySelector('.dmap').getBoundingClientRect(); const m = window.__mapId = window.__mapId || Math.random(); document.querySelector('#map').dataset.same = document.querySelector('#map').dataset.same || m; return [document.querySelector('#map').dataset.same, t.style.transform, Math.round(r.left)]; }"
     first = c.evaluate(POS)

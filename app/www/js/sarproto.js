@@ -164,7 +164,7 @@ export function decode(bytes, base) {
 }
 
 /* flagi */
-export const POS_FLAG = { MOVING: 1, IN_SECTOR: 2, SOS: 4, RADIO_GPS: 8 };
+export const POS_FLAG = { MOVING: 1, IN_SECTOR: 2, SOS: 4, RADIO_GPS: 8, NET_ONLY: 16 };   // NET_ONLY: częsta pozycja tylko przez internet — dowódca nie przekazuje jej do radia
 export const ACTION_FLAG = { ACTIVE: 1, END: 2 };
 
 /* ---------- transport tekstowy (MVP) ---------- */

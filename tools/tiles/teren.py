@@ -25,7 +25,7 @@ AREA = [('OT_PTTR_A', 0), ('OT_PTUT_A', 0), ('OT_PTKM_A', 0), ('OT_PTPL_A', 0), 
         ('OT_PTLZ_A', 1), ('OT_PTRK_A', 2), ('OT_PTZB_A', 5), ('OT_PTWP_A', 3)]
 LINE_W = [('OT_SWRS_L', 9), ('OT_SWKN_L', 9), ('OT_SWRM_L', 9)]
 LINE_R = [('OT_SKDR_L', 6), ('OT_SKJZ_L', 6), ('OT_SKTR_L', 7)]
-WET = ('bagn', 'mokrad', 'torfow', 'trzcin')     # wartości atrybutów oznaczające bagno (sprawdzane we wszystkich polach tekstowych)
+WET = ('bagn', 'bagien', 'mokrad', 'torfow', 'trzcin')     # wartości atrybutów oznaczające bagno (sprawdzane we wszystkich polach tekstowych)
 YOUNG = ('zagajnik', 'młodnik', 'mlodnik', 'krzew')
 DIRT = ('grunt', 'gruntow', 'ścież', 'sciez', 'leśn', 'lesn', 'polna')
 
@@ -71,8 +71,8 @@ def class_name(layer):
         if k in u: return k
     return None
 
-def collect(sources, bbox, tmp):
-    """wybrane klasy z paczek → jeden GPKG w EPSG:3857 przycięty do obszaru, z polem c (klasa pokrycia) i p (kolejność)"""
+def collect(sources, ext, tmp):
+    """wybrane klasy z paczek → jeden GPKG w EPSG:3857 przycięty do obszaru (-clipdst, bo -spat_srs nie działa razem z -sql), z polem k (klasa BDOT10k)"""
     out = os.path.join(tmp, 'teren.gpkg')
     if os.path.exists(out): os.remove(out)
     order = {k: i for i, (k, _) in enumerate(AREA + LINE_W + LINE_R)}
@@ -84,7 +84,7 @@ def collect(sources, bbox, tmp):
             seen.add(k)
             tgt = 'pow' if k.endswith('_A') else 'lin'
             cmd = ['ogr2ogr', *(['-update', '-append'] if os.path.exists(out) else ['-f', 'GPKG']), out, src, '-nln', tgt, '-t_srs', 'EPSG:3857',
-                   '-spat', *map(str, bbox), '-spat_srs', 'EPSG:4326', '-nlt', 'PROMOTE_TO_MULTI' if tgt == 'pow' else 'MULTILINESTRING', '-skipfailures',
+                   '-clipdst', *map(str, ext), '-nlt', 'PROMOTE_TO_MULTI' if tgt == 'pow' else 'MULTILINESTRING', '-skipfailures',
                    '-dialect', 'SQLite', '-sql', f'SELECT *, \'{k}\' AS k FROM "{lay}"']
             r = subprocess.run(cmd, capture_output=True, text=True)
             if r.returncode: print(f'  {lay}: {r.stderr.strip()[:200]}', file=sys.stderr, flush=True)
@@ -92,13 +92,15 @@ def collect(sources, bbox, tmp):
     return out, order, cls
 
 def text_fields(path, layer):
-    r = subprocess.run(['ogrinfo', '-q', '-so', path, layer], capture_output=True, text=True)
+    r = subprocess.run(['ogrinfo', '-so', path, layer], capture_output=True, text=True)
     return [ln.split(':')[0].strip() for ln in r.stdout.splitlines() if ln.strip().endswith('(String)') or ': String' in ln]
 
 def rasterize(gpkg, order, cls, ext, w, h, tmp):
     """pokrycie: wypalanie warstw po kolei (wyższa kolejność przykrywa niższą); bagna, młodniki i drogi gruntowe z atrybutów"""
+    if not os.path.exists(gpkg): print('  brak warstw BDOT10k po imporcie — pokrycie nieznane', file=sys.stderr); return np.full((h, w), 255, np.uint8)
     ras = os.path.join(tmp, 'cover.tif')
-    run(['gdal_create', '-of', 'GTiff', '-ot', 'Byte', '-outsize', str(w), str(h), '-a_srs', 'EPSG:3857', '-a_ullr', str(ext[0]), str(ext[3]), str(ext[2]), str(ext[1]), '-burn', '0', ras])
+    # tło 255 = nieznane: miejsca bez żadnej klasy BDOT10k (np. poza wybranymi powiatami) nie udają otwartego terenu
+    run(['gdal_create', '-of', 'GTiff', '-ot', 'Byte', '-outsize', str(w), str(h), '-a_srs', 'EPSG:3857', '-a_ullr', str(ext[0]), str(ext[3]), str(ext[2]), str(ext[1]), '-burn', '255', ras])
     for tgt in ('pow', 'lin'):
         fields = text_fields(gpkg, tgt)
         def like(words): return ' OR '.join(f'lower(CAST("{f}" AS TEXT)) LIKE \'%{w}%\'' for f in fields for w in words) or '0'
@@ -150,7 +152,7 @@ def main():
     sources = download_bdot([p.strip() for p in a.powiaty.split(',') if p.strip()], tmp)
     cover = np.full((Hh, W), 255, np.uint8); lines = []
     if sources:
-        gpkg, order, cls = collect(sources, a.bbox, tmp)
+        gpkg, order, cls = collect(sources, ext, tmp)
         cover = rasterize(gpkg, order, cls, ext, W, Hh, tmp)
         lines = barriers(gpkg, tmp)
     print('pokrycie (udział klas):', {int(k): round(float(v) / cover.size * 100, 1) for k, v in zip(*np.unique(cover, return_counts=True))}, flush=True)

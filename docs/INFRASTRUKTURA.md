@@ -125,3 +125,12 @@ Kontrola po wdrożeniu: `https://api.mesar.pl/health`, `https://app.mesar.pl`, w
 - Serwer (`server/src/index.js`, `server/src/screens.js`): `/ws?room=…&kind=s` → Durable Object `Room` o nazwie `s:<pokój>`; trzyma tylko **ostatnią** migawkę (do 60 kB, 12 h). Zapis tylko z tokenem dowódcy (pierwszy zapis zapisuje jego skrót w tabeli `meta`, inne → `{"t":"err","e":"read_only"}`). Widzowie tylko czytają.
 - Parowanie: `POST /scr/pair {pub}` → 6-cyfrowy kod (10 min, Durable Object `Room` „pair”); dowódca (sesja konta, rola dowódca) `GET /scr/pair/<kod>` → klucz publiczny ekranu, `POST /scr/pair/<kod> {box, epub}` → link zaszyfrowany ECDH P-256 dla tego ekranu; ekran odbiera go raz.
 - Bez nowej migracji Durable Objects (używa istniejącej klasy `Room`).
+
+## Model terenu „Teren” (od 2026-12-04)
+
+- Workflow **„Teren na serwer”** (`.github/workflows/teren.yml`, uruchamiany ręcznie) → `tools/tiles/teren.py`. Wejście: bbox (domyślnie 18.82,49.66,19.27,49.96), powiaty BDOT10k (2402, 2461, 2403, 2417, 1218), pokrycie NMT `DTM_PL-KRON86-NH_TIFF`.
+- Źródła: **BDOT10k** `https://opendata.geoportal.gov.pl/bdot10k/schemat2021/GPKG/{woj}/{pow}_GPKG.zip` (zapas: SHP), **NMT GUGiK** przez WCS `mapy.geoportal.gov.pl/wss/service/PZGIK/NMT/GRID1/WCS/DigitalTerrainModelFormatTIFF` (gdalwarp, średnia do ~12 m).
+- Wynik w R2 `mesar-tiles`: `teren/<x>_<y>.bin` (kafelek z12, siatka 512×512 z13 ≈ 12 m: nagłówek `MST1`, int16 wysokość w dm, uint8 pokrycie 0 otwarty · 1 las · 2 młodnik/krzewy · 3 woda · 4 bagno · 5 zabudowa · 6 droga · 7 droga gruntowa/ścieżka · 8 nieużytek/skały · 9 ciek · 255 nieznane), `teren/manifest.json` (lista kafelków), `osm/bariery_<x>_<y>.json.gz` (drogi `d` i cieki `c` do podziału obszaru). Worker: trasa `/tiles/teren/…` w `server/src/tiles.js`.
+- Klasy BDOT10k: OT_PTxx_A (pokrycie) + OT_SKDR_L/SKJZ_L/SKTR_L (drogi) + OT_SWRS_L/SWKN_L/SWRM_L (cieki). Bagna, młodniki i drogi gruntowe rozpoznawane po słowach w polach tekstowych (np. RODZAJ, KATEGORIA).
+- Pułapki (4.12.2026): `ogr2ogr -spat_srs` nie działa z `-sql` → przycinanie `-clipdst` w EPSG:3857; `ogrinfo -q` nie wypisuje pól (pola czytamy bez `-q`); tło rastra = 255 (nieznane), żeby miejsca poza powiatami nie udawały otwartego terenu. Pierwszy przebieg (run 47350959897) wgrał wysokość poprawnie (0–1127 m, 85 plików), ale pokrycie było puste — po poprawce trzeba uruchomić workflow jeszcze raz.
+- Poza obszarem paczki aplikacja liczy z kafelków Terrarium (EU-DEM ~30 m) bez pokrycia terenu i pisze to w panelu.
