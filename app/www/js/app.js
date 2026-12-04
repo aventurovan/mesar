@@ -3424,7 +3424,7 @@ function scrZnaleziska() {
     <div class="dmap"><div id="map" class="map"></div>${mapTools()}
       <div class="rt" style="position:absolute;right:12px;top:12px;z-index:601;display:flex;flex-direction:column;gap:8px;align-items:flex-end"><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button><button class="btn small ${tropMode ? 'on' : ''}" id="tropBtn" style="background:var(--surf)">${tropMode ? 'Dotknij mapy…' : '+ Trop'}</button></div></div>
     <div class="dcol r pl" style="width:380px"><div class="row between"><div class="sec">Tropy · ${list.length}</div>${visChk('tropy')}</div><div class="row between"><span class="t12 muted">nowe ${cnt(0)} · sprawdzane ${cnt(1)} · potwierdzone ${cnt(2)}</span></div>
-      <div class="list">${items || '<div class="t13 muted">Brak tropów. Ratownicy zgłaszają znaleziska przyciskiem „Ślad” albo „Znalezisko…”. Informacje od świadków, z kamer i od przewodnika psa dodajesz przyciskiem „+ Trop” na mapie.</div>'}</div>
+      <div class="list">${items || '<div class="t13 muted">Brak tropów. Ratownicy zgłaszają znaleziska przyciskiem „Znalezisko” na mapie albo „Znalezisko…” w Meldunkach. Informacje od świadków, z kamer i od przewodnika psa dodajesz przyciskiem „+ Trop” na mapie.</div>'}</div>
       <div style="flex:1"></div>
       <div class="t12 muted">Oś czasu: najnowsze zdarzenie na górze, numery jak na mapie. Dotknij tropu, żeby ustawić status i wiarygodność. Różowa linia łączy miejsca, gdzie osobę widziano. Znaleziska ratowników idą radiem; zdjęcia tylko przez internet.</div>
       <div class="row"><button class="btn grow" data-report ${A.action ? '' : 'disabled'}>Raport + GPX</button></div></div></div>`;

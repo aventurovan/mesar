@@ -75,6 +75,12 @@ Wspólne:
 ## GPS telefonu do radia (5.12.2026)
 - Telefon przekazuje radiu (M1, Wio) swoją pozycję przez Bluetooth (`sar_pos`, firmware 0.11.0), żeby funkcje liczone w radiu działały, gdy radio nie widzi nieba. Pozycja z telefonu ma pierwszeństwo, gdy jest świeża (≤ 20 s) i dokładna (≤ 50 m); inaczej GPS radia.
 
+## Nazewnictwo: ślad, znalezisko, trop (4.12.2026)
+- **Ślad** (ślady) — tylko zapis trasy GPS (np. „Moje ślady”, eksport GPX, ślady na mapie).
+- **Znalezisko** — to, co zgłasza ratownik: przycisk na mapie, „Znalezisko…” w Meldunkach, meldunek 0x03 w radiu (dawniej „Ślad / przedmiot”).
+- **Tropy** — u dowódcy zbiorcza oś czasu: znaleziska ratowników + świadkowie, kamery, pies wpisane przez dowódcę.
+- „Ślady stóp” zostają jako rodzaj znaleziska.
+
 ## Do zrobienia później
 - **ThinkNode M5 (Elecrow) jako companion SAR**: firmware MeSAR companion (jak dla Wio Tracker L1 Pro) na ThinkNode M5 — Paweł kupuje urządzenie (1.12.2026). Sprawdzić wariant MeshCore dla M5, GPS, przycisk SOS, ekran.
 
