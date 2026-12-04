@@ -2,7 +2,7 @@
 
 Każdy powiat: paczka GPKG z opendata.geoportal.gov.pl (schemat 2021) → wybrane klasy do jednego GPKG województwa → PMTiles z14/15.
 Warstwy w kafelkach (pole k = dwuliterowy kod klasy BDOT10k, np. LZ las, WP woda, DR droga, RS rzeka/strumień):
-  pokrycie   OT_PT**_A  (las, woda, łąki, uprawy, zabudowa, grunty…)            od z8
+  pokrycie   OT_PT**_A  (las, woda, łąki, uprawy, zabudowa, grunty…) + OT_OIMK_A (MK: bagno, teren podmokły)   od z8
   budynki    OT_BUBD_A  (funkcja, liczba kondygnacji — do 2.5D/3D)             od z14
   komunikacja OT_SK**_L (drogi, jezdnie, ciągi piesze, tory…)                 od z9
   wody       OT_SW**_L  (rzeki i strumienie, kanały, rowy)                     od z10
@@ -20,13 +20,14 @@ WOJ = {'02': 'dolnośląskie', '04': 'kujawsko-pomorskie', '06': 'lubelskie', '0
        '26': 'świętokrzyskie', '28': 'warmińsko-mazurskie', '30': 'wielkopolskie', '32': 'zachodniopomorskie'}
 LAYERS = [  # (wzorzec klasy, warstwa w kafelkach, minzoom)
     (r'OT_PT([A-Z]{2})_A', 'pokrycie', 8),
+    (r'OT_OI(MK)_A', 'pokrycie', 8),        # mokradło: rodzaj bagno / teren podmokły (Vademecum BDOT10k)
     (r'OT_BU(BD)_A', 'budynki', 14),
     (r'OT_SK([A-Z]{2})_L', 'komunikacja', 9),
     (r'OT_SW([A-Z]{2})_L', 'wody', 10),
     (r'OT_AD(MS)_P', 'nazwy', 8),
 ]
 FIELDS = [  # (wzorzec nazwy pola BDOT, krótka nazwa)
-    (r'^rodzaj', 'rodzaj'), (r'^kategori', 'kat'), (r'^klasa', 'klasa'), (r'^material', 'naw'), (r'^nazwa$', 'nazwa'),
+    (r'^rodzaj', 'rodzaj'), (r'^kategoriazarz', 'kat'), (r'^klasa', 'klasa'), (r'^material', 'naw'), (r'^nazwa$', 'nazwa'),
     (r'kondygn', 'kond'), (r'^funogol', 'fun'),
 ]
 

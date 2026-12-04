@@ -2,8 +2,9 @@
  * Warianty do wyboru (makieta 4.12.2026): A „Topo dzień”, B „Noc”, C „Teren kontrast”.
  * Kafelki BDOT10k (tools/tiles/bdot.py): warstwy pokrycie / budynki / komunikacja / wody / nazwy, pole k = kod klasy BDOT10k
  *   pokrycie: LZ las · RK krzewy · TR roślinność trawiasta · UT uprawy trwałe · PL plac · KM komunikacja · GN grunt nieużytkowy ·
- *             SO składowisko · WZ wyrobisko · ZB zabudowa · WP woda · (inne → tło)
- *   komunikacja: DR droga · JZ jezdnia · RP ciąg pieszy/rowerowy · TR tor kolejowy · (inne)
+ *             SO składowisko · WZ wyrobisko · ZB zabudowa · NZ teren techniczny · WP woda · MK mokradło (bagno, teren podmokły)
+ *   komunikacja: DR droga · JZ jezdnia · RP ciąg pieszy/rowerowy (ścieżka, alejka, droga dla rowerów) · TR tor kolejowy
+ * Atrybuty dróg (Vademecum BDOT10k): kat = kategoriaZarzadzania (krajowa…wewnętrzna), klasa = klasaDrogi, naw = materialNawierzchni.
  *   wody: RS rzeka/strumień · KN kanał · RM rów
  * Pola: rodzaj, kat (kategoria), klasa, naw (nawierzchnia), nazwa, kond, fun. */
 
@@ -18,7 +19,7 @@ export const VARIANTS = {
        water: '#9fd3ff', waterLine: '#0072ce', wet: '#5fb8a6', bldg: '#555555', road: '#ffffff', roadCase: '#333333', main: '#ff8a00', main2: '#ffd34d', dirt: '#7a4a1e',
        path: '#e00000', rail: '#222222', label: '#111111', halo: '#ffffff', shade: 0.6, shadeCol: '#1a1a1a' },
 };
-const WET = ['any', ['in', 'bagn', ['downcase', ['coalesce', ['get', 'rodzaj'], '']]], ['in', 'mokrad', ['downcase', ['coalesce', ['get', 'rodzaj'], '']]], ['in', 'torf', ['downcase', ['coalesce', ['get', 'rodzaj'], '']]]];
+const WET = ['==', ['get', 'k'], 'MK'];   // OT_OIMK_A mokradło: bagno, teren podmokły
 const YOUNG = ['any', ['in', 'zagajnik', ['downcase', ['coalesce', ['get', 'rodzaj'], '']]], ['in', 'młodnik', ['downcase', ['coalesce', ['get', 'rodzaj'], '']]]];
 const DIRT = ['any', ['in', 'grunt', ['downcase', ['coalesce', ['get', 'naw'], ''], ]], ['in', 'grunt', ['downcase', ['coalesce', ['get', 'kat'], '']]], ['in', 'leśn', ['downcase', ['coalesce', ['get', 'kat'], '']]], ['in', 'poln', ['downcase', ['coalesce', ['get', 'kat'], '']]]];
 const MAIN = ['any', ['in', 'krajow', ['downcase', ['coalesce', ['get', 'kat'], '']]], ['in', 'ekspres', ['downcase', ['coalesce', ['get', 'klasa'], '']]], ['in', 'autostr', ['downcase', ['coalesce', ['get', 'klasa'], '']]]];
@@ -41,7 +42,7 @@ export function bdotStyle(v = 'A', { tiles, dem, glyphs } = {}) {
     layers: [
       { id: 'tlo', type: 'background', paint: { 'background-color': c.bg } },
       { id: 'uprawy', type: 'fill', source: 'bdot', 'source-layer': 'pokrycie', filter: ['in', ['get', 'k'], ['literal', ['UT', 'TR']]], paint: { 'fill-color': ['match', ['get', 'k'], 'UT', c.crop, c.grass] } },
-      { id: 'zabudowa', type: 'fill', source: 'bdot', 'source-layer': 'pokrycie', filter: ['in', ['get', 'k'], ['literal', ['ZB', 'PL', 'KM']]], paint: { 'fill-color': c.built } },
+      { id: 'zabudowa', type: 'fill', source: 'bdot', 'source-layer': 'pokrycie', filter: ['in', ['get', 'k'], ['literal', ['ZB', 'PL', 'KM', 'NZ']]], paint: { 'fill-color': c.built } },
       { id: 'nieuzytki', type: 'fill', source: 'bdot', 'source-layer': 'pokrycie', filter: ['in', ['get', 'k'], ['literal', ['GN', 'SO', 'WZ']]], paint: { 'fill-color': c.waste } },
       { id: 'krzewy', type: 'fill', source: 'bdot', 'source-layer': 'pokrycie', filter: ['==', ['get', 'k'], 'RK'], paint: { 'fill-color': c.scrub } },
       { id: 'las', type: 'fill', source: 'bdot', 'source-layer': 'pokrycie', filter: ['==', ['get', 'k'], 'LZ'], paint: { 'fill-color': ['case', YOUNG, c.young, c.forest] } },
