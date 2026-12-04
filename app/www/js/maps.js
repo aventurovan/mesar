@@ -84,6 +84,18 @@ export const overlaysFor = (isCmd) => Object.entries(OVERLAYS).filter(([, d]) =>
 /* ratownik ma jeden podkład (OSM z serwera MeSAR, jasny w dzień i ciemny w nocy); wybór podkładów jest dla dowódcy */
 let simpleMaps = false;
 export const setSimpleMaps = (v) => { simpleMaps = !!v; };
+/* ratownik na nowej mapie (MapLibre, płaska): podkład wektorowy BDOT10k (ciemny), gdy obszar akcji leży w zbudowanym
+ * województwie (manifest z serwera, zapamiętany do pracy bez internetu); poza nim — OSM MeSAR jak dotąd */
+let rescVec = false;
+export const setRescVec = (v) => { const c = rescVec !== !!v; rescVec = !!v; return c; };
+export const rescVecOn = () => rescVec;
+export async function bdotCovers(lat, lon) {
+  let m = null;
+  try { const r = await fetch(`${MESAR_TILES}/bdot/manifest.json`, { cache: 'no-cache' }); if (r.ok) { m = await r.json(); store.set('bdotMan', m); } } catch { /* offline */ }
+  m ||= store.get('bdotMan', null);
+  if (!m || !m.woj || lat == null) return false;
+  return Object.values(m.woj).some((w) => (w.parts || []).some(({ bounds: b }) => b && lon >= b[0] && lat >= b[1] && lon <= b[2] && lat <= b[3]));
+}
 /* ortofotomapa MeSAR (ortom) usunięta z serwera 4.12.2026 — zapisane ustawienia przenosimy na ortofotomapę Geoportalu */
 const OLD_BASE = { ortom: 'orto', bdotn: 'bdot', bdotc: 'bdot' };   // bdotn/bdotc: od 12.2026 tylko ciemny wariant wektorowy
 export const mapCfg = () => { const c = store.get('mapcfg', { base: 'osm', over: [] }); if (OLD_BASE[c.base]) c.base = OLD_BASE[c.base]; if (c.fav) c.fav = c.fav.map((k) => OLD_BASE[k] || k); return c; };
@@ -204,9 +216,9 @@ async function glTile(url, signal) {
   const k = keyOf(u), hit = await tileGet(k);
   if (hit && hit.size) return hit.arrayBuffer();
   if (fb) { const k2 = keyOf(decodeURIComponent(fb)), h2 = await tileGet(k2); if (h2 && h2.size) return h2.arrayBuffer(); }
-  let buf; try { buf = await fetchBin(u, signal); } catch (e) { if (!fb || (signal && signal.aborted)) throw e; buf = new ArrayBuffer(0); }
-  if (!buf.byteLength && fb) { const f = decodeURIComponent(fb); buf = await fetchBin(f, signal); if (buf.byteLength) tilePut(keyOf(f), new Blob([buf])); return buf; }
-  tilePut(k, new Blob([buf]));
+  let buf, netErr = false; try { buf = await fetchBin(u, signal); } catch (e) { if (signal && signal.aborted) throw e; netErr = true; buf = new ArrayBuffer(0); }   // brak sieci: pusty kafelek (bez zapisu — spróbujemy, gdy wróci)
+  if (!buf.byteLength && fb) { const f = decodeURIComponent(fb); try { buf = await fetchBin(f, signal); } catch (e) { if (signal && signal.aborted) throw e; return new ArrayBuffer(0); } if (buf.byteLength) tilePut(keyOf(f), new Blob([buf])); return buf; }
+  if (!netErr) tilePut(k, new Blob([buf]));
   return buf;
 }
 /* dla nowej mapy (glmap.js): rejestracja protokołu i adresy kafelków w postaci szablonów MapLibre */
@@ -477,7 +489,7 @@ export function applyLayers(map, holder) {
   for (const l of holder.list || []) map.removeLayer(l);
   holder.list = [];
   const cfg = mapCfg();
-  let base = simpleMaps ? BASES.osmm : BASES[cfg.base] || BASES.osm; // ratownik: zawsze mapa OSM z naszego serwera
+  let base = simpleMaps ? (rescVec ? BASES.bdot : BASES.osmm) : BASES[cfg.base] || BASES.osm; // ratownik: BDOT wektor (nowa mapa) albo OSM z naszego serwera
   if (base.needsKey && !mapyKey()) base = BASES.osm;
   const bl = baseTileLayer(base);
   if (bl) { bl.addTo(map); holder.list.push(bl); }

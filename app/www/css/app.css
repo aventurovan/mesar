@@ -58,6 +58,8 @@ button { cursor: pointer; }
 .chip .d { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 .pill { flex: 1; padding: 8px 10px; border-radius: 14px; background: var(--surf); border: 1px solid var(--bord); font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pill b { color: var(--text); }
+.pill.pillq { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 18%, var(--surf)); color: var(--warn-t); text-align: left; font: inherit; font-size: 12px; cursor: pointer; }
+.pill.pillq b { color: var(--text); }
 
 /* przyciski */
 .btn { min-height: 52px; border-radius: 14px; border: 1px solid var(--bord); background: var(--surf); color: var(--text); font-weight: 700; font-size: 15px; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-align: center; }

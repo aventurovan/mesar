@@ -45,6 +45,12 @@ with sync_playwright() as p:
     assert 'w kolejce' in r.evaluate("import('./js/sar.js').then((s) => JSON.stringify(s.A.log))")
     full = r.evaluate("import('./js/outbox.js').then((m) => m.phList()).then((l) => l[0].d.length)")
     assert 120000 < full <= 240000, full   # pełne ok. 180 kB (base64)
+    # licznik „Kolejka” na pasku mapy ratownika + lista po dotknięciu
+    r.click('[data-go=mapa]'); r.wait_for_selector('#qBtn', timeout=5000)
+    assert 'Kolejka · 3' in r.inner_text('#qBtn'), r.inner_text('#qBtn')
+    r.click('#qBtn'); r.wait_for_selector('text=Czeka na łączność'); r.wait_for_timeout(300)
+    t = r.inner_text('body'); assert 'plecak' in t and 'Pełne zdjęcie' in t and 'Ślad bez internetu' in t, t[:600]
+    r.screenshot(path=f'{OUT}/offline_kolejka.png'); r.keyboard.press('Escape'); r.click('[data-x]') if r.locator('[data-x]').count() else None
     # zamknięcie aplikacji: ślad i kolejka zostają
     r.reload(); r.wait_for_timeout(2500)
     n2 = r.evaluate("import('./js/sar.js').then((s) => s.A.members.get(s.me.id).track.length)")
@@ -68,6 +74,7 @@ with sync_playwright() as p:
     r.wait_for_timeout(1500)
     ob = r.evaluate("import('./js/outbox.js').then((m) => m.count())")
     assert ob['q'] == 0 and ob['ph'] == 0 and ob['trk'] == 0, ob
+    r.click('[data-go=mapa]'); r.wait_for_timeout(600); assert r.locator('#qBtn').count() == 0
     cmd.screenshot(path=f'{OUT}/offline_dowodca.png'); r.screenshot(path=f'{OUT}/offline_ratownik.png')
     assert not errs, errs
     print('OFFLINE OK', got)

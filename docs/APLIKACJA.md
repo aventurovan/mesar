@@ -572,5 +572,19 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
     w podglądzie znaleziska pokazuje się pełne, a do tego czasu miniatura z dopiskiem.
 - Test: `app/tests/offline_e2e.py` (dwie przeglądarki + `wrangler dev`): brak łączności → ślad i znalezisko ze zdjęciem
   w kolejce → zamknięcie aplikacji → internet wraca → dowódca ma meldunek (raz), brakujący ślad, miniaturę i pełne zdjęcie.
-- Dalej: etap 3 (licznik „KOLEJKA” na pasku — najpierw makieta), 4 (paczka misji: QR i przy „Dołącz”), 5 (ratownik na
-  mapie wektorowej BDOT, płaska, ciemna), 6 (Wi-Fi sztabowe na Raspberry Pi 5 — później).
+- **Etap 3 — licznik „Kolejka”** (makieta zatwierdzona): gdy coś czeka, na pasku mapy ratownika kafelek „Szum” zamienia się
+  w „Kolejka · n” (meldunki + pełne zdjęcia + ślad bez internetu jako jedna pozycja). Dotknięcie → „Czeka na łączność”
+  (co, od kiedy) i „Wyślij teraz”.
+- **Etap 4 — paczka misji**: dowódca Zespoły → „Paczka misji” (kod QR). Kod = adres `app.mesar.pl/index.html#pm=…`
+  z akcją i obszarem mapy (punkt akcji, promień 3–10 km obejmujący sektory i punkty). Ratownik skanuje aparatem →
+  „Pobierz mapę obszaru” → kafelki do pamięci telefonu. Przy „Dołącz” (z internetem) telefon pobiera mapę obszaru sam,
+  raz na akcję (`packDone`). Sektor, IPP/LKP i zespół przychodzą szyfrowanym kanałem jak dotąd. W kodzie NIE ma klucza
+  kanału, danych osoby z SARIA ani punktów wrażliwych. Uwaga: kod otwiera przeglądarkę (PWA) — w aplikacji IPA/APK
+  działa pobieranie przy „Dołącz”.
+- **Etap 5 — ratownik na mapie wektorowej**: gdy telefon ma WebGL, ratownik zawsze ma nową mapę (MapLibre), płaską, bez 3D.
+  Podkład: BDOT10k ciemny, gdy punkt akcji leży w zbudowanym województwie (manifest z serwera, zapamiętany na offline);
+  inaczej OSM MeSAR (ciemny). „Pobierz obszar” i paczka: BDOT z8–15 + wysokość z8–13 (albo OSM). Wyłącznik:
+  Ustawienia → „Mapa wektorowa”. MapLibre wczytuje się od startu u ratownika (index.html).
+  Kafelek bez sieci = pusty, nie zapisywany (bez błędów w konsoli, ponowna próba po powrocie zasięgu).
+- Testy: `offline_e2e.py` (z licznikiem kolejki), `paczka_misji_test.py`.
+- Etap 6 (Wi-Fi sztabowe na Raspberry Pi 5) — później.

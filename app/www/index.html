@@ -21,7 +21,7 @@
 <script src="vendor/leaflet.js"></script>
 <script>
   // „Nowa mapa (test)” w Ustawieniach → Mapy: MapLibre GL (obrót, pochylenie, wektor) zamiast silnika Leaflet na mapie głównej
-  try { if (JSON.parse(localStorage.getItem('mesar.glMap') || 'false')) document.write('<link rel="stylesheet" href="vendor/maplibre-gl.css"><script src="vendor/maplibre-gl.js"><\/script>'); } catch (e) {}
+  try { const g = (k, d) => { const v = localStorage.getItem('mesar.' + k); return v == null ? d : JSON.parse(v); }; if (g('glMap', false) || (g('roleChosen', false) && g('myId', 0) !== 0 && g('rescVec', true))) document.write('<link rel="stylesheet" href="vendor/maplibre-gl.css"><script src="vendor/maplibre-gl.js"><\/script>'); } catch (e) {}
 </script>
 <script type="module" src="js/app.js"></script>
 <script>

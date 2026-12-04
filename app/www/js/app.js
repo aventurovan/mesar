@@ -7,22 +7,22 @@ import {
   broadcast, teamList, teamOf, teamName, teamSectors, nextTeamNo, saveTeam, removeTeam, setTeamStatus, teamStatus, hello, APEL_WAIT, resetLocal, approve, revoke, isApproved, amApproved, autoApprove, setAutoApprove,
   sendDrone, savePoint, removePoint, nextPointNo, sendTask, saveTaskDraft, myTask, myClues, debrief, setClueMeta, clues, watchMin, setWatchMin, ackAlarm, activeAlarms, czuwak, czuwakOk, poke, addLog,
 } from './sar.js';
-import { raiseAlarm, clearAlarm, logKey, logNeedsAck, logUnacked, ackLog, isNetOnly, netPosIv, setNetPosIv, NETPOS_OPTS } from './sar.js';
+import { flushQueue, actionKey, raiseAlarm, clearAlarm, logKey, logNeedsAck, logUnacked, ackLog, isNetOnly, netPosIv, setNetPosIv, NETPOS_OPTS } from './sar.js';
 import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TASK_KIND, DEBRIEF_COND, cutText, TEAM_TYPE, MAX_ID, POINT_KIND } from './sarproto.js';
 import { FOUND_STATE, FOUND_LETTER } from './sarproto.js';
 import { rules, setRules, RULES_DEF } from './sar.js';
 import { PROFILES, HINTS, rings, parseOwn, normProfile, RING_PCT } from './isrid.js';
 import { drones, DR, connectUsb as droneUsb, connectBle as droneBle, disconnectDrones, droneName, setDroneName, activeDrones, usbAvailable as droneUsbOk, bleAvailable as droneBleOk, tooHigh } from './drones.js';
 import { photos, shrink, putPhoto, sendPhoto, hasPhoto, photoSync, warmPhotos, pendingPhotos, getPhoto } from './photos.js';
-import { queueFull, setSyncDemo, fetchFull } from './sync.js';
-import { outbox, OB, outboxTotal } from './outbox.js';
+import { queueFull, setSyncDemo, fetchFull, syncTick } from './sync.js';
+import { outbox, OB, qList, phList as obPhotos, trkPending, count as countOutbox } from './outbox.js';
 import { fmtLL, parseGrid, toUTM, fromUTM, COORD_FMTS, corridorSectors, areaHa as areaHaM, lineLen, bearing, sampleLine, profileStats, distM } from './maptools.js';
 import { demo, startDemo, stopDemo, DEMO_BASE } from './demo.js';
 import { gps, G, startPhone, setMode as setGpsMode, enableWioGps, openSettings, status as gpsStatus } from './gps.js';
 import { store, esc, ago, distBearing, fmtDist } from './util.js';
 import { exportMyGpx, exportAllGpx, exportReport, exportTaskCard, exportTeamCard } from './export.js';
 import { glMap } from './glmap.js';
-import { BASES, makeTileLayer, OVERLAYS, mapCfg, setMapCfg, mapyKey, applyLayers, setSimpleMaps, overlaysFor, overlayOpacity, overlayHasOpacity, OVERLAY_GROUPS, ASPECT_LEGEND, DOLY_LEGEND, elevAt, tileCount, tileClear, downloadArea, estimateTiles, OFFLINE_KEYS, SLOPE_LEGEND, userLayers, addUserLayer, removeUserLayer, parseGeoFile , getText } from './maps.js';
+import { setRescVec, rescVecOn, bdotCovers, BASES, makeTileLayer, OVERLAYS, mapCfg, setMapCfg, mapyKey, applyLayers, setSimpleMaps, overlaysFor, overlayOpacity, overlayHasOpacity, OVERLAY_GROUPS, ASPECT_LEGEND, DOLY_LEGEND, elevAt, tileCount, tileClear, downloadArea, estimateTiles, OFFLINE_KEYS, SLOPE_LEGEND, userLayers, addUserLayer, removeUserLayer, parseGeoFile , getText } from './maps.js';
 import { net, NS, netSend, netOn, startNet, stopNet, setNet, netUrl, netEnabled } from './net.js';
 import { loadConditions, lastConditions, windChill, dirName, sunInfo } from './imgw.js';
 import { loadMeteo, lastMeteo, nowRow, next as meteoNext, bsp, BSP_LVL, wmo } from './meteo.js';
@@ -71,6 +71,30 @@ const dualTransport = {
   netReady: () => netOn(),
   async sendNet(text) { mark(text, 'net'); if (!(await netSend(text, myName()))) throw new Error('Brak internetu'); },   // tylko internet (częsta pozycja)
 };
+/* licznik „Kolejka” na pasku ratownika (makieta zatwierdzona 4.12.2026): meldunki + pełne zdjęcia + ślad bez internetu (jedna pozycja) */
+const qCount = () => (demo.on ? 0 : OB.q + OB.ph + (OB.trk ? 1 : 0));
+let qLast = 0;
+outbox.on('change', () => { const n = qCount(); if (n !== qLast) { qLast = n; if (!me.isCmd) render(); } });
+async function queueSheet() {
+  const [qs, ps, tr] = await Promise.all([qList(), obPhotos(), A.action ? trkPending(actionKey(), 1) : []]);
+  const hm = (t) => new Date(t).toTimeString().slice(0, 5);
+  const row = (a, b) => `<div class="row between" style="padding:9px 0;border-top:1px solid var(--bord)"><div>${a}<div class="t12 muted">${b}</div></div></div>`;
+  const rows = [
+    ...qs.map((r) => { const e = A.log.find((x) => x.id === me.id && x.seq === r.seq); return row(esc(e ? e.text : 'Meldunek'), `${hm(r.t)} · radio albo internet`); }),
+    ...ps.map((r) => row('Pełne zdjęcie znaleziska', `${hm(r.t)} · miniatura ${netOn() ? 'już u dowódcy' : 'też czeka'} · czeka na dobry internet`)),
+    ...(OB.trk ? [row('Ślad bez internetu', `od ${tr[0] ? hm(tr[0].t) : '—'} · ${OB.trk} pkt`)] : []),
+  ];
+  openSheet(`<div class="row between"><div class="t17">Czeka na łączność</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+    <div class="t12 muted">Nic nie przepadnie — wyjdzie samo, gdy wróci radio albo internet.</div>
+    <div>${rows.join('') || '<div class="t13 muted" style="padding:9px 0">Kolejka pusta</div>'}</div>
+    <button class="btn acc big" id="qNow" style="width:100%">Wyślij teraz</button>`, (el, close) => {
+    el.querySelector('#qNow').onclick = () => act(async () => {
+      if (!netOn() && !S.connected) return toast('Brak radia i internetu — spróbuję sam, gdy wróci', 2500);
+      await flushQueue(); await syncTick(); await countOutbox();
+      toast(qCount() ? `Wysłano część — czeka jeszcze ${qCount()}` : 'Wszystko wysłane', 2200); close();
+    });
+  });
+}
 setSyncDemo(() => demo.on);
 const updTransport = () => { if (!demo.on) setTransport(S.connected || netOn() ? dualTransport : null); };
 let bridgeQ = [], bridgeT = null;
@@ -388,7 +412,29 @@ const presetSub = (p) => p.sub || [BASE_SHORT[p.base] || '', ...p.over.map((k) =
 const samePreset = (p, c) => p.base === c.base && p.over.length === (c.over || []).length && p.over.every((k) => (c.over || []).includes(k));
 function setLayers(fn) { const x = mapCfg(); fn(x); setMapCfg(x); if (map) applyMapLayers(); refreshLayerUi(); }
 /* nowa mapa (MapLibre, glmap.js) ma własne podkłady i nakładki; Leaflet — maps.js */
-const GL_MAP = !!(window.maplibregl && store.get('glMap', false));
+function hasWebgl() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
+/* co ratownik pobiera do pracy bez sieci: wektor BDOT (z wysokością) albo OSM MeSAR */
+const rescKeys = () => (rescVecOn() ? ['bdot'] : ['osmm']);
+/* czy obszar akcji ratownika ma BDOT na serwerze — wtedy podkład wektorowy, inaczej OSM MeSAR */
+async function checkRescVec() {
+  if (me.isCmd || !GL_MAP) return;
+  const c = A.action ? { lat: A.action.baseLat, lon: A.action.baseLon } : pos.lat != null ? { lat: pos.lat, lon: pos.lon } : null;
+  if (!c) return;
+  if (setRescVec(await bdotCovers(c.lat, c.lon)) && map) applyMapLayers();
+}
+let vecA = undefined;
+sar.on('change', () => {
+  const k = A.action ? A.action.id : null; if (k === vecA) return;
+  const first = vecA !== undefined; vecA = k;
+  checkRescVec().then(() => {   // przy „Dołącz”: paczka misji sama (mapa obszaru), gdy jest internet
+    if (!first || me.isCmd || !A.action || !A.action.joined || !netOn() || demo.on) return;
+    const pk = store.get('pack', null), same = pk && pk.a === A.action.id;
+    packDownload(same ? pk : { a: A.action.id, n: A.action.name, c: [A.action.baseLat, A.action.baseLon], r: 4 }, true);
+  }).catch(() => {});
+});
+setTimeout(() => checkRescVec().catch(() => {}), 500);
+/* ratownik: zawsze nowa mapa (płaska, bez 3D), gdy telefon ma WebGL — podkład wektorowy BDOT; wyłącznik: Ustawienia → „Mapa wektorowa” */
+const GL_MAP = !!(window.maplibregl && (me.isCmd ? store.get('glMap', false) : store.get('rescVec', true) && hasWebgl()));
 function applyMapLayers() { if (map && map.applyLayers) map.applyLayers(); else if (map) applyLayers(map, mapLayers); }
 function applyPreset(p) { setLayers((x) => { x.base = BASES[p.base] && !(BASES[p.base].needsKey && !mapyKey()) ? p.base : x.base; x.over = [...p.over.filter((k) => OVERLAYS[k]), ...(x.over || []).filter((k) => k.startsWith('user:'))]; if (p.op) x.op = { ...(x.op || {}), ...p.op }; }); toast(`Zestaw: ${p.name}`, 1800); }
 let presetMenu = false, layerDraw = null;
@@ -1018,7 +1064,7 @@ function scrMapaR() {
     <div class="ov-top">
       <div class="card row between" style="padding:12px 14px;flex-direction:row;align-items:center">${head}<span class="row" style="gap:8px;align-items:center">${A.action ? chatBtn() : ''}${carChip()}</span></div>
       ${act && !amApproved() ? `<div class="card" style="padding:10px 14px;border-color:var(--warn)">${approvalLine()}</div>` : ''}
-      <div class="row"><div class="pill">${esc(radioName())} · <b>${batTxt(bat)}</b></div><div class="pill">Szum · <b>${demo.on ? "−112" : C.noise != null ? String(C.noise).replace("-", "−") : "—"}</b></div><div class="pill">${pos.src === 'wio' ? 'GPS Wio' : 'GPS'} · <b>${pos.acc != null ? '±' + Math.round(pos.acc) + ' m' : '—'}</b></div></div>
+      <div class="row"><div class="pill">${esc(radioName())} · <b>${batTxt(bat)}</b></div>${qCount() ? `<button class="pill pillq" id="qBtn" aria-label="Kolejka: ${qCount()} czeka na łączność">Kolejka · <b>${qCount()}</b></button>` : `<div class="pill">Szum · <b>${demo.on ? "−112" : C.noise != null ? String(C.noise).replace("-", "−") : "—"}</b></div>`}<div class="pill">${pos.src === 'wio' ? 'GPS Wio' : 'GPS'} · <b>${pos.acc != null ? '±' + Math.round(pos.acc) + ' m' : '—'}</b></div></div>
     </div>
     <div class="ov-right">${themeBtn()}<button class="ibtn" id="meBtn" aria-label="Centruj na mnie">${svg(IC.me)}</button><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button></div>
     <div class="ov-bottom">
@@ -1338,7 +1384,7 @@ function settingsBody() {
       ${userLayers().map((u) => `<div class="row between"><span class="row" style="gap:8px"><span class="sq" style="background:${u.color}"></span><span class="t13">${esc(u.name)} · ${u.gj.features.length} obiektów</span></span><button class="btn small" data-ulrm="${u.id}">Usuń</button></div>`).join('')}
       <label class="btn small" style="display:inline-flex;align-items:center;justify-content:center;cursor:pointer">Wczytaj plik…<input type="file" id="ulFile" accept=".kml,.gpx,.geojson,.json,application/vnd.google-earth.kml+xml,application/gpx+xml,application/geo+json,application/json" hidden></label>
       <button class="btn small" id="offClear">Usuń zapisane mapy</button>
-      ${me.isCmd ? `<div class="row between" style="gap:10px;margin-top:6px"><span class="col"><b>Nowa mapa (test)</b><span class="t12 muted">Silnik MapLibre: obrót i pochylenie mapy (prawy przycisk / dwa palce), szybki wektor. Część nakładek jeszcze nie działa. Po zmianie aplikacja się przeładuje.</span></span><label class="vischk"><input type="checkbox" id="glMapChk" ${store.get('glMap', false) ? 'checked' : ''}> włączona</label></div>` : ''}
+      ${me.isCmd ? `<div class="row between" style="gap:10px;margin-top:6px"><span class="col"><b>Nowa mapa (test)</b><span class="t12 muted">Silnik MapLibre: obrót i pochylenie mapy (prawy przycisk / dwa palce), szybki wektor. Część nakładek jeszcze nie działa. Po zmianie aplikacja się przeładuje.</span></span><label class="vischk"><input type="checkbox" id="glMapChk" ${store.get('glMap', false) ? 'checked' : ''}> włączona</label></div>` : `<div class="row between" style="gap:10px;margin-top:6px"><span class="col"><b>Mapa wektorowa</b><span class="t12 muted">Ciemna mapa BDOT10k (drogi leśne, ścieżki, cieki, rowy, bagna, budynki) — szybka i lekka do pobrania. Gdy obszar akcji nie ma jeszcze BDOT na serwerze albo telefon nie ma WebGL — mapa OSM jak dotąd. Bez 3D. Po zmianie aplikacja się przeładuje.</span></span><label class="vischk"><input type="checkbox" id="rescVecChk" ${store.get('rescVec', true) ? 'checked' : ''}> włączona</label></div>`}
     </div>
     ${me.isCmd && ACC.user && ACC.user.role !== 'ratownik' && apiReady() ? `<div class="card" id="bdotCard"><div class="sec">Mapy na serwerze (BDOT10k)</div>
       <div class="t12 muted">Mapa wektorowa lasów, dróg, ścieżek, cieków i budynków z BDOT10k oraz wysokość z NMT GUGiK (rzeźba terenu, 3D) dla wybranych województw — szybkie w całej Polsce i lekkie offline. Budowę i usuwanie województw włącza administrator.</div>
@@ -1895,7 +1941,7 @@ function scrZespoly() {
   return `${dHeader()}<div class="dgrid" style="grid-template-columns:minmax(0,1fr) minmax(0,2fr);grid-template-rows:auto auto 1fr">
     ${zesBar()}
     ${A.pending.size || extTab === 'zgl' ? approvalCard() : ''}
-    ${extTab === 'lok' ? locatorCard() : extTab === 'gos' ? guestsCard() : extTab === 'ekr' ? screensCard() : ''}
+    ${extTab === 'lok' ? locatorCard() : extTab === 'gos' ? guestsCard() : extTab === 'ekr' ? screensCard() : extTab === 'pak' ? packCard() : ''}
     <div class="card" style="grid-column:1/3"><div class="row between" style="flex-wrap:wrap"><div class="row" style="gap:12px"><div class="sec">Zespoły · ${teams.length} · osób ${persons}</div><button class="btn acc small" id="teamAdd">+ Nowy zespół</button></div>
         <div class="row" style="gap:6px;flex-wrap:wrap"><span class="t13 muted">Alarm braku kontaktu po</span>${[5, 10, 15, 20, 30].map((v) => `<button class="chipsel ${watchMin() === v ? 'on' : ''}" data-watch="${v}">${v} min</button>`).join('')}</div></div>
       <div style="overflow-x:auto"><table class="tbl"><tr><th></th><th>Kryptonim</th><th>Sektory</th><th>Nawigator</th><th>Osób</th><th>Tel.</th><th>Status</th><th>Czas pracy</th><th>Słyszany</th><th>Powrót</th><th>Komentarz</th><th></th></tr>${teams.map(teamRow).join('') || '<tr><td colspan="11" class="muted">Brak zespołów. Dodaj zespół i przypisz do niego ratowników słyszanych w sieci albo podaj liczbę osób bez radia (np. PSP, policja).</td></tr>'}</table></div>
@@ -1924,9 +1970,62 @@ function zesBar() {
     <span class="grow"></span>
     ${tab('lok', 'Lokalizator SMS', locOn.length ? (locPos ? 'pozycja' : locOn.length + ' link') : '', locPos ? 'ok' : 'warn')}
     ${tab('gos', 'Goście QR', GS.act ? (gp ? gp + ' czeka' : gok ? gok + ' w akcji' : 'otwarte') : '', gp ? 'bad' : 'ok')}
+    ${tab('pak', 'Paczka misji', A.action ? packInfo().r + ' km' : '', 'ok')}
     ${tab('ekr', 'Ekrany', SCR.links.length ? SCR.links.length + (SCR.links.length === 1 ? ' link' : ' linki') : '', 'ok')}
   </div></div>`;
 }
+/* ---------- paczka misji (offline-first, etap 4) ----------
+ * Kod QR (albo samo „Dołącz”) daje ratownikowi: akcję i obszar mapy do pobrania (wektor BDOT + wysokość, albo OSM).
+ * Sektor, punkty IPP/LKP i zespół przychodzą zaszyfrowanym kanałem akcji i zostają w telefonie (działa bez sieci).
+ * W kodzie NIE ma klucza kanału (członek grupy ma go w aplikacji, gość nigdy), danych osoby z SARIA ani punktów wrażliwych. */
+function packInfo() {
+  const a = A.action; if (!a) return { r: 0 };
+  let far = 0; const d = (lat, lon) => distM({ lat: a.baseLat, lon: a.baseLon }, { lat, lon });
+  for (const sc of A.sectors.values()) for (const q of sc.points || []) far = Math.max(far, d(q.lat, q.lon));
+  for (const pt of A.points.values()) if (pt.lat != null) far = Math.max(far, d(pt.lat, pt.lon) + (pt.radius || 0));
+  return { a: a.id, n: a.name || '', c: [+a.baseLat.toFixed(5), +a.baseLon.toFixed(5)], r: Math.min(10, Math.max(3, Math.ceil(far / 1000 + 1))) };
+}
+const b64u = (t) => btoa(unescape(encodeURIComponent(t))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = (t) => decodeURIComponent(escape(atob(t.replace(/-/g, '+').replace(/_/g, '/'))));
+const packUrl = () => `${/^https?:$/.test(location.protocol) ? location.origin + location.pathname.replace(/[^/]*$/, '') : 'https://app.mesar.pl/'}index.html#pm=${b64u(JSON.stringify({ v: 1, ...packInfo() }))}`;
+function packCard() {
+  if (!A.action) return `<div class="card" style="grid-column:1/3"><div class="sec">Paczka misji</div><div class="t13 muted">Najpierw rozpocznij akcję.</div></div>`;
+  const pi = packInfo();
+  return `<div class="card" style="grid-column:1/3"><div class="row between" style="flex-wrap:wrap;gap:12px;align-items:flex-start">
+    <div class="col" style="flex:1;min-width:260px;gap:6px"><div class="sec">Paczka misji — przed wyjściem w teren</div>
+      <div class="t13">Ratownik skanuje kod aparatem telefonu (albo po prostu dołącza do akcji) — telefon sam pobiera <b>mapę obszaru akcji</b> (promień ${pi.r} km wokół punktu akcji, obejmuje sektory i punkty) do pracy bez zasięgu.</div>
+      <div class="t12 muted">Sektor, punkty IPP / LKP i skład zespołu przychodzą zaszyfrowanym kanałem akcji i zostają w telefonie. W kodzie nie ma klucza kanału ani danych osoby zaginionej — gość z samym kodem nie dołączy do kanału grupy.</div>
+      <div class="t12 muted">Najlepiej pobrać w remizie albo przy wozie, na Wi-Fi lub dobrym LTE.</div></div>
+    <div style="padding:8px;background:#fff;border-radius:12px">${qrSvg(packUrl(), 220)}</div></div></div>`;
+}
+/* ratownik: pobranie mapy obszaru akcji (z kodu QR albo przy „Dołącz”) — raz na akcję */
+let packBusy = false;
+async function packDownload(pk, quiet = false) {
+  if (packBusy || !pk || !pk.c) return;
+  if (store.get('packDone', null) === pk.a + ':' + pk.r + ':' + (rescVecOn() ? 'v' : 'r')) { if (!quiet) toast('Mapa obszaru akcji jest już w telefonie', 2200); return; }
+  packBusy = true;
+  try {
+    if (!quiet) toast('Pobieram mapę obszaru akcji…', 2000);
+    const res = await downloadArea({ lat: pk.c[0], lon: pk.c[1] }, pk.r, rescKeys(), null);
+    if (res.ok && res.fail < res.total * 0.2) store.set('packDone', pk.a + ':' + pk.r + ':' + (rescVecOn() ? 'v' : 'r'));
+    toast(res.fail >= res.total * 0.2 ? `Mapa obszaru pobrana częściowo (${res.ok}/${res.total}) — spróbuj na lepszym zasięgu` : `Mapa obszaru akcji w telefonie (${pk.r} km, ${res.ok} kafelków)`, 3500);
+  } catch (e) { if (!quiet) toast('Nie pobrano mapy: ' + e.message, 3000); } finally { packBusy = false; }
+}
+function packFromHash() {
+  const m = /[#&]pm=([A-Za-z0-9_-]+)/.exec(location.hash); if (!m) return;
+  let pk; try { pk = JSON.parse(unb64u(m[1])); } catch { return; }
+  history.replaceState(null, '', location.pathname + location.search);
+  if (!pk || pk.v !== 1 || !Array.isArray(pk.c) || !(pk.r > 0 && pk.r <= 10)) return;
+  store.set('pack', pk);
+  if (me.isCmd) return;
+  openSheet(`<div class="row between"><div class="t17">Paczka misji</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+    <div class="t15"><b>${esc(pk.n || 'Akcja ' + pk.a)}</b></div>
+    <div class="t13">Mapa obszaru akcji: promień ${pk.r} km${rescVecOn() || (GL_MAP && store.get('rescVec', true)) ? ' · wektor BDOT10k z wysokością' : ' · mapa OSM'}. Sektor, punkty i zespół przyjdą zaszyfrowanym kanałem po dołączeniu.</div>
+    <button class="btn acc big" id="pkGo" style="width:100%">Pobierz mapę obszaru</button>`, (el, close) => {
+    el.querySelector('#pkGo').onclick = () => { close(); checkRescVecAt(pk.c[0], pk.c[1]).then(() => packDownload(pk)); };
+  });
+}
+async function checkRescVecAt(lat, lon) { if (!me.isCmd && GL_MAP && setRescVec(await bdotCovers(lat, lon)) && map) applyMapLayers(); }
 function approvalCard() {
   const pend = [...A.pending.entries()].sort((a, b) => a[1].ts - b[1].ts);
   const appr = [...A.approved.keys()].sort((a, b) => a - b);
@@ -3774,6 +3873,7 @@ function bind() {
   if ($('netOnBtn')) $('netOnBtn').onclick = () => { setNet(!netEnabled(), null); render(true); };
   if ($('netSave')) $('netSave').onclick = () => { setNet(true, $('netUrlIn').value); toast('Adres serwera zapisany', 2000); render(true); };
   if ($('meBtn')) $('meBtn').onclick = centerMe;
+  if ($('qBtn')) $('qBtn').onclick = () => queueSheet().catch(() => {});
   if ($('rptLoad')) $('rptLoad').onclick = () => act(async () => { rptList = (await loadRepeaters()).filter((c) => /mesar/i.test(c.name)); render(true); });   // tylko przekaźniki MeSAR
   if ($('rptPing')) $('rptPing').onclick = () => act(async () => { await pingCar(); render(true); });
   if ($('rptClear')) $('rptClear').onclick = () => { setCarRpt(null); pushSarVars(me.id, me.team); render(true); };
@@ -3807,12 +3907,13 @@ function bind() {
   if ($('mapyKeySave')) $('mapyKeySave').onclick = () => { store.set('mapyKey', $('mapyKey').value.trim()); toast('Klucz Mapy.com zapisany', 2000); render(true); };
   if ($('bdotBody')) { if (bdotSt) bdotDraw(); if (!bdotSt || Date.now() - bdotAt > 30000) bdotLoad(); }
   if ($('glMapChk')) $('glMapChk').onchange = () => { store.set('glMap', $('glMapChk').checked); location.reload(); };
+  if ($('rescVecChk')) $('rescVecChk').onchange = () => { store.set('rescVec', $('rescVecChk').checked); location.reload(); };
   if ($('offClear')) $('offClear').onclick = () => act(async () => { if (!confirm('Usunąć wszystkie zapisane kafelki map?')) return; await tileClear(); offN = 0; render(true); });
   if ($('offGet')) $('offGet').onclick = () => act(async () => {
     const r = +$('offR').value, c = A.action ? { lat: A.action.baseLat, lon: A.action.baseLon } : pos.lat != null ? { lat: pos.lat, lon: pos.lon } : null;
     if (!c) throw new Error('Brak punktu: dołącz do akcji albo poczekaj na GPS');
     const b = $('offGet'); b.disabled = true;
-    const res = await downloadArea(c, r, me.isCmd ? OFFLINE_KEYS : ['osmm'], (d, n, f) => { b.textContent = `Pobieram ${d}/${n}${f ? ' · błędy ' + f : ''}`; });
+    const res = await downloadArea(c, r, me.isCmd ? OFFLINE_KEYS : rescKeys(), (d, n, f) => { b.textContent = `Pobieram ${d}/${n}${f ? ' · błędy ' + f : ''}`; });
     offN = await tileCount(); toast(`Zapisano ${res.ok} kafelków${res.fail ? ', nie udało się ' + res.fail : ''}`, 3500); render(true);
   });
   app.querySelectorAll('[data-hy]').forEach((i) => (i.onchange = () => { const h = store.get('hypo', {}); const k = i.dataset.hy; h[k] = i.type === 'checkbox' ? i.checked : ['sex', 'shelter'].includes(k) ? i.value : k === 'cm' ? i.value : +i.value; store.set('hypo', h); render(true); }));
@@ -3891,6 +3992,7 @@ setInterval(() => { if (me.isCmd && guestsOn()) guestPoints().catch(() => {}); }
 sar.on('pending', (id) => { if (!me.isCmd) return; toast(`Zgłoszenie do akcji: ${label(id)} · nr ${id} — zatwierdź w Zespołach`, 5000); if (dtab === 'zespoly') render(!typing()); });
 render(true);
 if (needLogin()) loginScreen(); else { if (ACC.web && ACC.user && !canCommand()) store.set('roleChosen', true); roleChooser(); }
+setTimeout(() => packFromHash(), 900);
 onAccount(() => {
   applyGroupChannel();
   applyAccountIdentity();
