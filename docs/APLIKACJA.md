@@ -540,3 +540,11 @@ Test: `app/tests/sektory_plan_test.py`.
 - Sprawdzone na nowej mapie testami: demo akcji, rysowanie sektora, edycja (podział, przeciąganie narożnika, łączenie, usuwanie — `MESAR_GL=1 tests/sektory_edycja_test.py`), pomiar i pas wzdłuż linii, Teren, Cele i trasy, nakładki, kompas (`tests/nowa_mapa_test.py`).
 - Minimapa pulpitu i podgląd wydruku przy włączonej nowej mapie też idą na MapLibre (płasko; wydruk: `preserveDrawingBuffer`, skala Leaflet przez `_controlCorners`, przybliżenie co 0,25 jak w Leaflet). PDF z podglądu sprawdzony w teście (`wydruk_test` z flagą).
 - Ekran sztabu (`ekran.html`, także kopia `mesar.pl/e/`): MapLibre zawsze, gdy przeglądarka ma WebGL (ustawienie `scrGl`, domyślnie tak), inaczej Leaflet. Przyciski „3D” (zapamiętany `scrD3`) i „N” (północ) w panelu widoku Mapa. Minimapa SOS — MapLibre bez interakcji. Workflow wdrożenia kopiuje teraz do `/e/` cały katalog `js/` (wcześniej brakowało `symbols.js`) oraz MapLibre i czcionki.
+
+## Dowódca na telefonie (< 900 px, makieta K1, 4.12.2026)
+
+- Nagłówek: nazwa akcji, „⋯” (Więcej: Czat, Tryb awaryjny SF9, Tryb dzienny/nocny, Ustawienia, stan akcji) i Apel. Zakładki przewijane w poziomie, bez chipów stanu.
+- Na mapie tylko „☰ Narzędzia”, warstwy, kompas (nowa mapa) i + / −, na dole „⤢ Pełna mapa”. Menu Narzędzia od dołu: rysowanie (sektor, pas, punkt, trop, cel, pomiar), mapa (kręgi, obiekty OSM, szukaj, co widać, legenda, zdjęcia, drukuj), widok (3D, dopasuj, oś czasu, odtwarzanie). Pozycje menu klikają te same ukryte przyciski paska — jedna logika z komputerem.
+- W trybie rysowania widać tylko przyciski tego trybu (np. Rysuję…, Cofnij punkt, Przyciąganie).
+- Pełna mapa: bez zakładek, paska trybów i list; pasek stanu na dole (wymaga uwagi, w terenie, sektory), „⤡ Zwiń”.
+- 3D na telefonie dowódcy tylko z menu (nie przywraca się samo). Klasy `body.cmdph` / `body.phfull`, test `tests/telefon_dowodcy_test.py`.

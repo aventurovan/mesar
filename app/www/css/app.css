@@ -551,3 +551,37 @@ button.pkpi { cursor: pointer; } button.pkpi:hover { border-color: var(--acc); }
 .phwin .phhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; font-size: 13px; }
 .phwin .phimg { display: block; width: 100%; max-height: 300px; object-fit: contain; background: #000; }
 .phwin .phcap { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; font-size: 13px; } .phwin .phcap span { color: var(--muted); font-size: 12px; }
+
+/* ---------- telefon dowódcy (< 900 px, makieta K1): nagłówek: nazwa + ⋯ + Apel; na mapie: Narzędzia, warstwy, kompas, przybliżanie ---------- */
+.phonly { display: none !important; }
+body.cmdph .dhead h1 { font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 52vw; }
+body.cmdph .dhead > .row:first-child > :not(h1) { display: none !important; }
+body.cmdph .dhead > .row:last-child > :not(#apelBtn):not(#phMoreBtn) { display: none !important; }
+body.cmdph .dhead { flex-wrap: nowrap; }
+body.cmdph #phMoreBtn { display: inline-flex !important; }
+body.cmdph .dtabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+body.cmdph .dtabs > button { flex: none; }
+body.cmdph .dtabs > :not(button) { display: none !important; }
+body.cmdph .mtools:not(.act) { display: none; }
+body.cmdph .mtools { right: 64px; }
+body.cmdph .mtools.act .btn:not(.on):not([data-mt$="undoBtn"]):not([data-mt$="lineUndo"]):not(#snapBtn), body.cmdph .mtools.act [data-mt="mapa:ringsBtn"] { display: none; }
+body.cmdph .phtoolsbtn { display: inline-flex !important; position: absolute; left: 12px; top: 12px; z-index: 600; background: var(--surf); min-height: 40px; box-shadow: 0 1px 6px rgba(0, 0, 0, .35); }
+body.cmdph .mtools.act ~ .phtoolsbtn { display: none !important; }
+body.cmdph .phfullbtn { display: inline-flex !important; position: absolute; left: 12px; bottom: 12px; z-index: 600; background: var(--surf); min-height: 40px; box-shadow: 0 1px 6px rgba(0, 0, 0, .35); }
+body.cmdph .mside { top: auto; bottom: 12px; }
+body.cmdph .mside [data-ms="szuk"], body.cmdph .mside [data-ms="vis"], body.cmdph .mside [data-ms="druk"], body.cmdph .mside [data-ms="foto"], body.cmdph .mside [data-ms="leg"], body.cmdph .mside [data-ms="d3"] { display: none; }
+body.cmdph .mside > .grp:first-child { display: none; }   /* szukaj, co widać, dopasuj, drukuj, zdjęcia, legenda — w menu Narzędzia */
+body.cmdph #lyQuick, body.cmdph .dmap .br, body.cmdph .tlbtn, body.cmdph .lychips, body.cmdph .dmap .rt > :not([data-layers]), body.cmdph .phandle, body.cmdph .windchip { display: none !important; }
+/* pełna mapa: bez zakładek, paska trybów i list; pasek stanu na dole */
+body.cmdph.phfull .dtabs, body.cmdph.phfull .rail, body.cmdph.phfull .dcol, body.cmdph.phfull #alarmBar { display: none !important; }
+body.cmdph.phfull .dbody { overflow: hidden; }
+body.cmdph.phfull .dmap { height: calc(100dvh - 64px); min-height: 0; }
+body.cmdph.phfull .phfullbtn { display: none !important; }
+body.cmdph.phfull .phzwin { display: inline-flex !important; position: absolute; left: 12px; top: 60px; z-index: 600; background: var(--surf); min-height: 40px; }
+body.cmdph.phfull .phstat { display: flex !important; position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 600; gap: 8px; align-items: center; background: var(--surf); border: 1px solid var(--bord2); border-radius: 12px; padding: 9px 12px; font-size: 13px; font-weight: 600; }
+body.cmdph.phfull .mside { bottom: 64px; }
+/* menu od dołu (Narzędzia, Więcej) */
+.phsheet { position: fixed; inset: 0; z-index: 2400; background: rgba(0, 0, 0, .5); display: flex; align-items: flex-end; }
+.phsheetbox { width: 100%; max-height: 80dvh; overflow: auto; background: var(--surf); border-top: 1px solid var(--bord2); border-radius: 20px 20px 0 0; padding: 10px 16px calc(18px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px; box-shadow: 0 -8px 30px rgba(0, 0, 0, .6); }
+.phsheetbox .grab { width: 40px; height: 4px; border-radius: 2px; background: var(--muted); margin: 0 auto 4px; opacity: .6; }
+.phsheetbox .btn.on { background: var(--acc); color: var(--on-acc); border-color: var(--acc); }

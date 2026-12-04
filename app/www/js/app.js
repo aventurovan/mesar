@@ -349,7 +349,7 @@ function ensureMap(el) {
   layers = L.layerGroup().addTo(map);
   terLayer = L.layerGroup().addTo(map); terDraw();
   map.on('zoomend', () => { if (me.isCmd && oneMap()) updateMap(); });
-  if (GL_MAP) { window.mesarMap = map; if (me.isCmd && store.get('gl3d', false)) map.set3D(true); }   // nowa mapa: dostęp z testów i konsoli; widok 3D zapamiętany
+  if (GL_MAP) { window.mesarMap = map; if (me.isCmd && innerWidth >= 900 && store.get('gl3d', false)) map.set3D(true); }   // telefon dowódcy: 3D tylko na życzenie (menu Narzędzia)   // nowa mapa: dostęp z testów i konsoli; widok 3D zapamiętany
   if (map.getBearing) map.on('rotate', () => { const ic = document.getElementById('northIc'); if (ic) ic.style.transform = `rotate(${-map.getBearing()}deg)`; const b = ic && ic.closest('button'); if (b) b.classList.toggle('on', Math.abs(map.getBearing()) > 1 || map.gl.getPitch() > 1); });
   map.on('moveend', () => { if (me.isCmd && (drawPts || linePts || areaPts)) loadSnap(); });
   map.on('click', (e) => {
@@ -1447,11 +1447,55 @@ function windChip() {
   const to = (st.dir + 180) % 360;   // IMGW podaje, SKĄD wieje; strzałka pokazuje, DOKĄD niesie zapach
   return `<div class="windchip" title="Kierunek, w którym wiatr niesie zapach (ważne dla psów i drona)"><svg width="26" height="26" viewBox="-13 -13 26 26" style="transform:rotate(${to}deg)" aria-hidden="true"><path d="M0 9V-8M0 -9l-5 6M0 -9l5 6" fill="none" stroke="${MK.halo}" stroke-width="5" stroke-linecap="round"/><path d="M0 9V-8M0 -9l-5 6M0 -9l5 6" fill="none" stroke="${MK.bl}" stroke-width="2.4" stroke-linecap="round"/></svg><span>wiatr ${Math.round(st.wind * 3.6)} km/h → ${dirName(to) || ''}</span></div>`;
 }
-const mapTools = () => `<button id="railHide" class="phandle" aria-label="${panelHid() ? 'Pokaż panel' : 'Schowaj panel'}" title="${panelHid() ? 'Pokaż panel' : 'Schowaj panel'}">${svg(panelHid() ? RIC.show : RIC.hide)}</button><div class="mtools" id="mtools">${mapToolsInner()}</div>${mapSide()}${tlBar()}${windChip()}`;
+const mapTools = () => `<button id="railHide" class="phandle" aria-label="${panelHid() ? 'Pokaż panel' : 'Schowaj panel'}" title="${panelHid() ? 'Pokaż panel' : 'Schowaj panel'}">${svg(panelHid() ? RIC.show : RIC.hide)}</button><div class="mtools ${mtActive() ? 'act' : ''}" id="mtools">${mapToolsInner()}</div>${mapSide()}${tlBar()}${windChip()}
+  <button class="btn small phonly phtoolsbtn" id="phToolsBtn">☰ Narzędzia</button><button class="btn small phonly phfullbtn" id="phFullBtn">⤢ Pełna mapa</button>
+  <button class="btn small phonly phzwin" id="phZwin">⤡ Zwiń</button><div class="phonly phstat" id="phStat">${phStatHtml()}</div>`;
+/* ---------- telefon dowódcy (< 900 px, makieta K1): na mapie tylko „Narzędzia”, warstwy, kompas i przybliżanie; reszta w menu od dołu;
+ * „Pełna mapa” chowa listy pod mapą. Przyciski z menu klikają te same (ukryte) przyciski paska narzędzi — jedna logika dla obu układów. */
+const PH = () => me.isCmd && innerWidth < 900;
+let phFull = false;
+const mtActive = () => !!(drawPts || linePts || measPts || pointMode || tropMode || celAdd || areaPts);
+function phStatHtml() {
+  const n = A.action ? attnItems().length : 0, inField = membersList().filter((m) => m.id !== 0 && m.lat != null).length;
+  return `<span style="color:${n ? 'var(--sos)' : 'var(--ok)'}">●</span> Wymaga uwagi: ${n} · ${inField} w terenie · ${A.sectors.size} sekt.`;
+}
+function phSheet(title, groups) {
+  phShClose();
+  const sh = document.createElement('div'); sh.id = 'phSheet'; sh.className = 'phsheet';
+  sh.innerHTML = `<div class="phsheetbox" role="dialog" aria-label="${esc(title)}"><div class="grab"></div><div class="row between"><b style="font-size:17px">${esc(title)}</b><button class="ibtn" id="phX" aria-label="Zamknij">✕</button></div>
+    ${groups.filter((g) => g[1].length).map(([h, items]) => `<div class="sec">${esc(h)}</div><div class="row" style="flex-wrap:wrap;gap:8px">${items.map((it, i) => `<button class="btn small ${it.on ? 'on' : ''}" data-phi="${h}|${i}">${esc(it.t)}</button>`).join('')}</div>`).join('')}</div>`;
+  document.body.appendChild(sh);
+  sh.onclick = (e) => { if (e.target === sh) phShClose(); };
+  sh.querySelector('#phX').onclick = phShClose;
+  sh.querySelectorAll('[data-phi]').forEach((b) => (b.onclick = () => { const [h, i] = b.dataset.phi.split('|'), it = groups.find((g) => g[0] === h)[1][+i]; phShClose(); setTimeout(it.go, 30); }));
+}
+function phShClose() { const x = $('phSheet'); if (x) x.remove(); }
+const phClick = (sel) => () => app.querySelector(sel)?.click();
+function phTools() {
+  const mt = (k, t) => { const b = app.querySelector(`[data-mt="${k}"]`); return b ? { t, on: b.classList.contains('on'), go: phClick(`[data-mt="${k}"]`) } : null; };
+  const ms = (k, t, on) => (app.querySelector(`[data-ms="${k}"]`) ? { t, on: !!on, go: phClick(`[data-ms="${k}"]`) } : null);
+  phSheet('Narzędzia', [
+    ['Narzędzia rysowania', [mt('sektory:drawBtn', 'Nowy sektor'), mt('sektory:lineBtn', 'Pas wzdłuż linii'), mt('mapa:ptBtn', 'Punkt'), mt('znaleziska:tropBtn', 'Trop'), mt('cele:celAddBtn', 'Cel'), mt('mapa:measBtn', 'Pomiar')].filter(Boolean)],
+    ['Mapa', [mt('mapa:ringsBtn', 'Kręgi'), mt('mapa:osmBtn', 'Obiekty OSM'), ms('szuk', 'Szukaj adresu'), ms('vis', 'Co widać'), ms('leg', 'Legenda'), ms('foto', 'Zdjęcia z terenu'), mt('mapa:printBtn', 'Drukuj')].filter(Boolean)],
+    ['Widok', [ms('d3', '3D (teren i budynki)', map && map.is3D && map.is3D()), ms('fit', 'Dopasuj do akcji'), $('tlBtn') ? { t: 'Oś czasu', go: phClick('#tlBtn') } : null, mt('mapa:rpBtn', 'Odtwarzanie')].filter(Boolean)],
+  ]);
+}
+function phMore() {
+  const it = (sel, t) => (app.querySelector(sel) ? { t, go: phClick(sel) } : null);
+  phSheet('Więcej', [
+    ['Akcja', [it('[data-chat]', 'Czat'), it('#sf9Btn', 'Tryb awaryjny SF9')].filter(Boolean)],
+    ['Aplikacja', [it('[data-themetg]', curTheme() === 'dzien' ? 'Tryb nocny' : 'Tryb dzienny'), it('.dhead [data-go="ustawienia"]', 'Ustawienia')].filter(Boolean)],
+  ]);
+  const box = $('phSheet')?.querySelector('.phsheetbox'); if (box) box.insertAdjacentHTML('beforeend', `<div class="sec">Stan</div><div class="row" style="flex-wrap:wrap;gap:6px">${hdrChips()}</div>`);
+}
+function phSetFull(on) { phFull = on; document.body.classList.toggle('phfull', PH() && on); if (map) setTimeout(() => map.invalidateSize(), 60); }
 function bindTools() {
+  if ($('phToolsBtn')) $('phToolsBtn').onclick = phTools;
+  if ($('phFullBtn')) $('phFullBtn').onclick = () => phSetFull(true);
+  if ($('phZwin')) $('phZwin').onclick = () => phSetFull(false);
   if ($('snapBtn')) $('snapBtn').onclick = () => { store.set('snapOn', !snapOn()); snapKey = ''; updateMap(); };
   app.querySelectorAll('[data-mt]').forEach((b) => (b.onclick = () => {
-    const [mode, id] = b.dataset.mt.split(':'), run = () => { $(id)?.click(); setTimeout(() => { if ($('mtools')) { $('mtools').innerHTML = mapToolsInner(); bindTools(); } }, 80); };
+    const [mode, id] = b.dataset.mt.split(':'), run = () => { $(id)?.click(); setTimeout(() => { if ($('mtools')) { $('mtools').innerHTML = mapToolsInner(); $('mtools').classList.toggle('act', mtActive()); bindTools(); } }, 80); };
     if (dtab !== mode) { go(mode); setTimeout(run, 80); } else run();
   }));
 }
@@ -1555,7 +1599,7 @@ function dHeader() {
   const act = A.action;
   const sub = dtab === 'mapa' && act ? `<span data-clock="${act.startedAt}">${fmtClock(Date.now() - act.startedAt)}</span> · ${S.self?.sf ? 'SF' + S.self.sf : 'SF6'} · ${esc(channelCfg().name)} · tryb akcji` : act && dtab !== 'wywiad' ? DSUB[dtab] || '' : DSUB[dtab] || 'brak akcji';
   return `<div class="dhead"><div class="row" style="gap:14px;min-width:0"><h1>${act ? esc(act.name) : '[Nazwa akcji]'}</h1><span class="t13 muted" style="white-space:nowrap">${sub}</span>${pHead() ? pChips() : ''}</div>
-    <div class="row"><span id="hdrChips" class="row">${hdrChips()}</span>${A.action ? chatBtn() : ''}${themeBtn()}${innerWidth >= 900 && keysOn() ? '<button class="ibtn" id="keysBtn" aria-label="Skróty klawiszowe" title="Skróty klawiszowe (?)" style="font-weight:800;font-size:18px">?</button>' : ''}${innerWidth >= 900 ? '<button class="btn small" data-scrwin="mapa" style="min-height:44px" title="Otwórz ekran sztabu w drugim oknie (na telewizor)">Ekran sztabu</button>' : ''}${pHead() ? `<button class="btn small ${pEdit ? 'acc' : ''}" id="pEditBtn" style="min-height:44px">${pEdit ? 'Gotowe' : 'Edytuj układ'}</button>` : ''}<button class="ibtn" data-go="ustawienia" aria-label="Ustawienia">${svg(IC.gear)}</button><button class="btn small" id="sf9Btn" style="min-height:44px">Tryb awaryjny SF9</button><button class="btn acc small" id="apelBtn" style="min-height:44px;min-width:80px">Apel</button></div></div>
+    <div class="row"><span id="hdrChips" class="row">${hdrChips()}</span>${A.action ? chatBtn() : ''}${themeBtn()}${innerWidth >= 900 && keysOn() ? '<button class="ibtn" id="keysBtn" aria-label="Skróty klawiszowe" title="Skróty klawiszowe (?)" style="font-weight:800;font-size:18px">?</button>' : ''}${innerWidth >= 900 ? '<button class="btn small" data-scrwin="mapa" style="min-height:44px" title="Otwórz ekran sztabu w drugim oknie (na telewizor)">Ekran sztabu</button>' : ''}${pHead() ? `<button class="btn small ${pEdit ? 'acc' : ''}" id="pEditBtn" style="min-height:44px">${pEdit ? 'Gotowe' : 'Edytuj układ'}</button>` : ''}<button class="ibtn" data-go="ustawienia" aria-label="Ustawienia">${svg(IC.gear)}</button><button class="btn small" id="sf9Btn" style="min-height:44px">Tryb awaryjny SF9</button><button class="ibtn phonly" id="phMoreBtn" aria-label="Więcej: czat, ustawienia, tryb awaryjny" style="font-weight:800;font-size:20px">⋯</button><button class="btn acc small" id="apelBtn" style="min-height:44px;min-width:80px">Apel</button></div></div>
     <div class="dtabs">${DTABS.map(([k, n]) => `<button data-go="${k}" class="${dtab === k || (k === '@mapa' && MAPTABS.includes(dtab)) ? 'on' : ''}">${n}${k === 'dziennik' ? ` <span class="badge ${logUnacked() ? '' : 'hidden'}" data-railb="dziennik">${logUnacked()}</span>` : ''}</button>`).join('')}${statusPills()}</div>
     <div id="alarmBar">${alarmBar()}</div>`;
 }
@@ -3431,6 +3475,7 @@ const SCR_R = { mapa: scrMapaR, meldunki: scrMeldunki, punkt: scrPunkt, start: s
 const SCR_D = { warunki: scrWarunki, wywiad: scrWywiad, mapa: scrMapaD, zespoly: scrZespoly, lacznosc: scrLacznosc, sektory: scrSektory, cele: scrCele, teren: scrTeren, zadania: scrZadania, znaleziska: scrZnaleziska, pokrycie: scrPokrycie, dziennik: scrDziennik, pulpit: scrPulpit, ustawienia: scrDUst };
 let lastFull = 0, sosShown = false;
 function render(force) {
+  document.body.classList.toggle('cmdph', PH()); document.body.classList.toggle('phfull', PH() && phFull);
   applyTheme(); renderTabs();
   if (chatOpen && !A.action) { chatOpen = false; renderChat(); }
   if (!!A.mySos !== sosShown || A.mySos) { sosShown = !!A.mySos; renderSos(); }
@@ -3445,6 +3490,7 @@ function render(force) {
       if ($('apelInfo')) $('apelInfo').textContent = apelTxt(list);
       if ($('secChips')) $('secChips').innerHTML = secChips();
       if ($('airChip')) $('airChip').textContent = `Kanał zajęty ${myAirPct().toFixed(1)}% · ostatnia godzina`;
+      if ($('phStat')) $('phStat').innerHTML = phStatHtml();
       const d = $('dziennik'); if (d) d.innerHTML = logList(40); updRail();
       if ($('alarmBar')) $('alarmBar').innerHTML = alarmBar();
       if ($('droneList')) { $('droneList').innerHTML = droneListHtml(); bindPoints(); }
@@ -3636,6 +3682,7 @@ function bind() {
   if ($('covR')) $('covR').onchange = () => { covR = +$('covR').value; store.set('covR', covR); render(true); };
   if ($('sosBtn')) holdButton($('sosBtn'), 2000, () => act(() => sos(0)));
   if ($('apelBtn')) $('apelBtn').onclick = () => act(() => apel());
+  if ($('phMoreBtn')) $('phMoreBtn').onclick = phMore;
   if ($('sf9Btn')) $('sf9Btn').onclick = () => toast('Przełączanie na SF9 wymaga firmware MeSAR RPT (etap 2)', 3500);
   if ($('drawBtn')) $('drawBtn').onclick = () => { drawPts = drawPts ? null : []; selSector = null; edit = null; render(true); };
   if ($('undoBtn')) $('undoBtn').onclick = () => { drawPts.pop(); render(true); };
