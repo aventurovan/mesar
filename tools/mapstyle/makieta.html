@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<!-- Makieta stylu mapy wektorowej BDOT10k (MapLibre). ?v=A|B|C&lat=&lon=&z=  — zrzuty robi shots.py w workflow „Makieta stylu mapy”. -->
+<html lang="pl"><head><meta charset="utf-8"><title>Makieta mapy</title>
+<link rel="stylesheet" href="/node_modules/maplibre-gl/dist/maplibre-gl.css">
+<style>html,body,#m{margin:0;height:100%}</style></head>
+<body><div id="m"></div>
+<script src="/node_modules/maplibre-gl/dist/maplibre-gl.js"></script>
+<script type="module">
+import { bdotStyle, marshPattern } from '/app/www/js/mapstyle.js';
+const q = new URLSearchParams(location.search), v = q.get('v') || 'A';
+const map = new maplibregl.Map({ container: 'm', style: bdotStyle(v, { tiles: 'https://api.mesar.pl/tiles/bdot/{z}/{x}/{y}.pbf', dem: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png' }),
+  center: [+q.get('lon') || 19.0, +q.get('lat') || 49.8], zoom: +q.get('z') || 14, pitch: +q.get('pitch') || 0, attributionControl: { compact: false }, preserveDrawingBuffer: true, fadeDuration: 0 });
+map.on('styleimagemissing', (e) => { if (e.id.startsWith('bagno-')) map.addImage(e.id, marshPattern(e.id.slice(6))); });
+map.on('error', (e) => { window.__err = (window.__err || []).concat(String(e.error && e.error.message || e)); });
+map.once('idle', () => { window.__idle = true; });
+window.__map = map;
+</script></body></html>
