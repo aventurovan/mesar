@@ -230,6 +230,7 @@ function glProtocol() {
 }
 function glBase(def) {
   const outer = L.layerGroup(); let inner = null, alive = false;
+  outer.__glBaseDef = def;   // nowa mapa (glmap.js) rysuje ten podkład sama, bez warstwy Leaflet
   outer.onAdd = function (m) {
     L.LayerGroup.prototype.onAdd.call(this, m); alive = true;
     glLoad().then((S) => {

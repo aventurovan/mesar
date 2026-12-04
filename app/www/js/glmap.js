@@ -9,7 +9,7 @@
  * Poziom przybliżenia: jak w Leaflet (kafelki 256 px) — MapLibre liczy o 1 mniej, przeliczamy tutaj.
  * Podkład i nakładki z maps.js (BASES / OVERLAYS) → źródła rastrowe (kafelki XYZ i WMS przez protokół mesar:// z pamięcią offline)
  * albo mapa wektorowa BDOT10k (mapstyle.js). Wymaga window.maplibregl (index.html wczytuje go przy włączonej nowej mapie). */
-import { BASES, OVERLAYS, mapCfg, mapyKey, overlayOpacity, glSetup, glUrls } from './maps.js';
+import { BASES, applyLayers as mapsApplyLayers, glSetup, glUrls } from './maps.js';
 import { bdotStyle, marshPattern } from './mapstyle.js';
 
 const Z = 1;   // Leaflet z = MapLibre z + 1
@@ -41,9 +41,10 @@ export class GLMap {
     this._ev = {}; this._shapes = new Map(); this._marks = new Map(); this._dash = new Set(); this._dirty = false; this._layers = new Set();
     this.gl = new maplibregl.Map({ container: this._el, style: { version: 8, glyphs: glUrls().glyphs, sources: {}, layers: [] }, center: [19, 50], zoom: 5, attributionControl: false,
       dragRotate: true, pitchWithRotate: true, maxPitch: 70, fadeDuration: 0 });
-    this.gl.on('load', () => { this._ready = true; this._setupShapes(); this._applyBase(); this._flush(); this.fire('load'); });
+    this._pending = [];
+    this.gl.on('load', () => { this._ready = true; this._setupShapes(); for (const l of this._pending.splice(0)) if (this._layers.has(l)) this._gpu(l); this._flush(); this.fire('load'); });
     this.gl.on('styleimagemissing', (e) => { if (e.id.startsWith('bagno-') && !this.gl.hasImage(e.id)) this.gl.addImage(e.id, marshPattern(e.id.slice(6))); });
-    for (const [a, b] of [['moveend', 'moveend'], ['zoomend', 'zoomend'], ['movestart', 'movestart'], ['zoomstart', 'zoomstart'], ['dragstart', 'dragstart'], ['rotateend', 'rotateend']]) this.gl.on(a, () => this.fire(b));
+    for (const [a, b] of [['moveend', 'moveend'], ['zoomend', 'zoomend'], ['movestart', 'movestart'], ['zoomstart', 'zoomstart'], ['dragstart', 'dragstart'], ['rotate', 'rotate'], ['pitch', 'rotate']]) this.gl.on(a, () => this.fire(b));
     this.gl.on('click', (e) => this._click(e));
     this.gl.on('mousemove', (e) => this._hover(e));
     this._el.classList.add('glmap');
@@ -60,7 +61,11 @@ export class GLMap {
   getBounds() { const b = this.gl.getBounds(); return L.latLngBounds([b.getSouth(), b.getWest()], [b.getNorth(), b.getEast()]); }
   fitBounds(b, o = {}) {
     const B = b.getSouthWest ? b : L.latLngBounds(b), pad = o.padding ? (Array.isArray(o.padding) ? o.padding[0] : o.padding) : 20;
-    this.gl.fitBounds([[B.getWest(), B.getSouth()], [B.getEast(), B.getNorth()]], { padding: pad, maxZoom: o.maxZoom != null ? o.maxZoom - Z : 22, animate: o.animate !== false, duration: o.animate === false ? 0 : 400 });
+    // jak Leaflet (zoomSnap 1): całkowite przybliżenie — ten sam kadr co na starej mapie i ostre kafelki rastrowe
+    const cam = this.gl.cameraForBounds([[B.getWest(), B.getSouth()], [B.getEast(), B.getNorth()]], { padding: pad, maxZoom: o.maxZoom != null ? o.maxZoom - Z : 22, bearing: this.gl.getBearing() });
+    if (!cam) return this;
+    cam.zoom = Math.floor(cam.zoom + 1e-6);
+    if (o.animate === false) this.gl.jumpTo(cam); else this.gl.easeTo({ ...cam, duration: 400 });
     return this;
   }
   panTo(c, o = {}) { this.gl.panTo(coord(c), { animate: o.animate !== false }); return this; }
@@ -79,41 +84,55 @@ export class GLMap {
   getSize() { return L.point(this._el.clientWidth, this._el.clientHeight); }
   remove() { for (const m of this._marks.values()) for (const x of m) x.remove(); this._marks.clear(); this.gl.remove(); this._el.classList.remove('glmap'); this._removed = true; return this; }
   get _animatingZoom() { return this.gl.isZooming(); }
-  /* ---------- podkład i nakładki (maps.js) ---------- */
-  applyLayers() { this._baseDirty = true; if (this._ready) this._applyBase(); }
-  _applyBase() {
-    if (!this._baseDirty && this._baseDone) return; this._baseDirty = false; this._baseDone = true;
-    const gl = this.gl, cfg = mapCfg();
-    for (const id of (this._baseIds || [])) { if (gl.getLayer(id)) gl.removeLayer(id); }
-    for (const id of (this._baseSrc || [])) { if (gl.getSource(id)) gl.removeSource(id); }
-    this._baseIds = []; this._baseSrc = [];
-    const before = gl.getLayer('s-fill') ? 's-fill' : undefined, U = glUrls();
-    let base = BASES[cfg.base] || BASES.osm; if (base.needsKey && !mapyKey()) base = BASES.osm;
-    document.documentElement.dataset.basemap = base.dark ? 'dark' : 'photo';
-    const raster = (id, def, opacity = 1) => {
-      const tiles = U.raster(def); if (!tiles) return;
-      gl.addSource(id, { type: 'raster', tiles: [tiles], tileSize: 256, maxzoom: Math.max(0, (def.max || 19) - Z) }); this._baseSrc.push(id);
-      gl.addLayer({ id, type: 'raster', source: id, paint: { 'raster-opacity': opacity, 'raster-fade-duration': 0 }, ...(def.minZoom ? { minzoom: def.minZoom - Z } : {}) }, before); this._baseIds.push(id);
-    };
-    if (base.kind === 'maplibre') {
-      const st = bdotStyle(base.variant, { tiles: U.bdot, dem: U.dem, glyphs: U.glyphs });
-      for (const [k, s] of Object.entries(st.sources)) { gl.addSource('b-' + k, s); this._baseSrc.push('b-' + k); }
-      for (const l of st.layers) { const L2 = { ...l, id: 'b-' + l.id, ...(l.source ? { source: 'b-' + l.source } : {}) }; gl.addLayer(L2, before); this._baseIds.push(L2.id); }
-    } else if (base.kind !== 'none') raster('base', base);
-    for (const k of cfg.over || []) {
-      const d = OVERLAYS[k]; if (!d || (k === 'relief' && base.kind === 'maplibre')) continue;
-      if (d.kind === 'wms' || d.kind === 'xyz' || d.kind === 'wmsauto') raster('o-' + k, d, overlayOpacity(k));
-      else console.info('[MeSAR] nowa mapa: nakładka jeszcze nieobsługiwana —', d.name);
-    }
+  set _animatingZoom(v) { /* Leaflet: obejście animacji zoomu — w MapLibre bez znaczenia */ }
+  getBearing() { return this.gl.getBearing(); }
+  resetNorth() { this.gl.easeTo({ bearing: 0, pitch: 0, duration: 400 }); return this; }
+  /* ---------- podkład i nakładki: te same warstwy co w Leaflet (maps.js applyLayers), tu zamieniane na źródła MapLibre ---------- */
+  applyLayers() { mapsApplyLayers(this, this._hold ||= {}); }
+  _gpu(l) {   // warstwy wymagające stylu MapLibre (rastry, mapa wektorowa, obraz) — po wczytaniu mapy
+    if (!this._ready) { if (!this._pending.includes(l)) this._pending.push(l); return; }
+    if (l.__glBaseDef) this._vectorBase(l);
+    else if (l instanceof L.TileLayer) this._tiles(l);
+    else if (l instanceof L.ImageOverlay) this._image(l);
+  }
+  _before() { return this.gl.getLayer('s-fill') ? 's-fill' : undefined; }
+  _dropGpu(l) { for (const id of (l.__glIds || []).slice().reverse()) if (this.gl.getLayer(id)) this.gl.removeLayer(id); for (const id of l.__glSrc || []) if (this.gl.getSource(id)) this.gl.removeSource(id); l.__glIds = []; l.__glSrc = []; }
+  _vectorBase(l) {
+    const U = glUrls(), st = bdotStyle(l.__glBaseDef.variant, { tiles: U.bdot, dem: U.dem, glyphs: U.glyphs }), p = 'v' + (l.__glId ||= ++seq) + '-';
+    l.__glIds = []; l.__glSrc = [];
+    for (const [k, src] of Object.entries(st.sources)) { this.gl.addSource(p + k, src); l.__glSrc.push(p + k); }
+    for (const x of st.layers) { const id = p + x.id; this.gl.addLayer({ ...x, id, ...(x.source ? { source: p + x.source } : {}) }, this._before()); l.__glIds.push(id); }
+  }
+  _tiles(l) {   // L.TileLayer (XYZ, WMS, CachedXYZ/CachedWMS z maps.js) → źródło rastrowe
+    const o = l.options || {}, id = 't' + (l.__glId ||= ++seq);
+    let url;
+    if (l.wmsParams) {
+      const q = { ...l.wmsParams }, v = q.version || '1.1.1'; delete q.crs; delete q.srs; delete q.bbox; q.width = q.height = 256;
+      const qs = Object.entries(q).map(([k, x]) => `${k}=${encodeURIComponent(x)}`).join('&');
+      url = `${l._url}${l._url.includes('?') ? '&' : '?'}service=WMS&request=GetMap&${qs}&${v === '1.3.0' ? 'crs' : 'srs'}=EPSG:3857&bbox={bbox-epsg-3857}`;
+    } else url = l._url.replace('{s}', (o.subdomains || 'abc')[0]).replace('{r}', '');
+    if (/\{[a-z]+\}/i.test(url.replace(/\{(z|x|y|bbox-epsg-3857)\}/g, ''))) { console.info('[MeSAR] nowa mapa: adres kafelków z nieznanym polem —', url); return; }
+    const cached = l.constructor !== L.TileLayer && l.constructor !== L.TileLayer.WMS;   // CachedXYZ / CachedWMS: przez pamięć offline
+    const fb = o.fallback && BASES[o.fallback] ? glUrls().raster(BASES[o.fallback]) : null;
+    const tiles = cached ? url.replace(/^https?:/, 'mesar:') + (fb ? '#fb=' + fb.replace(/^mesar:/, 'https:').split('#')[0] : '') : url;
+    this.gl.addSource(id, { type: 'raster', tiles: [tiles], tileSize: 256, maxzoom: o.maxNativeZoom || o.maxZoom || 19, ...(o.bounds ? {} : {}) });
+    this.gl.addLayer({ id, type: 'raster', source: id, ...(o.minZoom ? { minzoom: Math.max(0, o.minZoom - Z) } : {}), paint: { 'raster-opacity': o.opacity ?? 1, 'raster-fade-duration': 0 } }, this._before());
+    l.__glIds = [id]; l.__glSrc = [id];
+    l.setOpacity = (v) => { o.opacity = v; if (this.gl.getLayer(id)) this.gl.setPaintProperty(id, 'raster-opacity', v); return l; };
+    l.setZIndex = () => l;
   }
   /* ---------- warstwy Leaflet ---------- */
   addLayer(l) {
     if (!l || this._layers.has(l)) return this;
     this._layers.add(l); l._map = this; l._mapToAdd = this;
-    if (l instanceof L.LayerGroup) { l.eachLayer((c) => this.addLayer(c)); return this; }   // L.layerGroup, L.geoJSON, L.featureGroup
+    if (l.__glBaseDef || l instanceof L.TileLayer) { this._gpu(l); l.fire && l.fire('add'); return this; }
+    if (l instanceof L.LayerGroup) {   // L.layerGroup, L.geoJSON, L.featureGroup; grupy z własnym onAdd (siatka, radar, repeatery…) — przez ich onAdd
+      if (l.onAdd !== L.LayerGroup.prototype.onAdd && l.onAdd !== L.FeatureGroup.prototype.onAdd) l.onAdd(this); else l.eachLayer((c) => this.addLayer(c));
+      return this;
+    }
     l._renderer = { _updatePath: () => this._shape(l), _updateStyle: () => this._shape(l), _removePath: () => {}, _initPath: () => {}, _addPath: () => {} };
     if (l instanceof L.Marker) this._marker(l);
-    else if (l instanceof L.ImageOverlay) this._image(l);
+    else if (l instanceof L.ImageOverlay) this._gpu(l);
     else if (l instanceof L.Tooltip) this._tooltipLayer(l);
     else if (l instanceof L.Path) { if (l instanceof L.Circle) try { l._project(); } catch { /* bez rzutu */ } this._shape(l); }
     l.on && l.on('move', l.__glMove ||= () => (l instanceof L.Marker ? this._marker(l) : null));
@@ -123,10 +142,11 @@ export class GLMap {
   removeLayer(l) {
     if (!l || !this._layers.has(l)) return this;
     this._layers.delete(l);
-    if (l instanceof L.LayerGroup) l.eachLayer((c) => this.removeLayer(c));
+    if (l instanceof L.LayerGroup) { if (l.onRemove !== L.LayerGroup.prototype.onRemove && l.onRemove !== L.FeatureGroup.prototype.onRemove) l.onRemove(this); else l.eachLayer((c) => this.removeLayer(c)); }
+    if (l.__glIds || l.__glSrc) this._dropGpu(l);
+    this._pending = this._pending.filter((x) => x !== l);
     if (this._shapes.delete(l)) this._dirty = true;
     const ms = this._marks.get(l); if (ms) { for (const m of ms) m.remove(); this._marks.delete(l); }
-    if (l.__glImg) { const id = l.__glImg; if (this.gl.getLayer(id)) this.gl.removeLayer(id); if (this.gl.getSource(id)) this.gl.removeSource(id); l.__glImg = null; }
     if (l.__glMove) l.off('move', l.__glMove);
     l._map = null; this._kick();
     l.fire && l.fire('remove');   // Leaflet zamyka wtedy podpisy warstwy
@@ -232,7 +252,7 @@ export class GLMap {
     if (!this._layers.has(l)) return;
     const old = this._marks.get(l); if (old && old[0] && old[0]._mesarMarker) { old[0].setLngLat(coord(l.getLatLng())); return; }
     const o = l.options || {}, ic = (o.icon && o.icon.options) || {}, el = document.createElement('div');
-    el.className = 'leaflet-marker-icon ' + (ic.className || '') + (o.interactive === false ? '' : ' leaflet-interactive');
+    el.className = 'leaflet-marker-icon ' + (ic.className || '') + (o.interactive === false ? '' : ' leaflet-interactive') + (o.draggable ? ' leaflet-marker-draggable' : '');
     if (ic.html != null) { if (typeof ic.html === 'string') el.innerHTML = ic.html; else el.appendChild(ic.html); }
     const sz = ic.iconSize ? L.point(ic.iconSize) : null, an = ic.iconAnchor ? L.point(ic.iconAnchor) : sz ? sz.divideBy(2) : L.point(0, 0);
     if (sz) { el.style.width = sz.x + 'px'; el.style.height = sz.y + 'px'; }
@@ -268,9 +288,7 @@ export class GLMap {
     return m;
   }
   _image(l) {
-    if (!this._ready) { this.gl.once('load', () => this._image(l)); return; }
-    if (!this._layers.has(l)) return;
-    const b = l.getBounds(), id = 'img-' + (l.__glId ||= ++seq); l.__glImg = id;
+    const b = l.getBounds(), id = 'img-' + (l.__glId ||= ++seq); l.__glIds = [id]; l.__glSrc = [id];
     if (this.gl.getSource(id)) return;
     this.gl.addSource(id, { type: 'image', url: l._url, coordinates: [[b.getWest(), b.getNorth()], [b.getEast(), b.getNorth()], [b.getEast(), b.getSouth()], [b.getWest(), b.getSouth()]] });
     this.gl.addLayer({ id, type: 'raster', source: id, paint: { 'raster-opacity': l.options.opacity ?? 1, 'raster-fade-duration': 0, 'raster-resampling': 'nearest' } }, 's-fill');

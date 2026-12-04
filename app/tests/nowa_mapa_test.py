@@ -35,6 +35,21 @@ with sync_playwright() as p:
     t = c.locator('#side').inner_text()
     assert '3 / 5' in t or 'Rysuję… 3' in c.locator('body').inner_text(), t[:300]
     c.keyboard.press('Escape')
+    # nakładki: siatka 250 m, warstwa z pliku (GeoJSON), Bank Danych o Lasach (WMS z GetCapabilities), radar
+    c.click('.rail [data-go=mapa]'); c.wait_for_timeout(800)
+    c.evaluate("""import('./js/maps.js').then((m) => {
+      localStorage.setItem('mesar.userLayers', JSON.stringify([{ id: 'u1', name: 'test', color: '#ff00ff', gj: { type: 'FeatureCollection', features: [{ type: 'Feature', properties: { name: 'Trasa' }, geometry: { type: 'LineString', coordinates: [[19.0, 49.78], [19.02, 49.79]] } }] } }]));
+      localStorage.setItem('mesar.wmsLayers:' + m.OVERLAYS.bdl.url, JSON.stringify('0'));
+      m.setMapCfg({ ...m.mapCfg(), over: ['grid250', 'user:u1', 'bdl'] }); window.mesarMap.applyLayers(); })""")
+    c.wait_for_timeout(2500)
+    st = c.evaluate("(() => { const g = window.mesarMap.gl, ls = g.getStyle().layers.map((l) => l.id); return { raster: ls.filter((x) => /^t\\d+/.test(x)).length, lines: g.querySourceFeatures('s-line').length }; })()")
+    assert st['raster'] >= 2 and st['lines'] >= 5, st   # podkład + BDL; linie siatki i trasy z pliku
+    # kompas: obrót → przycisk aktywny; klik → północ u góry
+    c.evaluate("window.mesarMap.gl.setBearing(40)"); c.wait_for_timeout(300)
+    assert c.locator('[data-ms=north].on').count() == 1, 'kompas nie pokazuje obrotu'
+    c.click('[data-ms=north]'); c.wait_for_timeout(800)
+    assert abs(c.evaluate('window.mesarMap.getBearing()')) < 0.5, 'kompas nie wrócił na północ'
+    c.screenshot(path=os.path.join(T, 'out', 'nowa_mapa_nakladki.png'))
     assert not errs, errs
     br.close()
 srv.shutdown(); print('NOWA MAPA OK')
