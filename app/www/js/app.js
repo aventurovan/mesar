@@ -87,8 +87,9 @@ net.on('text', ({ from, text }) => {
   if (me.isCmd && !h.radio && S.connected) setTimeout(() => { if (!(heard.get(text) || {}).radio) bridgeToRadio(text); }, 3000); // most: internet → radio
 });
 let netState = null;
-net.on('change', () => { updTransport(); if (NS.state !== netState || screen === 'ustawienia' || dtab === 'ustawienia') { netState = NS.state; render(); } });
-session.on('change', () => { updTransport(); render(); });
+let netSig = '';
+net.on('change', () => { updTransport(); const sig = NS.state + ':' + (NS.peers || 0), ch = sig !== netSig; netSig = sig; if (NS.state !== netState || ch) { netState = NS.state; render(ch && setForce()); } });
+session.on('change', () => { updTransport(); render(setForce()); });
 setTimeout(() => { startNet(channelCfg().secret); applyGroupChannel(); }, 0);
 /* klucz kanału z konta: gdy serwer ma inny niż zapisany w telefonie — przyjmij go (i wpisz do radia) */
 async function applyGroupChannel() {
@@ -137,7 +138,8 @@ gps.on('fix', (p) => {
   if (demo.on) return;
   setMyPos({ lat: p.lat, lon: p.lon, alt: p.alt || 0, acc: p.acc, src: p.src, bat: battPct() ?? phoneBatt, pbat: phoneBatt, batRadio: battPct() != null });
 });
-gps.on('change', () => { if (screen === 'ustawienia' || dtab === 'ustawienia') render(); });
+let gpsSetAt = 0;
+gps.on('change', () => { if ((screen === 'ustawienia' || dtab === 'ustawienia') && Date.now() - gpsSetAt > 15000) { gpsSetAt = Date.now(); render(setForce()); } });   // stan pozycji w ustawieniach: najwyżej co 15 s
 let phoneBatt = null;
 navigator.getBattery?.().then((b) => { const f = () => { phoneBatt = Math.round(b.level * 100); }; f(); b.addEventListener('levelchange', f); });
 /* iPhone nie ma navigator.getBattery — bateria telefonu z wtyczki Capacitora (Device) */
@@ -3112,6 +3114,13 @@ function render(force) {
     return;
   }
   if (!force && me.isCmd && dtab === 'pulpit' && render.key === 'pulpit' && $('pgrid')) { pRefresh(); return; }
+  /* Ustawienia: zwykłe odświeżenie danych akcji (pakiety, w demo co 3 s) NIE przebudowuje strony — inaczej migała.
+     Odświeżamy tylko znaczki w nagłówku i pasek alarmów; zdarzenia, które zmieniają treść ustawień, wołają render(setForce()). */
+  if (!force && render.key === 'ustawienia' && (me.isCmd ? dtab : screen) === 'ustawienia' && app.querySelector('.card')) {
+    if ($('hdrChips')) $('hdrChips').innerHTML = hdrChips();
+    if ($('alarmBar')) { $('alarmBar').innerHTML = alarmBar(); bindAlarm(); }
+    return;
+  }
   if (focus && !force) return;
   if (!force && Date.now() - lastFull < 300) { clearTimeout(render.t); render.t = setTimeout(() => render(), 300); return; }
   lastFull = Date.now();
@@ -3417,12 +3426,13 @@ function roleChooser() {
 applyTheme();
 startPhone();
 startCarLink(() => !!A.action && !me.isCmd);
-car.on('change', () => render());
+car.on('change', () => render(setForce()));
 rcfg.on('change', () => { if (me.isCmd ? dtab === 'ustawienia' : screen === 'ustawienia') render(true); });
 let drT = 0;
-drones.on('change', () => { if (Date.now() - drT > 1000) { drT = Date.now(); if (dtab === 'ustawienia' && me.isCmd) { const a = document.activeElement; if (!(a && a.dataset && a.dataset.drname)) render(); } else render(); } });
+let drSig = '';
+drones.on('change', () => { if (Date.now() - drT > 1000) { drT = Date.now(); if (dtab === 'ustawienia' && me.isCmd) { const sig = DR.state + ':' + activeDrones(5 * 60e3).map((d) => d.id || d.sn || '').join(','); if (sig !== drSig) { drSig = sig; render(setForce()); } } else render(); } });   // w ustawieniach: tylko gdy zmienił się stan odbiornika albo lista dronów
 saria.on('plan', (v) => toast(`SARIA: nowa wersja planu (${v})`, 5000));
-saria.on('change', () => { if (me.isCmd && ['wywiad', 'ustawienia', 'mapa', 'sektory'].includes(dtab)) render(); });
+saria.on('change', () => { if (me.isCmd && ['wywiad', 'ustawienia', 'mapa', 'sektory'].includes(dtab)) render(dtab === 'ustawienia' && setForce()); });
 sar.on('log', (e) => { if (me.isCmd && sariaCfg().auto && (isClue(e.code) || e.code === REPORT.FOUND) && e.lat != null && e.seq != null) sendObservation(e, teamOf(e.id) ? teamName(teamOf(e.id)) : '').catch(() => {}); });
 photos.on('change', () => { if (me.isCmd && dtab === 'znaleziska') render(true); });
 osm.on('change', () => { if (me.isCmd && ['mapa', 'sektory'].includes(dtab)) { updateMap(); const b = $('osmBtn'); if (b) { const n = OS.on ? OS.list.length : 0; b.classList.toggle('on', !!n); b.textContent = 'Obiekty OSM' + (n ? ' · ' + n : ''); } } });
@@ -3457,6 +3467,8 @@ sar.on('debrief', (d) => {
 });
 /* otwarta lista rozwijana albo pole w trakcie pisania: nie przebudowujemy ekranu (lista by się zamknęła) */
 const typing = () => { const a = document.activeElement; return !!a && ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName) && app.contains(a); };
+/* ustawienia: przebuduj stronę, bo zmieniło się coś, co na niej widać (radio, internet, przekaźnik, SARIA) — ale nie w trakcie pisania */
+const setForce = () => (me.isCmd ? dtab : screen) === 'ustawienia' && !typing();
 guests.on('change', () => { if (me.isCmd && ['zespoly', 'mapa'].includes(dtab)) render(dtab === 'zespoly' && !typing()); });
 guests.on('pending', (gid) => { if (me.isCmd) { toast(`Zgłoszenie gościa: ${guestName(gid)} — zatwierdź w Zespołach`, 6000); beep(1); } });
 guests.on('event', (e) => { if (me.isCmd) toast(`Gość ${guestName(e.gid)}: ${e.kind === 'znalezisko' ? 'ZNALEZISKO ' : ''}${e.text || ''}`, 6000); });

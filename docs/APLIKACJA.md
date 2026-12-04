@@ -485,3 +485,11 @@ Na telefonie (ratownik, wąski ekran) bez zmian: jedna lista.
 - **Testy wymagające serwera**: `net_test.py`, `guests_e2e.py`, `locator_e2e.py`, `ekrany_net_e2e.py` potrzebują
   `npx wrangler dev --port 8788 --local` w katalogu `server/`. `net_test` z serwerem przechodzi; bez niego pada na czekaniu
   na znaczek „Internet” — to nie błąd aplikacji. `guests_e2e` dodatkowo wymaga konfiguracji poczty testowej (`/auth/forgot` ma zwrócić link).
+
+### Ustawienia nie migają przy danych akcji (4.12.2026)
+
+W demo (pakiety co 3 s, dron co sekundę) każda zmiana danych przebudowywała całą stronę ustawień — strona migała.
+Teraz zwykłe `render()` na ustawieniach odświeża tylko znaczki w nagłówku i pasek alarmów. Stronę przebudowują wyłącznie zdarzenia,
+które zmieniają jej treść, przez `render(setForce())`: radio (`session`), internet (gdy zmieni się stan albo liczba urządzeń),
+przekaźnik wozu, SARIA, pozycja (najwyżej co 15 s) i odbiornik dronów (gdy zmieni się jego stan albo lista dronów).
+`setForce()` nie wymusza przebudowy, gdy kursor jest w polu albo otwarta jest lista. Test: `app/tests/lista_test.py`.

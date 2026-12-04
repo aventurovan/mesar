@@ -13,6 +13,11 @@ with sync_playwright() as p:
     c.click('#fullDemoBtn'); c.wait_for_timeout(9000); c.click('.dtabs [data-go=zespoly]'); c.wait_for_timeout(800)
     r = c.evaluate("() => { const s = [...document.querySelectorAll('#app select')].filter((x) => x.offsetParent)[0]; if (!s) return 'brak'; s.focus(); return new Promise((res) => setTimeout(() => res(s.isConnected ? 'ok' : 'zniknęła'), 7000)); }")
     assert r == 'ok', r
+    # ustawienia w trakcie demo nie migają: strona nie jest przebudowywana przy każdym pakiecie
+    c.click('.dhead [data-go=ustawienia]'); c.wait_for_timeout(5000)   # pierwsze odświeżenie listy dronów w ustawieniach jest dozwolone
+    c.evaluate("document.querySelector('#app .card').dataset.mark = '1'; window.__n = 0; new MutationObserver((m) => { window.__n += m.length; }).observe(document.querySelector('.setbody') || document.querySelector('#app .pad'), { childList: true, subtree: true })")
+    c.wait_for_timeout(7000)
+    assert c.evaluate("document.querySelector('#app .card').dataset.mark") == '1' and c.evaluate("window.__n") == 0, c.evaluate("window.__n")
     assert not errs, errs
     b.close()
 srv.shutdown(); print('LISTA OK')
