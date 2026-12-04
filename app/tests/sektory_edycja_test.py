@@ -33,6 +33,10 @@ with sync_playwright() as p:
     before = c.evaluate(f"JSON.stringify({secs}.find(x=>x[0]=={first})[1].points)")
     c.mouse.move(box['x'] + 12, box['y'] + 12); c.mouse.down(); c.mouse.move(box['x'] + 40, box['y'] + 30, steps=6); c.mouse.up(); c.wait_for_timeout(400)
     assert 'czeka' in c.inner_text('#app'), 'brak informacji o niezapisanej zmianie kształtu'
+    # napis przycisku zależy od przydziału: bez zespołu „Zapisz sektor”, z zespołem „Zapisz i wyślij do …”
+    c.click('[data-edteam="0"]'); c.wait_for_timeout(200); assert c.inner_text('#secSend') == 'Zapisz sektor', c.inner_text('#secSend')
+    tb = c.locator('[data-edteam]:not([data-edteam="0"])').first; nm = tb.inner_text(); tb.click(); c.wait_for_timeout(200)
+    assert c.inner_text('#secSend') == 'Zapisz i wyślij do ' + nm, c.inner_text('#secSend')
     c.click('#secSend'); c.wait_for_timeout(800)
     after = c.evaluate(f"JSON.stringify({secs}.find(x=>x[0]=={first})[1].points)"); assert after != before, 'narożnik się nie przesunął'
     # połączenie z nowo powstałym

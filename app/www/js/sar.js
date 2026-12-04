@@ -119,12 +119,20 @@ function logEntry(e) { const x = { ts: now(), ...e }; A.log.push(x); sar.emit('l
 export async function startAction({ name, lat, lon, interval = 60 }) {
   const id = Math.floor(Math.random() * 65535) + 1;
   A.action = { id, name, baseLat: +lat.toFixed(6), baseLon: +lon.toFixed(6), interval, joined: true, startedAt: now() };
+  const planned = [...A.sectors.values()].filter((s) => s.planned);   // sektory narysowane przed akcją zostają i idą radiem po starcie
   A.log = []; A.gaps = []; A.sectors.clear(); A.members.clear(); A.tasks.clear(); A.clueMeta = {}; A.alarms = []; A.approved.clear(); A.pending.clear(); keepMe();
+  for (const s of planned) { delete s.planned; A.sectors.set(s.no, s); }
   for (const t of A.teams.values()) { t.status = REPORT.ST_READY; t.statusAt = now(); } // skład zespołów zostaje z poprzedniej akcji / odprawy
   changed();
   await announce();
   logEntry({ id: me.id, kind: 'akcja', text: `Start akcji „${name}”` });
   changed();
+  // zaplanowane sektory: po jednym co 2 s (po ramce AKCJA, żeby radia znały punkt bazowy)
+  planned.forEach((s, i) => setTimeout(() => {
+    if (!A.action || !A.sectors.has(s.no)) return;
+    tx({ type: T.SECTOR, no: s.no, team: s.team || 0, points: s.points }).then(() => { if (s.team) sar.emit('assigned', A.sectors.get(s.no)); if (s.status) return tx({ type: T.SECTOR_STATUS, no: s.no, status: s.status, pct: 0 }); }).catch(() => {});
+  }, 2000 * (i + 1)));
+  if (planned.length) logEntry({ id: me.id, kind: 'akcja', text: `Wysyłam zaplanowane sektory: ${planned.length}` });
 }
 export async function announce(end = false) {
   if (!A.action) return;
@@ -317,10 +325,14 @@ export async function apel() {
 }
 
 /* ---------- sektory (dowódca) ---------- */
+/* Sektory można rysować przed startem akcji (planowanie): bez akcji nie ma punktu bazowego, od którego ramka SEKTOR liczy
+   narożniki, więc sektor zostaje tylko w aplikacji (planned) i idzie radiem zaraz po rozpoczęciu akcji (startAction). */
+export const hasAction = () => !!A.action;
 export async function sendSector(sec) {
   const prevTeam = (A.sectors.get(sec.no) || {}).team || 0;
-  A.sectors.set(sec.no, { status: 0, pct: 0, ...A.sectors.get(sec.no), ...sec });
+  A.sectors.set(sec.no, { status: 0, pct: 0, ...A.sectors.get(sec.no), ...sec, ...(A.action ? {} : { planned: true }) });
   changed();
+  if (!A.action) return;
   if ((sec.team || 0) && (sec.team || 0) !== prevTeam) sar.emit('assigned', A.sectors.get(sec.no));
   await tx({ type: T.SECTOR, no: sec.no, team: sec.team || 0, points: sec.points });
 }
@@ -328,11 +340,13 @@ export async function sendSector(sec) {
 export async function deleteSector(no) {
   if (!A.sectors.has(no)) return;
   A.sectors.delete(no); A.tasks.delete(no); changed();
+  if (!A.action) return;
   await tx({ type: T.SECTOR, no, team: 0, points: [] });
 }
 export async function sectorStatus(no, status, pct = 0) {
   const s = A.sectors.get(no); if (s) { s.status = status; s.pct = pct; }
   changed();
+  if (!A.action) return;
   await tx({ type: T.SECTOR_STATUS, no, status, pct });
 }
 

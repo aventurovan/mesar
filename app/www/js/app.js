@@ -2155,10 +2155,10 @@ function lineSide(el) {
   el.querySelectorAll('[data-ls]').forEach((b) => (b.onclick = () => { lineSeg = +b.dataset.ls; updateMap(); renderSide(); }));
   el.querySelector('#lineCancel').onclick = () => { linePts = null; render(true); };
   el.querySelector('#lineGo').onclick = () => act(async () => {
-    if (!confirm(`Utworzyć ${polys.length} sektorów wzdłuż linii i wysłać je radiem?`)) return;
+    if (!confirm(A.action ? `Utworzyć ${polys.length} sektorów wzdłuż linii i wysłać je radiem?` : `Utworzyć ${polys.length} sektorów wzdłuż linii? Akcja jeszcze nie trwa — pójdą radiem po jej rozpoczęciu.`)) return;
     let no = Math.max(0, ...A.sectors.keys());
     for (const q of polys) { no++; await sendSector({ no, team: 0, points: q }); }
-    linePts = null; toast(`Utworzono ${polys.length} sektorów`, 2500); render(true);
+    linePts = null; toast(A.action ? `Utworzono ${polys.length} sektorów` : `Utworzono ${polys.length} sektorów — pójdą radiem po rozpoczęciu akcji`, 3000); render(true);
   });
 }
 function renderSide() {
@@ -2218,7 +2218,8 @@ function renderSide() {
     <button class="btn small" id="secDel">Usuń sektor</button>`}
     <div style="flex:1"></div>
     <div class="t12 muted">Przez radio idzie maks. 5 narożników.</div>
-    <div class="row"><button class="btn small" id="secCancel">Anuluj</button><button class="btn acc grow" id="secSend" ${pts.length < 3 ? 'disabled' : ''}>Zapisz i wyślij do zespołu</button></div>`;
+    <div class="row"><button class="btn small" id="secCancel">Anuluj</button><button class="btn acc grow" id="secSend" ${pts.length < 3 ? 'disabled' : ''}>${edit.team && A.action ? 'Zapisz i wyślij do ' + esc(teamName(edit.team)) : 'Zapisz sektor'}</button></div>
+    ${!A.action ? '<div class="t12 muted">Akcja jeszcze nie trwa — sektor zostaje w aplikacji (plan) i pójdzie radiem do wszystkich zaraz po rozpoczęciu akcji.</div>' : edit.team ? '' : '<div class="t12 muted">Bez zespołu: obrys pojawi się na mapach, ale nikt nie dostanie przydziału. Zespół wybierzesz później.</div>'}`;
   el.querySelectorAll('[data-edst]').forEach((b) => (b.onclick = () => { edit.status = +b.dataset.edst; renderSide(); }));
   el.querySelectorAll('[data-edteam]').forEach((b) => (b.onclick = () => { edit.team = +b.dataset.edteam; renderSide(); }));
   $('secCancel').onclick = () => { drawPts = null; selSector = null; edit = null; render(true); };
@@ -2251,7 +2252,7 @@ function renderSide() {
     else if (team !== (s.team || 0) || edit.points) await sendSector({ ...s, team, points: edit.points || s.points });
     if (st !== (drawing ? 0 : s.status)) await sectorStatus(no, st, A.sectors.get(no)?.pct || 0);
     else if (drawing && st) await sectorStatus(no, st);
-    selSector = null; edit = null; toast(`Wysłano ${secName(no)}`, 2000); render(true);
+    selSector = null; edit = null; toast(!A.action ? `Zapisano ${secName(no)} — pójdzie radiem po rozpoczęciu akcji` : team ? `Wysłano ${secName(no)} do ${teamName(team)}` : `Zapisano ${secName(no)} — bez zespołu`, 3000); render(true);
   });
 }
 

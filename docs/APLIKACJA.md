@@ -222,7 +222,7 @@ Firmware 0.2.0 radia ThinkNode M1 wysyła dwa nowe kody, które aplikacja rozumi
 ## Edycja sektorów (dowódca → Sektory, 3.12.2026)
 
 Po wybraniu sektora na mapie:
-- **Przesuwanie narożników:** przeciągnij białe kółko narożnika; zmiana idzie do zespołów po „Zapisz i wyślij do zespołu”.
+- **Przesuwanie narożników:** przeciągnij białe kółko narożnika; zmiana idzie do zespołów po „Zapisz sektor” / „Zapisz i wyślij do zespołu”.
 - **Podziel:** linią przez środek sektora — „zachód | wschód” albo „północ | południe”. Pierwsza część zachowuje numer i przydział, druga dostaje kolejny wolny numer bez przydziału.
 - **Połącz z:** wybrany sektor przejmuje obrys obu (obrys wypukły, do 5 narożników — może objąć trochę więcej niż suma), drugi sektor znika. Sektorów z różnych zadań SARIA nie łączy.
 - **Usuń sektor:** kasuje sektor u dowódcy i u zespołów (ramka SEKTOR bez narożników).
@@ -493,3 +493,20 @@ Teraz zwykłe `render()` na ustawieniach odświeża tylko znaczki w nagłówku i
 które zmieniają jej treść, przez `render(setForce())`: radio (`session`), internet (gdy zmieni się stan albo liczba urządzeń),
 przekaźnik wozu, SARIA, pozycja (najwyżej co 15 s) i odbiornik dronów (gdy zmieni się jego stan albo lista dronów).
 `setForce()` nie wymusza przebudowy, gdy kursor jest w polu albo otwarta jest lista. Test: `app/tests/lista_test.py`.
+
+### Przycisk zapisu sektora (4.12.2026)
+
+Napis zależy od przydziału: „Zapisz sektor” przy „Nikt” (obrys idzie kanałem akcji na mapy, ale nikt nie dostaje przydziału)
+albo „Zapisz i wyślij do <zespół>”. Wcześniej zawsze było „Zapisz i wyślij do zespołu”, co sugerowało, że sektor trzeba od razu przydzielić.
+
+### Sektory przed startem akcji — plan (4.12.2026)
+
+Błąd: rysowanie sektora albo pasa wzdłuż linii, gdy akcja jeszcze nie trwała, kończyło się komunikatem
+„Cannot read properties of null (reading 'lon')”. Ramka SEKTOR liczy narożniki względem punktu bazowego akcji, a bez akcji go nie ma.
+Sektor zapisywał się tylko lokalnie, a pętla pasa przerywała się na pierwszym sektorze.
+
+Teraz bez akcji sektor jest **planem**: `sendSector`, `sectorStatus` i `deleteSector` zapisują zmianę w aplikacji (flaga `planned`)
+i nic nie wysyłają. `startAction` zachowuje sektory z planu (resztę czyści jak dotąd), a po ramce AKCJA wysyła je po jednym co 2 s
+(z przydziałem i stanem, jeśli były ustawione). Przycisk w panelu sektora brzmi wtedy „Zapisz sektor”, z dopiskiem, że sektor pójdzie
+radiem po rozpoczęciu akcji. Sektory narysowane przed tą poprawką nie mają flagi planu — przy starcie akcji znikną.
+Test: `app/tests/sektory_plan_test.py`.
