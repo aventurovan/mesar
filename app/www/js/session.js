@@ -1,10 +1,10 @@
 /* MeSAR — sesja z radiem companion MeshCore (uproszczona wersja radio.js + chat.js z MeshSpeed).
  * Powitanie, bateria, kanał akcji w radiu, pobieranie i wysyłanie wiadomości kanałowych. */
 import { ble, send } from './ble.js';
-import { cmd, RESP, PUSH, parseSelfInfo, parseDeviceInfo, parseBattery } from './protocol.js';
+import { cmd, RESP, PUSH, parseSelfInfo, parseDeviceInfo, parseBattery, parseContactMsg } from './protocol.js';
 import { Emitter, store, sleep, hex, s8, cstr } from './util.js';
 
-export const session = new Emitter(); // zdarzenia: change, chmsg, log
+export const session = new Emitter(); // zdarzenia: change, chmsg, log, cli, ready
 export const S = { connected: false, self: null, dev: null, battMv: null, channelIdx: null, channelOk: false, lastRx: 0 };
 const log = (m) => session.emit('log', m);
 const changed = () => session.emit('change', S);
@@ -12,7 +12,7 @@ const enc = new TextEncoder();
 
 /* ---------- pytanie → odpowiedź (jedno naraz, jak w MeshSpeed) ---------- */
 const waiters = [];
-function waitFrame(pred, ms = 3000) {
+export function waitFrame(pred, ms = 3000) {
   let w;
   const p = new Promise((res, rej) => { w = { pred, res, t: setTimeout(() => { waiters.splice(waiters.indexOf(w), 1); rej(new Error('brak odpowiedzi radia')); }, ms) }; waiters.push(w); });
   p.catch(() => {});
@@ -118,7 +118,8 @@ export async function syncMessages() {
     for (let n = 0; n < 500 && S.connected; n++) {
       const b = await ask(Uint8Array.of(10), [RESP.CONTACT_MSG_V3, RESP.CHANNEL_MSG_V3, RESP.NO_MORE_MESSAGES, RESP.ERR, 7, 8, 27], 6000);
       if (b[0] === RESP.CHANNEL_MSG_V3) onChannelMsg(b);
-      else if (b[0] === RESP.CONTACT_MSG_V3 || b[0] === 27 || b[0] === 7 || b[0] === 8) continue;
+      else if (b[0] === RESP.CONTACT_MSG_V3) { const m = parseContactMsg(b); if (m && m.type === 1) session.emit('cli', m); } // odpowiedź CLI przekaźnika (Ustawienia → Przekaźnik wozu); zwykłych wiadomości prywatnych MeSAR nie używa
+      else if (b[0] === 27 || b[0] === 7 || b[0] === 8) continue;
       else break;
     }
   } catch (e) { log('Pobieranie wiadomości: ' + e.message); }

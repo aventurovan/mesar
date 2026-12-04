@@ -389,3 +389,43 @@ domyślne w `RULES_DEF` w `sar.js`). Dotyczą stanowiska dowódcy, nie idą radi
 
 Nie ma (inaczej niż w SAR TRACK): pomijania małych luk w pokryciu (pokrycie liczymy siatką, bez wielokątów luk),
 osobnego progu „GPS nieaktualny” i wymuszania dźwięków na telefonach ratowników. Test: `app/tests/reguly_test.py`.
+
+### Ustawienia radia (companion) i przekaźnika wozu (4.12.2026)
+
+Dwie karty w Ustawieniach dowódcy, grupa „Radio i łączność” (ratownik ich nie widzi). Kod: `app/www/js/radiocfg.js`,
+ramki w `protocol.js` (`cmd.setName`, `setLatLon`, `setTxPower`, `setOther`, `setVar`, `getTime`, `reboot`, `login`, `cli`, `resetPath`).
+
+**Preset radia (częstotliwość, pasmo, SF, CR) jest tylko do odczytu** — w obu kartach. Aplikacja nie ma ramki
+`CMD_SET_RADIO_PARAMS` (11) ani `CMD_SET_TUNING_PARAMS` (21), a w CLI przekaźnika odrzuca `set radio`, `set freq`,
+`set extra.sf`, `tempradio` (oraz `get/set prv.key`). Preset jest wspólny dla sieci i siedzi w firmware.
+
+**Ustawienia radia (companion)** — radio podłączone do aplikacji:
+
+| Co | Ramka | Uwagi |
+|---|---|---|
+| Nazwa | CMD 8 | do 31 bajtów |
+| Pozycja | CMD 14 (lat/lon ×1e6) | ręcznie albo „wstaw pozycję tego urządzenia” |
+| Advert lokalny / flood | CMD 7 (0/1) | |
+| Pozycja w advercie, telemetria (bateria/pozycja/czujniki), kontakty tylko ręcznie, multi ACK | CMD 38 | wysyłamy komplet: bieżące wartości z SELF_INFO + zmienione pole |
+| GPS radia, `gps_interval`, inne zmienne firmware | CMD 40 / 41 | `sar_*` są zastrzeżone dla aplikacji (`pushSarVars`) — tylko podgląd |
+| Zegar: odczyt i ustawienie | CMD 5 / 6 | MeshCore nie cofa czasu — wtedy komunikat, żeby zrestartować radio |
+| Moc nadawania | CMD 12 | od −9 do `txMax` z SELF_INFO |
+| Restart | CMD 19 + „reboot” | |
+
+Pozycja w advercie domyślnie „Nie wysyłaj”: advert jest jawny, a pozycje ratowników idą tylko kanałem akcji.
+
+**Przekaźnik wozu — ustawienia**: logowanie hasłem administratora (CMD 26 → push 0x85/0x86; najpierw zapamiętaną trasą 12 s,
+potem `CMD_RESET_PATH` 13 i flood 30 s), dalej polecenia CLI jako wiadomość typu 1 do kontaktu (`[2][1][0][czas][prefiks 6][tekst]`).
+Odpowiedzi przychodzą kolejką wiadomości radia: `session.syncMessages()` emituje teraz zdarzenie `cli` dla `CONTACT_MSG_V3` typu 1
+(wcześniej takie ramki były pomijane). Pytania idą po kolei, bo odpowiedź nie niesie polecenia.
+
+- Odczyt (`get …`): name, lat, lon, advert.loc, advert.interval, flood.advert.interval, repeat, flood.max, tx + `gps`, `clock`, `ver`, `sar`.
+  To kilkanaście pytań radiem — robić przed akcją.
+- Zapis (`set …`) tylko dla pól z listy `RPT_FIELDS`, z walidacją zakresów po stronie aplikacji.
+- Przyciski: advert lokalny/flood, `clock sync`, `gps on|off`, `gps setloc`, `sar mode osp|high|car`, `sar on|off`, `sar auto on|off`, restart.
+- „Inne polecenie” — dowolne CLI poza zablokowanymi wyżej.
+
+Hasło administratora żyje tylko w pamięci aplikacji (zmienna w module) do jej zamknięcia: nie trafia do `localStorage`,
+dziennika ani podglądu poleceń. W podglądzie maskowane są też `password …`, `set guest.password …`, `set ro.password …` i `sar channel …`.
+
+Test: `app/tests/radiocfg_test.py` (atrapa radia `window.__MS_MOCK_BLE`). Nie sprawdzone na prawdziwym radiu i przekaźniku.

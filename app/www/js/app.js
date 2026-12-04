@@ -38,6 +38,7 @@ import { screens, SCR, initScreens, addLink, removeLink, screenUrl, pairScreen, 
 import { osm, OS, OSM_CATS, OSM_PRESETS, presetFor, catOf, setOsmCats, setOsmOn, clearOsm, loadOsm, localJson, osmTitle, TAG_PL, osmUrl, osmEditUrl } from './osm.js';
 import { notify, N as NT, notifCfg, setNotifCfg, initNotify, askNotify, push as pushNote, keepScreen, refreshKeep } from './notify.js';
 import { car, C, setCarRpt, loadRepeaters, pingCar, startCarLink, snrClass, fmtDb, carRptPos } from './carlink.js';
+import { rcfg, RC, RP as RPT, RPT_FIELDS, readCompanion, clockDrift, setName as rcSetName, setPosition as rcSetPos, setTxPower as rcSetTx, otherParams, setOther as rcSetOther, setVar as rcSetVar, sendAdvert as rcAdvert, syncClock as rcSyncClock, rebootCompanion, loginRpt, logoutRpt, readRpt, setRptField, rptCmd, rebootRpt, cliBlocked } from './radiocfg.js';
 
 const $ = (id) => document.getElementById(id);
 const app = $('app'), tabsEl = $('tabs');
@@ -1133,6 +1134,92 @@ function scrSlady() {
   </div></div>`;
 }
 
+
+/* ---------- ustawienia companiona i przekaźnika wozu (dowódca) — bez presetu radia ---------- */
+const rcDraft = {};   // pola w trakcie edycji (przetrwają przerysowanie ekranu)
+const rcV = (k, cur) => (k in rcDraft ? rcDraft[k] : cur ?? '');
+const rcIn = (k, cur, attrs = '') => `<input data-rc="${k}" value="${esc(String(rcV(k, cur)))}" ${attrs}>`;
+const rcSel = (k, cur, opts) => `<select data-rcs="${k}">${opts.map(([v, n]) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
+const rcChk = (k, on, label) => `<label class="row" style="gap:10px;align-items:center"><input type="checkbox" data-rcc="${k}" ${on ? 'checked' : ''} style="width:22px;height:22px;min-height:0;flex:none"><span class="t13">${label}</span></label>`;
+const presetTxt = () => (S.self && S.self.sf ? `${(S.self.freqKhz / 1000).toFixed(3)} MHz · BW ${S.self.bwHz / 1000} kHz · SF${S.self.sf} · CR${S.self.cr}` : '—');
+function radioCfgCard() {
+  if (!me.isCmd) return '';
+  const head = '<div class="sec">Ustawienia radia (companion)</div>';
+  if (!S.connected || !S.self) return `<div class="card" id="rcCard">${head}<div class="t13 muted">Połącz radio dowódcy, żeby zmienić jego nazwę, pozycję, GPS, adverty i zegar. Presetu radia (częstotliwość, pasmo, SF, CR) aplikacja nie zmienia.</div></div>`;
+  const s = S.self, o = otherParams(), v = RC.vars, d = clockDrift(), busy = RC.busy ? 'disabled' : '';
+  const tel = [[0, 'Nie'], [1, 'Wybranym kontaktom'], [2, 'Wszystkim']];
+  const extra = v ? Object.keys(v).filter((k) => !/^sar_/i.test(k) && k !== 'gps' && k !== 'gps_interval') : [];
+  const sarVars = v ? Object.keys(v).filter((k) => /^sar_/i.test(k)) : [];
+  return `<div class="card" id="rcCard">${head}
+    <div class="t12 muted">${esc(S.dev?.model || 'Radio')}${S.dev?.version ? ' · ' + esc(S.dev.version) : ''} · klucz ${esc(s.pubKey.slice(0, 8).toUpperCase())}<br>Preset radia: <b>${presetTxt()}</b> — tylko do odczytu, wspólny dla całej sieci (zmienia się go w firmware).</div>
+    <div class="row"><button class="btn small grow" id="rcRead" ${busy}>${RC.busy ? esc(RC.busy) : RC.readAt ? 'Odczytaj ponownie' : 'Odczytaj z radia (GPS, zegar)'}</button></div>
+    <div class="field"><label>Nazwa radia (widać ją w advertach)</label><div class="row">${rcIn('name', s.name, 'maxlength="31" id="rcName"')}<button class="btn small" id="rcNameSave" ${busy}>Zapisz</button></div></div>
+    <div class="field"><label>Pozycja radia (do advertu i jako pozycja stała)</label><div class="row">${rcIn('lat', s.hasPos ? s.lat.toFixed(6) : '', 'inputmode="decimal" placeholder="szer. 49.8123" id="rcLat" aria-label="Szerokość"')}${rcIn('lon', s.hasPos ? s.lon.toFixed(6) : '', 'inputmode="decimal" placeholder="dług. 19.0456" id="rcLon" aria-label="Długość"')}</div>
+      <div class="row"><button class="btn small grow" id="rcPosGps" ${pos.lat != null ? '' : 'disabled'}>Wstaw pozycję tego urządzenia</button><button class="btn small grow" id="rcPosSave" ${busy}>Zapisz pozycję</button></div></div>
+    <div class="sec" style="margin-top:6px">Adverty</div>
+    <div class="row"><button class="btn small grow" id="rcAdv0" ${busy}>Wyślij advert lokalny</button><button class="btn small grow" id="rcAdv1" ${busy}>Wyślij advert flood</button></div>
+    <div class="field"><label>Pozycja w advercie</label>${rcSel('advLoc', o.advLoc ? 1 : 0, [[0, 'Nie wysyłaj (zalecane)'], [1, 'Wysyłaj pozycję radia']])}</div>
+    <div class="t12 muted">Advert nie jest szyfrowany — odczyta go każde radio MeshCore w zasięgu. Pozycje ratowników idą wyłącznie kanałem akcji, więc w radiach ratowników zostaw „Nie wysyłaj”.</div>
+    <div class="sec" style="margin-top:6px">GPS radia</div>
+    ${v == null ? '<div class="t13 muted">Naciśnij „Odczytaj z radia”, żeby zobaczyć GPS i zegar.</div>' : 'gps' in v ? `${rcChk('gps', v.gps === '1', 'GPS w radiu włączony')}
+      ${'gps_interval' in v ? `<div class="field"><label>Odświeżanie pozycji z GPS radia (s, 0 = bez automatu)</label><div class="row">${rcIn('gps_interval', v.gps_interval, 'type="number" min="0" max="86400" inputmode="numeric" id="rcGpsInt"')}<button class="btn small" id="rcGpsIntSave" ${busy}>Zapisz</button></div></div>` : ''}` : '<div class="t13 muted">To radio nie zgłasza GPS.</div>'}
+    <div class="sec" style="margin-top:6px">Zegar</div>
+    <div class="row between"><span class="t13">${RC.time ? `Radio: <b>${hhmm(RC.time * 1000 + (Date.now() - RC.timeAt))}</b> · różnica <b class="${Math.abs(d) > 30 ? 'warn' : 'ok'}">${d > 0 ? '+' : ''}${d} s</b>` : 'Zegar radia: nie odczytano'}</span><button class="btn small" id="rcClock" ${busy}>Ustaw czas z tego urządzenia</button></div>
+    <div class="sec" style="margin-top:6px">Telemetria i kontakty</div>
+    <div class="rulegrid">
+      <label class="rule"><span>Bateria i stan — komu</span>${rcSel('telBase', o.telBase, tel)}</label>
+      <label class="rule"><span>Pozycja — komu</span>${rcSel('telLoc', o.telLoc, tel)}</label>
+      <label class="rule"><span>Czujniki — komu</span>${rcSel('telEnv', o.telEnv, tel)}</label>
+    </div>
+    ${rcChk('manualAdd', o.manualAdd, 'Nowe kontakty dodawaj tylko ręcznie (bez automatu z advertów)')}
+    ${rcChk('multiAcks', o.multiAcks, 'Podwójne potwierdzenia (multi ACK)')}
+    <div class="sec" style="margin-top:6px">Moc nadawania</div>
+    <div class="field"><label>Moc (dBm, najwyżej ${s.txMax} dla tego radia)</label><div class="row">${rcIn('tx', s.txPower, `type="number" min="-9" max="${s.txMax}" inputmode="numeric" id="rcTx"`)}<button class="btn small" id="rcTxSave" ${busy}>Zapisz</button></div></div>
+    ${extra.length ? `<div class="sec" style="margin-top:6px">Inne ustawienia firmware</div>${extra.map((k) => `<div class="field"><label>${esc(k)}</label><div class="row">${rcIn('var:' + k, v[k], 'maxlength="24"')}<button class="btn small" data-rcvar="${esc(k)}" ${busy}>Zapisz</button></div></div>`).join('')}` : ''}
+    ${sarVars.length ? `<div class="t12 muted">Zmienne MeSAR (ustawia je sama aplikacja): ${sarVars.map((k) => `${esc(k)}=${esc(v[k])}`).join(' · ')}</div>` : ''}
+    <button class="btn small" id="rcReboot" ${busy}>Zrestartuj radio</button>
+  </div>`;
+}
+function rptCfgCard() {
+  if (!me.isCmd) return '';
+  const head = '<div class="sec">Przekaźnik wozu — ustawienia</div>';
+  if (!C.rpt) return `<div class="card" id="rptCard">${head}<div class="t13 muted">Wybierz najpierw przekaźnik wozu (karta „Przekaźnik wozu”). Po zalogowaniu hasłem administratora zmienisz tu jego nazwę, pozycję, adverty, GPS, zegar i tryb MeSAR — bez presetu radia.</div></div>`;
+  const mine = RPT.pk === C.rpt.pk, on = mine && RPT.loggedIn && S.connected, busy = RPT.busy ? 'disabled' : '', vals = mine ? RPT.vals : {};
+  if (!on) return `<div class="card" id="rptCard">${head}
+    <div class="t13">Przekaźnik: <b>${esc(C.rpt.name)}</b> <span class="muted">${esc(C.rpt.pk.slice(0, 8).toUpperCase())}</span></div>
+    <div class="field"><label for="rptPw">Hasło administratora przekaźnika</label><div class="row"><input id="rptPw" type="password" autocomplete="off" maxlength="15" ${S.connected ? '' : 'disabled'}><button class="btn small acc" id="rptLogin" ${S.connected && !RPT.busy ? '' : 'disabled'}>${RPT.busy ? 'Loguję…' : 'Zaloguj'}</button></div></div>
+    <div class="t12 muted">${RPT.busy ? esc(RPT.busy) : S.connected ? 'Hasło zostaje tylko w pamięci aplikacji do jej zamknięcia — nie jest zapisywane w urządzeniu ani w dzienniku. Logowanie idzie radiem: wóz musi być w zasięgu.' : 'Połącz najpierw radio dowódcy.'}</div></div>`;
+  const f = (k, attrs = '') => `<div class="field"><label>${RPT_FIELDS.find(([x]) => x === k)[1]}</label><div class="row">${rcIn('rpt:' + k, vals[k], attrs)}<button class="btn small" data-rptset="${k}" ${busy}>Zapisz</button></div></div>`;
+  const fs = (k, opts) => `<div class="field"><label>${RPT_FIELDS.find(([x]) => x === k)[1]}</label><div class="row"><select data-rc="rpt:${k}">${opts.map(([v, n]) => `<option value="${v}" ${rcV('rpt:' + k, vals[k]) === v ? 'selected' : ''}>${n}</option>`).join('')}</select><button class="btn small" data-rptset="${k}" ${busy}>Zapisz</button></div></div>`;
+  const cb = (c, label, cls = '') => `<button class="btn small grow ${cls}" data-rptcmd="${c}" ${busy}>${label}</button>`;
+  return `<div class="card" id="rptCard">${head}
+    <div class="row between"><span class="t13"><b>${esc(C.rpt.name)}</b> · <b class="${RPT.admin ? 'ok' : 'warn'}">${RPT.admin ? 'zalogowano (administrator)' : 'zalogowano jako gość — tylko podgląd'}</b>${RPT.ver ? ` · <span class="muted">${esc(RPT.ver)}</span>` : ''}</span><button class="btn small" id="rptLogout">Wyloguj</button></div>
+    <div class="row"><button class="btn small grow ${RPT.readAt ? '' : 'acc'}" id="rptRead" ${busy}>${RPT.busy ? esc(RPT.busy) : RPT.readAt ? 'Odczytaj ponownie' : 'Odczytaj ustawienia przekaźnika'}</button></div>
+    <div class="t12 muted">Odczyt to kilkanaście krótkich pytań radiem (ok. pół minuty) — rób go przed akcją, nie w jej trakcie. Presetu radia przekaźnika aplikacja nie zmienia.</div>
+    ${RPT.readAt || Object.keys(vals).length ? `
+    ${f('name', 'maxlength="31"')}
+    <div class="rulegrid">${f('lat', 'inputmode="decimal"')}${f('lon', 'inputmode="decimal"')}</div>
+    <div class="row"><button class="btn small grow" id="rptPosHere" ${pos.lat != null ? '' : 'disabled'}>Wstaw pozycję tego urządzenia</button>${cb('gps setloc', 'Pozycja z GPS przekaźnika')}</div>
+    ${fs('advert.loc', [['none', 'Bez pozycji'], ['share', 'Pozycja z GPS (wóz na mapie)'], ['prefs', 'Pozycja wpisana ręcznie']])}
+    <div class="rulegrid">${f('advert.interval', 'type="number" min="0" max="240" inputmode="numeric"')}${f('flood.advert.interval', 'type="number" min="0" max="168" inputmode="numeric"')}</div>
+    <div class="t12 muted">0 wyłącza advert. Lokalny: co najmniej 60 min; flood: 3–168 h.</div>
+    <div class="rulegrid">${fs('repeat', [['on', 'Włączone'], ['off', 'Wyłączone']])}${f('flood.max', 'type="number" min="0" max="64" inputmode="numeric"')}${f('tx', 'type="number" min="-9" max="30" inputmode="numeric"')}</div>
+    <div class="sec" style="margin-top:6px">Adverty, zegar, GPS</div>
+    <div class="row">${cb('advert.zerohop', 'Advert lokalny')}${cb('advert', 'Advert flood')}${cb('clock sync', 'Ustaw zegar')}</div>
+    <div class="t13">Zegar: <b>${esc(RPT.clock || '—')}</b></div>
+    <div class="t13">GPS: <b>${esc(RPT.gps || '—')}</b></div>
+    <div class="row">${cb('gps on', 'GPS włącz')}${cb('gps off', 'GPS wyłącz')}${cb('gps', 'Stan GPS')}</div>
+    <div class="sec" style="margin-top:6px">MeSAR w przekaźniku</div>
+    <div class="t13">${esc(RPT.sar || '—')}</div>
+    <div class="row">${cb('sar mode osp', 'Tryb OSP')}${cb('sar mode high', 'Tryb high')}${cb('sar mode car', 'Tryb wóz')}</div>
+    <div class="row">${cb('sar on', 'Akcja: włącz')}${cb('sar off', 'Akcja: wyłącz')}${cb('sar auto on', 'Auto wł.')}${cb('sar auto off', 'Auto wył.')}</div>
+    <div class="t12 muted">OSP: obcy ruch z limitem · high: obcy ruch bez limitu, SAR pierwszy · wóz: w akcji tylko SAR.</div>` : ''}
+    <div class="sec" style="margin-top:6px">Inne polecenie</div>
+    <div class="field"><div class="row">${rcIn('rptcli', '', 'id="rptCli" placeholder="np. get flood.max albo neighbors" autocomplete="off" autocapitalize="off" spellcheck="false"')}<button class="btn small" id="rptCliSend" ${busy}>Wyślij</button></div></div>
+    ${RPT.log.length ? `<div class="rptlog" id="rptLog">${RPT.log.slice(-12).map((l) => `<div class="${l.dir}"><span>${hhmm(l.ts)}</span> ${l.dir === 'out' ? '› ' : ''}${esc(l.text)}</div>`).join('')}</div>` : ''}
+    <button class="btn small" id="rptReboot" ${busy}>Zrestartuj przekaźnik</button>
+  </div>`;
+}
 /* ---------- ustawienia (ratownik i dowódca) ---------- */
 let scanList = [], rptList = null, offN = null;
 tileCount().then((n) => { offN = n; });
@@ -1146,6 +1233,7 @@ function settingsBody() {
       <div class="row"><button class="btn small grow ${demo.full ? '' : 'acc'}" id="fullDemoBtn">${demo.full ? 'Zakończ demo akcji' : 'Demo akcji — ćwiczenie ze wszystkim'}</button>${demo.full ? '' : `<button class="btn small grow" id="demoBtn">${demo.on ? 'Wyłącz demo' : 'Tryb demo (bez radia)'}</button>`}</div>
       <div class="t12 muted">Demo akcji działa tylko w tym urządzeniu: symulowani ratownicy, zespoły, sektory, zgłoszenia do zatwierdzenia, znaleziska, dron, SOS, raport z sektora, goście. Nic nie idzie radiem ani internetem.</div>
     </div>
+    ${radioCfgCard()}
     ${ACC.web && ACC.user ? `<div class="card"><div class="sec">Konto</div>
       <div class="t13">${esc(ACC.user.name || ACC.user.email)} · <span class="muted">${isDevice() ? 'telefon z wozu' : esc({ admin: 'administrator', dowodca: 'dowódca', ratownik: 'ratownik' }[ACC.user.role] || ACC.user.role)}</span></div>
       <div class="t12 muted">${esc(ACC.user.email || '')}${ACC.user.netno ? ` · numer w sieci ${ACC.user.netno}` : ''}${ACC.user.phone ? ` · tel. ${esc(ACC.user.phone)}` : ''}</div>
@@ -1164,6 +1252,7 @@ function settingsBody() {
       ${rptList ? (rptList.length ? `<div class="list">${rptList.map((c) => `<button class="item ${C.rpt && C.rpt.pk === c.pubKey ? 'sel' : ''}" data-rpt="${c.pubKey}"><span class="col"><b>${esc(c.name)}</b><span class="s">${c.pubKey.slice(0, 8).toUpperCase()} · ${c.outPathLen < 0 ? 'trasa nieznana' : c.outPathLen === 0 ? 'bezpośrednio' : (c.outPathLen & 63) + ' hop'}</span></span></button>`).join('')}</div>` : '<div class="t13 muted">Brak przekaźników MeSAR w kontaktach radia (nazwa musi zawierać „MeSAR”) — dodaj RPT wozu w MeshSpeed albo poczekaj na jego advert.</div>') : ''}
       ${C.rpt ? '<button class="btn small" id="rptClear">Usuń wybór</button>' : ''}
     </div>
+    ${rptCfgCard()}
     <div class="card"><div class="sec">Łącze internetowe</div>
       <div class="t13 muted">Drugie łącze obok radia: gdy jest zasięg komórkowy, ramki idą też przez internet (szyfrowane kluczem kanału akcji). ${me.isCmd ? 'Dowódca przekazuje ramki między radiem a internetem (most w wozie).' : ''}</div>
       <div class="t13">Stan: <b class="${NS.state === 'on' ? 'ok' : NS.state === 'off' ? '' : 'warn'}">${{ on: 'połączono', off: 'wyłączone', connecting: 'łączę…', reconnecting: 'łączę ponownie…', offline: 'brak internetu', 'brak serwera': 'brak adresu serwera' }[NS.state] || NS.state}</b>${NS.state === 'on' ? ` · w akcji online: ${NS.peers}` : ''}${NS.lastRx ? ' · ostatnia ramka ' + hhmm(NS.lastRx) : ''}${pendingPhotos() ? ' · zdjęcia w kolejce: ' + pendingPhotos() : ''}</div>
@@ -1239,7 +1328,7 @@ function settingsBody() {
 }
 /* Ustawienia dowódcy na szerokim ekranie: kategorie z lewej, karty w dwóch kolumnach (te same karty co na telefonie, tylko poukładane) */
 const SET_CATS = [
-  ['radio', 'Radio i łączność', ['Radio', 'Przekaźnik wozu', 'Łącze internetowe', 'Kanał akcji', 'Odbiornik dronów']],
+  ['radio', 'Radio i łączność', ['Radio', 'Ustawienia radia', 'Przekaźnik wozu', 'Łącze internetowe', 'Kanał akcji', 'Odbiornik dronów']],
   ['jedn', 'Jednostka i konto', ['Konto', 'Kim jestem', 'Remiza']],
   ['akcja', 'Akcja i alarmy', ['Reguły akcji', 'Powiadomienia i ekran', 'Czuwak', 'Pozycja', 'Przekazanie zmiany']],
   ['mapy', 'Mapy', ['Mapy', 'Własne warstwy', 'Format współrzędnych']],
@@ -2865,6 +2954,8 @@ app.addEventListener('click', (ev) => { const x = ev.target.closest('[data-logac
 app.addEventListener('keydown', (ev) => { if (ev.key !== 'Enter' && ev.key !== ' ') return; const x = ev.target.closest?.('[data-logack]'); if (x && ev.target === x) { ev.preventDefault(); ackLog(x.dataset.logack); } });
 /* reguły akcji: zapis przez delegację — ekran ustawień odświeża się co chwilę i pole nie może zgubić wpisanej wartości */
 const ruleVal = (i) => Math.max(+i.min, Math.min(+i.max, +i.value || 0));
+app.addEventListener('input', (ev) => { const i = ev.target; if (i && i.dataset && i.dataset.rc) rcDraft[i.dataset.rc] = i.value; });
+app.addEventListener('change', (ev) => { const i = ev.target; if (i && i.dataset && i.dataset.rc) rcDraft[i.dataset.rc] = i.value; });
 app.addEventListener('input', (ev) => { const i = ev.target; if (i && i.dataset && i.dataset.rule) setRules({ [i.dataset.rule]: ruleVal(i) }, true); });
 app.addEventListener('change', (ev) => { const i = ev.target; if (i && i.dataset && i.dataset.rule) { const v = ruleVal(i); i.value = v; setRules({ [i.dataset.rule]: v }); } });
 sar.on('change', () => render());
@@ -3027,6 +3118,30 @@ function bind() {
   });
   if ($('connBtn')) $('connBtn').onclick = () => act(async () => { if (ble.native) { scanList = []; await startScan(); render(true); } else await connect(); });
   if ($('usbBtn')) $('usbBtn').onclick = () => act(() => connectSerial());
+  /* ustawienia companiona */
+  const rcDone = (keys, msg) => { keys.forEach((k) => delete rcDraft[k]); toast(msg); render(true); };
+  if ($('rcRead')) $('rcRead').onclick = () => act(async () => { await readCompanion(); render(true); });
+  if ($('rcNameSave')) $('rcNameSave').onclick = () => act(async () => { await rcSetName(rcV('name', S.self.name)); rcDone(['name'], 'Nazwa radia zapisana'); });
+  if ($('rcPosGps')) $('rcPosGps').onclick = () => { if (pos.lat == null) return; rcDraft.lat = pos.lat.toFixed(6); rcDraft.lon = pos.lon.toFixed(6); render(true); };
+  if ($('rcPosSave')) $('rcPosSave').onclick = () => act(async () => { const n = (x) => parseFloat(String(x).replace(',', '.')); await rcSetPos(n(rcV('lat', S.self.lat)), n(rcV('lon', S.self.lon))); rcDone(['lat', 'lon'], 'Pozycja radia zapisana'); });
+  if ($('rcAdv0')) $('rcAdv0').onclick = () => act(async () => { await rcAdvert(false); toast('Advert lokalny wysłany'); });
+  if ($('rcAdv1')) $('rcAdv1').onclick = () => act(async () => { await rcAdvert(true); toast('Advert flood wysłany'); });
+  if ($('rcClock')) $('rcClock').onclick = () => act(async () => { await rcSyncClock(); toast('Zegar radia ustawiony'); render(true); });
+  if ($('rcGpsIntSave')) $('rcGpsIntSave').onclick = () => act(async () => { await rcSetVar('gps_interval', rcV('gps_interval', RC.vars.gps_interval)); rcDone(['gps_interval'], 'Zapisano'); });
+  if ($('rcTxSave')) $('rcTxSave').onclick = () => act(async () => { await rcSetTx(rcV('tx', S.self.txPower)); rcDone(['tx'], 'Moc nadawania zapisana'); });
+  if ($('rcReboot')) $('rcReboot').onclick = () => { if (!confirm('Zrestartować radio? Połączenie zerwie się na kilkanaście sekund.')) return; act(async () => { await rebootCompanion(); toast('Radio się restartuje'); }); };
+  app.querySelectorAll('[data-rcs]').forEach((el) => (el.onchange = () => act(async () => { try { await rcSetOther({ [el.dataset.rcs]: +el.value }); toast('Zapisano w radiu'); } finally { render(true); } })));
+  app.querySelectorAll('[data-rcc]').forEach((el) => (el.onchange = () => act(async () => { try { if (el.dataset.rcc === 'gps') await rcSetVar('gps', el.checked ? '1' : '0'); else await rcSetOther({ [el.dataset.rcc]: el.checked ? 1 : 0 }); toast('Zapisano w radiu'); } finally { render(true); } })));
+  app.querySelectorAll('[data-rcvar]').forEach((el) => (el.onclick = () => act(async () => { const k = el.dataset.rcvar; await rcSetVar(k, rcV('var:' + k, RC.vars[k])); rcDone(['var:' + k], 'Zapisano'); })));
+  /* przekaźnik wozu */
+  if ($('rptLogin')) { const go = () => act(async () => { const i = $('rptPw'), v = i.value; i.value = ''; try { await loginRpt(v); toast('Zalogowano do przekaźnika'); readRpt().catch((e) => toast(e.message)); } finally { render(true); } }); $('rptLogin').onclick = go; $('rptPw').onkeydown = (e) => { if (e.key === 'Enter') go(); }; }
+  if ($('rptLogout')) $('rptLogout').onclick = () => { logoutRpt(); Object.keys(rcDraft).filter((k) => k.startsWith('rpt')).forEach((k) => delete rcDraft[k]); render(true); };
+  if ($('rptRead')) $('rptRead').onclick = () => act(async () => { Object.keys(rcDraft).filter((k) => k.startsWith('rpt:')).forEach((k) => delete rcDraft[k]); await readRpt(); toast('Odczytano ustawienia przekaźnika'); });
+  if ($('rptPosHere')) $('rptPosHere').onclick = () => { if (pos.lat == null) return; rcDraft['rpt:lat'] = pos.lat.toFixed(6); rcDraft['rpt:lon'] = pos.lon.toFixed(6); render(true); toast('Wstawiono — zapisz szerokość i długość'); };
+  app.querySelectorAll('[data-rptset]').forEach((el) => (el.onclick = () => act(async () => { const k = el.dataset.rptset; await setRptField(k, String(rcV('rpt:' + k, RPT.vals[k])).replace(',', '.')); rcDone(['rpt:' + k], 'Zapisano w przekaźniku'); })));
+  app.querySelectorAll('[data-rptcmd]').forEach((el) => (el.onclick = () => act(async () => { const r = await rptCmd(el.dataset.rptcmd); toast(r.slice(0, 90)); })));
+  if ($('rptCliSend')) { const go = () => act(async () => { const c = String(rcDraft.rptcli || '').trim(); if (cliBlocked(c)) throw new Error('Presetu radia i klucza przekaźnika aplikacja nie zmienia'); await rptCmd(c); delete rcDraft.rptcli; render(true); }); $('rptCliSend').onclick = go; $('rptCli').onkeydown = (e) => { if (e.key === 'Enter') go(); }; }
+  if ($('rptReboot')) $('rptReboot').onclick = () => { if (!confirm('Zrestartować przekaźnik wozu? Przez około minutę nie będzie przekazywał ramek.')) return; act(async () => { await rebootRpt(); toast('Przekaźnik się restartuje — zaloguj się ponownie za minutę'); render(true); }); };
   if ($('discBtn')) $('discBtn').onclick = () => act(() => disconnect());
   if ($('fullDemoBtn')) $('fullDemoBtn').onclick = () => act(() => (demo.full ? stopFullDemo() : startFullDemo()));
   if ($('demoBtn')) $('demoBtn').onclick = () => { if (demo.on) { stopDemo(); updTransport(); } else startDemo(); render(true); };
@@ -3120,6 +3235,7 @@ applyTheme();
 startPhone();
 startCarLink(() => !!A.action && !me.isCmd);
 car.on('change', () => render());
+rcfg.on('change', () => { if (me.isCmd ? dtab === 'ustawienia' : screen === 'ustawienia') render(true); });
 let drT = 0;
 drones.on('change', () => { if (Date.now() - drT > 1000) { drT = Date.now(); if (dtab === 'ustawienia' && me.isCmd) { const a = document.activeElement; if (!(a && a.dataset && a.dataset.drname)) render(); } else render(); } });
 saria.on('plan', (v) => toast(`SARIA: nowa wersja planu (${v})`, 5000));

@@ -10,9 +10,9 @@ export const APP_PROTO_VER = 3; // wersja protokołu, którą rozumie aplikacja 
 
 export const CMD = {
   APP_START: 1, SEND_TXT_MSG: 2, SEND_CHANNEL_TXT_MSG: 3, GET_CONTACTS: 4, GET_DEVICE_TIME: 5, SET_DEVICE_TIME: 6,
-  SEND_SELF_ADVERT: 7, SET_ADVERT_NAME: 8, SYNC_NEXT_MESSAGE: 10, REBOOT: 19, GET_BATT_AND_STORAGE: 20,
+  SEND_SELF_ADVERT: 7, SET_ADVERT_NAME: 8, SYNC_NEXT_MESSAGE: 10, SET_RADIO_TX_POWER: 12, RESET_PATH: 13, SET_ADVERT_LATLON: 14, REBOOT: 19, GET_BATT_AND_STORAGE: 20,
   DEVICE_QUERY: 22, SEND_LOGIN: 26, SEND_STATUS_REQ: 27, GET_CHANNEL: 31, SIGN_START: 33, SIGN_DATA: 34, SIGN_FINISH: 35,
-  SEND_TRACE_PATH: 36, GET_CUSTOM_VARS: 40, SEND_CONTROL_DATA: 55, GET_STATS: 56,
+  SEND_TRACE_PATH: 36, SET_OTHER_PARAMS: 38, GET_CUSTOM_VARS: 40, SET_CUSTOM_VAR: 41, SEND_CONTROL_DATA: 55, GET_STATS: 56,
 };
 export const RESP = {
   OK: 0, ERR: 1, CONTACTS_START: 2, CONTACT: 3, END_OF_CONTACTS: 4, SELF_INFO: 5, SENT: 6, CURR_TIME: 9,
@@ -42,6 +42,19 @@ export const cmd = {
   customVars: () => Uint8Array.of(CMD.GET_CUSTOM_VARS),
   stats: (type) => Uint8Array.of(CMD.GET_STATS, type),
   advert: (flood) => Uint8Array.of(CMD.SEND_SELF_ADVERT, flood ? 1 : 0),
+  /* --- ustawienia companiona (bez presetu radia: częstotliwości, pasma, SF i CR aplikacja nie zmienia) --- */
+  getTime: () => Uint8Array.of(CMD.GET_DEVICE_TIME),
+  setName: (name) => cat(Uint8Array.of(CMD.SET_ADVERT_NAME), enc.encode(name).subarray(0, 31)),
+  setTxPower: (dbm) => Uint8Array.of(CMD.SET_RADIO_TX_POWER, dbm & 255),
+  setLatLon: (lat, lon) => { const b = new Uint8Array(9); b[0] = CMD.SET_ADVERT_LATLON; const d = new DataView(b.buffer); d.setInt32(1, Math.round(lat * 1e6), true); d.setInt32(5, Math.round(lon * 1e6), true); return b; },
+  /* manualAdd 0/1; telemetria: base/loc/env po 2 bity (0 nie, 1 wybranym kontaktom, 2 wszystkim); advLoc 0 bez pozycji, 1 z pozycją; multiAcks 0/1 */
+  setOther: ({ manualAdd = 0, telBase = 0, telLoc = 0, telEnv = 0, advLoc = 0, multiAcks = 0 }) => Uint8Array.of(CMD.SET_OTHER_PARAMS, manualAdd ? 1 : 0, (telBase & 3) | ((telLoc & 3) << 2) | ((telEnv & 3) << 4), advLoc & 255, multiAcks ? 1 : 0),
+  setVar: (name, value) => cat(Uint8Array.of(CMD.SET_CUSTOM_VAR), enc.encode(`${name}:${value}`)),
+  reboot: () => cat(Uint8Array.of(CMD.REBOOT), enc.encode('reboot')),
+  resetPath: (keyBytes) => cat(Uint8Array.of(CMD.RESET_PATH), keyBytes),
+  login: (keyBytes, password) => cat(Uint8Array.of(CMD.SEND_LOGIN), keyBytes, enc.encode(password)),
+  /* polecenie CLI do repeatera: wiadomość typu 1 do kontaktu (prefiks klucza 6 B) */
+  cli: (prefix6, text, ts = Math.floor(Date.now() / 1000)) => cat(Uint8Array.of(CMD.SEND_TXT_MSG, 1, 0), u32(ts), prefix6, enc.encode(text)),
 };
 
 /* ---------- odpowiedzi ---------- */
@@ -81,6 +94,12 @@ export function parseStats(b) {
   if (t === STATS.RADIO && b.length >= 14) return { type: t, noise: d.getInt16(2, true), lastRssi: s8(b[4]), lastSnr: s8(b[5]) / 4, txAir: d.getUint32(6, true), rxAir: d.getUint32(10, true) };
   if (t === STATS.PACKETS && b.length >= 30) return { type: t, recv: d.getUint32(2, true), sent: d.getUint32(6, true), sentFlood: d.getUint32(10, true), sentDirect: d.getUint32(14, true), recvFlood: d.getUint32(18, true), recvDirect: d.getUint32(22, true), recvErr: d.getUint32(26, true) };
   return { type: t };
+}
+
+/* wiadomość od kontaktu: [16][snr×4][0][0][prefiks klucza 6][dł. ścieżki][typ][czas 4][tekst]; typ 1 = odpowiedź CLI repeatera */
+export function parseContactMsg(b) {
+  if (b.length < 16) return null;
+  return { prefix: hex(b.subarray(4, 10)), type: b[11], ts: dv(b).getUint32(12, true), text: new TextDecoder().decode(b.subarray(b[11] === 2 ? 20 : 16)), snr: s8(b[1]) / 4 };
 }
 
 /* „gps:1,gps_interval:0” → {gps:'1', gps_interval:'0'} */

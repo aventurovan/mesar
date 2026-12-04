@@ -480,3 +480,7 @@ body.lyopen .dbody > .dcol.r.pl { display: flex; }
 .rulegrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 14px; }
 .rule { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--dim); }
 .rule input { width: 90px; min-height: 42px; text-align: right; } .rule i { font-style: normal; font-size: 12px; color: var(--muted); }
+
+/* ustawienia przekaźnika wozu: podgląd poleceń CLI */
+.rptlog { font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--bg); border: 1px solid var(--bord); border-radius: 10px; padding: 8px 10px; max-height: 220px; overflow: auto; overflow-wrap: anywhere; }
+.rptlog span { color: var(--muted); } .rptlog .out { color: var(--dim); } .rptlog .err { color: var(--red-t); }
