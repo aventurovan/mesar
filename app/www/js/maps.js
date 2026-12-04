@@ -25,18 +25,16 @@ export const BASES = {
   osmm: { name: 'OpenStreetMap MeSAR (offline)', kind: 'xyz', url: `${MESAR_TILES}/mapa/{z}/{x}/{y}.png`, max: 17, dark: true, offline: true, fallback: 'osm', attr: '© OpenStreetMap' },
   topo: { name: 'Topograficzna GUGiK', ...wms(`${GUGIK}/img/guest/TOPO/MapServer/WMSServer`, 'Raster'), max: 18, dark: false, gugik: true, attr: 'GUGiK' },
   topom: { name: 'Topograficzna MeSAR (szybka)', kind: 'xyz', url: `${MESAR_TILES}/topo/{z}/{x}/{y}.jpg`, max: 17, dark: false, gugik: true, fallback: 'topo', attr: 'GUGiK' },
-  orto: { name: 'Ortofotomapa', ...wms(`${GUGIK}/PZGIK/ORTO/WMS/StandardResolution`, 'Raster', { crs: L.CRS.EPSG3857 }), max: 19, dark: false, gugik: true, attr: 'GUGiK' },
-  ortohr: { name: 'Orto – wysoka rozdz.', ...wms(`${GUGIK}/PZGIK/ORTO/WMS/HighResolution`, 'Raster', { crs: L.CRS.EPSG3857 }), max: 20, dark: false, gugik: true, attr: 'GUGiK' },
+  orto: { name: 'Ortofotomapa', ...wms(`${GUGIK}/PZGIK/ORTO/WMS/StandardResolution`, 'Raster', { crs: L.CRS.EPSG3857 }), max: 19, dark: false, photo: true, gugik: true, attr: 'GUGiK' },
+  ortohr: { name: 'Orto – wysoka rozdz.', ...wms(`${GUGIK}/PZGIK/ORTO/WMS/HighResolution`, 'Raster', { crs: L.CRS.EPSG3857 }), max: 20, dark: false, photo: true, gugik: true, attr: 'GUGiK' },
   otm: { name: 'OpenTopoMap', kind: 'xyz', url: 'https://tile.opentopomap.org/{z}/{x}/{y}.png', max: 17, dark: true, attr: '© OpenTopoMap (CC-BY-SA)' },
   mapycz: { name: 'Mapy.com turystyczna', kind: 'xyz', url: 'https://api.mapy.com/v1/maptiles/outdoor/256/{z}/{x}/{y}?apikey={key}', max: 19, dark: true, needsKey: true, attr: '© Seznam.cz, OpenStreetMap' },
   mapyzima: { name: 'Mapy.com zimowa', kind: 'xyz', url: 'https://api.mapy.com/v1/maptiles/winter/256/{z}/{x}/{y}?apikey={key}', max: 19, dark: true, needsKey: true, attr: '© Seznam.cz, OpenStreetMap' },
-  esri: { name: 'Zdjęcia satelitarne Esri', kind: 'xyz', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', max: 19, dark: false, attr: 'Esri, Maxar, Earthstar Geographics' },
+  esri: { name: 'Zdjęcia satelitarne Esri', kind: 'xyz', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', max: 19, dark: false, photo: true, attr: 'Esri, Maxar, Earthstar Geographics' },
   esritopo: { name: 'Esri Topo', kind: 'xyz', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', max: 19, dark: true, attr: 'Esri' },
   cyclosm: { name: 'CyclOSM (ścieżki, drogi leśne)', kind: 'xyz', url: 'https://a.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', max: 20, dark: true, attr: '© CyclOSM, OpenStreetMap' },
   hot: { name: 'OSM Humanitarian (miasto)', kind: 'xyz', url: 'https://a.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', max: 19, dark: true, attr: '© OpenStreetMap, HOT' },
-  bdot: { name: 'BDOT10k wektor — Topo dzień (test)', kind: 'maplibre', variant: 'A', max: 20, offline: true, dark: false, attr: 'BDOT10k © GUGiK, wysokość © Mapzen' },
-  bdotn: { name: 'BDOT10k wektor — Noc (test)', kind: 'maplibre', variant: 'B', max: 20, dark: true, attr: 'BDOT10k © GUGiK, wysokość © Mapzen' },
-  bdotc: { name: 'BDOT10k wektor — Teren kontrast (test)', kind: 'maplibre', variant: 'C', max: 20, dark: false, attr: 'BDOT10k © GUGiK, wysokość © Mapzen' },
+  bdot: { name: 'BDOT10k wektor (test)', kind: 'maplibre', variant: 'B', max: 20, offline: true, dark: true, attr: 'BDOT10k © GUGiK, wysokość © Mapzen' },
   none: { name: 'Bez podkładu', kind: 'none' },
 };
 const wms3 = (url, layers, extra = {}) => ({ kind: 'wms', url, opts: { layers, format: 'image/png', transparent: true, version: '1.1.1', crs: L.CRS.EPSG3857, ...extra } });
@@ -44,7 +42,7 @@ const GEXT = 'https://mapy.geoportal.gov.pl/wss/ext', PLK = 'https://mapa.plk-sa
 /* grp = sekcja w arkuszu warstw; cmd = tylko dla dowódcy (ratownik ma krótką listę) */
 export const OVERLAY_GROUPS = ['Teren', 'Las', 'Adresy i drogi', 'Szlaki', 'Woda i pożar', 'Kolej', 'Lotnictwo', 'Pogoda i sieć'];
 export const OVERLAYS = {
-  relief: { grp: 'Teren', name: 'Cieniowanie terenu', ...wms(`${GUGIK}/PZGIK/NMT/GRID1/WMS/ShadedRelief`, 'Raster', { transparent: true, opacity: 0.45 }), gugik: true },
+  relief: { grp: 'Teren', name: 'Cieniowanie terenu', ...wms(`${GUGIK}/PZGIK/NMT/GRID1/WMS/ShadedRelief`, 'Raster', { transparent: true, opacity: 0.45 }), gugik: true, blend: true },
   slope: { grp: 'Teren', name: 'Nachylenie terenu (strome stoki)', kind: 'dem', mode: 'slope' },
   aspect: { grp: 'Teren', name: 'Ekspozycja stoków (strona świata)', kind: 'dem', mode: 'aspect', cmd: true },
   contour: { grp: 'Teren', name: 'Poziomice', kind: 'dem', mode: 'contour' },
@@ -87,7 +85,7 @@ export const overlaysFor = (isCmd) => Object.entries(OVERLAYS).filter(([, d]) =>
 let simpleMaps = false;
 export const setSimpleMaps = (v) => { simpleMaps = !!v; };
 /* ortofotomapa MeSAR (ortom) usunięta z serwera 4.12.2026 — zapisane ustawienia przenosimy na ortofotomapę Geoportalu */
-const OLD_BASE = { ortom: 'orto' };
+const OLD_BASE = { ortom: 'orto', bdotn: 'bdot', bdotc: 'bdot' };   // bdotn/bdotc: od 12.2026 tylko ciemny wariant wektorowy
 export const mapCfg = () => { const c = store.get('mapcfg', { base: 'osm', over: [] }); if (OLD_BASE[c.base]) c.base = OLD_BASE[c.base]; if (c.fav) c.fav = c.fav.map((k) => OLD_BASE[k] || k); return c; };
 export const setMapCfg = (c) => store.set('mapcfg', c);
 export const mapyKey = () => store.get('mapyKey', '');
@@ -157,6 +155,9 @@ function wmsTileUrl(def, c) {
 const CachedXYZ = L.TileLayer.extend({ createTile: cachedCreateTile });
 const CachedWMS = L.TileLayer.WMS.extend({ createTile: cachedCreateTile });
 
+/* podkład do oglądania: każdy poza zdjęciami (orto, Esri) jest ciemny — odwrócone jasności, barwy obrócone o 180°
+ * (Leaflet: klasa .basedark w app.css, nowa mapa: DARK_RASTER w glmap.js). Wydruk bierze makeTileLayer — jasny. */
+export const baseTileLayer = (def, extra = {}) => makeTileLayer(def, def.photo || def.kind === 'maplibre' ? extra : { className: 'basedark', dark: true, ...extra });
 export function makeTileLayer(def, extra = {}) {
   if (def.kind === 'xyz') return new CachedXYZ(def.url.replace('{key}', mapyKey()).replace('{aip}', aipKey()), { maxZoom: 20, maxNativeZoom: def.max, fallback: def.fallback, ...extra });
   if (def.kind === 'wms') return new CachedWMS(def.url, { ...def.opts, maxZoom: 20, maxNativeZoom: def.max || 19, minZoom: def.minZoom || 0, ...extra });
@@ -410,12 +411,12 @@ const DemLayer = L.GridLayer.extend({
             const fx = ox + x / k, fy = oy + y / k, step = 1 / k;
             const e0 = at(Math.floor(fx), Math.floor(fy)), e1 = at(Math.floor(fx + step), Math.floor(fy)), e2 = at(Math.floor(fx), Math.floor(fy + step));
             const b0 = Math.floor(e0 / iv), b1 = Math.floor(e1 / iv), b2 = Math.floor(e2 / iv);
-            if (b0 !== b1 || b0 !== b2) { const main = Math.max(b0, b1, b2) % 5 === 0; o[j] = 140; o[j + 1] = 80; o[j + 2] = 20; o[j + 3] = main ? 230 : 150; }
+            if (b0 !== b1 || b0 !== b2) { const main = Math.max(b0, b1, b2) % 5 === 0; o[j] = 225; o[j + 1] = 150; o[j + 2] = 60; o[j + 3] = main ? 230 : 150; }
           }
         }
         ctx.putImageData(out, 0, 0);
         if (this.options.mode === 'contour' && coords.z >= 13) { // opis wysokości grubych poziomic co kilka kafelków
-          ctx.font = '600 11px Inter, sans-serif'; ctx.fillStyle = 'rgba(140,80,20,.95)';
+          ctx.font = '600 11px Inter, sans-serif'; ctx.fillStyle = 'rgba(235,170,80,.95)';
           const e = at(Math.floor(ox + 128 / k), Math.floor(oy + 128 / k)); ctx.fillText(Math.round(e) + ' m', 110, 132);
         }
         done(null, c);
@@ -478,9 +479,9 @@ export function applyLayers(map, holder) {
   const cfg = mapCfg();
   let base = simpleMaps ? BASES.osmm : BASES[cfg.base] || BASES.osm; // ratownik: zawsze mapa OSM z naszego serwera
   if (base.needsKey && !mapyKey()) base = BASES.osm;
-  const bl = makeTileLayer(base);
+  const bl = baseTileLayer(base);
   if (bl) { bl.addTo(map); holder.list.push(bl); }
-  document.documentElement.dataset.basemap = base.dark ? 'dark' : 'photo';
+  document.documentElement.dataset.basemap = base.photo && base.kind !== 'maplibre' ? 'photo' : 'dark';
   for (const k of cfg.over || []) {
     if (k.startsWith('user:')) { const u = userLayers().find((x) => 'user:' + x.id === k); if (u) { const l = userLayer(u); l.addTo(map); holder.list.push(l); } continue; }
     const d = OVERLAYS[k]; if (!d) continue;
@@ -488,7 +489,7 @@ export function applyLayers(map, holder) {
     if (d.needsKey && !store.get(d.needsKey, '')) continue;
     if (d.cmd && simpleMaps) continue;
     const op = overlayOpacity(k), zi = 20 + holder.list.length; // kolejność na liście = kolejność rysowania (późniejsze wyżej)
-    const l = d.kind === 'grid' ? gridLayer(map, d.step) : d.kind === 'radar' ? radarLayer() : d.kind === 'rpt' ? rptLayer() : d.kind === 'wmsauto' ? wmsAutoLayer({ ...d, opacity: op, zIndex: zi }) : d.kind === 'water' ? waterLayer(map) : d.kind === 'dem' ? demLayer(d) : makeTileLayer(d, { opacity: op, className: 'ovl', minZoom: d.minZoom || 0 });
+    const l = d.kind === 'grid' ? gridLayer(map, d.step) : d.kind === 'radar' ? radarLayer() : d.kind === 'rpt' ? rptLayer() : d.kind === 'wmsauto' ? wmsAutoLayer({ ...d, opacity: op, zIndex: zi }) : d.kind === 'water' ? waterLayer(map) : d.kind === 'dem' ? demLayer(d) : makeTileLayer(d, { opacity: op, className: d.blend ? 'ovl ovlblend' : 'ovl', blend: d.blend, minZoom: d.minZoom || 0 });
     if (l) { if (l.setOpacity && overlayHasOpacity(k)) l.setOpacity(op); if (l.setZIndex) l.setZIndex(zi); l.addTo(map); holder.list.push(l); }
   }
 }

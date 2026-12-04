@@ -366,7 +366,8 @@ function ensureMap(el) {
   if (!keepView && !lastView && !me.isCmd && pos.lat != null && !A.action) map.setView([pos.lat, pos.lon], 16);
 }
 /* ---------- wybór warstw: szybki przełącznik podkładu i zestawy na mapie, pełna lista w panelu z boku (telefon: arkusz od dołu) ---------- */
-const BASE_SHORT = { bdot: 'BDOT', bdotn: 'BDOT noc', bdotc: 'BDOT kontrast', osmm: 'Mapa', topom: 'Topo', osm: 'OSM', topo: 'Topo GUGiK', orto: 'Zdjęcie', ortohr: 'Orto HR', otm: 'OpenTopo', mapycz: 'Mapy.com', mapyzima: 'Zima', esri: 'Esri', esritopo: 'Esri Topo', cyclosm: 'CyclOSM', hot: 'Miasto', none: 'Brak' };
+const PRINT_LIGHT = { className: 'baselight', dark: false };
+const BASE_SHORT = { bdot: 'BDOT', osmm: 'Mapa', topom: 'Topo', osm: 'OSM', topo: 'Topo GUGiK', orto: 'Zdjęcie', ortohr: 'Orto HR', otm: 'OpenTopo', mapycz: 'Mapy.com', mapyzima: 'Zima', esri: 'Esri', esritopo: 'Esri Topo', cyclosm: 'CyclOSM', hot: 'Miasto', none: 'Brak' };
 const favBases = () => { const f = (mapCfg().fav || ['orto', 'osmm', 'topom']).filter((k) => BASES[k]); return f.length ? f.slice(0, 3) : ['orto', 'osmm', 'topom']; };
 /* zestawy: podkład + nakładki pod typ działań; własne zestawy dowódcy w store 'mapPresets' */
 const MAP_PRESETS = [
@@ -3956,7 +3957,7 @@ function doPrint(o) {
     <div class="pv-bar noprint"><span id="pvStat">Wczytuję mapę…</span><button class="btn small" id="pvClose">Zamknij</button><button class="btn small acc" id="pvPrint" disabled>Drukuj / PDF</button></div>`;
   document.body.appendChild(pv); document.body.classList.add('printing');
   const pm = GL_MAP ? glMap('pvMap', { flat: true, print: true, zoomSnap: 0.25 }) : L.map('pvMap', { zoomControl: false, attributionControl: false, zoomSnap: 0.25, fadeAnimation: false, zoomAnimation: false, inertia: false });
-  const base = makeTileLayer(BASES[mapCfg().base] || BASES.osmm) || makeTileLayer(BASES.osmm);
+  const base = makeTileLayer(BASES[mapCfg().base] || BASES.osmm, PRINT_LIGHT) || makeTileLayer(BASES.osmm, PRINT_LIGHT);   // wydruk na papier: jasny podkład
   let loading = 0, loaded = false;
   const ready = () => { $('pvStat').textContent = 'Gotowe — sprawdź podgląd i drukuj'; $('pvPrint').disabled = false; };
   if (base) { base.on('loading', () => { loading++; }); base.on('load', () => { loaded = true; ready(); }); base.addTo(pm); }

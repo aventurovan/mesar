@@ -33,6 +33,11 @@ const rings = (lls) => { // L.Polygon.getLatLngs(): [ring] albo [[ring]] (multi)
 };
 const closeRing = (r) => (r.length && (r[0][0] !== r[r.length - 1][0] || r[0][1] !== r[r.length - 1][1]) ? [...r, r[0]] : r);
 
+/* ciemny podkład rastrowy (jak filtr .basedark w app.css): odwrócona i przygaszona jasność, obrót barw o 180° — zieleń zostaje zielenią, woda niebieska */
+/* szare cieniowanie na ciemnym podkładzie: przyciemnione, żeby nie zamglić mapy (MapLibre nie ma mieszania warstw) */
+const BLEND_RASTER = { 'raster-brightness-max': 0.45, 'raster-saturation': -1 };
+const DARK_RASTER = { 'raster-brightness-min': 0.62, 'raster-brightness-max': 0, 'raster-hue-rotate': 180, 'raster-saturation': -0.65, 'raster-contrast': 0.15 };
+
 export class GLMap {
   constructor(el, opts = {}) {
     glSetup();
@@ -157,7 +162,7 @@ export class GLMap {
     const fb = o.fallback && BASES[o.fallback] ? glUrls().raster(BASES[o.fallback]) : null;
     const tiles = cached ? url.replace(/^https?:/, 'mesar:') + (fb ? '#fb=' + fb.replace(/^mesar:/, 'https:').split('#')[0] : '') : url;
     this.gl.addSource(id, { type: 'raster', tiles: [tiles], tileSize: 256, maxzoom: o.maxNativeZoom || o.maxZoom || 19, ...(o.bounds ? {} : {}) });
-    this.gl.addLayer({ id, type: 'raster', source: id, ...(o.minZoom ? { minzoom: Math.max(0, o.minZoom - Z) } : {}), paint: { 'raster-opacity': o.opacity ?? 1, 'raster-fade-duration': 0 } }, this._before());
+    this.gl.addLayer({ id, type: 'raster', source: id, ...(o.minZoom ? { minzoom: Math.max(0, o.minZoom - Z) } : {}), paint: { 'raster-opacity': o.opacity ?? 1, 'raster-fade-duration': 0, ...(o.dark ? DARK_RASTER : o.blend && document.documentElement.dataset.basemap === 'dark' ? BLEND_RASTER : {}) } }, this._before());
     l.__glIds = [id]; l.__glSrc = [id];
     l.fire('loading'); this.gl.once('idle', () => l.fire('load'));   // jak Leaflet: koniec wczytywania kafelków (podgląd wydruku czeka na „load”)
     l.setOpacity = (v) => { o.opacity = v; if (this.gl.getLayer(id)) this.gl.setPaintProperty(id, 'raster-opacity', v); return l; };

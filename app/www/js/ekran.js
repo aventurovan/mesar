@@ -5,7 +5,7 @@
  *   bez klucza   — parowanie: ekran pokazuje 6-cyfrowy kod, dowódca wpisuje go w aplikacji (Zespoły → Ekrany sztabowe).
  * Klawisze: 1 / 2 — widok, F — pełny ekran. */
 import { store, esc } from './util.js';
-import { BASES, makeTileLayer } from './maps.js';
+import { BASES, baseTileLayer } from './maps.js';
 import { glMap } from './glmap.js';
 import { MK, kindCol, teamSvg, pointSvg, TEAM_S, spread } from './symbols.js';
 import { linkKeys, openSnap, pairKeys, unbox, KEY_RE } from './scrwire.js';
@@ -116,7 +116,7 @@ function mapShell() {
 function setBase() {
   if (!map) return;
   if (baseL) map.removeLayer(baseL);
-  baseL = makeTileLayer(S.base === 'orto' ? BASES.orto : BASES.osmm);
+  baseL = baseTileLayer(S.base === 'orto' ? BASES.orto : BASES.osmm);
   if (baseL) baseL.addTo(map);
 }
 function initMap() {
@@ -203,7 +203,7 @@ function updMap() {
   $('sosA').textContent = hhmm(sos.at) + ' · ' + ago(now() - sos.at) + ' temu';
   const near = s.members.filter((m) => !m.sos && m.lat != null && m.t !== sos.team).map((m) => ({ m, d: L.latLng(m.lat, m.lon).distanceTo([sos.lat, sos.lon]) })).sort((a, b) => a.d - b.d)[0];
   $('sosD').innerHTML = `${sos.sec ? esc(sos.sec) + ' · ' : ''}${sos.lat.toFixed(5)}, ${sos.lon.toFixed(5)}${near ? ` · najbliżej: <b>${esc(near.m.t || near.m.r)} ${Math.round(near.d)} m</b>` : ''}${sos.acked ? '<div style="color:var(--ok)">Dowódca przyjął alarm</div>' : '<div style="color:var(--warn-t)">Czeka na przyjęcie przez dowódcę</div>'}`;
-  if (!inset) { inset = GL ? glMap('inset', { flat: true, still: true }) : L.map('inset', { zoomControl: false, attributionControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false }); makeTileLayer(S.base === 'orto' ? BASES.orto : BASES.osmm)?.addTo(inset); insLay = L.layerGroup().addTo(inset); }
+  if (!inset) { inset = GL ? glMap('inset', { flat: true, still: true }) : L.map('inset', { zoomControl: false, attributionControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false }); baseTileLayer(S.base === 'orto' ? BASES.orto : BASES.osmm)?.addTo(inset); insLay = L.layerGroup().addTo(inset); }
   inset.setView([sos.lat, sos.lon], 16, { animate: false });
   insLay.clearLayers(); drawLayers(insLay, s, true);
 }

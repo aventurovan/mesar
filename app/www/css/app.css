@@ -229,6 +229,11 @@ input, textarea { -webkit-user-select: text; user-select: text; -webkit-touch-ca
 /* podkład zdjęciowy / topograficzny GUGiK: bez odwracania kolorów w nocy, tylko przyciemnienie */
 :root[data-theme="noc"][data-basemap="photo"] .leaflet-tile-pane { filter: brightness(.7) contrast(1.05); }
 :root[data-theme="dzien"][data-basemap="photo"] .leaflet-tile-pane { filter: none; }
+/* podkłady mapowe poza zdjęciami zawsze ciemne: odwrócone jasności, obrót barw o 180° (las zostaje zielony, woda niebieska) */
+.leaflet-layer.basedark { filter: invert(1) hue-rotate(180deg) brightness(.6) contrast(1.15) saturate(.35); }   /* = dawny filtr nocny, teraz w obu motywach */
+:root[data-basemap="dark"] .leaflet-tile-pane { filter: none; }   /* ciemnienie robi sam podkład (.basedark) — nakładki zostają w swoich barwach */
+/* szare cieniowanie GUGiK na ciemnym podkładzie: miesza się (rzeźba widoczna), zamiast zamglić mapę na szaro */
+:root[data-basemap="dark"] .leaflet-layer.ovlblend { mix-blend-mode: soft-light; }
 /* arkusz warstw mapy */
 #sheet { position: fixed; inset: 0; z-index: 2400; background: rgba(0,0,0,.55); display: flex; align-items: flex-end; justify-content: center; }
 .sheetbox { width: 100%; max-width: 520px; background: var(--surf); border: 1px solid var(--bord); border-radius: 22px 22px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; max-height: 85vh; overflow: auto; }

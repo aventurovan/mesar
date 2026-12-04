@@ -90,7 +90,7 @@ punktu z podpowiedzianą nazwą, rodzajem (zagrożenie / inny) i notatką — po
 
 ## Podkłady mapy
 
-- **Ratownik** ma jeden podkład: „OpenStreetMap MeSAR (offline)” — standardowa mapa OSM z naszego serwera (`tiles/mapa`, workflow „Mapa OSM na serwer”), jasna w trybie dziennym, ciemna w nocnym (filtr w aplikacji). „Pobierz obszar” u ratownika zapisuje tylko ją.
+- **Ratownik** ma jeden podkład: „OpenStreetMap MeSAR (offline)” — standardowa mapa OSM z naszego serwera (`tiles/mapa`, workflow „Mapa OSM na serwer”), zawsze ciemna (filtr w aplikacji, w obu motywach). „Pobierz obszar” u ratownika zapisuje tylko ją.
 - **Dowódca** wybiera: ortofotomapa i topo MeSAR/GUGiK, OSM (nasz i publiczny), OpenTopoMap, CyclOSM, OSM Humanitarian, Esri (zdjęcia, topo; nakładki „nazwy” i „drogi” na zdjęcie), Mapy.com turystyczna i zimowa (klucz). Esri i publiczne serwery OSM działają tylko z internetem i nie są zapisywane „Pobierz obszar”. Map Google nie dodajemy — ich licencja nie pozwala na kafelki poza własnym API Google.
 - Przełączenie dzień/noc nie zmienia położenia mapy.
 
@@ -524,7 +524,8 @@ Test: `app/tests/sektory_plan_test.py`.
 
 ## Mapa wektorowa BDOT10k — podkład testowy (4.12.2026)
 
-- Podkłady „BDOT10k wektor — Topo dzień / Noc / Teren kontrast (test)” w arkuszu warstw: kafelki wektorowe z `api.mesar.pl/tiles/bdot` (województwa zbudowane w Ustawienia → Mapy → „Mapy na serwerze”), cieniowanie liczone w telefonie z kafelków wysokości Terrarium (bez wolnego cieniowania Geoportalu — przy tym podkładzie nakładka „Cieniowanie terenu” jest pomijana).
+- **Podkłady tylko ciemne** (od 12.2026): każdy podkład poza zdjęciami (orto, orto HR, Esri) jest ściemniany w obu motywach — stara mapa: klasa `.basedark` na warstwie podkładu (`baseTileLayer` w maps.js, filtr = dawny nocny: invert + hue-rotate 180° + brightness .6), nowa mapa: odwrócona jasność w farbie warstwy rastrowej (`DARK_RASTER` w glmap.js), ekran sztabu tak samo. Nakładki nie są odwracane; szare „Cieniowanie terenu” na ciemnym podkładzie miesza się (soft-light, w nowej mapie przyciemnione). Poziomice są bursztynowe, żeby były widoczne. Zestawy bez orto (Topo + rzeźba, Miasto, Góry) są więc ciemne. **Wydruk** zostaje jasny (papier). Zdjęcia w nocnym motywie — jak dotąd lekko przygaszone.
+- Podkład „BDOT10k wektor (test)” w arkuszu warstw — tylko wariant ciemny (Noc, B); stare wybory bdotn/bdotc przechodzą na niego: kafelki wektorowe z `api.mesar.pl/tiles/bdot` (województwa zbudowane w Ustawienia → Mapy → „Mapy na serwerze”), cieniowanie liczone w telefonie z kafelków wysokości Terrarium (bez wolnego cieniowania Geoportalu — przy tym podkładzie nakładka „Cieniowanie terenu” jest pomijana).
 - Technicznie: MapLibre GL jako warstwa w obecnej mapie Leaflet (`vendor/maplibre-gl.js`, `vendor/leaflet-maplibre-gl.js`, wczytywane dopiero przy wyborze), styl `js/mapstyle.js`. Etap przejściowy przed pełną mapą MapLibre (obrót, 2.5D, 3D).
 - Offline: kafelki wektorowe i wysokości idą przez protokół `mesar://` do tej samej pamięci co rastry (obejrzane zostają; „Pobierz obszar” pobiera BDOT z8–15 i wysokość z8–14). Czcionki podpisów Noto Sans (polskie znaki) w `vendor/glyphs`, w pamięci aplikacji.
 - Test: `tests/bdot_podklad_test.py`.
