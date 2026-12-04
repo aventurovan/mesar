@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq gdal-bin && pip install --quiet numpy pillow
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq gdal-bin && pip install --quiet numpy pillow pmtiles
       - run: gdalinfo --version
       - name: Teren, pokrycie, bariery i wgranie do R2
         run: |
