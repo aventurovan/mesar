@@ -21,7 +21,7 @@ const char* sar::codeLabel(uint8_t c) {
   switch (c) {
     case SECTOR_DONE: return "Sektor zakończony";
     case NO_ACCESS: return "Miejsce niedostępne";
-    case CLUE: return "Ślad / przedmiot";
+    case CLUE: return "Znalezisko";
     case NEED_HELP: return "Potrzebuję wsparcia";
     case FOUND: return "ODNALEZIONO";
     case CALL_ME: return "Wezwij do mnie";

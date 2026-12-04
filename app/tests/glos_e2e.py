@@ -24,7 +24,7 @@ with sync_playwright() as p:
     r.click('[data-go=meldunki]'); r.click('#voiceBtn'); r.click('#vRec'); r.wait_for_timeout(800)
     assert 'czapkę' in r.input_value('#vText'), r.input_value('#vText')
     r.click('#vRec'); r.wait_for_timeout(300)
-    assert 'Ślad / przedmiot' in r.inner_text('#vSend'), r.inner_text('#vSend')
+    assert 'Znalezisko' in r.inner_text('#vSend'), r.inner_text('#vSend')
     r.screenshot(path=f'{OUT}/glos_ratownik.png')
     r.click('#vSend'); r.wait_for_timeout(300)
     if r.locator('#confirm').count(): r.locator('#confirm .acc, #confirm [data-ok]').first.click()
