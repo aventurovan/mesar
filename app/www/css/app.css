@@ -464,3 +464,14 @@ body.lyopen .dbody > .dcol.r.pl { display: flex; }
 .mergebtn { width: 150px; min-height: 0; height: 26px; border-radius: 13px; border: 0; background: var(--acc); color: var(--on-acc); font: 800 12px Inter, sans-serif; white-space: nowrap; box-shadow: 0 1px 6px rgba(0, 0, 0, .5); cursor: pointer; }
 .windchip { position: absolute; left: 12px; bottom: 12px; z-index: 600; display: flex; align-items: center; gap: 6px; background: var(--surf); border: 1px solid var(--bord2); border-radius: 10px; padding: 3px 10px 3px 6px; font-size: 12px; font-weight: 700; color: #40C4FF; box-shadow: 0 1px 6px rgba(0, 0, 0, .35); }
 .dbody.onemap .dmap:has(.tlbar) .windchip { bottom: 66px; }
+
+/* ustawienia dowódcy na szerokim ekranie */
+.pad.setwrap { display: flex; flex-direction: row; gap: 18px; align-items: flex-start; max-width: 1400px !important; width: 100%; margin: 0 auto; box-sizing: border-box; }
+.setnav { flex: none; width: 250px; position: sticky; top: 12px; display: flex; flex-direction: column; gap: 4px; }
+.setnav button { display: flex; justify-content: space-between; align-items: center; text-align: left; min-height: 46px; padding: 0 14px; border-radius: 12px; background: none; border: 1px solid transparent; color: var(--dim); font-weight: 700; font-size: 14px; }
+.setnav button span { font-size: 12px; font-weight: 600; color: var(--muted); }
+.setnav button.on { background: var(--acc-t); border-color: var(--acc-b); color: var(--acc); }
+.setbody { flex: 1; min-width: 0; }
+.sethd { margin: 6px 0 10px; font-size: 13px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--acc); scroll-margin-top: 12px; }
+.setgrp { columns: 2 420px; column-gap: 14px; margin-bottom: 18px; padding-bottom: 6px; border-bottom: 1px solid var(--bord); }
+.setgrp > * { break-inside: avoid; margin: 0 0 14px; width: 100%; }

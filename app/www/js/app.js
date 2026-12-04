@@ -518,7 +518,9 @@ function drawSectors(mine) {
     }
     if (me.isCmd) {
       pg.on('click', (e) => { if (drawPts || linePts || measPts || pointMode || tropMode || celAdd || !MAPTABS.includes(dtab)) return; L.DomEvent.stop(e); if (dtab === 'sektory') { selSector = s.no; edit = null; render(true); } secPopup(s.no, e.latlng); });
-      tip(pg, `<div class="seclab" style="border-color:${ss ? ss.c : col}"><b>${esc(secName(s.no))}${s.team ? ' · ' + esc(teamName(s.team)) : ''}</b><span>${areaHa(s.points).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} ha${s.pct ? ' · ' + s.pct + '%' : ''}</span></div>`, 'mlbox seclabw', 'center', [0, 0]);
+      const sb = map ? pg.getBounds() : null, sw = sb ? Math.abs(map.latLngToLayerPoint(sb.getNorthEast()).x - map.latLngToLayerPoint(sb.getSouthWest()).x) : 999;
+    if (sw < 120) tip(pg, `<div class="seclab" style="border-color:${ss ? ss.c : col};padding:1px 6px"><b>${esc(secName(s.no))}</b></div>`, 'mlbox seclabw', 'center', [0, 0]);
+    else tip(pg, `<div class="seclab" style="border-color:${ss ? ss.c : col}"><b>${esc(secName(s.no))}${s.team ? ' · ' + esc(teamName(s.team)) : ''}</b><span>${areaHa(s.points).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} ha${s.pct ? ' · ' + s.pct + '%' : ''}</span></div>`, 'mlbox seclabw', 'center', [0, 0]);
       if (sel && dtab === 'sektory' && !drawPts) {   // narożniki do przeciągania
         const cur = shape.map((p) => ({ lat: p.lat, lon: p.lon }));
         cur.forEach((p, i) => {
@@ -556,7 +558,7 @@ function teamIcon(m, o) {
     : k === 3 ? `<rect x="${C - 19}" y="${C - 12}" width="38" height="24" rx="8" fill="${c}" stroke="${MK.halo}" stroke-width="2"/>${txt('4x4', 11)}`
     : k === 1 || k === 9 || k === 10 ? `<circle cx="${C}" cy="${C}" r="15" fill="${c}" stroke="${MK.halo}" stroke-width="2"/>${k === 1 ? txt('K9', 11) : txt(k === 9 ? 'T' : 'R', 14)}`
     : k === 8 ? `<rect x="${C - 18}" y="${C - 12}" width="36" height="24" rx="3" fill="${c}" stroke="${MK.halo}" stroke-width="2"/><path d="M${C - 8} ${C - 6}v12M${C} ${C - 6}v12M${C + 8} ${C - 6}v12" stroke="#000" stroke-width="3"/>`
-    : `<rect x="${C - 11}" y="${C - 11}" width="22" height="22" fill="${c}" stroke="${MK.halo}" stroke-width="2" transform="rotate(45 ${C} ${C})"/>${txt(m.id, m.id > 99 ? 9 : 12)}`;
+    : `<rect x="${C - 11}" y="${C - 11}" width="22" height="22" fill="${c}" stroke="${MK.halo}" stroke-width="2" transform="rotate(45 ${C} ${C})"/>${txt(o.count ? '×' + o.count : m.id, o.count || m.id > 99 ? 10 : 12)}`;
   const pill = o.pill ? `<div class="mkpill ${o.bad ? 'bad' : ''}">${o.pill}</div>` : '';
   return L.divIcon({ className: 'mkteam', iconSize: [S, S], iconAnchor: [C, C], html: `<div class="mkwrap" style="transform:scale(${o.k || 1})"><svg width="${S}" height="${S}" viewBox="0 0 ${S} ${S}" aria-hidden="true">${cone}${ring}${shape}</svg>${pill}</div>` });
 }
@@ -566,8 +568,22 @@ function drawMembers() {
     const rp = carRptPos(), c0 = A.members.get(0);
     if (rp && !(c0 && c0.lat != null)) tip(L.marker([rp.lat, rp.lon], { icon: carIcon() }).addTo(layers), 'Wóz (przekaźnik)', 'ml acc', 'bottom', [0, 10]);
   }
+  // dowódca: ratownicy jednego zespołu stojący razem (w promieniu ~34 px) rysują się jako JEDEN znacznik zespołu z liczbą osób — po przybliżeniu rozdzielają się
+  const grouped = new Set();
+  if (me.isCmd && map) for (const t of A.teams.values()) {
+    const ms = (t.ids || []).map((id) => A.members.get(id)).filter((m) => m && m.id && m.lat != null && !m.sos && isApproved(m.id) && !A.alarms.some((x) => x.kind === 'kontakt' && x.id === m.id));
+    if (ms.length < 2) continue;
+    const pts = ms.map((m) => map.latLngToLayerPoint([m.lat, m.lon])), cx = pts.reduce((a, q) => a + q.x, 0) / pts.length, cy = pts.reduce((a, q) => a + q.y, 0) / pts.length;
+    if (pts.some((q) => Math.hypot(q.x - cx, q.y - cy) > 34)) continue;
+    ms.forEach((m) => grouped.add(m.id));
+    const now = Date.now(), age = Math.min(...ms.map((m) => (m.heard ? now - m.heard : Infinity))), lo = Math.min(...ms.map((m) => Math.min(m.bat || 101, m.pbat ?? 101)));
+    const lead = ms.find((m) => m.id === t.nav) || ms[0], at = map.layerPointToLatLng(L.point(cx, cy));
+    const pillT = visOn('podpisy') ? `${esc(t.name || teamName(t.no))} · ${ms.length} os.${lo <= 100 ? ' · ' + lo + '%' : ''}` : '';
+    L.marker(at, { icon: teamIcon(lead, { ring: age > 10 * 60e3 || lo < 15 ? 'lost' : age > 3 * 60e3 ? 'late' : 'ok', pill: pillT, bad: false, count: ms.length, k: map.getZoom() >= 16 ? 1 : map.getZoom() >= 14 ? 0.78 : 0.6 }), interactive: false, zIndexOffset: 320 }).addTo(layers);
+  }
   for (const m of A.members.values()) {
     if (m.lat == null) continue;
+    if (grouped.has(m.id)) continue;
     const mine = m.id === me.id;
     if (mine && !me.isCmd) continue; // ja: osobny znacznik
     if (m.id === 0) { tip(L.marker([m.lat, m.lon], { icon: carIcon() }).addTo(layers), me.isCmd ? 'Wóz (Ty)' : 'Wóz', 'ml acc', 'bottom', [0, 10]); continue; }
@@ -1219,6 +1235,36 @@ function settingsBody() {
     <div class="card"><div class="sec">Format współrzędnych</div><div class="grid2" style="gap:8px">${COORD_FMTS.map(([k, n, ex]) => `<button class="stbtn ${store.get('coordFmt', 'dd') === k ? 'on' : ''}" style="font-size:13px" data-cfmt="${k}">${n}<span class="t12 muted" style="display:block;font-weight:400">${ex}</span></button>`).join('')}</div>
       <div class="t12 muted">Tak aplikacja pokazuje współrzędne punktów, znalezisk i Twojej pozycji. Wpisywać można w każdym z tych formatów.</div></div>
     <div class="t12 muted">MeSAR MVP · protokół 0.1 · transport tekstowy kanału</div>`;
+}
+/* Ustawienia dowódcy na szerokim ekranie: kategorie z lewej, karty w dwóch kolumnach (te same karty co na telefonie, tylko poukładane) */
+const SET_CATS = [
+  ['radio', 'Radio i łączność', ['Radio', 'Przekaźnik wozu', 'Łącze internetowe', 'Kanał akcji', 'Odbiornik dronów']],
+  ['jedn', 'Jednostka i konto', ['Konto', 'Kim jestem', 'Remiza']],
+  ['akcja', 'Akcja i alarmy', ['Powiadomienia i ekran', 'Czuwak', 'Pozycja', 'Przekazanie zmiany']],
+  ['mapy', 'Mapy', ['Mapy', 'Własne warstwy', 'Format współrzędnych']],
+  ['integ', 'SARIA i integracje', ['SARIA']],
+  ['app', 'Aplikacja i wygląd', ['Wygląd']],
+];
+function arrangeSettings() {
+  const pad = app.querySelector('.scroll > .pad'); if (!pad || !me.isCmd || innerWidth < 900 || pad.dataset.arr) return;
+  const cards = [...pad.children], cat = (c) => { const t = (c.querySelector('.sec') || {}).textContent || ''; const hit = SET_CATS.find(([, , keys]) => keys.some((k) => t.trim().startsWith(k))); return hit ? hit[0] : 'app'; };
+  const cur = SET_CATS.some(([k]) => k === store.get('setCat', 'radio')) ? store.get('setCat', 'radio') : 'radio', by = new Map(SET_CATS.map(([k]) => [k, []]));
+  cards.forEach((c) => by.get(cat(c)).push(c));
+  pad.dataset.arr = '1'; pad.classList.add('setwrap');
+  const nav = document.createElement('nav'); nav.className = 'setnav'; nav.setAttribute('aria-label', 'Kategorie ustawień');
+  const used = SET_CATS.filter(([k]) => by.get(k).length);
+  nav.innerHTML = used.map(([k, n]) => `<button class="${k === cur ? 'on' : ''}" data-setcat="${k}">${n}<span>${by.get(k).length}</span></button>`).join('');
+  const body = document.createElement('div'); body.className = 'setbody';
+  for (const [k, n] of used) {   // wszystkie kategorie na jednej stronie, pod nagłówkami; menu z lewej przewija do wybranej
+    const h = document.createElement('h3'); h.className = 'sethd'; h.id = 'setcat-' + k; h.textContent = n;
+    const g = document.createElement('div'); g.className = 'setgrp'; by.get(k).forEach((c) => g.appendChild(c));
+    body.append(h, g);
+  }
+  pad.append(nav, body);
+  const jump = (k, smooth) => { const h = document.getElementById('setcat-' + k); if (h) h.scrollIntoView({ block: 'start', behavior: smooth ? 'smooth' : 'auto' }); nav.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.setcat === k)); };
+  nav.querySelectorAll('[data-setcat]').forEach((b) => (b.onclick = () => { store.set('setCat', b.dataset.setcat); jump(b.dataset.setcat, true); }));
+  if (cur !== used[0][0] && !arrangeSettings.done) jump(cur, false);
+  arrangeSettings.done = true;
 }
 function scrUstawienia() { return `${subHeader('Ustawienia', '', 'start')}<div class="scroll"><div class="pad">${settingsBody()}</div></div>`; }
 
@@ -2814,6 +2860,7 @@ function bindAlarm() {
 }
 function bindAcks() { app.querySelectorAll('[data-ack]').forEach((b) => (b.onclick = () => { const [id, s] = b.dataset.ack.split(':').map(Number); act(() => ack(id, s)); })); }
 function bind() {
+  setTimeout(arrangeSettings, 0);
   app.querySelectorAll('[data-visq]').forEach((c) => (c.onchange = () => { setVis(c.dataset.visq, c.checked); updateMap(); }));
   if ($('logAckAll')) $('logAckAll').onclick = () => { ackLog(null); render(true); };
   app.querySelectorAll('[data-lf]').forEach((b) => (b.onclick = () => { logFilter = b.dataset.lf; logWho = null; render(true); }));

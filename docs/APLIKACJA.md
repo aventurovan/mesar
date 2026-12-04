@@ -356,3 +356,17 @@ Uzupełnione na mapie dowódcy:
 - **Kierunek ruchu** (pkt 4): stożek z ostatnich pozycji GPS (już wcześniej).
 - Poprawiony błąd z poprzedniej wersji: rodzaj zespołu nie był odczytywany (wszyscy mieli romb).
 - Test: `app/tests/symbole_test.py`.
+
+### Znaczniki, ustawienia dowódcy, instrukcja (4.12.2026, rano)
+
+- **Znaczniki:** ratownicy jednego zespołu stojący razem (do ok. 34 px na ekranie) rysują się jako jeden znacznik
+  zespołu „×N” z etykietą „zespół · N os. · najsłabsza bateria”; po przybliżeniu rozdzielają się. SOS, brak kontaktu
+  i niezatwierdzeni są zawsze osobno. Etykieta sektora węższego niż 120 px na ekranie pokazuje samą nazwę.
+- **Ustawienia dowódcy** (od 900 px): te same karty ułożone w grupach — Radio i łączność, Jednostka i konto,
+  Akcja i alarmy, Mapy, SARIA i integracje, Aplikacja i wygląd — w dwóch kolumnach, z menu po lewej, które przewija
+  do grupy (`arrangeSettings`, lista `SET_CATS`). Na telefonie bez zmian. Układ wzorowany na zakładkach konfiguracji
+  SAR TRACK (dane jednostki, reguły akcji, GPS i zespoły, pokrycie, mapy, aplikacja…).
+- **Instrukcja** (`site/public/instrukcja/`): przepisane rozdziały Sektory, Cele i trasy, Mapa akcji, Tropy, Pokrycie,
+  Odtwarzanie; nowe: Symbole na mapie, Dziennik, Ustawienia; u ratownika — stan osoby przy ODNALEZIONO, powiadomienia
+  i ekran. Nowe zrzuty z demo: `d-mapa`, `d-legenda`, `d-dziennik`, `d-ustawienia` (bez podkładu mapy — środowisko
+  budujące nie ma dostępu do kafli); `d-sektory`, `d-tropy`, `d-pokrycie` pokazują starszy wygląd.
