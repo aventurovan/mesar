@@ -22,7 +22,7 @@ with sync_playwright() as p:
     assert int(c.locator('.pkpi b').first.inner_text()) > 0
     assert c.locator('[data-pk=zespoly] .tmhead').count() > 0 and c.locator('[data-pk=dziennik] .lg').count() > 0
     assert c.locator('[data-pk=sektory] tbody tr').count() > 0 and 'Pokrycie śladem' in c.locator('[data-pk=sektory]').inner_text()
-    assert c.locator('#pmap .leaflet-pane').count() > 0 and c.locator('#pmap .leaflet-marker-icon').count() > 0
+    assert c.locator('#pmap .leaflet-pane, #pmap .maplibregl-canvas').count() > 0 and c.locator('#pmap .leaflet-marker-icon').count() > 0   # stara albo nowa mapa
     txt = c.locator('.pgrid').inner_text(); assert 'POD' not in txt and 'POA' not in txt
     # mini-mapa ma to samo co mapa akcji: punkty (Sztab, Dom…) i ludzi, nie tylko sektory
     pm = c.locator('#pmap').inner_text(); assert 'Sztab' in pm and 'S-01' in pm, pm

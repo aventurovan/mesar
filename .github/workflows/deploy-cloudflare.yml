@@ -108,9 +108,10 @@ jobs:
           mkdir -p site/public/e/js site/public/e/vendor/fonts
           cp app/www/ekran.html site/public/e/index.html
           cp app/www/icon-192.png site/public/e/
-          cp app/www/js/ekran.js app/www/js/scrwire.js app/www/js/maps.js app/www/js/util.js site/public/e/js/
+          cp app/www/js/*.js site/public/e/js/   # cały katalog: ekran.js importuje symbols.js, glmap.js, mapstyle.js… (wcześniej brakowało symbols.js)
           if [ -f out/web/js/config.js ]; then cp out/web/js/config.js site/public/e/js/; else cp app/www/js/config.js site/public/e/js/; fi
-          cp app/www/vendor/leaflet.js app/www/vendor/leaflet.css site/public/e/vendor/
+          cp app/www/vendor/leaflet.js app/www/vendor/leaflet.css app/www/vendor/maplibre-gl.js app/www/vendor/maplibre-gl.css site/public/e/vendor/
+          cp -r app/www/vendor/glyphs site/public/e/vendor/
           cp app/www/vendor/fonts/inter-latin-*.woff2 app/www/vendor/fonts/inter-latin-ext-*.woff2 site/public/e/vendor/fonts/
           # z katalogu site/: pliki w public/, bramka /admin i /instrukcja w functions/_middleware.js
           cd site

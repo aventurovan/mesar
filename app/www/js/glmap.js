@@ -40,21 +40,25 @@ export class GLMap {
     this.options = { crs: L.CRS.EPSG3857, zoomControl: false };
     this._ev = {}; this._shapes = new Map(); this._marks = new Map(); this._dash = new Set(); this._dirty = false; this._layers = new Set();
     this.gl = new maplibregl.Map({ container: this._el, style: { version: 8, glyphs: glUrls().glyphs, sources: {}, layers: [] }, center: [19, 50], zoom: 5, attributionControl: false,
-      dragRotate: true, pitchWithRotate: !opts.flat, maxPitch: opts.flat ? 0 : 70, fadeDuration: 0 });
+      dragRotate: !opts.print, pitchWithRotate: !opts.flat, maxPitch: opts.flat ? 0 : 70, fadeDuration: 0,
+      ...(opts.still ? { interactive: false } : {}),
+      ...(opts.print ? { interactive: false, canvasContextAttributes: { preserveDrawingBuffer: true }, preserveDrawingBuffer: true } : {}) });
+    this._snap = opts.zoomSnap || 1;   // jak zoomSnap w Leaflet (podgląd wydruku: 0,25)
     this._flat = !!opts.flat;   // ratownik (telefon): mapa zawsze płaska, bez 3D
     this._pending = [];
     this.gl.on('load', () => { this._ready = true; this._setupShapes(); for (const l of this._pending.splice(0)) if (this._layers.has(l)) this._gpu(l); this._flush(); this.fire('load'); });
     this.gl.on('styleimagemissing', (e) => { if (e.id.startsWith('bagno-') && !this.gl.hasImage(e.id)) this.gl.addImage(e.id, marshPattern(e.id.slice(6))); });
-    for (const [a, b] of [['moveend', 'moveend'], ['zoomend', 'zoomend'], ['movestart', 'movestart'], ['zoomstart', 'zoomstart'], ['dragstart', 'dragstart'], ['rotate', 'rotate'], ['pitch', 'rotate']]) this.gl.on(a, () => this.fire(b));
+    for (const [a, b] of [['moveend', 'moveend'], ['zoomend', 'zoomend'], ['movestart', 'movestart'], ['zoomstart', 'zoomstart'], ['dragstart', 'dragstart'], ['rotate', 'rotate'], ['pitch', 'rotate']]) this.gl.on(a, (ev) => this.fire(b, { originalEvent: ev && ev.originalEvent }));
     this.gl.on('click', (e) => this._click(e));
     this.gl.on('mousemove', (e) => this._hover(e));
     this._el.classList.add('glmap');
   }
   /* ---------- zdarzenia (jak L.Evented) ---------- */
-  on(t, f) { for (const k of t.split(' ')) (this._ev[k] ||= []).push(f); return this; }
-  once(t, f) { const g = (e) => { this.off(t, g); f(e); }; return this.on(t, g); }
-  off(t, f) { for (const k of t.split(' ')) this._ev[k] = (this._ev[k] || []).filter((x) => f && x !== f); return this; }
-  fire(t, e = {}) { for (const f of (this._ev[t] || []).slice()) f({ type: t, target: this, ...e }); return this; }
+  on(t, f, ctx) { if (typeof t === 'object') { for (const k in t) this.on(k, t[k], f); return this; } for (const k of t.split(' ')) (this._ev[k] ||= []).push({ f, ctx }); return this; }
+  once(t, f, ctx) { const g = (e) => { this.off(t, g); f.call(ctx, e); }; return this.on(t, g); }
+  off(t, f, ctx) { if (typeof t === 'object') { for (const k in t) this.off(k, t[k], f); return this; } for (const k of t.split(' ')) this._ev[k] = (this._ev[k] || []).filter((x) => f && !(x.f === f && (ctx === undefined || x.ctx === ctx))); return this; }
+  fire(t, e = {}) { for (const x of (this._ev[t] || []).slice()) x.f.call(x.ctx || this, { type: t, target: this, ...e }); return this; }
+  whenReady(f, ctx) { if (this._ready) f.call(ctx || this, { target: this }); else this.once('load', f, ctx); return this; }
   /* ---------- widok ---------- */
   setView(c, z, o = {}) { const p = ll(c); this.gl.jumpTo({ center: [p.lng, p.lat], zoom: (z ?? this.getZoom()) - Z }); if (o.animate) this.fire('moveend'); return this; }
   getZoom() { return this.gl.getZoom() + Z; }
@@ -65,7 +69,7 @@ export class GLMap {
     // jak Leaflet (zoomSnap 1): całkowite przybliżenie — ten sam kadr co na starej mapie i ostre kafelki rastrowe
     const cam = this.gl.cameraForBounds([[B.getWest(), B.getSouth()], [B.getEast(), B.getNorth()]], { padding: pad, maxZoom: o.maxZoom != null ? o.maxZoom - Z : 22, bearing: this.gl.getBearing() });
     if (!cam) return this;
-    cam.zoom = Math.floor(cam.zoom + 1e-6);
+    cam.zoom = Math.floor((cam.zoom + Z) / this._snap + 1e-6) * this._snap - Z;
     if (o.animate === false) this.gl.jumpTo(cam); else this.gl.easeTo({ ...cam, duration: 400 });
     return this;
   }
@@ -79,6 +83,17 @@ export class GLMap {
   layerPointToLatLng(p) { const q = L.point(p), c = this.gl.unproject([q.x, q.y]); return L.latLng(c.lat, c.lng); }
   containerPointToLatLng(p) { return this.layerPointToLatLng(p); }
   getContainer() { return this._el; }
+  distance(a, b) { return L.CRS.Earth.distance(L.latLng(a), L.latLng(b)); }
+  /* kontrolki Leaflet (np. L.control.scale) w rogach mapy — te same klasy CSS co w Leaflet */
+  get _controlCorners() {   // L.Control.addTo wstawia kontrolkę do map._controlCorners[pozycja]
+    if (!this._corners) {
+      const box = document.createElement('div'); box.className = 'leaflet-control-container'; this._el.appendChild(box); this._corners = {};
+      for (const v of ['top', 'bottom']) for (const h of ['left', 'right']) { const d = document.createElement('div'); d.className = `leaflet-${v} leaflet-${h}`; box.appendChild(d); this._corners[v + h] = d; }
+    }
+    return this._corners;
+  }
+  addControl(c) { c.addTo(this); return this; }
+  removeControl(c) { if (c._container) c._container.remove(); if (c.onRemove) c.onRemove(this); c._map = null; return this; }
   project(a, z) { return L.CRS.EPSG3857.latLngToPoint(L.latLng(a), z ?? this.getZoom()); }
   unproject(p, z) { return L.CRS.EPSG3857.pointToLatLng(L.point(p), z ?? this.getZoom()); }
   getPixelOrigin() { return L.point(0, 0); }
@@ -144,6 +159,7 @@ export class GLMap {
     this.gl.addSource(id, { type: 'raster', tiles: [tiles], tileSize: 256, maxzoom: o.maxNativeZoom || o.maxZoom || 19, ...(o.bounds ? {} : {}) });
     this.gl.addLayer({ id, type: 'raster', source: id, ...(o.minZoom ? { minzoom: Math.max(0, o.minZoom - Z) } : {}), paint: { 'raster-opacity': o.opacity ?? 1, 'raster-fade-duration': 0 } }, this._before());
     l.__glIds = [id]; l.__glSrc = [id];
+    l.fire('loading'); this.gl.once('idle', () => l.fire('load'));   // jak Leaflet: koniec wczytywania kafelków (podgląd wydruku czeka na „load”)
     l.setOpacity = (v) => { o.opacity = v; if (this.gl.getLayer(id)) this.gl.setPaintProperty(id, 'raster-opacity', v); return l; };
     l.setZIndex = () => l;
   }

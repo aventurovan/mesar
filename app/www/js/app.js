@@ -3087,8 +3087,8 @@ function pMapDraw() {
 function pMapInit() {
   const el = $('pmap'); if (!el || pMap) return;
   const c = A.action ? [A.action.baseLat, A.action.baseLon] : pos.lat != null ? [pos.lat, pos.lon] : [unitBase().lat, unitBase().lon];
-  pMap = L.map(el, { zoomControl: false, attributionControl: false }).setView(c, 13);
-  applyLayers(pMap, pMapHold); pMapGroup = L.layerGroup().addTo(pMap); pMapFit = false;
+  pMap = (GL_MAP ? glMap(el, { flat: true }) : L.map(el, { zoomControl: false, attributionControl: false })).setView(c, 13);
+  if (pMap.applyLayers) pMap.applyLayers(); else applyLayers(pMap, pMapHold); pMapGroup = L.layerGroup().addTo(pMap); pMapFit = false;
   pMapDraw(); setTimeout(() => { if (pMap) { pMap.invalidateSize({ pan: false }); pMapFit = false; pMapDraw(); } }, 60);
 }
 /* odświeżenie danych bez przebudowy układu (mapa nie skacze, notatka nie gubi kursora) */
@@ -3908,7 +3908,7 @@ function doPrint(o) {
       </div></div>
     <div class="pv-bar noprint"><span id="pvStat">Wczytuję mapę…</span><button class="btn small" id="pvClose">Zamknij</button><button class="btn small acc" id="pvPrint" disabled>Drukuj / PDF</button></div>`;
   document.body.appendChild(pv); document.body.classList.add('printing');
-  const pm = L.map('pvMap', { zoomControl: false, attributionControl: false, zoomSnap: 0.25, fadeAnimation: false, zoomAnimation: false, inertia: false });
+  const pm = GL_MAP ? glMap('pvMap', { flat: true, print: true, zoomSnap: 0.25 }) : L.map('pvMap', { zoomControl: false, attributionControl: false, zoomSnap: 0.25, fadeAnimation: false, zoomAnimation: false, inertia: false });
   const base = makeTileLayer(BASES[mapCfg().base] || BASES.osmm) || makeTileLayer(BASES.osmm);
   let loading = 0, loaded = false;
   const ready = () => { $('pvStat').textContent = 'Gotowe — sprawdź podgląd i drukuj'; $('pvPrint').disabled = false; };

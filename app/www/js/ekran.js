@@ -6,10 +6,14 @@
  * Klawisze: 1 / 2 — widok, F — pełny ekran. */
 import { store, esc } from './util.js';
 import { BASES, makeTileLayer } from './maps.js';
+import { glMap } from './glmap.js';
 import { MK, kindCol, teamSvg, pointSvg, TEAM_S, spread } from './symbols.js';
 import { linkKeys, openSnap, pairKeys, unbox, KEY_RE } from './scrwire.js';
 
 const L = window.L;
+/* mapa: MapLibre (nowa mapa, obrót, 3D na telewizorze), gdy przeglądarka ma WebGL; inaczej Leaflet */
+const webgl = () => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } };
+const GL = !!window.maplibregl && webgl() && store.get('scrGl', true);
 const $ = (id) => document.getElementById(id);
 const root = $('root'), ctl = $('ctl'), staleEl = $('stale');
 const ROLES = [['tablica', 'Tablica zespołów'], ['mapa', 'Mapa sztabowa']];
@@ -118,7 +122,8 @@ function setBase() {
 function initMap() {
   if (map) { map.remove(); map = null; }
   if (inset) { inset.remove(); inset = null; }
-  map = L.map('map', { zoomControl: false, attributionControl: false });
+  map = GL ? glMap('map') : L.map('map', { zoomControl: false, attributionControl: false });
+  if (GL && store.get('scrD3', false)) map.set3D(true);
   map.setView(S.snap && S.snap.act ? S.snap.act.base : [49.8, 19.0], 14);
   setBase();
   lay = L.layerGroup().addTo(map);
@@ -198,7 +203,7 @@ function updMap() {
   $('sosA').textContent = hhmm(sos.at) + ' · ' + ago(now() - sos.at) + ' temu';
   const near = s.members.filter((m) => !m.sos && m.lat != null && m.t !== sos.team).map((m) => ({ m, d: L.latLng(m.lat, m.lon).distanceTo([sos.lat, sos.lon]) })).sort((a, b) => a.d - b.d)[0];
   $('sosD').innerHTML = `${sos.sec ? esc(sos.sec) + ' · ' : ''}${sos.lat.toFixed(5)}, ${sos.lon.toFixed(5)}${near ? ` · najbliżej: <b>${esc(near.m.t || near.m.r)} ${Math.round(near.d)} m</b>` : ''}${sos.acked ? '<div style="color:var(--ok)">Dowódca przyjął alarm</div>' : '<div style="color:var(--warn-t)">Czeka na przyjęcie przez dowódcę</div>'}`;
-  if (!inset) { inset = L.map('inset', { zoomControl: false, attributionControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false }); makeTileLayer(S.base === 'orto' ? BASES.orto : BASES.osmm)?.addTo(inset); insLay = L.layerGroup().addTo(inset); }
+  if (!inset) { inset = GL ? glMap('inset', { flat: true, still: true }) : L.map('inset', { zoomControl: false, attributionControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false }); makeTileLayer(S.base === 'orto' ? BASES.orto : BASES.osmm)?.addTo(inset); insLay = L.layerGroup().addTo(inset); }
   inset.setView([sos.lat, sos.lon], 16, { animate: false });
   insLay.clearLayers(); drawLayers(insLay, s, true);
 }
@@ -244,9 +249,12 @@ function controls() {
   if (!S.mode || S.mode === 'pair') { ctl.innerHTML = ''; return; }
   ctl.innerHTML = ROLES.map(([k, n], i) => `<button data-role="${k}" class="${S.role === k ? 'on' : ''}" aria-pressed="${S.role === k}" title="klawisz ${i + 1}">${n}</button>`).join('')
     + (S.role === 'mapa' ? `<button data-base class="${S.base === 'orto' ? 'on' : ''}">${S.base === 'orto' ? 'Ortofoto' : 'Mapa'}</button>` : '')
+    + (S.role === 'mapa' && GL ? `<button data-d3 class="${map && map.is3D && map.is3D() ? 'on' : ''}" title="Widok 3D: teren i budynki">3D</button><button data-north title="Północ u góry">N</button>` : '')
     + `<button data-fs>${document.fullscreenElement ? 'Zamknij pełny ekran' : 'Pełny ekran'}</button>${S.mode === 'net' && store.get('scrPaired', null) ? '<button data-unpair>Rozłącz</button>' : ''}`;
   ctl.querySelectorAll('[data-role]').forEach((b) => (b.onclick = () => setRole(b.dataset.role)));
   const bb = ctl.querySelector('[data-base]'); if (bb) bb.onclick = () => { S.base = S.base === 'orto' ? 'mapa' : 'orto'; store.set('scrBase', S.base); setBase(); if (inset) { inset.remove(); inset = null; updMap(); } controls(); };
+  const d3 = ctl.querySelector('[data-d3]'); if (d3) d3.onclick = () => { const on = !(map && map.is3D()); store.set('scrD3', on); if (map) map.set3D(on); controls(); };
+  const nb = ctl.querySelector('[data-north]'); if (nb) nb.onclick = () => { if (map && map.resetNorth) map.resetNorth(); };
   ctl.querySelector('[data-fs]').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}).finally(() => setTimeout(controls, 300));
   const up = ctl.querySelector('[data-unpair]'); if (up) up.onclick = () => { if (confirm('Odłączyć ten ekran od akcji? Trzeba będzie sparować go ponownie.')) { store.del('scrPaired'); location.replace(location.pathname); } };
 }

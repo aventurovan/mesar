@@ -8,7 +8,7 @@ WWW = os.path.join(os.path.dirname(__file__), '..', 'www'); OUT = os.path.join(o
 srv = http.server.ThreadingHTTPServer(('127.0.0.1', 8779), functools.partial(Q, directory=WWW))
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 with sync_playwright() as p:
-    b = p.chromium.launch(); errs = []
+    b = p.chromium.launch(args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']); errs = []
     ctx = b.new_context(viewport={'width': 1280, 'height': 800})
     c = ctx.new_page(); c.on('pageerror', lambda e: errs.append('cmd ' + str(e)))
     c.add_init_script("if(!sessionStorage.getItem('x')){sessionStorage.setItem('x','1');localStorage.clear(); localStorage.setItem('mesar.roleChosen','true'); localStorage.setItem('mesar.myId','0'); localStorage.setItem('mesar.dtab','\"ustawienia\"');}")
@@ -38,7 +38,11 @@ with sync_playwright() as p:
     leak = [n for n in names if n in t]
     assert not leak, 'imiona na ekranie: %s' % leak
     e.screenshot(path=f'{OUT}/ekran_tablica.png')
-    e.keyboard.press('2'); e.wait_for_selector('.leaflet-container'); e.wait_for_timeout(3500)
+    e.keyboard.press('2'); e.wait_for_selector('.leaflet-container, .maplibregl-map'); e.wait_for_timeout(3500)
+    gl = e.locator('#map.maplibregl-map').count() == 1   # ekran sztabu na MapLibre (WebGL), inaczej Leaflet
+    if gl:
+        assert e.locator('#map .maplibregl-marker').count() > 3, 'brak znaczników na mapie ekranu'
+        e.evaluate("document.querySelector('#ctl [data-d3]').click()"); e.wait_for_timeout(1500); assert e.locator('#ctl [data-d3].on').count() == 1; e.screenshot(path=f'{OUT}/ekran_mapa_3d.png'); e.evaluate("document.querySelector('#ctl [data-d3]').click()"); e.wait_for_timeout(600)
     e.screenshot(path=f'{OUT}/ekran_mapa.png')
     assert e.locator('#ctl [data-role]').count() == 2, 'ekran Łączność ma nie być udostępniany'
     # Łączność — osobna zakładka tylko u dowódcy
