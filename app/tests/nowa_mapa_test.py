@@ -60,5 +60,14 @@ with sync_playwright() as p:
     c.click('[data-ms=d3]'); c.wait_for_timeout(900)
     assert not c.evaluate('!!window.mesarMap.gl.getTerrain()'), 'teren 3D nie wyłączony'
     assert not errs, errs
+    # ratownik (telefon): nowa mapa zawsze płaska — bez pochylania i bez 3D, nawet z zapamiętanym 3D
+    r = br.new_page(viewport={'width': 390, 'height': 844}); r.on('pageerror', lambda e: errs.append('ratownik: ' + str(e)))
+    r.route(re.compile(r'.*(tile|WMS|wms|terrarium|MapServer|tiles/).*'), lambda q: q.fulfill(status=200, body=PNG, headers={'content-type': 'image/png', 'access-control-allow-origin': '*'}))
+    r.add_init_script("if(!sessionStorage.getItem('x')){sessionStorage.setItem('x','1');localStorage.clear(); localStorage.setItem('mesar.glMap','true'); localStorage.setItem('mesar.gl3d','true'); localStorage.setItem('mesar.roleChosen','true'); localStorage.setItem('mesar.myId','37'); localStorage.setItem('mesar.screen','\"mapa\"');}")
+    r.goto('http://127.0.0.1:8833/index.html'); r.wait_for_timeout(2500)
+    if r.locator('[data-go=mapa]').count(): r.locator('[data-go=mapa]').first.click(); r.wait_for_timeout(1500)
+    st = r.evaluate("window.mesarMap ? { mp: window.mesarMap.gl.getMaxPitch(), t: !!window.mesarMap.gl.getTerrain(), d3: !!document.querySelector('[data-ms=d3]') } : null")
+    assert st and st['mp'] == 0 and not st['t'] and not st['d3'], st
+    assert not errs, errs
     br.close()
 srv.shutdown(); print('NOWA MAPA OK')

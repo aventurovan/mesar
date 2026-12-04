@@ -40,7 +40,8 @@ export class GLMap {
     this.options = { crs: L.CRS.EPSG3857, zoomControl: false };
     this._ev = {}; this._shapes = new Map(); this._marks = new Map(); this._dash = new Set(); this._dirty = false; this._layers = new Set();
     this.gl = new maplibregl.Map({ container: this._el, style: { version: 8, glyphs: glUrls().glyphs, sources: {}, layers: [] }, center: [19, 50], zoom: 5, attributionControl: false,
-      dragRotate: true, pitchWithRotate: true, maxPitch: 70, fadeDuration: 0 });
+      dragRotate: true, pitchWithRotate: !opts.flat, maxPitch: opts.flat ? 0 : 70, fadeDuration: 0 });
+    this._flat = !!opts.flat;   // ratownik (telefon): mapa zawsze płaska, bez 3D
     this._pending = [];
     this.gl.on('load', () => { this._ready = true; this._setupShapes(); for (const l of this._pending.splice(0)) if (this._layers.has(l)) this._gpu(l); this._flush(); this.fire('load'); });
     this.gl.on('styleimagemissing', (e) => { if (e.id.startsWith('bagno-') && !this.gl.hasImage(e.id)) this.gl.addImage(e.id, marshPattern(e.id.slice(6))); });
@@ -89,6 +90,7 @@ export class GLMap {
    * Kształty i znaczniki aplikacji leżą na terenie (MapLibre). Włącz/wyłącz: set3D(true|false); stan w is3D(). */
   is3D() { return !!this._3d; }
   set3D(on) {
+    if (this._flat) on = false;
     this._3d = !!on;
     if (!this._ready) { this.gl.once('load', () => this.set3D(this._3d)); return this; }
     const gl = this.gl, U = glUrls();
