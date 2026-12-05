@@ -25,6 +25,10 @@ LAYERS = [  # (wzorzec klasy, warstwa w kafelkach, minzoom)
     (r'OT_SK([A-Z]{2})_L', 'komunikacja', 9),
     (r'OT_SW([A-Z]{2})_L', 'wody', 10),
     (r'OT_AD(MS)_P', 'nazwy', 8),
+    (r'OT_OI(OR)_L', 'obiekty', 13),       # obiekty orientacyjne liniowe: ogrodzenia trwałe, wały, mury
+    (r'OT_BU(IN)_L', 'obiekty', 13),       # budowle inżynierskie: mosty, kładki, przepusty, wiadukty
+    (r'OT_OI(OR)_P', 'punkty', 13),        # obiekty orientacyjne punktowe: ambony myśliwskie, krzyże, kapliczki, źródła…
+    (r'OT_BU(IN)_P', 'punkty', 13),        # przepusty i inne budowle punktowe
 ]
 FIELDS = [  # (wzorzec nazwy pola BDOT, krótka nazwa)
     (r'^rodzaj', 'rodzaj'), (r'^kategoriazarz', 'kat'), (r'^klasa', 'klasa'), (r'^material', 'naw'), (r'^nazwa$', 'nazwa'),
