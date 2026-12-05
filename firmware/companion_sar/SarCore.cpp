@@ -124,7 +124,7 @@ bool SarCore::setVar(const char* name, const char* value, bool& ok) {
     const char* q = value; if ((uint8_t) q[0] == 0xC2 && (uint8_t) q[1] == 0xA7) q += 2;
     uint8_t f[64]; int m = 0; uint32_t acc = 0; int bits = 0;
     for (; *q && m < (int) sizeof(f); q++) { const char* c = strchr(B64, *q); if (!c || !*c) break; acc = (acc << 6) | (uint32_t)(c - B64); bits += 6; if (bits >= 8) { bits -= 8; f[m++] = (acc >> bits) & 255; } }
-    if (m < 4 || f[1] != 0 || !(f[0] == sar::TEAM || f[0] == sar::SECTOR || f[0] == sar::NAME || f[0] == sar::SECTOR_STATUS || f[0] == sar::TASK)) { ok = false; return true; }
+    if (m < 4 || f[1] != 0 || !(f[0] == sar::TEAM || f[0] == sar::SECTOR || f[0] == sar::NAME || f[0] == sar::SECTOR_STATUS || f[0] == sar::TASK || f[0] == sar::REPORT)) { ok = false; return true; }
     onFrame(f, m, 0, true); return true;
   }
   else if (strcmp(name, "sar_name") == 0) { strncpy(_act_name, value, sizeof(_act_name) - 1); _act_name[sizeof(_act_name) - 1] = 0; return true; }   // 0.9.0: nazwa akcji z telefonu (tylko w pamięci)
@@ -136,6 +136,10 @@ bool SarCore::setVar(const char* name, const char* value, bool& ok) {
     _ph_lat = (int32_t) la; _ph_lon = (int32_t) lo; _ph_acc = ac > 9999 ? 9999 : (uint16_t) ac;
     _ph_crs = cr >= 0 && cr < 360 ? (int16_t) cr : -1; _ph_ms = millis(); if (!_ph_ms) _ph_ms = 1;
     return true;   // nic do zapisania we flashu
+  }
+  else if (strcmp(name, "sar_msg") == 0) {   // 0.12.0: wiadomość z czatu (doszła internetem) — do dziennika radia z dźwiękiem; bez odpowiedzi radiem
+    if (!*value) { ok = false; return true; }
+    logAdd(2, value); return true;
   }
   else if (strcmp(name, "sar_net") == 0) { _net_ok = v ? 1 : 0; _net_ms = millis(); return true; }   // 0.8.0: telefon ma kontakt z wozem przez internet (co 30 s)
   else if (strcmp(name, "sar_base") == 0) {   // „lat,lon” w stopniach (punkt bazowy, od niego liczone są pozycje i obrysy sektorów)
@@ -494,7 +498,7 @@ void SarCore::onFrame(const uint8_t* f, int n, float snr, bool local) {
         char full[64]; int fl = dl - 8; if (fl > (int) sizeof(full) - 1) fl = sizeof(full) - 1;
         memcpy(full, d + 8, fl); full[fl] = 0;
         strncpy(_msg, full, sizeof(_msg) - 1); _msg[sizeof(_msg) - 1] = 0;   // skrót na ekran główny
-        logAdd(0, full);
+        logAdd(local ? 4 : 0, full);   // 0.12.0: z telefonu (doszło internetem) — bez „Przyjąłem” radiem, potwierdza telefon
         char t[40]; snprintf(t, sizeof(t), "Dowódca: %s", _msg); event(t);
       }
       break;
