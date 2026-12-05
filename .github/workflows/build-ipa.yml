@@ -33,6 +33,8 @@ jobs:
         if: ${{ vars.MESAR_DOMAIN != '' }}
         # perl zamiast sed -i: na macOS (BSD sed) „-i” bierze następny argument jako rozszerzenie kopii
         run: perl -pi -e "s#export const NET_URL = '';#export const NET_URL = 'wss://api.${{ vars.MESAR_DOMAIN }}';#" www/js/config.js && grep NET_URL www/js/config.js
+      - name: Wersja aplikacji
+        run: perl -pi -e "s#export const APP_VERSION = 'dev';#export const APP_VERSION = 'iOS ${{ env.APP_VERSION }}';#; s#export const APP_BUILT = '';#export const APP_BUILT = '$(date -u +%Y-%m-%d) · ${GITHUB_SHA::7}';#" www/js/config.js && grep APP_ www/js/config.js
       - name: Zależności i synchronizacja Capacitora
         run: |
           npm install --no-audit --no-fund

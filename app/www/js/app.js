@@ -29,6 +29,7 @@ import { baseTileLayer, setRescVec, rescVecOn, bdotCovers, baseForTheme, BASES, 
 import { askConfirm, askPrompt } from './dialog.js';
 import { PRESETS, styleOpts, setStyleOpts, legendItems, variantFor, BLDG_COLORS, BLDG3D_DEFAULT } from './mapstyle.js';
 import { archiveNow, listArchive, getArchive, delArchive, withArchived, snapshot as akSnap, kpis as akKpis } from './archive.js';
+import { APP_VERSION, APP_BUILT } from './config.js';
 import { net, NS, netSend, netOn, startNet, stopNet, setNet, netUrl, netEnabled } from './net.js';
 import { loadConditions, lastConditions, windChill, dirName, sunInfo } from './imgw.js';
 import { loadMeteo, lastMeteo, nowRow, next as meteoNext, bsp, BSP_LVL, wmo } from './meteo.js';
@@ -1405,6 +1406,7 @@ function scrStart() {
     ${A.action ? `<button class="menuitem" data-chat>${svg(IC.route).replace(/<path[^>]*>/g, '')}CZAT${chatUnread() ? ` <span class="badge">${chatUnread()}</span>` : ''}</button>` : ''}
     ${A.action && !demo.full ? '' : `<button class="menuitem" id="fullDemoBtn">${svg(IC.map)}${demo.full ? 'ZAKOŃCZ DEMO AKCJI' : 'DEMO AKCJI (ĆWICZENIE)'}</button>`}
     <button class="menuitem" data-go="ustawienia">${svg(IC.gear)}USTAWIENIA</button>
+    <div class="t12 muted" style="text-align:center;padding:6px 0 2px">MeSAR ${esc(APP_VERSION)}${APP_BUILT ? ' · ' + esc(APP_BUILT) : ''}${S.dev?.version ? ' · radio fw ' + esc(S.dev.version) : ''}</div>
   </div></div>
   ${android ? `<div style="padding:12px 16px 16px"><div class="banner">${svg(IC.warn).replace('<svg', '<svg width="18" height="18" style="fill:none;stroke:currentColor;stroke-width:2;flex:none"')}Android: wyłącz optymalizację baterii dla MeSAR, inaczej telefon zatrzyma śledzenie</div></div>` : ''}`;
 }
@@ -1543,6 +1545,7 @@ function settingsBody() {
       <div class="t12 muted">Demo akcji działa tylko w tym urządzeniu: symulowani ratownicy, zespoły, sektory, zgłoszenia do zatwierdzenia, znaleziska, dron, SOS, raport z sektora, goście. Nic nie idzie radiem ani internetem.</div>
     </div>
     ${radioCfgCard()}
+    <div class="card"><div class="sec">Aplikacja</div><div class="t13">Wersja <b>${esc(APP_VERSION)}</b>${APP_BUILT ? ` <span class="muted">· ${esc(APP_BUILT)}</span>` : ''}${S.dev?.version ? ` · radio fw <b>${esc(S.dev.version)}</b>` : ''}</div></div>
     ${ACC.web && ACC.user ? `<div class="card"><div class="sec">Konto</div>
       <div class="t13">${esc(ACC.user.name || ACC.user.email)} · <span class="muted">${isDevice() ? 'telefon z bazy' : esc({ admin: 'administrator', dowodca: 'dowódca', ratownik: 'ratownik' }[ACC.user.role] || ACC.user.role)}</span></div>
       <div class="t12 muted">${esc(ACC.user.email || '')}${ACC.user.netno ? ` · numer w sieci ${ACC.user.netno}` : ''}${ACC.user.phone ? ` · tel. ${esc(ACC.user.phone)}` : ''}</div>

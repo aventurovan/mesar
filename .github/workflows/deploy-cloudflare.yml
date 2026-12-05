@@ -83,6 +83,7 @@ jobs:
           if [ -n "$DOMAIN" ]; then URL="wss://api.$DOMAIN"; else URL="$(sed 's#^https#wss#' workers-url.txt)"; fi
           sed -i "s#export const NET_URL = '';#export const NET_URL = '$URL';#" out/web/js/config.js
           sed -i "s/const VERSION = 'mesar-dev';/const VERSION = 'mesar-web-${GITHUB_RUN_NUMBER}';/" out/web/sw.js
+          sed -i "s#export const APP_VERSION = 'dev';#export const APP_VERSION = 'web-${GITHUB_RUN_NUMBER}';#; s#export const APP_BUILT = '';#export const APP_BUILT = '$(date -u +%Y-%m-%d) · ${GITHUB_SHA::7}';#" out/web/js/config.js
           # z katalogu app/, żeby wrangler wziął bramkę logowania app/functions/_middleware.js
           cd app
           ../server/node_modules/.bin/wrangler pages project create mesar --production-branch main 2>/dev/null || true

@@ -715,6 +715,9 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - Przekaźnik RAK (RPT 0.4.0): odczytuje ramkę PRZEŁĄCZ PRESET i koniec akcji z kanału akcji (klucz z `sar channel` albo z buildu — od 0.4.0 trzymany w pamięci radia), przełącza się razem z resztą; powrót na SF6 po 10 min ciszy, końcu akcji i restarcie. `sar` pokazuje preset. **Przekaźnik ustawiony przed 0.4.0 komendą `sar channel` trzeba ustawić jeszcze raz** (wcześniej zapisywał tylko hash kanału).
 - Region (scope): **bez regionu** w akcji. W Ustawieniach → Radio pole „Region (scope) radia” (Ustaw / Bez regionu) — MeshCore CMD 63/64, klucz SHA-256("#" + nazwa)[0..15]. Domyślnie nic nie zmienia.
 
+## Wersja aplikacji na ekranie — 5.12.2026
+- `config.js`: `APP_VERSION` i `APP_BUILT` (data · commit) wpisuje workflow: IPA „iOS 0.1.N”, APK „Android 0.1.N”, strona „web-N”; z repozytorium „dev”. Widać w Menu (na dole, razem z wersją firmware radia) i w Ustawieniach → karta „Aplikacja”.
+
 ## Do następnego wydania firmware (zbiorczo)
 
 ## Regiony (scope) MeshCore — ustalenia 5.12.2026
