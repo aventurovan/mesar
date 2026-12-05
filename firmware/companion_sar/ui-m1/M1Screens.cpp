@@ -237,7 +237,7 @@ void nav(Adafruit_GFX& g, const char* title, const char* right, int arr, const c
 
 // wpis dziennika: kind 0 = wiadomość dowódcy (można potwierdzić), 1 = rozkaz, 2 = czat
 void message(Adafruit_GFX& g, const char* hhmm, const char* txt, int idx, int n, bool acked, uint8_t kind) {
-  clear(g); hdrInv(g, n <= 0 ? "DZIENNIK" : kind == 1 ? "ROZKAZ" : kind == 2 ? "CZAT" : kind == 3 ? "ZADANIE" : "DOWÓDCA", hhmm);
+  clear(g); hdrInv(g, n <= 0 ? "DZIENNIK" : kind == 1 ? "ROZKAZ" : kind == 2 ? "CZAT" : kind == 3 ? "ZADANIE" : kind == 4 ? "WYSŁANO" : "DOWÓDCA", hhmm);
   char b[40];
   if (n <= 0) { text(g, 100, 96, &M1_B16, "Dziennik jest pusty", 1); bar2(g, "Wróć", ""); return; }
   char ln[4][40]; int k = wrap(&M1_B16, txt, 188, ln, 4);

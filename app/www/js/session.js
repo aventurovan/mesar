@@ -116,9 +116,10 @@ export async function pushSarVars(id, team = 0) {
 }
 
 /* jedna zmienna firmware MeSAR (np. sar_net: telefon ma łączność z wozem przez internet, firmware 0.8.0) */
-export async function setSarVar(name, value) {
-  if (!S.connected) return;
-  await quiet(() => ask(Uint8Array.of(41, ...new TextEncoder().encode(`${name}:${value}`)), [RESP.OK, RESP.ERR], 2500));
+export async function setSarVar(name, value) {   // true = radio przyjęło
+  if (!S.connected) return false;
+  const r = await quiet(() => ask(Uint8Array.of(41, ...new TextEncoder().encode(`${name}:${value}`)), [RESP.OK, RESP.ERR], 2500));
+  return !!r && r[0] === RESP.OK;
 }
 
 /* region (scope) MeshCore w companionie (5.12.2026): pakiety radia idą z kodem regionu — przekazują je tylko przekaźniki z tym regionem.

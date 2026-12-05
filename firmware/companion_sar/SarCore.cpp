@@ -285,10 +285,44 @@ bool SarCore::report(uint8_t code) {
   if (!_action || _id > SAR_MAX_ID) return false;
   uint16_t s = ++_seq;
   if (!sendReport(s, code)) return false;
+  logSent(sar::REPORT, s, code, NULL);   // 0.11.1
   if (code < sar::ST_READY) _rep = { true, sar::REPORT, code, 1, 3, s, millis() + REP_EVERY_MS, REP_EVERY_MS, false, false };
   return true;
 }
 // --- ekran M1: „Przyjąłem”, „Idę”, niska bateria, wiadomości ---
+// 0.11.1: dziennik „Wysłano: …” — meldunki z menu radia i z telefonu
+static const char* repLabel(uint8_t c) {
+  switch (c) {
+    case 0x01: return "Sektor zakończony"; case 0x02: return "Miejsce niedostępne"; case 0x03: return "Znalezisko"; case 0x04: return "Potrzebuję wsparcia";
+    case 0x05: return "ODNALEZIONO"; case 0x06: return "Wezwij do mnie"; case 0x07: return "Niska bateria"; case 0x08: return "Wszystko OK"; case 0x09: return "Idę na pomoc";
+    case 0x10: return "Wiadomość"; case 0x20: return "W gotowości"; case 0x21: return "Sprawdzanie sektora"; case 0x22: return "Powrót"; case 0x23: return "Praca zakończona"; case 0x24: return "Przerwa";
+    case 0x30: return "Znalezisko: odzież"; case 0x31: return "Znalezisko: przedmiot"; case 0x32: return "Znalezisko: ślady stóp"; case 0x33: return "Znalezisko: świadek";
+    case 0x34: return "Znalezisko: wskazanie psa"; case 0x35: return "Znalezisko: ślady pobytu"; case 0x36: return "Znalezisko: inne";
+  }
+  return "Meldunek";
+}
+void SarCore::logSent(uint8_t type, uint16_t seq, uint8_t code, const char* txt) {
+  if (seq == _sent_seq) return;   // ponowienie tej samej ramki
+  _sent_seq = seq;
+  char t[64];
+  if (type == sar::SOS) snprintf(t, sizeof(t), "Wysłano: SOS");
+  else if (type == sar::SOS_END) snprintf(t, sizeof(t), "Wysłano: koniec SOS");
+  else if (txt && txt[0]) snprintf(t, sizeof(t), "Wysłano: %s · %s", repLabel(code), txt);
+  else snprintf(t, sizeof(t), "Wysłano: %s", repLabel(code));
+  logAdd(4, t);
+}
+void SarCore::onPhoneSent(uint8_t ch, const char* text, int len) {
+  if ((int) ch != _ch || len < 6) return;
+  const char* q = text; const char* e = text + len;
+  while (q + 1 < e && !((uint8_t) q[0] == 0xC2 && (uint8_t) q[1] == 0xA7)) q++;
+  if (q + 1 >= e) return; q += 2;
+  uint8_t f[64]; int m = 0; uint32_t acc = 0; int bits = 0;
+  for (; q < e && *q && m < (int) sizeof(f); q++) { const char* c = strchr(B64, *q); if (!c || !*c) break; acc = (acc << 6) | (uint32_t)(c - B64); bits += 6; if (bits >= 8) { bits -= 8; f[m++] = (acc >> bits) & 255; } }
+  if (m < 4 || f[1] != _id) return;
+  uint16_t seq = f[2] | (f[3] << 8); const uint8_t* d = f + 4; int dl = m - 4;
+  if (f[0] == sar::REPORT && dl >= 8) { char txt[40]; int tl = dl - 8; if (tl > (int) sizeof(txt) - 1) tl = sizeof(txt) - 1; memcpy(txt, d + 8, tl > 0 ? tl : 0); txt[tl > 0 ? tl : 0] = 0; logSent(sar::REPORT, seq, d[6], txt); }
+  else if (f[0] == sar::SOS || f[0] == sar::SOS_END) logSent(f[0], seq, 0, NULL);
+}
 bool SarCore::reportRef(uint8_t code, uint8_t ref) { _rep_ref = ref; return report(code); }
 bool SarCore::going() { return _sos_from ? reportRef(sar::GOING, _sos_from) : false; }
 bool SarCore::lowBatt() { return report(sar::LOW_BATT); }

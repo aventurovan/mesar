@@ -727,6 +727,11 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - Telefon przekazuje radiu zadanie swojego sektora (`sar_frame`, z numerem ramki od dowódcy).
 - Dowódca: gdy nikt z zespołu nie potwierdzi, aplikacja ponawia zadanie **3 razy co minutę** (wpisy w dzienniku), potem alarm „zespół nie potwierdził”. Potwierdzenie dowolnego z wysłanych numerów zamyka sprawę. Telefon ratownika przy ponowieniu tylko potwierdza (bez nowego alarmu).
 
+## Dziennik radia „Wysłano”, pewniejsze przekazywanie sektora — firmware 0.12.1 (6.12.2026)
+- Radio zapisuje w Dzienniku meldunki i SOS wysłane przez nie — z menu radia i z telefonu (wpis „WYSŁANO: Znalezisko: odzież · …”). Ponowienia tej samej ramki nie dublują wpisu. Dziennik radia: 16 wpisów (było 10).
+- Telefon: przekazanie zespołu / sektora / zadania do radia (`sar_frame`) sprawdza odpowiedź radia; gdy radio nie przyjmie (stary firmware, zajęte łącze) — ponowienie za 30 s; po połączeniu start po 3 s (najpierw numer, akcja, punkt bazowy).
+- Uwaga: IPA 0.1.30 (5.12, ~22:10) nie ma jeszcze przekazywania sektora i nazwy akcji do radia — potrzebne nowsze IPA.
+
 ## Do następnego wydania firmware (zbiorczo)
 
 ## Regiony (scope) MeshCore — ustalenia 5.12.2026

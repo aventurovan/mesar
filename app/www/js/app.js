@@ -146,10 +146,10 @@ sar.on('idChanged', (n) => pushSarVars(n, me.team));
 sar.on('preset', (p) => { setSarVar('sar_preset', p ? 1 : 0).catch(() => {}); render(); });   // radio przechodzi na SF9 / SF6 (firmware 0.10.0)
 /* radio ratownika (firmware 0.10.1): telefon przekazuje radiu przez Bluetooth swój zespół (z nazwą) i obrys swojego sektora — radio,
  * które dołączyło do akcji z telefonu albo wróciło do akcji, nie słyszało tych ramek w eterze (5.12.2026) */
-let secVarKey = '';
-session.on('ready', () => { secVarKey = ''; });
+let secVarKey = '', secVarRetry = 0;
+session.on('ready', () => { secVarKey = ''; secVarRetry = Date.now() + 3000; });   // po połączeniu: najpierw sar_id/sar_act/sar_base, potem zespół i sektor
 setInterval(() => {
-  if (me.isCmd || demo.on || !S.connected || !A.action || !A.action.joined) return;
+  if (me.isCmd || demo.on || !S.connected || !A.action || !A.action.joined || Date.now() < secVarRetry) return;
   const base = { lat: A.action.baseLat, lon: A.action.baseLon }, t = me.team ? A.teams.get(me.team) : null, sec = A.mySector ? A.sectors.get(A.mySector) : null;
   const task = A.mySector ? A.tasks.get(A.mySector) : null, tk = task && task.seq != null && task.sentAt ? task : null;
   const key = JSON.stringify([A.action.id, me.team, t && t.name, t && t.ids, A.mySector, sec && sec.points, tk && [tk.seq, tk.kind, tk.due, tk.goal]]);
@@ -160,7 +160,8 @@ setInterval(() => {
   if (t) vals.push(frameText({ type: FT.TEAM, id: 0, seq: seq(), no: t.no, kind: t.kind || 0, nav: t.nav || 0, ids: t.ids || [], name: t.name || '' }, base));
   if (sec && sec.points && sec.points.length >= 3) vals.push(frameText({ type: FT.SECTOR, id: 0, seq: seq(), no: sec.no, team: me.team || 0, points: sec.points }, base));
   if (tk) { const d = tk.due ? new Date(tk.due) : null; vals.push(frameText({ type: FT.TASK, id: 0, seq: tk.seq, no: tk.no, kind: tk.kind || 0, prio: tk.prio || 2, dueH: d ? d.getHours() : null, dueM: d ? d.getMinutes() : null, goal: tk.goal || '' }, base)); }   // zadanie z numerem od dowódcy — „Przyjąłem” na radiu potwierdza właściwą ramkę
-  (async () => { for (const v of vals) await setSarVar('sar_frame', v.replace(/^§/, '')); })().catch(() => {});
+  /* radio musi przyjąć każdą ramkę — inaczej (stary firmware, zajęte łącze) spróbujemy znów za 30 s */
+  (async () => { for (const v of vals) if (!await setSarVar('sar_frame', v.replace(/^§/, ''))) throw new Error('radio nie przyjęło'); })().catch(() => { secVarKey = ''; secVarRetry = Date.now() + 30e3; });
 }, 5000);
 /* 0.12.0: co doszło tylko internetem (radio poza zasięgiem LoRa), telefon przekazuje radiu przez Bluetooth — ratownik widzi i słyszy to
  * na radiu, telefon zostaje w kieszeni. Ramki od dowódcy: wiadomość do wszystkich, zadanie, sektor, zespół, nazwa akcji (radio odrzuca

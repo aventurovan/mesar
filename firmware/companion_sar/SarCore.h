@@ -16,8 +16,8 @@
 #include <Arduino.h>
 #include <Mesh.h>
 
-#define SAR_FW_VERSION "0.12.0"
-#define SAR_LOG_N 10   // dziennik radia: tyle ostatnich wiadomości i rozkazów dowódcy
+#define SAR_FW_VERSION "0.12.1"
+#define SAR_LOG_N 16   // dziennik radia: tyle ostatnich wiadomości i rozkazów dowódcy (0.12.1: było 10)
 
 namespace sar {
   enum Type : uint8_t { POS = 1, REPORT = 2, ACK = 3, APEL = 4, APEL_REPLY = 5, SOS = 6, SOS_END = 7, SECTOR = 8, SECTOR_STATUS = 9, ACTION = 10, TASK = 0x0d, PRESET = 0x0b, TEAM = 0x10, HELLO = 0x11, PING = 0x14, PONG = 0x15, NAME = 0x16 };
@@ -94,7 +94,7 @@ public:
   static const char* dir8(int brg);     // N, NE, E… z kierunku w stopniach
   // --- ekran ThinkNode M1 (0.2.0) ---
   // wpis dziennika: kind 0 = wiadomość dowódcy (da się potwierdzić „Przyjąłem”), 1 = rozkaz (przydział sektora, zespół, akcja), 2 = czat / inna wiadomość
-  struct Msg { char text[64]; uint32_t rtc; bool acked; uint8_t kind; uint16_t seq; };   // kind 3 = zadanie (0.11.0): „Przyjąłem” = potwierdzenie ramki ZADANIE (seq)
+  struct Msg { char text[64]; uint32_t rtc; bool acked; uint8_t kind; uint16_t seq; };   // kind 3 = zadanie (0.11.0), 4 = wysłane przeze mnie (0.11.1): „Przyjąłem” = potwierdzenie ramki ZADANIE (seq)
   void logAdd(uint8_t kind, const char* text);   // dopisz wpis do dziennika (najnowszy ma numer 0)
   uint16_t logSeq() const { return _log_seq; }   // rośnie z każdym wpisem — ekran po tym poznaje nową wiadomość
   struct Rpt { uint8_t pk[4]; char name[14]; int8_t snr_x4; };
@@ -104,6 +104,8 @@ public:
   bool lowBatt();                       // meldunek „Niska bateria”
   // 0.10.0: tryb awaryjny SF9 (869,432 MHz · BW 62,5 · SF9 · CR 4/5). setPreset — od razu (ustawienia radia, telefon)
   void setPreset(uint8_t p, const char* why);
+  // 0.11.1: wiadomość wysłana z telefonu przez to radio — meldunki i SOS zapisujemy w dzienniku radia („Wysłano: …”)
+  void onPhoneSent(uint8_t ch, const char* text, int len);
   uint8_t preset() const { return _preset; }
   bool discover();                      // zapytanie discover (zero-hop) o przekaźniki w zasięgu
   void onAdvert(const uint8_t* pub_key, int32_t lat_e6, int32_t lon_e6);   // advert z pozycją: przekaźnik wozu
@@ -125,6 +127,8 @@ private:
   unsigned long _action_heard = 0;
   char _act_name[28] = {0}, _team_name[20] = {0}; bool _sec_known = false, _sec_in = false; uint16_t _sec_d = 0;   // 0.9.0
   uint8_t _net_ok = 0; unsigned long _net_ms = 0;
+  uint16_t _sent_seq = 0xffff;   // 0.11.1: ostatni wpis „Wysłano” (ponowienia tej samej ramki nie dublują wpisu)
+  void logSent(uint8_t type, uint16_t seq, uint8_t code, const char* txt);
   uint8_t _task_no = 0; char _task[40] = {0}, _task_goal[24] = {0}; bool _task_acked = false;   // 0.11.0
   uint8_t _preset = 0, _sw_to = 0; unsigned long _sw_at = 0, _p_heard = 0; uint32_t _p9_rtc = 0; bool _p_boot = true;   // 0.10.0: SF9
   void applyPreset(uint8_t p);   // sar_net od telefonu (0.8.0)
