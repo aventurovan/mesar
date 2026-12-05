@@ -615,3 +615,13 @@ body.pocket #map, body.pocket .leaflet-container, body.pocket .maplibregl-map { 
 
 .bldsw { width: 34px; height: 30px; border-radius: 8px; border: 2px solid var(--bord); font-size: 10px; color: var(--muted); cursor: pointer; }
 .bldsw.on { border-color: var(--acc); box-shadow: 0 0 0 2px var(--acc-t); }
+/* okienka na nowej mapie (MapLibre): ten sam wygląd co na starej — tło, tekst i strzałka wg motywu (5.12.2026) */
+.maplibregl-popup .maplibregl-popup-content { background: var(--surf); color: var(--text); border: 1px solid var(--bord2); border-radius: 14px; padding: 14px; box-shadow: 0 6px 24px rgba(0,0,0,.4); font-family: inherit; }
+.maplibregl-popup-anchor-bottom .maplibregl-popup-tip, .maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip, .maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip { border-top-color: var(--surf); }
+.maplibregl-popup-anchor-top .maplibregl-popup-tip, .maplibregl-popup-anchor-top-left .maplibregl-popup-tip, .maplibregl-popup-anchor-top-right .maplibregl-popup-tip { border-bottom-color: var(--surf); }
+.maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: var(--surf); }
+.maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: var(--surf); }
+.maplibregl-popup .maplibregl-popup-close-button { color: var(--muted); font-size: 22px; width: 32px; height: 32px; right: 2px; top: 2px; border-radius: 8px; }
+.maplibregl-popup .maplibregl-popup-close-button:hover { background: var(--surf2); color: var(--text); }
+.maplibregl-popup .spgrid { text-align: left; }
+.maplibregl-popup { z-index: 2500; }   /* nad znacznikami (one mają z-index 1000+) */

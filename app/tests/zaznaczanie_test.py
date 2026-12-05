@@ -25,7 +25,9 @@ with sync_playwright() as p:
     assert bx, 'znaczniki ratowników nieklikalne'
     c.mouse.click(*bx); c.wait_for_timeout(500)
     txt = c.inner_text('.secpop'); assert 'Kontakt radio' in txt and 'Bateria' in txt and 'Sektor' in txt, txt
-    c.screenshot(path=os.path.join(T, 'out', 'ratownik_okienko.png'))
+    c.screenshot(path=os.path.join(T, 'out', 'ratownik_okienko' + ('_gl' if os.environ.get('GL') else '') + '.png'))
+    bg = c.evaluate("(() => { const e = document.querySelector('.maplibregl-popup-content, .leaflet-popup-content-wrapper'); return getComputedStyle(e).backgroundColor; })()")
+    assert bg not in ('rgb(255, 255, 255)',) or c.evaluate("document.documentElement.dataset.theme") == 'dzien', bg
     c.keyboard.press('Escape'); c.evaluate("window.mesarMap.closePopup()")
     # Ctrl + klik: dwa sektory
     for no in nos[:2]:
