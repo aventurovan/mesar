@@ -322,6 +322,26 @@ void home2(Adafruit_GFX& g, const Hdr& h, bool action, uint16_t act_no, const ch
   else if (n >= 2) { text(g, 100, 150, &M1_B13, ln[0], 1); text(g, 100, 166, &M1_B13, ln[1], 1); }
   bar2(g, "Menu", "3 s · SOS");
 }
+/* makieta 5.12.2026: ekran „Twój sektor” (▼ dwa razy na ekranie głównym). Strzałka do sektora: w ruchu względem kierunku
+ * marszu z GPS (góra ekranu = kierunek marszu), w miejscu strona świata. W sektorze: odległość do najbliższej granicy. */
+void sector2(Adafruit_GFX& g, const Hdr& h, uint8_t no, const char* team, bool inside, long dist_m, int arr, const char* dir) {
+  clear(g); hdrHome(g, h);
+  char b[40];
+  if (!no) { text(g, 100, 80, &M1_B16, "Brak sektora", 1); text(g, 100, 102, &M1_R12, "przydzieli dowódca", 1); bar2(g, "Wróć", "3 s · SOS"); return; }
+  snprintf(b, sizeof(b), "SEKTOR S-%02u", no); text(g, 7, 46, &M1_B16, b);
+  if (team && team[0]) text(g, 193, 46, &M1_B13, team, 2);
+  if (inside) { g.fillRect(0, 54, 200, 22, K); text(g, 100, 70, &M1_B13, "JESTEŚ W SEKTORZE", 1, P); }
+  else { g.drawRect(0, 54, 200, 22, K); g.drawRect(1, 55, 198, 20, K); text(g, 100, 70, &M1_B13, "POZA SEKTOREM — idź", 1); }
+  g.drawCircle(52, 114, 32, K); g.drawCircle(52, 114, 31, K);
+  if (dist_m < 0) text(g, 52, 122, &M1_B22, "?", 1);
+  else if (arr >= 0) arrow(g, 52, 114, 0.6f, arr);
+  else text(g, 52, 122, &M1_B22, dir ? dir : "?", 1);
+  text(g, 96, 98, &M1_R12, inside ? "do granicy" : "do sektora");
+  if (dist_m >= 0) { dist(b, sizeof(b), dist_m); text(g, 96, 124, &M1_B22, b); } else text(g, 96, 122, &M1_B16, h.fix ? "–" : "brak GPS");
+  if (dir && dist_m >= 0) { snprintf(b, sizeof(b), "kierunek %s", dir); text(g, 96, 142, &M1_R12, b); }
+  text(g, 100, 166, &M1_R12, arr >= 0 ? "strzałka: względem marszu" : "stoisz: strona świata", 1);
+  bar2(g, "Wróć", "3 s · SOS");
+}
 /* ekran zamiast „Loading…” przy włączaniu: logo MeSAR i wersja firmware */
 void boot(Adafruit_GFX& g, const char* fw) {
   clear(g);

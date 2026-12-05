@@ -52,4 +52,5 @@ namespace m1 {
   void home2(Adafruit_GFX& g, const Hdr& h, bool action, uint16_t act_no, const char* act_name, const char* status, long dist_m, const char* dir,
              int heard_min, int net, const char* msg, bool phone, uint32_t pin);   // makieta 5.12.2026
   void boot(Adafruit_GFX& g, const char* fw);
+  void sector2(Adafruit_GFX& g, const Hdr& h, uint8_t no, const char* team, bool inside, long dist_m, int arr, const char* dir);   // makieta 5.12.2026
 }
