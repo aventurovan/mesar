@@ -555,7 +555,7 @@ function mountLayerUi() {
 function refreshLayerUi() { mountLayerUi(); if (layerDraw && $('sheet')) layerDraw(); }
 let lySearch = '', lyOpen = new Set(), lyMoreBases = false, lyStyle = false, lyStyleT = 0;
 /* Styl mapy BDOT10k (Makieta 4): gotowe style + suwaki + warstwy; osobno dla trybu jasnego i ciemnego, zapis w przeglądarce */
-const ST_SLIDERS = [['roads', 'Jasność dróg', 10, 100, 5, (v) => v + '%'], ['minorZoom', 'Drobne drogi od przybliżenia', 12, 16, 0.5, (v) => v], ['lineW', 'Grubość linii', 0.6, 1.8, 0.1, (v) => '×' + (+v).toFixed(1)], ['shade', 'Cieniowanie terenu', 0, 100, 5, (v) => v + '%'], ['forest', 'Kolor lasu', 0, 100, 5, (v) => v + '%'], ['bld3dOp', 'Przezroczystość budynków 3D', 0, 70, 5, (v) => v + '%']];
+const ST_SLIDERS = [['roads', 'Jasność dróg', 10, 100, 5, (v) => v + '%'], ['minorZoom', 'Drobne drogi od przybliżenia', 12, 16, 0.5, (v) => v], ['lineW', 'Grubość linii', 0.6, 1.8, 0.1, (v) => '×' + (+v).toFixed(1)], ['shade', 'Cieniowanie terenu', 0, 100, 5, (v) => v + '%'], ['forest', 'Kolor lasu', 0, 100, 5, (v) => v + '%'], ['bld3dOp', 'Przezroczystość budynków 3D', 0, 90, 5, (v) => v + '%']];
 const ST_TOGGLES = [['sciezki', 'Ścieżki'], ['chodniki', 'Chodniki i aleje'], ['lesne', 'Drogi leśne i gruntowe'], ['budynki', 'Budynki'], ['bud3d', 'Budynki 3D'], ['bagna', 'Bagna'], ['punkty', 'Kapliczki, bunkry, mosty'], ['nazwyUlic', 'Nazwy ulic i numery dróg'], ['mniejNazw', 'Nazwy: mniej']];
 function styleSection() {
   const o = styleOpts(), t = document.documentElement.dataset.theme === 'dzien' ? 'jasnego' : 'ciemnego';
@@ -1116,7 +1116,7 @@ function updateMap() {
   if (me.isCmd && dtab === 'mapa' && RP.on) { drawReplay(); return; }
   if (me.isCmd && visMapTab() && visOn('luki')) drawGaps(Date.now());
   const cut = trackCut();
-  if (me.isCmd && visOn('slady')) for (const m of A.members.values()) { const tr = cut ? m.track.filter((x) => (x[2] || 0) >= cut) : m.track; if (m.id && tr.length > 1) { const ll2 = tr.map((x) => [x[0], x[1]]), live = m.heard && Date.now() - m.heard < 10 * 60e3; L.polyline(ll2, { color: MK.halo, weight: live ? 5.5 : 5, opacity: 0.9, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(layers); L.polyline(ll2, { color: kindCol(kindOf(m.id)), weight: live ? 2.5 : 2, opacity: live ? 1 : 0.55, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(layers); if (live) trackArrows(ll2, '#fff'); } }
+  if (me.isCmd && visOn('slady')) for (const m of A.members.values()) { const tr = cut ? m.track.filter((x) => (x[2] || 0) >= cut) : m.track; if (m.id && tr.length > 1) { const ll2 = tr.map((x) => [x[0], x[1]]), live = m.heard && Date.now() - m.heard < 10 * 60e3; L.polyline(ll2, { color: MK.halo, weight: live ? 7 : 6, opacity: 0.95, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(layers); L.polyline(ll2, { color: kindCol(kindOf(m.id)), weight: live ? 2.5 : 2, opacity: live ? 1 : 0.55, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(layers); if (live) trackArrows(ll2, '#fff'); } }
   if (!me.isCmd) { // ślady innych ratowników: cienkie i przygaszone, własny zespół wyraźniej
     const mine = (A.teams.get(me.team) || {}).ids || [], c = cssv('--muted');
     for (const m of A.members.values()) if (m.id && m.id !== me.id && m.track.length > 1) {

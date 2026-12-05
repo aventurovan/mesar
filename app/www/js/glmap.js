@@ -118,9 +118,9 @@ export class GLMap {
       if (!gl.getSource('dem3d')) gl.addSource('dem3d', { type: 'raster-dem', tiles: [U.dem], encoding: 'terrarium', tileSize: 256, maxzoom: 13 });
       if (!gl.getSource('bud3d')) gl.addSource('bud3d', { type: 'vector', tiles: [U.bdot], minzoom: 8, maxzoom: 15 });
       if (styleOpts().bud3d === false) { if (gl.getLayer('bud3d')) gl.removeLayer('bud3d'); } else if (!gl.getLayer('bud3d')) gl.addLayer({ id: 'bud3d', type: 'fill-extrusion', source: 'bud3d', 'source-layer': 'budynki', minzoom: 15, paint: {   // od z15 i pełne krycie (półprzezroczyste bryły rysują się dodatkowym przejściem)
-        'fill-extrusion-color': styleOpts().bldg3d || BLDG3D_DEFAULT, 'fill-extrusion-opacity': 1 - Math.min(70, styleOpts().bld3dOp || 0) / 100, 'fill-extrusion-base': 0,
+        'fill-extrusion-color': styleOpts().bldg3d || BLDG3D_DEFAULT, 'fill-extrusion-opacity': 1 - Math.min(90, styleOpts().bld3dOp || 0) / 100, 'fill-extrusion-base': 0,
         'fill-extrusion-height': ['*', 3.2, ['max', 1, ['to-number', ['coalesce', ['get', 'kond'], 1], 1]]] } }, this._before());
-      if (gl.getLayer('bud3d')) gl.setPaintProperty('bud3d', 'fill-extrusion-color', styleOpts().bldg3d || BLDG3D_DEFAULT); if (gl.getLayer('bud3d')) gl.setPaintProperty('bud3d', 'fill-extrusion-opacity', 1 - Math.min(70, styleOpts().bld3dOp || 0) / 100);   // zmiana koloru z panelu stylu
+      if (gl.getLayer('bud3d')) gl.setPaintProperty('bud3d', 'fill-extrusion-color', styleOpts().bldg3d || BLDG3D_DEFAULT); if (gl.getLayer('bud3d')) gl.setPaintProperty('bud3d', 'fill-extrusion-opacity', 1 - Math.min(90, styleOpts().bld3dOp || 0) / 100);   // zmiana koloru z panelu stylu
       gl.setTerrain({ source: 'dem3d', exaggeration: 1.4 });
       gl.setMaxPitch(Math.min(85, Math.max(45, +styleOpts().pitch3d || 60))); this._flatBld(true);   // nachylenie z panelu stylu: 60° (mniej kafelków) … 85° (widać horyzont); płaskie budynki pod bryłami 3D niepotrzebne
       const night = document.documentElement.dataset.theme !== 'dzien';   // niebo przy dużym nachyleniu (horyzont): w nocy ciemne, w dzień jasne

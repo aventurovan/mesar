@@ -672,8 +672,10 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - Wymagane iOS 16.2 (cel wdrożenia aplikacji podniesiony z 15.0). W Ustawieniach iOS → MeSAR → „Aktywności na żywo” musi być włączone.
 
 ## 3D: przezroczystość budynków i nachylenie kamery — 5.12.2026
-- Panel „Styl mapy BDOT10k”: suwak **Przezroczystość budynków 3D** 0–70% (`bld3dOp`, domyślnie 0 = pełne bryły; przezroczystość kosztuje jedno dodatkowe przejście rysowania).
+- Panel „Styl mapy BDOT10k”: suwak **Przezroczystość budynków 3D** 0–90% (`bld3dOp`, domyślnie 0 = pełne bryły; przezroczystość kosztuje jedno dodatkowe przejście rysowania).
 - **Kamera 3D — nachylenie do** 60° (domyślnie, płynniej) / 75° / 85° (widać horyzont) (`pitch3d`). Niebo przy horyzoncie wg motywu: w nocy ciemne, w dzień jasne.
+- Sprawdzone na prawdziwych kafelkach (makieta `?b3dop=0.3&ter=1&trk=1`): przezroczystość działa z terenem i bez — ślad widać przez bryły.
+- Ślad cyjan przy rzekach: w ciemnych stylach (MeSAR noc, Jak OSM noc, Turystyczna noc) cieki i rowy ciemniejsze (`waterLine` #2b6596 / #35698f), a ciemna obwódka śladu grubsza (6–7 px).
 
 ## Do następnego wydania firmware (zbiorczo)
 - **Stan akcji przez Bluetooth** (zgłoszone 5.12.2026: M1 nie pokazał akcji, choć aplikacja była w akcji): aplikacja wysyła już
