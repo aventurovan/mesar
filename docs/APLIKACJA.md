@@ -703,7 +703,8 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - **Tryb awaryjny SF9** (zaplanowane 5.12.2026, wszystkie urządzenia LoRa MeSAR: M1, Wio, XIAO, RAK repeater, przekaźnik wozu):
   - dowódca wysyła ramkę PRZEŁĄCZ PRESET (0x0b) kilka razy; radia przełączają się po ok. 10 s razem;
   - na SF9 dowódca robi „Ping wszystkich” — widać, kto przeszedł;
-  - zabezpieczenie: radio, które przez N min (np. 10) nic nie usłyszy na SF9, samo wraca na SF6; powrót też ramką od dowódcy i po końcu akcji;
+  - **powrót na SF6** (ustalone 5.12.2026): (1) przycisk dowódcy „Wróć na SF6” — ramka nadawana kilka razy jeszcze na SF9, radia przełączają się razem po ok. 10 s, potem „Ping wszystkich” na SF6; (2) telefon ratownika z internetem wie, na jakim presecie jest wóz, i przestawia radio przez Bluetooth (w obie strony); (3) automatycznie: **10 min ciszy na SF9 → SF6**, koniec akcji → SF6, po restarcie SF6, chyba że akcja trwa i przełączenie było w ostatnich 2 h; (4) ręcznie: „Preset: SF6 / SF9” w ustawieniach radia ratownika (M1, Wio) **i** u dowódcy;
+  - **bez** przypominania wozu na SF6 (wóz nie przeskakuje okresowo na SF6) — decyzja 5.12.2026;
   - aplikacja: przycisk „Tryb awaryjny SF9” z potwierdzeniem, stan presetu przy każdym radiu w Łączności;
   - **przed wdrożeniem:** zatwierdzić częstotliwość (propozycja 869,432 MHz; sprawdzić RX2 bramek SOiA na 869,525 MHz).
 - **Region (scope) SAR** — patrz niżej „Regiony”: companiony wysyłają ramki akcji z kodem regionu, przekaźniki OSP mają ten region dopisany.
