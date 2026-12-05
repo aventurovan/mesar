@@ -16,7 +16,7 @@
 #include <Arduino.h>
 #include <Mesh.h>
 
-#define SAR_FW_VERSION "0.6.0"
+#define SAR_FW_VERSION "0.7.0"
 #define SAR_LOG_N 10   // dziennik radia: tyle ostatnich wiadomości i rozkazów dowódcy
 
 namespace sar {
@@ -108,6 +108,8 @@ private:
   // akcja
   bool _action = false; uint16_t _action_id = 0; int32_t _base_lat = 0, _base_lon = 0; uint8_t _interval = 60;
   unsigned long _action_heard = 0;
+  int32_t _pb_lat = 0, _pb_lon = 0; bool _pb_ok = false;   // punkt bazowy akcji od telefonu (sar_base, 0.7.0)
+  void joinFromPhone(uint16_t aid, uint8_t iv);
   uint16_t _seq = 0;
   uint8_t _status = sar::ST_READY, _sector = 0;
   uint32_t _car_heard = 0; int8_t _car_snr = 0;
@@ -121,7 +123,7 @@ private:
   // zdarzenia do ekranu
   char _ev[40] = ""; bool _ev_on = false;
   // sektor (obrys z ramki SEKTOR, metry wzgledem bazy) i ostrzezenie „poza sektorem”
-  int16_t _poly_e[5] = {0}, _poly_n[5] = {0}; uint8_t _poly_cnt = 0, _poly_no = 0;
+  int16_t _poly_e[10] = {0}, _poly_n[10] = {0};   // obrys sektora do 10 narożników (0.7.0; wcześniej 5) uint8_t _poly_cnt = 0, _poly_no = 0;
   bool _outside = false; uint8_t _out_hits = 0; uint16_t _out_m = 0; unsigned long _out_warn = 0, _geo_at = 0;
   // SOS innego ratownika (kierunek dla najblizszych)
   uint8_t _sos_from = 0; int32_t _sos_lat = 0, _sos_lon = 0; unsigned long _sos_at = 0, _sos_warn = 0;

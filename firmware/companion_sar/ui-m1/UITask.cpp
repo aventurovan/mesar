@@ -28,19 +28,19 @@ static M1Epd& epd() { return display.*get(m1priv::EpdTag()); }
 #define SOS_HOLD_MS  3000UL
 #define BACK_HOLD_MS 2000UL
 #define IDLE_MS      30000UL
-#define N_MENU 5
-#define N_SET  8
+#define N_MENU 6   // 0.7.0: „Wróć” na końcu menu i ustawień — wcześniej wyjście tylko przytrzymaniem ▼ 2 s
+#define N_SET  9
 
 // Menu skrócone do minimum (0.6.0): ratownik i tak ma telefon — z radia idą tylko trzy meldunki.
 // SOS z menu wymaga potwierdzenia jak każdy meldunek; przytrzymanie górnego przycisku 3 s wysyła SOS od razu.
 #define MENU_SOS 0
 static const uint8_t MENU_CODE[3] = { 0, sar::FOUND, sar::NEED_HELP };
-static const char* MENU[N_MENU]    = { "SOS", "Odnaleziony", "Wsparcie", "Dziennik", "Ustawienia" };
-static const char* MENU_UP[N_MENU] = { "SOS", "ODNALEZIONY", "WSPARCIE", "DZIENNIK", "USTAWIENIA" };
+static const char* MENU[N_MENU]    = { "SOS", "Odnaleziony", "Wsparcie", "Dziennik", "Ustawienia", "Wróć" };
+static const char* MENU_UP[N_MENU] = { "SOS", "ODNALEZIONY", "WSPARCIE", "DZIENNIK", "USTAWIENIA", "WRÓĆ" };
 #define N_STAT 5
 static const uint8_t STAT_CODE[N_STAT] = { sar::ST_READY, sar::ST_SEARCHING, sar::ST_BREAK, sar::ST_RETURN, sar::ST_DONE };
 static const char* STAT_UP[N_STAT] = { "GOTOWY", "SZUKA", "PRZERWA", "WRACA", "KONIEC" };   // status ustawia aplikacja; radio tylko go pokazuje
-static const char* SET_NAME[N_SET] = { "Dźwięk", "Podświetlenie", "GPS", "GPS co", "Ręka", "Obrót ekranu", "Discovery", "Wyłącz radio" };
+static const char* SET_NAME[N_SET] = { "Dźwięk", "Podświetlenie", "GPS", "GPS co", "Ręka", "Obrót ekranu", "Discovery", "Wyłącz radio", "Wróć" };
 // głośne sygnały: okolice 2,6–3,5 kHz, gdzie brzęczyk piezo gra najgłośniej
 #define SND_MSG   "msg:d=8,o=7,b=140:a,p,a,p,a,e,a,e,a"
 #define SND_ALARM "al:d=8,o=7,b=180:a,e,a,e,a,e"
@@ -183,7 +183,8 @@ void UITask::onClick(bool upper) {
         else if (_sel == MENU_SOS && v.sos) { note("SOS już nadaje"); go(S_HOME); }
         else { _confirm_code = MENU_CODE[_sel]; _confirm_until = millis() + CONFIRM_MS; go(S_CONFIRM); beep("arm:d=16,o=6,b=200:e"); }
       } else if (_sel == 3) { _msg_i = 0; go(S_MSG); }
-      else { _set_sel = 0; go(S_SET); }
+      else if (_sel == 4) { _set_sel = 0; go(S_SET); }
+      else { _sel = 0; go(S_HOME); }
       break;
     case S_CONFIRM:
       if (upper) {
@@ -215,6 +216,7 @@ void UITask::onClick(bool upper) {
         case 4: sarCore.setUi(2, sarCore.ui(2) ? 0 : 1); break;
         case 5: sarCore.setUi(3, sarCore.ui(3) ? 0 : 1); _full = true; break;
         case 6: go(S_DISC); break;
+        case 8: _set_sel = 0; go(S_MENU); return;
         case 7:
           if (_off_arm_until && (long)(millis() - _off_arm_until) < 0) powerOff();
           else { _off_arm_until = millis() + 5000; note("Wyłączyć? Naciśnij jeszcze raz", 5000); }
@@ -374,7 +376,7 @@ void UITask::render() {
       m1::home(g, h, v.action, statusUp(v.status), v.base_dist_m, rel(v, v.base_brg), m1::dir8(v.base_brg), heard, msg, hasConnection(), the_mesh.getBLEPin());
       break;
     }
-    case S_MENU: m1::picker(g, "MENU", _sel, N_MENU, MENU[(_sel + N_MENU - 1) % N_MENU], MENU_UP[_sel], MENU[(_sel + 1) % N_MENU], MENU[(_sel + 2) % N_MENU], "Dalej", _sel < 3 ? "Wybierz" : "Otwórz"); break;
+    case S_MENU: m1::picker(g, "MENU", _sel, N_MENU, MENU[(_sel + N_MENU - 1) % N_MENU], MENU_UP[_sel], MENU[(_sel + 1) % N_MENU], MENU[(_sel + 2) % N_MENU], "Dalej", _sel < 3 ? "Wybierz" : _sel == 5 ? "Wróć" : "Otwórz"); break;
     case S_CONFIRM: { long left = (long)(_confirm_until - millis()); m1::confirm(g, MENU_UP[_sel], v.id, left <= 0 ? 0 : (int)((left + 999) / 1000), CONFIRM_MS / 1000); break; }
     case S_MSG: {
       SarCore::Msg m; if (_msg_i >= v.msg_n) _msg_i = 0;
@@ -385,8 +387,8 @@ void UITask::render() {
     case S_SET: {
       int k = 0; for (int i = 0; i < 5; i++) if (GPS_IV[i] == sarCore.ui(1)) k = i;
       char gs[20];
-      const char* val[N_SET] = { SOUND[sarCore.ui(0) % 3], LIGHT[sarCore.ui(4) % 3], gpsState(_prefs && _prefs->gps_enabled, v, gs, sizeof(gs)), GPS_TXT[k], sarCore.ui(2) ? "lewa" : "prawa", sarCore.ui(3) ? "180°" : "0°", "szukaj rpt", _off_arm_until ? "jeszcze raz" : NULL };
-      m1::settings(g, _set_sel, N_SET, SET_NAME, val, _set_sel == 2 ? (_prefs && _prefs->gps_enabled ? "Wyłącz" : "Włącz") : _set_sel < 6 ? "Zmień" : _set_sel == 7 ? "Wyłącz" : "Otwórz");
+      const char* val[N_SET] = { SOUND[sarCore.ui(0) % 3], LIGHT[sarCore.ui(4) % 3], gpsState(_prefs && _prefs->gps_enabled, v, gs, sizeof(gs)), GPS_TXT[k], sarCore.ui(2) ? "lewa" : "prawa", sarCore.ui(3) ? "180°" : "0°", "szukaj rpt", _off_arm_until ? "jeszcze raz" : NULL, NULL };
+      m1::settings(g, _set_sel, N_SET, SET_NAME, val, _set_sel == 2 ? (_prefs && _prefs->gps_enabled ? "Wyłącz" : "Włącz") : _set_sel < 6 ? "Zmień" : _set_sel == 7 ? "Wyłącz" : _set_sel == 8 ? "Wróć" : "Otwórz");
       break;
     }
     case S_DISC: {

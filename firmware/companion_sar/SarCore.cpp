@@ -3,6 +3,8 @@
 #include <target.h>
 #include <Utils.h>
 #include <strings.h>
+#include <math.h>
+#include <stdlib.h>
 #include <InternalFileSystem.h>
 
 using namespace Adafruit_LittleFS_Namespace;
@@ -110,6 +112,20 @@ bool SarCore::setVar(const char* name, const char* value, bool& ok) {
   else if (strcmp(name, "sar_team") == 0 && v >= 0 && v <= SAR_MAX_ID) _team = v;
   else if (strcmp(name, "sar_ch") == 0 && v >= 0 && v < MAX_GROUP_CHANNELS) { _ch = v; refreshChannel(); }
   else if (strcmp(name, "sar_czuwak") == 0 && v >= 0 && v <= 60) _czuwak_min = v;   // minuty, 0 = wyłączony
+  // 0.7.0: stan akcji z telefonu — radio pokazuje akcję od razu po połączeniu, bez czekania na ramkę AKCJA z eteru
+  else if (strcmp(name, "sar_base") == 0) {   // „lat,lon” w stopniach (punkt bazowy, od niego liczone są pozycje i obrysy sektorów)
+    const char* c = strchr(value, ',');
+    if (!c) { ok = false; return true; }
+    _pb_lat = (int32_t) lround(atof(value) * 1e6); _pb_lon = (int32_t) lround(atof(c + 1) * 1e6); _pb_ok = _pb_lat != 0 || _pb_lon != 0;
+    if (_pb_ok && _action) { _base_lat = _pb_lat; _base_lon = _pb_lon; }
+    return true;   // nic do zapisania we flashu
+  }
+  else if (strcmp(name, "sar_act") == 0) {   // „numer[,interwał s]”, 0 = telefon nie jest w akcji
+    if (v <= 0) { if (_action) { _action = false; event("Telefon poza akcją"); logAdd(1, "Telefon poza akcją"); } return true; }
+    const char* c = strchr(value, ','); int iv = c ? atoi(c + 1) : 0;
+    joinFromPhone((uint16_t) v, iv > 0 && iv < 256 ? (uint8_t) iv : 0);
+    return true;
+  }
   else if (strcmp(name, "sar_car") == 0) {   // początek klucza publicznego przekaźnika wozu (12 znaków hex), „0” = brak
     uint8_t k[6];
     if (strlen(value) >= 12 && mesh::Utils::fromHex(k, 6, value)) { if (!_car_pk_ok || memcmp(k, _car_pk, 6) != 0) { _car_lat = _car_lon = 0; _car_pos_ms = 0; } memcpy(_car_pk, k, 6); _car_pk_ok = true; }
@@ -122,6 +138,15 @@ bool SarCore::setVar(const char* name, const char* value, bool& ok) {
 int SarCore::listVars(char* dest, int max) {
   int n = snprintf(dest, max, ",sar_id:%d,sar_ch:%d,sar_team:%d", _id == 255 ? -1 : _id, _ch, _team);
   return n < 0 ? 0 : n >= max ? max - 1 : n;   // snprintf zwraca długość bez obcięcia — nie wolno wyjść poza bufor
+}
+
+void SarCore::joinFromPhone(uint16_t aid, uint8_t iv) {
+  bool fresh = !_action || aid != _action_id;
+  if (fresh && !_pb_ok && (_action_id != aid || (_base_lat == 0 && _base_lon == 0))) return;   // bez punktu bazowego pozycje byłyby liczone od zera — czekamy na sar_base albo ramkę AKCJA
+  _action = true; _action_id = aid; _action_heard = millis();
+  if (_pb_ok) { _base_lat = _pb_lat; _base_lon = _pb_lon; }
+  if (iv) _interval = iv;
+  if (fresh) { _sector = 0; _sos.on = false; _rep.on = false; _pos_at = 0; _msg_n = 0; _car_ms = millis(); event("Akcja z telefonu — dołączono"); logAdd(1, "Akcja z telefonu — dołączono"); }
 }
 
 // ---------------- pomocnicze ----------------
@@ -362,7 +387,7 @@ void SarCore::onFrame(const uint8_t* f, int n, float snr) {
       if (dl >= 2 && _team && d[1] == _team) {
         if (_sector != d[0]) { _sector = d[0]; char t[32]; snprintf(t, sizeof(t), "Przydział: sektor %d", d[0]); event(t); logAdd(1, t); }
         // obrys: n punktów, każdy i16 wschód, i16 północ (jednostka 5 m) względem bazy akcji
-        int np = dl >= 3 ? d[2] : 0; if (np > 5) np = 5;
+        int np = dl >= 3 ? d[2] : 0; if (np > 10) np = 10;
         if (np >= 3 && dl >= 3 + np * 4) {
           for (int k = 0; k < np; k++) { const uint8_t* q = d + 3 + k * 4; _poly_e[k] = (int16_t)(q[0] | (q[1] << 8)); _poly_n[k] = (int16_t)(q[2] | (q[3] << 8)); }
           _poly_cnt = np; _poly_no = d[0]; _outside = false; _out_hits = 0;

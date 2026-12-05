@@ -48,7 +48,9 @@ Podgląd ekranów bez urządzenia: `sh firmware/tools/m1sim/run.sh` → `out/ekr
 
 **Akcja:** radio dołącza samo, gdy usłyszy ramkę AKCJA od dowódcy. Bez akcji nie wysyła meldunków, bo nie zna punktu bazowego.
 
-## Companion SAR (Elecrow ThinkNode M1) — firmware 0.6.0
+## Companion SAR (Elecrow ThinkNode M1) — firmware 0.7.0
+
+**0.7.0 (5.12.2026):** akcja z telefonu przez Bluetooth (`sar_act`, `sar_base`) — radio pokazuje akcję zaraz po połączeniu z aplikacją; „Wróć” na końcu Menu i Ustawień; obrys sektora do 10 narożników. Dotyczy też Wio Tracker L1 (ta sama logika SarCore). Nie sprawdzone jeszcze na urządzeniu.
 
 Ta sama logika SAR co w Wio Tracker L1 (`SarCore`), osobny ekran `companion_sar/ui-m1/` według makiety zatwierdzonej 3.12.2026. Companion MeshCore w presecie **SF6** (869,618 MHz, BW 62,5 kHz), Bluetooth do aplikacji MeSAR; kanał akcji (prywatny, z kluczem) ustawia aplikacja.
 

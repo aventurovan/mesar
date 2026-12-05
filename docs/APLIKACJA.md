@@ -688,11 +688,11 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - „Opuść akcję” u ratownika: ekrany od razu puste (sektory, zespół, wiadomości, punkty). Dane zostają w telefonie (`leftAct` w pamięci przeglądarki). Akcja jest od razu w menu („Wyszedłeś z akcji — możesz wrócić”, przycisk „Wróć do akcji”), bez czekania na ogłoszenie dowódcy (co 10 min). Po powrocie do tej samej akcji wracają sektor, zespół, wiadomości, dziennik i zatwierdzenie. Test: tests/wyjscie_akcji_test.py.
 - Dowódca: „internet” przy ratowniku tylko gdy ramka siecią przyszła w ostatnich 70 s (było 2 min); zasięg telefonu też tylko wtedy. Ta sama ramka drugą drogą (radio + internet) odświeża obie drogi.
 
+## Firmware companion 0.7.0 (5.12.2026, wieczór) — zrobione
+- **Akcja z telefonu przez Bluetooth:** radio przyjmuje `sar_base:<lat>,<lon>` (stopnie, 6 miejsc) i `sar_act:<nr>[,<interwał s>]` (0 = telefon poza akcją). Po połączeniu z aplikacją M1/Wio od razu pokazuje akcję („Akcja z telefonu — dołączono”), bez czekania na ramkę AKCJA z eteru. Bez punktu bazowego radio nie dołącza (pozycje liczyłby od zera). Aplikacja wysyła najpierw `sar_base`, potem `sar_act`.
+- **M1:** „Wróć” na końcu Menu i Ustawień (wcześniej wyjście tylko przytrzymaniem ▼ 2 s). Włącznik GPS w Ustawieniach był już w 0.6.0 (trzecia pozycja).
+- **Sektor do 10 narożników** w ramce SEKTOR (wcześniej radio brało 5 — przy 6–10 obrys był ucięty, ostrzeżenie „poza sektorem” liczone z błędnego kształtu).
+- Napis „Znalezisko” zamiast „Ślad / przedmiot”.
+
 ## Do następnego wydania firmware (zbiorczo)
-- **Stan akcji przez Bluetooth** (zgłoszone 5.12.2026: M1 nie pokazał akcji, choć aplikacja była w akcji): aplikacja wysyła już
-  zmienne `sar_act:<nr akcji>` (0 = brak) i `sar_base:<lat>,<lon>` przy połączeniu i przy każdej zmianie akcji. Firmware (Wio, M1)
-  ma po nich przejść w tryb akcji i pokazać ją na ekranie, bez czekania na ramkę AKCJA z eteru.
-- **M1: włącznik GPS w Ustawieniach** (dziś jest tylko interwał) i **wyjście z Ustawień** (dziś nie da się wyjść) — zgłoszone ponownie 5.12.2026.
-- Ramka SEKTOR do 10 narożników: tablice `_poly_e/_poly_n` na 10 i `if (np > 5) np = 5` → 10 (SarCore.cpp/.h). Do tego flaga
-  w HELLO „obsługuję 10 narożników”, żeby aplikacja wiedziała, które radia są już zaktualizowane.
-- Napis „Znalezisko” zamiast „Ślad / przedmiot” (już w źródłach, wejdzie z kompilacją).
+- (pusto) — flaga w HELLO „10 narożników” niepotrzebna: aplikacja zna wersję firmware radia.
