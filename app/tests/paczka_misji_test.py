@@ -40,7 +40,7 @@ with sync_playwright() as p:
     assert KEY not in h
     r = br.new_page(viewport={'width': 390, 'height': 844}); r.on('pageerror', lambda e: errs.append('r ' + str(e)))
     r.route(re.compile(r'.*(tile|WMS|wms|terrarium|MapServer|tiles/).*'), route)
-    r.add_init_script("if (!sessionStorage.getItem('t')) { sessionStorage.setItem('t','1'); localStorage.clear(); localStorage.setItem('mesar.roleChosen','true'); localStorage.setItem('mesar.myId','2'); localStorage.setItem('mesar.netOn','false'); }")
+    r.add_init_script("if (!sessionStorage.getItem('t')) { sessionStorage.setItem('t','1'); localStorage.clear(); localStorage.setItem('mesar.roleChosen','true'); localStorage.setItem('mesar.myId','2'); localStorage.setItem('mesar.netOn','false'); localStorage.setItem('mesar.theme','\"noc\"'); }")
     r.goto('http://127.0.0.1:8843/index.html#pm=' + h); r.wait_for_selector('text=Paczka misji', timeout=8000)
     assert r.evaluate('!!window.maplibregl'), 'ratownik bez MapLibre'
     assert '#pm=' not in r.url
