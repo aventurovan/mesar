@@ -15,6 +15,7 @@ import { PROFILES, HINTS, rings, parseOwn, normProfile, RING_PCT } from './isrid
 import { drones, DR, connectUsb as droneUsb, connectBle as droneBle, disconnectDrones, droneName, setDroneName, activeDrones, usbAvailable as droneUsbOk, bleAvailable as droneBleOk, tooHigh } from './drones.js';
 import { photos, shrink, putPhoto, sendPhoto, hasPhoto, photoSync, warmPhotos, pendingPhotos, getPhoto } from './photos.js';
 import { queueFull, setSyncDemo, fetchFull, syncTick } from './sync.js';
+import { ext, EXT, extDevs, extName, extAdd, extDel, extPoll, extActive, osmandUrl, setExtCmd } from './ext.js';
 import { outbox, OB, qList, phList as obPhotos, trkPending, count as countOutbox } from './outbox.js';
 import { fmtLL, parseGrid, toUTM, fromUTM, COORD_FMTS, corridorSectors, areaHa as areaHaM, lineLen, bearing, sampleLine, profileStats, distM } from './maptools.js';
 import { demo, startDemo, stopDemo, DEMO_BASE } from './demo.js';
@@ -96,6 +97,8 @@ async function queueSheet() {
   });
 }
 setSyncDemo(() => demo.on);
+setExtCmd(() => me.isCmd && !demo.on);
+ext.on('change', () => { if (me.isCmd) { if (map) updateMap(); if (extTab === 'trk') render(true); } });
 const updTransport = () => { if (!demo.on) setTransport(S.connected || netOn() ? dualTransport : null); };
 let bridgeQ = [], bridgeT = null;
 function bridgeToRadio(text) { // kolejka do radia: odstęp 1,5 s, pozycje odrzucane przy zatorze
@@ -289,6 +292,8 @@ const MAPTABS = ['mapa', 'sektory', 'znaleziska', 'pokrycie', 'cele', 'teren'];
 const DTABS = [['pulpit', 'Pulpit'], ['wywiad', 'Wywiad'], ['@mapa', 'Mapa'], ['dziennik', 'Dziennik'], ['zespoly', 'Zespoły'], ['zadania', 'Zadania'], ['lacznosc', 'Łączność'], ['warunki', 'Warunki']];
 /** współrzędne w formacie wybranym w Ustawieniach (DD / DMS / UTM / MGRS) */
 const ll = (lat, lon) => fmtLL(lat, lon, store.get('coordFmt', 'dd'));
+/* inspektor punktu: wybrany format + drugi układ (WGS 84 dla aplikacji, PUWG 1992 dla Policji, PSP, GOPR) */
+const ll2 = (lat, lon) => { const f = store.get('coordFmt', 'dd'); return `${esc(ll(lat, lon))}<br><span class="t12">${esc(f === 'puwg' ? fmtLL(lat, lon, 'dd') : 'PUWG 1992: ' + fmtLL(lat, lon, 'puwg'))}</span>`; };
 /* Wywiad: ostatnie znane miejsce — mapa na cały ekran, współrzędne albo adres */
 let lkpFull = false;
 let chatOpen = false, chatConv = null; // czat akcji (panel)
@@ -780,7 +785,7 @@ function pointSheet(no, at) {
   const draw = () => {
     const box = el.querySelector('.sheetbox');
     box.innerHTML = `<div class="row between"><div class="t17">${isNew ? 'Nowy punkt' : 'Punkt ' + esc(p.name)}</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
-      <div class="t13 muted">${ll(p.lat, p.lon)}</div>
+      <div class="t13 muted">${ll2(p.lat, p.lon)}</div>
       <div class="sec">Rodzaj</div><div class="row" style="flex-wrap:wrap;gap:6px">${POINT_KIND.map((n, i) => `<button class="chipsel ${p.kind === i ? 'on' : ''}" data-pk="${i}">${n}</button>`).join('')}</div>
       <div class="row"><div class="field grow"><label for="ptName">Nazwa (radio: 12 znaków)</label><input id="ptName" maxlength="24" value="${esc(p.name)}" placeholder="${esc(POINT_KIND[p.kind])}"></div><div class="field" style="width:34%"><label for="ptRad">Promień (m)</label><input id="ptRad" type="number" min="0" max="5000" step="10" value="${p.radius || 0}"></div></div>
       <div class="row" style="gap:6px;flex-wrap:wrap">${[0, 50, 100, 200, 500].map((r) => `<button class="chipsel ${p.radius === r ? 'on' : ''}" data-pr="${r}">${r ? r + ' m' : 'bez okręgu'}</button>`).join('')}</div>
@@ -1011,6 +1016,7 @@ function updateMap() {
   if (visOn('tropy')) drawClues(dtab === 'znaleziska' && me.isCmd ? clueSel : undefined);
   if (me.isCmd && dtab === 'znaleziska') fitClues();
   if (visOn('drony')) drawDrones();
+  drawExt();
   if (me.isCmd && visOn('goscie')) drawGuests();
   if (!me.isCmd) { drawMe(); fitMySector(); } else fitAll();
 }
@@ -1709,7 +1715,7 @@ function scrWywiad() {
     </div>
     <div class="card"><div class="sec">Ostatnie znane miejsce</div>
       <div id="lkpBox" class="lkpbox ${lkpFull ? 'full' : ''}"><div id="map" class="map"></div>
-        <div class="lkptop"><input id="lkpQ" placeholder="współrzędne (także UTM, MGRS) albo adres, np. 49.7805 18.9752 · Tartaczna, Bielsko-Biała" autocomplete="off" aria-label="Współrzędne albo adres"><button class="btn small" id="lkpGo">Pokaż</button><button class="btn small" id="lkpFull" aria-label="Mapa na cały ekran">${lkpFull ? 'Gotowe' : 'Cały ekran'}</button>${wyw.lkp ? '<button class="btn small" id="lkpDel" aria-label="Usuń ostatnie znane miejsce">Usuń punkt</button>' : ''}</div>
+        <div class="lkptop"><input id="lkpQ" placeholder="współrzędne (także UTM, MGRS, PUWG 1992) albo adres, np. 49.7805 18.9752 · Tartaczna, Bielsko-Biała" autocomplete="off" aria-label="Współrzędne albo adres"><button class="btn small" id="lkpGo">Pokaż</button><button class="btn small" id="lkpFull" aria-label="Mapa na cały ekran">${lkpFull ? 'Gotowe' : 'Cały ekran'}</button>${wyw.lkp ? '<button class="btn small" id="lkpDel" aria-label="Usuń ostatnie znane miejsce">Usuń punkt</button>' : ''}</div>
         <div id="lkpRes" class="lkpres hidden"></div>
         <div style="position:absolute;left:10px;bottom:10px;z-index:600" class="chip" id="lkpHint">${lkpHint()}</div></div>
       <div class="row" style="gap:6px">${[['gory', 'Teren górzysty'], ['plaski', 'Teren płaski']].map(([k, n]) => `<button class="chipsel ${wyw.teren === k ? 'on' : ''}" data-teren="${k}">${n}</button>`).join('')}</div>
@@ -1945,7 +1951,7 @@ function scrZespoly() {
   return `${dHeader()}<div class="dgrid" style="grid-template-columns:minmax(0,1fr) minmax(0,2fr);grid-template-rows:auto auto 1fr">
     ${zesBar()}
     ${A.pending.size || extTab === 'zgl' ? approvalCard() : ''}
-    ${extTab === 'lok' ? locatorCard() : extTab === 'gos' ? guestsCard() : extTab === 'ekr' ? screensCard() : extTab === 'pak' ? packCard() : ''}
+    ${extTab === 'lok' ? locatorCard() : extTab === 'gos' ? guestsCard() : extTab === 'ekr' ? screensCard() : extTab === 'pak' ? packCard() : extTab === 'trk' ? extCard() : ''}
     <div class="card" style="grid-column:1/3"><div class="row between" style="flex-wrap:wrap"><div class="row" style="gap:12px"><div class="sec">Zespoły · ${teams.length} · osób ${persons}</div><button class="btn acc small" id="teamAdd">+ Nowy zespół</button></div>
         <div class="row" style="gap:6px;flex-wrap:wrap"><span class="t13 muted">Alarm braku kontaktu po</span>${[5, 10, 15, 20, 30].map((v) => `<button class="chipsel ${watchMin() === v ? 'on' : ''}" data-watch="${v}">${v} min</button>`).join('')}</div></div>
       <div style="overflow-x:auto"><table class="tbl"><tr><th></th><th>Kryptonim</th><th>Sektory</th><th>Nawigator</th><th>Osób</th><th>Tel.</th><th>Status</th><th>Czas pracy</th><th>Słyszany</th><th>Powrót</th><th>Komentarz</th><th></th></tr>${teams.map(teamRow).join('') || '<tr><td colspan="11" class="muted">Brak zespołów. Dodaj zespół i przypisz do niego ratowników słyszanych w sieci albo podaj liczbę osób bez radia (np. PSP, policja).</td></tr>'}</table></div>
@@ -1974,9 +1980,48 @@ function zesBar() {
     <span class="grow"></span>
     ${tab('lok', 'Lokalizator SMS', locOn.length ? (locPos ? 'pozycja' : locOn.length + ' link') : '', locPos ? 'ok' : 'warn')}
     ${tab('gos', 'Goście QR', GS.act ? (gp ? gp + ' czeka' : gok ? gok + ' w akcji' : 'otwarte') : '', gp ? 'bad' : 'ok')}
+    ${tab('trk', 'Trackery', extDevs().length ? String(extActive().length) + '/' + extDevs().length : '', 'ok')}
     ${tab('pak', 'Paczka misji', A.action ? packInfo().r + ' km' : '', 'ok')}
     ${tab('ekr', 'Ekrany', SCR.links.length ? SCR.links.length + (SCR.links.length === 1 ? ' link' : ' linki') : '', 'ok')}
   </div></div>`;
+}
+/* ---------- trackery zewnętrzne: Traccar / OsmAnd i Garmin inReach przez serwer MeSAR ---------- */
+function extCard() {
+  const devs = extDevs(), net = netOn();
+  const row = (d) => { const x = EXT.list.get(d.t) || {}, age = x.at ? Date.now() - x.at : null;
+    return `<div class="row" style="flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--bord);padding:8px 0">
+      <b style="min-width:120px">${esc(d.n)}</b><span class="t12 muted">${d.kind === 'inreach' ? 'Garmin inReach · MapShare ' + esc(d.ms) : 'Traccar / OsmAnd · kod <code>' + d.t + '</code>'}</span>
+      <span class="t13 ${age == null ? 'muted' : age > 10 * 60e3 ? 'warn' : 'ok'}" style="margin-left:auto">${age == null ? 'brak pozycji' : shortAgo(age) + (x.batt != null ? ' · bateria ' + Math.round(x.batt) + '%' : '') + (x.spd != null ? ' · ' + Math.round(x.spd * 3.6) + ' km/h' : '')}</span>
+      ${x.lat != null ? `<button class="btn small" data-extgo="${d.t}">Pokaż</button>` : ''}<button class="btn small" data-extdel="${d.t}">Usuń</button></div>`; };
+  return `<div class="card" style="grid-column:1/3"><div class="sec">Trackery spoza radia · pojazdy, quady, Garmin inReach</div>
+    <div class="t13">Pozycje przychodzą przez serwer MeSAR (internet albo satelita Garmina) i są widoczne tylko na mapie dowódcy. ${net ? '' : '<b class="warn">Potrzebny internet.</b>'}</div>
+    <div class="t12 muted">Urządzenie nie zna klucza kanału, więc jego pozycje leżą na serwerze jawnie przez 48 h (bez nazw — nazwy są tylko tutaj). Nie dodawaj trackera osoby zaginionej.</div>
+    ${devs.map(row).join('') || '<div class="t13 muted" style="padding:8px 0">Brak trackerów.</div>'}
+    <div style="display:grid;grid-template-columns:2fr 1.3fr 1.3fr 1.3fr auto;gap:8px;margin-top:8px;border-top:1px solid var(--bord);padding-top:10px;align-items:center">
+      <input id="extN" placeholder="Nazwa, np. Quad OSP" maxlength="30" aria-label="Nazwa trackera">
+      <select id="extK" aria-label="Rodzaj"><option value="osmand">Traccar / OsmAnd</option><option value="inreach">Garmin inReach</option></select>
+      <input id="extMs" placeholder="MapShare ID (inReach)" aria-label="Identyfikator MapShare">
+      <input id="extPw" type="password" placeholder="hasło MapShare" autocomplete="off" aria-label="Hasło MapShare (jeśli ustawione)">
+      <button class="btn acc" id="extAddBtn" ${net ? '' : 'disabled'}>Dodaj</button></div>
+    <div class="t12 muted" style="margin-top:6px"><b>Traccar Client</b> (telefon w pojeździe, Android / iPhone) albo tracker z protokołem OsmAnd: adres serwera <code>${esc(osmandUrl())}</code>, identyfikator urządzenia = kod z listy, częstotliwość 30 s.
+      <b>inReach</b>: identyfikator z adresu share.garmin.com/<i>ID</i>, w ustawieniach MapShare włączone udostępnianie; serwer sprawdza go co minutę.</div></div>`;
+}
+function bindExt() {
+  if ($('extAddBtn')) $('extAddBtn').onclick = () => act(async () => {
+    const kind = $('extK').value, t = await extAdd({ n: $('extN').value, kind, ms: $('extMs').value, pw: $('extPw').value });
+    toast(kind === 'inreach' ? 'Dodano inReach — pierwsza pozycja do minuty' : `Dodano — w Traccar Client wpisz identyfikator ${t}`, 4000); render(true);
+  });
+  app.querySelectorAll('[data-extdel]').forEach((b) => (b.onclick = () => act(async () => { await extDel(b.dataset.extdel); render(true); })));
+  app.querySelectorAll('[data-extgo]').forEach((b) => (b.onclick = () => { const x = EXT.list.get(b.dataset.extgo); if (x) { dtab = 'mapa'; render(true); setTimeout(() => map && map.setView([x.lat, x.lon], Math.max(map.getZoom(), 15)), 300); } }));
+}
+function drawExt() {
+  if (!me.isCmd) return;
+  const col = cssv('--blue') || '#3b82f6';
+  for (const x of extActive(6 * 3600e3)) {
+    const age = Date.now() - x.at, old = age > 10 * 60e3;
+    const mk = L.circleMarker([x.lat, x.lon], { radius: 8, color: cssv('--bg') || '#000', weight: 2, fillColor: old ? cssv('--muted') : col, fillOpacity: 1 }).addTo(layers);
+    tip(mk, `${esc(extName(x.t))} · ${shortAgo(age)}${x.batt != null ? ' · ' + Math.round(x.batt) + '%' : ''}`, 'ml', 'right', [12, 0]);
+  }
 }
 /* ---------- paczka misji (offline-first, etap 4) ----------
  * Kod QR (albo samo „Dołącz”) daje ratownikowi: akcję i obszar mapy do pobrania (wektor BDOT + wysokość, albo OSM).
@@ -3768,6 +3813,7 @@ function bind() {
   if ($('keysBtn')) $('keysBtn').onclick = () => keysSheet();
   if ($('keysSet')) $('keysSet').onclick = () => keysSheet();
   app.querySelectorAll('[data-ext]').forEach((b) => (b.onclick = () => { extTab = extTab === b.dataset.ext ? '' : b.dataset.ext; render(true); }));
+  bindExt();
   if ($('scrNew')) $('scrNew').onclick = () => screenNewSheet();
   app.querySelectorAll('[data-scrqr]').forEach((b) => (b.onclick = () => screenLinkSheet(SCR.links.find((l) => l.id === b.dataset.scrqr))));
   app.querySelectorAll('[data-scrcopy]').forEach((b) => (b.onclick = () => copyScreenLink(SCR.links.find((l) => l.id === b.dataset.scrcopy))));

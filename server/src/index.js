@@ -1,3 +1,4 @@
+import { parseInreachKml } from './inreach.js';
 /* MeSAR — łącze internetowe (Cloudflare Worker + Durable Object).
  *
  * Serwer jest tylko przekaźnikiem: każda akcja ma „pokój” (Durable Object), do którego łączą się aplikacje przez WebSocket.
@@ -31,6 +32,8 @@ const ROOM_RE = /^[0-9a-f]{64}$/;
 const KEEP_MS = 12 * 3600 * 1000;     // historia pokoju: 12 h
 const KEEP_MAX = 2000;                // i najwyżej tyle ramek
 const MAX_LEN = 2048;
+const EXT_TOK_RE = /^[0-9a-f]{16}$/;    // kod trackera zewnętrznego
+const EXT_KEEP_MS = 48 * 3600 * 1000, EXT_PER_ROOM = 40;
 const PH_ID_RE = /^\d{1,5}:\d{1,5}$/;   // „numer ratownika:numer ramki” znaleziska
 const PH_MAX = 420000;                  // zaszyfrowane pełne zdjęcie (ok. 180 kB JPEG → base64 + szyfr)
 const PH_KEEP_MS = 48 * 3600 * 1000, PH_PER_ROOM = 300;
@@ -75,6 +78,39 @@ export default {
     if (url.pathname.startsWith('/saria/')) return sariaProxy(req, env, url);
     if (url.pathname.startsWith('/scr/')) return screenRoute(req, env, url);
     if (url.pathname.startsWith('/mapy/')) return mapyRoute(req, env, url);
+    /* trackery zewnętrzne (od 5.12.2026): Traccar Client / OsmAnd (pojazdy, quady) i Garmin inReach (MapShare).
+     * Urządzenie zna tylko swój kod (16 znaków hex); kod → pokój akcji trzyma osobny obiekt „tok:<kod>”.
+     * Pozycje zapisywane jawnie w pokoju akcji (urządzenie nie zna klucza kanału), 48 h; nazwy trackerów tylko w aplikacji dowódcy. */
+    if (url.pathname === '/osmand' || url.pathname.startsWith('/osmand/')) {
+      const q = new URLSearchParams(url.search);
+      if (req.method === 'POST') { const ct = req.headers.get('content-type') || ''; const b = await req.text(); if (ct.includes('json')) { try { const j = JSON.parse(b); const l = j.location || j; q.set('id', j.device_id || q.get('id') || ''); if (l.coords) { q.set('lat', l.coords.latitude); q.set('lon', l.coords.longitude); q.set('altitude', l.coords.altitude ?? ''); q.set('speed', l.coords.speed ?? ''); } if (l.battery) q.set('batt', Math.round((l.battery.level || 0) * 100)); if (l.timestamp) q.set('timestamp', l.timestamp); } catch { /* zły JSON */ } } else for (const [k, v] of new URLSearchParams(b)) q.set(k, v); }
+      const t = (q.get('id') || q.get('deviceid') || url.pathname.split('/')[2] || '').toLowerCase();
+      if (!EXT_TOK_RE.test(t)) return new Response('zły kod urządzenia', { status: 400 });
+      const r = await env.ROOMS.get(env.ROOMS.idFromName('tok:' + t)).fetch(new Request('https://do/ext/ping?' + q.toString() + '&t=' + t, { method: 'POST' }));
+      if (r.status === 404) return new Response('nieznany kod', { status: 404 });
+      const room = await r.text();
+      await env.ROOMS.get(env.ROOMS.idFromName(room)).fetch(new Request('https://do/ext/pos?' + q.toString() + '&t=' + t, { method: 'POST' }));
+      return new Response('OK');
+    }
+    if (url.pathname === '/ext' || url.pathname === '/ext/reg' || url.pathname === '/ext/del') {
+      const room = url.searchParams.get('room') || '';
+      if (!ROOM_RE.test(room)) return new Response('zły pokój', { status: 400, headers: cors });
+      const H = { ...cors, 'content-type': 'application/json', 'cache-control': 'no-store' };
+      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...cors, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' } });
+      if (url.pathname === '/ext') { const r = await env.ROOMS.get(env.ROOMS.idFromName(room)).fetch(new Request('https://do/ext/list')); return new Response(r.body, { status: r.status, headers: H }); }
+      if (req.method !== 'POST') return new Response('metoda', { status: 405, headers: cors });
+      let j; try { j = JSON.parse(await req.text()); } catch { return new Response('zły JSON', { status: 400, headers: cors }); }   // text/plain: bez zapytania wstępnego CORS
+      const t = String(j.t || '').toLowerCase();
+      if (!EXT_TOK_RE.test(t)) return new Response('zły kod', { status: 400, headers: cors });
+      const kind = j.kind === 'inreach' ? 'inreach' : 'osmand', ms = String(j.ms || '').slice(0, 64), pw = String(j.pw || '').slice(0, 64);
+      if (kind === 'inreach' && !/^[A-Za-z0-9_-]{2,64}$/.test(ms)) return new Response('zły identyfikator MapShare', { status: 400, headers: cors });
+      const tok = env.ROOMS.get(env.ROOMS.idFromName('tok:' + t)), rm = env.ROOMS.get(env.ROOMS.idFromName(room));
+      if (url.pathname === '/ext/del') { await tok.fetch(new Request('https://do/ext/tokdel', { method: 'POST' })); await rm.fetch(new Request('https://do/ext/del?t=' + t, { method: 'POST' })); return new Response('{"ok":true}', { headers: H }); }
+      const own = await tok.fetch(new Request('https://do/ext/tokset', { method: 'POST', body: JSON.stringify({ room }) }));
+      if (own.status === 409) return new Response('kod zajęty', { status: 409, headers: cors });
+      await rm.fetch(new Request('https://do/ext/add', { method: 'POST', body: JSON.stringify({ t, kind, ms, pw }) }));
+      return new Response('{"ok":true}', { headers: H });
+    }
     if (url.pathname === '/ph') {   // pełne zdjęcia znalezisk: zaszyfrowane w telefonie kluczem kanału, przechowywane w pokoju akcji 48 h
       const room = url.searchParams.get('room') || '';
       if (!ROOM_RE.test(room) || !PH_ID_RE.test(url.searchParams.get('id') || '')) return new Response('zły identyfikator', { status: 400, headers: cors });
@@ -100,12 +136,14 @@ export class Room {
     this.sql.exec('CREATE TABLE IF NOT EXISTS f (ts INTEGER PRIMARY KEY, d TEXT NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS ph (id TEXT PRIMARY KEY, ts INTEGER NOT NULL, d TEXT NOT NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS ext (t TEXT PRIMARY KEY, kind TEXT, ms TEXT, pw TEXT, lat REAL, lon REAL, alt REAL, spd REAL, batt INTEGER, at INTEGER, ts INTEGER, polled INTEGER)');
   }
 
   async fetch(req) {
     const url = new URL(req.url);
     if (url.pathname.startsWith('/pair/')) return pairInDo(this.sql, req, url);
     if (url.pathname === '/ph') return this.photo(req, url);
+    if (url.pathname.startsWith('/ext/')) return this.ext(req, url);
     const scr = url.searchParams.get('kind') === 's';
     const since = Math.max(0, Number(url.searchParams.get('since')) || 0, Date.now() - KEEP_MS);
     const pair = new WebSocketPair();
@@ -169,6 +207,47 @@ export class Room {
     return new Response('ok');
   }
 
+  /* trackery zewnętrzne: obiekt „tok:<kod>” trzyma pokój, obiekt pokoju — urządzenia i ostatnie pozycje */
+  async ext(req, url) {
+    const p = url.pathname, q = url.searchParams, now = Date.now();
+    if (p === '/ext/tokset') { const { room } = await req.json(); const cur = await this.state.storage.get('room'); if (cur && cur !== room) return new Response('zajęty', { status: 409 }); await this.state.storage.put('room', room); return new Response('ok'); }
+    if (p === '/ext/tokdel') { await this.state.storage.delete('room'); return new Response('ok'); }
+    if (p === '/ext/ping') { const room = await this.state.storage.get('room'); return room ? new Response(room) : new Response('brak', { status: 404 }); }
+    if (p === '/ext/add') {
+      const j = await req.json();
+      if (this.sql.exec('SELECT COUNT(*) AS n FROM ext').one().n >= EXT_PER_ROOM && !this.sql.exec('SELECT t FROM ext WHERE t = ?', j.t).toArray().length) return new Response('limit', { status: 429 });
+      this.sql.exec('INSERT INTO ext (t, kind, ms, pw, ts) VALUES (?, ?, ?, ?, ?) ON CONFLICT(t) DO UPDATE SET kind = excluded.kind, ms = excluded.ms, pw = excluded.pw', j.t, j.kind, j.ms, j.pw, now);
+      return new Response('ok');
+    }
+    if (p === '/ext/del') { this.sql.exec('DELETE FROM ext WHERE t = ?', q.get('t')); return new Response('ok'); }
+    if (p === '/ext/pos') {
+      const lat = parseFloat(q.get('lat')), lon = parseFloat(q.get('lon'));
+      if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) return new Response('zła pozycja', { status: 400 });
+      const ts = q.get('timestamp') || '';   // Traccar: sekundy (albo ms) od 1970; inne klienty: data ISO
+      let at = /^\d+(\.\d+)?$/.test(ts) ? +ts : Date.parse(ts); at = !isFinite(at) ? now : at < 1e11 ? at * 1000 : at;
+      const num = (k) => { const v = parseFloat(q.get(k)); return isFinite(v) ? v : null; };
+      this.sql.exec('UPDATE ext SET lat = ?, lon = ?, alt = ?, spd = ?, batt = ?, at = ?, ts = ? WHERE t = ?', lat, lon, num('altitude'), num('speed'), num('batt'), Math.min(at, now), now, q.get('t'));
+      return new Response('ok');
+    }
+    if (p === '/ext/list') {
+      const rows = this.sql.exec('SELECT * FROM ext').toArray();
+      await Promise.all(rows.filter((r) => r.kind === 'inreach' && now - (r.polled || 0) > 60000).map((r) => this.pollInreach(r, now)));
+      const out = this.sql.exec('SELECT t, kind, lat, lon, alt, spd, batt, at FROM ext').toArray().map((r) => (r.at && now - r.at > EXT_KEEP_MS ? { t: r.t, kind: r.kind } : r));
+      return new Response(JSON.stringify(out));
+    }
+    return new Response('brak', { status: 404 });
+  }
+  async pollInreach(r, now) {
+    this.sql.exec('UPDATE ext SET polled = ? WHERE t = ?', now, r.t);
+    try {
+      const h = r.pw ? { authorization: 'Basic ' + btoa(':' + r.pw) } : {};
+      const res = await fetch(`https://share.garmin.com/Feed/Share/${encodeURIComponent(r.ms)}`, { headers: h, cf: { cacheTtl: 30 } });
+      if (!res.ok) return;
+      const k = parseInreachKml(await res.text()); if (!k) return;
+      this.sql.exec('UPDATE ext SET lat = ?, lon = ?, alt = ?, spd = ?, at = ?, ts = ? WHERE t = ?', k.lat, k.lon, k.alt, k.spd, Math.min(k.at, now), now, r.t);
+    } catch { /* Garmin niedostępny — spróbujemy za minutę */ }
+  }
+
   webSocketClose(ws) { this.afterLeave(ws); }
   webSocketError(ws) { this.afterLeave(ws); }
   afterLeave(ws) { try { ws.close(); } catch { /* już zamknięte */ } this.broadcast(JSON.stringify({ t: 'n', n: this.state.getWebSockets().length - 1 }), ws); }
@@ -177,3 +256,4 @@ export class Room {
     for (const w of this.state.getWebSockets()) if (w !== except) { try { w.send(text); } catch { /* rozłączony */ } }
   }
 }
+

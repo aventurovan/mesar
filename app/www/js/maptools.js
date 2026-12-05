@@ -50,14 +50,36 @@ export function fromMGRS(txt) {
   while (n < nMin - 100000) n += 2000000;
   return fromUTM(zone, e, n, bandLat < 0);
 }
+/* ---------- PUWG 1992 (EPSG:2180): odwzorowanie Gaussa-Krügera, południk 19°, skala 0,9993, x = północ − 5 300 000, y = wschód + 500 000.
+ * Elipsoida GRS80 ≈ WGS84 (różnica poniżej 1 mm). Zapis jak u Policji, PSP i GOPR: x (północ) przed y (wschód). ---------- */
+const K92 = 0.9993, L92 = 19 * Math.PI / 180;
+export function toPUWG92(lat, lon) {
+  const p = lat * Math.PI / 180, l = lon * Math.PI / 180;
+  const N = A / Math.sqrt(1 - E2 * Math.sin(p) ** 2), T = Math.tan(p) ** 2, C = EP2 * Math.cos(p) ** 2, a = Math.cos(p) * (l - L92);
+  const M = A * ((1 - E2 / 4 - 3 * E2 ** 2 / 64 - 5 * E2 ** 3 / 256) * p - (3 * E2 / 8 + 3 * E2 ** 2 / 32 + 45 * E2 ** 3 / 1024) * Math.sin(2 * p)
+    + (15 * E2 ** 2 / 256 + 45 * E2 ** 3 / 1024) * Math.sin(4 * p) - (35 * E2 ** 3 / 3072) * Math.sin(6 * p));
+  const y = K92 * N * (a + (1 - T + C) * a ** 3 / 6 + (5 - 18 * T + T * T + 72 * C - 58 * EP2) * a ** 5 / 120) + 500000;
+  const x = K92 * (M + N * Math.tan(p) * (a * a / 2 + (5 - T + 9 * C + 4 * C * C) * a ** 4 / 24 + (61 - 58 * T + T * T + 600 * C - 330 * EP2) * a ** 6 / 720)) - 5300000;
+  return { x, y };
+}
+export function fromPUWG92(x, y) {
+  const e = y - 500000, M = (x + 5300000) / K92;
+  const mu = M / (A * (1 - E2 / 4 - 3 * E2 ** 2 / 64 - 5 * E2 ** 3 / 256)), e1 = (1 - Math.sqrt(1 - E2)) / (1 + Math.sqrt(1 - E2));
+  const p1 = mu + (3 * e1 / 2 - 27 * e1 ** 3 / 32) * Math.sin(2 * mu) + (21 * e1 ** 2 / 16 - 55 * e1 ** 4 / 32) * Math.sin(4 * mu) + (151 * e1 ** 3 / 96) * Math.sin(6 * mu) + (1097 * e1 ** 4 / 512) * Math.sin(8 * mu);
+  const N1 = A / Math.sqrt(1 - E2 * Math.sin(p1) ** 2), T1 = Math.tan(p1) ** 2, C1 = EP2 * Math.cos(p1) ** 2, R1 = A * (1 - E2) / (1 - E2 * Math.sin(p1) ** 2) ** 1.5, D = e / (N1 * K92);
+  const lat = p1 - (N1 * Math.tan(p1) / R1) * (D * D / 2 - (5 + 3 * T1 + 10 * C1 - 4 * C1 * C1 - 9 * EP2) * D ** 4 / 24 + (61 + 90 * T1 + 298 * C1 + 45 * T1 * T1 - 252 * EP2 - 3 * C1 * C1) * D ** 6 / 720);
+  const lon = (D - (1 + 2 * T1 + C1) * D ** 3 / 6 + (5 - 2 * C1 + 28 * T1 - 3 * C1 * C1 + 8 * EP2 + 24 * T1 * T1) * D ** 5 / 120) / Math.cos(p1);
+  return { lat: lat * 180 / Math.PI, lon: 19 + lon * 180 / Math.PI };
+}
 const dms = (v, pos, neg) => { const a = Math.abs(v), d = Math.floor(a), mf = (a - d) * 60, m = Math.floor(mf), s = (mf - m) * 60; return `${v >= 0 ? pos : neg}${d}°${String(m).padStart(2, '0')}'${s.toFixed(1).padStart(4, '0')}"`; };
-export const COORD_FMTS = [['dd', 'Stopnie dziesiętne', 'N49.78050, E18.97520'], ['dms', 'Stopnie, minuty, sekundy', 'N49°46\'49.8", E18°58\'30.7"'], ['utm', 'UTM', '34U 354321E 5516789N'], ['mgrs', 'MGRS (wojskowa)', '34U CA 54321 16789']];
+export const COORD_FMTS = [['dd', 'Stopnie dziesiętne', 'N49.78050, E18.97520'], ['dms', 'Stopnie, minuty, sekundy', 'N49°46\'49.8", E18°58\'30.7"'], ['utm', 'UTM', '34U 354321E 5516789N'], ['mgrs', 'MGRS (wojskowa)', '34U CA 54321 16789'], ['puwg', 'PUWG 1992 (Policja, PSP, GOPR)', 'x 516789  y 497123']];
 /** współrzędne w wybranym formacie (do wyświetlenia i podania głosem przez radio) */
 export function fmtLL(lat, lon, fmt = 'dd') {
   if (lat == null || lon == null || !isFinite(lat) || !isFinite(lon)) return '—';
   if (fmt === 'dms') return `${dms(lat, 'N', 'S')}, ${dms(lon, 'E', 'W')}`;
   if (fmt === 'utm') { const u = toUTM(lat, lon); return `${u.zone}${u.band} ${Math.round(u.e)}E ${Math.round(u.n)}N`; }
   if (fmt === 'mgrs') return toMGRS(lat, lon);
+  if (fmt === 'puwg') { const q = toPUWG92(lat, lon); return `x ${Math.round(q.x)}  y ${Math.round(q.y)}`; }
   return `${lat >= 0 ? 'N' : 'S'}${Math.abs(lat).toFixed(5)}, ${lon >= 0 ? 'E' : 'W'}${Math.abs(lon).toFixed(5)}`;
 }
 /** UTM „34U 354321E 5516789N” / „34U 354321 5516789” albo MGRS → { lat, lon } albo null */
@@ -65,6 +87,9 @@ export function parseGrid(txt) {
   const t = String(txt || '').trim().toUpperCase();
   const u = t.match(/^(\d{1,2})\s*([C-HJ-NP-X])\s+(\d{5,7})(?:[.,]\d+)?\s*E?[\s,;]+(\d{6,8})(?:[.,]\d+)?\s*N?$/);
   if (u) { const r = fromUTM(+u[1], +u[3], +u[4], u[2] < 'N'); return Math.abs(r.lat) <= 84 ? r : null; }
+  /* PUWG 1992: „x 516789 y 497123”, „x=516789,12 y=497123,4”, „516789 497123” (najpierw x — północ), opcjonalnie z „PUWG”/„1992” */
+  const g = t.replace(/PUWG|1992|EPSG:?2180|\(|\)/g, ' ').replace(/^[\s:;,]+/, '').trim().match(/^X?\s*[=:]?\s*(\d{6})(?:[.,]\d+)?[\s,;]+Y?\s*[=:]?\s*(\d{6})(?:[.,]\d+)?$/);
+  if (g && +g[1] >= 100000 && +g[1] <= 800000 && +g[2] >= 100000 && +g[2] <= 900000) { const r = fromPUWG92(+g[1], +g[2]); return r.lat > 48 && r.lat < 56 && r.lon > 13 && r.lon < 25 ? r : null; }
   return fromMGRS(t);
 }
 

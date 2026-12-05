@@ -1,5 +1,5 @@
 // Testy narzędzi mapy: UTM/MGRS względem pyproj i biblioteki mgrs (wartości wzorcowe wpisane poniżej), pas wzdłuż linii, profil.
-import { toUTM, fromUTM, toMGRS, fromMGRS, fmtLL, parseGrid, corridorSectors, areaHa, distM, lineLen, sampleLine, profileStats, bearing } from '../www/js/maptools.js';
+import { toPUWG92, fromPUWG92, toUTM, fromUTM, toMGRS, fromMGRS, fmtLL, parseGrid, corridorSectors, areaHa, distM, lineLen, sampleLine, profileStats, bearing } from '../www/js/maptools.js';
 import assert from 'node:assert/strict';
 const REF = [{"lat": 49.7805, "lon": 18.9752, "zone": 34, "e": 354233.91008815536, "n": 5516193.23217901, "mgrs": "34UCA5423316193"}, {"lat": 50.23623, "lon": 19.33868, "zone": 34, "e": 381525.4719603719, "n": 5566216.8503913, "mgrs": "34UCA8152566216"}, {"lat": 54.35, "lon": 18.65, "zone": 34, "e": 347267.325306028, "n": 6025009.759656059, "mgrs": "34UCF4726725009"}, {"lat": 49.2, "lon": 22.9, "zone": 34, "e": 638409.8356885465, "n": 5451426.760392395, "mgrs": "34UFV3840951426"}, {"lat": 52.23, "lon": 21.01, "zone": 34, "e": 500682.98158323986, "n": 5786620.016394134, "mgrs": "34UEC0068286620"}, {"lat": 51.1, "lon": 17.03, "zone": 33, "e": 642131.6140306586, "n": 5662905.248573477, "mgrs": "33UXS4213162905"}, {"lat": 49.66, "lon": 18.82, "zone": 34, "e": 342672.84780308127, "n": 5503110.889439145, "mgrs": "34UCA4267203110"}, {"lat": -33.9, "lon": 151.2, "zone": 56, "e": 333568.9410115521, "n": 6247473.33684402, "mgrs": "56HLH3356847473"}, {"lat": 60.5, "lon": 5.3, "zone": 32, "e": 296817.4246798286, "n": 6712810.071865152, "mgrs": "32VKN9681712810"}];
 let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; };
@@ -28,3 +28,14 @@ ok(Math.abs(lineLen([A, B, C]) - 1500) < 2 && Math.abs(bearing(A, B)) < 0.01 && 
 const sm = sampleLine([A, B, C], 25); ok(sm.length >= 60 && sm.length <= 62 && Math.abs(sm[sm.length - 1].d - 1500) < 2, 'próbkowanie: ' + sm.length);
 const ps = profileStats([400, 401, 410, 405, 430, null, 420]); ok(ps.min === 400 && ps.max === 430 && ps.up === 35 && ps.down === 15 && ps.partial, JSON.stringify(ps));
 console.log(n + ' testów narzędzi mapy OK');
+
+// PUWG 1992 (EPSG:2180) względem pyproj: x = północ, y = wschód; dokładność < 5 cm także 4,5° od południka 19°
+const P92 = [[49.7805, 18.9752, 212571.519, 498215.113], [52.2297, 21.0122, 486757.209, 637382.204], [54.35, 18.65, 720712.953, 477257.412], [49.2, 22.9, 155375.625, 783994.751], [51.1, 14.5, 368879.761, 185079.021], [53.9, 23.4, 679574.859, 788935.15]];
+for (const [la, lo, x, y] of P92) {
+  const q = toPUWG92(la, lo); ok(Math.abs(q.x - x) < 0.05 && Math.abs(q.y - y) < 0.05, `PUWG92 ${la},${lo}: ${q.x},${q.y}`);
+  const b = fromPUWG92(x, y); ok(distM(b, { lat: la, lon: lo }) < 0.05, `PUWG92 wstecz ${la},${lo}`);
+}
+ok(fmtLL(52.2297, 21.0122, 'puwg') === 'x 486757  y 637382', fmtLL(52.2297, 21.0122, 'puwg'));
+for (const t of ['x 486757 y 637382', 'X=486757,21; Y=637382,2', 'PUWG 1992: 486757 637382']) { const r = parseGrid(t); ok(r && distM(r, { lat: 52.2297, lon: 21.0122 }) < 2, t); }
+ok(parseGrid('486757 937382') === null, 'PUWG poza Polską');
+console.log(`PUWG 1992: OK (${n} sprawdzeń łącznie)`);
