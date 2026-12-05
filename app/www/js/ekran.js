@@ -242,7 +242,7 @@ setInterval(() => {
   if (S.snap && !S.end) { if (S.role === 'mapa') { const t = $('top'); if (t) t.outerHTML = header(); const k = $('tick'); if (k) k.innerHTML = mapTicker(); } else render(); }
   const late = S.snap && !S.end ? now() - S.rxAt : 0;
   staleEl.classList.toggle('hidden', !(late > 60e3));
-  if (late > 60e3) staleEl.textContent = `Brak nowych danych od ${ago(late)} — ${S.mode === 'okno' ? 'czy aplikacja dowódcy jest otwarta?' : 'sprawdź internet w wozie i aplikację dowódcy'}`;
+  if (late > 60e3) staleEl.textContent = `Brak nowych danych od ${ago(late)} — ${S.mode === 'okno' ? 'czy aplikacja dowódcy jest otwarta?' : 'sprawdź internet w bazie i aplikację dowódcy'}`;
 }, 1000);
 
 /* ---------- panel sterowania ---------- */

@@ -1,6 +1,6 @@
 /* MeSAR — łączność z przekaźnikiem wozu i stan radia.
  *
- * Przekaźnik (RPT) wozu musi być kontaktem w companionie; wybiera się go w Ustawieniach → Przekaźnik wozu.
+ * Przekaźnik (RPT) wozu musi być kontaktem w companionie; wybiera się go w Ustawieniach → Przekaźnik bazy.
  * Co 60 s w trakcie akcji:
  *  - Discovery (CMD 55, zero-hop, tylko repeatery): jeśli wóz odpowie, mamy SNR w obie strony (↓ my słyszymy wóz, ↑ wóz słyszy nas);
  *  - gdy wóz nie odpowie bezpośrednio, a kontakt ma zapamiętaną trasę — Trace (CMD 36) tam i z powrotem: czas i SNR na końcu;

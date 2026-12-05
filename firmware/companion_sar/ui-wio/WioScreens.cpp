@@ -103,10 +103,10 @@ void home(MapperGfx& g, const Hdr& h, bool action, const char* status, long dist
     if (dist_m < 0) g.textCenter(17, 20, "?", 2);
     else if (arr >= 0) { circle(g, 17, 27, 14); arrow(g, 17, 27, 0.28f, arr); }
     else g.textCenter(17, 20, dir ? dir : "?", 2);
-    snprintf(b, sizeof(b), "%s · wóz", status); g.text(36, 12, b);
+    snprintf(b, sizeof(b), "%s · baza", status); g.text(36, 12, b);
     if (dist_m >= 0) { dist(b, sizeof(b), dist_m); g.text(36, 21, b, 2); } else g.text(36, 25, h.fix ? "-" : "brak GPS");
     if (net >= 0) { char r[12]; if (heard_min < 0) snprintf(r, sizeof(r), "brak"); else snprintf(r, sizeof(r), "%dm", heard_min); snprintf(b, sizeof(b), "R %s · tel %s", r, net ? "ok" : "brak"); }   // 0.8.0
-    else if (heard_min < 0) snprintf(b, sizeof(b), "nie słyszany"); else snprintf(b, sizeof(b), "słyszany %d min", heard_min);
+    else if (heard_min < 0) snprintf(b, sizeof(b), "nie słyszana"); else snprintf(b, sizeof(b), "słyszana %d min", heard_min);
     g.text(36, 37, b);
   } else {
     g.textCenter(64, 12, !h.cfg ? "Połącz z aplikacją" : "Brak akcji · czekam");

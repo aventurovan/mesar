@@ -66,7 +66,7 @@ export async function decide(gid, fields) {
 export async function pushPoints() {
   if (!GS.act || GS.act.demo) return;
   const pts = [...A.points.values()].map((p) => ({ name: p.name || 'Punkt', kind: String(p.kind), lat: p.lat, lon: p.lon, radius: p.radius || 0 }));
-  if (A.action) pts.unshift({ name: 'Wóz / sztab', kind: 'baza', lat: A.action.baseLat, lon: A.action.baseLon, radius: 0 });
+  if (A.action) pts.unshift({ name: 'Baza / sztab', kind: 'baza', lat: A.action.baseLat, lon: A.action.baseLon, radius: 0 });
   await apiCall(`/guest/${GS.act.code}/points`, { method: 'POST', body: { points: pts } });
 }
 export const photoUrl = (eid) => GS.act.demo ? Promise.reject(new Error('Demo bez zdjęć')) : apiBlobUrl(`/guest/${GS.act.code}/photo/${eid}`);

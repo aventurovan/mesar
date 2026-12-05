@@ -164,10 +164,10 @@ void home(Adafruit_GFX& g, const Hdr& h, bool action, const char* status, long d
     if (dist_m < 0) text(g, 58, 100, &M1_B22, "?", 1);
     else if (arr >= 0) arrow(g, 58, 92, 0.55f, arr);          // w ruchu: góra ekranu = kierunek marszu
     else text(g, 58, 100, &M1_B22, dir ? dir : "?", 1);       // w miejscu: strona świata zamiast strzałki
-    text(g, 98, 78, &M1_R12, "do wozu");
+    text(g, 98, 78, &M1_R12, "do bazy");
     if (dist_m >= 0) { dist(b, sizeof(b), dist_m); text(g, 98, 101, &M1_B22, b); } else text(g, 98, 100, &M1_B16, h.fix ? "–" : "brak GPS");
     if (net >= 0) { char r[12]; if (heard_min < 0) snprintf(r, sizeof(r), "brak"); else snprintf(r, sizeof(r), "%d min", heard_min); snprintf(b, sizeof(b), "R %s · tel. %s", r, net ? "ok" : "brak"); }   // 0.8.0: radio i internet telefonu
-    else if (heard_min < 0) snprintf(b, sizeof(b), "wóz: nie słyszany"); else snprintf(b, sizeof(b), "słyszany %d min", heard_min);
+    else if (heard_min < 0) snprintf(b, sizeof(b), "baza: nie słyszana"); else snprintf(b, sizeof(b), "słyszana %d min", heard_min);
     text(g, 98, 119, &M1_R12, b);
   } else {
     if (phone) { text(g, 100, 84, &M1_B16, "Telefon połączony", 1); text(g, 100, 106, &M1_R12, "ustawienia robi aplikacja", 1); }
@@ -309,11 +309,11 @@ void home2(Adafruit_GFX& g, const Hdr& h, bool action, uint16_t act_no, const ch
     char ln[2][40]; int n = wrap(&M1_B13, act_name && act_name[0] ? act_name : "(nazwa z telefonu)", 186, ln, 1);
     if (n) text(g, 7, 66, act_name && act_name[0] ? &M1_B13 : &M1_R12, ln[0]);
     g.drawFastHLine(0, 75, 200, K);
-    text(g, 7, 92, &M1_R12, "do wozu");
+    text(g, 7, 92, &M1_R12, "do bazy");
     if (dist_m >= 0) { dist(b, sizeof(b), dist_m); int w = text(g, 7, 117, &M1_B22, b); if (dir) text(g, 7 + w + 8, 117, &M1_B16, dir); }
     else text(g, 7, 115, &M1_B16, h.fix ? "–" : "brak GPS");
     char r[12]; if (heard_min < 0) snprintf(r, sizeof(r), "brak"); else snprintf(r, sizeof(r), "%d min", heard_min);
-    if (net >= 0) snprintf(b, sizeof(b), "radio %s · tel. %s", r, net ? "ok" : "brak"); else snprintf(b, sizeof(b), "wóz słyszany: %s", r);
+    if (net >= 0) snprintf(b, sizeof(b), "radio %s · tel. %s", r, net ? "ok" : "brak"); else snprintf(b, sizeof(b), "baza słyszana: %s", r);
     text(g, 193, 92, &M1_R12, b, 2);
   }
   hline(g, 134, 1);

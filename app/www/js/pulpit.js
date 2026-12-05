@@ -20,7 +20,7 @@ export const CATALOG = [
   ['dziennik', 'Dziennik', 'Ostatnie wpisy; meldunki potwierdzasz kliknięciem', 4, 3],
   ['sektory', 'Sektory i pokrycie', 'Stan sektorów, przydział i pokrycie śladem', 4, 2],
   ['tropy', 'Tropy i znaleziska', 'Ostatnie zgłoszenia z terenu', 4, 2],
-  ['lacznosc', 'Łączność', 'Radio dowódcy, przekaźnik wozu, internet, zajętość kanału, słyszalność', 3, 2],
+  ['lacznosc', 'Łączność', 'Radio dowódcy, przekaźnik bazy, internet, zajętość kanału, słyszalność', 3, 2],
   ['pogoda', 'Pogoda', 'Temperatura, wiatr, kierunek zapachu, warunki dla drona', 3, 2],
   ['slonce', 'Zegar i słońce', 'Godzina, czas akcji, wschód i zachód słońca', 3, 1],
   ['czaspracy', 'Czas pracy zespołów', 'Ile zespół jest w terenie bez przerwy i łącznie', 3, 2],

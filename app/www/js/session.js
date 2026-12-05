@@ -104,7 +104,7 @@ export async function pushSarVars(id, team = 0) {
   const enc = new TextEncoder();
   // czuwak w radiu (gdy telefon odłączony): te same minuty co w aplikacji, 0 = wyłączony
   const cz = (() => { try { const on = JSON.parse(localStorage.getItem('mesar.czuwakOn') ?? 'true'); return on ? JSON.parse(localStorage.getItem('mesar.czuwakMin') ?? '20') : 0; } catch { return 20; } })();
-  // przekaźnik wozu: początek jego klucza — radio bierze pozycję wozu z advertu tego przekaźnika (firmware 0.3.0, MeshCore 1.19)
+  // przekaźnik bazy: początek jego klucza — radio bierze pozycję wozu z advertu tego przekaźnika (firmware 0.3.0, MeshCore 1.19)
   const car = (() => { try { const r = JSON.parse(localStorage.getItem('mesar.carRpt') ?? 'null'); return r && /^[0-9a-f]{12}/i.test(r.pk) ? r.pk.slice(0, 12) : '0'; } catch { return '0'; } })();
   // akcja (5.12.2026): radio wie po Bluetooth, że telefon jest w akcji, nawet gdy nie słyszało ramki AKCJA (np. dołączenie przez internet);
   // sar_act: numer akcji (0 = brak), sar_base: punkt bazowy do odczytu współrzędnych sektorów — obsługa od firmware 0.7.0
@@ -128,7 +128,7 @@ export async function syncMessages() {
     for (let n = 0; n < 500 && S.connected; n++) {
       const b = await ask(Uint8Array.of(10), [RESP.CONTACT_MSG_V3, RESP.CHANNEL_MSG_V3, RESP.NO_MORE_MESSAGES, RESP.ERR, 7, 8, 27], 6000);
       if (b[0] === RESP.CHANNEL_MSG_V3) onChannelMsg(b);
-      else if (b[0] === RESP.CONTACT_MSG_V3) { const m = parseContactMsg(b); if (m && m.type === 1) session.emit('cli', m); } // odpowiedź CLI przekaźnika (Ustawienia → Przekaźnik wozu); zwykłych wiadomości prywatnych MeSAR nie używa
+      else if (b[0] === RESP.CONTACT_MSG_V3) { const m = parseContactMsg(b); if (m && m.type === 1) session.emit('cli', m); } // odpowiedź CLI przekaźnika (Ustawienia → Przekaźnik bazy); zwykłych wiadomości prywatnych MeSAR nie używa
       else if (b[0] === 27 || b[0] === 7 || b[0] === 8) continue;
       else break;
     }

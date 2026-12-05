@@ -1,7 +1,7 @@
 /* MeSAR — ustawienia radia dowódcy (companion MeshCore) i przekaźnika wozu.
  *
  * Companion (radio podłączone do aplikacji): nazwa, pozycja, GPS, adverty, zegar, telemetria, moc nadawania, restart.
- * Przekaźnik wozu: logowanie hasłem administratora (CMD 26) i polecenia CLI repeatera (wiadomość typu 1).
+ * Przekaźnik bazy: logowanie hasłem administratora (CMD 26) i polecenia CLI repeatera (wiadomość typu 1).
  *
  * Presetu radia (częstotliwość, pasmo, SF, CR) aplikacja NIE zmienia — ani w companionie, ani w przekaźniku.
  * Preset jest wspólny dla całej sieci i ustawia się go w firmware; zmiana w jednym radiu odcięłaby je od reszty.
@@ -98,7 +98,7 @@ export async function syncClock() {
 /* restart radia — odpowiedzi nie będzie, połączenie zerwie się samo */
 export async function rebootCompanion() { need(); try { await ask(cmd.reboot(), [RESP.OK, RESP.ERR], 1500); } catch { /* radio już się restartuje */ } }
 
-/* ================= przekaźnik wozu ================= */
+/* ================= przekaźnik bazy ================= */
 /* pola odczytywane i ustawiane poleceniami CLI (get/set); preset radia celowo pominięty */
 export const RPT_FIELDS = [
   ['name', 'Nazwa'], ['lat', 'Szerokość'], ['lon', 'Długość'], ['advert.loc', 'Pozycja w advercie'],
@@ -125,7 +125,7 @@ const masked = (c) => (SECRET.test(c) ? c.match(SECRET)[0] + '•••' : c);
 
 export const RP = { pk: null, loggedIn: 0, admin: false, vals: {}, sar: '', gps: '', ver: '', clock: '', readAt: 0, busy: '', log: [] };
 let pw = null; // hasło administratora — tylko w pamięci
-const rptPk = () => { if (!C.rpt) throw new Error('Wybierz najpierw przekaźnik wozu'); return C.rpt.pk; };
+const rptPk = () => { if (!C.rpt) throw new Error('Wybierz najpierw przekaźnik bazy'); return C.rpt.pk; };
 function resetRp() { Object.assign(RP, { pk: null, loggedIn: 0, admin: false, vals: {}, sar: '', gps: '', ver: '', clock: '', readAt: 0, busy: '' }); RP.log.length = 0; }
 export function logoutRpt() { pw = null; resetRp(); changed(); }
 session.on('change', () => { if (!S.connected && RP.loggedIn) { RP.loggedIn = 0; changed(); } }); // po zerwaniu połączenia z radiem sesja z przekaźnikiem przepada

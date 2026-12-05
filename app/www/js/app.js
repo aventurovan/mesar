@@ -796,7 +796,7 @@ function drawMembers() {
   const ok = cssv('--ok'), warn = cssv('--warn'), sosC = cssv('--sos'), bg = cssv('--bg');
   { // wóz z advertu przekaźnika — tylko gdy nie znamy pozycji dowódcy (ta ma pierwszeństwo)
     const rp = carRptPos(), c0 = A.members.get(0);
-    if (rp && !(c0 && c0.lat != null)) tip(L.marker([rp.lat, rp.lon], { icon: carIcon() }).addTo(layers), 'Wóz (przekaźnik)', 'ml acc', 'bottom', [0, 10]);
+    if (rp && !(c0 && c0.lat != null)) tip(L.marker([rp.lat, rp.lon], { icon: carIcon() }).addTo(layers), 'Baza (przekaźnik)', 'ml acc', 'bottom', [0, 10]);
   }
   // dowódca: ratownicy jednego zespołu stojący razem (w promieniu ~34 px) rysują się jako JEDEN znacznik zespołu z liczbą osób — po przybliżeniu rozdzielają się
   const grouped = new Set(), mks = [];   // mks: znaczniki dowódcy do postawienia — najpierw zbieramy, potem rozsuwamy te, które na siebie zachodzą
@@ -816,7 +816,7 @@ function drawMembers() {
     if (grouped.has(m.id)) continue;
     const mine = m.id === me.id;
     if (mine && !me.isCmd) continue; // ja: osobny znacznik
-    if (m.id === 0) { tip(L.marker([m.lat, m.lon], { icon: carIcon() }).addTo(layers), me.isCmd ? 'Wóz (Ty)' : 'Wóz', 'ml acc', 'bottom', [0, 10]); continue; }
+    if (m.id === 0) { tip(L.marker([m.lat, m.lon], { icon: carIcon() }).addTo(layers), me.isCmd ? 'Baza (Ty)' : 'Baza', 'ml acc', 'bottom', [0, 10]); continue; }
     const lost = me.isCmd && A.alarms.some((x) => x.kind === 'kontakt' && x.id === m.id);
     const silent = isSilent(m) || lost;
     const unapp = me.isCmd && !isApproved(m.id);
@@ -1215,7 +1215,7 @@ function fitMySector() { // po przydziale sektora pokaż go w całości (raz)
 function centerMe() { if (map && pos.lat != null) map.setView([pos.lat, pos.lon], Math.max(map.getZoom(), 16)); }
 
 /* ---------- ekrany: ratownik ---------- */
-/* łączność ratownika z wozem (5.12.2026): dwa kolory bez czasu — radio (puls wozu co 1–5 min, ramki dowódcy, przekaźnik wozu)
+/* łączność ratownika z wozem (5.12.2026): dwa kolory bez czasu — radio (puls wozu co 1–5 min, ramki dowódcy, przekaźnik bazy)
  * i internet (puls dowódcy co 30 s). Czas i SNR są w Menu. */
 function linkState() {
   const cm = A.members.get(0) || {}, n = Date.now();
@@ -1228,7 +1228,7 @@ function linkState() {
 function wozLinkLines() {
   const L = linkState(), n = Date.now(), cm = L.cm;
   const r = L.r ? `${shortAgo(n - L.r)} temu${cm.snr != null && cm.rxRadio ? ' · SNR ' + fmtDb(cm.snr) + ' dB' : ''}${cm.hops != null && cm.rxRadio ? ' · ' + hopTxt(cm.hops) : ''}` : 'jeszcze nie';
-  return `<div class="t13">Wóz przez radio: <b class="${L.radio}">${r}</b></div><div class="t13">Wóz przez internet: <b class="${L.net}">${L.i ? shortAgo(n - L.i) + ' temu' : 'jeszcze nie'}</b></div>`;
+  return `<div class="t13">Baza przez radio: <b class="${L.radio}">${r}</b></div><div class="t13">Baza przez internet: <b class="${L.net}">${L.i ? shortAgo(n - L.i) + ' temu' : 'jeszcze nie'}</b></div>`;
 }
 const LK_TXT = { ok: 'jest', warn: 'słabo', bad: 'brak', off: 'wyłączone' };
 function carChip() {
@@ -1345,7 +1345,7 @@ let target = null;
 function targets() {
   const t = [];
   const car = A.members.get(0), acc = cssv('--acc');
-  if (car && car.lat != null) t.push({ key: 'w', name: 'Wóz dowódcy', sub: 'miejsce zbiórki', lat: car.lat, lon: car.lon, col: acc });
+  if (car && car.lat != null) t.push({ key: 'w', name: 'Baza dowódcy', sub: 'miejsce zbiórki', lat: car.lat, lon: car.lon, col: acc });
   else if (A.action) t.push({ key: 'w', name: 'Punkt bazowy akcji', sub: 'baza', lat: A.action.baseLat, lon: A.action.baseLon, col: acc });
   for (const p of A.points.values()) t.push({ key: 'p' + p.no, name: p.name || POINT_KIND[p.kind], sub: POINT_KIND[p.kind] + (p.radius ? ' · promień ' + p.radius + ' m' : ''), lat: p.lat, lon: p.lon, col: cssv(POINT_COL[p.kind] || '--muted') });
   A.log.forEach((e, i) => { if (!e.deleted && (isClue(e.code) || e.code === REPORT.NO_ACCESS || e.code === REPORT.FOUND) && e.lat != null) t.push({ key: 'l' + i, name: e.text, sub: `${e.code === REPORT.NO_ACCESS ? 'niedostępne' : 'znalezisko'} · ${label(e.id)} · ${hhmm(e.ts)}`, lat: e.lat, lon: e.lon, col: e.code === REPORT.NO_ACCESS ? cssv('--muted') : cssv('--warn') }); });
@@ -1408,11 +1408,11 @@ function scrStart() {
   ${android ? `<div style="padding:12px 16px 16px"><div class="banner">${svg(IC.warn).replace('<svg', '<svg width="18" height="18" style="fill:none;stroke:currentColor;stroke-width:2;flex:none"')}Android: wyłącz optymalizację baterii dla MeSAR, inaczej telefon zatrzyma śledzenie</div></div>` : ''}`;
 }
 function carLinkLine() {
-  if (!C.rpt) return `<div class="t13 muted">Przekaźnik wozu: nie wybrano (Ustawienia → Przekaźnik wozu)</div>`;
+  if (!C.rpt) return `<div class="t13 muted">Przekaźnik bazy: nie wybrano (Ustawienia → Przekaźnik bazy)</div>`;
   const l = C.last;
-  if (!l) return `<div class="t13 muted">Przekaźnik wozu ${esc(C.rpt.name)}: jeszcze nie sprawdzano</div>`;
-  if (!l.ok) return `<div class="t13 warn">Przekaźnik wozu ${esc(C.rpt.name)}: brak odpowiedzi ${hhmm(l.at)}${l.err ? ' · ' + esc(l.err) : ''}</div>`;
-  return `<div class="t13">Wóz <b class="${snrClass(l.snrDown)}">↓ ${fmtDb(l.snrDown)} dB</b> · <b class="${snrClass(l.snrUp)}">↑ ${fmtDb(l.snrUp)} dB</b> · ${l.hops ? l.hops + ' hop · ' + l.ms + ' ms' : 'bezpośrednio'} · ${hhmm(l.at)}</div>`;
+  if (!l) return `<div class="t13 muted">Przekaźnik bazy ${esc(C.rpt.name)}: jeszcze nie sprawdzano</div>`;
+  if (!l.ok) return `<div class="t13 warn">Przekaźnik bazy ${esc(C.rpt.name)}: brak odpowiedzi ${hhmm(l.at)}${l.err ? ' · ' + esc(l.err) : ''}</div>`;
+  return `<div class="t13">Baza <b class="${snrClass(l.snrDown)}">↓ ${fmtDb(l.snrDown)} dB</b> · <b class="${snrClass(l.snrUp)}">↑ ${fmtDb(l.snrUp)} dB</b> · ${l.hops ? l.hops + ' hop · ' + l.ms + ' ms' : 'bezpośrednio'} · ${hhmm(l.at)}</div>`;
 }
 function scrSlady() {
   const t = (A.members.get(me.id) || {}).track || [];
@@ -1472,13 +1472,13 @@ function radioCfgCard() {
 }
 function rptCfgCard() {
   if (!me.isCmd) return '';
-  const head = '<div class="sec">Przekaźnik wozu — ustawienia</div>';
-  if (!C.rpt) return `<div class="card" id="rptCard">${head}<div class="t13 muted">Wybierz najpierw przekaźnik wozu (karta „Przekaźnik wozu”). Po zalogowaniu hasłem administratora zmienisz tu jego nazwę, pozycję, adverty, GPS, zegar i tryb MeSAR — bez presetu radia.</div></div>`;
+  const head = '<div class="sec">Przekaźnik bazy — ustawienia</div>';
+  if (!C.rpt) return `<div class="card" id="rptCard">${head}<div class="t13 muted">Wybierz najpierw przekaźnik bazy (karta „Przekaźnik bazy”). Po zalogowaniu hasłem administratora zmienisz tu jego nazwę, pozycję, adverty, GPS, zegar i tryb MeSAR — bez presetu radia.</div></div>`;
   const mine = RPT.pk === C.rpt.pk, on = mine && RPT.loggedIn && S.connected, busy = RPT.busy ? 'disabled' : '', vals = mine ? RPT.vals : {};
   if (!on) return `<div class="card" id="rptCard">${head}
     <div class="t13">Przekaźnik: <b>${esc(C.rpt.name)}</b> <span class="muted">${esc(C.rpt.pk.slice(0, 8).toUpperCase())}</span></div>
     <div class="field"><label for="rptPw">Hasło administratora przekaźnika</label><div class="row"><input id="rptPw" type="password" autocomplete="off" maxlength="15" ${S.connected ? '' : 'disabled'}><button class="btn small acc" id="rptLogin" ${S.connected && !RPT.busy ? '' : 'disabled'}>${RPT.busy ? 'Loguję…' : 'Zaloguj'}</button></div></div>
-    <div class="t12 muted">${RPT.busy ? esc(RPT.busy) : S.connected ? 'Hasło zostaje tylko w pamięci aplikacji do jej zamknięcia — nie jest zapisywane w urządzeniu ani w dzienniku. Logowanie idzie radiem: wóz musi być w zasięgu.' : 'Połącz najpierw radio dowódcy.'}</div></div>`;
+    <div class="t12 muted">${RPT.busy ? esc(RPT.busy) : S.connected ? 'Hasło zostaje tylko w pamięci aplikacji do jej zamknięcia — nie jest zapisywane w urządzeniu ani w dzienniku. Logowanie idzie radiem: baza musi być w zasięgu.' : 'Połącz najpierw radio dowódcy.'}</div></div>`;
   const f = (k, attrs = '') => `<div class="field"><label>${RPT_FIELDS.find(([x]) => x === k)[1]}</label><div class="row">${rcIn('rpt:' + k, vals[k], attrs)}<button class="btn small" data-rptset="${k}" ${busy}>Zapisz</button></div></div>`;
   const fs = (k, opts) => `<div class="field"><label>${RPT_FIELDS.find(([x]) => x === k)[1]}</label><div class="row"><select data-rc="rpt:${k}">${opts.map(([v, n]) => `<option value="${v}" ${rcV('rpt:' + k, vals[k]) === v ? 'selected' : ''}>${n}</option>`).join('')}</select><button class="btn small" data-rptset="${k}" ${busy}>Zapisz</button></div></div>`;
   const cb = (c, label, cls = '') => `<button class="btn small grow ${cls}" data-rptcmd="${c}" ${busy}>${label}</button>`;
@@ -1490,7 +1490,7 @@ function rptCfgCard() {
     ${f('name', 'maxlength="31"')}
     <div class="rulegrid">${f('lat', 'inputmode="decimal"')}${f('lon', 'inputmode="decimal"')}</div>
     <div class="row"><button class="btn small grow" id="rptPosHere" ${pos.lat != null ? '' : 'disabled'}>Wstaw pozycję tego urządzenia</button>${cb('gps setloc', 'Pozycja z GPS przekaźnika')}</div>
-    ${fs('advert.loc', [['none', 'Bez pozycji'], ['share', 'Pozycja z GPS (wóz na mapie)'], ['prefs', 'Pozycja wpisana ręcznie']])}
+    ${fs('advert.loc', [['none', 'Bez pozycji'], ['share', 'Pozycja z GPS (baza na mapie)'], ['prefs', 'Pozycja wpisana ręcznie']])}
     <div class="rulegrid">${f('advert.interval', 'type="number" min="0" max="240" inputmode="numeric"')}${f('flood.advert.interval', 'type="number" min="0" max="168" inputmode="numeric"')}</div>
     <div class="t12 muted">0 wyłącza advert. Lokalny: co najmniej 60 min; flood: 3–168 h.</div>
     <div class="rulegrid">${fs('repeat', [['on', 'Włączone'], ['off', 'Wyłączone']])}${f('flood.max', 'type="number" min="0" max="64" inputmode="numeric"')}${f('tx', 'type="number" min="-9" max="30" inputmode="numeric"')}</div>
@@ -1501,9 +1501,9 @@ function rptCfgCard() {
     <div class="row">${cb('gps on', 'GPS włącz')}${cb('gps off', 'GPS wyłącz')}${cb('gps', 'Stan GPS')}</div>
     <div class="sec" style="margin-top:6px">MeSAR w przekaźniku</div>
     <div class="t13">${esc(RPT.sar || '—')}</div>
-    <div class="row">${cb('sar mode osp', 'Tryb OSP')}${cb('sar mode high', 'Tryb high')}${cb('sar mode car', 'Tryb wóz')}</div>
+    <div class="row">${cb('sar mode osp', 'Tryb OSP')}${cb('sar mode high', 'Tryb high')}${cb('sar mode car', 'Tryb baza')}</div>
     <div class="row">${cb('sar on', 'Akcja: włącz')}${cb('sar off', 'Akcja: wyłącz')}${cb('sar auto on', 'Auto wł.')}${cb('sar auto off', 'Auto wył.')}</div>
-    <div class="t12 muted">OSP: obcy ruch z limitem · high: obcy ruch bez limitu, SAR pierwszy · wóz: w akcji tylko SAR.</div>` : ''}
+    <div class="t12 muted">OSP: obcy ruch z limitem · high: obcy ruch bez limitu, SAR pierwszy · baza: w akcji tylko SAR.</div>` : ''}
     <div class="sec" style="margin-top:6px">Inne polecenie</div>
     <div class="field"><div class="row">${rcIn('rptcli', '', 'id="rptCli" placeholder="np. get flood.max albo neighbors" autocomplete="off" autocapitalize="off" spellcheck="false"')}<button class="btn small" id="rptCliSend" ${busy}>Wyślij</button></div></div>
     ${RPT.log.length ? `<div class="rptlog" id="rptLog">${RPT.log.slice(-12).map((l) => `<div class="${l.dir}"><span>${hhmm(l.ts)}</span> ${l.dir === 'out' ? '› ' : ''}${esc(l.text)}</div>`).join('')}</div>` : ''}
@@ -1534,32 +1534,32 @@ function settingsBody() {
     </div>
     ${radioCfgCard()}
     ${ACC.web && ACC.user ? `<div class="card"><div class="sec">Konto</div>
-      <div class="t13">${esc(ACC.user.name || ACC.user.email)} · <span class="muted">${isDevice() ? 'telefon z wozu' : esc({ admin: 'administrator', dowodca: 'dowódca', ratownik: 'ratownik' }[ACC.user.role] || ACC.user.role)}</span></div>
+      <div class="t13">${esc(ACC.user.name || ACC.user.email)} · <span class="muted">${isDevice() ? 'telefon z bazy' : esc({ admin: 'administrator', dowodca: 'dowódca', ratownik: 'ratownik' }[ACC.user.role] || ACC.user.role)}</span></div>
       <div class="t12 muted">${esc(ACC.user.email || '')}${ACC.user.netno ? ` · numer w sieci ${ACC.user.netno}` : ''}${ACC.user.phone ? ` · tel. ${esc(ACC.user.phone)}` : ''}</div>
       ${isDevice() ? `<div class="field"><label for="accHolder">Kto ma teraz ten telefon (imię)</label><input id="accHolder" maxlength="30" value="${esc(ACC.user.holder || '')}" placeholder="np. Paweł"></div>` : ''}
       <div class="row"><button class="btn small grow" id="accPhone">${ACC.user.phone ? 'Zmień numer telefonu' : 'Podaj numer telefonu'}</button><button class="btn small grow" id="logoutBtn">${isDevice() ? 'Odłącz telefon' : 'Wyloguj'}</button></div></div>` : ''}
     <div class="card"><div class="sec">Kim jestem</div>
-      <div class="field"><label for="myRole">Rola</label><select id="myRole"><option value="cmd" ${me.isCmd ? 'selected' : ''}>Dowódca (wóz)</option><option value="r" ${me.isCmd ? '' : 'selected'}>Ratownik</option></select></div>
+      <div class="field"><label for="myRole">Rola</label><select id="myRole"><option value="cmd" ${me.isCmd ? 'selected' : ''}>Dowódca (baza)</option><option value="r" ${me.isCmd ? '' : 'selected'}>Ratownik</option></select></div>
       ${ACC.web && ACC.user && !me.isCmd ? '' : `<div class="field"><label for="myName">Kryptonim (do 12 znaków, widzi go dowódca)</label><input id="myName" maxlength="20" value="${esc(roster()[me.id] || '')}" placeholder="np. Żbik-3"></div>`}
       ${me.isCmd ? '<button class="btn small" id="pinBtn">Zmień PIN dowódcy</button>' : ACC.web && ACC.user && ACC.user.netno ? `<div class="t13">Numer w sieci <b>${ACC.user.netno}</b> (stały, z konta) · kryptonim <b>${esc(roster()[me.id] || '')}</b><br><span class="muted">Zespół: <b>${esc(myTeamTxt())}</b> — przydziela dowódca.</span></div>` : `<div class="row" style="align-items:flex-end"><div class="field" style="width:40%"><label for="myNo">Numer w sieci (1–${MAX_ID})</label><input id="myNo" type="number" min="1" max="${MAX_ID}" value="${me.id}"></div><div class="t13 muted grow">Zespół: <b>${esc(myTeamTxt())}</b><br>przydziela dowódca. Numer wybrany losowo; gdy ktoś ma ten sam, aplikacja sama zmieni.</div></div>`}
     </div>
-    <div class="card"><div class="sec">Przekaźnik wozu</div>
-      <div class="t13 muted">Repeater w wozie musi być zapisany w kontaktach radia. Aplikacja co minutę sprawdza go discovery (SNR w obie strony), a gdy jest dalej — trace po zapamiętanej trasie.</div>
+    <div class="card"><div class="sec">Przekaźnik bazy</div>
+      <div class="t13 muted">Repeater w bazie musi być zapisany w kontaktach radia. Aplikacja co minutę sprawdza go discovery (SNR w obie strony), a gdy jest dalej — trace po zapamiętanej trasie.</div>
       <div class="t13">${C.rpt ? `Wybrany: <b>${esc(C.rpt.name)}</b> <span class="muted">${esc(C.rpt.pk.slice(0, 8).toUpperCase())}</span>` : 'Nie wybrano'}</div>
       ${carLinkLine()}
       <div class="row"><button class="btn small grow" id="rptLoad" ${S.connected ? '' : 'disabled'}>${rptList ? 'Odśwież listę' : 'Wybierz z kontaktów radia'}</button>${C.rpt ? `<button class="btn small grow" id="rptPing" ${S.connected && !C.busy ? '' : 'disabled'}>${C.busy ? 'Sprawdzam…' : 'Sprawdź teraz'}</button>` : ''}</div>
-      ${rptList ? (rptList.length ? `<div class="list">${rptList.map((c) => `<button class="item ${C.rpt && C.rpt.pk === c.pubKey ? 'sel' : ''}" data-rpt="${c.pubKey}"><span class="col"><b>${esc(c.name)}</b><span class="s">${c.pubKey.slice(0, 8).toUpperCase()} · ${c.outPathLen < 0 ? 'trasa nieznana' : c.outPathLen === 0 ? 'bezpośrednio' : (c.outPathLen & 63) + ' hop'}</span></span></button>`).join('')}</div>` : '<div class="t13 muted">Brak przekaźników MeSAR w kontaktach radia (nazwa musi zawierać „MeSAR”) — dodaj RPT wozu w MeshSpeed albo poczekaj na jego advert.</div>') : ''}
+      ${rptList ? (rptList.length ? `<div class="list">${rptList.map((c) => `<button class="item ${C.rpt && C.rpt.pk === c.pubKey ? 'sel' : ''}" data-rpt="${c.pubKey}"><span class="col"><b>${esc(c.name)}</b><span class="s">${c.pubKey.slice(0, 8).toUpperCase()} · ${c.outPathLen < 0 ? 'trasa nieznana' : c.outPathLen === 0 ? 'bezpośrednio' : (c.outPathLen & 63) + ' hop'}</span></span></button>`).join('')}</div>` : '<div class="t13 muted">Brak przekaźników MeSAR w kontaktach radia (nazwa musi zawierać „MeSAR”) — dodaj RPT bazy w MeshSpeed albo poczekaj na jego advert.</div>') : ''}
       ${C.rpt ? '<button class="btn small" id="rptClear">Usuń wybór</button>' : ''}
     </div>
     ${rptCfgCard()}
     <div class="card"><div class="sec">Łącze internetowe</div>
-      <div class="t13 muted">Drugie łącze obok radia: gdy jest zasięg komórkowy, ramki idą też przez internet (szyfrowane kluczem kanału akcji). ${me.isCmd ? 'Dowódca przekazuje ramki między radiem a internetem (most w wozie).' : ''}</div>
+      <div class="t13 muted">Drugie łącze obok radia: gdy jest zasięg komórkowy, ramki idą też przez internet (szyfrowane kluczem kanału akcji). ${me.isCmd ? 'Dowódca przekazuje ramki między radiem a internetem (most w bazie).' : ''}</div>
       <div class="t13">Stan: <b class="${NS.state === 'on' ? 'ok' : NS.state === 'off' ? '' : 'warn'}">${{ on: 'połączono', off: 'wyłączone', connecting: 'łączę…', reconnecting: 'łączę ponownie…', offline: 'brak internetu', 'brak serwera': 'brak adresu serwera' }[NS.state] || NS.state}</b>${NS.state === 'on' ? ` · w akcji online: ${NS.peers}` : ''}${NS.lastRx ? ' · ostatnia ramka ' + hhmm(NS.lastRx) : ''}${pendingPhotos() ? ' · zdjęcia w kolejce: ' + pendingPhotos() : ''}</div>
       <div class="field"><label for="netUrlIn">Adres serwera</label><div class="row"><input id="netUrlIn" value="${esc(store.get('netUrl', ''))}" placeholder="${esc(netUrl() || 'wss://api.<domena>')}"><button class="btn small" id="netSave">Zapisz</button></div></div>
       <button class="btn small ${netEnabled() ? '' : 'acc'}" id="netOnBtn">${netEnabled() ? 'Wyłącz łącze internetowe' : 'Włącz łącze internetowe'}</button>
     </div>
     ${me.isCmd ? `<div class="card"><div class="sec">Odbiornik dronów (ESP32 · Remote ID)</div>
-      <div class="t13 muted">ESP32 z firmware MeSAR-RID odbiera Remote ID dronów (DJI i inne klasy C1/C2) — bez internetu, zasięg zwykle kilkaset metrów od wozu. Laptop: przez USB; tablet: przez Bluetooth.</div>
+      <div class="t13 muted">ESP32 z firmware MeSAR-RID odbiera Remote ID dronów (DJI i inne klasy C1/C2) — bez internetu, zasięg zwykle kilkaset metrów od bazy. Laptop: przez USB; tablet: przez Bluetooth.</div>
       <div class="t13">Stan: <b class="${DR.state === 'on' ? 'ok' : ''}">${DR.state === 'on' ? 'połączono · ' + esc(DR.name) : 'rozłączony'}</b>${DR.hb ? ` · kanał Wi-Fi ${DR.hb.ch} · drony w zasięgu: ${DR.hb.n} · firmware ${esc(DR.hb.v || '')}` : ''}${DR.err ? ` · <span class="bad">${esc(DR.err)}</span>` : ''}</div>
       ${DR.state === 'on' ? '<button class="btn small" id="drOff">Rozłącz odbiornik</button>' : `<div class="row">${droneUsbOk() ? '<button class="btn small grow" id="drUsb">Połącz przez USB</button>' : ''}${droneBleOk() ? '<button class="btn small grow" id="drBle">Połącz przez Bluetooth</button>' : ''}</div>`}
       <div class="t13">Przed lotem sprawdź strefy: <a href="https://dronemap.pansa.pl/" target="_blank" rel="noopener">DroneMap PAŻP</a>. Akcje ratownicze mogą latać w strefach na zasadach z wytycznych ULC — zgłoszenie w DroneTower.</div>
@@ -1613,7 +1613,7 @@ function settingsBody() {
     <div class="card"><div class="sec">Mapy</div>
       <div class="t13 muted">Podkład i nakładki wybierasz przyciskiem warstw na mapie. Obejrzane kafelki zostają w telefonie (teraz: ${offN == null ? '…' : offN}).</div>
       <div class="field"><label>${me.isCmd ? 'Pobierz obszar akcji offline (ortofotomapa i cieniowanie GUGiK; topograficzna, mapa OpenStreetMap, mapa wektorowa BDOT10k i zagłębienia terenu z serwera MeSAR)' : 'Pobierz obszar akcji offline (mapa OpenStreetMap z serwera MeSAR)'}</label><div class="row"><select id="offR" style="width:40%"><option value="1">1 km</option><option value="2" selected>2 km</option><option value="3">3 km</option><option value="5">5 km</option></select><button class="btn small grow" id="offGet">Pobierz (~${estimateTiles(2, OFFLINE_KEYS)} kafelków)</button></div></div>
-      <div class="t12 muted">Pobieraj na Wi-Fi przed wyjazdem albo w wozie. OpenStreetMap i Mapy.com nie pozwalają pobierać obszarów — tylko to, co obejrzysz.</div>
+      <div class="t12 muted">Pobieraj na Wi-Fi przed wyjazdem albo w bazie. OpenStreetMap i Mapy.com nie pozwalają pobierać obszarów — tylko to, co obejrzysz.</div>
       <div class="field"><label for="mapyKey">Klucz API Mapy.com (mapa turystyczna, opcjonalnie)</label><div class="row"><input id="mapyKey" value="${esc(mapyKey())}" placeholder="z developer.mapy.com"><button class="btn small" id="mapyKeySave">Zapisz</button></div></div>
       <div class="field"><label for="aipKey">Klucz API openAIP (przestrzeń powietrzna: CTR, ATZ, strefy R/D/P — bezpłatny z openaip.net)</label><div class="row"><input id="aipKey" value="${esc(store.get('openaipKey', ''))}" placeholder="z openaip.net → konto → API"><button class="btn small" id="aipKeySave">Zapisz</button></div></div>
       <div class="sec">Własne warstwy (KML, GPX, GeoJSON)</div>
@@ -1634,7 +1634,7 @@ function settingsBody() {
 }
 /* Ustawienia dowódcy na szerokim ekranie: kategorie z lewej, karty w dwóch kolumnach (te same karty co na telefonie, tylko poukładane) */
 const SET_CATS = [
-  ['radio', 'Radio i łączność', ['Radio', 'Ustawienia radia', 'Przekaźnik wozu', 'Łącze internetowe', 'Kanał akcji', 'Odbiornik dronów']],
+  ['radio', 'Radio i łączność', ['Radio', 'Ustawienia radia', 'Przekaźnik bazy', 'Łącze internetowe', 'Kanał akcji', 'Odbiornik dronów']],
   ['jedn', 'Jednostka i konto', ['Konto', 'Kim jestem', 'Remiza']],
   ['akcja', 'Akcja i alarmy', ['Reguły akcji', 'Powiadomienia i ekran', 'Czuwak', 'Pozycja', 'Przekazanie zmiany']],
   ['mapy', 'Mapy', ['Mapy', 'Własne warstwy', 'Format współrzędnych']],
@@ -1705,7 +1705,7 @@ function bdotDraw() {
 function scrUstawienia() { return `${subHeader('Ustawienia', '', 'start')}<div class="scroll"><div class="pad">${settingsBody()}</div></div>`; }
 
 /* ---------- dowódca: wspólny nagłówek ---------- */
-const DSUB = { pulpit: 'własny układ okien', lacznosc: 'radio dowódcy, przekaźnik wozu, eter, słyszalność ratowników', warunki: 'pogoda IMGW, warunki BSP, prognoza, słońce, ostrzeżenia', wywiad: 'przygotowanie akcji', zespoly: 'zespoły i kontrola czasu', sektory: 'rysowanie sektora', zadania: 'karty zadań i raporty po powrocie', znaleziska: 'rejestr znalezisk', pokrycie: 'pokrycie terenu ze śladów', ustawienia: 'ustawienia' };
+const DSUB = { pulpit: 'własny układ okien', lacznosc: 'radio dowódcy, przekaźnik bazy, eter, słyszalność ratowników', warunki: 'pogoda IMGW, warunki BSP, prognoza, słońce, ostrzeżenia', wywiad: 'przygotowanie akcji', zespoly: 'zespoły i kontrola czasu', sektory: 'rysowanie sektora', zadania: 'karty zadań i raporty po powrocie', znaleziska: 'rejestr znalezisk', pokrycie: 'pokrycie terenu ze śladów', ustawienia: 'ustawienia' };
 /* znaczki stanu w nagłówku (Internet, Radio, BSP, szum) — odświeżane także wtedy, gdy reszta ekranu się nie przerysowuje */
 function hdrChips() {
   const radio = demo.on ? '<span class="chip acc">DEMO</span>' : S.connected ? `<span class="chip ${S.channelOk ? 'ok' : 'warn'}"><span class="d"></span>${S.channelOk ? 'Radio · kanał OK' : 'Radio · brak kanału'}</span>` : '<span class="chip bad"><span class="d"></span>Radio rozłączone</span>';
@@ -1961,7 +1961,7 @@ function scrWywiad() {
       <div style="flex:1"></div>
       ${A.action ? `<div class="note-ok">Akcja „${esc(A.action.name)}” trwa od ${hhmm(A.action.startedAt)}.</div><button class="btn big" data-go="mapa">Przejdź do mapy</button>`
         : `<div class="row"><div class="field grow"><label for="acName">Nazwa akcji</label><input id="acName" placeholder="[Nazwa akcji]" value="${esc(wyw.nazwa || '')}"></div><div class="field" style="width:34%"><label for="acIv">Pozycja co</label><select id="acIv"><option value="30">30 s</option><option value="60" selected>60 s</option><option value="120">120 s</option></select></div></div>
-        <div class="t12 muted">Dane osobowe usuwane po zamknięciu akcji. Do radiów idzie tylko punkt bazowy${wyw.lkp ? ' (ostatnie znane miejsce)' : ' (pozycja wozu)'} i numer akcji.</div>
+        <div class="t12 muted">Dane osobowe usuwane po zamknięciu akcji. Do radiów idzie tylko punkt bazowy${wyw.lkp ? ' (ostatnie znane miejsce)' : ' (pozycja bazy)'} i numer akcji.</div>
         <button class="btn acc big" id="startBtn" style="font-size:17px">Utwórz akcję i wyślij do zespołów</button>
         <button class="btn small" id="fullDemoBtn">albo: Demo akcji — przećwicz obsługę bez radia</button>`}
     </div>${sariaCard()}</div>`;
@@ -2082,7 +2082,7 @@ function scrDziennik() {
       <div class="row" style="gap:6px;flex-wrap:wrap">${[['all', 'Wszystko'], ['team', 'Zespoły'], ['cmd', 'Dowódca'], ['sys', 'System']].map(([k, t]) => `<button class="btn small ${logWho == null && logFilter === k ? 'on' : ''}" data-lf="${k}">${t}</button>`).join('')}</div>
       <div class="list" id="dziennik" data-n="400">${logList(400)}</div></div>
     <div class="card"><div class="sec">Wiadomość do wszystkich</div>
-      <div class="row"><input id="bcText" maxlength="24" placeholder="np. zbiórka przy wozie" aria-label="Wiadomość do wszystkich (do 12 znaków)"><button class="btn acc small" id="bcBtn" style="min-height:48px" ${A.action ? '' : 'disabled'}>Wyślij</button></div>
+      <div class="row"><input id="bcText" maxlength="24" placeholder="np. zbiórka przy bazie" aria-label="Wiadomość do wszystkich (do 12 znaków)"><button class="btn acc small" id="bcBtn" style="min-height:48px" ${A.action ? '' : 'disabled'}>Wyślij</button></div>
       ${A.action ? '<button class="btn small" data-chatopen>Otwórz czat (rozmowy z zespołami)</button>' : ''}
       <div class="sec" style="margin-top:8px">Nadawcy · ${people.length}</div>
       <div class="list">${people.map(([id, w]) => `<button class="ditem ${logWho === id ? 'on' : ''}" data-lwho="${id}" style="text-align:left;border-left:4px solid ${LOG_COL[id % LOG_COL.length]}"><span class="col" style="min-width:0"><b>${esc(label(id))}</b><span class="s">${hhmm(w.last.ts)} · ${esc(w.last.text.slice(0, 40))}</span></span><span class="row" style="gap:6px">${w.wait ? `<span class="badge">${w.wait}</span>` : ''}<span class="t12 muted">${w.n}</span></span></button>`).join('') || '<div class="t13 muted">Nikt jeszcze nie meldował</div>'}</div></div></div>`;
@@ -2366,7 +2366,7 @@ function packCard() {
     <div class="col" style="flex:1;min-width:260px;gap:6px"><div class="sec">Paczka misji — przed wyjściem w teren</div>
       <div class="t13">Ratownik skanuje kod aparatem telefonu (albo po prostu dołącza do akcji) — telefon sam pobiera <b>mapę obszaru akcji</b> (promień ${pi.r} km wokół punktu akcji, obejmuje sektory i punkty) do pracy bez zasięgu.</div>
       <div class="t12 muted">Sektor, punkty IPP / LKP i skład zespołu przychodzą zaszyfrowanym kanałem akcji i zostają w telefonie. W kodzie nie ma klucza kanału ani danych osoby zaginionej — gość z samym kodem nie dołączy do kanału grupy.</div>
-      <div class="t12 muted">Najlepiej pobrać w remizie albo przy wozie, na Wi-Fi lub dobrym LTE.</div></div>
+      <div class="t12 muted">Najlepiej pobrać w remizie albo w bazie, na Wi-Fi lub dobrym LTE.</div></div>
     <div style="padding:8px;background:#fff;border-radius:12px">${qrSvg(packUrl(), 220)}</div></div></div>`;
 }
 /* ratownik: pobranie mapy obszaru akcji (z kodu QR albo przy „Dołącz”) — raz na akcję */
@@ -2480,7 +2480,7 @@ function screensCard() {
   return `<div class="card" style="grid-column:1/3"><div class="row between" style="flex-wrap:wrap"><div class="sec">Ekrany sztabowe · tylko podgląd</div>
       <div class="row" style="gap:6px;flex-wrap:wrap">${native ? '' : '<button class="btn small" data-scrwin="tablica">Okno: Tablica</button><button class="btn small" data-scrwin="mapa">Okno: Mapa</button>'}
         <button class="btn small ${apiReady() ? 'acc' : ''}" id="scrPair" ${apiReady() && canNet ? '' : 'disabled'}>Sparuj ekran kodem</button><button class="btn small" id="scrNew" ${canNet ? '' : 'disabled'}>+ Link dla służby</button></div></div>
-    <div class="t13 muted">Tablica zespołów i mapa sztabowa na telewizorach w wozie albo u innej służby. ${native ? '' : '„Okno” działa bez internetu — przeciągnij je na telewizor podłączony do tego komputera. '}Laptop bez aplikacji: otwórz na nim <b>${esc(screenUrl({ k: '' }).replace(/#k=$/, ''))}</b> i wpisz pokazany kod. Na ekranach nie ma danych z wywiadu ani imion ratowników (tylko numer radia i kryptonim zespołu), tropy bez treści. Nazwa akcji jest widoczna — nie wpisuj w niej nazwiska.</div>
+    <div class="t13 muted">Tablica zespołów i mapa sztabowa na telewizorach w bazie albo u innej służby. ${native ? '' : '„Okno” działa bez internetu — przeciągnij je na telewizor podłączony do tego komputera. '}Laptop bez aplikacji: otwórz na nim <b>${esc(screenUrl({ k: '' }).replace(/#k=$/, ''))}</b> i wpisz pokazany kod. Na ekranach nie ma danych z wywiadu ani imion ratowników (tylko numer radia i kryptonim zespołu), tropy bez treści. Nazwa akcji jest widoczna — nie wpisuj w niej nazwiska.</div>
     ${SCR.links.map((l) => { const c = SCR.conn[l.id] || {}, st = SCR_STATE[c.state] || [c.state || '—', 'warn']; return `<div class="row" style="flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--bord);padding-top:8px">
       <span class="t13 grow"><b>${esc(l.name)}</b> · <span class="${c.err ? 'bad' : st[1]}">${c.err ? esc(c.err) : st[0]}</span>${c.state === 'on' ? ` · ogląda ${c.n || 0}` : ''} · od ${hhmm(l.at)}</span>
       <button class="btn small" data-scrqr="${l.id}">QR</button><button class="btn small" data-scrcopy="${l.id}">Kopiuj link</button><button class="btn small redline" data-scrdel="${l.id}">Zamknij link</button></div>`; }).join('')}
@@ -2866,7 +2866,7 @@ function terSideHtml() {
       ${R.hazOn ? `<div class="t12 muted">Alarm, gdy ratownik jest bliżej niż ${R.hazM} m.</div>` : ''}</div>
     <div class="card" style="padding:10px 12px"><b>Czas dojścia ratowników</b>
       <div class="t12 muted">Pieszo z wybranego punktu: 15 / 30 / 60 min. Prędkość z nachylenia (funkcja Toblera) i rodzaju terenu. To czas ratownika, nie model zaginionego.</div>
-      <div class="row" style="gap:6px;flex-wrap:wrap">${pickBtn('iso', 'Wskaż punkt startu')}${A.action ? `<button class="btn small" data-teriso="base" ${busy}>Od wozu</button>` : ''}${TR.iso ? '<button class="btn small" data-terclr="iso">Ukryj</button>' : ''}</div>
+      <div class="row" style="gap:6px;flex-wrap:wrap">${pickBtn('iso', 'Wskaż punkt startu')}${A.action ? `<button class="btn small" data-teriso="base" ${busy}>Od bazy</button>` : ''}${TR.iso ? '<button class="btn small" data-terclr="iso">Ukryj</button>' : ''}</div>
       ${TR.iso && !TR.iso.cover ? '<div class="t12 warn">Bez pokrycia terenu (poza obszarem paczki MeSAR) — czas liczony tylko ze stoków.</div>' : ''}</div>
     <div class="card" style="padding:10px 12px"><b>Widoczność z punktu</b>
       <div class="row" style="gap:6px;flex-wrap:wrap">${EYES.map(([v, n]) => `<button class="chipsel ${TR.eye === v ? 'on' : ''}" data-tereye="${v}">${n}</button>`).join('')}</div>
@@ -3425,7 +3425,7 @@ function scrPokrycie() {
       <div class="sec">Sektory</div>
       <div class="list">${secs.map(({ s, pct }) => `<div class="ditem" style="flex-direction:column;align-items:stretch;gap:8px"><div class="row between"><b>${secName(s.no)}</b><b style="color:${pct >= rules().covDone ? 'var(--ok-t)' : pct >= 50 ? 'var(--acc)' : 'var(--warn)'}">${pct}%${pct >= rules().covDone ? ' · pokryty' : ''}</b></div><div class="bar"><div style="width:${pct}%;background:${pct >= rules().covDone ? 'var(--ok)' : pct >= 50 ? 'var(--acc)' : 'var(--warn)'}"></div></div><span class="s">${(SECTOR_STATUS[s.status] || '').toLowerCase()}</span></div>`).join('') || '<div class="t13 muted">Brak sektorów</div>'}</div>
       <div style="flex:1"></div>
-      <div class="t12 muted">Szacunek z punktów pozycji, które doszły przez radio (co ${A.action ? A.action.interval : 60} s). Gęsty ślad z telefonów dojdzie po powrocie do wozu.</div>
+      <div class="t12 muted">Szacunek z punktów pozycji, które doszły przez radio (co ${A.action ? A.action.interval : 60} s). Gęsty ślad z telefonów dojdzie po powrocie do bazy.</div>
       <div class="row"><button class="btn grow" data-report ${A.action ? '' : 'disabled'}>Raport + GPX</button><button class="btn grow" id="endBtn" ${A.action ? '' : 'disabled'}>Zakończ akcję</button></div>
     </div></div>`;
 }
@@ -3488,10 +3488,10 @@ function scrLacznosc() {
         ${kv('Kanał akcji', cfg.name ? esc(cfg.name) + (S.channelOk ? '' : ' · nieustawiony w radiu') : 'brak', cfg.name && S.channelOk ? 'ok' : 'warn')}${kv('Ostatnia ramka', S.lastRx ? shortAgo(n - S.lastRx) + ' temu' : '—')}
         ${radioMore()}</div>
       ${S.connected ? '' : '<button class="btn small acc" data-go="ustawienia">Połącz radio (Ustawienia)</button>'}</div>
-    <div class="card"><div class="sec">Przekaźnik wozu i internet</div>${carLinkLine()}
+    <div class="card"><div class="sec">Przekaźnik bazy i internet</div>${carLinkLine()}
       <div class="rings" style="grid-template-columns:repeat(2,1fr)">${kv('Internet akcji', { on: 'połączony', connecting: 'łączę', off: 'wyłączony', offline: 'brak sieci' }[NS.state] || NS.state, NS.state === 'on' ? 'ok' : 'warn')}${kv('Urządzeń w pokoju', NS.state === 'on' ? String(NS.peers) : '—')}</div>
-      <div class="row between t13" style="align-items:center"><span>Puls wozu przez radio co</span><span class="row" style="gap:6px">${BEAT_OPTS.map((v) => `<button class="btn small ${beatMin() === v ? 'acc' : ''}" data-beat="${v}">${v} min</button>`).join('')}</span></div>
-      <div class="t12 muted">Ramki SAR idą radiem i (gdy jest sieć) internetem — duplikaty odrzuca aplikacja po numerze ramki. Puls: radia ratowników wiedzą, że słyszą wóz; przez internet puls idzie co 30 s.</div></div>
+      <div class="row between t13" style="align-items:center"><span>Puls bazy przez radio co</span><span class="row" style="gap:6px">${BEAT_OPTS.map((v) => `<button class="btn small ${beatMin() === v ? 'acc' : ''}" data-beat="${v}">${v} min</button>`).join('')}</span></div>
+      <div class="t12 muted">Ramki SAR idą radiem i (gdy jest sieć) internetem — duplikaty odrzuca aplikacja po numerze ramki. Puls: radia ratowników wiedzą, że słyszą bazę; przez internet puls idzie co 30 s.</div></div>
     <div class="card"><div class="sec">Eter i słyszalność</div>
       <div class="rings" style="grid-template-columns:repeat(3,1fr)">${kv('do 3 min', String(ok), 'ok')}${kv('3–10 min', String(mid), mid ? 'warn' : '')}${kv('ponad 10 min', String(bad), bad ? 'bad' : '')}</div>
       <div><div class="row between t13"><span>Nadawanie dowódcy · ostatnia godzina</span><b class="${air > 8 ? 'bad' : air > 5 ? 'warn' : ''}">${air.toLocaleString('pl-PL', { maximumFractionDigits: 1 })}%</b></div><div class="bar"><div style="width:${Math.min(100, air * 10)}%;background:${air > 8 ? 'var(--red)' : air > 5 ? 'var(--warn)' : 'var(--ok)'}"></div></div>
@@ -3943,7 +3943,7 @@ function loginScreen() {
   const el = document.createElement('div'); el.id = 'loginScreen'; el.className = 'pinscreen'; el.style.cssText = 'position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:var(--bg);padding:16px';
   const draw = (msg = '', ok = false) => {
     el.innerHTML = `<div class="pinbox" style="max-width:380px;width:100%"><div class="t20">MeSAR — logowanie</div>
-      <div class="row" style="gap:6px;width:100%"><button class="stbtn ${mode === 'konto' ? 'on' : ''}" style="flex:1" data-lm="konto">Moje konto</button><button class="stbtn ${mode === 'woz' ? 'on' : ''}" style="flex:1" data-lm="woz">Telefon z wozu</button></div>
+      <div class="row" style="gap:6px;width:100%"><button class="stbtn ${mode === 'konto' ? 'on' : ''}" style="flex:1" data-lm="konto">Moje konto</button><button class="stbtn ${mode === 'woz' ? 'on' : ''}" style="flex:1" data-lm="woz">Telefon z bazy</button></div>
       ${mode === 'konto' ? `<div class="field" style="width:100%"><label for="lgEmail">E-mail</label><input id="lgEmail" type="email" autocomplete="username"></div>
         <div class="field" style="width:100%"><label for="lgPass">Hasło</label><input id="lgPass" type="password" autocomplete="current-password"></div>
         <button class="btn acc big" style="width:100%" id="lgGo">Zaloguj</button>
@@ -3967,7 +3967,7 @@ function askPhone(force) {
   if (phoneAsked && !force) return; phoneAsked = true;
   const el = document.createElement('div'); el.id = 'pinScreen';
   el.innerHTML = `<div class="pinbox" style="max-width:380px"><div class="t20">Numer telefonu</div>
-    <div class="t13 muted">${isDevice() ? 'Numer tego telefonu z wozu' : 'Twój numer'} — widzi go tylko dowódca, żeby mógł zadzwonić w akcji.</div>
+    <div class="t13 muted">${isDevice() ? 'Numer tego telefonu z bazy' : 'Twój numer'} — widzi go tylko dowódca, żeby mógł zadzwonić w akcji.</div>
     <div class="field" style="width:100%"><label for="phIn">Telefon</label><input id="phIn" type="tel" inputmode="tel" value="${esc(ACC.user?.phone || '')}" placeholder="600 000 000"></div>
     <button class="btn acc big" style="width:100%" id="phSave">Zapisz</button>${force ? '<button class="btn small" id="phX">Anuluj</button>' : ''}
     <div class="t13 bad" id="phErr" style="min-height:18px"></div></div>`;
@@ -4438,7 +4438,7 @@ function bind() {
   app.querySelectorAll('[data-rcs]').forEach((el) => (el.onchange = () => act(async () => { try { await rcSetOther({ [el.dataset.rcs]: +el.value }); toast('Zapisano w radiu'); } finally { render(true); } })));
   app.querySelectorAll('[data-rcc]').forEach((el) => (el.onchange = () => act(async () => { try { if (el.dataset.rcc === 'gps') await rcSetVar('gps', el.checked ? '1' : '0'); else await rcSetOther({ [el.dataset.rcc]: el.checked ? 1 : 0 }); toast('Zapisano w radiu'); } finally { render(true); } })));
   app.querySelectorAll('[data-rcvar]').forEach((el) => (el.onclick = () => act(async () => { const k = el.dataset.rcvar; await rcSetVar(k, rcV('var:' + k, RC.vars[k])); rcDone(['var:' + k], 'Zapisano'); })));
-  /* przekaźnik wozu */
+  /* przekaźnik bazy */
   if ($('rptLogin')) { const go = () => act(async () => { const i = $('rptPw'), v = i.value; i.value = ''; try { await loginRpt(v); toast('Zalogowano do przekaźnika'); readRpt().catch((e) => toast(e.message)); } finally { render(true); } }); $('rptLogin').onclick = go; $('rptPw').onkeydown = (e) => { if (e.key === 'Enter') go(); }; }
   if ($('rptLogout')) $('rptLogout').onclick = () => { logoutRpt(); Object.keys(rcDraft).filter((k) => k.startsWith('rpt')).forEach((k) => delete rcDraft[k]); render(true); };
   if ($('rptRead')) $('rptRead').onclick = () => act(async () => { Object.keys(rcDraft).filter((k) => k.startsWith('rpt:')).forEach((k) => delete rcDraft[k]); await readRpt(); toast('Odczytano ustawienia przekaźnika'); });
@@ -4446,7 +4446,7 @@ function bind() {
   app.querySelectorAll('[data-rptset]').forEach((el) => (el.onclick = () => act(async () => { const k = el.dataset.rptset; await setRptField(k, String(rcV('rpt:' + k, RPT.vals[k])).replace(',', '.')); rcDone(['rpt:' + k], 'Zapisano w przekaźniku'); })));
   app.querySelectorAll('[data-rptcmd]').forEach((el) => (el.onclick = () => act(async () => { const r = await rptCmd(el.dataset.rptcmd); toast(r.slice(0, 90)); })));
   if ($('rptCliSend')) { const go = () => act(async () => { const c = String(rcDraft.rptcli || '').trim(); if (cliBlocked(c)) throw new Error('Presetu radia i klucza przekaźnika aplikacja nie zmienia'); await rptCmd(c); delete rcDraft.rptcli; render(true); }); $('rptCliSend').onclick = go; $('rptCli').onkeydown = (e) => { if (e.key === 'Enter') go(); }; }
-  if ($('rptReboot')) $('rptReboot').onclick = async () => { if (!await askConfirm('Zrestartować przekaźnik wozu? Przez około minutę nie będzie przekazywał ramek.')) return; act(async () => { await rebootRpt(); toast('Przekaźnik się restartuje — zaloguj się ponownie za minutę'); render(true); }); };
+  if ($('rptReboot')) $('rptReboot').onclick = async () => { if (!await askConfirm('Zrestartować przekaźnik bazy? Przez około minutę nie będzie przekazywał ramek.')) return; act(async () => { await rebootRpt(); toast('Przekaźnik się restartuje — zaloguj się ponownie za minutę'); render(true); }); };
   bindPulpit();
   if ($('discBtn')) $('discBtn').onclick = () => act(() => disconnect());
   if ($('fullDemoBtn')) $('fullDemoBtn').onclick = () => act(() => (demo.full ? stopFullDemo() : startFullDemo()));
@@ -4482,7 +4482,7 @@ function bind() {
   if ($('rptLoad')) $('rptLoad').onclick = () => act(async () => { rptList = (await loadRepeaters()).filter((c) => /mesar/i.test(c.name)); render(true); });   // tylko przekaźniki MeSAR
   if ($('rptPing')) $('rptPing').onclick = () => act(async () => { await pingCar(); render(true); });
   if ($('rptClear')) $('rptClear').onclick = () => { setCarRpt(null); pushSarVars(me.id, me.team); render(true); };
-  app.querySelectorAll('[data-rpt]').forEach((b) => (b.onclick = () => { const c = rptList.find((x) => x.pubKey === b.dataset.rpt); setCarRpt(c); pushSarVars(me.id, me.team); rptList = null; toast('Przekaźnik wozu: ' + c.name, 2000); pingCar(); render(true); }));
+  app.querySelectorAll('[data-rpt]').forEach((b) => (b.onclick = () => { const c = rptList.find((x) => x.pubKey === b.dataset.rpt); setCarRpt(c); pushSarVars(me.id, me.team); rptList = null; toast('Przekaźnik bazy: ' + c.name, 2000); pingCar(); render(true); }));
   if ($('gpxBtn')) $('gpxBtn').onclick = () => act(() => exportMyGpx());
   app.querySelectorAll('[data-report]').forEach((b) => (b.onclick = () => act(async () => {
     await exportReport({ wywiad: { ...wyw, profileName: (PROFILES.find((x) => x[0] === wyw.profile) || [])[1], rings: wyw.lkp ? myRings().map((r, i) => RING_PCT[i] + '% ' + kmTxt(r)).join(' · ') : '' }, coverage, secName, clueNo: (e) => clues().indexOf(e) + 1 });
@@ -4531,7 +4531,7 @@ function roleChooser() {
   if (store.get('roleChosen', false)) return;
   const el = document.createElement('div'); el.id = 'pinScreen';
   el.innerHTML = `<div class="pinbox" style="max-width:380px"><div class="t20">Kim jesteś?</div><div class="t13 muted">Zmienisz to później w Ustawieniach.</div>
-    ${canCommand() ? '<button class="btn acc big" style="width:100%" data-role="cmd">Dowódca (wóz)</button>' : ''}
+    ${canCommand() ? '<button class="btn acc big" style="width:100%" data-role="cmd">Dowódca (baza)</button>' : ''}
     <div class="field" style="width:100%"><label for="rcName">Ratownik — kryptonim</label><input id="rcName" maxlength="20" placeholder="np. Żbik-3" value="${esc(ACC.user?.name || '')}"></div>
     <button class="btn big" style="width:100%" data-role="r">Ratownik</button>
     <div class="t12 muted">Numer w sieci dostaniesz automatycznie, a zespół przydzieli dowódca.</div></div>`;
@@ -4665,7 +4665,7 @@ function doPrint(o) {
       <div class="pv-body" style="flex-direction:${o.orient === 'l' ? 'row' : 'column'}">
         <div id="pvMap" style="width:${mapW}mm;height:${mapH}mm"></div>
         ${o.table ? `<div class="pv-side" style="${o.orient === 'l' ? `width:${side}mm` : `height:${foot}mm;flex-direction:row;gap:6mm`}">
-          <div class="pv-leg"><b>Legenda</b>${[[0, 'do przeszukania'], [6, 'w trakcie'], [2, 'przeszukany'], [1, 'do ponownego'], [3, 'woda / dron'], [5, 'wyłączony']].map(([st, n]) => `<span><i style="border-color:${secCol(st)};background:${secCol(st)}33"></i>${n}</span>`).join('')}${o.grid ? '<span><i style="border-color:#1d4ed8;border-width:0 0 0 2px;width:2px"></i>siatka UTM, opis w km</span>' : ''}<span><i class="pv-dot"></i>ratownik</span><span><i class="pv-car"></i>wóz / baza</span></div>
+          <div class="pv-leg"><b>Legenda</b>${[[0, 'do przeszukania'], [6, 'w trakcie'], [2, 'przeszukany'], [1, 'do ponownego'], [3, 'woda / dron'], [5, 'wyłączony']].map(([st, n]) => `<span><i style="border-color:${secCol(st)};background:${secCol(st)}33"></i>${n}</span>`).join('')}${o.grid ? '<span><i style="border-color:#1d4ed8;border-width:0 0 0 2px;width:2px"></i>siatka UTM, opis w km</span>' : ''}<span><i class="pv-dot"></i>ratownik</span><span><i class="pv-car"></i>baza</span></div>
           <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2mm"><table class="pv-tbl"><tr><th>Sektor</th><th>Zespół</th><th>ha</th><th>Stan</th></tr>${secs.map((x) => `<tr><td><b>${secName(x.no)}</b></td><td>${x.team ? esc(teamName(x.team)) : '—'}</td><td>${areaHa(x.points).toLocaleString('pl-PL', { maximumFractionDigits: 1 })}</td><td>${esc((SECTOR_STATUS[x.status] || '').toLowerCase())}${x.pct ? ' ' + x.pct + '%' : ''}</td></tr>`).join('') || '<tr><td colspan="4">brak sektorów</td></tr>'}</table>
           <div class="pv-note" id="pvUtm"></div></div></div>` : ''}
       </div></div>
@@ -4945,7 +4945,7 @@ const KEY_ACTIONS = [
   ['fit', 'Mapa', 'Dopasuj do całej akcji', 'F'], ['layers', 'Mapa', 'Panel warstw', 'W'], ['base', 'Mapa', 'Następny podkład', 'L'], ['labels', 'Mapa', 'Podpisy przy znacznikach', 'H'],
   ['tracks', 'Mapa', 'Ślady: 15 min → 1 h → 3 h → całe', 'T'], ['measure', 'Mapa', 'Pomiar', 'P'], ['sector', 'Mapa', 'Narysuj nowy sektor', 'N'],
   // bez domyślnego klawisza — do przypisania
-  ['car', 'Mapa', 'Pokaż wóz (bazę)', ''], ['print', 'Mapa', 'Wydruk mapy A4 / A3', ''], ['replay', 'Mapa', 'Odtwarzanie akcji', ''], ['handover', 'Ogólne', 'Przekazanie zmiany', ''], ['rings', 'Mapa', 'Kręgi ISRID: pokaż / ukryj', ''], ['osm', 'Mapa', 'Obiekty OSM', ''], ['point', 'Mapa', 'Nowy punkt (dotknij mapy)', ''],
+  ['car', 'Mapa', 'Pokaż bazę', ''], ['print', 'Mapa', 'Wydruk mapy A4 / A3', ''], ['replay', 'Mapa', 'Odtwarzanie akcji', ''], ['handover', 'Ogólne', 'Przekazanie zmiany', ''], ['rings', 'Mapa', 'Kręgi ISRID: pokaż / ukryj', ''], ['osm', 'Mapa', 'Obiekty OSM', ''], ['point', 'Mapa', 'Nowy punkt (dotknij mapy)', ''],
   ['vis:ludzie', 'Na mapie', 'Ratownicy: pokaż / ukryj', ''], ['vis:slady', 'Na mapie', 'Ślady: pokaż / ukryj', ''], ['vis:sektory', 'Na mapie', 'Sektory: pokaż / ukryj', ''], ['vis:saria', 'Na mapie', 'Plan SARIA: pokaż / ukryj', ''], ['vis:all', 'Na mapie', 'Pokaż wszystkie warstwy akcji', ''],
   ['chat', 'Ogólne', 'Czat akcji: otwórz / zamknij', 'C'], ['theme', 'Ogólne', 'Dzień / noc', ''], ['full', 'Ogólne', 'Pełny ekran', ''], ['win:tablica', 'Ekrany', 'Okno: Tablica zespołów', ''], ['win:mapa', 'Ekrany', 'Okno: Mapa sztabowa', ''],
 ];
@@ -5046,7 +5046,7 @@ function runKey(id) {
       const m = A.members.get(a.id), sec = a.kind === 'powrot' ? A.sectors.get(a.id) : null, gg = a.kind === 'gsos' ? (GS.list || []).find((x) => x.gid === a.id) : null, lc = a.kind === 'loc' ? GS.locs.find((x) => x.lid === a.id) : null;
       showOnMap(sec ? (sec.points || []).map((p) => [p.lat, p.lon]) : gg ? [[gg.lat, gg.lon]] : lc ? [[lc.lat, lc.lon]] : m ? [[m.lat, m.lon]] : [], 16); return toast(alarmText(a), 4000); }
     case 'fit': if (dtab !== 'mapa') return go('mapa'); fittedAll = -1; return fitAll();
-    case 'car': { const b = A.action ? [A.action.baseLat, A.action.baseLon] : null, cm = A.members.get(0); if (!showOnMap([cm && cm.lat != null ? [cm.lat, cm.lon] : b], 16)) toast('Brak pozycji wozu', 2000); return; }
+    case 'car': { const b = A.action ? [A.action.baseLat, A.action.baseLon] : null, cm = A.members.get(0); if (!showOnMap([cm && cm.lat != null ? [cm.lat, cm.lon] : b], 16)) toast('Brak pozycji bazy', 2000); return; }
     case 'layers': if (!mapTab) go('mapa'); return setTimeout(layerSheet, mapTab ? 0 : 200);
     case 'base': { if (!mapTab) return; const f = favBases(), i = f.indexOf(mapCfg().base); setLayers((x) => { x.base = f[(i + 1) % f.length]; }); return toast(BASES[mapCfg().base].name, 1500); }
     case 'labels': if (!visMapTab()) return; setVis('podpisy', !visOn('podpisy')); updateMap(); mountLayerUi(); return toast(visOn('podpisy') ? 'Podpisy widoczne' : 'Podpisy po najechaniu', 1500);

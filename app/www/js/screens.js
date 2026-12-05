@@ -24,7 +24,7 @@ export const SCR = { links: store.get('scrLinks', []), conn: {} }; // link: {id,
 const saveLinks = () => store.set('scrLinks', SCR.links);
 const changed = () => screens.emit('change');
 export const SCR_ROLES = [['tablica', 'Tablica zespołów'], ['mapa', 'Mapa sztabowa']];
-export const OUR_LINK = 'Ekrany w wozie';
+export const OUR_LINK = 'Ekrany w bazie';
 
 let linkInfo = () => ({});
 export function initScreens(opts = {}) { if (opts.linkInfo) linkInfo = opts.linkInfo; startBc(); for (const l of SCR.links) open(l); }
