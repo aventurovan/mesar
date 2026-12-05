@@ -172,7 +172,7 @@ void UITask::onClick(bool upper) {
   switch (_scr) {
     case S_START: go(S_HOME); break;
     case S_HOME:
-      if (upper) note("SOS: przytrzymaj górny przycisk 3 s", 5000);
+      if (upper) go(S_SECTOR);   // 0.9.0: ● krótko = Twój sektor (● 3 s = SOS)
       else go(S_MENU);
       break;
     case S_MENU:
@@ -223,6 +223,9 @@ void UITask::onClick(bool upper) {
           break;
       }
       _dirty = true; break;
+    case S_SECTOR:
+      if (!upper) go(S_HOME); else note("SOS: przytrzymaj ● 3 s", 4000);
+      break;
     case S_DISC:
       if (upper) { bool ok = sarCore.discover(); if (!ok) note("Nie wysłano zapytania"); beep("d:d=16,o=6,b=200:e"); _dirty = true; }
       else go(S_SET);
@@ -328,6 +331,7 @@ void UITask::loop() {
     s = s * 31 + (v.heading_ok ? 1 + v.heading / 15 : 0) + v.car_pos * 7 + (v.net + 1) * 131;
     if (a == A_CZUWAK) s = s * 31 + v.czuwak_left / 2;
     if (_scr == S_CONFIRM) s = s * 31 + (uint32_t)((_confirm_until - now) / 1000UL);
+    s = s * 31 + v.sec_dist_m / 5 + v.sec_in * 7 + v.sec_known * 13 + v.sec_brg / 15 + (uint8_t) v.act_name[0] + (uint8_t) v.team_name[0];   // 0.9.0
     if (_scr == S_SET) s = s * 31 + (_prefs ? _prefs->gps_enabled : 0) * 2 + gpsSwitchOn();
     if (_scr == S_DISC) { SarCore::Rpt r[3]; int n = sarCore.getRpts(r, 3); s = s * 31 + n + sarCore.discBusy(); for (int i = 0; i < n; i++) s = s * 31 + r[i].snr_x4 + r[i].pk[0]; }
     if (s != _sig) {
@@ -361,19 +365,23 @@ void UITask::render() {
   } else if (_alert == A_BATT) m1::battery(g, v.id, battPct(), _batt_reported);
   else switch (_scr) {
     case S_START: m1::start(g, v.configured, v.id, SAR_FW_VERSION); break;
-    case S_HOME: {
+    case S_HOME: case S_SECTOR: {
       m1::Hdr h; h.cfg = v.configured; h.id = v.id; h.sector = v.sector; h.fix = v.gps_fix; h.sats = v.sats; h.batt = battPct();
       h.snr_ok = v.link_ok; h.snr_x4 = v.link_snr_x4;
       int bars = !v.link_ok ? 0 : v.link_snr_x4 >= 20 ? 4 : v.link_snr_x4 >= 0 ? 3 : v.link_snr_x4 >= -28 ? 2 : 1;   // +5 / 0 / −7 dB
       if (v.link_ok && v.link_age_s > 300) bars = bars > 2 ? bars - 2 : 1; else if (v.link_ok && v.link_age_s > 180 && bars > 1) bars--;
       h.bars = bars;
+      if (_scr == S_SECTOR) {   // 0.9.0: Twój sektor — strzałka do sektora (w ruchu względem marszu), odległość do sektora / do granicy
+        m1::sector2(g, h, v.sector, v.team_name, v.sec_in, v.sec_known ? (long) v.sec_dist_m : -1, rel(v, v.sec_brg), m1::dir8(v.sec_brg));
+        break;
+      }
       int heard = v.car_heard && nowS >= v.car_heard ? (int)((nowS - v.car_heard) / 60) : -1;
       const char* msg = "";
       if (_note_until) msg = _note;
       else if (v.rep_pending) msg = "Wysłano — czekam na dowódcę";
       else if (v.rep_failed) msg = "BRAK POTWIERDZENIA meldunku";
       else if (v.msg[0]) { snprintf(b, sizeof(b), "Dowódca: %s", v.msg); msg = b; }
-      m1::home(g, h, v.action, statusUp(v.status), v.base_dist_m, rel(v, v.base_brg), m1::dir8(v.base_brg), heard, msg, hasConnection(), the_mesh.getBLEPin(), v.net);
+      m1::home2(g, h, v.action, v.action_id, v.act_name, statusUp(v.status), v.base_dist_m, m1::dir8(v.base_brg), heard, v.net, msg, hasConnection(), the_mesh.getBLEPin());   // 0.9.0
       break;
     }
     case S_MENU: m1::picker(g, "MENU", _sel, N_MENU, MENU[(_sel + N_MENU - 1) % N_MENU], MENU_UP[_sel], MENU[(_sel + 1) % N_MENU], MENU[(_sel + 2) % N_MENU], "Dalej", _sel < 3 ? "Wybierz" : _sel == 5 ? "Wróć" : "Otwórz"); break;
@@ -402,4 +410,13 @@ void UITask::render() {
   // pełne odświeżenie (z mignięciem) przy zmianie na ekran SOS i z powrotem, po obrocie i co 40 szybkich — usuwa cienie
   if (_full || _partials >= 40) { g.display(false); _full = false; _partials = 0; }
   else { g.display(true); _partials++; }
+}
+
+// 0.9.0: zamiast „Loading…” przy starcie — logo MeSAR z wersją firmware
+void mesarBootScreen(DisplayDriver* d) {
+  (void) d;
+  M1Epd& e = epd();
+  e.setRotation(sarCore.ui(3) ? 2 : 0); e.setFullWindow();
+  m1::boot(e, SAR_FW_VERSION);
+  e.display(false);
 }

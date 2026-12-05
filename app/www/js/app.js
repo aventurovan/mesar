@@ -140,7 +140,7 @@ async function applyGroupChannel() {
 session.on('log', (m) => console.log('[radio]', m));
 session.on('ready', () => pushSarVars(me.id, me.team));
 let varsAct = null;   // zmiana akcji (dołączenie, koniec) → radio dostaje sar_act przez Bluetooth
-sar.on('change', () => { const k = A.action && A.action.joined ? A.action.id : 0; if (k !== varsAct) { varsAct = k; pushSarVars(me.id, me.team); } });
+sar.on('change', () => { const k = A.action && A.action.joined ? A.action.id + ':' + A.action.name : 0; if (k !== varsAct) { varsAct = k; pushSarVars(me.id, me.team); } });
 sar.on('idChanged', (n) => pushSarVars(n, me.team));
 /* radio ratownika (firmware 0.8.0) wie, czy telefon ma kontakt z wozem przez internet — ekran radia pokazuje „tel.” obok radia */
 let netVarAt = 0, netVar = null;

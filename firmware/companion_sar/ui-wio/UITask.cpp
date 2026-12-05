@@ -354,3 +354,12 @@ void UITask::render() {
   }
   _display->endFrame();
 }
+
+// 0.9.0: zamiast „Loading…” przy starcie — „MeSAR” i wersja firmware
+void mesarBootScreen(DisplayDriver* d) {
+  if (!d) return;
+  d->startFrame();
+  d->setTextSize(2); d->drawTextCentered(d->width() / 2, 14, "MeSAR");
+  d->setTextSize(1); d->drawTextCentered(d->width() / 2, 40, "fw " SAR_FW_VERSION);
+  d->endFrame();
+}

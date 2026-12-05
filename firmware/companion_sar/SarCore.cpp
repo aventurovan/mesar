@@ -113,6 +113,7 @@ bool SarCore::setVar(const char* name, const char* value, bool& ok) {
   else if (strcmp(name, "sar_ch") == 0 && v >= 0 && v < MAX_GROUP_CHANNELS) { _ch = v; refreshChannel(); }
   else if (strcmp(name, "sar_czuwak") == 0 && v >= 0 && v <= 60) _czuwak_min = v;   // minuty, 0 = wyłączony
   // 0.7.0: stan akcji z telefonu — radio pokazuje akcję od razu po połączeniu, bez czekania na ramkę AKCJA z eteru
+  else if (strcmp(name, "sar_name") == 0) { strncpy(_act_name, value, sizeof(_act_name) - 1); _act_name[sizeof(_act_name) - 1] = 0; return true; }   // 0.9.0: nazwa akcji z telefonu (tylko w pamięci)
   else if (strcmp(name, "sar_net") == 0) { _net_ok = v ? 1 : 0; _net_ms = millis(); return true; }   // 0.8.0: telefon ma kontakt z wozem przez internet (co 30 s)
   else if (strcmp(name, "sar_base") == 0) {   // „lat,lon” w stopniach (punkt bazowy, od niego liczone są pozycje i obrysy sektorów)
     const char* c = strchr(value, ',');
@@ -359,7 +360,7 @@ void SarCore::onFrame(const uint8_t* f, int n, float snr) {
       bool fresh = !_action || aid != _action_id;
       _action = true; _action_id = aid; _base_lat = r32(d + 2); _base_lon = r32(d + 6); _interval = d[10] ? d[10] : 60;
       _action_heard = millis();
-      if (fresh) { _sector = 0; _sos.on = false; _rep.on = false; _pos_at = 0; _msg_n = 0; _car_ms = millis(); event("Nowa akcja — dołączono"); logAdd(1, "Nowa akcja — dołączono"); }
+      if (fresh) { _sector = 0; _sos.on = false; _rep.on = false; _pos_at = 0; _msg_n = 0; _car_ms = millis(); _act_name[0] = 0; event("Nowa akcja — dołączono"); logAdd(1, "Nowa akcja — dołączono"); }
       break;
     }
     case sar::ACK:
@@ -406,8 +407,9 @@ void SarCore::onFrame(const uint8_t* f, int n, float snr) {
       if (dl >= 4 && from == 0) {
         int k = d[3]; bool in = false;
         for (int i = 0; i < k && 4 + i < dl; i++) if (d[4 + i] == _id) in = true;
+        if (in) { int nl = dl - 4 - k; if (nl < 0) nl = 0; if (nl > (int) sizeof(_team_name) - 1) nl = sizeof(_team_name) - 1; memcpy(_team_name, d + 4 + k, nl); _team_name[nl] = 0; }   // 0.9.0
         if (in && _team != d[0]) { _team = d[0]; save(); char t[32]; snprintf(t, sizeof(t), "Zespół %d%s", d[0], d[2] == _id ? " (nawigator)" : ""); event(t); logAdd(1, t); }
-        else if (!in && _team == d[0]) { _team = 0; _sector = 0; save(); event("Wypisano z zespołu"); logAdd(1, "Wypisano z zespołu"); }
+        else if (!in && _team == d[0]) { _team = 0; _sector = 0; _team_name[0] = 0; save(); event("Wypisano z zespołu"); logAdd(1, "Wypisano z zespołu"); }
       }
       break;
     case sar::REPORT:
@@ -493,6 +495,7 @@ void SarCore::geoLoop(unsigned long now) {
   if (_id < 1 || _id > SAR_MAX_ID || !gps(la, lo, sats)) return;
   float pe, pn; toLocal(la, lo, pe, pn);
   // 1) poza sektorem: punkt poza wielokątem i dalej niż 50 m od krawędzi — dwa pomiary z rzędu; przypomnienie co 5 min
+  if (!(_sector && _poly_cnt >= 3 && _poly_no == _sector)) _sec_known = false;
   if (_sector && _poly_cnt >= 3 && _poly_no == _sector) {
     bool in = false; float dmin = 1e9f;
     for (int i = 0, j = _poly_cnt - 1; i < _poly_cnt; j = i++) {
@@ -500,6 +503,7 @@ void SarCore::geoLoop(unsigned long now) {
       if (((yi > pn) != (yj > pn)) && (pe < (xj - xi) * (pn - yi) / (yj - yi) + xi)) in = !in;
       float vx, vy; float d = segDist(pe, pn, xi, yi, xj, yj, &vx, &vy); if (d < dmin) { dmin = d; _out_brg = (uint16_t)((int)(atan2f(vx, vy) * 57.2958f + 360.0f) % 360); }
     }
+    _sec_known = true; _sec_in = in; _sec_d = dmin > 65000 ? 65000 : (uint16_t) dmin;   // 0.9.0: ekran „Twój sektor”
     bool out = !in && dmin > 50.0f;
     if (out) { if (_out_hits < 3) _out_hits++; } else _out_hits = 0;
     _out_m = out ? (uint16_t) (dmin > 9999 ? 9999 : dmin) : 0;
@@ -534,6 +538,8 @@ void SarCore::getView(SarView& v) {
   v.car_heard = _car_heard; v.car_snr_x4 = _car_snr; v.last_pos_sent = _pos_rtc;
   strncpy(v.msg, _msg, sizeof(v.msg) - 1);
   v.outside = _outside; v.outside_m = _out_m; v.outside_brg = _out_brg;
+  strncpy(v.act_name, _act_name, sizeof(v.act_name) - 1); strncpy(v.team_name, _team_name, sizeof(v.team_name) - 1);
+  v.sec_known = _sec_known && v.gps_fix; v.sec_in = _sec_in; v.sec_dist_m = _sec_d; v.sec_brg = _out_brg;
   v.lat_e6 = la; v.lon_e6 = lo; v.sos_rtc = _sos_rtc; v.msg_n = _msg_n;
   unsigned long nowm = millis();
   v.link_ok = _link_ms && nowm - _link_ms < 600000UL; v.link_snr_x4 = _link_snr; v.link_age_s = _link_ms ? (uint16_t)((nowm - _link_ms) / 1000UL > 65000UL ? 65000UL : (nowm - _link_ms) / 1000UL) : 65000;

@@ -24,7 +24,7 @@ public:
   void loop() override;
 
 private:
-  enum Scr : uint8_t { S_START, S_HOME, S_MENU, S_CONFIRM, S_MSG, S_SET, S_DISC };
+  enum Scr : uint8_t { S_START, S_HOME, S_MENU, S_CONFIRM, S_MSG, S_SET, S_DISC, S_SECTOR };
   enum Alert : uint8_t { A_NONE, A_SOS, A_CZUWAK, A_SOS_OTHER, A_OUTSIDE, A_BATT };
   struct Btn { uint8_t pin; bool down, done; unsigned long t0; };
 
@@ -57,3 +57,7 @@ private:
   void powerOff();
   void light(unsigned long ms = 15000UL);   // podświetlenie e-papieru na chwilę (przycisk, alarm, wiadomość)
 };
+
+// 0.9.0: ekran startowy MeSAR z wersją firmware zamiast „Loading…” (wywołuje main.cpp)
+void mesarBootScreen(DisplayDriver* d);
+

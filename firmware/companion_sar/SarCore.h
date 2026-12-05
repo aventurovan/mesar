@@ -16,7 +16,7 @@
 #include <Arduino.h>
 #include <Mesh.h>
 
-#define SAR_FW_VERSION "0.8.0"
+#define SAR_FW_VERSION "0.9.0"
 #define SAR_LOG_N 10   // dziennik radia: tyle ostatnich wiadomości i rozkazów dowódcy
 
 namespace sar {
@@ -55,6 +55,12 @@ struct SarView {
   bool heading_ok;           // znany kierunek marszu (z kolejnych pozycji GPS, tylko w ruchu)
   uint16_t heading;          // kierunek marszu, stopnie od północy
   bool car_pos;              // „do wozu” liczone do pozycji z advertu przekaźnika wozu (inaczej do punktu bazowego akcji)
+  // 0.9.0: ekran główny i „Twój sektor” (M1)
+  char act_name[28];         // nazwa akcji z telefonu (sar_name), pusta = nie znam
+  char team_name[20];        // nazwa mojego zespołu z ramki ZESPÓŁ
+  bool sec_known, sec_in;    // obrys mojego sektora znany / jestem w środku
+  uint16_t sec_dist_m;       // w środku: do najbliższej granicy; poza: do sektora
+  uint16_t sec_brg;          // kierunek do najbliższego punktu granicy
   int8_t net;                // 0.8.0: telefon ma kontakt z wozem przez internet: 1 tak, 0 nie, -1 nie wiadomo (brak telefonu / stara aplikacja)
 };
 
@@ -109,6 +115,7 @@ private:
   // akcja
   bool _action = false; uint16_t _action_id = 0; int32_t _base_lat = 0, _base_lon = 0; uint8_t _interval = 60;
   unsigned long _action_heard = 0;
+  char _act_name[28] = {0}, _team_name[20] = {0}; bool _sec_known = false, _sec_in = false; uint16_t _sec_d = 0;   // 0.9.0
   uint8_t _net_ok = 0; unsigned long _net_ms = 0;   // sar_net od telefonu (0.8.0)
   uint16_t _pong_nonce = 0; int8_t _pong_snr = 0; unsigned long _pong_at = 0;   // odpowiedź na PING dowódcy (0.8.0)
   int32_t _pb_lat = 0, _pb_lon = 0; bool _pb_ok = false;   // punkt bazowy akcji od telefonu (sar_base, 0.7.0)

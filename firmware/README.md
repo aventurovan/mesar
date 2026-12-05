@@ -48,7 +48,9 @@ Podgląd ekranów bez urządzenia: `sh firmware/tools/m1sim/run.sh` → `out/ekr
 
 **Akcja:** radio dołącza samo, gdy usłyszy ramkę AKCJA od dowódcy. Bez akcji nie wysyła meldunków, bo nie zna punktu bazowego.
 
-## Companion SAR (Elecrow ThinkNode M1) — firmware 0.8.0
+## Companion SAR (Elecrow ThinkNode M1) — firmware 0.9.0
+
+**0.9.0 (5.12.2026):** ekran startowy MeSAR z wersją zamiast „Loading…”; ekran główny z numerem i nazwą akcji (bez kółka ze strzałką); górny przycisk ● krótko = ekran „Twój sektor” ze strzałką i odległością do sektora / granicy; „baza” zamiast „wóz”. Nie sprawdzone jeszcze na urządzeniu.
 
 **0.8.0 (5.12.2026):** radio samo odpowiada na PING dowódcy (sprawdzenie zasięgu radiowego); ekran główny „R 3 min · tel. ok” — kiedy radio słyszało wóz i czy telefon ma kontakt z wozem przez internet (`sar_net`). Wio tak samo.
 

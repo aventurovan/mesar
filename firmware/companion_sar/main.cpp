@@ -149,12 +149,7 @@ void setup() {
   DisplayDriver* disp = NULL;
   if (display.begin()) {
     disp = &display;
-    disp->startFrame();
-  #ifdef ST7789
-    disp->setTextSize(2);
-  #endif
-    disp->drawTextCentered(disp->width() / 2, 28, "Loading...");
-    disp->endFrame();
+    mesarBootScreen(disp);   // MeSAR 0.9.0: logo / nazwa i wersja firmware zamiast „Loading…”
   }
 #endif
 

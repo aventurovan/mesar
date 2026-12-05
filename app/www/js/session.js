@@ -99,6 +99,8 @@ export async function ensureChannel() {
 }
 
 /* firmware MeSAR w companionie: rola (0–6) i numer kanału akcji (zmienne sar_id / sar_ch; zwykły firmware odpowie błędem — bez znaczenia) */
+/* nazwa akcji dla radia: najwyżej 26 bajtów UTF-8, bez ucinania znaku w połowie */
+const cutName = (t) => { const e = new TextEncoder(); let o = ''; for (const ch of String(t || '')) { if (e.encode(o + ch).length > 26) break; o += ch; } return o; };
 export async function pushSarVars(id, team = 0) {
   if (!S.connected || S.channelIdx == null) return;
   const enc = new TextEncoder();
@@ -109,7 +111,7 @@ export async function pushSarVars(id, team = 0) {
   // akcja (5.12.2026): radio wie po Bluetooth, że telefon jest w akcji, nawet gdy nie słyszało ramki AKCJA (np. dołączenie przez internet);
   // sar_act: numer akcji (0 = brak), sar_base: punkt bazowy do odczytu współrzędnych sektorów — obsługa od firmware 0.7.0
   const act = (() => { try { return JSON.parse(localStorage.getItem('mesar.action') ?? 'null'); } catch { return null; } })();
-  const actV = act && act.joined ? [`sar_base:${(+act.baseLat).toFixed(6)},${(+act.baseLon).toFixed(6)}`, `sar_act:${act.id},${act.interval || 60}`] : ['sar_act:0'];   // najpierw punkt bazowy, potem akcja (firmware 0.7.0)
+  const actV = act && act.joined ? [`sar_base:${(+act.baseLat).toFixed(6)},${(+act.baseLon).toFixed(6)}`, `sar_act:${act.id},${act.interval || 60}`, `sar_name:${cutName(act.name)}`] : ['sar_act:0'];   // sar_name: nazwa akcji na ekran radia (firmware 0.9.0)   // najpierw punkt bazowy, potem akcja (firmware 0.7.0)
   for (const v of [`sar_id:${id}`, `sar_ch:${S.channelIdx}`, `sar_team:${team || 0}`, `sar_czuwak:${cz}`, `sar_car:${car}`, ...actV]) await quiet(() => ask(Uint8Array.of(41, ...enc.encode(v)), [RESP.OK, RESP.ERR], 2500));
 }
 

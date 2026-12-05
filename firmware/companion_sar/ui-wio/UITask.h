@@ -56,3 +56,7 @@ private:
   void applyBrightness();
   void powerOff();
 };
+
+// 0.9.0: ekran startowy MeSAR z wersją firmware zamiast „Loading…” (wywołuje main.cpp)
+void mesarBootScreen(DisplayDriver* d);
+
