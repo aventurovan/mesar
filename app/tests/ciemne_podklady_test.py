@@ -12,7 +12,7 @@ im = Image.new('RGB', (256, 256), (240, 240, 230)); b = io.BytesIO(); im.save(b,
 INIT = re.search(r'add_init_script\("(.*)"\)', open(os.path.join(T, 'full_demo_test.py'), encoding='utf-8').read().split('# --- dowódca ---')[1]).group(1)
 
 def page(br, gl, cfg):
-    init = INIT.replace("localStorage.clear();", "localStorage.clear(); " + ("localStorage.setItem('mesar.glMap','true'); " if gl else '') + "localStorage.setItem('mesar.mapcfg', " + json.dumps(json.dumps(cfg)) + "); ")
+    init = INIT.replace("localStorage.clear();", "localStorage.clear(); " + ("localStorage.setItem('mesar.glMap','true'); " if gl else '') + "localStorage.setItem('mesar.theme', '\"noc\"'); localStorage.setItem('mesar.mapcfg', " + json.dumps(json.dumps(cfg)) + "); ")
     c = br.new_page(viewport={'width': 1440, 'height': 880}); errs = []
     c.on('pageerror', lambda e: errs.append(str(e))); c.on('dialog', lambda d: d.accept())
     c.route(re.compile(r'.*(tile|WMS|wms|terrarium|MapServer|tiles/).*'), lambda r: r.fulfill(status=200, body=PNG, headers={'content-type': 'image/png', 'access-control-allow-origin': '*'}))
@@ -53,5 +53,33 @@ with sync_playwright() as p:
     assert c.evaluate("import('./js/maps.js').then((m) => m.mapCfg().base)") == 'bdot'
     c.click('[data-themetg]'); c.wait_for_timeout(800)
     assert c.evaluate("import('./js/maps.js').then((m) => m.mapCfg().base)") == 'bdotd'
+    assert not errs, errs; c.close()
+    # OSM: w trybie jasnym jasny (bez odwrócenia), w ciemnym ciemny
+    for gl in (False, True):
+        c, errs = page(br, gl, {'base': 'osmm', 'over': []})
+        if c.evaluate("document.documentElement.dataset.theme") != 'dzien': c.click('[data-themetg]'); c.wait_for_timeout(900)
+        assert c.evaluate("document.documentElement.dataset.basemap") == 'photo'
+        if gl: assert c.evaluate("(() => { const g = window.mesarMap.gl; const l = g.getStyle().layers.find((x) => x.type === 'raster'); return g.getPaintProperty(l.id, 'raster-brightness-max'); })()") in (None, 1)
+        else: assert c.evaluate("document.querySelectorAll('#map .leaflet-layer.basedark').length") == 0
+        c.click('[data-themetg]'); c.wait_for_timeout(900)
+        assert c.evaluate("document.documentElement.dataset.theme") == 'noc' and c.evaluate("document.documentElement.dataset.basemap") == 'dark'
+        if not gl: assert c.evaluate("document.querySelectorAll('#map .leaflet-layer.basedark').length") == 1
+        assert not errs, errs; c.close()
+    # Styl mapy BDOT10k: gotowy styl „Jak OSM”, suwak, warstwa; osobno dla motywu; „Przywróć domyślne”
+    c, errs = page(br, True, {'base': 'bdot', 'over': []})
+    if c.evaluate("document.documentElement.dataset.theme") != 'noc': c.click('[data-themetg]'); c.wait_for_timeout(900)
+    bg = "(() => { const g = window.mesarMap.gl; const l = g.getStyle().layers.find((x) => x.type === 'background'); return l && g.getPaintProperty(l.id, 'background-color'); })()"
+    c.click('[data-layers]'); c.wait_for_timeout(300); c.click('#lyStyle'); c.wait_for_timeout(300)
+    assert 'Styl mapy BDOT10k' in c.inner_text('#sheet')
+    c.click('[data-preset="osm"]'); c.wait_for_timeout(900)
+    st = json.loads(c.evaluate("localStorage.getItem('mesar.bdotSt')"))
+    assert st['noc']['preset'] == 'osm', st
+    b1 = c.evaluate(bg); assert b1, b1
+    c.click('[data-stt="budynki"]'); c.wait_for_timeout(900)
+    assert not c.evaluate("window.mesarMap.gl.getStyle().layers.some((x) => /budynki$/.test(x.id))")
+    c.screenshot(path=os.path.join(T, 'out', 'styl_bdot.png'))
+    c.click('#stReset'); c.wait_for_timeout(900)
+    assert c.evaluate("window.mesarMap.gl.getStyle().layers.some((x) => /budynki$/.test(x.id))")
+    c.click('#stDone'); c.wait_for_timeout(200); assert c.query_selector('#lyStyle')
     assert not errs, errs; c.close()
     print('OK ciemne podkłady')

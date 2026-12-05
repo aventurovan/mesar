@@ -26,6 +26,7 @@ import { store, esc, ago, distBearing, fmtDist } from './util.js';
 import { exportMyGpx, exportAllGpx, exportReport, exportTaskCard, exportTeamCard } from './export.js';
 import { glMap } from './glmap.js';
 import { setRescVec, rescVecOn, bdotCovers, baseForTheme, BASES, makeTileLayer, OVERLAYS, mapCfg, setMapCfg, mapyKey, applyLayers, setSimpleMaps, overlaysFor, overlayOpacity, overlayHasOpacity, OVERLAY_GROUPS, ASPECT_LEGEND, DOLY_LEGEND, elevAt, tileCount, tileClear, downloadArea, estimateTiles, OFFLINE_KEYS, SLOPE_LEGEND, userLayers, addUserLayer, removeUserLayer, parseGeoFile , getText } from './maps.js';
+import { PRESETS, styleOpts, setStyleOpts } from './mapstyle.js';
 import { net, NS, netSend, netOn, startNet, stopNet, setNet, netUrl, netEnabled } from './net.js';
 import { loadConditions, lastConditions, windChill, dirName, sunInfo } from './imgw.js';
 import { loadMeteo, lastMeteo, nowRow, next as meteoNext, bsp, BSP_LVL, wmo } from './meteo.js';
@@ -166,10 +167,11 @@ function applyTheme() {
   }
   const was = document.documentElement.dataset.theme;
   document.documentElement.dataset.theme = t;
-  if (was && was !== t && !me.isCmd && map && rescVecOn()) applyMapLayers();   // ratownik: mapa dzienna (jasna) ↔ nocna
+  if (was && was !== t && !me.isCmd && map) applyMapLayers();   // ratownik: mapa dzienna ↔ nocna (BDOT, OSM)
   if (was && was !== t && me.isCmd) {   // dowódca: podkład zapamiętany dla motywu (jasny w dzień nie zostaje na noc)
     const cfg = mapCfg(), nb = baseForTheme(t, cfg.base);
-    if (nb !== cfg.base) { store.set('mapcfg', { ...cfg, base: nb }); if (map) applyMapLayers(); }
+    if (nb !== cfg.base) store.set('mapcfg', { ...cfg, base: nb });
+    if (map) applyMapLayers();   // też OSM i styl BDOT zależne od motywu
   }
   document.querySelector('meta[name=theme-color]').content = t === 'dzien' ? '#ffffff' : '#000000';
 }
@@ -485,7 +487,19 @@ function mountLayerUi() {
   ch.querySelectorAll('[data-choff]').forEach((b) => (b.onclick = () => setLayers((x) => { x.over = (x.over || []).filter((k) => k !== b.dataset.choff); })));
 }
 function refreshLayerUi() { mountLayerUi(); if (layerDraw && $('sheet')) layerDraw(); }
-let lySearch = '', lyOpen = new Set(), lyMoreBases = false;
+let lySearch = '', lyOpen = new Set(), lyMoreBases = false, lyStyle = false, lyStyleT = 0;
+/* Styl mapy BDOT10k (Makieta 4): gotowe style + suwaki + warstwy; osobno dla trybu jasnego i ciemnego, zapis w przeglądarce */
+const ST_SLIDERS = [['roads', 'Jasność dróg', 10, 100, 5, (v) => v + '%'], ['minorZoom', 'Drobne drogi od przybliżenia', 12, 16, 0.5, (v) => v], ['lineW', 'Grubość linii', 0.6, 1.8, 0.1, (v) => '×' + (+v).toFixed(1)], ['shade', 'Cieniowanie terenu', 0, 100, 5, (v) => v + '%'], ['forest', 'Kolor lasu', 0, 100, 5, (v) => v + '%']];
+const ST_TOGGLES = [['sciezki', 'Ścieżki'], ['chodniki', 'Chodniki i aleje'], ['lesne', 'Drogi leśne i gruntowe'], ['budynki', 'Budynki'], ['bud3d', 'Budynki 3D'], ['bagna', 'Bagna'], ['punkty', 'Kapliczki, bunkry, mosty'], ['mniejNazw', 'Nazwy: mniej']];
+function styleSection() {
+  const o = styleOpts(), t = document.documentElement.dataset.theme === 'dzien' ? 'jasnego' : 'ciemnego';
+  return `<div class="row between"><button class="stbtn" style="font-size:13px;flex:none;width:auto;padding:8px 14px" id="stBack">‹ Warstwy</button><span class="t12 muted">dla trybu ${t}</span></div>
+    <div class="sec">Gotowy styl</div><div class="grid2" style="gap:8px">${Object.entries(PRESETS).map(([k, p]) => `<button class="stbtn ${o.preset === k ? 'on' : ''}" style="font-size:13px" data-preset="${k}">${p.name}</button>`).join('')}</div>
+    <div class="sec">Kolory i drogi</div><div class="col" style="gap:8px">${ST_SLIDERS.map(([k, n, a, b, st, f]) => `<label class="col" style="gap:2px"><span class="row between t13"><span>${n}</span><span class="muted" data-stv="${k}">${f(o[k])}</span></span><input type="range" min="${a}" max="${b}" step="${st}" value="${o[k]}" data-st="${k}"></label>`).join('')}</div>
+    <div class="sec">Warstwy mapy</div><div class="grid2" style="gap:8px">${ST_TOGGLES.map(([k, n]) => `<button class="stbtn ${o[k] ? 'on' : ''}" style="font-size:13px" data-stt="${k}">${n}</button>`).join('')}</div>
+    <div class="t12 muted">Poziomice są osobną nakładką (Nakładki → Teren). Zmiany widać od razu, mapa nie jest pobierana od nowa.</div>
+    <div class="row" style="gap:8px"><button class="btn" style="flex:1" id="stReset">Przywróć domyślne</button><button class="btn primary" style="flex:1" id="stDone">Gotowe</button></div>`;
+}
 /* Na mapie (dowódca): ukrywanie warstw akcji na Mapie, w Sektorach i Celach — ludzie, ślady (z filtrem czasu), sektory, podpisy,
  * tropy, punkty, kręgi ISRID, plan SARIA, goście z lokalizatorem, drony, dokładność GPS. Ustawienie zostaje w urządzeniu. */
 const VIS = [['ludzie', 'Ratownicy'], ['slady', 'Ślady'], ['sektory', 'Sektory'], ['pokrycie', 'Pokrycie śladem'], ['cele', 'Cele i trasy'], ['podpisy', 'Podpisy przy znacznikach'], ['tropy', 'Tropy i trasa obserwacji'], ['punkty', 'Punkty akcji'], ['kregi', 'Kręgi ISRID'], ['saria', 'Plan SARIA'], ['goscie', 'Goście i lokalizator'], ['drony', 'Drony'], ['dokl', 'Dokładność GPS'], ['luki', 'Miejsca utraty łączności']];
@@ -520,12 +534,25 @@ function layerSheet() {
     const bases = Object.entries(BASES).filter(([k, b]) => has(b.name) && (q || lyMoreBases || fav.includes(k) || c.base === k));
     const rest = Object.keys(BASES).length - bases.length;
     const focus = document.activeElement && document.activeElement.id === 'lyQ', caret = focus ? document.activeElement.selectionStart : 0;
+    if (lyStyle && !(me.isCmd && (BASES[c.base] || {}).kind === 'maplibre')) lyStyle = false;
+    if (lyStyle) {
+      el.innerHTML = `<div class="sheetbox"><div class="row between"><div class="t17">Styl mapy BDOT10k</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>${styleSection()}</div>`;
+      const live = (patch) => { setStyleOpts(patch); clearTimeout(lyStyleT); lyStyleT = setTimeout(() => { applyMapLayers(); if (map && map.is3D && map.is3D()) map.set3D(true); }, 250); };
+      el.querySelector('[data-x]').onclick = close;
+      el.querySelector('#stBack').onclick = el.querySelector('#stDone').onclick = () => { lyStyle = false; draw(); };
+      el.querySelector('#stReset').onclick = () => { setStyleOpts(null); applyMapLayers(); draw(); };
+      el.querySelectorAll('[data-preset]').forEach((b) => (b.onclick = () => { live({ preset: b.dataset.preset }); draw(); }));
+      el.querySelectorAll('[data-stt]').forEach((b) => (b.onclick = () => { live({ [b.dataset.stt]: !styleOpts()[b.dataset.stt] }); draw(); }));
+      el.querySelectorAll('[data-st]').forEach((r) => (r.oninput = () => { const k = r.dataset.st, d = ST_SLIDERS.find((x) => x[0] === k); el.querySelector(`[data-stv="${k}"]`).textContent = d[5](r.value); live({ [k]: +r.value }); }));
+      return;
+    }
     el.innerHTML = `<div class="sheetbox"><div class="row between"><div class="t17">Warstwy</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
       ${me.isCmd ? `<input id="lyQ" value="${esc(lySearch)}" placeholder="Szukaj: kolej, pansa, adresy…" aria-label="Szukaj warstwy" autocomplete="off">` : ''}
       ${me.isCmd && !q && visMapTab() ? visSection() : ''}
       ${act.length && me.isCmd && !q ? `<div class="sec">Włączone · na górze = na wierzchu</div><div class="col" style="gap:6px">${act.map((k, i) => `<div class="row" style="gap:6px;align-items:center"><span class="t13" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${OVERLAYS[k].name}</span>${overlayHasOpacity(k) ? `<input type="range" min="10" max="100" step="5" value="${Math.round(overlayOpacity(k) * 100)}" data-op="${k}" style="width:84px;min-height:0" aria-label="Przezroczystość: ${OVERLAYS[k].name}"><span class="t12 muted" style="width:34px;text-align:right" data-opv="${k}">${Math.round(overlayOpacity(k) * 100)}%</span>` : '<span style="width:124px"></span>'}<button class="btn small lymini" data-ovup="${k}" ${i === act.length - 1 ? 'disabled' : ''} aria-label="Wyżej">↑</button><button class="btn small lymini" data-ovdn="${k}" ${i === 0 ? 'disabled' : ''} aria-label="Niżej">↓</button><button class="btn small lymini" data-ovoff="${k}" aria-label="Wyłącz: ${OVERLAYS[k].name}">✕</button></div>`).reverse().join('')}</div>` : ''}
       ${me.isCmd ? `<div class="sec">Podkład${q ? '' : ' · ★ = na szybkim przełączniku'}</div><div class="grid2" style="gap:8px">${bases.map(baseBtn).join('')}${!q && rest > 0 ? `<button class="stbtn" style="font-size:13px;border-style:dashed" id="lyMore">Pozostałe (${rest}) ▸</button>` : ''}${!q && lyMoreBases ? '<button class="stbtn" style="font-size:13px;border-style:dashed" id="lyLess">Zwiń ▴</button>' : ''}</div>`
         : '<div class="sec">Podkład</div><div class="t13 muted">OpenStreetMap z serwera MeSAR — jasna w dzień, ciemna w nocy, działa bez zasięgu po pobraniu obszaru. Inne podkłady ma dowódca.</div>'}
+      ${me.isCmd && !q && (BASES[c.base] || {}).kind === 'maplibre' ? `<button class="stbtn" style="font-size:13px;width:100%" id="lyStyle">🎨 Styl mapy BDOT10k… <span class="muted">${(PRESETS[styleOpts().preset] || PRESETS.mesar).name}</span></button>` : ''}
       ${me.isCmd ? `<div class="sec">Nakładki</div>${q ? `<div class="grid2" style="gap:8px">${overlaysFor(true).filter(([, o]) => has(o.name) || has(o.grp)).map(ovBtn).join('') || '<span class="t13 muted">Nic nie pasuje.</span>'}</div>`
           : OVERLAY_GROUPS.map((g) => { const items = overlaysFor(true).filter(([, o]) => o.grp === g), n = items.filter(([k]) => (c.over || []).includes(k)).length, op = lyOpen.has(g); return items.length ? `<button class="lygrp" data-grp="${g}" aria-expanded="${op}"><span>${g}</span><span class="row" style="gap:8px">${n ? `<span class="lycount">${n}</span>` : ''}<span class="muted">${op ? '▾' : '▸'}</span></span></button>${op ? `<div class="grid2" style="gap:8px">${items.map(ovBtn).join('')}</div>` : ''}` : ''; }).join('')}`
         : `<div class="sec">Nakładki</div><div class="grid2" style="gap:8px">${overlaysFor(false).map(ovBtn).join('')}</div>`}
@@ -541,6 +568,7 @@ function layerSheet() {
     const qi = el.querySelector('#lyQ'); if (qi) { qi.oninput = () => { lySearch = qi.value; draw(); }; if (focus) { qi.focus(); qi.setSelectionRange(caret, caret); } }
     el.querySelectorAll('[data-base]').forEach((b) => (b.onclick = () => setLayers((x) => { x.base = b.dataset.base; })));
     el.querySelectorAll('[data-fav]').forEach((b) => (b.onclick = () => setLayers((x) => { const k = b.dataset.fav, f = favBases(); x.fav = f.includes(k) ? (f.length > 1 ? f.filter((y) => y !== k) : f) : [...f, k].slice(-3); })));
+    if (el.querySelector('#lyStyle')) el.querySelector('#lyStyle').onclick = () => { lyStyle = true; draw(); };
     if (el.querySelector('#lyMore')) el.querySelector('#lyMore').onclick = () => { lyMoreBases = true; draw(); };
     if (el.querySelector('#lyLess')) el.querySelector('#lyLess').onclick = () => { lyMoreBases = false; draw(); };
     el.querySelectorAll('[data-grp]').forEach((b) => (b.onclick = () => { const g = b.dataset.grp; lyOpen.has(g) ? lyOpen.delete(g) : lyOpen.add(g); draw(); }));

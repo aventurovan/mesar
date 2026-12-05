@@ -10,11 +10,25 @@
 
 export const VARIANTS = {
   A: { name: 'Topo dzień', bg: '#f3f0e6', forest: '#c9dfb0', young: '#dbe9c4', scrub: '#d5e3bd', grass: '#ecf0d8', crop: '#efe9d2', built: '#e6dfd6', waste: '#e4ddcf',
-       water: '#a9cfe8', waterLine: '#3d8fd0', wet: '#7fb3a6', bldg: '#8b8279', road: '#ffffff', roadCase: '#9a958c', main: '#f6b04a', main2: '#fbe08a', dirt: '#9b6b3c',
+       water: '#a9cfe8', waterLine: '#3d8fd0', wet: '#7fb3a6', bldg: '#8b8279', road: '#ffffff', roadMid: '#ffffff', roadMinor: '#fbfaf7', roadCase: '#9a958c', main: '#f6b04a', main2: '#fbe08a', dirt: '#9b6b3c',
        path: '#c8372d', rail: '#555555', label: '#2b2b2b', halo: '#ffffff', shade: 0.35, shadeCol: '#3b3324' },
   B: { name: 'Noc', bg: '#141719', forest: '#1d2e22', young: '#223527', scrub: '#22311f', grass: '#191d1b', crop: '#1b1d19', built: '#24262b', waste: '#22211f',
-       water: '#16324a', waterLine: '#3b8fd1', wet: '#1f4a44', bldg: '#555b66', bldgLine: '#7d838e', road: '#c9ccd1', roadCase: '#0d0f10', main: '#e0a040', main2: '#d8c070', dirt: '#b58a55',
+       water: '#16324a', waterLine: '#3b8fd1', wet: '#1f4a44', bldg: '#555b66', bldgLine: '#7d838e', road: '#8f959d', roadMid: '#666c74', roadMinor: '#4b5057', roadCase: '#0d0f10', main: '#e0a040', main2: '#d8c070', dirt: '#b58a55',
        path: '#ffd400', rail: '#8a8f96', label: '#e8eaed', halo: '#0d0f10', shade: 0.55, shadeCol: '#000000' },
+  /* „Jak OSM” (podobne barwy do OpenStreetMap Carto): jasny i ciemny */
+  OSML: { name: 'Jak OSM', bg: '#f2efe9', forest: '#add19e', young: '#c2e0b4', scrub: '#c8d7ab', grass: '#cdebb0', crop: '#eef0d5', built: '#e0dfdf', waste: '#e5ddd2',
+       water: '#aad3df', waterLine: '#6fa8dc', wet: '#9fc7b8', bldg: '#d9d0c9', bldgLine: '#c4b6ab', road: '#ffffff', roadMid: '#ffffff', roadMinor: '#ffffff', roadCase: '#c4c0b8', main: '#f9b29c', main2: '#fcd6a4', dirt: '#ac8327',
+       path: '#fa8072', rail: '#707070', label: '#333333', halo: '#ffffff', shade: 0.3, shadeCol: '#4a4030' },
+  OSMD: { name: 'Jak OSM (ciemna)', bg: '#1b1e21', forest: '#22352a', young: '#283d2f', scrub: '#26352a', grass: '#1f2a22', crop: '#21241f', built: '#26282c', waste: '#25231f',
+       water: '#1b3a4b', waterLine: '#4a8fc0', wet: '#1f4440', bldg: '#4a4e55', bldgLine: '#62666e', road: '#7b8088', roadMid: '#646970', roadMinor: '#4c5157', roadCase: '#0f1112', main: '#b97d63', main2: '#b59a6a', dirt: '#8e7040',
+       path: '#c96a5e', rail: '#7d8288', label: '#e3e5e8', halo: '#0f1112', shade: 0.5, shadeCol: '#000000' },
+  /* „Turystyczna”: szlaki i ścieżki na czerwono, lasy wyraźne */
+  TUR: { name: 'Turystyczna', bg: '#f6f4ea', forest: '#bfdca4', young: '#d4e9bf', scrub: '#cde0b5', grass: '#e9f1d6', crop: '#f1ecd8', built: '#e7e1d8', waste: '#e8e0d2',
+       water: '#9ccbe6', waterLine: '#2f7fc4', wet: '#7cb8a4', bldg: '#8b8279', bldgLine: '#6f675f', road: '#fffdf6', roadMid: '#fffdf6', roadMinor: '#fffdf6', roadCase: '#8c867c', main: '#f2a33a', main2: '#f7d66b', dirt: '#8a5a2b',
+       path: '#d11f1f', rail: '#4a4a4a', label: '#222222', halo: '#ffffff', shade: 0.45, shadeCol: '#2f2a1f' },
+  TURD: { name: 'Turystyczna (ciemna)', bg: '#16191b', forest: '#1f3324', young: '#253a29', scrub: '#233220', grass: '#1a201b', crop: '#1c1e1a', built: '#25272b', waste: '#232220',
+       water: '#16324a', waterLine: '#3b8fd1', wet: '#1f4a44', bldg: '#4a4f58', bldgLine: '#6a7079', road: '#7f858d', roadMid: '#60666e', roadMinor: '#474c53', roadCase: '#0d0f10', main: '#c08a3e', main2: '#a8935a', dirt: '#9a7548',
+       path: '#e0413a', rail: '#8a8f96', label: '#e8eaed', halo: '#0d0f10', shade: 0.6, shadeCol: '#000000' },
   C: { name: 'Teren kontrast', bg: '#ffffff', forest: '#d6ead0', young: '#e6f2df', scrub: '#e1eed8', grass: '#ffffff', crop: '#ffffff', built: '#efefef', waste: '#f1ede4',
        water: '#9fd3ff', waterLine: '#0072ce', wet: '#5fb8a6', bldg: '#555555', road: '#ffffff', roadCase: '#333333', main: '#ff8a00', main2: '#ffd34d', dirt: '#7a4a1e',
        path: '#e00000', rail: '#222222', label: '#111111', halo: '#ffffff', shade: 0.6, shadeCol: '#1a1a1a' },
@@ -29,7 +43,7 @@ const W = (a, b) => ['interpolate', ['exponential', 1.6], ['zoom'], 10, a, 16, b
 const WR = (lo, hi) => ['interpolate', ['exponential', 1.6], ['zoom'], 10, ['case', MAIN, lo[0], MAIN2, lo[1], lo[2]], 16, ['case', MAIN, hi[0], MAIN2, hi[1], hi[2]]];
 
 /** styl MapLibre; tiles = adres kafelków BDOT10k, dem = adres kafelków wysokości Terrarium */
-export function bdotStyle(v = 'A', { tiles, dem, glyphs, hier = false } = {}) {
+export function bdotStyle(v = 'A', { tiles, dem, glyphs, hier = false, o = null } = {}) {
   const c = VARIANTS[v] || VARIANTS.A;
   const roadLike = ['==', ['geometry-type'], 'LineString'];
   const st = {
@@ -68,7 +82,7 @@ export function bdotStyle(v = 'A', { tiles, dem, glyphs, hier = false } = {}) {
       { id: 'nazwy', type: 'symbol', source: 'bdot', 'source-layer': 'nazwy', layout: { 'text-field': ['get', 'nazwa'], 'text-font': ['Noto Sans Medium'], 'text-size': ['interpolate', ['linear'], ['zoom'], 9, 11, 14, 16] }, paint: { 'text-color': c.label, 'text-halo-color': c.halo, 'text-halo-width': 2 } },
     ],
   };
-  return hier ? hierRoads(st, c) : st;
+  return o ? applyOpts(st, c, o) : hier ? hierRoads(st, c) : st;
 }
 
 /* ---------- propozycja 5.12.2026: hierarchia dróg i nazw (makieta, ?h=1) ----------
@@ -81,26 +95,30 @@ const R0 = KLASS(['autostr', 'ekspres', 'przyspiesz'], ['a', 's', 'gp']), R1 = K
 const KAT = ['downcase', ['coalesce', ['get', 'kat'], '']];
 const POW = ['any', R2, ['in', 'powiat', KAT]], GMI = ['any', R3, ['in', 'gmin', KAT]];
 const RODZ = ['downcase', ['coalesce', ['get', 'rodzaj'], '']];
-function hierRoads(st, c) {
+function hierRoads(st, c, o = DEFAULT_OPTS) {
+  const k = o.lineW || 1, br = (o.roads ?? 45) / 100, mz = o.minorZoom || 14;
+  const Wk = (a, b) => W(a * k, b * k), WRk = (lo, hi) => WR(lo.map((x) => x * k), hi.map((x) => x * k));
+  const op = (lo) => +(lo + (1 - lo) * br).toFixed(2);   // jasność dróg: suwak 0–100 → krycie linii
   const minor = c.roadMinor || '#5d636c', mid = c.roadMid || '#878d96';
   const DRx = ['all', ['==', ['get', 'k'], 'DR'], ['!', DIRT]];
   const L = (id, minzoom, filter, color, w, extra = {}) => ({ id, type: 'line', source: 'bdot', 'source-layer': 'komunikacja', minzoom, filter, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': color, 'line-width': w, ...extra } });
   const ROADS = [
-    L('h-gruntowe', 13, ['all', ['in', ['get', 'k'], ['literal', ['DR', 'JZ']]], DIRT], c.dirt, W(0.6, 2.2), { 'line-dasharray': [4, 2], 'line-opacity': 0.75 }),
-    L('h-sciezki', 14, ['all', ['==', ['get', 'k'], 'RP'], ['in', 'ścieżk', RODZ]], c.path, W(0.5, 1.6), { 'line-dasharray': [2, 1.5], 'line-opacity': 0.8 }),
-    L('h-rowery', 15, ['all', ['==', ['get', 'k'], 'RP'], ['in', 'rower', RODZ]], mid, W(0.4, 1.2), { 'line-dasharray': [1, 2], 'line-opacity': 0.6 }),
-    L('h-obrys', 15, DRx, c.roadCase, WR([2.6, 2.2, 1.4], [12, 10, 6])),
-    L('h-wewn', 14, ['all', DRx, ['!', ['any', R0, R1, POW, GMI, MAIN, MAIN2]]], minor, W(0.4, 2)),
-    L('h-lokalne', 12.5, ['all', DRx, GMI, ['!', ['any', R0, R1, POW, MAIN, MAIN2]]], mid, W(0.5, 3)),
-    L('h-zbiorcze', 10.5, ['all', DRx, POW, ['!', ['any', R0, R1, MAIN, MAIN2]]], c.road, W(0.6, 4), { 'line-opacity': ['interpolate', ['linear'], ['zoom'], 10.5, 0.55, 13, 1] }),
-    L('h-glowne', 0, ['all', DRx, ['any', R1, MAIN2], ['!', ['any', R0, MAIN]]], c.main2, W(0.9, 6)),
-    L('h-krajowe', 0, ['all', DRx, ['any', R0, MAIN]], c.main, W(1.2, 7.5)),
-  ];
-  const drop = new Set(['sciezki', 'drogi-gruntowe', 'drogi-obrys', 'drogi', 'nazwy']);
+    o.lesne !== false && L('h-gruntowe', mz - 1, ['all', ['in', ['get', 'k'], ['literal', ['DR', 'JZ']]], DIRT], c.dirt, Wk(0.6, 2.2), { 'line-dasharray': [4, 2], 'line-opacity': op(0.45) }),
+    o.chodniki && L('h-chodniki', Math.max(mz, 15), ['all', ['==', ['get', 'k'], 'RP'], ['in', 'alej', RODZ]], mid, Wk(0.3, 1), { 'line-opacity': op(0.3) }),
+    o.sciezki !== false && L('h-sciezki', mz, ['all', ['==', ['get', 'k'], 'RP'], ['in', 'ścieżk', RODZ]], c.path, Wk(0.5, 1.6), { 'line-dasharray': [2, 1.5], 'line-opacity': op(0.55) }),
+    o.sciezki !== false && L('h-rowery', mz + 1, ['all', ['==', ['get', 'k'], 'RP'], ['in', 'rower', RODZ]], mid, Wk(0.4, 1.2), { 'line-dasharray': [1, 2], 'line-opacity': op(0.35) }),
+    L('h-obrys', 15, DRx, c.roadCase, WRk([2.6, 2.2, 1.4], [12, 10, 6]), { 'line-opacity': op(0.4) }),
+    L('h-wewn', mz, ['all', DRx, ['!', ['any', R0, R1, POW, GMI, MAIN, MAIN2]]], minor, Wk(0.4, 2), { 'line-opacity': op(0.35) }),
+    L('h-lokalne', mz - 1.5, ['all', DRx, GMI, ['!', ['any', R0, R1, POW, MAIN, MAIN2]]], mid, Wk(0.5, 3), { 'line-opacity': op(0.4) }),
+    L('h-zbiorcze', 10.5, ['all', DRx, POW, ['!', ['any', R0, R1, MAIN, MAIN2]]], c.road, Wk(0.6, 4), { 'line-opacity': ['interpolate', ['linear'], ['zoom'], 10.5, op(0.3), 13, op(0.5)] }),
+    L('h-glowne', 0, ['all', DRx, ['any', R1, MAIN2], ['!', ['any', R0, MAIN]]], c.main2, Wk(0.9, 6), { 'line-opacity': op(0.6) }),
+    L('h-krajowe', 0, ['all', DRx, ['any', R0, MAIN]], c.main, Wk(1.2, 7.5), { 'line-opacity': op(0.7) }),
+  ].filter(Boolean);
+  const drop = new Set(['sciezki', 'drogi-gruntowe', 'drogi-obrys', 'drogi', ...(o.mniejNazw === false ? [] : ['nazwy'])]);
   const out = [];
   for (const l of st.layers) {
     if (l.id === 'drogi') out.push(...ROADS);
-    if (l.id === 'nazwy') {
+    if (l.id === 'nazwy' && o.mniejNazw !== false) {
       const N = (id, minzoom, f, size) => ({ id, type: 'symbol', source: 'bdot', 'source-layer': 'nazwy', minzoom, filter: f, layout: { 'text-field': ['get', 'nazwa'], 'text-font': ['Noto Sans Medium'], 'text-size': size, 'text-padding': 6 }, paint: { 'text-color': c.label, 'text-halo-color': c.halo, 'text-halo-width': 2 } });
       out.push(N('h-nazwy-czesci', 13.5, ['!', ['any', ['in', 'miasto', RODZ], ['==', RODZ, 'wieś']]], ['interpolate', ['linear'], ['zoom'], 13.5, 11, 16, 13]),
         N('h-nazwy-wsie', 11, ['==', RODZ, 'wieś'], ['interpolate', ['linear'], ['zoom'], 11, 11, 15, 15]),
@@ -116,4 +134,50 @@ export function marshPattern(v = 'A') {
   const x = cv.getContext('2d'); x.strokeStyle = c.wet; x.lineWidth = 1.5;
   for (const y of [4, 12]) { x.beginPath(); x.moveTo(2, y); x.lineTo(n - 2, y); x.stroke(); x.beginPath(); x.moveTo(n / 2, y); x.lineTo(n / 2, y - 3); x.stroke(); }
   return x.getImageData(0, 0, n, n);
+}
+
+/* ---------- gotowe style i ustawienia użytkownika (od 5.12.2026, makieta 4) ----------
+ * Styl = paleta (preset, osobna dla dnia i nocy) + suwaki i warstwy. Wszystko w stylu MapLibre — bez przebudowy kafelków.
+ * Ustawienia zapamiętane osobno dla motywu dziennego i nocnego (localStorage mesar.bdotSt = { noc: {...}, dzien: {...} }). */
+export const PRESETS = {
+  mesar: { name: 'MeSAR', dark: 'B', light: 'A' },
+  osm: { name: 'Jak OSM', dark: 'OSMD', light: 'OSML' },
+  tur: { name: 'Turystyczna', dark: 'TURD', light: 'TUR' },
+  kontrast: { name: 'Kontrast / druk', dark: 'C', light: 'C' },
+};
+export const DEFAULT_OPTS = { preset: 'mesar', roads: 45, minorZoom: 14, lineW: 1, shade: 55, forest: 60, sciezki: true, chodniki: false, lesne: true, budynki: true, bud3d: true, bagna: true, punkty: true, mniejNazw: true };
+const ST_KEY = 'mesar.bdotSt';
+const themeNow = () => (typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dzien' ? 'dzien' : 'noc');
+export function styleOpts(t = themeNow()) {
+  let all = {}; try { all = JSON.parse(localStorage.getItem(ST_KEY) || '{}') || {}; } catch { /* brak */ }
+  return { ...DEFAULT_OPTS, ...(all[t] || {}) };
+}
+export function setStyleOpts(patch, t = themeNow()) {
+  let all = {}; try { all = JSON.parse(localStorage.getItem(ST_KEY) || '{}') || {}; } catch { /* brak */ }
+  all[t] = patch == null ? {} : { ...styleOpts(t), ...patch };
+  localStorage.setItem(ST_KEY, JSON.stringify(all));
+  return styleOpts(t);
+}
+/** wariant palety dla podkładu i motywu: bdotd (jasny) zawsze jasny, inaczej wg motywu */
+export function variantFor(def = {}, t = themeNow(), o = styleOpts(t)) {
+  const p = PRESETS[o.preset] || PRESETS.mesar;
+  return def.light || t === 'dzien' ? p.light : p.dark;
+}
+/** styl podkładu BDOT wg motywu i ustawień użytkownika (maps.js glBase, glmap.js) */
+export function bdotStyleFor(def, urls, t = themeNow()) {
+  const o = styleOpts(t), v = variantFor(def, t, o);
+  return { style: bdotStyle(v, { ...urls, o }), v, o };
+}
+const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const mix = (a, b, f) => '#' + hex(a).map((x, i) => Math.round(x + (hex(b)[i] - x) * f).toString(16).padStart(2, '0')).join('');
+function applyOpts(st, c, o) {
+  const f = Math.max(0, Math.min(1, (o.forest ?? 60) / 100));
+  const st2 = hierRoads(st, c, o);
+  const off = new Set([...(o.budynki === false ? ['budynki', 'budynki-obrys'] : []), ...(o.bagna === false ? ['bagna'] : []), ...(o.punkty === false ? ['punkty', 'punkty-opis'] : [])]);
+  st2.layers = st2.layers.filter((l) => !off.has(l.id)).map((l) => {
+    if (l.id === 'las') return { ...l, paint: { ...l.paint, 'fill-color': ['case', YOUNG, mix(c.bg, c.young, 0.4 + 0.6 * f), mix(c.bg, c.forest, 0.4 + 0.6 * f)] } };
+    if (l.id === 'cieniowanie') return { ...l, paint: { ...l.paint, 'hillshade-exaggeration': +(((o.shade ?? 55) / 100) * 0.9).toFixed(2) } };
+    return l;
+  });
+  return st2;
 }

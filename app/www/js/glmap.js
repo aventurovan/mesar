@@ -10,7 +10,7 @@
  * Podkład i nakładki z maps.js (BASES / OVERLAYS) → źródła rastrowe (kafelki XYZ i WMS przez protokół mesar:// z pamięcią offline)
  * albo mapa wektorowa BDOT10k (mapstyle.js). Wymaga window.maplibregl (index.html wczytuje go przy włączonej nowej mapie). */
 import { BASES, applyLayers as mapsApplyLayers, glSetup, glUrls } from './maps.js';
-import { bdotStyle, marshPattern } from './mapstyle.js';
+import { bdotStyleFor, styleOpts, marshPattern } from './mapstyle.js';
 
 const Z = 1;   // Leaflet z = MapLibre z + 1
 const ll = (a) => (Array.isArray(a) ? { lat: a[0], lng: a[1] } : a.lng != null ? a : { lat: a.lat, lng: a.lon });
@@ -117,7 +117,7 @@ export class GLMap {
     if (on) {
       if (!gl.getSource('dem3d')) gl.addSource('dem3d', { type: 'raster-dem', tiles: [U.dem], encoding: 'terrarium', tileSize: 256, maxzoom: 13 });
       if (!gl.getSource('bud3d')) gl.addSource('bud3d', { type: 'vector', tiles: [U.bdot], minzoom: 8, maxzoom: 15 });
-      if (!gl.getLayer('bud3d')) gl.addLayer({ id: 'bud3d', type: 'fill-extrusion', source: 'bud3d', 'source-layer': 'budynki', minzoom: 14, paint: {
+      if (styleOpts().bud3d === false) { if (gl.getLayer('bud3d')) gl.removeLayer('bud3d'); } else if (!gl.getLayer('bud3d')) gl.addLayer({ id: 'bud3d', type: 'fill-extrusion', source: 'bud3d', 'source-layer': 'budynki', minzoom: 14, paint: {
         'fill-extrusion-color': '#b9b2a8', 'fill-extrusion-opacity': 0.9, 'fill-extrusion-base': 0,
         'fill-extrusion-height': ['*', 3.2, ['max', 1, ['to-number', ['coalesce', ['get', 'kond'], 1], 1]]] } }, this._before());
       gl.setTerrain({ source: 'dem3d', exaggeration: 1.4 });
@@ -144,7 +144,7 @@ export class GLMap {
   _before() { return this.gl.getLayer('s-fill') ? 's-fill' : undefined; }
   _dropGpu(l) { for (const id of (l.__glIds || []).slice().reverse()) if (this.gl.getLayer(id)) this.gl.removeLayer(id); for (const id of l.__glSrc || []) if (this.gl.getSource(id)) this.gl.removeSource(id); l.__glIds = []; l.__glSrc = []; }
   _vectorBase(l) {
-    const U = glUrls(), st = bdotStyle(l.__glBaseDef.variant, { tiles: U.bdot, dem: U.dem, glyphs: U.glyphs }), p = 'v' + (l.__glId ||= ++seq) + '-';
+    const U = glUrls(), st = bdotStyleFor(l.__glBaseDef, { tiles: U.bdot, dem: U.dem, glyphs: U.glyphs }).style, p = 'v' + (l.__glId ||= ++seq) + '-';
     l.__glIds = []; l.__glSrc = [];
     for (const [k, src] of Object.entries(st.sources)) { this.gl.addSource(p + k, src); l.__glSrc.push(p + k); }
     for (const x of st.layers) { const id = p + x.id; this.gl.addLayer({ ...x, id, ...(x.source ? { source: p + x.source } : {}) }, this._before()); l.__glIds.push(id); }

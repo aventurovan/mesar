@@ -21,8 +21,8 @@ const DOM = /^app\./.test(location.hostname) ? location.hostname.replace(/^app\.
 export const MESAR_TILES = `https://api.${DOM}/tiles`;
 const wms = (url, layers, extra = {}) => ({ kind: 'wms', url, opts: { layers, format: 'image/png', transparent: !!extra.transparent, version: '1.3.0', crs: extra.crs || L.CRS.EPSG4326, ...extra } });
 export const BASES = {
-  osm: { name: 'OpenStreetMap', kind: 'xyz', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', max: 19, dark: true, attr: '© OpenStreetMap' },
-  osmm: { name: 'OpenStreetMap MeSAR (offline)', kind: 'xyz', url: `${MESAR_TILES}/mapa/{z}/{x}/{y}.png`, max: 17, dark: true, offline: true, fallback: 'osm', attr: '© OpenStreetMap' },
+  osm: { name: 'OpenStreetMap', kind: 'xyz', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', max: 19, dark: true, themed: true, attr: '© OpenStreetMap' },
+  osmm: { name: 'OpenStreetMap MeSAR (offline)', kind: 'xyz', url: `${MESAR_TILES}/mapa/{z}/{x}/{y}.png`, max: 17, dark: true, themed: true, offline: true, fallback: 'osm', attr: '© OpenStreetMap' },
   topo: { name: 'Topograficzna GUGiK', ...wms(`${GUGIK}/img/guest/TOPO/MapServer/WMSServer`, 'Raster'), max: 18, dark: false, gugik: true, attr: 'GUGiK' },
   topom: { name: 'Topograficzna MeSAR (szybka)', kind: 'xyz', url: `${MESAR_TILES}/topo/{z}/{x}/{y}.jpg`, max: 17, dark: false, gugik: true, fallback: 'topo', attr: 'GUGiK' },
   orto: { name: 'Ortofotomapa', ...wms(`${GUGIK}/PZGIK/ORTO/WMS/StandardResolution`, 'Raster', { crs: L.CRS.EPSG3857 }), max: 19, dark: false, photo: true, gugik: true, attr: 'GUGiK' },
@@ -184,7 +184,9 @@ const CachedWMS = L.TileLayer.WMS.extend({ createTile: cachedCreateTile });
 
 /* podkład do oglądania: każdy poza zdjęciami (orto, Esri) jest ciemny — odwrócone jasności, barwy obrócone o 180°
  * (Leaflet: klasa .basedark w app.css, nowa mapa: DARK_RASTER w glmap.js). Wydruk bierze makeTileLayer — jasny. */
-export const baseTileLayer = (def, extra = {}) => makeTileLayer(def, def.photo || def.kind === 'maplibre' ? extra : { className: 'basedark', dark: true, ...extra });
+/* OSM (themed): ciemny tylko w motywie nocnym, w dziennym jasny jak w oryginale (od 5.12.2026) */
+const isDay = () => typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dzien';
+export const baseTileLayer = (def, extra = {}) => makeTileLayer(def, def.photo || def.kind === 'maplibre' || (def.themed && isDay()) ? extra : { className: 'basedark', dark: true, ...extra });
 export function makeTileLayer(def, extra = {}) {
   if (def.kind === 'xyz') return new CachedXYZ(def.url.replace('{key}', mapyKey()).replace('{aip}', aipKey()), { maxZoom: 20, maxNativeZoom: def.max, fallback: def.fallback, ...extra });
   if (def.kind === 'wms') return new CachedWMS(def.url, { ...def.opts, maxZoom: 20, maxNativeZoom: def.max || 19, minZoom: def.minZoom || 0, ...extra });
@@ -270,7 +272,7 @@ function glBase(def) {
     L.LayerGroup.prototype.onAdd.call(this, m); alive = true;
     glLoad().then((S) => {
       if (!alive) return;
-      const style = S.bdotStyle(def.variant, { tiles: GL_TILES(), dem: GL_DEM(), glyphs: GLYPHS() });
+      const style = S.bdotStyleFor(def, { tiles: GL_TILES(), dem: GL_DEM(), glyphs: GLYPHS() }).style;
       inner = L.maplibreGL({ style, interactive: false, attribution: def.attr });
       inner.addTo(this);
       const gl = inner.getMaplibreMap && inner.getMaplibreMap();
@@ -515,7 +517,7 @@ export function applyLayers(map, holder) {
   if (base.needsKey && !mapyKey()) base = BASES.osm;
   const bl = baseTileLayer(base);
   if (bl) { bl.addTo(map); holder.list.push(bl); }
-  document.documentElement.dataset.basemap = base.light || (base.photo && base.kind !== 'maplibre') ? 'photo' : 'dark';
+  document.documentElement.dataset.basemap = base.light || (base.photo && base.kind !== 'maplibre') || (base.themed && isDay()) ? 'photo' : 'dark';
   for (const k of cfg.over || []) {
     if (k.startsWith('user:')) { const u = userLayers().find((x) => 'user:' + x.id === k); if (u) { const l = userLayer(u); l.addTo(map); holder.list.push(l); } continue; }
     const d = OVERLAYS[k]; if (!d) continue;
