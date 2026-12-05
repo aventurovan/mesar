@@ -10,7 +10,7 @@
  * Podkład i nakładki z maps.js (BASES / OVERLAYS) → źródła rastrowe (kafelki XYZ i WMS przez protokół mesar:// z pamięcią offline)
  * albo mapa wektorowa BDOT10k (mapstyle.js). Wymaga window.maplibregl (index.html wczytuje go przy włączonej nowej mapie). */
 import { BASES, applyLayers as mapsApplyLayers, glSetup, glUrls } from './maps.js';
-import { bdotStyleFor, styleOpts, marshPattern } from './mapstyle.js';
+import { bdotStyleFor, styleOpts, marshPattern, BLDG3D_DEFAULT } from './mapstyle.js';
 
 const Z = 1;   // Leaflet z = MapLibre z + 1
 const ll = (a) => (Array.isArray(a) ? { lat: a[0], lng: a[1] } : a.lng != null ? a : { lat: a.lat, lng: a.lon });
@@ -118,8 +118,9 @@ export class GLMap {
       if (!gl.getSource('dem3d')) gl.addSource('dem3d', { type: 'raster-dem', tiles: [U.dem], encoding: 'terrarium', tileSize: 256, maxzoom: 13 });
       if (!gl.getSource('bud3d')) gl.addSource('bud3d', { type: 'vector', tiles: [U.bdot], minzoom: 8, maxzoom: 15 });
       if (styleOpts().bud3d === false) { if (gl.getLayer('bud3d')) gl.removeLayer('bud3d'); } else if (!gl.getLayer('bud3d')) gl.addLayer({ id: 'bud3d', type: 'fill-extrusion', source: 'bud3d', 'source-layer': 'budynki', minzoom: 14, paint: {
-        'fill-extrusion-color': '#b9b2a8', 'fill-extrusion-opacity': 0.9, 'fill-extrusion-base': 0,
+        'fill-extrusion-color': styleOpts().bldg3d || BLDG3D_DEFAULT, 'fill-extrusion-opacity': 0.9, 'fill-extrusion-base': 0,
         'fill-extrusion-height': ['*', 3.2, ['max', 1, ['to-number', ['coalesce', ['get', 'kond'], 1], 1]]] } }, this._before());
+      if (gl.getLayer('bud3d')) gl.setPaintProperty('bud3d', 'fill-extrusion-color', styleOpts().bldg3d || BLDG3D_DEFAULT);   // zmiana koloru z panelu stylu
       gl.setTerrain({ source: 'dem3d', exaggeration: 1.4 });
       try { gl.setSky({ 'sky-color': '#9cc9ef', 'horizon-color': '#dfeefa', 'fog-color': '#dfeefa', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.5, 'fog-ground-blend': 0.6 }); } catch { /* starsze MapLibre */ }
       if (gl.getPitch() < 30) gl.easeTo({ pitch: 60, duration: 600 });

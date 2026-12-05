@@ -611,3 +611,5 @@ body.pocket #map, body.pocket .leaflet-container, body.pocket .maplibregl-map { 
 .maplegend .legi, .legprev .legi { display: flex; align-items: center; gap: 10px; margin: 3px 0; }
 .legsq { display: inline-block; width: 30px; height: 14px; border-radius: 3px; border: 1px solid rgba(127,127,127,.4); flex: none; }
 .legprev { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; padding: 8px 10px; border-radius: 12px; background: var(--bg); border: 1px solid var(--bord); font-size: 12px; }
+.bldsw { width: 34px; height: 30px; border-radius: 8px; border: 2px solid var(--bord); font-size: 10px; color: var(--muted); cursor: pointer; }
+.bldsw.on { border-color: var(--acc); box-shadow: 0 0 0 2px var(--acc-t); }

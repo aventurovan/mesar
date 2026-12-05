@@ -7,7 +7,8 @@ Warstwy w kafelkach (pole k = dwuliterowy kod klasy BDOT10k, np. LZ las, WP woda
   komunikacja OT_SK**_L (drogi, jezdnie, ciągi piesze, tory…)                 od z9
   wody       OT_SW**_L  (rzeki i strumienie, kanały, rowy)                     od z10
   nazwy      OT_ADMS_P  (miejscowości)                                         od z8
-Atrybuty skrócone: rodzaj, kat (kategoria), klasa, naw (materiał nawierzchni), nazwa, kond (kondygnacje), fun (funkcja ogólna).
+Atrybuty skrócone: rodzaj, kat (kategoria), klasa, naw (materiał nawierzchni), nazwa, kond (kondygnacje), fun (funkcja ogólna),
+  nr (numer drogi), szer (szerokość nawierzchni, m), pol (położenie: most, tunel), ul (ulica: cecha + nazwa z TERYT ULIC).
 Raport (log i raport.json): pola w paczkach i liczba obiektów dla każdej pary (k, rodzaj) — z niego dopasowujemy styl i „Teren”.
 
   python3 tools/tiles/bdot.py --woj 24 --out out
@@ -33,7 +34,10 @@ LAYERS = [  # (wzorzec klasy, warstwa w kafelkach, minzoom)
 FIELDS = [  # (wzorzec nazwy pola BDOT, krótka nazwa)
     (r'^rodzaj', 'rodzaj'), (r'^kategoriazarz', 'kat'), (r'^klasa', 'klasa'), (r'^material', 'naw'), (r'^nazwa$', 'nazwa'),
     (r'kondygn', 'kond'), (r'^funogol', 'fun'),
+    (r'^numerdrogi$', 'nr'), (r'^szerokoscnawierzchni$', 'szer'), (r'^polozenie$', 'pol'),   # numer drogi (S52, DK…), szerokość jezdni [m], położenie (most, tunel)
 ]
+# nazwa ulicy z TERYT ULIC (jezdnie, ciągi piesze): „ul. Mickiewicza”, „al. Andersa” — cecha + główna część nazwy (5.12.2026)
+UL = ('ulicacecha', 'ulicanazwa1')
 
 def sh(cmd, check=True):
     r = subprocess.run(cmd, capture_output=True, text=True)
@@ -88,6 +92,10 @@ def collect(woj, pows, tmp, gpkg, report):
                         f = next((x for x in flds if re.search(fp, x, re.I)), None)
                         if f and short not in [s for _, s in sel]: sel.append((f, short))
                     cols = ', '.join(f'"{f}" AS {s}' for f, s in sel)
+                    uf = [next((x for x in flds if x.lower() == u), None) for u in UL]
+                    if uf[1]:
+                        ul = f"NULLIF(TRIM(COALESCE(\"{uf[0]}\", '') || ' ' || COALESCE(\"{uf[1]}\", '')), '')" if uf[0] else f'"{uf[1]}"'
+                        cols += (', ' if cols else '') + ul + ' AS ul'
                     sql = f'SELECT "{geom}", \'{k}\' AS k{", " + cols if cols else ""} FROM "{lay}"'
                     first = not os.path.exists(gpkg)
                     # -addfields: pierwsza warstwa źródłowa ustala kolumny celu; bez niego kat i klasa dróg (OT_SKDR) gubiły się, gdy

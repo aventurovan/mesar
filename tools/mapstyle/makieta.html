@@ -5,13 +5,20 @@
 <style>html,body,#m{margin:0;height:100%}</style></head>
 <body><div id="m"></div>
 <script src="/node_modules/maplibre-gl/dist/maplibre-gl.js"></script>
+<script src="/node_modules/pmtiles/dist/pmtiles.js"></script>
 <script type="module">
 import { bdotStyle, marshPattern, legendItems, DEFAULT_OPTS, VARIANTS } from '/app/www/js/mapstyle.js';
 const q = new URLSearchParams(location.search), v = q.get('v') || 'A';
-const map = new maplibregl.Map({ container: 'm', style: bdotStyle(v, { hier: q.get('h') === '1', o: q.get('o') ? { ...DEFAULT_OPTS, ...JSON.parse(q.get('o')) } : null, tiles: 'https://api.mesar.pl/tiles/bdot/{z}/{x}/{y}.pbf', dem: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png' }),
+/* ?pm=/test.pmtiles — testowe kafelki z pliku (workflow: wejście bdot), zamiast serwera */
+if (q.get('pm')) maplibregl.addProtocol('pmtiles', new pmtiles.Protocol().tile);
+const TILES = q.get('pm') ? 'pmtiles://' + location.origin + q.get('pm') + '/{z}/{x}/{y}' : 'https://api.mesar.pl/tiles/bdot/{z}/{x}/{y}.pbf';
+const map = new maplibregl.Map({ container: 'm', style: bdotStyle(v, { hier: q.get('h') === '1', o: q.get('o') ? { ...DEFAULT_OPTS, ...JSON.parse(q.get('o')) } : null, tiles: TILES, dem: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png' }),
   center: [+q.get('lon') || 19.0, +q.get('lat') || 49.8], zoom: +q.get('z') || 14, pitch: +q.get('pitch') || 0, attributionControl: { compact: false }, preserveDrawingBuffer: true, fadeDuration: 0 });
 map.on('styleimagemissing', (e) => { if (e.id.startsWith('bagno-')) map.addImage(e.id, marshPattern(e.id.slice(6))); });
 map.on('error', (e) => { window.__err = (window.__err || []).concat(String(e.error && e.error.message || e)); });
+/* ?b3d=kolor — budynki 3D jak w aplikacji (glmap.set3D) */
+if (q.get('b3d')) map.on('load', () => map.addLayer({ id: 'bud3d', type: 'fill-extrusion', source: 'bdot', 'source-layer': 'budynki', minzoom: 14, paint: {
+  'fill-extrusion-color': q.get('b3d'), 'fill-extrusion-opacity': 0.9, 'fill-extrusion-height': ['*', 3.2, ['max', 1, ['to-number', ['coalesce', ['get', 'kond'], 1], 1]]] } }));
 map.once('idle', () => { window.__idle = true; });
 window.__map = map;
 /* legenda (makieta przycisku „Legenda”): ?leg=1 */

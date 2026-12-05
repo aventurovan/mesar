@@ -26,7 +26,7 @@ import { store, esc, ago, distBearing, fmtDist } from './util.js';
 import { exportMyGpx, exportAllGpx, exportReport, exportTaskCard, exportTeamCard, saveFile, gpx } from './export.js';
 import { glMap } from './glmap.js';
 import { baseTileLayer, setRescVec, rescVecOn, bdotCovers, baseForTheme, BASES, makeTileLayer, OVERLAYS, mapCfg, setMapCfg, mapyKey, applyLayers, setSimpleMaps, overlaysFor, overlayOpacity, overlayHasOpacity, OVERLAY_GROUPS, ASPECT_LEGEND, DOLY_LEGEND, elevAt, tileCount, tileClear, downloadArea, estimateTiles, OFFLINE_KEYS, SLOPE_LEGEND, userLayers, addUserLayer, removeUserLayer, parseGeoFile , getText } from './maps.js';
-import { PRESETS, styleOpts, setStyleOpts, legendItems, variantFor } from './mapstyle.js';
+import { PRESETS, styleOpts, setStyleOpts, legendItems, variantFor, BLDG_COLORS, BLDG3D_DEFAULT } from './mapstyle.js';
 import { archiveNow, listArchive, getArchive, delArchive, withArchived, snapshot as akSnap, kpis as akKpis } from './archive.js';
 import { net, NS, netSend, netOn, startNet, stopNet, setNet, netUrl, netEnabled } from './net.js';
 import { loadConditions, lastConditions, windChill, dirName, sunInfo } from './imgw.js';
@@ -518,6 +518,7 @@ function styleSection() {
   return `<div class="row between"><button class="stbtn" style="font-size:13px;flex:none;width:auto;padding:8px 14px" id="stBack">‹ Warstwy</button><span class="t12 muted">dla trybu ${t}</span></div>
     <div class="sec">Gotowy styl</div><div class="grid2" style="gap:8px">${Object.entries(PRESETS).map(([k, p]) => `<button class="stbtn ${o.preset === k ? 'on' : ''}" style="font-size:13px" data-preset="${k}">${p.name}</button>`).join('')}</div>
     <div class="sec">Kolory i drogi</div><div class="col" style="gap:8px">${ST_SLIDERS.map(([k, n, a, b, st, f]) => `<label class="col" style="gap:2px"><span class="row between t13"><span>${n}</span><span class="muted" data-stv="${k}">${f(o[k])}</span></span><input type="range" min="${a}" max="${b}" step="${st}" value="${o[k]}" data-st="${k}"></label>`).join('')}</div>
+    <div class="sec">Kolor budynków</div>${[['bldg', '2D (płaskie)'], ['bldg3d', '3D']].map(([k, n]) => `<div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><span class="t12 muted" style="width:86px">${n}</span>${BLDG_COLORS.map(([col, nm]) => `<button class="bldsw ${(o[k] || '') === col ? 'on' : ''}" data-bld="${k}:${col}" title="${nm}" aria-label="Budynki ${n}: ${nm}" style="background:${col || (k === 'bldg3d' ? BLDG3D_DEFAULT : 'transparent')}">${col ? '' : 'styl'}</button>`).join('')}</div>`).join('')}
     <div class="sec">Warstwy mapy</div><div class="grid2" style="gap:8px">${ST_TOGGLES.map(([k, n]) => `<button class="stbtn ${o[k] ? 'on' : ''}" style="font-size:13px" data-stt="${k}">${n}</button>`).join('')}</div>
     <div class="sec">Podgląd</div><div class="legprev" id="stPrev">${legendHtml(true)}</div>
     <div class="t12 muted">Poziomice są osobną nakładką (Nakładki → Teren). Zmiany widać od razu, mapa nie jest pobierana od nowa.</div>
@@ -565,6 +566,7 @@ function layerSheet() {
       el.querySelector('#stBack').onclick = el.querySelector('#stDone').onclick = () => { lyStyle = false; draw(); };
       el.querySelector('#stReset').onclick = () => { setStyleOpts(null); applyMapLayers(); draw(); };
       el.querySelectorAll('[data-preset]').forEach((b) => (b.onclick = () => { live({ preset: b.dataset.preset }); draw(); }));
+      el.querySelectorAll('[data-bld]').forEach((b) => (b.onclick = () => { const [k, col] = b.dataset.bld.split(':'); live({ [k]: col }); draw(); }));
       el.querySelectorAll('[data-stt]').forEach((b) => (b.onclick = () => { live({ [b.dataset.stt]: !styleOpts()[b.dataset.stt] }); draw(); }));
       el.querySelectorAll('[data-st]').forEach((r) => (r.oninput = () => { const k = r.dataset.st, d = ST_SLIDERS.find((x) => x[0] === k); el.querySelector(`[data-stv="${k}"]`).textContent = d[5](r.value); live({ [k]: +r.value }); }));
       return;
