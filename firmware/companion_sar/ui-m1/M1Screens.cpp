@@ -320,7 +320,7 @@ void home2(Adafruit_GFX& g, const Hdr& h, bool action, uint16_t act_no, const ch
   char ln[2][40]; int n = wrap(&M1_B13, msg ? msg : "", 190, ln, 2);
   if (n == 1) text(g, 100, 158, &M1_B13, ln[0], 1);
   else if (n >= 2) { text(g, 100, 150, &M1_B13, ln[0], 1); text(g, 100, 166, &M1_B13, ln[1], 1); }
-  bar2(g, "Menu", "3 s · SOS");
+  bar2(g, "Menu", "Sektor·SOS");
 }
 /* makieta 5.12.2026: ekran „Twój sektor” (▼ dwa razy na ekranie głównym). Strzałka do sektora: w ruchu względem kierunku
  * marszu z GPS (góra ekranu = kierunek marszu), w miejscu strona świata. W sektorze: odległość do najbliższej granicy. */

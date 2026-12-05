@@ -703,7 +703,7 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - Wszędzie w aplikacji i na ekranach radia: „Baza”, „do bazy”, „Przekaźnik bazy”, „Puls bazy”, „Dowódca (baza)”, „Telefon z bazy”. W kodzie zostają nazwy techniczne (`car`, `sar_car`, tryb przekaźnika `sar mode car`, `data-lm="woz"`).
 
 ## Do następnego wydania firmware (zbiorczo)
-- **Ekran M1 (makieta 5.12.2026):** zamiast „Loading…” logo MeSAR z wersją fw; ekran główny bez kółka ze strzałką: „AKCJA 777” + status, nazwa akcji (z telefonu przez Bluetooth, nowa zmienna `sar_name`), „do bazy 1,2 km SW”, „radio 3 min · tel. ok”. Funkcje `home2`/`boot` w M1Screens.cpp — do podpięcia po akceptacji. Teksty „baza” już w źródłach firmware.
+- **Ekran M1 (makieta 5.12.2026):** zamiast „Loading…” logo MeSAR z wersją fw; ekran główny bez kółka ze strzałką: „AKCJA 777” + status, nazwa akcji (z telefonu przez Bluetooth, nowa zmienna `sar_name`), „do bazy 1,2 km SW”, „radio 3 min · tel. ok”. Funkcje `home2`/`boot` w M1Screens.cpp — do podpięcia po akceptacji. Ekran **„Twój sektor”** (`sector2`): na głównym **● krótko** = sektor (● 3 s dalej SOS), ▼ = Menu; na ekranie sektora ▼ = wróć. Pokazuje S-xx i zespół, „POZA SEKTOREM — idź” / „JESTEŚ W SEKTORZE”, strzałkę do sektora (w ruchu względem marszu z GPS, w miejscu strona świata), odległość do sektora albo do najbliższej granicy — liczone w radiu, działa bez telefonu. Teksty „baza” już w źródłach firmware.
 - **Tryb awaryjny SF9** (zaplanowane 5.12.2026, wszystkie urządzenia LoRa MeSAR: M1, Wio, XIAO, RAK repeater, przekaźnik wozu):
   - dowódca wysyła ramkę PRZEŁĄCZ PRESET (0x0b) kilka razy; radia przełączają się po ok. 10 s razem;
   - na SF9 dowódca robi „Ping wszystkich” — widać, kto przeszedł;
