@@ -24,7 +24,8 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq gdal-bin
           W=$(echo '${{ inputs.bdot }}' | cut -d: -f1); P=$(echo '${{ inputs.bdot }}' | cut -d: -f2)
           python3 tools/tiles/bdot.py --woj $W --powiaty $P --out out --max-mb 2000
-          cp out/tmp/${W}_full.pmtiles test.pmtiles && ls -la test.pmtiles
+          F=$(python3 -c "import json;print(json.load(open('out/bdot/$W.entry.json'))['parts'][0]['file'])")
+          cp "out/bdot/$F" test.pmtiles && ls -la test.pmtiles
       - run: OUT=$RUNNER_TEMP/makieta python tools/mapstyle/shots.py
         env: { PLACES: '${{ inputs.places }}', VARS: '${{ inputs.vars }}', W: '${{ inputs.w }}', H: '${{ inputs.h }}', PM: "${{ inputs.bdot != '' && '/test.pmtiles' || '' }}" }
       - uses: actions/upload-artifact@v4
