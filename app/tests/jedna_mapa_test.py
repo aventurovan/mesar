@@ -51,7 +51,7 @@ with sync_playwright() as p:
         box = c.evaluate("""() => { const el = [...document.querySelectorAll('.leaflet-overlay-pane path.leaflet-interactive')].find((x) => x.getAttribute('fill-opacity') && x.getBBox().width > 40); if (!el) return null; const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }""")
         assert box, f'{mode}: brak sektora na mapie'
         c.mouse.click(box[0], box[1]); c.wait_for_timeout(700)
-        assert c.locator('.secpop [data-sp]').count() == 6, f'{mode}: brak okienka sektora'
+        assert c.locator('.secpop [data-sp]').count() == 8, f'{mode}: brak okienka sektora'
     c.screenshot(path=os.path.join(OUT, 'jedna_mapa_sektor.png'))
     c.click('.secpop [data-sp=pok]'); c.wait_for_timeout(900)
     assert c.locator('.rail button.on').get_attribute('data-go') == 'pokrycie'

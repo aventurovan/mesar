@@ -23,10 +23,11 @@ import { fmtLL, parseGrid, toUTM, fromUTM, COORD_FMTS, corridorSectors, areaHa a
 import { demo, startDemo, stopDemo, DEMO_BASE } from './demo.js';
 import { gps, G, startPhone, setMode as setGpsMode, enableWioGps, openSettings, status as gpsStatus } from './gps.js';
 import { store, esc, ago, distBearing, fmtDist } from './util.js';
-import { exportMyGpx, exportAllGpx, exportReport, exportTaskCard, exportTeamCard } from './export.js';
+import { exportMyGpx, exportAllGpx, exportReport, exportTaskCard, exportTeamCard, saveFile, gpx } from './export.js';
 import { glMap } from './glmap.js';
-import { setRescVec, rescVecOn, bdotCovers, baseForTheme, BASES, makeTileLayer, OVERLAYS, mapCfg, setMapCfg, mapyKey, applyLayers, setSimpleMaps, overlaysFor, overlayOpacity, overlayHasOpacity, OVERLAY_GROUPS, ASPECT_LEGEND, DOLY_LEGEND, elevAt, tileCount, tileClear, downloadArea, estimateTiles, OFFLINE_KEYS, SLOPE_LEGEND, userLayers, addUserLayer, removeUserLayer, parseGeoFile , getText } from './maps.js';
+import { baseTileLayer, setRescVec, rescVecOn, bdotCovers, baseForTheme, BASES, makeTileLayer, OVERLAYS, mapCfg, setMapCfg, mapyKey, applyLayers, setSimpleMaps, overlaysFor, overlayOpacity, overlayHasOpacity, OVERLAY_GROUPS, ASPECT_LEGEND, DOLY_LEGEND, elevAt, tileCount, tileClear, downloadArea, estimateTiles, OFFLINE_KEYS, SLOPE_LEGEND, userLayers, addUserLayer, removeUserLayer, parseGeoFile , getText } from './maps.js';
 import { PRESETS, styleOpts, setStyleOpts } from './mapstyle.js';
+import { archiveNow, listArchive, getArchive, delArchive, withArchived, snapshot as akSnap, kpis as akKpis } from './archive.js';
 import { net, NS, netSend, netOn, startNet, stopNet, setNet, netUrl, netEnabled } from './net.js';
 import { loadConditions, lastConditions, windChill, dirName, sunInfo } from './imgw.js';
 import { loadMeteo, lastMeteo, nowRow, next as meteoNext, bsp, BSP_LVL, wmo } from './meteo.js';
@@ -297,7 +298,7 @@ function holdButton(el, ms, fn) {
 const TABS_R = [['mapa', 'Mapa', IC.map], ['meldunki', 'Meldunki', IC.msg], ['punkt', 'Punkty', IC.pin], ['start', 'Menu', IC.menu]];
 /* jedna mapa: Ludzie, Sektory, Tropy, Pokrycie i Dziennik to tryby tej samej strony (listwa z lewej), nie osobne zakładki */
 const MAPTABS = ['mapa', 'sektory', 'znaleziska', 'pokrycie', 'cele', 'teren'];
-const DTABS = [['pulpit', 'Pulpit'], ['wywiad', 'Wywiad'], ['@mapa', 'Mapa'], ['dziennik', 'Dziennik'], ['zespoly', 'Zespoły'], ['zadania', 'Zadania'], ['lacznosc', 'Łączność'], ['warunki', 'Warunki']];
+const DTABS = [['pulpit', 'Pulpit'], ['akcje', 'Akcje'], ['wywiad', 'Wywiad'], ['@mapa', 'Mapa'], ['dziennik', 'Dziennik'], ['zespoly', 'Zespoły'], ['zadania', 'Zadania'], ['lacznosc', 'Łączność'], ['warunki', 'Warunki']];
 /** współrzędne w formacie wybranym w Ustawieniach (DD / DMS / UTM / MGRS) */
 const ll = (lat, lon) => fmtLL(lat, lon, store.get('coordFmt', 'dd'));
 /* inspektor punktu: wybrany format + drugi układ (WGS 84 dla aplikacji, PUWG 1992 dla Policji, PSP, GOPR) */
@@ -391,7 +392,8 @@ function ensureMap(el) {
   layers = L.layerGroup().addTo(map);
   terLayer = L.layerGroup().addTo(map); terDraw();
   map.on('zoomend', () => { if (me.isCmd && oneMap()) updateMap(); });
-  if (GL_MAP) { window.mesarMap = map; if (me.isCmd && innerWidth >= 900 && store.get('gl3d', false)) map.set3D(true); }   // telefon dowódcy: 3D tylko na życzenie (menu Narzędzia)   // nowa mapa: dostęp z testów i konsoli; widok 3D zapamiętany
+  window.mesarMap = map;
+  if (GL_MAP) { if (me.isCmd && innerWidth >= 900 && store.get('gl3d', false)) map.set3D(true); }   // telefon dowódcy: 3D tylko na życzenie (menu Narzędzia)   // nowa mapa: dostęp z testów i konsoli; widok 3D zapamiętany
   if (map.getBearing) map.on('rotate', () => { const ic = document.getElementById('northIc'); if (ic) ic.style.transform = `rotate(${-map.getBearing()}deg)`; const b = ic && ic.closest('button'); if (b) b.classList.toggle('on', Math.abs(map.getBearing()) > 1 || map.gl.getPitch() > 1); });
   map.on('moveend', () => { if (me.isCmd && (drawPts || linePts || areaPts)) loadSnap(); });
   map.on('click', (e) => {
@@ -402,7 +404,8 @@ function ensureMap(el) {
     else if (me.isCmd && dtab === 'teren' && TR.pick) terPick(e.latlng);
     else if (areaPts && areaPts.length < 20) { areaPts.push(snapLL(e.latlng)); splitPrev = null; updateMap(); renderSide(); }
     else if (linePts && linePts.length < 40) { linePts.push(snapLL(e.latlng)); updateMap(); renderSide(); }
-    else if (drawPts && drawPts.length < SEC_MAX) { drawPts.push(snapLL(e.latlng)); updateMap(); renderSide(); }
+    else if (drawPts && drawPts.length >= 3 && map.latLngToContainerPoint([drawPts[0].lat, drawPts[0].lon]).distanceTo(e.containerPoint) < 16) newSecSheet();   // klik w pierwszy narożnik = koniec rysowania
+    else if (drawPts && drawPts.length < SEC_MAX) { drawPts.push(snapLL(e.latlng)); updateMap(); renderSide(); if (drawPts.length === SEC_MAX) newSecSheet(); }
     else if (me.isCmd && dtab === 'wywiad') setLkp(e.latlng.lat, e.latlng.lng);
   });
   if (!keepView && !lastView && !me.isCmd && pos.lat != null && !A.action) map.setView([pos.lat, pos.lon], 16);
@@ -2432,18 +2435,68 @@ function areaHa(pts) {
   return Math.abs(a) / 2 / 10000;
 }
 /* okienko po kliknięciu w sektor — to samo w każdym trybie mapy */
-function secPopup(no, ll) {
+/* Makieta 3: szybkie menu po kliknięciu sektora na mapie — przydział zespołu i status od ręki, reszta skokiem do właściwej zakładki */
+function secPopup(no, ll, mode = '') {
   const s = A.sectors.get(no); if (!s || !map) return;
-  const pct = Math.round(coverage(s)), jump = (tab, then) => { map.closePopup(); selSector = no; edit = null; if (dtab !== tab) go(tab); selSector = no; if (tab === 'sektory') render(true); if (then) setTimeout(then, 60); };
+  const pct = Math.round(coverage(s)), t = A.tasks.get(no), [tst] = taskState(t);
+  const jump = (tab, then) => { map.closePopup(); selSector = no; edit = null; if (tab === 'zadania') { taskSel = no; taskDraft = null; } if (dtab !== tab) go(tab); selSector = no; if (tab === 'sektory' || tab === 'zadania') render(true); if (then) setTimeout(then, 60); };
+  const sub = mode === 'team' ? `<div class="row" style="flex-wrap:wrap;gap:6px">${[...teamList().map((x) => [x.no, x.name]), [0, 'Nikt']].map(([n, nm]) => `<button class="chipsel ${(s.team || 0) === n ? 'on' : ''}" data-spt="${n}">${esc(nm)}</button>`).join('')}</div>`
+    : mode === 'st' ? `<div class="row" style="flex-wrap:wrap;gap:6px">${SECTOR_STATUS.map((n, i) => `<button class="chipsel ${s.status === i ? 'on' : ''}" data-sps="${i}"><span class="sq" style="background:${secCol(i)};display:inline-block;margin-right:4px"></span>${n}</button>`).join('')}</div>` : '';
   const html = `<div class="secpop-in"><div class="row between"><b style="font-size:17px">${esc(secName(no))}</b><span class="chip" style="border-color:${secCol(s.status)}">${esc((SECTOR_STATUS[s.status] || '').toLowerCase())}</span></div>
-    <div class="spgrid"><span>Powierzchnia</span><b>${areaHa(s.points).toFixed(2)} ha</b><span>Zespół</span><b>${s.team ? esc(teamName(s.team)) : 'nie przydzielony'}</b><span>Pokrycie śladem</span><b>${pct}%${s.pct ? ` · raport ${s.pct}%` : ''}</b></div>
-    <div class="row" style="flex-wrap:wrap;gap:6px"><button class="btn small acc" data-sp="edit">Przydziel / edytuj</button><button class="btn small" data-sp="pok">Pokrycie</button><button class="btn small" data-sp="trop">Tropy</button><button class="btn small" data-sp="ns">Podziel ↔</button><button class="btn small" data-sp="we">Podziel ↕</button><button class="btn small" data-sp="del">Usuń</button></div>
-    <div class="t12 muted">Łączenie, kształt (narożniki) i nazwa — w „Przydziel / edytuj”.</div></div>`;
-  const pop = L.popup({ className: 'secpop', maxWidth: 320, minWidth: 260, autoPanPadding: [20, 70] }).setLatLng(ll).setContent(html).openOn(map);
+    <div class="spgrid"><span>Powierzchnia</span><b>${areaHa(s.points).toFixed(2)} ha</b><span>Zespół</span><b>${s.team ? esc(teamName(s.team)) : 'nie przydzielony'}</b><span>Pokrycie śladem</span><b>${pct}%${s.pct ? ` · raport ${s.pct}%` : ''}</b><span>Zadanie</span><b>${t ? esc((TASK_KIND[t.kind] || '') + ' · ' + tst) : 'brak'}</b>${t && t.due ? `<span>Powrót</span><b>${hhmm(t.due)}</b>` : ''}</div>
+    <div class="grid2" style="gap:6px"><button class="btn small ${mode === 'team' ? 'on' : 'acc'}" data-sp="team">Przydziel zespół</button><button class="btn small" data-sp="task">Zadanie</button><button class="btn small ${mode === 'st' ? 'on' : ''}" data-sp="st">Status ▾</button><button class="btn small" data-sp="edit">Edytuj kształt</button><button class="btn small" data-sp="ns">Podziel</button><button class="btn small" data-sp="merge">Połącz</button><button class="btn small" data-sp="pok">Pokaż pokrycie</button><button class="btn small" data-sp="more">Więcej…</button></div>
+    ${sub}</div>`;
+  const pop = L.popup({ className: 'secpop', maxWidth: 340, minWidth: 280, autoPanPadding: [20, 70] }).setLatLng(ll).setContent(html).openOn(map);
   const el = pop.getElement(); if (!el) return;
+  L.DomEvent.disableClickPropagation(el);
   const side = (sel) => () => $('side')?.querySelector(sel)?.click();
-  const acts = { edit: () => jump('sektory'), pok: () => jump('pokrycie'), trop: () => jump('znaleziska'), ns: () => jump('sektory', side('[data-split="ns"]')), we: () => jump('sektory', side('[data-split="we"]')), del: () => jump('sektory', side('#secDel')) };
+  const acts = { team: () => secPopup(no, ll, mode === 'team' ? '' : 'team'), st: () => secPopup(no, ll, mode === 'st' ? '' : 'st'), task: () => jump('zadania'), edit: () => jump('sektory'), merge: () => jump('sektory', () => $('side')?.querySelector('[data-merge]')?.scrollIntoView({ block: 'center' })),
+    ns: () => jump('sektory', side('[data-split="ns"]')), pok: () => jump('pokrycie'), more: () => jump('sektory') };
   el.querySelectorAll('[data-sp]').forEach((b) => (b.onclick = () => acts[b.dataset.sp]()));
+  el.querySelectorAll('[data-spt]').forEach((b) => (b.onclick = () => act(async () => { const team = +b.dataset.spt; if (team !== (s.team || 0)) await sendSector({ ...s, team }); toast(team ? `${secName(no)} → ${teamName(team)}${A.action ? ' (wysłano)' : ''}` : `${secName(no)} bez zespołu`, 2000); map.closePopup(); render(true); })));
+  el.querySelectorAll('[data-sps]').forEach((b) => (b.onclick = () => act(async () => { const st = +b.dataset.sps; if (st !== s.status) await sectorStatus(no, st, s.pct || 0); map.closePopup(); render(true); })));
+}
+/* Makieta 2: okno po narysowaniu sektora — zespół, rodzaj przeszukania, priorytet, powrót i cel zadania w jednym miejscu.
+ * „Zapisz i wyślij” = ramka SEKTOR z przydziałem + ramka ZADANIE; „Tylko zapisz” = sektor i karta zadania jako szkic. */
+function newSecSheet() {
+  if (!drawPts || drawPts.length < 3) return;
+  const pts = drawPts.slice(0, SEC_MAX), no = Math.max(0, ...A.sectors.keys()) + 1;
+  const f = { team: 0, kind: 1, prio: 2, due: null, goal: '' };
+  openSheet('', (el, close) => {
+    const box = el.querySelector('.sheetbox'); box.style.maxWidth = '560px';
+    const keep = () => { const g = box.querySelector('#nsGoal'); if (g) f.goal = g.value; const d = box.querySelector('#nsDue'); if (d && d.value) { const [h, m] = d.value.split(':').map(Number), x = new Date(); x.setHours(h, m, 0, 0); if (x.getTime() < Date.now() - 3600000) x.setDate(x.getDate() + 1); f.due = x.getTime(); } else if (d) f.due = null; };
+    const draw = () => {
+      const tn = f.team ? teamName(f.team) : '', e = sectorEst(pts, teamSize(f.team));
+      box.innerHTML = `<div class="row between"><div class="t17">Nowy sektor · ${esc(secName(no))}</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+        <div class="t13 muted">${areaHa(pts).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} ha · ${pts.length} narożników${e ? ' · ' + estTxt(e) : ''}</div>
+        <div class="sec">Zespół</div><div class="row" style="flex-wrap:wrap;gap:6px">${teamList().map((t) => `<button class="chipsel ${f.team === t.no ? 'on' : ''}" data-nst="${t.no}">${esc(t.name)}</button>`).join('')}<button class="chipsel ${f.team ? '' : 'on'}" data-nst="0">Później</button></div>
+        <div class="sec">Rodzaj przeszukania</div><div class="grid2" style="gap:8px">${TASK_KIND.map((n, i) => `<button class="stbtn ${f.kind === i ? 'on' : ''}" style="font-size:13px" data-nsk="${i}">${n}</button>`).join('')}</div>
+        <div class="row" style="align-items:flex-end;flex-wrap:wrap;gap:10px">
+          <div class="field"><label>Priorytet</label><div class="row" style="gap:6px">${[1, 2, 3].map((p) => `<button class="chipsel ${f.prio === p ? 'on' : ''}" data-nsp="${p}">${PRIO[p]}</button>`).join('')}</div></div>
+          <div class="field"><label for="nsDue">Powrót do</label><input id="nsDue" type="time" value="${timeVal(f.due)}" style="width:120px"></div>
+          <div class="row" style="gap:6px">${[60, 120, 180].map((m) => `<button class="chipsel" data-nsd="${m}">+${m / 60} h</button>`).join('')}</div></div>
+        <div class="field"><label for="nsGoal">Zadanie — idzie przez radio (<span id="nsGoalN">${bytes(f.goal)}</span>/18 bajtów)</label><input id="nsGoal" maxlength="40" value="${esc(f.goal)}" placeholder="np. potok i ambony, wołać"></div>
+        <div class="row" style="gap:8px"><button class="btn" id="nsSave">Tylko zapisz</button><button class="btn acc grow" id="nsSend" ${f.team && A.action ? '' : 'disabled'}>${f.team ? 'Zapisz i wyślij do ' + esc(tn) : 'Zapisz i wyślij — wybierz zespół'}</button></div>
+        ${!A.action ? '<div class="t12 muted">Akcja jeszcze nie trwa — sektor i karta zadania zostają jako plan; pójdą radiem po rozpoczęciu akcji.</div>' : ''}`;
+      box.querySelector('[data-x]').onclick = close;
+      box.querySelectorAll('[data-nst]').forEach((b) => (b.onclick = () => { keep(); f.team = +b.dataset.nst; draw(); }));
+      box.querySelectorAll('[data-nsk]').forEach((b) => (b.onclick = () => { keep(); f.kind = +b.dataset.nsk; draw(); }));
+      box.querySelectorAll('[data-nsp]').forEach((b) => (b.onclick = () => { keep(); f.prio = +b.dataset.nsp; draw(); }));
+      box.querySelectorAll('[data-nsd]').forEach((b) => (b.onclick = () => { keep(); f.due = Date.now() + +b.dataset.nsd * 60000; draw(); }));
+      const g = box.querySelector('#nsGoal'); g.oninput = () => { const n = bytes(g.value); box.querySelector('#nsGoalN').textContent = n; box.querySelector('#nsGoalN').className = n > 18 ? 'bad' : ''; };
+      const save = (send) => act(async () => {
+        keep(); drawPts = null;
+        await sendSector({ no, team: f.team, points: pts });
+        const t = { no, kind: f.kind, prio: f.prio, due: f.due, goal: f.goal.trim(), notes: '' };
+        if (send && A.action && f.team) await sendTask(t); else saveTaskDraft(t);
+        close(); selSector = null; edit = null;
+        toast(send && f.team ? `Wysłano ${secName(no)} i zadanie do ${teamName(f.team)}` : `Zapisano ${secName(no)}${f.team ? ' · ' + teamName(f.team) : ''}`, 3000); render(true);
+      });
+      box.querySelector('#nsSave').onclick = () => save(false);
+      box.querySelector('#nsSend').onclick = () => save(true);
+    };
+    draw();
+  });
 }
 function scrSektory() {
   return `${dHeader()}<div class="${onemapCls()}">${rail()}
@@ -2874,7 +2927,7 @@ function renderSide() {
   const pts = drawing ? drawPts : s.points;
   if (!edit) edit = { status: drawing ? 0 : s.status, team: drawing ? 0 : s.team || 0 };
   el.innerHTML = `<div class="field"><label>Nazwa</label><input value="${secName(no)}" readonly></div>
-    <div class="row"><div class="kpi grow"><span>Powierzchnia</span><b>${areaHa(pts).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} ha</b></div><div class="kpi grow"><span>Punkty</span><b>${pts.length} / 5</b></div></div>
+    <div class="row"><div class="kpi grow"><span>Powierzchnia</span><b>${areaHa(pts).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} ha</b></div><div class="kpi grow"><span>Punkty</span><b>${pts.length} / ${SEC_MAX}</b></div></div>
     ${pts.length >= 3 ? (() => { const ppl = teamSize(edit.team), e = sectorEst(pts, ppl); return `<div class="kpi"><span>Szacunkowy czas przeszukania (${ppl} os. co ${splitOpt.spacing} m)</span><b>${estTxt(e)}</b>${e && e.min != null ? `<span class="t12 muted">${esc(e.main)} · śr. stok ${Math.round(e.slope)}°${e.water > 0.05 ? ' · woda/bagno ' + fmtArea(e.water) : ''}${e.known ? '' : ' · bez pokrycia terenu'}</span>` : ''}</div>`; })() : ''}
     <div class="sec">Status</div>
     <div class="grid2" style="gap:8px">${SECTOR_STATUS.map((n, i) => `<button class="statbtn ${edit.status === i ? 'on' : ''}" data-edst="${i}"><span class="sq" style="background:${secCol(i)}"></span>${n}</button>`).join('')}</div>
@@ -2887,11 +2940,13 @@ function renderSide() {
     <button class="btn small" id="secDel">Usuń sektor</button>`}
     <div style="flex:1"></div>
     <div class="t12 muted">Przez radio idzie maks. ${SEC_MAX} narożników.</div>
+    ${drawing && pts.length >= 3 ? '<button class="btn acc" id="secFinish" style="width:100%">Zakończ rysowanie — zespół i zadanie…</button><div class="t12 muted">albo kliknij w pierwszy narożnik</div>' : ''}
     <div class="row"><button class="btn small" id="secCancel">Anuluj</button><button class="btn acc grow" id="secSend" ${pts.length < 3 ? 'disabled' : ''}>${edit.team && A.action ? 'Zapisz i wyślij do ' + esc(teamName(edit.team)) : 'Zapisz sektor'}</button></div>
     ${!A.action ? '<div class="t12 muted">Akcja jeszcze nie trwa — sektor zostaje w aplikacji (plan) i pójdzie radiem do wszystkich zaraz po rozpoczęciu akcji.</div>' : edit.team ? '' : '<div class="t12 muted">Bez zespołu: obrys pojawi się na mapach, ale nikt nie dostanie przydziału. Zespół wybierzesz później.</div>'}`;
   el.querySelectorAll('[data-edst]').forEach((b) => (b.onclick = () => { edit.status = +b.dataset.edst; renderSide(); }));
   el.querySelectorAll('[data-edteam]').forEach((b) => (b.onclick = () => { edit.team = +b.dataset.edteam; renderSide(); }));
   $('secCancel').onclick = () => { drawPts = null; selSector = null; edit = null; render(true); };
+  if ($('secFinish')) $('secFinish').onclick = () => newSecSheet();
   if ($('secDel')) $('secDel').onclick = () => act(async () => {
     if (!confirm(`Usunąć ${secName(no)}? Zniknie też u zespołów.`)) return;
     await deleteSector(no); selSector = null; edit = null; toast(`Usunięto ${secName(no)}`, 2000); render(true);
@@ -3366,6 +3421,92 @@ function pWin(it) {
 /* na szerokim ekranie nazwy pulpitów i „Edytuj układ” są w nagłówku (obok nazwy akcji i ustawień); na wąskim — w pasku nad oknami */
 const pHead = () => me.isCmd && dtab === 'pulpit' && innerWidth >= 900;
 const pChips = () => `<span class="row ppick" style="gap:6px">${pulpits().map((x) => `<button class="btn small ${x.id === curPulpit().id ? 'on' : ''}" data-psel="${x.id}">${esc(x.name)}</button>`).join('')}${pulpits().length < MAX_PULPITS ? '<button class="btn small" id="pNew" aria-label="Nowy pulpit" title="Nowy pulpit">+</button>' : ''}</span>`;
+/* ---------- dowódca: Akcje (Makieta 1) — archiwum odbytych akcji i ćwiczeń, akcja na żywo na górze ----------
+ * Zdjęcie stanu co 2 min i przy zakończeniu (archive.js). Szczegóły: mapka z sektorami i śladami, suwak czasu, liczby,
+ * raport HTML i GPX z zapisanego stanu, „Wznów jako nową” (sektory jako plan). Dane osobowe z wywiadu nie są archiwizowane. */
+let akList = null, akSel = null, akQ = '', akF = 'all', akYear = 'all', akT = null, akMap = null, akPlay = 0, akCur = null;
+setInterval(() => { if (me.isCmd && A.action) archiveNow({ isDemo: demo.full, lkp: wyw.lkp, coverage }).catch(() => {}); }, 120000);
+function akKill() { clearInterval(akPlay); akPlay = 0; if (akMap) { akMap.remove(); akMap = null; } }
+let akAt = 0;
+async function akLoad() { akAt = Date.now(); akList = await listArchive(); if (dtab === 'akcje') render(true); }
+const akDate = (ts) => new Date(ts).toLocaleDateString('pl-PL', { day: 'numeric', month: 'short', year: 'numeric' });
+const akDur = (m) => (m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min');
+function akLive() { return A.action ? { ...akSnap({ isDemo: demo.full, lkp: wyw.lkp, coverage }), live: true, key: 'live' } : null; }
+function scrAkcje() {
+  if (!akList || render.prev !== 'akcje' || Date.now() - akAt > 60000) akLoad();
+  const live = akLive(), all = [...(live ? [live] : []), ...(akList || []).filter((x) => !live || x.key !== live.key)];
+  const years = [...new Set(all.map((x) => new Date(x.startedAt).getFullYear()))].sort((a, b) => b - a);
+  const q = akQ.trim().toLowerCase();
+  const list = all.filter((x) => (!q || (x.name || '').toLowerCase().includes(q)) && (akF === 'all' || (akF === 'cw') === !!x.drill) && (akYear === 'all' || new Date(x.startedAt).getFullYear() === +akYear));
+  if (!akSel || !all.some((x) => x.key === akSel)) akSel = list[0] ? list[0].key : null;
+  const cur = akCur = all.find((x) => x.key === akSel) || null;
+  const item = (x) => { const k = akKpis(x); return `<button class="item ${x.key === akSel ? 'sel' : ''}" data-ak="${esc(x.key)}" style="flex-direction:column;align-items:stretch;gap:4px">
+      <span class="row between"><b>${esc(x.name)}</b>${x.live ? '<span class="chip" style="border-color:var(--red);color:var(--red)">● NA ŻYWO</span>' : x.drill ? '<span class="chip">ćwiczenie</span>' : '<span class="chip">akcja</span>'}</span>
+      <span class="t12 muted">${akDate(x.startedAt)} · ${akDur(k.min)} · ${k.sectors} sekt. · ${k.teams} zesp.${x.result ? ' · <b class="ok">odnaleziono</b>' : ''}</span></button>`; };
+  let right = `<div class="t13 muted">${akList ? 'Brak zapisanych akcji. Akcja trafia tu sama — co 2 minuty w trakcie i przy zakończeniu.' : 'Wczytuję…'}</div>`;
+  if (cur) {
+    const k = akKpis(cur), end = cur.live ? Date.now() : cur.endedAt || cur.savedAt;
+    if (akT == null || akT < cur.startedAt || akT > end) akT = end;
+    right = `<div class="row between"><div><div class="t20">${esc(cur.name)}</div><div class="t13 muted">${new Date(cur.startedAt).toLocaleString('pl-PL')} → ${cur.live ? 'trwa' : new Date(end).toLocaleString('pl-PL')}${cur.endedAt || cur.live ? '' : ' · zapis z ' + new Date(cur.savedAt).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) + ' (akcja nie została zakończona w aplikacji)'}</div></div>
+        ${cur.live ? '<button class="btn small" data-go="@mapa">Otwórz mapę akcji</button>' : ''}</div>
+      <div class="row" style="gap:8px;flex-wrap:wrap">${[['Czas', akDur(k.min)], ['Zespoły', k.teams], ['Osoby w terenie', k.people], ['Sektory', k.sectors], ['Śr. pokrycie śladem', k.cov + '%'], ['Znaleziska', k.clues], ['Ślady', k.km.toLocaleString('pl-PL') + ' km']].map(([n, v]) => `<div class="kpi grow"><span>${n}</span><b>${v}</b></div>`).join('')}</div>
+      <div id="akMap" style="height:420px;border-radius:14px;overflow:hidden;border:1px solid var(--line)"></div>
+      <div class="row" style="gap:10px;align-items:center"><button class="btn small" id="akPlay">${akPlay ? '❚❚ Pauza' : '▶ Odtwórz'}</button><input id="akT" type="range" min="${cur.startedAt}" max="${end}" step="10000" value="${akT}" style="flex:1"><b id="akTl" class="t13" style="min-width:52px">${hhmm(akT)}</b></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn small" id="akRep">Raport</button><button class="btn small" id="akGpx">GPX śladów</button><button class="btn small" id="akResume" ${A.action || cur.live ? 'disabled title="Najpierw zakończ bieżącą akcję"' : ''}>Wznów jako nową</button>${cur.live ? '' : '<div style="flex:1"></div><button class="btn small" id="akDel">Usuń z archiwum</button>'}</div>
+      <div class="t12 muted">Archiwum jest tylko na tym urządzeniu. Bez danych osoby zaginionej z wywiadu — w raporcie z archiwum nie ma tej części. „Wznów jako nową” wczytuje sektory jako plan (bez zespołów).</div>`;
+  }
+  return `${dHeader()}<div class="dgrid" id="akRoot" style="grid-template-columns:minmax(0,1fr) minmax(0,2fr)">
+    <div class="card"><div class="sec">Akcje i ćwiczenia · ${all.length}</div>
+      <input id="akQ" value="${esc(akQ)}" placeholder="Szukaj po nazwie…" autocomplete="off">
+      <div class="row" style="gap:6px;flex-wrap:wrap">${[['all', 'Wszystkie'], ['ak', 'Akcje'], ['cw', 'Ćwiczenia']].map(([k, n]) => `<button class="chipsel ${akF === k ? 'on' : ''}" data-akf="${k}">${n}</button>`).join('')}
+        <select id="akY" style="width:auto"><option value="all">Każdy rok</option>${years.map((y) => `<option ${String(akYear) === String(y) ? 'selected' : ''}>${y}</option>`).join('')}</select></div>
+      <div class="list">${list.map(item).join('') || '<div class="t13 muted">Nic nie pasuje.</div>'}</div></div>
+    <div class="card">${right}</div></div>`;
+}
+function akDraw() {
+  const s = akCur; if (!s || !akMap) return;
+  if (!akMap.__g) akMap.__g = L.layerGroup().addTo(akMap);
+  const g = akMap.__g, T = akT, col = (i) => ['#00B0FF', '#FFAB00', '#00E676', '#E040FB', '#FF5252', '#18FFFF', '#FFD740'][i % 7];
+  g.clearLayers();
+  for (const x of s.sectors) if (x.points && x.points.length >= 3) L.polygon(x.points.map((p) => [p.lat, p.lon]), { color: secCol(x.status), weight: 2, fillOpacity: 0.08 }).bindTooltip(secName(x.no), { permanent: false }).addTo(g);
+  s.members.forEach((m, i) => { const tr = m.track.filter((p) => p[2] <= T); if (tr.length > 1) L.polyline(tr.map((p) => [p[0], p[1]]), { color: col(i), weight: 2.5, opacity: 0.85 }).addTo(g); const l = tr[tr.length - 1]; if (l) L.circleMarker([l[0], l[1]], { radius: 5, color: '#fff', weight: 2, fillColor: col(i), fillOpacity: 1 }).bindTooltip((s.names || {})[m.id] || 'R' + m.id).addTo(g); });
+  for (const e of s.log) if (e.lat != null && e.ts <= T && (isClue(e.code) || e.code === REPORT.FOUND)) L.circleMarker([e.lat, e.lon], { radius: 6, color: e.code === REPORT.FOUND ? '#FF1744' : '#FFD600', weight: 3, fillOpacity: 0.3 }).bindTooltip(e.text || '').addTo(g);
+  if (s.lkp) L.circleMarker([s.lkp.lat, s.lkp.lon], { radius: 7, color: '#FF1744', weight: 3, fillColor: '#fff', fillOpacity: 1 }).bindTooltip('LKP').addTo(g);
+  if (s.action && s.action.baseLat != null) L.circleMarker([s.action.baseLat, s.action.baseLon], { radius: 5, color: '#fff', weight: 2, fillColor: '#000', fillOpacity: 1 }).bindTooltip('Sztab').addTo(g);
+}
+function akBind() {
+  if (!akList) return;
+  const s = akCur;
+  if ($('akQ')) $('akQ').oninput = () => { akQ = $('akQ').value; const c = $('akQ').selectionStart; render(true); $('akQ').focus(); $('akQ').setSelectionRange(c, c); };
+  app.querySelectorAll('[data-akf]').forEach((b) => (b.onclick = () => { akF = b.dataset.akf; render(true); }));
+  if ($('akY')) $('akY').onchange = () => { akYear = $('akY').value; render(true); };
+  app.querySelectorAll('[data-ak]').forEach((b) => (b.onclick = () => { akSel = b.dataset.ak; akT = null; render(true); }));
+  if (!s || !$('akMap')) return;
+  akMap = L.map($('akMap'), { zoomControl: true, attributionControl: false });
+  const bl = baseTileLayer(BASES.osmm); if (bl) bl.addTo(akMap);
+  const pts = [...s.sectors.flatMap((x) => (x.points || []).map((p) => [p.lat, p.lon])), ...s.members.flatMap((m) => m.track.map((p) => [p[0], p[1]])), ...(s.lkp ? [[s.lkp.lat, s.lkp.lon]] : []), ...(s.action.baseLat != null ? [[s.action.baseLat, s.action.baseLon]] : [])];
+  if (pts.length) akMap.fitBounds(L.latLngBounds(pts).pad(0.15), { maxZoom: 16 }); else akMap.setView([52, 19], 6);
+  akDraw();
+  const rng = $('akT'), lab = $('akTl'), setT = (t) => { akT = +t; rng.value = akT; lab.textContent = hhmm(akT); akDraw(); };
+  rng.oninput = () => setT(rng.value);
+  $('akPlay').onclick = () => {
+    if (akPlay) { clearInterval(akPlay); akPlay = 0; $('akPlay').textContent = '▶ Odtwórz'; return; }
+    const a = +rng.min, b = +rng.max, step = (b - a) / 160; if (akT >= b) setT(a);
+    $('akPlay').textContent = '❚❚ Pauza';
+    akPlay = setInterval(() => { const n = Math.min(b, akT + step); setT(n); if (n >= b) { clearInterval(akPlay); akPlay = 0; if ($('akPlay')) $('akPlay').textContent = '▶ Odtwórz'; } }, 125);
+  };
+  const run = (fn) => act(async () => (s.live ? fn() : withArchived(s, fn)));
+  $('akRep').onclick = () => run(() => exportReport({ wywiad: s.live ? { ...wyw } : {}, coverage, secName, clueNo: (e) => clues().indexOf(e) + 1 }));
+  $('akGpx').onclick = () => run(() => saveFile(`MeSAR-${(s.name || 'akcja').replace(/[^\w-]+/g, '-').slice(0, 40)}-slady.gpx`, gpx(s.members.map((m) => m.id), s.name), 'application/gpx+xml'));
+  if ($('akResume')) $('akResume').onclick = () => act(async () => {
+    if (A.action) throw new Error('Najpierw zakończ bieżącą akcję');
+    if (!confirm(`Wczytać ${s.sectors.length} sektorów z „${s.name}” jako plan nowej akcji? Obecne sektory planu zostaną zastąpione.`)) return;
+    for (const no of [...A.sectors.keys()]) await deleteSector(no);
+    for (const x of s.sectors) await sendSector({ no: x.no, team: 0, points: x.points, status: 0, pct: 0 });
+    toast(`Wczytano ${s.sectors.length} sektorów jako plan`, 3000); go('sektory');
+  });
+  if ($('akDel')) $('akDel').onclick = () => act(async () => { if (!confirm(`Usunąć „${s.name}” z archiwum na tym urządzeniu?`)) return; await delArchive(s.key); akSel = null; await akLoad(); });
+}
 function scrPulpit() {
   const p = curPulpit(), list = pulpits();
   const pal = pEdit ? `<aside class="ppal" aria-label="Okna do wyboru"><div class="sec">Okna</div><div class="t12 muted">Przeciągnij okno na pulpit albo kliknij, żeby dodać je na końcu. Okna na pulpicie przestawiasz przeciąganiem, a rozmiar zmieniasz rogiem.</div>
@@ -3607,7 +3748,7 @@ async function startFullDemo() {
   }
 }
 async function stopFullDemo() {
-  if (A.action) await endAction().catch(() => {});
+  if (A.action) { await archiveNow({ ended: true, isDemo: true, lkp: wyw.lkp, coverage }).catch(() => {}); await endAction().catch(() => {}); }
   if (guestsOn()) await closeGuests().catch(() => {});
   await endScreens().catch(() => {});
   clearChat();
@@ -3751,7 +3892,7 @@ function renderSos() {
 
 /* ---------- render ---------- */
 const SCR_R = { mapa: scrMapaR, meldunki: scrMeldunki, punkt: scrPunkt, start: scrStart, ustawienia: scrUstawienia, slady: scrSlady };
-const SCR_D = { warunki: scrWarunki, wywiad: scrWywiad, mapa: scrMapaD, zespoly: scrZespoly, lacznosc: scrLacznosc, sektory: scrSektory, cele: scrCele, teren: scrTeren, zadania: scrZadania, znaleziska: scrZnaleziska, pokrycie: scrPokrycie, dziennik: scrDziennik, pulpit: scrPulpit, ustawienia: scrDUst };
+const SCR_D = { warunki: scrWarunki, wywiad: scrWywiad, mapa: scrMapaD, zespoly: scrZespoly, lacznosc: scrLacznosc, sektory: scrSektory, cele: scrCele, teren: scrTeren, zadania: scrZadania, znaleziska: scrZnaleziska, pokrycie: scrPokrycie, dziennik: scrDziennik, pulpit: scrPulpit, akcje: scrAkcje, ustawienia: scrDUst };
 let lastFull = 0, sosShown = false;
 function render(force) {
   document.body.classList.toggle('cmdph', PH()); document.body.classList.toggle('phfull', PH() && phFull);
@@ -3799,6 +3940,7 @@ function render(force) {
     if ($('alarmBar')) { $('alarmBar').innerHTML = alarmBar(); bindAlarm(); }
     return;
   }
+  if (!force && render.key === 'akcje' && dtab === 'akcje' && $('akRoot')) { if ($('hdrChips')) $('hdrChips').innerHTML = hdrChips(); return; }
   if (focus && !force) return;
   if (!force && Date.now() - lastFull < 300) { clearTimeout(render.t); render.t = setTimeout(() => render(), 300); return; }
   lastFull = Date.now();
@@ -3809,7 +3951,8 @@ function render(force) {
   if (!keepMap) destroyMap();
   pMapKill();
   const oldSc = app.querySelector('.scroll, .dgrid'), keepTop = oldSc && render.key === key ? oldSc.scrollTop : 0;
-  render.key = key;
+  render.prev = render.key; render.key = key;
+  akKill();
   app.innerHTML = (SCR[key] || SCR.mapa)();
   if (keepMap && $('map')) $('map').replaceWith(keepMap); else if (keepMap) destroyMap();
   const newSc = app.querySelector('.scroll, .dgrid'); if (newSc && keepTop) newSc.scrollTop = keepTop;
@@ -3817,6 +3960,7 @@ function render(force) {
   bind();
   if ($('map')) { const fresh = !map, kv = keepView || (fresh ? lastViews[viewKey()] || null : null); ensureMap($('map')); updateMap(); setTimeout(() => { if (!map) return; map.invalidateSize({ pan: false }); if (kv) map.setView(kv.c, kv.z, { animate: false }); else if (fresh) { fittedAll = 0; fittedSector = null; } updateMap(); }, 60); }
   if (me.isCmd && ['sektory', 'cele', 'teren'].includes(dtab)) renderSide();
+  if (me.isCmd && dtab === 'akcje') akBind();
   if (!me.isCmd && screen === 'punkt') drawCompass();
 }
 app.addEventListener('click', (ev) => { const x = ev.target.closest('[data-logack]'); if (!x || ev.target.closest('button')) return; ackLog(x.dataset.logack); });
@@ -3979,6 +4123,7 @@ function bind() {
   if ($('endBtn')) $('endBtn').onclick = () => {
     if (!confirm(me.isCmd ? 'Zakończyć akcję dla wszystkich?\n\nZapisz najpierw „Raport + GPX” — po zakończeniu dane osoby zaginionej zostaną usunięte z telefonu.' : 'Opuścić akcję?')) return;
     act(async () => {
+      if (me.isCmd) await archiveNow({ ended: true, isDemo: demo.full, lkp: wyw.lkp, coverage }).catch(() => {});
       await endAction();
       if (me.isCmd && guestsOn()) await closeGuests().catch(() => {});
       if (me.isCmd) await endScreens().catch(() => {});

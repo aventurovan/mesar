@@ -625,6 +625,13 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - Podkład pamiętany osobno dla motywu dziennego i nocnego (`baseBy` w pamięci przeglądarki, `setMapCfg` / `baseForTheme`
   w maps.js). Bez wyboru dla nocy jasny BDOT zamienia się w nocy na ciemny.
 
+## Makiety 1–4 wdrożone — 5.12.2026 (południe)
+- **Zakładka „Akcje”** (górne menu, po Pulpicie): archiwum odbytych akcji i ćwiczeń na tym urządzeniu (IndexedDB `mesar-archive`, moduł `archive.js`). Zdjęcie stanu co 2 min w trakcie akcji i przy „Zakończ akcję”. Akcja na żywo zawsze na górze listy. Wyszukiwanie po nazwie, filtr Wszystkie / Akcje / Ćwiczenia (ćwiczenie = nazwa z „ćwicz”, „trening”, „demo”), rok. Szczegóły: liczby (czas, zespoły, osoby, sektory, średnie pokrycie śladem, znaleziska, km śladów), mapka z sektorami, śladami, znaleziskami, LKP i sztabem, suwak czasu i „Odtwórz”, Raport (HTML), GPX śladów, „Wznów jako nową” (sektory jako plan bez zespołów, tylko gdy nie trwa akcja), „Usuń z archiwum”. Archiwum **nie zawiera danych osoby zaginionej z wywiadu** (tylko współrzędne LKP). Demo zajmuje jeden wpis (nadpisywany).
+- **Okno po narysowaniu sektora**: koniec rysowania = klik w pierwszy narożnik, 10. narożnik albo „Zakończ rysowanie”. Zespół (albo „Później”), rodzaj przeszukania, priorytet, powrót, zadanie (18 bajtów). „Zapisz i wyślij do …” = ramka SEKTOR z przydziałem + ramka ZADANIE; „Tylko zapisz” = sektor i szkic karty zadania.
+- **Szybkie menu sektora na mapie** (klik w sektor): powierzchnia, zespół, pokrycie śladem, zadanie, powrót; przyciski Przydziel zespół i Status ▾ działają od razu w okienku, Zadanie / Edytuj kształt / Podziel / Połącz / Pokaż pokrycie / Więcej przechodzą do właściwej zakładki.
+- **Styl mapy BDOT10k** (Warstwy → „🎨 Styl mapy BDOT10k…”, gdy podkład jest wektorowy): gotowe style MeSAR, Jak OSM, Turystyczna, Kontrast / druk; suwaki Jasność dróg, Drobne drogi od przybliżenia, Grubość linii, Cieniowanie terenu, Kolor lasu; warstwy Ścieżki, Chodniki i aleje, Drogi leśne, Budynki, Budynki 3D, Bagna, Kapliczki/bunkry/mosty, Nazwy: mniej. Ustawienia osobno dla trybu jasnego i ciemnego (`localStorage mesar.bdotSt`), zmiana od razu bez pobierania mapy (tylko styl, `mapstyle.js`). Domyślnie hierarchia dróg i ciemniejsze drogi w nocy.
+- **OSM wg motywu**: podkłady OSM (`osm`, `osmm`) w trybie jasnym są jasne, w ciemnym ciemne (odwrócone).
+
 ## Do następnego wydania firmware (zbiorczo)
 - Ramka SEKTOR do 10 narożników: tablice `_poly_e/_poly_n` na 10 i `if (np > 5) np = 5` → 10 (SarCore.cpp/.h). Do tego flaga
   w HELLO „obsługuję 10 narożników”, żeby aplikacja wiedziała, które radia są już zaktualizowane.
