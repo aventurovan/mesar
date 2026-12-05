@@ -1,13 +1,13 @@
 /* MeSAR — interfejs: ratownik (telefon) i dowódca (tablet). Motyw A (noc) / B (dzień), przełączany wg słońca. */
 import { ble, connect, connectSerial, disconnect, startScan, stopScan } from './ble.js';
-import { session, S, sendChannel, battPct, channelCfg, setChannelCfg, pushSarVars, setSarVar } from './session.js';
+import { session, S, sendChannel, battPct, channelCfg, setChannelCfg, pushSarVars, setSarVar, getRegion, setRegion } from './session.js';
 import {
   sar, A, me, pos, setMyPos, setTransport, onText, startAction, joinOffered, endAction, report, setStatus,
   sos, cancelSos, ack, apel, sendSector, deleteSector, sectorStatus, membersList, silentFor, label, roster, setRoster, setMySector, myAirPct,
   broadcast, teamList, teamOf, teamName, teamSectors, nextTeamNo, saveTeam, removeTeam, setTeamStatus, teamStatus, hello, APEL_WAIT, resetLocal, approve, revoke, isApproved, amApproved, autoApprove, setAutoApprove,
   sendDrone, savePoint, removePoint, nextPointNo, sendTask, removeClue, removeMember, renameAction, inboxUnread, inboxSeen, inboxAck, saveTaskDraft, myTask, myClues, debrief, setClueMeta, clues, watchMin, setWatchMin, ackAlarm, activeAlarms, czuwak, czuwakOk, poke, addLog,
 } from './sar.js';
-import { flushQueue, actionKey, raiseAlarm, clearAlarm, logKey, logNeedsAck, logUnacked, ackLog, isNetOnly, netPosIv, setNetPosIv, NETPOS_OPTS, ping, BEAT_OPTS, beatMin, setBeatMin } from './sar.js';
+import { flushQueue, actionKey, raiseAlarm, clearAlarm, logKey, logNeedsAck, logUnacked, ackLog, isNetOnly, netPosIv, setNetPosIv, NETPOS_OPTS, ping, BEAT_OPTS, beatMin, setBeatMin, switchPreset } from './sar.js';
 import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TASK_KIND, DEBRIEF_COND, cutText, TEAM_TYPE, MAX_ID, POINT_KIND } from './sarproto.js';
 import { FOUND_STATE, FOUND_LETTER, SEC_MAX } from './sarproto.js';
 import { rules, setRules, RULES_DEF } from './sar.js';
@@ -138,10 +138,11 @@ async function applyGroupChannel() {
   try { await setChannelCfg(g.name, g.secret); startNet(g.secret); toast(`Kanał grupy: ${g.name}`, 2500); render(true); } catch (e) { toast(e.message, 4000); }
 }
 session.on('log', (m) => console.log('[radio]', m));
-session.on('ready', () => pushSarVars(me.id, me.team));
+session.on('ready', () => { RG.cur = undefined; pushSarVars(me.id, me.team).then(() => { if (A.action && A.preset) setSarVar('sar_preset', 1).catch(() => {}); }); });
 let varsAct = null;   // zmiana akcji (dołączenie, koniec) → radio dostaje sar_act przez Bluetooth
 sar.on('change', () => { const k = A.action && A.action.joined ? A.action.id + ':' + A.action.name : 0; if (k !== varsAct) { varsAct = k; pushSarVars(me.id, me.team); } });
 sar.on('idChanged', (n) => pushSarVars(n, me.team));
+sar.on('preset', (p) => { setSarVar('sar_preset', p ? 1 : 0).catch(() => {}); render(); });   // radio przechodzi na SF9 / SF6 (firmware 0.10.0)
 /* radio ratownika (firmware 0.8.0) wie, czy telefon ma kontakt z wozem przez internet — ekran radia pokazuje „tel.” obok radia */
 let netVarAt = 0, netVar = null;
 setInterval(() => {
@@ -1233,7 +1234,7 @@ function wozLinkLines() {
 const LK_TXT = { ok: 'jest', warn: 'słabo', bad: 'brak', off: 'wyłączone' };
 function carChip() {
   const L = linkState();
-  return `<span class="chip lkchip" title="Radio: ${LK_TXT[L.radio]} · internet: ${LK_TXT[L.net]}">Łączność <span class="lk ${L.radio}"><span class="d"></span>R</span><span class="lk ${L.net}"><span class="d"></span>I</span></span>`;
+  return `<span class="chip lkchip" title="Radio: ${LK_TXT[L.radio]} · internet: ${LK_TXT[L.net]}">${A.preset ? '<b class="bad">SF9</b> ' : ''}Łączność <span class="lk ${L.radio}"><span class="d"></span>R</span><span class="lk ${L.net}"><span class="d"></span>I</span></span>`;
 }
 const noiseTxt = () => (C.noise != null ? String(C.noise).replace('-', '−') + ' dBm' : '—');
 const myTeamTxt = () => (me.team ? teamName(me.team) : 'bez zespołu');
@@ -1518,6 +1519,14 @@ function pkBox() {
   return `<div class="field"><label>Klucz publiczny radia (64 znaki)</label><div style="font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-all;font-size:14px;line-height:1.5;user-select:all;padding:8px 10px;border:1px solid var(--bord);border-radius:10px">${esc(k.match(/.{1,8}/g).join(' '))}</div>
     <div class="row"><button class="btn small grow" id="pkCopy">Kopiuj</button><button class="btn small grow" id="pkHide">Ukryj</button></div><div class="t12 muted">Klucz publiczny można pokazywać — to nie jest klucz kanału akcji.</div></div>`;
 }
+/* region (scope) MeshCore w companionie — tylko ręcznie z Ustawień, domyślnie bez regionu (5.12.2026) */
+const RG = { cur: undefined, busy: false };
+function regionBox() {
+  if (RG.cur === undefined && !RG.busy) { RG.busy = true; getRegion().then((r) => { RG.cur = r; RG.busy = false; render(true); }).catch(() => { RG.busy = false; }); }
+  const cur = RG.cur == null ? (RG.busy ? 'odczyt…' : 'nie wiadomo') : RG.cur ? '#' + RG.cur : 'bez regionu';
+  return `<div class="field"><label for="rgName">Region (scope) radia — teraz: <b>${esc(cur)}</b></label><div class="row"><input id="rgName" maxlength="30" placeholder="np. sar-osp-sb" value="${esc(RG.cur || '')}"><button class="btn small" id="rgSet">Ustaw</button><button class="btn small" id="rgOff">Bez regionu</button></div>
+    <div class="t12 muted">Pakiety z regionem przekazują tylko przekaźniki z tym samym regionem. Przekaźniki bez regionu (większość sieci) ich nie przekażą — mniejszy zasięg, mniej ruchu w sieci.</div></div>`;
+}
 /* ---------- ustawienia (ratownik i dowódca) ---------- */
 let scanList = [], rptList = null, offN = null;
 tileCount().then((n) => { offN = n; });
@@ -1527,6 +1536,7 @@ function settingsBody() {
   return `<div class="card"><div class="sec">Radio</div>
       <div class="t13 muted">${S.connected ? `Połączono: ${esc(ble.device?.name || '')}${S.self ? ' · ' + esc(S.self.name) : ''} · bateria ${batTxt(battPct())}` : demo.on ? 'Tryb demo (bez radia)' : 'Nie połączono'}</div>
       ${S.connected && S.self && S.self.pubKey ? pkBox() : ''}
+      ${S.connected ? regionBox() : ''}
       ${S.connected ? '<button class="btn small" id="discBtn">Rozłącz</button>' : `<div class="row">${me.isCmd && ble.serialAvailable() ? '<button class="btn acc grow" id="usbBtn">Połącz przez USB</button>' : ''}<button class="btn ${me.isCmd && ble.serialAvailable() ? '' : 'acc'} grow" id="connBtn">${ble.native ? 'Szukaj radia' : 'Bluetooth'}</button></div>`}
       ${scanList.map((d) => `<button class="item" data-dev="${esc(d.id)}"><b>${esc(d.name || d.id)}</b></button>`).join('')}
       <div class="row"><button class="btn small grow ${demo.full ? '' : 'acc'}" id="fullDemoBtn">${demo.full ? 'Zakończ demo akcji' : 'Demo akcji — ćwiczenie ze wszystkim'}</button>${demo.full ? '' : `<button class="btn small grow" id="demoBtn">${demo.on ? 'Wyłącz demo' : 'Tryb demo (bez radia)'}</button>`}</div>
@@ -1712,7 +1722,8 @@ function hdrChips() {
   const noise = S.connected && C.noise != null ? `<span class="chip">Szum ${noiseTxt()}</span>` : '';
   const dchip = DR.state === 'on' ? `<span class="chip ${activeDrones(30e3).length ? 'ok' : ''}"><span class="d"></span>BSP · ${activeDrones(30e3).length}</span>` : '';
   const inet = netEnabled() ? `<span class="chip ${NS.state === 'on' ? 'ok' : 'warn'}"><span class="d"></span>${NS.state === 'on' ? 'Internet' + (NS.peers ? ' · ' + NS.peers : '') : 'Internet —'}</span>` : '';
-  return `${dchip}${noise}${inet}${radio}`;
+  const sf9 = A.action && A.preset ? '<span class="chip bad" title="Tryb awaryjny: 869,432 MHz · SF9"><span class="d"></span>SF9</span>' : '';
+  return `${sf9}${dchip}${noise}${inet}${radio}`;
 }
 const RIC = { cel: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>', hide: '<path d="M14 6l-6 6 6 6"/>', show: '<path d="M10 6l6 6-6 6"/>', sek: '<path d="M4 7l8-3 8 4-2 10-9 2z"/>', trop: '<path d="M4 19c4-1 3-6 7-7s4-6 9-7"/><circle cx="4" cy="19" r="1.5"/><circle cx="20" cy="5" r="1.5"/>', pok: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 14l6-6M9 20 20 9M4 20l3-3"/>', lud: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14c2 0 4 1.5 4 4"/>', log: '<path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/>' };
 const RAIL = [['mapa', 'Zespoły', RIC.lud], ['sektory', 'Sektory', RIC.sek], ['znaleziska', 'Tropy', RIC.trop], ['pokrycie', 'Pokrycie', RIC.pok], ['cele', 'Cele', RIC.cel], ['teren', 'Teren', '<path d="M3 19l6-10 4 6 3-4 5 8z"/>']];
@@ -1771,7 +1782,7 @@ function phTools() {
 function phMore() {
   const it = (sel, t) => (app.querySelector(sel) ? { t, go: phClick(sel) } : null);
   phSheet('Więcej', [
-    ['Akcja', [it('[data-chat]', 'Czat'), it('#sf9Btn', 'Tryb awaryjny SF9')].filter(Boolean)],
+    ['Akcja', [it('[data-chat]', 'Czat'), it('#sf9Btn', A.preset ? 'Wróć na SF6' : 'Tryb awaryjny SF9')].filter(Boolean)],
     ['Aplikacja', [it('[data-themetg]', curTheme() === 'dzien' ? 'Tryb nocny' : 'Tryb dzienny'), it('.dhead [data-go="ustawienia"]', 'Ustawienia')].filter(Boolean)],
   ]);
   const box = $('phSheet')?.querySelector('.phsheetbox'); if (box) box.insertAdjacentHTML('beforeend', `<div class="sec">Stan</div><div class="row" style="flex-wrap:wrap;gap:6px">${hdrChips()}</div>`);
@@ -1887,7 +1898,7 @@ function dHeader() {
   const act = A.action;
   const sub = dtab === 'mapa' && act ? `<span data-clock="${act.startedAt}">${fmtClock(Date.now() - act.startedAt)}</span> · ${S.self?.sf ? 'SF' + S.self.sf : 'SF6'} · ${esc(channelCfg().name)} · tryb akcji` : act && dtab !== 'wywiad' ? DSUB[dtab] || '' : DSUB[dtab] || 'brak akcji';
   return `<div class="dhead"><div class="row" style="gap:14px;min-width:0"><h1>${act ? `<button class="actname" id="actRename" title="Zmień nazwę akcji" aria-label="Zmień nazwę akcji: ${esc(act.name)}">${esc(act.name)} <span aria-hidden="true">✎</span></button>` : '[Nazwa akcji]'}</h1><span class="t13 muted" style="white-space:nowrap">${sub}</span>${pHead() ? pChips() : ''}</div>
-    <div class="row"><span id="hdrChips" class="row">${hdrChips()}</span>${A.action ? chatBtn() : ''}${themeBtn()}${innerWidth >= 900 && keysOn() ? '<button class="ibtn" id="keysBtn" aria-label="Skróty klawiszowe" title="Skróty klawiszowe (?)" style="font-weight:800;font-size:18px">?</button>' : ''}${innerWidth >= 900 ? '<button class="btn small" data-scrwin="mapa" style="min-height:44px" title="Otwórz ekran sztabu w drugim oknie (na telewizor)">Ekran sztabu</button>' : ''}${pHead() ? `<button class="btn small ${pEdit ? 'acc' : ''}" id="pEditBtn" style="min-height:44px">${pEdit ? 'Gotowe' : 'Edytuj układ'}</button>` : ''}<button class="ibtn" data-go="ustawienia" aria-label="Ustawienia">${svg(IC.gear)}</button><button class="btn small" id="sf9Btn" style="min-height:44px">Tryb awaryjny SF9</button><button class="ibtn phonly" id="phMoreBtn" aria-label="Więcej: czat, ustawienia, tryb awaryjny" style="font-weight:800;font-size:20px">⋯</button><button class="btn acc small" id="apelBtn" style="min-height:44px;min-width:80px">Apel</button></div></div>
+    <div class="row"><span id="hdrChips" class="row">${hdrChips()}</span>${A.action ? chatBtn() : ''}${themeBtn()}${innerWidth >= 900 && keysOn() ? '<button class="ibtn" id="keysBtn" aria-label="Skróty klawiszowe" title="Skróty klawiszowe (?)" style="font-weight:800;font-size:18px">?</button>' : ''}${innerWidth >= 900 ? '<button class="btn small" data-scrwin="mapa" style="min-height:44px" title="Otwórz ekran sztabu w drugim oknie (na telewizor)">Ekran sztabu</button>' : ''}${pHead() ? `<button class="btn small ${pEdit ? 'acc' : ''}" id="pEditBtn" style="min-height:44px">${pEdit ? 'Gotowe' : 'Edytuj układ'}</button>` : ''}<button class="ibtn" data-go="ustawienia" aria-label="Ustawienia">${svg(IC.gear)}</button><button class="btn small" id="sf9Btn" style="min-height:44px">${A.preset ? 'Wróć na SF6' : 'Tryb awaryjny SF9'}</button><button class="ibtn phonly" id="phMoreBtn" aria-label="Więcej: czat, ustawienia, tryb awaryjny" style="font-weight:800;font-size:20px">⋯</button><button class="btn acc small" id="apelBtn" style="min-height:44px;min-width:80px">Apel</button></div></div>
     <div class="dtabs">${DTABS.map(([k, n]) => `<button data-go="${k}" class="${dtab === k || (k === '@mapa' && MAPTABS.includes(dtab)) ? 'on' : ''}">${n}${k === 'dziennik' ? ` <span class="badge ${logUnacked() ? '' : 'hidden'}" data-railb="dziennik">${logUnacked()}</span>` : ''}</button>`).join('')}${statusPills()}</div>
     <div id="alarmBar">${alarmBar()}</div>`;
 }
@@ -3466,7 +3477,7 @@ function pingCell(m) {
   if (!p) return btn;
   if (p.state === 'wait') return '<span class="muted">czekam…</span>';
   const ago = ' · ' + shortAgo(Date.now() - p.at) + ' temu';
-  if (p.state === 'ok') return `${btn} <span class="ok" title="SNR: radio ratownika słyszało ping / dowódca słyszy odpowiedź">✓ ${(p.rtt / 1000).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} s · ${p.snrUp != null ? fmtDb(p.snrUp) : '—'}/${p.snrDown != null ? fmtDb(p.snrDown) : '—'} dB${p.hops != null ? ' · ' + hopTxt(p.hops) : ''}${ago}</span>`;
+  if (p.state === 'ok') return `${btn} <span class="ok" title="SNR: radio ratownika słyszało ping / dowódca słyszy odpowiedź">✓ ${(p.rtt / 1000).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} s · ${p.snrUp != null ? fmtDb(p.snrUp) : '—'}/${p.snrDown != null ? fmtDb(p.snrDown) : '—'} dB${p.hops != null ? ' · ' + hopTxt(p.hops) : ''}${p.preset === 1 ? ' · SF9' : p.preset === 0 ? ' · SF6' : ''}${ago}</span>`;
   if (p.state === 'err') return `${btn} <span class="bad">${esc(p.err || 'błąd')}</span>`;
   return `${btn} <span class="bad" title="Radio nie odpowiedziało — poza zasięgiem, wyłączone albo firmware starszy niż 0.8.0">brak odpowiedzi radiem${ago}</span>`;
 }
@@ -4381,7 +4392,12 @@ function bind() {
   if ($('sosBtn')) holdButton($('sosBtn'), 2000, () => act(() => sos(0)));
   if ($('apelBtn')) $('apelBtn').onclick = () => act(() => apel());
   if ($('phMoreBtn')) $('phMoreBtn').onclick = phMore;
-  if ($('sf9Btn')) $('sf9Btn').onclick = () => toast('Przełączanie na SF9 wymaga firmware MeSAR RPT (etap 2)', 3500);
+  if ($('sf9Btn')) $('sf9Btn').onclick = () => act(async () => {
+    if (!A.action) return toast('Najpierw załóż akcję', 2500);
+    const to = A.preset ? 0 : 1;
+    if (!await askConfirm(to ? 'Przełączyć wszystkie radia akcji na tryb awaryjny SF9?\n\n869,432 MHz · BW 62,5 kHz · SF9. Radia i przekaźniki MeSAR przełączą się razem za ok. 10 s. Radio, które przez 10 min nic nie usłyszy na SF9, samo wróci na SF6. Potem zrób „Ping wszystkich”.' : 'Wrócić wszystkimi radiami na SF6 (sieć)?')) return;
+    await switchPreset(to); toast(to ? 'Przełączanie na SF9 za ok. 10 s' : 'Powrót na SF6 za ok. 10 s', 4000); render(true);
+  });
   if ($('drawBtn')) $('drawBtn').onclick = () => { drawPts = drawPts ? null : []; selSector = null; edit = null; render(true); };
   if ($('undoBtn')) $('undoBtn').onclick = () => { drawPts.pop(); render(true); };
   if ($('celAddBtn')) $('celAddBtn').onclick = () => { celAdd = !celAdd; celAddUi(); };
@@ -4390,6 +4406,8 @@ function bind() {
   if ($('measBtn')) $('measBtn').onclick = () => { measPts = measPts ? null : []; pointMode = false; render(true); };
   renderMeas();
   if ($('bcBtn')) $('bcBtn').onclick = () => act(async () => { const t = $('bcText').value.trim(); if (!t) return; await broadcast(t); $('bcText').value = ''; toast('Wysłano do wszystkich', 2000); });
+  if ($('rgSet')) $('rgSet').onclick = () => act(async () => { const n = $('rgName').value.trim(); if (!n) return toast('Wpisz nazwę regionu', 2000); await setRegion(n); RG.cur = n.replace(/^#/, ''); toast('Region radia: #' + RG.cur, 2500); render(true); });
+  if ($('rgOff')) $('rgOff').onclick = () => act(async () => { await setRegion(''); RG.cur = ''; toast('Radio bez regionu', 2000); render(true); });
   if ($('pkShow')) $('pkShow').onclick = () => { pkShow = true; render(true); };
   if ($('pkHide')) $('pkHide').onclick = () => { pkShow = false; render(true); };
   if ($('pkCopy')) $('pkCopy').onclick = () => { navigator.clipboard.writeText(S.self.pubKey.toUpperCase()).then(() => toast('Skopiowano klucz', 2000), () => toast('Nie udało się skopiować — zaznacz klucz ręcznie', 3000)); };

@@ -48,7 +48,9 @@ Podgląd ekranów bez urządzenia: `sh firmware/tools/m1sim/run.sh` → `out/ekr
 
 **Akcja:** radio dołącza samo, gdy usłyszy ramkę AKCJA od dowódcy. Bez akcji nie wysyła meldunków, bo nie zna punktu bazowego.
 
-## Companion SAR (Elecrow ThinkNode M1) — firmware 0.9.0
+## Companion SAR (Elecrow ThinkNode M1) — firmware 0.10.0
+
+**0.10.0 (5.12.2026):** tryb awaryjny SF9 (869,432 MHz · BW 62,5 · SF9 · CR 4/5) na polecenie dowódcy, z telefonu albo ręcznie (Ustawienia → Preset); powrót na SF6 po 10 min ciszy, końcu akcji i restarcie (chyba że przełączenie < 2 h temu). Repeater RAK 0.4.0 przełącza się razem z radiami (po `sar channel` ustaw kanał ponownie).
 
 **0.9.0 (5.12.2026):** ekran startowy MeSAR z wersją zamiast „Loading…”; ekran główny z numerem i nazwą akcji (bez kółka ze strzałką); górny przycisk ● krótko = ekran „Twój sektor” ze strzałką i odległością do sektora / granicy; „baza” zamiast „wóz”. Nie sprawdzone jeszcze na urządzeniu.
 

@@ -304,7 +304,8 @@ void home2(Adafruit_GFX& g, const Hdr& h, bool action, uint16_t act_no, const ch
     if (phone) text(g, 100, 108, &M1_B13, "Telefon połączony", 1);
     else if (pin) { snprintf(b, sizeof(b), "PIN Bluetooth %06lu", (unsigned long) pin); text(g, 100, 108, &M1_B13, b, 1); }
   } else {
-    snprintf(b, sizeof(b), "AKCJA %u", act_no); text(g, 7, 46, &M1_B16, b);
+    snprintf(b, sizeof(b), "AKCJA %u", act_no); int aw = text(g, 7, 46, &M1_B16, b);
+    if (h.sf9) { g.fillRect(7 + aw + 6, 32, 34, 18, K); text(g, 7 + aw + 23, 46, &M1_B13, "SF9", 1, P); }   // 0.10.0: tryb awaryjny
     text(g, 193, 46, &M1_B13, status, 2);
     char ln[2][40]; int n = wrap(&M1_B13, act_name && act_name[0] ? act_name : "(nazwa z telefonu)", 186, ln, 1);
     if (n) text(g, 7, 66, act_name && act_name[0] ? &M1_B13 : &M1_R12, ln[0]);

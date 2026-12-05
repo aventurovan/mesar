@@ -48,4 +48,8 @@ edit("MyMesh.cpp",
 edit("MyMesh.cpp",
      r"(void MyMesh::begin\(FILESYSTEM \*fs\) \{\n  mesh::Mesh::begin\(\);\n  _fs = fs;\n)",
      r"\1  sarRpt.begin(fs);   // MeSAR\n")
+# pętla: tryb awaryjny SF9 (zaplanowane przełączenie, powrót po ciszy) — 0.4.0
+edit("MyMesh.cpp",
+     r"(void MyMesh::loop\(\) \{.*?\n  mesh::Mesh::loop\(\);\n)",
+     r"\1  sarRpt.loop(_prefs.freq, _prefs.bw, _prefs.sf, _prefs.cr);   // MeSAR: SF9\n")
 print("MeSAR SAR: gotowe")

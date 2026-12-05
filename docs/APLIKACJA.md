@@ -707,15 +707,15 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - M1: **● krótko na ekranie głównym = „Twój sektor”** (● 3 s dalej SOS): S-xx i zespół (nazwa z ramki ZESPÓŁ), POZA SEKTOREM / JESTEŚ W SEKTORZE, strzałka do sektora (w ruchu względem marszu z GPS, w miejscu strona świata), odległość do sektora albo do granicy — liczone w radiu co 15 s. ▼ = wróć.
 - Teksty „baza” zamiast „wóz” na ekranach radia. SF9 i region SAR — w kolejnym wydaniu (częstotliwość SF9 zatwierdzona; region czeka na nazwę).
 
+## Tryb awaryjny SF9 — firmware companion 0.10.0, RPT 0.4.0 (5.12.2026, noc) — zrobione
+- **869,432 MHz · BW 62,5 kHz · SF9 · CR 4/5.** Parametry zmieniane tylko w pamięci radia — zapisane ustawienia zostają SF6.
+- Dowódca: przycisk „Tryb awaryjny SF9” / „Wróć na SF6” (z potwierdzeniem). Ramka PRZEŁĄCZ PRESET (0x0b) 3 razy co 3 s z czasem do wspólnej chwili (10 s); radio dowódcy dostaje `sar_preset` przez Bluetooth w tej samej chwili. Chip „SF9” w nagłówku. Puls bazy (radio i internet) niesie flagę SF9 (`ACTION_FLAG.SF9 = 8`).
+- Ratownik: aplikacja przestawia swoje radio (`sar_preset`), gdy dowie się radiem albo internetem, że baza jest na SF9 / SF6; wpis w Wiadomościach; „SF9” w chipie Łączność.
+- Radio (M1, Wio, XIAO): przełącza się po ramce od dowódcy; wraca na SF6 po **10 min ciszy na SF9**, po końcu akcji (ramka AKCJA-koniec albo `sar_act:0`) i po restarcie, chyba że przełączenie było w ostatnich 2 h. Ręcznie: Ustawienia → „Preset” (M1, Wio). M1: znaczek „SF9” na ekranie głównym; Wio: „SF9” przed statusem. PONG niesie preset (Łączność: „· SF9”).
+- Przekaźnik RAK (RPT 0.4.0): odczytuje ramkę PRZEŁĄCZ PRESET i koniec akcji z kanału akcji (klucz z `sar channel` albo z buildu — od 0.4.0 trzymany w pamięci radia), przełącza się razem z resztą; powrót na SF6 po 10 min ciszy, końcu akcji i restarcie. `sar` pokazuje preset. **Przekaźnik ustawiony przed 0.4.0 komendą `sar channel` trzeba ustawić jeszcze raz** (wcześniej zapisywał tylko hash kanału).
+- Region (scope): **bez regionu** w akcji. W Ustawieniach → Radio pole „Region (scope) radia” (Ustaw / Bez regionu) — MeshCore CMD 63/64, klucz SHA-256("#" + nazwa)[0..15]. Domyślnie nic nie zmienia.
+
 ## Do następnego wydania firmware (zbiorczo)
-- **Tryb awaryjny SF9** (zaplanowane 5.12.2026, wszystkie urządzenia LoRa MeSAR: M1, Wio, XIAO, RAK repeater, przekaźnik wozu):
-  - dowódca wysyła ramkę PRZEŁĄCZ PRESET (0x0b) kilka razy; radia przełączają się po ok. 10 s razem;
-  - na SF9 dowódca robi „Ping wszystkich” — widać, kto przeszedł;
-  - **powrót na SF6** (ustalone 5.12.2026): (1) przycisk dowódcy „Wróć na SF6” — ramka nadawana kilka razy jeszcze na SF9, radia przełączają się razem po ok. 10 s, potem „Ping wszystkich” na SF6; (2) telefon ratownika z internetem wie, na jakim presecie jest wóz, i przestawia radio przez Bluetooth (w obie strony); (3) automatycznie: **10 min ciszy na SF9 → SF6**, koniec akcji → SF6, po restarcie SF6, chyba że akcja trwa i przełączenie było w ostatnich 2 h; (4) ręcznie: „Preset: SF6 / SF9” w ustawieniach radia ratownika (M1, Wio) **i** u dowódcy;
-  - **bez** przypominania wozu na SF6 (wóz nie przeskakuje okresowo na SF6) — decyzja 5.12.2026;
-  - aplikacja: przycisk „Tryb awaryjny SF9” z potwierdzeniem, stan presetu przy każdym radiu w Łączności;
-  - częstotliwość **zatwierdzona 5.12.2026: 869,432 MHz · BW 62,5 kHz · SF9 · CR 4/5**.
-- **Region (scope) SAR** — patrz niżej „Regiony”: companiony wysyłają ramki akcji z kodem regionu, przekaźniki OSP mają ten region dopisany.
 
 ## Regiony (scope) MeshCore — ustalenia 5.12.2026
 - MeshCore 1.19: pakiet wysłany „w regionie” ma kod regionu w nagłówku. Przekaźnik przekazuje go **tylko, jeśli ma ten region u siebie dopisany**. Przekaźnik bez regionów (większość sieci SF6) taki pakiet **odrzuca** — nie zaśmieca on eteru dalej, ale też nie niesie go dalej.

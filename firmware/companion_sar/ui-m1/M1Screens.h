@@ -26,6 +26,7 @@ namespace m1 {
     int16_t snr_x4;      // SNR ostatnio słyszanego przekaźnika / pakietu, ×4
     bool fix; uint8_t sats;
     uint8_t batt;        // %
+    bool sf9 = false;    // 0.10.0: radio w trybie awaryjnym SF9
   };
   struct Rpt { char name[14]; int16_t snr_x4; uint8_t bars; };
 

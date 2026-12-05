@@ -121,6 +121,30 @@ export async function setSarVar(name, value) {
   await quiet(() => ask(Uint8Array.of(41, ...new TextEncoder().encode(`${name}:${value}`)), [RESP.OK, RESP.ERR], 2500));
 }
 
+/* region (scope) MeshCore w companionie (5.12.2026): pakiety radia idą z kodem regionu — przekazują je tylko przekaźniki z tym regionem.
+ * Klucz regionu jak w MeshCore: SHA-256("#" + nazwa)[0..15]. Pusta nazwa = bez regionu. */
+export async function getRegion() {
+  if (!S.connected) return null;
+  const r = await quiet(() => ask(Uint8Array.of(64), [28, RESP.ERR], 2500));
+  if (!r || r[0] !== 28) return null;
+  if (r.length < 2) return '';
+  const raw = r.subarray(1, 32); const z = raw.indexOf(0);
+  return new TextDecoder().decode(z >= 0 ? raw.subarray(0, z) : raw);
+}
+export async function setRegion(name) {
+  if (!S.connected) throw new Error('Brak połączenia z radiem');
+  name = String(name || '').trim().replace(/^#/, '');
+  let f;
+  if (!name) f = Uint8Array.of(63);
+  else {
+    const nb = new TextEncoder().encode(name); if (nb.length > 30) throw new Error('Nazwa regionu za długa (do 30 znaków)');
+    const key = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('#' + name))).subarray(0, 16);
+    f = new Uint8Array(1 + 31 + 16); f[0] = 63; f.set(nb, 1); f.set(key, 32);
+  }
+  const r = await ask(f, [RESP.OK, RESP.ERR], 3000);
+  if (r[0] !== RESP.OK) throw new Error('Radio nie przyjęło regionu (firmware MeshCore 1.19+?)');
+}
+
 /* ---------- wiadomości ---------- */
 let syncing = false, again = false;
 export async function syncMessages() {

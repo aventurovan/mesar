@@ -25,7 +25,14 @@
   #include "SarKey.h"                // tylko w buildzie z sekretem MESAR_CHANNEL_KEY
 #endif
 
-#define SAR_RPT_VERSION  "0.3.0"
+#define SAR_RPT_VERSION  "0.4.0"
+// 0.4.0: tryb awaryjny SF9 od dowódcy (ramka PRZEŁĄCZ PRESET w kanale akcji) — 869,432 MHz · BW 62,5 · SF9 · CR 4/5,
+// powrót na SF6: ramka od dowódcy, koniec akcji, 10 min ciszy na SF9, restart
+#define SAR_SF9_FREQ 869.432f
+#define SAR_SF9_BW   62.5f
+#define SAR_SF9_SF   9
+#define SAR_SF9_CR   5
+#define SAR_SF9_SILENCE_MS (10UL * 60UL * 1000UL)
 #define SAR_RPT_FILE     "/mesar_rpt"
 #define SAR_AUTO_TTL_MS  (2UL * 3600UL * 1000UL)
 
@@ -44,7 +51,7 @@ public:
 
   // zwraca false, gdy pakiet NIE moze byc przekazany (obcy ruch ponad limit w trakcie akcji)
   bool allowForward(const mesh::Packet* p, uint32_t airtime_ms) {
-    if (isSar(p)) { _heard_at = millis(); _sar_fwd++; return true; }
+    if (isSar(p)) { _heard_at = millis(); _sar_fwd++; peek(p); return true; }
     if (!active() || _mode == M_HIGH) return true;
     if (_mode == M_CAR) { _drop++; return false; }
     roll();
@@ -61,13 +68,21 @@ public:
     return normal;
   }
 
+  // pętla (z MyMesh::loop): zaplanowane przełączenie presetu i powrót po ciszy; f/bw/sf/cr = ustawienia repeatera (SF6)
+  void loop(float f, float bw, uint8_t sf, uint8_t cr) {
+    unsigned long now = millis();
+    if (_sw_at && (long)(now - _sw_at) >= 0) { _sw_at = 0; setPreset(_sw_to, f, bw, sf, cr); }
+    if (_preset && now - _heard_at > SAR_SF9_SILENCE_MS) setPreset(0, f, bw, sf, cr);
+  }
+  uint8_t preset() const { return _preset; }
+
   bool handleCommand(char* cmd, char* reply) {
     if (strncmp(cmd, "sar", 3) != 0 || (cmd[3] != 0 && cmd[3] != ' ')) return false;
     char* a = cmd + 3; while (*a == ' ') a++;
     if (!*a) {
       roll(); uint32_t used = 0; for (int i = 0; i < 60; i++) used += _bucket[i];
-      sprintf(reply, "MeSAR %s: akcja %s (%s), kanal %s, tryb %s, budzet %d%% (zuzyte %lu ms/h), SAR %lu, odrzucone %lu",
-              SAR_RPT_VERSION, active() ? "TAK" : "nie", _manual ? "recznie" : _auto ? "auto" : "auto wyl.",
+      sprintf(reply, "MeSAR %s: akcja %s (%s), preset %s, kanal %s, tryb %s, budzet %d%% (zuzyte %lu ms/h), SAR %lu, odrzucone %lu",
+              SAR_RPT_VERSION, active() ? "TAK" : "nie", _manual ? "recznie" : _auto ? "auto" : "auto wyl.", _preset ? "SF9" : "SF6",
               _has_ch ? _ch_name : "-", _mode == M_HIGH ? "high" : _mode == M_CAR ? "car" : "osp", _budget,
               (unsigned long) used, (unsigned long) _sar_fwd, (unsigned long) _drop);
       return true;
@@ -78,7 +93,7 @@ public:
       if (strlen(v) == 32 && mesh::Utils::fromHex(key, 16, v)) klen = 16;
       if (!klen) { strcpy(reply, "Blad: podaj klucz kanalu (32 znaki hex) z aplikacji MeSAR"); return true; }
       uint8_t h[1]; mesh::Utils::sha256(h, 1, key, klen);
-      _ch_hash = h[0]; _has_ch = true; strcpy(_ch_name, "klucz");   // samego klucza nie zapisujemy ani nie pokazujemy — wystarczy hash kanału
+      _ch_hash = h[0]; _has_ch = true; strcpy(_ch_name, "klucz"); memcpy(_key, key, 16); _has_key = true;   // 0.4.0: klucz w pamięci radia (nie pokazujemy) — do odczytu ramki PRZEŁĄCZ PRESET
       save(); sprintf(reply, "OK - kanal akcji ustawiony (hash %02X)", _ch_hash); return true;
     }
     if (strcmp(a, "mode osp") == 0) { _mode = M_OSP; save(); strcpy(reply, "OK - tryb osp (limit obcego ruchu)"); return true; }
@@ -99,6 +114,8 @@ private:
   uint8_t _ch_hash = 0, _mode = M_OSP, _budget = 2;
   char _ch_name[34] = "";
   unsigned long _heard_at = 0;
+  uint8_t _key[16] = {0}; bool _has_key = false;   // 0.4.0
+  uint8_t _preset = 0, _sw_to = 0; unsigned long _sw_at = 0;
   uint32_t _bucket[60] = {0}; int _cur = 0; unsigned long _cur_min = 0;
   uint32_t _sar_fwd = 0, _drop = 0;
 
@@ -113,8 +130,29 @@ private:
     const char* hex = MESAR_CH_KEY; uint8_t key[16];
     if (strlen(hex) != 32 || !mesh::Utils::fromHex(key, 16, hex)) return;
     uint8_t h[1]; mesh::Utils::sha256(h, 1, key, 16);
+    memcpy(_key, key, 16); _has_key = true;
     if (!_has_ch || _ch_hash != h[0]) { _ch_hash = h[0]; _has_ch = true; strcpy(_ch_name, "klucz"); save(); }
 #endif
+  }
+  void setPreset(uint8_t p, float f, float bw, uint8_t sf, uint8_t cr) {
+    _sw_at = 0; p = p ? 1 : 0; if (p == _preset) return;
+    _preset = p; _heard_at = millis();
+    if (p) radio_driver.setParams(SAR_SF9_FREQ, SAR_SF9_BW, SAR_SF9_SF, SAR_SF9_CR); else radio_driver.setParams(f, bw, sf, cr);
+  }
+  // odczyt ramki SAR z pakietu kanału akcji (klucz z „sar channel” albo z buildu): PRZEŁĄCZ PRESET i koniec akcji od dowódcy (nr 0)
+  void peek(const mesh::Packet* p) {
+    if (!_has_key || p->getPayloadType() != PAYLOAD_TYPE_GRP_TXT || p->payload_len < 1 + CIPHER_MAC_SIZE + 6) return;
+    uint8_t sec[PUB_KEY_SIZE] = {0}; memcpy(sec, _key, 16);
+    uint8_t d[MAX_PACKET_PAYLOAD]; int n = mesh::Utils::MACThenDecrypt(sec, d, &p->payload[1], p->payload_len - 1);
+    if (n <= 5) return;
+    d[n < (int) sizeof(d) ? n : (int) sizeof(d) - 1] = 0;
+    const char* t = (const char*) d + 5; const char* q = strstr(t, "\xC2\xA7"); if (!q) return; q += 2;
+    static const char B64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    uint8_t f[64]; int m = 0; uint32_t acc = 0; int bits = 0;
+    for (; *q && m < (int) sizeof(f); q++) { const char* c = strchr(B64, *q); if (!c || !*c) break; acc = (acc << 6) | (uint32_t)(c - B64); bits += 6; if (bits >= 8) { bits -= 8; f[m++] = (acc >> bits) & 255; } }
+    if (m < 6 || f[1] != 0) return;   // tylko od dowódcy
+    if (f[0] == 0x0b && f[4] <= 1) { if (f[4] != _preset) { _sw_to = f[4]; _sw_at = millis() + (unsigned long)(f[5] ? f[5] : 10) * 1000UL; } }
+    else if (f[0] == 0x0a && m >= 16 && (f[15] & 2) && _preset) { _sw_to = 0; _sw_at = millis() + 2000UL; }   // koniec akcji → SF6
   }
   void load() {
     if (!_fs) return;
@@ -127,7 +165,8 @@ private:
 #endif
     if (!f) return;
     uint8_t b[40];
-    if (f.read(b, 40) == 40 && b[0] == 0x5A) { _has_ch = b[1]; _ch_hash = b[2]; _mode = b[3]; _budget = b[4]; _auto = b[5]; memcpy(_ch_name, b + 6, 33); _ch_name[33] = 0; }
+    if (f.read(b, 40) == 40 && b[0] == 0x5A) { _has_ch = b[1]; _ch_hash = b[2]; _mode = b[3]; _budget = b[4]; _auto = b[5]; memcpy(_ch_name, b + 6, 33); _ch_name[33] = 0;
+      uint8_t k[17]; if (f.read(k, 17) == 17 && k[0] == 1) { memcpy(_key, k + 1, 16); _has_key = true; } }
     f.close();
   }
   void save() {
@@ -143,6 +182,6 @@ private:
     File f = _fs->open(SAR_RPT_FILE, "w", true);
 #endif
     if (!f) return;
-    f.write(b, 40); f.close();
+    f.write(b, 40); uint8_t k[17] = { (uint8_t) _has_key }; memcpy(k + 1, _key, 16); f.write(k, 17); f.close();
   }
 };

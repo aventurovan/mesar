@@ -15,6 +15,12 @@ SarCore sarCore;
 #define REP_EVERY_MS   20000UL     // meldunek: 3 proby co 20 s
 #define SOS_EVERY_MS   30000UL     // SOS: co 30 s do potwierdzenia, potem co 2 min
 #define SOS_ACKED_MS   120000UL
+#define SF9_FREQ 869.432f
+#define SF9_BW   62.5f
+#define SF9_SF   9
+#define SF9_CR   5
+#define SF9_SILENCE_MS (10UL * 60UL * 1000UL)   // 10 min ciszy na SF9 → powrót na SF6
+#define SF9_BOOT_S     (2UL * 3600UL)            // po restarcie zostaje SF9, gdy przełączenie było w ostatnich 2 h
 #define ACTION_TTL_MS  (6UL * 3600UL * 1000UL)   // akcja wygasa po 6 h bez ramki AKCJA (dowodca ogłasza co 10 min)
 
 static const char B64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
@@ -52,16 +58,16 @@ void SarCore::load() {
   File f = InternalFS.open(SAR_CFG_FILE, FILE_O_READ);
   if (!f) return;
   uint8_t b[4];
-  if (f.read(b, 4) == 4 && b[0] == 0x5A) { _id = b[1]; _ch = b[2] == 255 ? -1 : b[2]; _status = b[3] >= sar::ST_READY && b[3] <= sar::ST_BREAK ? b[3] : sar::ST_READY; uint8_t t; if (f.read(&t, 1) == 1) _team = t; if (f.read(&t, 1) == 1 && t <= 60) _czuwak_min = t; uint8_t u[4]; if (f.read(u, 4) == 4) memcpy(_ui, u, 4); uint8_t k[7]; if (f.read(k, 7) == 7) { if (k[0] == 1) { memcpy(_car_pk, k + 1, 6); _car_pk_ok = true; } uint8_t l; if (f.read(&l, 1) == 1 && l <= 2) _ui[4] = l; } }
+  if (f.read(b, 4) == 4 && b[0] == 0x5A) { _id = b[1]; _ch = b[2] == 255 ? -1 : b[2]; _status = b[3] >= sar::ST_READY && b[3] <= sar::ST_BREAK ? b[3] : sar::ST_READY; uint8_t t; if (f.read(&t, 1) == 1) _team = t; if (f.read(&t, 1) == 1 && t <= 60) _czuwak_min = t; uint8_t u[4]; if (f.read(u, 4) == 4) memcpy(_ui, u, 4); uint8_t k[7]; if (f.read(k, 7) == 7) { if (k[0] == 1) { memcpy(_car_pk, k + 1, 6); _car_pk_ok = true; } uint8_t l; if (f.read(&l, 1) == 1 && l <= 2) _ui[4] = l; uint8_t pp; uint32_t pr; if (f.read(&pp, 1) == 1 && f.read((uint8_t*)&pr, 4) == 4) { _preset = pp == 1 ? 1 : 0; _p9_rtc = pr; } } }
   f.close();
 }
 void SarCore::save() {
-  uint8_t b[18] = { 0x5A, _id, (uint8_t)(_ch < 0 ? 255 : _ch), _status, _team, _czuwak_min, _ui[0], _ui[1], _ui[2], _ui[3], (uint8_t)(_car_pk_ok ? 1 : 0) };
-  memcpy(b + 11, _car_pk, 6); b[17] = _ui[4];
+  uint8_t b[23] = { 0x5A, _id, (uint8_t)(_ch < 0 ? 255 : _ch), _status, _team, _czuwak_min, _ui[0], _ui[1], _ui[2], _ui[3], (uint8_t)(_car_pk_ok ? 1 : 0) };
+  memcpy(b + 11, _car_pk, 6); b[17] = _ui[4]; b[18] = _preset; memcpy(b + 19, &_p9_rtc, 4);   // 0.10.0
   InternalFS.remove(SAR_CFG_FILE);
   File f = InternalFS.open(SAR_CFG_FILE, FILE_O_WRITE);
   if (!f) return;
-  f.write(b, 18); f.close();
+  f.write(b, 23); f.close();
 }
 // Kanał akcji wgrany razem z firmware: klucz podaje się przy budowaniu (sekret GitHub MESAR_CHANNEL_KEY → -D MESAR_CH_KEY),
 // nigdy nie jest w repozytorium. Przy starcie radio dopisuje kanał (jeśli go nie ma) i ustawia go jako kanał akcji.
@@ -113,6 +119,7 @@ bool SarCore::setVar(const char* name, const char* value, bool& ok) {
   else if (strcmp(name, "sar_ch") == 0 && v >= 0 && v < MAX_GROUP_CHANNELS) { _ch = v; refreshChannel(); }
   else if (strcmp(name, "sar_czuwak") == 0 && v >= 0 && v <= 60) _czuwak_min = v;   // minuty, 0 = wyłączony
   // 0.7.0: stan akcji z telefonu — radio pokazuje akcję od razu po połączeniu, bez czekania na ramkę AKCJA z eteru
+  else if (strcmp(name, "sar_preset") == 0) { setPreset(v == 1 ? 1 : 0, "z telefonu"); return true; }   // 0.10.0: telefon / dowódca przestawia radio
   else if (strcmp(name, "sar_name") == 0) { strncpy(_act_name, value, sizeof(_act_name) - 1); _act_name[sizeof(_act_name) - 1] = 0; return true; }   // 0.9.0: nazwa akcji z telefonu (tylko w pamięci)
   else if (strcmp(name, "sar_net") == 0) { _net_ok = v ? 1 : 0; _net_ms = millis(); return true; }   // 0.8.0: telefon ma kontakt z wozem przez internet (co 30 s)
   else if (strcmp(name, "sar_base") == 0) {   // „lat,lon” w stopniach (punkt bazowy, od niego liczone są pozycje i obrysy sektorów)
@@ -123,7 +130,7 @@ bool SarCore::setVar(const char* name, const char* value, bool& ok) {
     return true;   // nic do zapisania we flashu
   }
   else if (strcmp(name, "sar_act") == 0) {   // „numer[,interwał s]”, 0 = telefon nie jest w akcji
-    if (v <= 0) { if (_action) { _action = false; event("Telefon poza akcją"); logAdd(1, "Telefon poza akcją"); } return true; }
+    if (v <= 0) { if (_action) { _action = false; event("Telefon poza akcją"); logAdd(1, "Telefon poza akcją"); } if (_preset) setPreset(0, "koniec akcji"); return true; }
     const char* c = strchr(value, ','); int iv = c ? atoi(c + 1) : 0;
     joinFromPhone((uint16_t) v, iv > 0 && iv < 256 ? (uint8_t) iv : 0);
     return true;
@@ -149,6 +156,21 @@ void SarCore::joinFromPhone(uint16_t aid, uint8_t iv) {
   if (_pb_ok) { _base_lat = _pb_lat; _base_lon = _pb_lon; }
   if (iv) _interval = iv;
   if (fresh) { _sector = 0; _sos.on = false; _rep.on = false; _pos_at = 0; _msg_n = 0; _car_ms = millis(); event("Akcja z telefonu — dołączono"); logAdd(1, "Akcja z telefonu — dołączono"); }
+}
+
+// 0.10.0: tryb awaryjny SF9 — zmiana parametrów radia tylko w pamięci (ustawienia radia w telefonie/flash zostają SF6)
+void SarCore::applyPreset(uint8_t p) {
+  NodePrefs* np = the_mesh.getNodePrefs();
+  if (p) radio_driver.setParams(SF9_FREQ, SF9_BW, SF9_SF, SF9_CR);
+  else radio_driver.setParams(np->freq, np->bw, np->sf, np->cr);
+}
+void SarCore::setPreset(uint8_t p, const char* why) {
+  p = p ? 1 : 0; _sw_at = 0;
+  if (p == _preset) return;
+  _preset = p; _p_heard = millis();
+  if (p) _p9_rtc = the_mesh.getRTCClock()->getCurrentTime();
+  applyPreset(p); save();
+  char t[48]; snprintf(t, sizeof(t), "%s · %s", p ? "Tryb awaryjny SF9" : "Powrót na SF6", why); event(t); logAdd(1, t);
 }
 
 // ---------------- pomocnicze ----------------
@@ -333,6 +355,7 @@ bool SarCore::onChannelText(int idx, const char* text, float snr) {
   if ((uint8_t)p[0] != 0xC2 || (uint8_t)p[1] != 0xA7) return false;
   if (idx != _ch) return true;
   _link_snr = (int8_t)(snr * 4); _link_ms = millis();   // łącze: SNR ostatniego pakietu SAR (ostatni skok)
+  _p_heard = millis();   // 0.10.0: cisza na SF9 liczona od ostatniego pakietu akcji
   p += 2;
   uint8_t f[64]; int n = 0; uint32_t acc = 0; int bits = 0;
   for (; *p && n < (int) sizeof(f); p++) {
@@ -356,7 +379,7 @@ void SarCore::onFrame(const uint8_t* f, int n, float snr) {
       if (dl < 12) return;
       uint16_t aid = d[0] | (d[1] << 8);
       uint8_t flags = d[11];
-      if (flags & 2) { if (_action && aid == _action_id) { _action = false; event("Akcja zakończona"); logAdd(1, "Akcja zakończona"); } return; }
+      if (flags & 2) { if (_action && aid == _action_id) { _action = false; event("Akcja zakończona"); logAdd(1, "Akcja zakończona"); if (_preset) setPreset(0, "koniec akcji"); } return; }
       bool fresh = !_action || aid != _action_id;
       _action = true; _action_id = aid; _base_lat = r32(d + 2); _base_lon = r32(d + 6); _interval = d[10] ? d[10] : 60;
       _action_heard = millis();
@@ -369,6 +392,9 @@ void SarCore::onFrame(const uint8_t* f, int n, float snr) {
         if (_sos.on && s == _sos.seq && !_sos.acked) { _sos.acked = true; _sos.every = SOS_ACKED_MS; _sos.next = millis() + SOS_ACKED_MS; event("Dowódca przyjął SOS"); }
         else if (_rep.on && s == _rep.seq) { _rep.on = false; _rep.acked = true; event("Dowódca potwierdził"); }
       }
+      break;
+    case sar::PRESET:   // 0.10.0: dowódca przełącza preset: 0 = SF6, 1 = SF9; d[1] = za ile sekund (wszyscy razem)
+      if (from == 0 && dl >= 2 && d[0] <= 1 && d[0] != _preset) { _sw_to = d[0]; _sw_at = millis() + (unsigned long)(d[1] ? d[1] : 10) * 1000UL; char t[40]; snprintf(t, sizeof(t), "Przełączenie na %s za %d s", d[0] ? "SF9" : "SF6", d[1] ? d[1] : 10); event(t); logAdd(1, t); }
       break;
     case sar::PING:   // 0.8.0: dowódca sprawdza zasięg radiowy — odpowiada samo radio (także gdy telefon jest połączony)
       if (dl >= 3 && _id >= 1 && _id <= SAR_MAX_ID && (d[0] == _id || d[0] == 255)) {
@@ -435,7 +461,16 @@ bool SarCore::shouldForward(const mesh::Packet* packet) {
 void SarCore::loop() {
   unsigned long now = millis();
   headingLoop(now);
-  if (_action && now - _action_heard > ACTION_TTL_MS) _action = false;
+  // 0.10.0: SF9 — po restarcie (zostaje, gdy przełączenie < 2 h temu), zaplanowane przełączenie, powrót po 10 min ciszy
+  if (_p_boot) {
+    _p_boot = false;
+    uint32_t r = the_mesh.getRTCClock()->getCurrentTime();
+    if (_preset && !(_p9_rtc && r > _p9_rtc && r - _p9_rtc < SF9_BOOT_S)) _preset = 0;
+    if (_preset) { applyPreset(1); _p_heard = now; }
+  }
+  if (_sw_at && (long)(now - _sw_at) >= 0) { _sw_at = 0; setPreset(_sw_to, "od dowódcy"); }
+  if (_preset && now - _p_heard > SF9_SILENCE_MS) setPreset(0, "10 min ciszy na SF9");
+  if (_action && now - _action_heard > ACTION_TTL_MS) { _action = false; if (_preset) setPreset(0, "koniec akcji"); }
   if (!_action || _id > SAR_MAX_ID) return;
   // pozycja z GPS radia, gdy telefon nie jest polaczony (telefon wysyla ja sam)
   if (_id >= 1 && !phone()) {
@@ -453,7 +488,7 @@ void SarCore::loop() {
   // odpowiedź na PING (0.8.0): numer pingu, SNR pingu u nas, bateria
   if (_pong_at && (long)(now - _pong_at) >= 0) {
     _pong_at = 0;
-    uint8_t b[10]; int i = header(b, sar::PONG, ++_seq); w16(b, i, _pong_nonce); b[i++] = (uint8_t) _pong_snr; b[i++] = battPct();
+    uint8_t b[10]; int i = header(b, sar::PONG, ++_seq); w16(b, i, _pong_nonce); b[i++] = (uint8_t) _pong_snr; b[i++] = battPct(); b[i++] = _preset;   // 0.10.0: preset radia
     send(b, i);
   }
   // odpowiedz na apel
@@ -546,6 +581,7 @@ void SarCore::getView(SarView& v) {
   v.base_dist_m = -1;
   v.heading_ok = _hd_at && nowm - _hd_at < 30000UL; v.heading = _hd_deg;
   v.car_pos = _car_pos_ms && nowm - _car_pos_ms < 12UL * 3600000UL;   // advert przekaźnika wozu z ostatnich 12 h
+  v.preset = _preset;
   v.net = phone() && _net_ms && nowm - _net_ms < 90000UL ? (int8_t) _net_ok : -1;   // telefon co 30 s mówi, czy ma kontakt z wozem przez internet
   if (_action && v.gps_fix) {
     float be, bn, ce = 0, cn = 0; toLocal(la, lo, be, bn);

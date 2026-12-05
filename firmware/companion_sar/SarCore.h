@@ -16,11 +16,11 @@
 #include <Arduino.h>
 #include <Mesh.h>
 
-#define SAR_FW_VERSION "0.9.0"
+#define SAR_FW_VERSION "0.10.0"
 #define SAR_LOG_N 10   // dziennik radia: tyle ostatnich wiadomości i rozkazów dowódcy
 
 namespace sar {
-  enum Type : uint8_t { POS = 1, REPORT = 2, ACK = 3, APEL = 4, APEL_REPLY = 5, SOS = 6, SOS_END = 7, SECTOR = 8, SECTOR_STATUS = 9, ACTION = 10, TEAM = 0x10, HELLO = 0x11, PING = 0x14, PONG = 0x15 };
+  enum Type : uint8_t { POS = 1, REPORT = 2, ACK = 3, APEL = 4, APEL_REPLY = 5, SOS = 6, SOS_END = 7, SECTOR = 8, SECTOR_STATUS = 9, ACTION = 10, PRESET = 0x0b, TEAM = 0x10, HELLO = 0x11, PING = 0x14, PONG = 0x15 };
   enum Code : uint8_t { SECTOR_DONE = 1, NO_ACCESS = 2, CLUE = 3, NEED_HELP = 4, FOUND = 5, CALL_ME = 6, LOW_BATT = 7, OK = 8, GOING = 9, TEXT = 0x10,
                         ST_READY = 0x20, ST_SEARCHING = 0x21, ST_RETURN = 0x22, ST_DONE = 0x23, ST_BREAK = 0x24 };
   const char* codeLabel(uint8_t code);   // po polsku, UTF-8
@@ -61,6 +61,7 @@ struct SarView {
   bool sec_known, sec_in;    // obrys mojego sektora znany / jestem w środku
   uint16_t sec_dist_m;       // w środku: do najbliższej granicy; poza: do sektora
   uint16_t sec_brg;          // kierunek do najbliższego punktu granicy
+  uint8_t preset;            // 0.10.0: 0 = SF6 (sieć), 1 = SF9 (tryb awaryjny)
   int8_t net;                // 0.8.0: telefon ma kontakt z wozem przez internet: 1 tak, 0 nie, -1 nie wiadomo (brak telefonu / stara aplikacja)
 };
 
@@ -97,6 +98,9 @@ public:
   bool ackMsg(int i);                   // „Przyjąłem” → meldunek „Wszystko OK” do dowódcy
   bool going();                         // „Idę” do SOS innego ratownika → meldunek 0x09 z numerem ratownika
   bool lowBatt();                       // meldunek „Niska bateria”
+  // 0.10.0: tryb awaryjny SF9 (869,432 MHz · BW 62,5 · SF9 · CR 4/5). setPreset — od razu (ustawienia radia, telefon)
+  void setPreset(uint8_t p, const char* why);
+  uint8_t preset() const { return _preset; }
   bool discover();                      // zapytanie discover (zero-hop) o przekaźniki w zasięgu
   void onAdvert(const uint8_t* pub_key, int32_t lat_e6, int32_t lon_e6);   // advert z pozycją: przekaźnik wozu
   bool onControl(const mesh::Packet* pkt, int8_t snr_x4);   // odpowiedź discover; true = nasza
@@ -116,7 +120,9 @@ private:
   bool _action = false; uint16_t _action_id = 0; int32_t _base_lat = 0, _base_lon = 0; uint8_t _interval = 60;
   unsigned long _action_heard = 0;
   char _act_name[28] = {0}, _team_name[20] = {0}; bool _sec_known = false, _sec_in = false; uint16_t _sec_d = 0;   // 0.9.0
-  uint8_t _net_ok = 0; unsigned long _net_ms = 0;   // sar_net od telefonu (0.8.0)
+  uint8_t _net_ok = 0; unsigned long _net_ms = 0;
+  uint8_t _preset = 0, _sw_to = 0; unsigned long _sw_at = 0, _p_heard = 0; uint32_t _p9_rtc = 0; bool _p_boot = true;   // 0.10.0: SF9
+  void applyPreset(uint8_t p);   // sar_net od telefonu (0.8.0)
   uint16_t _pong_nonce = 0; int8_t _pong_snr = 0; unsigned long _pong_at = 0;   // odpowiedź na PING dowódcy (0.8.0)
   int32_t _pb_lat = 0, _pb_lon = 0; bool _pb_ok = false;   // punkt bazowy akcji od telefonu (sar_base, 0.7.0)
   void joinFromPhone(uint16_t aid, uint8_t iv);

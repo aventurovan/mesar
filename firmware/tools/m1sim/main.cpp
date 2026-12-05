@@ -16,6 +16,7 @@ int main() {
   home2(c, h, true, 777, "Stare Bielsko — las Kozy", "SZUKA", 1240, "SW", 3, 1, "Dowódca: wracajcie wzdłuż potoku", true, 123456); save(c, "m2_akcja");
   home2(c, hw, true, 12, "", "PRZERWA", 85, "N", -1, -1, "Przydział: sektor 10", false, 123456); save(c, "m3_akcja_bez_nazwy");
   home2(c, h, false, 0, "", "", -1, NULL, -1, -1, "", false, 123456); save(c, "m4_brak_akcji");
+  { Hdr h9 = h; h9.sf9 = true; home2(c, h9, true, 777, "Stare Bielsko — las Kozy", "SZUKA", 1240, "SW", 3, 1, "Tryb awaryjny SF9 · od dowódcy", true, 123456); save(c, "m8_sf9"); }
   sector2(c, h, 4, "STP-01", false, 230, 40, "NE"); save(c, "m5_sektor_poza");
   sector2(c, h, 4, "STP-01", true, 85, -1, "S"); save(c, "m6_sektor_w");
   sector2(c, h, 0, "", false, -1, -1, NULL); save(c, "m7_sektor_brak");

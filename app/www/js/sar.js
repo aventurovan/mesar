@@ -228,7 +228,7 @@ export const BEAT_OPTS = [1, 2, 5];
 export const beatMin = () => { const v = store.get('beatMin', 2); return BEAT_OPTS.includes(v) ? v : 2; };
 export const setBeatMin = (v) => { store.set('beatMin', BEAT_OPTS.includes(+v) ? +v : 2); sar.emit('change'); };
 let beatAt = 0, netBeatAt = 0;
-const actFrame = (flags) => ({ type: T.ACTION, action: A.action.id, baseLat: A.action.baseLat, baseLon: A.action.baseLon, interval: A.action.interval, flags });
+const actFrame = (flags) => ({ type: T.ACTION, action: A.action.id, baseLat: A.action.baseLat, baseLon: A.action.baseLon, interval: A.action.interval, flags: flags | (A.preset ? ACTION_FLAG.SF9 : 0) });
 setInterval(() => {
   if (!me.isCmd || !A.action || !transport) return;
   if (now() - beatAt >= beatMin() * 60e3) { beatAt = now(); tx(actFrame(ACTION_FLAG.ACTIVE)).catch(() => {}); }
@@ -236,6 +236,28 @@ setInterval(() => {
     netBeatAt = now(); transport.sendNet(toText({ id: me.id, seq: nextSeq(), ...actFrame(ACTION_FLAG.ACTIVE | ACTION_FLAG.NET_BEAT) }, base())).catch(() => {});
   }
 }, 5000);
+/* ---------- tryb awaryjny SF9 (5.12.2026, firmware 0.10.0 / RPT 0.4.0) ----------
+ * Dowódca: ramka PRZEŁĄCZ PRESET 3 razy co 3 s, każda z czasem do wspólnej chwili przełączenia (10 s od pierwszej);
+ * własne radio dowódcy dostaje sar_preset przez Bluetooth w tej samej chwili (zdarzenie 'preset' → app.js).
+ * Ratownik: aplikacja przestawia swoje radio, gdy dowie się (radiem albo internetem), na jakim presecie jest baza. */
+A.preset = store.get('preset', 0);
+export async function switchPreset(p) {
+  if (!me.isCmd || !A.action) return;
+  p = p ? 1 : 0;
+  for (let i = 0; i < 3; i++) {
+    await tx({ type: T.PRESET, preset: p, delay: 10 - 3 * i });
+    if (!i) { logEntry({ id: me.id, kind: 'akcja', text: p ? 'Tryb awaryjny SF9 — przełączenie za 10 s' : 'Powrót na SF6 — przełączenie za 10 s' }); changed(); }
+    if (i < 2) await new Promise((r) => setTimeout(r, 3000));
+  }
+  setTimeout(() => { A.preset = p; store.set('preset', p); sar.emit('preset', p); changed(); }, 4000);   // 10 s od pierwszej ramki
+}
+function followPreset(p, delay = 0) {   // ratownik: baza jest na presecie p
+  p = p ? 1 : 0;
+  if (me.isCmd || A.preset === p) return;
+  A.preset = p; store.set('preset', p);
+  setTimeout(() => sar.emit('preset', p), delay * 1000);
+  inboxAdd({ key: 'preset' + now(), kind: 'sys', title: p ? 'Baza przeszła na tryb awaryjny SF9' : 'Baza wróciła na SF6', via: 'net', read: false });
+}
 /* Ping radia ratownika: odpowiada samo radio (PONG), więc to sprawdza zasięg radiowy, nie internet.
  * Do jednej osoby: 3 próby co 10 s. Do wszystkich: jedna ramka (radia odpowiadają po kolei, do ok. 20 s), wynik po 25 s. */
 const pings = new Map();   // nonce → {target, ids:Set, at, tries, timer}
@@ -260,7 +282,7 @@ export async function ping(target) {
 function onPong(f, meta) {
   const p = pings.get(f.nonce); if (!p || !p.ids.has(f.id)) return;
   p.ids.delete(f.id);
-  member(f.id).ping = { state: 'ok', at: now(), rtt: now() - p.at, snrUp: f.snr, snrDown: meta.snr ?? null, hops: meta.hops ?? null, bat: f.bat, tries: p.tries };
+  member(f.id).ping = { state: 'ok', at: now(), rtt: now() - p.at, snrUp: f.snr, snrDown: meta.snr ?? null, hops: meta.hops ?? null, bat: f.bat, tries: p.tries, preset: f.preset };
   if (!p.ids.size) { clearTimeout(p.timer); pings.delete(f.nonce); }
 }
 export function joinOffered() {
@@ -284,6 +306,7 @@ export function joinOffered() {
   setTimeout(() => maybeSendPos(true), 3000);
 }
 export async function endAction() {
+  if (A.preset) { A.preset = 0; store.set('preset', 0); }   // koniec akcji: radia same wracają na SF6
   if (me.isCmd) await announce(true).catch(() => {});
   if (!me.isCmd && A.action) {
     /* ratownik wychodzi z akcji (5.12.2026): ekrany od razu puste, ale dane zostają w telefonie (leftAct) — przy powrocie do tej samej akcji wracają.
@@ -664,7 +687,8 @@ export function onText(fromName, text, meta = {}) {
   const key = f.id + ':' + f.seq;
   if (seen.has(key)) { inboxVia(key, meta.via); const d = A.action && A.members.get(f.id); if (d) d[meta.via === 'net' ? 'rxNet' : 'rxRadio'] = now(); return true; }   // ta sama ramka drugą drogą: ta droga też żyje
   seen.add(key); if (seen.size > 3000) seen.clear();
-  if (f.type === T.ACTION) { if (A.action && f.id === 0 && !me.isCmd) { const c = member(0); c.heard = now(); if (meta.via === 'net') c.rxNet = now(); else { c.rxRadio = now(); c.snr = meta.snr ?? c.snr; c.hops = meta.hops ?? c.hops; } } return onAction(f), true; }   // puls dowódcy = kontakt z wozem
+  if (f.type === T.ACTION) { if (A.action && f.id === 0 && !me.isCmd && !(f.flags & ACTION_FLAG.END)) followPreset(!!(f.flags & ACTION_FLAG.SF9));
+    if (A.action && f.id === 0 && !me.isCmd) { const c = member(0); c.heard = now(); if (meta.via === 'net') c.rxNet = now(); else { c.rxRadio = now(); c.snr = meta.snr ?? c.snr; c.hops = meta.hops ?? c.hops; } } return onAction(f), true; }   // puls dowódcy = kontakt z wozem
   if (!A.action) return true;
   const m = member(f.id);
   // przerwa w łączności (do mapy „gdzie brakowało radia”): ostatnia pozycja przed ciszą i pierwsza po niej
@@ -740,6 +764,7 @@ export function onText(fromName, text, meta = {}) {
       }
       break;
     }
+    case T.PRESET: if (f.id === 0) followPreset(f.preset, f.delay); break;
     case T.PING: break;   // odpowiada samo radio ratownika (firmware 0.8.0), aplikacja nie
     case T.PONG: if (me.isCmd && meta.via !== 'net') onPong(f, meta); break;
     case T.HELLO: {

@@ -137,3 +137,13 @@ console.log(`\n${n} testów OK`);
   if (!(a.flags & ACTION_FLAG.NET_BEAT)) throw new Error('puls');
   console.log('PING/PONG i puls: OK');
 }
+/* PRZEŁĄCZ PRESET i PONG z presetem (firmware 0.10.0) */
+{
+  const { encode, decode, T, ACTION_FLAG } = await import('../www/js/sarproto.js');
+  const p = decode(encode({ type: T.PRESET, id: 0, seq: 5, preset: 1, delay: 7 }));
+  if (!(p.preset === 1 && p.delay === 7)) throw new Error('preset: ' + JSON.stringify(p));
+  const q = decode(encode({ type: T.PONG, id: 4, seq: 6, nonce: 9, snr: 1, bat: 50, preset: 1 }));
+  const o = decode(encode({ type: T.PONG, id: 4, seq: 6, nonce: 9, snr: 1, bat: 50 }));
+  if (!(q.preset === 1 && o.preset === null && ACTION_FLAG.SF9 === 8)) throw new Error('pong preset');
+  console.log('PRESET: OK');
+}

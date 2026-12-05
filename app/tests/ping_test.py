@@ -32,5 +32,10 @@ with sync_playwright() as p:
     assert p['state'] == 'ok' and p['snrUp'] == -3 and p['snrDown'] == 5.5 and p['hops'] == 2, p
     c.evaluate("window.dispatchEvent(new Event('resize'))"); c.wait_for_timeout(1500)
     c.screenshot(path='/tmp/ping.png')
+    # tryb awaryjny SF9: 3 ramki PRZEŁĄCZ PRESET, po ok. 10 s stan SF9 i czerwony chip w nagłówku
+    c.evaluate("import('./js/sar.js').then((M) => M.switchPreset(1))"); c.wait_for_timeout(11500)
+    assert c.evaluate("import('./js/sar.js').then((M) => M.A.preset)") == 1
+    c.evaluate("window.dispatchEvent(new Event('resize'))"); c.wait_for_timeout(800)
+    assert 'SF9' in c.inner_text('#hdrChips') and 'Wróć na SF6' in c.inner_text('#sf9Btn'), c.inner_text('#hdrChips')
     assert not errs, errs
     print('OK ping radia', p)
