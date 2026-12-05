@@ -625,3 +625,9 @@ body.pocket #map, body.pocket .leaflet-container, body.pocket .maplibregl-map { 
 .maplibregl-popup .maplibregl-popup-close-button:hover { background: var(--surf2); color: var(--text); }
 .maplibregl-popup .spgrid { text-align: left; }
 .maplibregl-popup { z-index: 2500; }   /* nad znacznikami (one mają z-index 1000+) */
+
+/* Wiadomości ratownika */
+.tabbadge { position: absolute; top: 4px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--red); color: #fff; font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; }
+.witem { flex-direction: column; align-items: stretch; gap: 6px; }
+.wkind { font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.wvia { font-size: 12px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--bord); color: var(--muted); font-weight: 700; }

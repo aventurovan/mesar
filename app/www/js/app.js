@@ -5,7 +5,7 @@ import {
   sar, A, me, pos, setMyPos, setTransport, onText, startAction, joinOffered, endAction, report, setStatus,
   sos, cancelSos, ack, apel, sendSector, deleteSector, sectorStatus, membersList, silentFor, label, roster, setRoster, setMySector, myAirPct,
   broadcast, teamList, teamOf, teamName, teamSectors, nextTeamNo, saveTeam, removeTeam, setTeamStatus, teamStatus, hello, APEL_WAIT, resetLocal, approve, revoke, isApproved, amApproved, autoApprove, setAutoApprove,
-  sendDrone, savePoint, removePoint, nextPointNo, sendTask, removeClue, saveTaskDraft, myTask, myClues, debrief, setClueMeta, clues, watchMin, setWatchMin, ackAlarm, activeAlarms, czuwak, czuwakOk, poke, addLog,
+  sendDrone, savePoint, removePoint, nextPointNo, sendTask, removeClue, inboxUnread, inboxSeen, inboxAck, saveTaskDraft, myTask, myClues, debrief, setClueMeta, clues, watchMin, setWatchMin, ackAlarm, activeAlarms, czuwak, czuwakOk, poke, addLog,
 } from './sar.js';
 import { flushQueue, actionKey, raiseAlarm, clearAlarm, logKey, logNeedsAck, logUnacked, ackLog, isNetOnly, netPosIv, setNetPosIv, NETPOS_OPTS } from './sar.js';
 import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TASK_KIND, DEBRIEF_COND, cutText, TEAM_TYPE, MAX_ID, POINT_KIND } from './sarproto.js';
@@ -251,6 +251,7 @@ const IC = {
   map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/>', msg: '<path d="M4 5h16v11H8l-4 4V5z"/>',
   pin: '<path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  inbox: '<path d="M4 13l2-8h12l2 8v6H4v-6zM4 13h5l1 2h4l1-2h5"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   back: '<path d="M15 5l-7 7 7 7"/>', me: '<circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
   layers: '<path d="M12 3 2 8l10 5 10-5-10-5z"/><path d="M2 13l10 5 10-5"/>',
@@ -307,7 +308,7 @@ function holdButton(el, ms, fn) {
 }
 
 /* ---------- nawigacja ---------- */
-const TABS_R = [['mapa', 'Mapa', IC.map], ['meldunki', 'Meldunki', IC.msg], ['punkt', 'Punkty', IC.pin], ['start', 'Menu', IC.menu]];
+const TABS_R = [['mapa', 'Mapa', IC.map], ['meldunki', 'Meldunki', IC.msg], ['wiad', 'Wiadomości', IC.inbox], ['punkt', 'Punkty', IC.pin], ['start', 'Menu', IC.menu]];
 /* jedna mapa: Ludzie, Sektory, Tropy, Pokrycie i Dziennik to tryby tej samej strony (listwa z lewej), nie osobne zakładki */
 const MAPTABS = ['mapa', 'sektory', 'znaleziska', 'pokrycie', 'cele', 'teren'];
 const DTABS = [['pulpit', 'Pulpit'], ['akcje', 'Akcje'], ['wywiad', 'Wywiad'], ['@mapa', 'Mapa'], ['dziennik', 'Dziennik'], ['zespoly', 'Zespoły'], ['zadania', 'Zadania'], ['lacznosc', 'Łączność'], ['warunki', 'Warunki']];
@@ -375,8 +376,10 @@ function renderTabs() {
   // pasek dolny tylko na mapie ratownika (podstrony mają przycisk „wstecz”, jak na makiecie)
   if (me.isCmd) { tabsEl.classList.add('hidden'); return; }
   tabsEl.classList.remove('hidden');
-  tabsEl.innerHTML = TABS_R.map(([k, n, ic]) => `<button data-go="${k}" class="${k === screen || (k === 'start' && ['ustawienia', 'slady'].includes(screen)) ? 'on' : ''}">${svg(ic)}${n}</button>`).join('');
+  const nu = inboxUnread();
+  tabsEl.innerHTML = TABS_R.map(([k, n, ic]) => `<button data-go="${k}" class="${k === screen || (k === 'start' && ['ustawienia', 'slady'].includes(screen)) ? 'on' : ''}" style="position:relative">${svg(ic)}${n}${k === 'wiad' && nu ? `<span class="tabbadge">${nu}</span>` : ''}</button>`).join('');
 }
+sar.on('inbox', () => { renderTabs(); if (!me.isCmd && screen === 'wiad') render(true); });
 tabsEl.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
 const subHeader = (title, sub, to = null) => `<div class="hdr">${to ? `<button class="back" data-go="${to}" aria-label="Wróć">${svg(IC.back)}</button>` : ''}<div class="col"><div class="t20">${title}</div>${sub ? `<div class="t12 muted">${sub}</div>` : ''}</div></div>`;
 
@@ -1229,6 +1232,40 @@ function taskCardR() {
     <div class="t13 ${late ? 'bad' : 'muted'}">${t.due ? 'Powrót do ' + hhmm(t.due) + (late ? ' — minął czas, zgłoś się do dowódcy' : '') : 'Bez godziny powrotu'}</div>
     ${t.debrief ? `<div class="t13 ok">Raport wysłany ${hhmm(t.debrief.ts)}: ${t.debrief.pct}% · ${esc((DEBRIEF_COND[t.debrief.cond] || '').toLowerCase())}</div>` : ''}</div>`;
 }
+/* ---------- ratownik: Wiadomości — wszystko od dowódcy, zadania, alarmy i własne meldunki na jednej osi czasu ---------- */
+let wFilter = 'all';
+const W_KIND = { cmd: 'Od dowódcy', task: 'Zadanie', alarm: 'Alarm', sys: 'System', mine: 'Moje' };
+const wCol = (k) => ({ cmd: document.documentElement.dataset.theme === 'dzien' ? 'var(--warn)' : 'var(--acc)', task: 'var(--blue)', alarm: 'var(--red)', mine: 'var(--muted)', sys: 'var(--bord2)' }[k]);
+const W_VIA = { radio: 'radio', net: 'internet', oba: 'radio + internet' };
+function wItems() {
+  const mine = A.log.filter((e) => e.id === me.id && (e.kind === 'meldunek' || e.kind === 'sos')).map((e) => ({ key: 'mine:' + e.seq + ':' + e.ts, kind: 'mine', ts: e.ts, title: e.text, text: e.lat != null ? ll(e.lat, e.lon) : '', via: e.queued || e.ack === 'w kolejce' ? 'kolejka' : 'radio', read: true, myAck: e.ack }));
+  return [...A.inbox.map((x) => ({ ...x })), ...mine].sort((a, b) => b.ts - a.ts);
+}
+function scrWiad() {
+  const all = wItems(), cnt = (k) => all.filter((x) => k === 'all' || (k === 'cmd' ? x.kind === 'cmd' : x.kind === k)).length, nu = inboxUnread();
+  const list = all.filter((x) => wFilter === 'all' || x.kind === wFilter);
+  const item = (x) => {
+    const col = wCol(x.kind), open = !x.read || (x.need && !x.ackAt);
+    const go = x.member ? `<button class="btn small" style="min-height:44px" data-wgo="m${x.member}">Prowadź do ${esc(label(x.member))} →</button>` : x.sector ? '<button class="btn small" style="min-height:44px" data-wgo="sec">Pokaż na mapie →</button>' : x.point ? `<button class="btn small" style="min-height:44px" data-wgo="p${x.point}">Prowadź →</button>` : '';
+    const ack = x.need && !x.ackAt ? `<button class="btn small" style="min-height:44px;font-weight:800;border-color:var(--acc);color:var(--acc)" data-wack="${esc(x.key)}">✓ Przyjąłem</button>` : '';
+    const done = x.ackAt ? `<span class="t12 ok" style="font-weight:700">✓ przyjąłem ${hhmm(x.ackAt)}</span>` : x.kind === 'mine' && x.myAck ? `<span class="t12 ${x.myAck === 'dowódca' ? 'ok' : 'muted'}" style="font-weight:700">${x.myAck === 'dowódca' ? '✓ dowódca potwierdził' : esc(x.myAck)}</span>` : '';
+    return `<div class="ditem witem" style="border-left:5px solid ${col};${open ? 'background:var(--surf2)' : ''}">
+      <div class="row between" style="gap:8px"><span class="t12 wkind" style="color:${col}">${W_KIND[x.kind] || ''}</span><span class="row" style="gap:6px"><span class="wvia">${W_VIA[x.via] || esc(x.via || '')}</span><span class="t13 muted">${hhmm(x.ts)}</span></span></div>
+      <b style="font-size:17px">${esc(x.title)}</b>${x.text ? `<span class="t13">${esc(x.text)}</span>` : ''}${done}${go || ack ? `<div class="row" style="gap:8px;flex-wrap:wrap">${go}${ack}</div>` : ''}</div>`;
+  };
+  return `<div class="hdr"><div class="col"><div class="t20">Wiadomości</div><div class="t12 muted">${A.action ? `Akcja „${esc(A.action.name || '')}”` : 'Brak akcji'} · ${nu ? nu + ' nieprzeczytane' : 'wszystko przeczytane'}</div></div></div>
+  <div class="scroll"><div class="pad" style="gap:10px">
+    <div class="row" style="gap:6px;overflow:auto;padding-bottom:2px">${[['all', 'Wszystkie'], ['cmd', 'Od dowódcy'], ['task', 'Zadania'], ['alarm', 'Alarmy'], ['mine', 'Moje']].map(([k, n]) => `<button class="chipsel ${wFilter === k ? 'on' : ''}" style="flex:none" data-wf="${k}">${n}${k === 'all' ? ' · ' + cnt('all') : ''}</button>`).join('')}</div>
+    ${list.map(item).join('') || '<div class="t13 muted">Brak wiadomości. Tu pojawi się wszystko od dowódcy: polecenia, przydziały, zadania, alarmy innych ratowników.</div>'}
+    <div class="t12 muted">Wszystko, co przyszło radiem albo internetem, zostaje w telefonie do końca akcji (działa bez zasięgu). Polecenia, wywołania, alarmy i zadania potwierdzasz „Przyjąłem” — przy wiadomościach dowódcy on widzi, że dotarło.</div>
+  </div></div>`;
+}
+function bindWiad() {
+  app.querySelectorAll('[data-wf]').forEach((b) => (b.onclick = () => { wFilter = b.dataset.wf; render(true); }));
+  app.querySelectorAll('[data-wack]').forEach((b) => (b.onclick = () => act(async () => { await inboxAck(b.dataset.wack); render(true); })));
+  app.querySelectorAll('[data-wgo]').forEach((b) => (b.onclick = () => { const g = b.dataset.wgo; if (g === 'sec') { fittedSector = null; go('mapa'); } else { target = g; go('punkt'); } }));
+  setTimeout(() => { if (screen === 'wiad') { inboxSeen(); renderTabs(); } }, 1500);   // zwykłe wpisy liczą się jako przeczytane po obejrzeniu listy
+}
 function scrMeldunki() {
   const st = [REPORT.ST_READY, REPORT.ST_SEARCHING, REPORT.ST_RETURN, REPORT.ST_DONE];
   const mine = A.log.filter((e) => e.id === me.id && (e.kind === 'meldunek' || e.kind === 'status' || e.kind === 'raport')).slice(-6).reverse();
@@ -1959,7 +1996,7 @@ function logItem(e) {
   const sosWait = e.kind === 'sos' && e.ack === 'czeka';
   if (LOG_SYS.includes(e.kind)) return `<div class="lg sys">${hhmm(e.ts)} · system · ${e.id ? esc(label(e.id)) + ' · ' : ''}${esc(e.text)}</div>`;
   const need = logNeedsAck(e), cls = e.kind === 'sos' ? 'sos' : e.id ? '' : 'cmd';
-  return `<div class="lg ${cls} ${need ? 'new' : ''}" ${e.id && cls !== 'sos' ? `style="--lc:${LOG_COL[e.id % LOG_COL.length]}"` : ''} ${need ? `data-logack="${logKey(e)}" role="button" tabindex="0" title="Kliknij, aby potwierdzić"` : ''}><div class="t13"><b>${hhmm(e.ts)} ${e.id ? esc(label(e.id)) : 'Dowódca'}</b> · ${esc(e.text)}</div>${need && !sosWait ? '<span class="lgdot" aria-label="niepotwierdzone"></span>' : ''}${sosWait && me.isCmd ? `<button class="btn sos small" style="margin-left:auto;font-size:12px;letter-spacing:0;min-height:34px" data-ack="${e.id}:${e.seq}">Przyjmij</button>` : ''}</div>`;
+  return `<div class="lg ${cls} ${need ? 'new' : ''}" ${e.id && cls !== 'sos' ? `style="--lc:${LOG_COL[e.id % LOG_COL.length]}"` : ''} ${need ? `data-logack="${logKey(e)}" role="button" tabindex="0" title="Kliknij, aby potwierdzić"` : ''}><div class="t13"><b>${hhmm(e.ts)} ${e.id ? esc(label(e.id)) : 'Dowódca'}</b> · ${esc(e.text)}${e.acks && e.acks.length ? ` <span class="ok" style="font-weight:700">· przyjęli: ${e.acks.map((i) => esc(label(i))).join(', ')}</span>` : ''}</div>${need && !sosWait ? '<span class="lgdot" aria-label="niepotwierdzone"></span>' : ''}${sosWait && me.isCmd ? `<button class="btn sos small" style="margin-left:auto;font-size:12px;letter-spacing:0;min-height:34px" data-ack="${e.id}:${e.seq}">Przyjmij</button>` : ''}</div>`;
 }
 let logWho = null;   // filtr: numer ratownika albo null
 const logMatch = (e) => (logWho != null ? e.id === logWho && !LOG_SYS.includes(e.kind) : logFilter === 'all' ? true : logFilter === 'sys' ? LOG_SYS.includes(e.kind) : logFilter === 'cmd' ? !LOG_SYS.includes(e.kind) && !e.id : !LOG_SYS.includes(e.kind) && !!e.id);
@@ -4035,7 +4072,7 @@ function renderSos() {
 }
 
 /* ---------- render ---------- */
-const SCR_R = { mapa: scrMapaR, meldunki: scrMeldunki, punkt: scrPunkt, start: scrStart, ustawienia: scrUstawienia, slady: scrSlady };
+const SCR_R = { mapa: scrMapaR, meldunki: scrMeldunki, wiad: scrWiad, punkt: scrPunkt, start: scrStart, ustawienia: scrUstawienia, slady: scrSlady };
 const SCR_D = { warunki: scrWarunki, wywiad: scrWywiad, mapa: scrMapaD, zespoly: scrZespoly, lacznosc: scrLacznosc, sektory: scrSektory, cele: scrCele, teren: scrTeren, zadania: scrZadania, znaleziska: scrZnaleziska, pokrycie: scrPokrycie, dziennik: scrDziennik, pulpit: scrPulpit, akcje: scrAkcje, ustawienia: scrDUst };
 let lastFull = 0, sosShown = false;
 function render(force) {
@@ -4105,6 +4142,7 @@ function render(force) {
   if ($('map')) { const fresh = !map, kv = keepView || (fresh ? lastViews[viewKey()] || null : null); ensureMap($('map')); updateMap(); setTimeout(() => { if (!map) return; map.invalidateSize({ pan: false }); if (kv) map.setView(kv.c, kv.z, { animate: false }); else if (fresh) { fittedAll = 0; fittedSector = null; } updateMap(); }, 60); }
   if (me.isCmd && ['sektory', 'cele', 'teren'].includes(dtab)) renderSide();
   if (me.isCmd && dtab === 'akcje') akBind();
+  if (!me.isCmd && screen === 'wiad') bindWiad();
   if (me.isCmd && secMulti.size) secMultiBar();
   if (!me.isCmd && screen === 'punkt') drawCompass();
 }

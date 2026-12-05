@@ -654,6 +654,16 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - **3D**: płaskie budynki ukryte pod bryłami, bryły od z15 z pełnym kryciem, nachylenie najwyżej 60° (mniej kafelków po horyzont).
 - Poprawki przy okazji: okienka (sektor, ratownik, punkt z wyszukiwania) otwierają się też na nowej mapie (`map.openPopup` zamiast `openOn`); okienko nie zamyka się od kliknięcia, które je otworzyło; podpisy nie psują się po oznaczeniu znaczników ratowników.
 
+## Wiadomości ratownika — 5.12.2026
+- Zakładka **„Wiadomości”** w dolnym menu ratownika (między Meldunkami a Punktami) z czerwonym licznikiem nieprzeczytanych.
+- Wpisy (`A.inbox`, zapis `mesar.inbox`, do 300, czyszczone przy dołączeniu do nowej akcji): **Od dowódcy** (wiadomość do wszystkich, wywołanie „… odezwij”, apel, nowy punkt, koniec akcji), **Zadanie** (przydział sektora, karta zadania, zmiana statusu mojego sektora, sektor usunięty), **Alarm** (SOS innych, koniec SOS, ODNALEZIONO, Potrzebuję wsparcia, Idę na pomoc), **System** (zatwierdzenie, zespół), **Moje** (własne meldunki z `A.log` ze stanem potwierdzenia).
+- Każdy wpis: godzina i droga („radio”, „internet”, „radio + internet” — ta sama ramka drugą drogą zmienia oznaczenie).
+- **„✓ Przyjąłem”** przy poleceniach, wywołaniach, alarmach, przydziałach i zadaniach; przy wiadomości dowódcy wysyła ramkę POTWIERDZENIE do dowódcy — w jego Dzienniku przy wiadomości „przyjęli: R3, R5”. Przy alarmach tylko lokalnie (potwierdzenie SOS należy do dowódcy).
+- Skróty: „Prowadź do …” (SOS, alarm, nowy punkt → Punkty), „Pokaż na mapie” (zadanie, przydział).
+- Zwykłe wpisy liczą się jako przeczytane po 1,5 s na liście; te z „Przyjąłem” — dopiero po potwierdzeniu.
+- Dymki u góry ekranu bez zmian. Kolor „Od dowódcy”: w nocy żółty akcent, w dzień ciemnożółty (czerwień zostaje dla alarmów).
+- Test: `app/tests/wiadomosci_test.py`.
+
 ## Do następnego wydania firmware (zbiorczo)
 - Ramka SEKTOR do 10 narożników: tablice `_poly_e/_poly_n` na 10 i `if (np > 5) np = 5` → 10 (SarCore.cpp/.h). Do tego flaga
   w HELLO „obsługuję 10 narożników”, żeby aplikacja wiedziała, które radia są już zaktualizowane.

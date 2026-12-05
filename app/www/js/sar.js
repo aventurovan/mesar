@@ -1,6 +1,6 @@
 /* MeSAR — logika akcji: pozycje, meldunki z potwierdzeniem, SOS, apel, sektory (docs/PROTOKOL-SAR.md).
  * Transport podawany z zewnątrz (radio albo tryb demo): setTransport({send(text)}); odbiór: onText(from, text, meta). */
-import { T, REPORT, REPORT_LABEL, isStatus, isClue, toText, fromText, isSarText, ACTION_FLAG, POS_FLAG, inRange, TASK_KIND, DEBRIEF_COND, MAX_ID, cutText, POINT_KIND, POINT_DEL } from './sarproto.js';
+import { T, REPORT, REPORT_LABEL, isStatus, isClue, toText, fromText, isSarText, ACTION_FLAG, POS_FLAG, inRange, TASK_KIND, DEBRIEF_COND, MAX_ID, cutText, POINT_KIND, POINT_DEL, SOS_REASON, SECTOR_STATUS } from './sarproto.js';
 import { Emitter, store } from './util.js';
 import { trkAdd, trkAll, qAdd, qList, qDel, setOutboxAction, cleanup } from './outbox.js';
 
@@ -224,6 +224,7 @@ export function joinOffered() {
   if (!A.offered) return;
   A.action = { ...A.offered, joined: true, startedAt: now() };
   A.offered = null; A.log = []; A.gaps = []; A.members.clear(); A.tasks.clear(); A.alarms = []; A.points.clear(); A.myApproval = null; keepMe();
+  A.inbox = []; inboxAdd({ key: 'start', kind: 'sys', title: `Dołączono do akcji „${A.action.name}”`, via: 'radio', read: true });
   setOutboxAction(actionKey()); cleanup().catch(() => {});
   logEntry({ id: me.id, kind: 'akcja', text: 'Dołączono do akcji' });
   changed();
@@ -589,7 +590,7 @@ export function onText(fromName, text, meta = {}) {
   }
   if (f.id === me.id && f.type !== T.ACTION) return true; // własna ramka (echo)
   const key = f.id + ':' + f.seq;
-  if (seen.has(key)) return true;
+  if (seen.has(key)) { inboxVia(key, meta.via); return true; }
   seen.add(key); if (seen.size > 3000) seen.clear();
   if (f.type === T.ACTION) return onAction(f), true;
   if (!A.action) return true;
@@ -598,6 +599,7 @@ export function onText(fromName, text, meta = {}) {
   if (m.heard && now() - m.heard >= GAP_MS && m.lat != null && f.id !== me.id) { A.gaps.push({ id: f.id, from: m.heard, to: now(), lat: m.lat, lon: m.lon }); if (A.gaps.length > 500) A.gaps.splice(0, A.gaps.length - 500); }
   m.heard = now(); m.hops = meta.via === 'net' ? m.hops : meta.hops ?? m.hops; m.snr = meta.via === 'net' ? m.snr : meta.snr ?? m.snr;
   if (meta.via === 'net') m.rxNet = now(); else m.rxRadio = now();   // którą drogą ostatnio słyszany (ramka idzie obiema — liczy się pierwsza)
+  const ib = (o) => { if (!me.isCmd) inboxAdd({ key, via: meta.via === 'net' ? 'net' : 'radio', from: f.id, seq: f.seq, ...o }); };
   switch (f.type) {
     case T.POS:
       Object.assign(m, { lat: f.lat, lon: f.lon, alt: f.alt, acc: f.acc, bat: f.bat, charging: f.charging, flags: f.flags, sector: f.sector, pbat: f.pbat, batRadio: f.batRadio, ...(f.sig ? { sig: f.sig, sigAt: now() } : {}), gpsSrc: f.flags & POS_FLAG.RADIO_GPS ? 'radio' : 'tel', posVia: meta.via === 'net' ? 'net' : 'radio', posAt: now() });
@@ -609,19 +611,22 @@ export function onText(fromName, text, meta = {}) {
       logEntry({ ...(meta.t && now() - meta.t > 60000 ? { ts: meta.t, late: now() } : {}), id: f.id, kind: isStatus(f.code) ? 'status' : 'meldunek', code: f.code, text: (REPORT_LABEL[f.code] || 'Meldunek') + (f.code === REPORT.GOING && f.ref ? ` → ${label(f.ref)}` : '') + (f.text ? ` „${f.text}”` : ''), note: f.text || '', lat: f.lat, lon: f.lon, seq: f.seq, sector: f.code === REPORT.GOING ? 0 : f.code === REPORT.FOUND ? f.ref & 63 : f.ref, state: f.code === REPORT.FOUND ? f.ref >> 6 : undefined, ack: me.isCmd ? 'przyjęte' : undefined });
       if (me.isCmd && isClue(f.code)) sar.emit('alert', `${label(f.id)}: ${REPORT_LABEL[f.code]}${f.text ? ' „' + f.text + '”' : ''}`);
       if (me.isCmd) tx({ type: T.ACK, ackId: f.id, ackSeq: f.seq }).catch(() => {}); // dowódca potwierdza meldunki od razu
-      if (f.code === REPORT.TEXT && f.id === 0) sar.emit('alert', `Dowódca: ${f.text}`);
+      if (f.code === REPORT.TEXT && f.id === 0) { sar.emit('alert', `Dowódca: ${f.text}`); const call = /odezwij\s*$/i.test(f.text || ''); ib({ kind: 'cmd', title: call ? `Wywołanie: „${f.text}”` : `„${f.text}”`, text: call ? '' : 'do wszystkich', need: true, ack: true }); }
+      if (f.id !== 0 && (f.code === REPORT.FOUND || f.code === REPORT.NEED_HELP || f.code === REPORT.GOING)) ib({ kind: 'alarm', title: `${REPORT_LABEL[f.code]} — ${label(f.id)}${f.code === REPORT.GOING && f.ref ? ` → ${label(f.ref)}` : ''}`, text: f.text || '', need: f.code !== REPORT.GOING, member: f.id });
       if (f.code === REPORT.FOUND || f.code === REPORT.NEED_HELP) sar.emit('alert', `${label(f.id)}: ${REPORT_LABEL[f.code]}`);
       break;
     case T.ACK:
       if (f.ackId === me.id && me.isCmd) for (const t of A.tasks.values()) if (t.seq === f.ackSeq && !t.acks.includes(f.id)) t.acks.push(f.id);
       if (f.ackId === me.id) {
         const p = pending.get(f.ackSeq);
-        if (A.mySos && A.mySos.seq === f.ackSeq) { A.mySos.acked = true; logEntry({ id: f.id, kind: 'sos', text: 'Dowódca przyjął SOS' }); sar.emit('alert', 'Dowódca przyjął SOS – pomoc w drodze'); }
+        if (me.isCmd && f.ackId === me.id) { const e = A.log.find((x) => x.id === me.id && x.seq === f.ackSeq); if (e && !(e.acks || []).includes(f.id)) { e.acks = [...(e.acks || []), f.id]; changed(); } }   // „Przyjąłem” ratowników przy wiadomościach dowódcy
+      if (A.mySos && A.mySos.seq === f.ackSeq) { A.mySos.acked = true; logEntry({ id: f.id, kind: 'sos', text: 'Dowódca przyjął SOS' }); sar.emit('alert', 'Dowódca przyjął SOS – pomoc w drodze'); }
         else if (p) { clearTimeout(p.timer); pending.delete(f.ackSeq); }
         markLog(f.ackSeq, 'dowódca');
       }
       break;
     case T.APEL:
+      ib({ kind: 'cmd', title: 'Apel — odpowiedziano automatycznie', text: 'pozycja i bateria wysłane' });
       if (!me.isCmd) setTimeout(() => tx({ type: T.APEL_REPLY, apel: f.apel, lat: pos.lat ?? base().lat, lon: pos.lon ?? base().lon, bat: pos.bat ?? 0 }).catch(() => {}), apelSlot(me.id));
       break;
     case T.APEL_REPLY:
@@ -632,23 +637,25 @@ export function onText(fromName, text, meta = {}) {
       m.sos = { seq: f.seq, since: m.sos?.since || now(), acked: false, reason: f.reason };
       Object.assign(m, { lat: f.lat, lon: f.lon });
       logEntry({ id: f.id, kind: 'sos', text: 'SOS', lat: f.lat, lon: f.lon, seq: f.seq, ack: 'czeka' });
+      ib({ kind: 'alarm', title: `SOS — ${label(f.id)}`, text: SOS_REASON[f.reason] ? SOS_REASON[f.reason].toLowerCase() : '', need: true, member: f.id });
       sar.emit('sos', m);
       break;
     case T.SOS_END: {
       const t = A.members.get(f.target); if (t) t.sos = null;
       if (f.target === me.id && A.mySos) A.mySos = null;
+      if (f.target !== me.id) ib({ kind: 'alarm', title: `Koniec SOS — ${label(f.target)}`, text: '' });
       logEntry({ id: f.id, kind: 'sos', text: `Koniec SOS ${label(f.target)}` });
       break;
     }
     case T.SECTOR: {
       if (!(f.points || []).length && !f.team) {   // sektor usunięty przez dowódcę
         A.sectors.delete(f.no); A.tasks.delete(f.no);
-        if (!me.isCmd && A.mySector === f.no) { A.mySector = myNextSector(); sar.emit('alert', `Sektor ${f.no} usunięty`); }
+        if (!me.isCmd && A.mySector === f.no) { A.mySector = myNextSector(); sar.emit('alert', `Sektor ${f.no} usunięty`); ib({ kind: 'task', title: `Sektor ${secNm(f.no)} usunięty`, text: 'przez dowódcę' }); }
         break;
       }
       const prev = A.sectors.get(f.no);
       A.sectors.set(f.no, { ...(prev || { status: 0, pct: 0 }), no: f.no, team: f.team, points: f.points });
-      if (!me.isCmd && f.team && f.team === me.team) { if (A.mySector !== f.no || !prev || prev.team !== f.team) sar.emit('alert', `Przydział: sektor ${f.no}`); A.mySector = f.no; }
+      if (!me.isCmd && f.team && f.team === me.team) { if (A.mySector !== f.no || !prev || prev.team !== f.team) { sar.emit('alert', `Przydział: sektor ${f.no}`); ib({ kind: 'task', title: `Przydział: sektor ${secNm(f.no)}`, text: `zespół ${(A.teams.get(f.team) || {}).name || f.team}`, need: true, sector: f.no }); } A.mySector = f.no; }
       else if (!me.isCmd && A.mySector === f.no && f.team !== me.team) A.mySector = myNextSector();
       break;
     }
@@ -656,8 +663,8 @@ export function onText(fromName, text, meta = {}) {
       const t = { ...(A.teams.get(f.no) || {}), no: f.no, kind: f.kind, nav: f.nav, ids: f.ids, name: f.name };
       if (!f.ids.length && !f.name) A.teams.delete(f.no); else A.teams.set(f.no, t);
       if (!me.isCmd) {
-        if (f.ids.includes(me.id) && me.team !== f.no) { me.team = f.no; A.mySector = myNextSector(); sar.emit('alert', `Twój zespół: ${f.name || f.no}${f.nav === me.id ? ' (nawigator)' : ''}`); }
-        else if (!f.ids.includes(me.id) && me.team === f.no) { me.team = 0; A.mySector = 0; sar.emit('alert', 'Dowódca wypisał Cię z zespołu'); }
+        if (f.ids.includes(me.id) && me.team !== f.no) { me.team = f.no; A.mySector = myNextSector(); sar.emit('alert', `Twój zespół: ${f.name || f.no}${f.nav === me.id ? ' (nawigator)' : ''}`); ib({ kind: 'sys', title: `Twój zespół: ${f.name || f.no}`, text: f.nav === me.id ? 'jesteś nawigatorem' : '' }); }
+        else if (!f.ids.includes(me.id) && me.team === f.no) { me.team = 0; A.mySector = 0; sar.emit('alert', 'Dowódca wypisał Cię z zespołu'); ib({ kind: 'sys', title: 'Dowódca wypisał Cię z zespołu' }); }
       }
       break;
     }
@@ -682,14 +689,14 @@ export function onText(fromName, text, meta = {}) {
       if (f.ok) {
         const was = amApproved();
         A.myApproval = { code: f.code, ts: now(), action: A.action.id };
-        if (!was) { logEntry({ id: f.id, kind: 'zatwierdzenie', text: `Dowódca zatwierdził Cię do akcji · kod ${f.code}` }); sar.emit('alert', `Zatwierdzony do akcji · kod ${f.code}`); }
+        if (!was) { logEntry({ id: f.id, kind: 'zatwierdzenie', text: `Dowódca zatwierdził Cię do akcji · kod ${f.code}` }); sar.emit('alert', `Zatwierdzony do akcji · kod ${f.code}`); ib({ kind: 'sys', title: 'Zatwierdzony w akcji', text: `kod ${f.code}` }); }
       } else if (amApproved()) { A.myApproval = null; logEntry({ id: f.id, kind: 'zatwierdzenie', text: 'Dowódca odebrał dostęp do akcji' }); sar.emit('alert', 'Dowódca odebrał Ci dostęp do akcji'); }
       break;
     }
-    case T.SECTOR_STATUS: { const s = A.sectors.get(f.no) || { no: f.no, points: [] }; s.status = f.status; s.pct = f.pct; A.sectors.set(f.no, s); break; }
+    case T.SECTOR_STATUS: { const s = A.sectors.get(f.no) || { no: f.no, points: [] }; const ch = s.status !== f.status; s.status = f.status; s.pct = f.pct; A.sectors.set(f.no, s); if (ch && f.no === A.mySector) ib({ kind: 'task', title: `${secNm(f.no)} → ${(SECTOR_STATUS[f.status] || '').toLowerCase()}`, text: 'status sektora zmieniony przez dowódcę', sector: f.no }); break; }
     case T.POINT:
       if (f.kind === POINT_DEL) A.points.delete(f.no);
-      else { const isNew = !A.points.has(f.no); A.points.set(f.no, { no: f.no, kind: f.kind, lat: f.lat, lon: f.lon, radius: f.radius, name: f.name }); if (isNew && !me.isCmd) sar.emit('alert', `Nowy punkt: ${f.name || POINT_KIND[f.kind]}`); }
+      else { const isNew = !A.points.has(f.no); A.points.set(f.no, { no: f.no, kind: f.kind, lat: f.lat, lon: f.lon, radius: f.radius, name: f.name }); if (isNew && !me.isCmd) { sar.emit('alert', `Nowy punkt: ${f.name || POINT_KIND[f.kind]}`); ib({ kind: 'cmd', title: `Nowy punkt: ${f.name || POINT_KIND[f.kind]}`, text: POINT_KIND[f.kind] || '', point: f.no }); } }
       break;
     case T.DRONE: A.drones.set(f.no, { no: f.no, lat: f.lat, lon: f.lon, h: f.h, spd: f.spd, at: now() }); break;
     case T.TASK: {
@@ -701,6 +708,7 @@ export function onText(fromName, text, meta = {}) {
         tx({ type: T.ACK, ackId: f.id, ackSeq: f.seq }).catch(() => {});
         logEntry({ id: f.id, kind: 'zadanie', text: `Zadanie ${f.no}: ${TASK_KIND[f.kind] || ''}${f.goal ? ' – ' + f.goal : ''}${t.due ? ' · powrót ' + hm(t.due) : ''}` });
         sar.emit('alert', `Zadanie: sektor ${f.no}${t.due ? ', powrót ' + hm(t.due) : ''}`);
+        ib({ kind: 'task', title: `Zadanie: ${secNm(f.no)} · ${TASK_KIND[f.kind] || ''}`, text: [f.goal ? 'cel: ' + f.goal : '', PRIO_N[f.prio] ? 'priorytet ' + PRIO_N[f.prio] : '', t.due ? 'powrót do ' + hm(t.due) : ''].filter(Boolean).join(' · '), need: true, sector: f.no });
       }
       break;
     }
@@ -725,7 +733,7 @@ export function onText(fromName, text, meta = {}) {
 }
 function onAction(f) {
   if (f.flags & ACTION_FLAG.END) {
-    if (A.action && A.action.id === f.action && !me.isCmd) { logEntry({ id: f.id, kind: 'akcja', text: 'Dowódca zakończył akcję' }); sar.emit('alert', 'Akcja zakończona'); }
+    if (A.action && A.action.id === f.action && !me.isCmd) { logEntry({ id: f.id, kind: 'akcja', text: 'Dowódca zakończył akcję' }); sar.emit('alert', 'Akcja zakończona'); inboxAdd({ key: 'end', kind: 'cmd', title: 'Dowódca zakończył akcję', via: 'radio' }); }
     if (A.offered && A.offered.id === f.action) A.offered = null;
     changed();
     return;
@@ -735,6 +743,31 @@ function onAction(f) {
   A.offered = { id: f.action, name: 'Akcja ' + f.action, baseLat: f.baseLat, baseLon: f.baseLon, interval: f.interval };
   sar.emit('alert', 'Nowa akcja od dowódcy');
   changed();
+}
+
+/* ---------- Wiadomości ratownika (zakładka „Wiadomości”, makieta zaakceptowana 5.12.2026) ----------
+ * Wszystko, co przyszło do ratownika radiem albo internetem: od dowódcy, zadania, alarmy, system. Zostaje w telefonie do końca akcji.
+ * kind: cmd | task | alarm | sys; need = trzeba potwierdzić „Przyjąłem” (ack = wysyła potwierdzenie do dowódcy); via: radio | net | oba */
+const secNm = (no) => 'S-' + String(no).padStart(2, '0');
+const PRIO_N = { 1: 'wysoki', 2: 'normalny', 3: 'niski' };
+A.inbox = store.get('inbox', []);
+const saveInbox = () => store.set('inbox', A.inbox.slice(-300));
+export function inboxAdd(o) {
+  if (me.isCmd) return;
+  if (A.inbox.some((x) => x.key === o.key)) return;
+  A.inbox.push({ ts: now(), read: false, ackAt: null, ...o }); saveInbox(); sar.emit('inbox');
+}
+function inboxVia(key, via) {
+  const x = A.inbox.find((y) => y.key === key); if (!x) return;
+  const v = via === 'net' ? 'net' : 'radio'; if (x.via !== v && x.via !== 'oba') { x.via = 'oba'; saveInbox(); sar.emit('inbox'); }
+}
+export const inboxUnread = () => A.inbox.filter((x) => !x.read || (x.need && !x.ackAt)).length;
+export function inboxSeen() { let ch = false; for (const x of A.inbox) if (!x.read && !x.need) { x.read = true; ch = true; } if (ch) { saveInbox(); sar.emit('inbox'); } }
+/** „Przyjąłem”: oznacza jako przeczytane; przy wiadomości dowódcy wysyła potwierdzenie (ramka POTWIERDZENIE do dowódcy, widać w jego Dzienniku) */
+export async function inboxAck(key) {
+  const x = A.inbox.find((y) => y.key === key); if (!x || x.ackAt) return;
+  x.ackAt = now(); x.read = true; saveInbox(); sar.emit('inbox'); sar.emit('change');
+  if (x.ack && x.seq != null) await tx({ type: T.ACK, ackId: x.from ?? 0, ackSeq: x.seq }).catch(() => {});
 }
 
 /* zajętość kanału przez moje nadawanie w ostatniej godzinie (szacunek do bezpiecznika) */
