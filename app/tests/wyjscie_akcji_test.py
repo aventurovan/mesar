@@ -17,16 +17,18 @@ with sync_playwright() as p:
     r.click('#fullDemoBtn'); r.wait_for_selector('#joinBtn', timeout=8000); r.click('#joinBtn')
     r.wait_for_function("(localStorage.getItem('mesar.myApproval') || '').includes('4821')", timeout=25000); r.wait_for_timeout(4000)
     q = lambda js: r.evaluate("import('./js/sar.js').then((M) => { const { A, me } = M; return " + js + "; })")
-    before = q("[A.sectors.size, A.mySector, me.team, A.inbox.length, A.action.id, A.action.startedAt]")
+    before = q("[A.sectors.size, A.mySector, me.team, A.inbox.length, A.action.id, A.action.startedAt, [...A.members.values()].reduce((n, m) => n + (m.track || []).length, 0)]")
+    assert before[6] > 0, before
     assert before[0] > 0 and before[1] and before[2], before
-    q("M.endAction()"); r.wait_for_timeout(500)
+    r.click('#tabs [data-go="start"], [data-go="start"]'); r.wait_for_timeout(600)
+    r.click('#endBtn'); r.wait_for_timeout(300); (r.click('[data-yes]') if r.query_selector('[data-yes]') else None); r.wait_for_timeout(800)
     after = q("[A.sectors.size, A.mySector, me.team, A.inbox.length, !!A.action, A.offered && A.offered.id, A.offered && A.offered.back]")
     assert after[:5] == [0, 0, 0, 0, False] and after[5] == before[4] and after[6], after
-    r.click('[data-go="start"], [data-go="menu"]') if r.query_selector('[data-go="start"], [data-go="menu"]') else None
     r.wait_for_timeout(500)
     assert r.query_selector('#joinBtn') and 'Wróć do akcji' in r.inner_text('#joinBtn'), r.inner_text('body')[:500]
     r.click('#joinBtn'); r.wait_for_timeout(800)
-    back = q("[A.sectors.size, A.mySector, me.team, A.inbox.length >= " + str(before[3]) + ", A.action.id, A.action.startedAt]")
+    back = q("[A.sectors.size, A.mySector, me.team, A.inbox.length >= " + str(before[3]) + ", A.action.id, A.action.startedAt, [...A.members.values()].reduce((n, m) => n + (m.track || []).length, 0)]")
+    assert back[6] >= before[6], (before, back)
     assert back[0] == before[0] and back[1] == before[1] and back[2] == before[2] and back[3] and back[4] == before[4] and back[5] == before[5], (before, back)
     assert not errs, errs
     print('OK wyjście i powrót do akcji', before, after, back)

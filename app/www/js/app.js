@@ -4352,11 +4352,12 @@ function bind() {
   if ($('measBtn')) $('measBtn').onclick = () => { measPts = measPts ? null : []; pointMode = false; render(true); };
   renderMeas();
   if ($('bcBtn')) $('bcBtn').onclick = () => act(async () => { const t = $('bcText').value.trim(); if (!t) return; await broadcast(t); $('bcText').value = ''; toast('Wysłano do wszystkich', 2000); });
-  if ($('joinBtn')) $('joinBtn').onclick = () => { joinOffered(); go('mapa'); };
+  if ($('joinBtn')) $('joinBtn').onclick = () => { joinOffered(); restoreTracks().then(() => render()).catch(() => {}); go('mapa'); };
   if ($('endBtn')) $('endBtn').onclick = async () => {
     if (!await askConfirm(me.isCmd ? 'Zakończyć akcję dla wszystkich?\n\nZapisz najpierw „Raport + GPX” — po zakończeniu dane osoby zaginionej zostaną usunięte z telefonu.' : 'Opuścić akcję?')) return;
     act(async () => {
       if (me.isCmd) await archiveNow({ ended: true, isDemo: demo.full, lkp: wyw.lkp, coverage }).catch(() => {});
+      if (!me.isCmd) await saveTracks();   // ślady (mój i innych) zostają w telefonie — wracają po „Wróć do akcji”
       await endAction();
       if (me.isCmd && guestsOn()) await closeGuests().catch(() => {});
       if (me.isCmd) await endScreens().catch(() => {});
@@ -5051,7 +5052,7 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-if (me.isCmd) restoreTracks();
+if (A.action) restoreTracks();   // też ratownik: po ponownym uruchomieniu aplikacji wraca jego ślad
 initScreens({ linkInfo: () => ({ radio: S.connected, radioName: S.connected ? radioName() : '', net: NS.state, peers: NS.peers, air: myAirPct(), demo: demo.on }) });
 screens.on('change', () => { if (me.isCmd && dtab === 'zespoly' && !$('sheet')) render(); });
 refreshAccount();
