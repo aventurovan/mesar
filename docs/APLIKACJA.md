@@ -680,8 +680,9 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 ## Podpisy sektorów u ratownika, kolejność warstw 3D — 5.12.2026 (wieczór)
 - Ratownik widzi podpis każdego sektora „S-03 · zespół” (mały, w kolorze statusu). Własny: duży „S-04 · MÓJ / status” przy górnej krawędzi **widocznej** części sektora, tuż pod nagłówkiem (`visTop` w app.js) — przelicza się po każdym przesunięciu mapy. Podpis obcego sektora, którego środek wypada pod przyciskami z prawej, przesuwa się na lewy brzeg widocznego pasa.
 - Dolny pasek ratownika: „STP-01 · W gotowości · S-04 (sektor przeszukany)”. Nazewnictwo wszędzie `secName()` → S-xx.
+- Pasek ratownika po odłączeniu radia: „Radio · rozłączone”, szum „—” (wcześniej zostawały ostatnie dane radia).
 - `.mapfull { isolation: isolate }` — znaczniki mapy (z-index 1400) nie wychodzą ponad paski ratownika.
-- 3D (glmap.js): warstwy podkładu wstawiane POD `bud3d` (`_baseBefore`), podpisy (symbol) NAD nim. Wcześniej po zmianie stylu/przezroczystości tło i lasy lądowały nad bryłami i budynki znikały. W 3D płaskie budynki są widoczne tylko poniżej z15 (`setLayerZoomRange`), od z15 bryły.
+- 3D (glmap.js), kolejność warstw: podkład (z napisami) → kształty aplikacji `s-*` (sektory, ślady, kręgi) → `bud3d` na samej górze. Przy terenie 3D MapLibre rysuje warstwy płaskie leżące NAD bryłą w osobnym przejściu terenu, które bryły zasłaniają w całości (sprawdzone na czystej stronie MapLibre) — ślad pod budynkiem znikał nawet przy 90% przezroczystości. Podkład wstawiany przed `s-fill` (`_baseBefore`). Test: tests/warstwy_3d_test.py. Wcześniej po zmianie stylu/przezroczystości tło i lasy lądowały nad bryłami i budynki znikały. W 3D płaskie budynki są widoczne tylko poniżej z15 (`setLayerZoomRange`), od z15 bryły.
 
 ## Do następnego wydania firmware (zbiorczo)
 - **Stan akcji przez Bluetooth** (zgłoszone 5.12.2026: M1 nie pokazał akcji, choć aplikacja była w akcji): aplikacja wysyła już

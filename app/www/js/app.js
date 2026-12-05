@@ -1237,7 +1237,7 @@ function scrMapaR() {
     <div class="ov-top">
       <div class="card row between" style="padding:12px 14px;flex-direction:row;align-items:center">${head}<span class="row" style="gap:8px;align-items:center">${A.action ? chatBtn() : ''}${carChip()}</span></div>
       ${act && !amApproved() ? `<div class="card" style="padding:10px 14px;border-color:var(--warn)">${approvalLine()}</div>` : ''}
-      <div class="row"><div class="pill">${esc(radioName())} · <b>${batTxt(bat)}</b></div>${qCount() ? `<button class="pill pillq" id="qBtn" aria-label="Kolejka: ${qCount()} czeka na łączność">Kolejka · <b>${qCount()}</b></button>` : `<div class="pill">Szum · <b>${demo.on ? "−112" : C.noise != null ? String(C.noise).replace("-", "−") : "—"}</b></div>`}<div class="pill">${pos.src === 'wio' ? 'GPS Wio' : 'GPS'} · <b>${pos.acc != null ? '±' + Math.round(pos.acc) + ' m' : '—'}</b></div></div>
+      <div class="row"><div class="pill">${esc(radioName())} · <b>${demo.on || S.connected ? batTxt(bat) : 'rozłączone'}</b></div>${qCount() ? `<button class="pill pillq" id="qBtn" aria-label="Kolejka: ${qCount()} czeka na łączność">Kolejka · <b>${qCount()}</b></button>` : `<div class="pill">Szum · <b>${demo.on ? "−112" : S.connected && C.noise != null ? String(C.noise).replace("-", "−") : "—"}</b></div>`}<div class="pill">${pos.src === 'wio' ? 'GPS Wio' : 'GPS'} · <b>${pos.acc != null ? '±' + Math.round(pos.acc) + ' m' : '—'}</b></div></div>
     </div>
     <div class="ov-right">${themeBtn()}${GL_MAP ? `<button class="ibtn ${orientCourse() ? 'on' : ''}" id="courseBtn" aria-label="${orientCourse() ? 'Kierunek marszu u góry — przełącz na północ' : 'Północ u góry — przełącz na kierunek marszu'}"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${orientCourse() ? '<path d="M12 3l6 16-6-4-6 4z"/>' : '<circle cx="12" cy="12" r="9"/><path d="M12 5l3 8h-6z" fill="currentColor"/><text x="12" y="21" font-size="6" text-anchor="middle" fill="currentColor" stroke="none">N</text>'}</svg></button>` : ''}<button class="ibtn" id="pocketBtn" aria-label="Tryb kieszeniowy (bez mapy)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 7v6M9.5 10.5L12 13l2.5-2.5"/></svg></button><button class="ibtn" id="meBtn" aria-label="Centruj na mnie">${svg(IC.me)}</button><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button></div>
     <div class="ov-bottom">
@@ -1374,7 +1374,7 @@ function scrStart() {
     <div class="card"><div class="sec">Radio</div><div class="kv">
       <span>${esc(radioName())} <b class="${S.connected || demo.on ? 'ok' : 'bad'}">${demo.on ? 'demo' : S.connected ? 'połączony' : 'rozłączony'}</b></span><span>Bateria <b>${batTxt(bat)}</b></span>
       <span>Sieć <b>${S.self?.sf ? 'SF' + S.self.sf : '—'} · ${esc(channelCfg().name)}</b></span><span>GPS <b>${pos.acc != null ? '±' + Math.round(pos.acc) + ' m' : '—'}</b></span>
-      <span>Pozycja z <b>${pos.src === 'wio' ? 'LoRa' : 'telefonu'}</b></span><span>Szum <b>${noiseTxt()}</b></span>
+      <span>Pozycja z <b>${pos.src === 'wio' ? 'LoRa' : 'telefonu'}</b></span><span>Szum <b>${S.connected || demo.on ? noiseTxt() : '—'}</b></span>
       <span>Internet <b class="${NS.state === 'on' ? 'ok' : ''}">${NS.state === 'on' ? 'połączono' : netEnabled() ? 'brak' : 'wyłączony'}</b></span><span></span>
     </div>${carLinkLine()}</div>
     ${offer}${action}

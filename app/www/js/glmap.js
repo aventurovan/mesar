@@ -119,7 +119,7 @@ export class GLMap {
       if (!gl.getSource('bud3d')) gl.addSource('bud3d', { type: 'vector', tiles: [U.bdot], minzoom: 8, maxzoom: 15 });
       if (styleOpts().bud3d === false) { if (gl.getLayer('bud3d')) gl.removeLayer('bud3d'); } else if (!gl.getLayer('bud3d')) gl.addLayer({ id: 'bud3d', type: 'fill-extrusion', source: 'bud3d', 'source-layer': 'budynki', minzoom: 15, paint: {   // od z15 i pełne krycie (półprzezroczyste bryły rysują się dodatkowym przejściem)
         'fill-extrusion-color': styleOpts().bldg3d || BLDG3D_DEFAULT, 'fill-extrusion-opacity': 1 - Math.min(90, styleOpts().bld3dOp || 0) / 100, 'fill-extrusion-base': 0,
-        'fill-extrusion-height': ['*', 3.2, ['max', 1, ['to-number', ['coalesce', ['get', 'kond'], 1], 1]]] } }, ((gl.getStyle().layers || []).find((x) => x.type === 'symbol' && /^v\d+-/.test(x.id)) || {}).id || this._before());   // pod napisami podkładu
+        'fill-extrusion-height': ['*', 3.2, ['max', 1, ['to-number', ['coalesce', ['get', 'kond'], 1], 1]]] } });   // na samej górze, NAD sektorami i śladami (s-*): przy terenie 3D warstwy płaskie nad bryłą trafiają do osobnej tekstury terenu, którą bryły przesłaniają w całości — ślad pod budynkiem znikał nawet przy 90% przezroczystości (5.12.2026)
       if (gl.getLayer('bud3d')) gl.setPaintProperty('bud3d', 'fill-extrusion-color', styleOpts().bldg3d || BLDG3D_DEFAULT); if (gl.getLayer('bud3d')) gl.setPaintProperty('bud3d', 'fill-extrusion-opacity', 1 - Math.min(90, styleOpts().bld3dOp || 0) / 100);   // zmiana koloru z panelu stylu
       gl.setTerrain({ source: 'dem3d', exaggeration: 1.4 });
       gl.setMaxPitch(Math.min(85, Math.max(45, +styleOpts().pitch3d || 60))); this._flatBld(true);   // nachylenie z panelu stylu: 60° (mniej kafelków) … 85° (widać horyzont); płaskie budynki pod bryłami 3D niepotrzebne
@@ -156,7 +156,7 @@ export class GLMap {
   }
   _before() { return this.gl.getLayer('s-fill') ? 's-fill' : undefined; }
   /* podkład i nakładki rastrowe idą POD bryły 3D — inaczej po zmianie stylu albo podkładu w trakcie 3D nowe warstwy (tło, lasy) przykrywały budynki */
-  _baseBefore() { return this.gl.getLayer('bud3d') ? 'bud3d' : this._before(); }
+  _baseBefore() { return this.gl.getLayer('s-fill') ? 's-fill' : this.gl.getLayer('bud3d') ? 'bud3d' : undefined; }   // podkład zawsze na samym dole: pod kształtami aplikacji i pod bryłami 3D
   _dropGpu(l) { for (const id of (l.__glIds || []).slice().reverse()) if (this.gl.getLayer(id)) this.gl.removeLayer(id); for (const id of l.__glSrc || []) if (this.gl.getSource(id)) this.gl.removeSource(id); l.__glIds = []; l.__glSrc = []; }
   _vectorBase(l) {
     const U = glUrls(), st = bdotStyleFor(l.__glBaseDef, { tiles: U.bdot, dem: U.dem, glyphs: U.glyphs }).style, p = 'v' + (l.__glId ||= ++seq) + '-';
