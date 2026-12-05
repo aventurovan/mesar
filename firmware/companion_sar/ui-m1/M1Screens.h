@@ -34,7 +34,7 @@ namespace m1 {
   // arrow < 0 = stoję, kierunek marszu nieznany — zamiast strzałki rysujemy skrót strony świata (dir: „N”, „SW”…).
   // ekran główny; dist_m < 0 = nie znam (brak GPS albo bazy); heard_min < 0 = wóz nigdy nie słyszany
   void home(Adafruit_GFX& g, const Hdr& h, bool action, const char* status, long dist_m, int arrow, const char* dir, int heard_min,
-            const char* msg, bool phone, uint32_t pin);
+            const char* msg, bool phone, uint32_t pin, int net = -1);   // net: -1 nie wiadomo, 0/1 telefon ma kontakt z wozem przez internet (0.8.0)
   void picker(Adafruit_GFX& g, const char* title, int idx, int n, const char* prev, const char* cur, const char* next1, const char* next2,
               const char* l, const char* r);
   void confirm(Adafruit_GFX& g, const char* title, uint8_t id, int left_s, int total_s);

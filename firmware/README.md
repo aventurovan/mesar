@@ -48,7 +48,9 @@ Podgląd ekranów bez urządzenia: `sh firmware/tools/m1sim/run.sh` → `out/ekr
 
 **Akcja:** radio dołącza samo, gdy usłyszy ramkę AKCJA od dowódcy. Bez akcji nie wysyła meldunków, bo nie zna punktu bazowego.
 
-## Companion SAR (Elecrow ThinkNode M1) — firmware 0.7.0
+## Companion SAR (Elecrow ThinkNode M1) — firmware 0.8.0
+
+**0.8.0 (5.12.2026):** radio samo odpowiada na PING dowódcy (sprawdzenie zasięgu radiowego); ekran główny „R 3 min · tel. ok” — kiedy radio słyszało wóz i czy telefon ma kontakt z wozem przez internet (`sar_net`). Wio tak samo.
 
 **0.7.0 (5.12.2026):** akcja z telefonu przez Bluetooth (`sar_act`, `sar_base`) — radio pokazuje akcję zaraz po połączeniu z aplikacją; „Wróć” na końcu Menu i Ustawień; obrys sektora do 10 narożników. Dotyczy też Wio Tracker L1 (ta sama logika SarCore). Nie sprawdzone jeszcze na urządzeniu.
 

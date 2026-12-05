@@ -13,7 +13,7 @@ namespace wio {
   void start(MapperGfx& g, bool cfg, uint8_t id, const char* fw);
   // arrow = kąt względem kierunku marszu (0 = prosto), < 0 = stoję: zamiast strzałki skrót strony świata (dir)
   void home(MapperGfx& g, const Hdr& h, bool action, const char* status, long dist_m, int arrow, const char* dir, int heard_min,
-            const char* msg, bool phone, uint32_t pin);
+            const char* msg, bool phone, uint32_t pin, int net = -1);   // net: -1 nie wiadomo, 0/1 telefon ma kontakt z wozem przez internet (0.8.0)
   void picker(MapperGfx& g, const char* title, int idx, int n, const char* prev, const char* cur, const char* next, const char* hint);
   void confirm(MapperGfx& g, const char* title, uint8_t id, int left_s, int total_s);
   void sos(MapperGfx& g, bool acked, int sent, const char* hhmm, bool fix, int32_t lat_e6, int32_t lon_e6);

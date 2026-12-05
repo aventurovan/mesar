@@ -153,7 +153,7 @@ void start(Adafruit_GFX& g, bool cfg, uint8_t id, const char* fw) {
   text(g, 100, 193, &M1_B13, b, 1, P);
 }
 
-void home(Adafruit_GFX& g, const Hdr& h, bool action, const char* status, long dist_m, int arr, const char* dir, int heard_min, const char* msg, bool phone, uint32_t pin) {
+void home(Adafruit_GFX& g, const Hdr& h, bool action, const char* status, long dist_m, int arr, const char* dir, int heard_min, const char* msg, bool phone, uint32_t pin, int net) {
   clear(g); hdrHome(g, h);
   char b[48];
   if (!h.cfg) text(g, 7, 42, &M1_B13, "Połącz z aplikacją MeSAR");
@@ -166,7 +166,8 @@ void home(Adafruit_GFX& g, const Hdr& h, bool action, const char* status, long d
     else text(g, 58, 100, &M1_B22, dir ? dir : "?", 1);       // w miejscu: strona świata zamiast strzałki
     text(g, 98, 78, &M1_R12, "do wozu");
     if (dist_m >= 0) { dist(b, sizeof(b), dist_m); text(g, 98, 101, &M1_B22, b); } else text(g, 98, 100, &M1_B16, h.fix ? "–" : "brak GPS");
-    if (heard_min < 0) snprintf(b, sizeof(b), "wóz: nie słyszany"); else snprintf(b, sizeof(b), "słyszany %d min", heard_min);
+    if (net >= 0) { char r[12]; if (heard_min < 0) snprintf(r, sizeof(r), "brak"); else snprintf(r, sizeof(r), "%d min", heard_min); snprintf(b, sizeof(b), "R %s · tel. %s", r, net ? "ok" : "brak"); }   // 0.8.0: radio i internet telefonu
+    else if (heard_min < 0) snprintf(b, sizeof(b), "wóz: nie słyszany"); else snprintf(b, sizeof(b), "słyszany %d min", heard_min);
     text(g, 98, 119, &M1_R12, b);
   } else {
     if (phone) { text(g, 100, 84, &M1_B16, "Telefon połączony", 1); text(g, 100, 106, &M1_R12, "ustawienia robi aplikacja", 1); }

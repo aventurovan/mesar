@@ -5,7 +5,7 @@
 
 export const T = {
   POS: 0x01, REPORT: 0x02, ACK: 0x03, APEL: 0x04, APEL_REPLY: 0x05, SOS: 0x06, SOS_END: 0x07,
-  SECTOR: 0x08, SECTOR_STATUS: 0x09, ACTION: 0x0a, PRESET: 0x0b, SETTING: 0x0c, TASK: 0x0d, DEBRIEF: 0x0e, DRONE: 0x0f, TEAM: 0x10, HELLO: 0x11, POINT: 0x12, APPROVE: 0x13,
+  SECTOR: 0x08, SECTOR_STATUS: 0x09, ACTION: 0x0a, PRESET: 0x0b, SETTING: 0x0c, TASK: 0x0d, DEBRIEF: 0x0e, DRONE: 0x0f, TEAM: 0x10, HELLO: 0x11, POINT: 0x12, APPROVE: 0x13, PING: 0x14, PONG: 0x15,
 };
 export const TYPE_NAME = Object.fromEntries(Object.entries(T).map(([k, v]) => [v, k]));
 
@@ -118,6 +118,10 @@ export function encode(f, base) {
     /* PUNKT (≤ 26 B, dowódca): nr, rodzaj (255 = usuń), pozycja, promień w m (0 = bez okręgu), nazwa ≤ 12 B */
     case T.APPROVE: w.u8(f.target).u16(f.tag || 0).u16(f.code || 0).u8(f.ok ? 1 : 0); break;
     case T.POINT: w.u8(f.no).u8(f.kind ?? 7); pos(w, f, base).u16(Math.min(65535, Math.round(f.radius || 0))).bytes(te.encode(cutText(f.name))); break;
+    /* PING (7 B, dowódca, 5.12.2026): do kogo (255 = wszyscy w akcji), numer pingu. Odpowiada SAMO RADIO ratownika (firmware 0.8.0), nie aplikacja */
+    case T.PING: w.u8(f.target).u16(f.nonce & 0xffff); break;
+    /* PONG (8 B, radio ratownika): numer pingu, SNR pingu w radiu ratownika (×4, ze znakiem), bateria radia % */
+    case T.PONG: w.u16(f.nonce & 0xffff).u8((Math.round((f.snr ?? 0) * 4) + 256) & 255).u8(f.bat ?? 0); break;
     case T.ACTION:
       w.u16(f.action).i32(Math.round(f.baseLat * 1e6)).i32(Math.round(f.baseLon * 1e6)).u8(f.interval || 60).u8(f.flags || 0).u16(0);
       break;
@@ -160,6 +164,8 @@ export function decode(bytes, base) {
     case T.HELLO: f.team = r.u8(); f.flags = r.u8(); f.tag = r.u16(); f.name = td.decode(r.rest()); break;
     case T.APPROVE: f.target = r.u8(); f.tag = r.u16(); f.code = r.u16(); f.ok = !!r.u8(); break;
     case T.POINT: f.no = r.u8(); f.kind = r.u8(); rpos(); f.radius = r.u16(); f.name = td.decode(r.rest()); break;
+    case T.PING: f.target = r.u8(); f.nonce = r.u16(); break;
+    case T.PONG: { f.nonce = r.u16(); const q = r.u8(); f.snr = (q > 127 ? q - 256 : q) / 4; f.bat = r.u8(); break; }
     case T.ACTION: f.action = r.u16(); f.baseLat = r.i32() / 1e6; f.baseLon = r.i32() / 1e6; f.interval = r.u8(); f.flags = r.u8(); r.u16(); break;
     default: throw new Error('nieznany typ ramki ' + f.type);
   }
@@ -168,7 +174,7 @@ export function decode(bytes, base) {
 
 /* flagi */
 export const POS_FLAG = { MOVING: 1, IN_SECTOR: 2, SOS: 4, RADIO_GPS: 8, NET_ONLY: 16 };   // NET_ONLY: częsta pozycja tylko przez internet — dowódca nie przekazuje jej do radia
-export const ACTION_FLAG = { ACTIVE: 1, END: 2 };
+export const ACTION_FLAG = { ACTIVE: 1, END: 2, NET_BEAT: 4 };   // NET_BEAT: puls dowódcy tylko przez internet (co 30 s) — most nie przekazuje go do radia
 
 /* ---------- transport tekstowy (MVP) ---------- */
 export const PREFIX = '§';

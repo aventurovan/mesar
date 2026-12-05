@@ -113,6 +113,7 @@ bool SarCore::setVar(const char* name, const char* value, bool& ok) {
   else if (strcmp(name, "sar_ch") == 0 && v >= 0 && v < MAX_GROUP_CHANNELS) { _ch = v; refreshChannel(); }
   else if (strcmp(name, "sar_czuwak") == 0 && v >= 0 && v <= 60) _czuwak_min = v;   // minuty, 0 = wyłączony
   // 0.7.0: stan akcji z telefonu — radio pokazuje akcję od razu po połączeniu, bez czekania na ramkę AKCJA z eteru
+  else if (strcmp(name, "sar_net") == 0) { _net_ok = v ? 1 : 0; _net_ms = millis(); return true; }   // 0.8.0: telefon ma kontakt z wozem przez internet (co 30 s)
   else if (strcmp(name, "sar_base") == 0) {   // „lat,lon” w stopniach (punkt bazowy, od niego liczone są pozycje i obrysy sektorów)
     const char* c = strchr(value, ',');
     if (!c) { ok = false; return true; }
@@ -368,6 +369,12 @@ void SarCore::onFrame(const uint8_t* f, int n, float snr) {
         else if (_rep.on && s == _rep.seq) { _rep.on = false; _rep.acked = true; event("Dowódca potwierdził"); }
       }
       break;
+    case sar::PING:   // 0.8.0: dowódca sprawdza zasięg radiowy — odpowiada samo radio (także gdy telefon jest połączony)
+      if (dl >= 3 && _id >= 1 && _id <= SAR_MAX_ID && (d[0] == _id || d[0] == 255)) {
+        _pong_nonce = d[1] | (d[2] << 8); _pong_snr = (int8_t)(snr * 4);
+        _pong_at = millis() + (d[0] == 255 ? (unsigned long)(_id % 20) * 1000UL + random(0, 800) : random(100, 600)) + 1;   // do wszystkich: po kolei, żeby się nie zderzyć
+      }
+      break;
     case sar::APEL:
       if (dl >= 1 && !phone() && _id >= 1 && _id <= SAR_MAX_ID) { _apel_no = d[0]; _apel_at = millis() + (unsigned long)(_id % 20) * 3000UL + random(0, 2000); }   // okno odpowiedzi jak w aplikacji
       break;
@@ -441,6 +448,12 @@ void SarCore::loop() {
   // discover: po 5 min bez pakietów od dowódcy pytamy o przekaźniki, co 5 min, aż łączność wróci
   if (_disc_tag && now - _disc_ms > 60000UL) _disc_tag = 0;
   if (_id >= 1 && now - _car_ms > 300000UL && (!_disc_ms || now - _disc_ms > 300000UL)) discover();
+  // odpowiedź na PING (0.8.0): numer pingu, SNR pingu u nas, bateria
+  if (_pong_at && (long)(now - _pong_at) >= 0) {
+    _pong_at = 0;
+    uint8_t b[10]; int i = header(b, sar::PONG, ++_seq); w16(b, i, _pong_nonce); b[i++] = (uint8_t) _pong_snr; b[i++] = battPct();
+    send(b, i);
+  }
   // odpowiedz na apel
   if (_apel_at && (long)(now - _apel_at) >= 0) {
     _apel_at = 0;
@@ -527,6 +540,7 @@ void SarCore::getView(SarView& v) {
   v.base_dist_m = -1;
   v.heading_ok = _hd_at && nowm - _hd_at < 30000UL; v.heading = _hd_deg;
   v.car_pos = _car_pos_ms && nowm - _car_pos_ms < 12UL * 3600000UL;   // advert przekaźnika wozu z ostatnich 12 h
+  v.net = phone() && _net_ms && nowm - _net_ms < 90000UL ? (int8_t) _net_ok : -1;   // telefon co 30 s mówi, czy ma kontakt z wozem przez internet
   if (_action && v.gps_fix) {
     float be, bn, ce = 0, cn = 0; toLocal(la, lo, be, bn);
     if (v.car_pos) toLocal(_car_lat, _car_lon, ce, cn);

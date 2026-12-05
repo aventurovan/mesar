@@ -84,7 +84,7 @@ void start(MapperGfx& g, bool cfg, uint8_t id, const char* fw) {
   g.textCenter(64, 55, b); g.color(true);
 }
 
-void home(MapperGfx& g, const Hdr& h, bool action, const char* status, long dist_m, int arr, const char* dir, int heard_min, const char* msg, bool phone, uint32_t pin) {
+void home(MapperGfx& g, const Hdr& h, bool action, const char* status, long dist_m, int arr, const char* dir, int heard_min, const char* msg, bool phone, uint32_t pin, int net) {
   char b[48]; g.color(true);
   // pasek: R3·S2 | kreski + SNR | GPS + satelity | bateria %
   if (!h.cfg) snprintf(b, sizeof(b), "MeSAR"); else if (h.id == 0) snprintf(b, sizeof(b), "DOW");
@@ -105,7 +105,8 @@ void home(MapperGfx& g, const Hdr& h, bool action, const char* status, long dist
     else g.textCenter(17, 20, dir ? dir : "?", 2);
     snprintf(b, sizeof(b), "%s · wóz", status); g.text(36, 12, b);
     if (dist_m >= 0) { dist(b, sizeof(b), dist_m); g.text(36, 21, b, 2); } else g.text(36, 25, h.fix ? "-" : "brak GPS");
-    if (heard_min < 0) snprintf(b, sizeof(b), "nie słyszany"); else snprintf(b, sizeof(b), "słyszany %d min", heard_min);
+    if (net >= 0) { char r[12]; if (heard_min < 0) snprintf(r, sizeof(r), "brak"); else snprintf(r, sizeof(r), "%dm", heard_min); snprintf(b, sizeof(b), "R %s · tel %s", r, net ? "ok" : "brak"); }   // 0.8.0
+    else if (heard_min < 0) snprintf(b, sizeof(b), "nie słyszany"); else snprintf(b, sizeof(b), "słyszany %d min", heard_min);
     g.text(36, 37, b);
   } else {
     g.textCenter(64, 12, !h.cfg ? "Połącz z aplikacją" : "Brak akcji · czekam");

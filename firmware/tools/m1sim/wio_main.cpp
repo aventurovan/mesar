@@ -22,6 +22,7 @@ int main() {
   #define SHOT(n, call) d.startFrame(); call; d.save(n);
   SHOT("01_start", start(g, true, 3, "0.5.0"))
   SHOT("02_glowny", home(g, h, true, "SZUKA", 1240, 55, "SW", 2, "Dowódca: wracajcie wzdłuż potoku", false, 123456))
+  SHOT("02b_glowny_tel", home(g, h, true, "SZUKA", 1240, 55, "SW", 12, "", true, 123456, 1))
   SHOT("03_glowny_stoi", home(g, hw, true, "PRZERWA", 12300, -1, "SW", -1, "Przydział: sektor 10", false, 123456))
   SHOT("04_brak_akcji", home(g, h0, false, "", -1, -1, "N", -1, "", false, 123456))
   SHOT("05_menu", picker(g, "MELDUNEK", 1, 8, "Znalezisko", "WSPARCIE", "Odnaleziono", "góra/dół  OK  < wróć"))

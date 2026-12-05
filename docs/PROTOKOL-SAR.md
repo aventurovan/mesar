@@ -277,3 +277,12 @@ Pozycja co minutę, przy wygaszaniu średnio 2 nadania na pakiet: 6 × 60 × 2 �
 
 ### POZYCJA — drugi bajt dodatkowy (5.12.2026)
 Tylko w ramkach przez internet (flaga NET_ONLY): po bajcie baterii telefonu opcjonalny bajt zasięgu telefonu — bity 0–2 kreski 0–4 (7 = nieznane), bity 3–4 rodzaj (0 nieznany, 1 brak sieci, 2 komórkowa, 3 Wi-Fi). Dekoder czyta go tylko, gdy jest. Ramki radiowe go nie mają.
+
+
+## PING / PONG i puls dowódcy (5.12.2026, firmware 0.8.0)
+- **PING 0x14** (dowódca, 7 B): nagłówek 4 + do kogo 1 (255 = wszyscy w akcji) + numer pingu u16. Odpowiada **samo radio** ratownika (firmware ≥ 0.8.0), także gdy telefon jest połączony — aplikacja ratownika PING ignoruje. Do jednej osoby: odpowiedź po 0,1–0,6 s; do wszystkich: radio nr N odpowiada po (N mod 20) s + do 0,8 s.
+- **PONG 0x15** (radio ratownika, 8 B): nagłówek 4 + numer pingu u16 + SNR pingu w radiu ratownika (i8, ×4) + bateria radia %. Dowódca liczy tylko PONG, który doszedł radiem (nie internetem).
+- Aplikacja dowódcy: do jednej osoby 3 próby co 10 s; do wszystkich jedna ramka i wynik po 25 s.
+- **Puls przez radio:** dowódca nadaje ramkę AKCJA co 1/2/5 min (domyślnie 2; Łączność → Puls wozu). Radio ratownika liczy „wóz słyszany” od każdej ramki od numeru 0.
+- **Puls przez internet:** AKCJA z flagą `NET_BEAT` (4) co 30 s, tylko internetem — most wozu nie przekazuje jej do radia.
+- Zmienna `sar_net:0|1` (telefon → radio co 30 s): telefon ma kontakt z wozem przez internet. Ekran radia: „R 3 min · tel. ok” (bez telefonu jak dawniej „słyszany N min”).

@@ -16,11 +16,11 @@
 #include <Arduino.h>
 #include <Mesh.h>
 
-#define SAR_FW_VERSION "0.7.0"
+#define SAR_FW_VERSION "0.8.0"
 #define SAR_LOG_N 10   // dziennik radia: tyle ostatnich wiadomości i rozkazów dowódcy
 
 namespace sar {
-  enum Type : uint8_t { POS = 1, REPORT = 2, ACK = 3, APEL = 4, APEL_REPLY = 5, SOS = 6, SOS_END = 7, SECTOR = 8, SECTOR_STATUS = 9, ACTION = 10, TEAM = 0x10, HELLO = 0x11 };
+  enum Type : uint8_t { POS = 1, REPORT = 2, ACK = 3, APEL = 4, APEL_REPLY = 5, SOS = 6, SOS_END = 7, SECTOR = 8, SECTOR_STATUS = 9, ACTION = 10, TEAM = 0x10, HELLO = 0x11, PING = 0x14, PONG = 0x15 };
   enum Code : uint8_t { SECTOR_DONE = 1, NO_ACCESS = 2, CLUE = 3, NEED_HELP = 4, FOUND = 5, CALL_ME = 6, LOW_BATT = 7, OK = 8, GOING = 9, TEXT = 0x10,
                         ST_READY = 0x20, ST_SEARCHING = 0x21, ST_RETURN = 0x22, ST_DONE = 0x23, ST_BREAK = 0x24 };
   const char* codeLabel(uint8_t code);   // po polsku, UTF-8
@@ -55,6 +55,7 @@ struct SarView {
   bool heading_ok;           // znany kierunek marszu (z kolejnych pozycji GPS, tylko w ruchu)
   uint16_t heading;          // kierunek marszu, stopnie od północy
   bool car_pos;              // „do wozu” liczone do pozycji z advertu przekaźnika wozu (inaczej do punktu bazowego akcji)
+  int8_t net;                // 0.8.0: telefon ma kontakt z wozem przez internet: 1 tak, 0 nie, -1 nie wiadomo (brak telefonu / stara aplikacja)
 };
 
 class SarCore {
@@ -108,6 +109,8 @@ private:
   // akcja
   bool _action = false; uint16_t _action_id = 0; int32_t _base_lat = 0, _base_lon = 0; uint8_t _interval = 60;
   unsigned long _action_heard = 0;
+  uint8_t _net_ok = 0; unsigned long _net_ms = 0;   // sar_net od telefonu (0.8.0)
+  uint16_t _pong_nonce = 0; int8_t _pong_snr = 0; unsigned long _pong_at = 0;   // odpowiedź na PING dowódcy (0.8.0)
   int32_t _pb_lat = 0, _pb_lon = 0; bool _pb_ok = false;   // punkt bazowy akcji od telefonu (sar_base, 0.7.0)
   void joinFromPhone(uint16_t aid, uint8_t iv);
   uint16_t _seq = 0;

@@ -12,6 +12,8 @@ int main() {
   Hdr hw = { true, 12, 10, 1, true, -50, true, 12, 100 };
   start(c, true, 3, "0.6.0"); save(c, "01_start");
   home(c, h, true, "SZUKA", 1240, 55, "SW", 2, "Dowódca: wracajcie wzdłuż potoku", false, 123456); save(c, "02_glowny");
+  home(c, h, true, "SZUKA", 1240, 55, "SW", 12, "Dowódca: wracajcie wzdłuż potoku", true, 123456, 1); save(c, "02b_glowny_tel");
+  home(c, h, true, "SZUKA", 1240, 55, "SW", -1, "", true, 123456, 0); save(c, "02c_glowny_brak");
   home(c, hw, true, "PRZERWA", 85, -1, "SW", -1, "Przydział: sektor 10", false, 123456); save(c, "03_glowny_ciasno");
   Hdr h0 = { true, 3, 0, 0, false, 0, false, 0, 64 };
   home(c, h0, false, "", -1, -1, "N", -1, "", false, 123456); save(c, "04_glowny_brak_akcji");

@@ -131,7 +131,7 @@ function maybeSendNetPos() {
   transport.sendNet(toText(f, base())).catch(() => {});
 }
 /* ramka tylko-internetowa (częsta pozycja) — most w wozie nie przekazuje jej do radia */
-export function isNetOnly(text) { try { const f = fromText(text, base()); return f.type === T.POS && !!(f.flags & POS_FLAG.NET_ONLY); } catch { return false; } }
+export function isNetOnly(text) { try { const f = fromText(text, base()); return (f.type === T.POS && !!(f.flags & POS_FLAG.NET_ONLY)) || (f.type === T.ACTION && !!(f.flags & ACTION_FLAG.NET_BEAT)); } catch { return false; } }
 setInterval(() => { maybeSendPos(); maybeSendNetPos(); }, 1000);
 
 /* ---------- członkowie ---------- */
@@ -220,6 +220,49 @@ export async function removePoint(no) {
   if (A.action) await tx({ type: T.POINT, no, kind: POINT_DEL, lat: p.lat, lon: p.lon, radius: 0, name: '' }).catch(() => {});
 }
 setInterval(() => { if (me.isCmd && A.action) announce().catch(() => {}); }, 10 * 60e3);
+/* ---------- puls dowódcy i ping (5.12.2026) ----------
+ * Puls przez radio: krótka ramka AKCJA co 1/2/5 min (domyślnie 2) — radio ratownika wie, że słyszy wóz (wcześniej tylko co 10 min).
+ * Puls przez internet: ta sama ramka z flagą NET_BEAT co 30 s, tylko internetem (most jej nie przekazuje do radia) — telefon ratownika
+ * wie, że łącze internetowe z wozem żyje. */
+export const BEAT_OPTS = [1, 2, 5];
+export const beatMin = () => { const v = store.get('beatMin', 2); return BEAT_OPTS.includes(v) ? v : 2; };
+export const setBeatMin = (v) => { store.set('beatMin', BEAT_OPTS.includes(+v) ? +v : 2); sar.emit('change'); };
+let beatAt = 0, netBeatAt = 0;
+const actFrame = (flags) => ({ type: T.ACTION, action: A.action.id, baseLat: A.action.baseLat, baseLon: A.action.baseLon, interval: A.action.interval, flags });
+setInterval(() => {
+  if (!me.isCmd || !A.action || !transport) return;
+  if (now() - beatAt >= beatMin() * 60e3) { beatAt = now(); tx(actFrame(ACTION_FLAG.ACTIVE)).catch(() => {}); }
+  if (transport.sendNet && transport.netReady && transport.netReady() && now() - netBeatAt >= 30e3) {
+    netBeatAt = now(); transport.sendNet(toText({ id: me.id, seq: nextSeq(), ...actFrame(ACTION_FLAG.ACTIVE | ACTION_FLAG.NET_BEAT) }, base())).catch(() => {});
+  }
+}, 5000);
+/* Ping radia ratownika: odpowiada samo radio (PONG), więc to sprawdza zasięg radiowy, nie internet.
+ * Do jednej osoby: 3 próby co 10 s. Do wszystkich: jedna ramka (radia odpowiadają po kolei, do ok. 20 s), wynik po 25 s. */
+const pings = new Map();   // nonce → {target, ids:Set, at, tries, timer}
+let pingNo = Math.floor(Math.random() * 60000);
+const PING_TRIES = 3, PING_EVERY = 10e3, PING_ALL_WAIT = 25e3;
+export const pingTargets = () => [...A.members.values()].filter((m) => m.id >= 1 && m.id <= MAX_ID && m.heard && now() - m.heard < 30 * 60e3).map((m) => m.id);
+export async function ping(target) {
+  if (!A.action) return;
+  const nonce = (pingNo = (pingNo + 1) & 0xffff), ids = new Set(target === 255 ? pingTargets() : [target]);
+  const p = { target, ids, at: now(), tries: 0, timer: null };
+  pings.set(nonce, p);
+  for (const id of ids) member(id).ping = { state: 'wait', at: now(), nonce };
+  const fire = async () => {
+    p.tries++; p.at = now();
+    try { await tx({ type: T.PING, target, nonce }); } catch (e) { for (const id of p.ids) member(id).ping = { state: 'err', at: now(), err: e.message }; pings.delete(nonce); changed(); return; }
+    const last = target === 255 || p.tries >= PING_TRIES;
+    p.timer = setTimeout(() => { if (!p.ids.size) return; if (last) { for (const id of p.ids) member(id).ping = { state: 'none', at: now(), tries: p.tries }; pings.delete(nonce); changed(); } else fire(); }, target === 255 ? PING_ALL_WAIT : PING_EVERY);
+    changed();
+  };
+  await fire();
+}
+function onPong(f, meta) {
+  const p = pings.get(f.nonce); if (!p || !p.ids.has(f.id)) return;
+  p.ids.delete(f.id);
+  member(f.id).ping = { state: 'ok', at: now(), rtt: now() - p.at, snrUp: f.snr, snrDown: meta.snr ?? null, hops: meta.hops ?? null, bat: f.bat, tries: p.tries };
+  if (!p.ids.size) { clearTimeout(p.timer); pings.delete(f.nonce); }
+}
 export function joinOffered() {
   if (!A.offered) return;
   const back = store.get('leftAct', null), same = back && back.action && back.action.id === A.offered.id;   // powrót do akcji, z której wyszedłem: wracają moje dane
@@ -621,7 +664,7 @@ export function onText(fromName, text, meta = {}) {
   const key = f.id + ':' + f.seq;
   if (seen.has(key)) { inboxVia(key, meta.via); const d = A.action && A.members.get(f.id); if (d) d[meta.via === 'net' ? 'rxNet' : 'rxRadio'] = now(); return true; }   // ta sama ramka drugą drogą: ta droga też żyje
   seen.add(key); if (seen.size > 3000) seen.clear();
-  if (f.type === T.ACTION) return onAction(f), true;
+  if (f.type === T.ACTION) { if (A.action && f.id === 0 && !me.isCmd) { const c = member(0); c.heard = now(); if (meta.via === 'net') c.rxNet = now(); else { c.rxRadio = now(); c.snr = meta.snr ?? c.snr; c.hops = meta.hops ?? c.hops; } } return onAction(f), true; }   // puls dowódcy = kontakt z wozem
   if (!A.action) return true;
   const m = member(f.id);
   // przerwa w łączności (do mapy „gdzie brakowało radia”): ostatnia pozycja przed ciszą i pierwsza po niej
@@ -697,6 +740,8 @@ export function onText(fromName, text, meta = {}) {
       }
       break;
     }
+    case T.PING: break;   // odpowiada samo radio ratownika (firmware 0.8.0), aplikacja nie
+    case T.PONG: if (me.isCmd && meta.via !== 'net') onPong(f, meta); break;
     case T.HELLO: {
       const r = roster();
       if (f.name && r[f.id] !== f.name) { r[f.id] = f.name; store.set('roster', r); }

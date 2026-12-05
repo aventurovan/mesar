@@ -1,13 +1,13 @@
 /* MeSAR — interfejs: ratownik (telefon) i dowódca (tablet). Motyw A (noc) / B (dzień), przełączany wg słońca. */
 import { ble, connect, connectSerial, disconnect, startScan, stopScan } from './ble.js';
-import { session, S, sendChannel, battPct, channelCfg, setChannelCfg, pushSarVars } from './session.js';
+import { session, S, sendChannel, battPct, channelCfg, setChannelCfg, pushSarVars, setSarVar } from './session.js';
 import {
   sar, A, me, pos, setMyPos, setTransport, onText, startAction, joinOffered, endAction, report, setStatus,
   sos, cancelSos, ack, apel, sendSector, deleteSector, sectorStatus, membersList, silentFor, label, roster, setRoster, setMySector, myAirPct,
   broadcast, teamList, teamOf, teamName, teamSectors, nextTeamNo, saveTeam, removeTeam, setTeamStatus, teamStatus, hello, APEL_WAIT, resetLocal, approve, revoke, isApproved, amApproved, autoApprove, setAutoApprove,
   sendDrone, savePoint, removePoint, nextPointNo, sendTask, removeClue, removeMember, renameAction, inboxUnread, inboxSeen, inboxAck, saveTaskDraft, myTask, myClues, debrief, setClueMeta, clues, watchMin, setWatchMin, ackAlarm, activeAlarms, czuwak, czuwakOk, poke, addLog,
 } from './sar.js';
-import { flushQueue, actionKey, raiseAlarm, clearAlarm, logKey, logNeedsAck, logUnacked, ackLog, isNetOnly, netPosIv, setNetPosIv, NETPOS_OPTS } from './sar.js';
+import { flushQueue, actionKey, raiseAlarm, clearAlarm, logKey, logNeedsAck, logUnacked, ackLog, isNetOnly, netPosIv, setNetPosIv, NETPOS_OPTS, ping, BEAT_OPTS, beatMin, setBeatMin } from './sar.js';
 import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TASK_KIND, DEBRIEF_COND, cutText, TEAM_TYPE, MAX_ID, POINT_KIND } from './sarproto.js';
 import { FOUND_STATE, FOUND_LETTER, SEC_MAX } from './sarproto.js';
 import { rules, setRules, RULES_DEF } from './sar.js';
@@ -142,6 +142,13 @@ session.on('ready', () => pushSarVars(me.id, me.team));
 let varsAct = null;   // zmiana akcji (dołączenie, koniec) → radio dostaje sar_act przez Bluetooth
 sar.on('change', () => { const k = A.action && A.action.joined ? A.action.id : 0; if (k !== varsAct) { varsAct = k; pushSarVars(me.id, me.team); } });
 sar.on('idChanged', (n) => pushSarVars(n, me.team));
+/* radio ratownika (firmware 0.8.0) wie, czy telefon ma kontakt z wozem przez internet — ekran radia pokazuje „tel.” obok radia */
+let netVarAt = 0, netVar = null;
+setInterval(() => {
+  if (me.isCmd || !S.connected || !A.action || !A.action.joined) return;
+  const cm = A.members.get(0), v = NS.state === 'on' && cm && cm.rxNet && Date.now() - cm.rxNet < 75e3 ? 1 : 0;
+  if (v !== netVar || Date.now() - netVarAt > 30e3) { netVar = v; netVarAt = Date.now(); setSarVar('sar_net', v).catch(() => {}); }
+}, 5000);
 
 /* ---------- motyw: noc / dzień ---------- */
 function sunTimes(lat, lon, d = new Date()) {
@@ -1208,14 +1215,25 @@ function fitMySector() { // po przydziale sektora pokaż go w całości (raz)
 function centerMe() { if (map && pos.lat != null) map.setView([pos.lat, pos.lon], Math.max(map.getZoom(), 16)); }
 
 /* ---------- ekrany: ratownik ---------- */
+/* łączność ratownika z wozem (5.12.2026): dwa kolory bez czasu — radio (puls wozu co 1–5 min, ramki dowódcy, przekaźnik wozu)
+ * i internet (puls dowódcy co 30 s). Czas i SNR są w Menu. */
+function linkState() {
+  const cm = A.members.get(0) || {}, n = Date.now();
+  const r = Math.max(cm.rxRadio || 0, C.lastOk || 0), i = cm.rxNet || 0;
+  const radio = !S.connected && !demo.on ? 'off' : demo.on ? 'ok' : !r ? 'bad' : n - r < 5 * 60e3 ? 'ok' : n - r < 12 * 60e3 ? 'warn' : 'bad';
+  const net = demo.on ? 'ok' : NS.state !== 'on' ? 'off' : !i ? 'bad' : n - i < 75e3 ? 'ok' : n - i < 3 * 60e3 ? 'warn' : 'bad';
+  return { radio, net, r, i, cm };
+}
+/* Menu ratownika: kiedy wóz był ostatnio słyszany radiem (z SNR i skokami) i internetem */
+function wozLinkLines() {
+  const L = linkState(), n = Date.now(), cm = L.cm;
+  const r = L.r ? `${shortAgo(n - L.r)} temu${cm.snr != null && cm.rxRadio ? ' · SNR ' + fmtDb(cm.snr) + ' dB' : ''}${cm.hops != null && cm.rxRadio ? ' · ' + hopTxt(cm.hops) : ''}` : 'jeszcze nie';
+  return `<div class="t13">Wóz przez radio: <b class="${L.radio}">${r}</b></div><div class="t13">Wóz przez internet: <b class="${L.net}">${L.i ? shortAgo(n - L.i) + ' temu' : 'jeszcze nie'}</b></div>`;
+}
+const LK_TXT = { ok: 'jest', warn: 'słabo', bad: 'brak', off: 'wyłączone' };
 function carChip() {
-  // „Wóz 12 s · 7,5 dB”: czas od ostatniego kontaktu z wozem (ramka SAR albo odpowiedź przekaźnika) i SNR, z jakim słyszymy wóz
-  const cm = A.members.get(0);
-  const heard = Math.max(cm && cm.heard ? cm.heard : 0, C.lastOk || 0);
-  if (!heard) return `<span class="chip"><span class="d"></span>Wóz —${C.rpt ? '' : ''}</span>`;
-  const a = Date.now() - heard, snr = C.last && C.last.ok ? C.last.snrDown : null;
-  const cls = a > 300e3 ? 'bad' : a > 120e3 ? 'warn' : snr != null && snr < -7 ? 'warn' : 'ok';
-  return `<span class="chip ${cls}"><span class="d"></span>Wóz ${shortAgo(a)}${snr != null ? ' · ' + fmtDb(snr) + ' dB' : ''}</span>`;
+  const L = linkState();
+  return `<span class="chip lkchip" title="Radio: ${LK_TXT[L.radio]} · internet: ${LK_TXT[L.net]}">Łączność <span class="lk ${L.radio}"><span class="d"></span>R</span><span class="lk ${L.net}"><span class="d"></span>I</span></span>`;
 }
 const noiseTxt = () => (C.noise != null ? String(C.noise).replace('-', '−') + ' dBm' : '—');
 const myTeamTxt = () => (me.team ? teamName(me.team) : 'bez zespołu');
@@ -1379,7 +1397,7 @@ function scrStart() {
       <span>Sieć <b>${S.self?.sf ? 'SF' + S.self.sf : '—'} · ${esc(channelCfg().name)}</b></span><span>GPS <b>${pos.acc != null ? '±' + Math.round(pos.acc) + ' m' : '—'}</b></span>
       <span>Pozycja z <b>${pos.src === 'wio' ? 'LoRa' : 'telefonu'}</b></span><span>Szum <b>${S.connected || demo.on ? noiseTxt() : '—'}</b></span>
       <span>Internet <b class="${NS.state === 'on' ? 'ok' : ''}">${NS.state === 'on' ? 'połączono' : netEnabled() ? 'brak' : 'wyłączony'}</b></span><span></span>
-    </div>${carLinkLine()}</div>
+    </div>${A.action && !me.isCmd ? wozLinkLines() : ''}${carLinkLine()}</div>
     ${offer}${action}
     <button class="menuitem" data-go="mapa">${svg(IC.map)}MAPA</button>
     <button class="menuitem" data-go="slady">${svg(IC.route)}MOJE ŚLADY</button>
@@ -3433,6 +3451,16 @@ function radioMore() {
   ].join('');
 }
 /* ---------- dowódca: Łączność (LoRa / MeshCore) — tylko dla dowódcy, nie idzie na ekrany sztabowe ---------- */
+/* ping radia ratownika (5.12.2026): odpowiada samo radio (firmware 0.8.0) — wynik w tabeli Łączność */
+function pingCell(m) {
+  const p = m.ping, btn = `<button class="btn small" data-ping="${m.id}" ${A.action && S.connected ? '' : 'disabled'}>Ping</button>`;
+  if (!p) return btn;
+  if (p.state === 'wait') return '<span class="muted">czekam…</span>';
+  const ago = ' · ' + shortAgo(Date.now() - p.at) + ' temu';
+  if (p.state === 'ok') return `${btn} <span class="ok" title="SNR: radio ratownika słyszało ping / dowódca słyszy odpowiedź">✓ ${(p.rtt / 1000).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} s · ${p.snrUp != null ? fmtDb(p.snrUp) : '—'}/${p.snrDown != null ? fmtDb(p.snrDown) : '—'} dB${p.hops != null ? ' · ' + hopTxt(p.hops) : ''}${ago}</span>`;
+  if (p.state === 'err') return `${btn} <span class="bad">${esc(p.err || 'błąd')}</span>`;
+  return `${btn} <span class="bad" title="Radio nie odpowiedziało — poza zasięgiem, wyłączone albo firmware starszy niż 0.8.0">brak odpowiedzi radiem${ago}</span>`;
+}
 function scrLacznosc() {
   const sf = S.self || {}, n = Date.now(), air = myAirPct(), cfg = channelCfg();
   const ms = membersList().filter((m) => m.id), heard = (m) => (m.heard ? n - m.heard : Infinity);
@@ -3440,7 +3468,7 @@ function scrLacznosc() {
   const mhz = sf.freqKhz ? sf.freqKhz / 1000 : null, tenPct = mhz && mhz >= 869.4 && mhz <= 869.65;
   const rows = [...ms].sort((a, b) => heard(b) - heard(a)).map((m) => {
     const h = heard(m), cls = m.sos ? 'bad' : h > 10 * 60e3 ? 'bad' : h > 3 * 60e3 ? 'warn' : 'ok', t = teamOf(m.id);
-    return `<tr><td><b>${m.id}</b></td><td>${esc(label(m.id))}</td><td>${t ? esc(teamName(t)) : '<span class="muted">—</span>'}</td><td class="${cls}" style="font-weight:700">${m.sos ? 'SOS · ' : ''}${m.heard ? shortAgo(h) + ' temu' : 'nie słyszany'}</td><td>${m.hops == null ? '—' : m.hops === 0 ? 'bezpośr.' : m.hops}</td><td class="${snrClass(m.snr)}">${m.snr == null ? '—' : fmtDb(m.snr) + ' dB'}</td><td>${batTxt(m.bat)}</td><td>${m.sector ? secName(m.sector) : '—'}</td></tr>`;
+    return `<tr><td><b>${m.id}</b></td><td>${esc(label(m.id))}</td><td>${t ? esc(teamName(t)) : '<span class="muted">—</span>'}</td><td class="${cls}" style="font-weight:700">${m.sos ? 'SOS · ' : ''}${m.heard ? shortAgo(h) + ' temu' : 'nie słyszany'}</td><td>${m.hops == null ? '—' : m.hops === 0 ? 'bezpośr.' : m.hops}</td><td class="${snrClass(m.snr)}">${m.snr == null ? '—' : fmtDb(m.snr) + ' dB'}</td><td>${batTxt(m.bat)}</td><td>${m.sector ? secName(m.sector) : '—'}</td><td style="white-space:nowrap">${pingCell(m)}</td></tr>`;
   }).join('');
   const kv = (k, v, cls = '') => `<div><span>${k}</span><b class="${cls}">${v}</b></div>`;
   return `${dHeader()}<div class="dgrid c3" style="grid-template-rows:auto minmax(0,1fr)">
@@ -3453,13 +3481,14 @@ function scrLacznosc() {
       ${S.connected ? '' : '<button class="btn small acc" data-go="ustawienia">Połącz radio (Ustawienia)</button>'}</div>
     <div class="card"><div class="sec">Przekaźnik wozu i internet</div>${carLinkLine()}
       <div class="rings" style="grid-template-columns:repeat(2,1fr)">${kv('Internet akcji', { on: 'połączony', connecting: 'łączę', off: 'wyłączony', offline: 'brak sieci' }[NS.state] || NS.state, NS.state === 'on' ? 'ok' : 'warn')}${kv('Urządzeń w pokoju', NS.state === 'on' ? String(NS.peers) : '—')}</div>
-      <div class="t12 muted">Ramki SAR idą radiem i (gdy jest sieć) internetem — duplikaty odrzuca aplikacja po numerze ramki.</div></div>
+      <div class="row between t13" style="align-items:center"><span>Puls wozu przez radio co</span><span class="row" style="gap:6px">${BEAT_OPTS.map((v) => `<button class="btn small ${beatMin() === v ? 'acc' : ''}" data-beat="${v}">${v} min</button>`).join('')}</span></div>
+      <div class="t12 muted">Ramki SAR idą radiem i (gdy jest sieć) internetem — duplikaty odrzuca aplikacja po numerze ramki. Puls: radia ratowników wiedzą, że słyszą wóz; przez internet puls idzie co 30 s.</div></div>
     <div class="card"><div class="sec">Eter i słyszalność</div>
       <div class="rings" style="grid-template-columns:repeat(3,1fr)">${kv('do 3 min', String(ok), 'ok')}${kv('3–10 min', String(mid), mid ? 'warn' : '')}${kv('ponad 10 min', String(bad), bad ? 'bad' : '')}</div>
       <div><div class="row between t13"><span>Nadawanie dowódcy · ostatnia godzina</span><b class="${air > 8 ? 'bad' : air > 5 ? 'warn' : ''}">${air.toLocaleString('pl-PL', { maximumFractionDigits: 1 })}%</b></div><div class="bar"><div style="width:${Math.min(100, air * 10)}%;background:${air > 8 ? 'var(--red)' : air > 5 ? 'var(--warn)' : 'var(--ok)'}"></div></div>
       <div class="t12 muted">${tenPct ? 'Pasmo 869,4–869,65 MHz: limit 10% czasu nadawania.' : 'Sprawdź limit czasu nadawania dla używanego pasma.'} Interwał pozycji w akcji: ${A.action ? A.action.interval + ' s' : '—'}.</div></div></div>
-    <div class="card" style="grid-column:1/-1;min-height:0;display:flex;flex-direction:column"><div class="row between"><div class="sec">Ratownicy w sieci · ${ms.length}</div><span class="t12 muted">najdłużej niesłyszani na górze · SNR i skoki z ostatniej ramki</span></div>
-      <div style="overflow:auto;min-height:0;flex:1"><table class="tbl"><tr><th>Nr</th><th>Kto</th><th>Zespół</th><th>Ostatnio słyszany</th><th>Skoki</th><th>SNR</th><th>Bateria</th><th>Sektor</th></tr>${rows || '<tr><td colspan="8" class="muted">Nikt jeszcze nie odezwał się w sieci akcji.</td></tr>'}</table></div></div>
+    <div class="card" style="grid-column:1/-1;min-height:0;display:flex;flex-direction:column"><div class="row between"><div class="sec">Ratownicy w sieci · ${ms.length}</div><span class="row" style="gap:10px;align-items:center"><span class="t12 muted">najdłużej niesłyszani na górze · SNR i skoki z ostatniej ramki</span><button class="btn small" id="pingAll" ${A.action && S.connected ? '' : 'disabled'} title="Każde radio odpowiada samo (firmware 0.8.0) — wynik po ok. 25 s">Ping wszystkich</button></span></div>
+      <div style="overflow:auto;min-height:0;flex:1"><table class="tbl"><tr><th>Nr</th><th>Kto</th><th>Zespół</th><th>Ostatnio słyszany</th><th>Skoki</th><th>SNR</th><th>Bateria</th><th>Sektor</th><th>Ping radia</th></tr>${rows || '<tr><td colspan="9" class="muted">Nikt jeszcze nie odezwał się w sieci akcji.</td></tr>'}</table></div></div>
   </div>`;
 }
 function scrWarunki() {
@@ -4352,6 +4381,9 @@ function bind() {
   if ($('measBtn')) $('measBtn').onclick = () => { measPts = measPts ? null : []; pointMode = false; render(true); };
   renderMeas();
   if ($('bcBtn')) $('bcBtn').onclick = () => act(async () => { const t = $('bcText').value.trim(); if (!t) return; await broadcast(t); $('bcText').value = ''; toast('Wysłano do wszystkich', 2000); });
+  document.querySelectorAll('[data-ping]').forEach((b) => (b.onclick = () => act(async () => { await ping(+b.dataset.ping); render(); })));
+  if ($('pingAll')) $('pingAll').onclick = () => act(async () => { await ping(255); toast('Ping do wszystkich radiów — wynik po ok. 25 s', 3000); render(); });
+  document.querySelectorAll('[data-beat]').forEach((b) => (b.onclick = () => { setBeatMin(+b.dataset.beat); render(); }));
   if ($('joinBtn')) $('joinBtn').onclick = () => { joinOffered(); restoreTracks().then(() => render()).catch(() => {}); go('mapa'); };
   if ($('endBtn')) $('endBtn').onclick = async () => {
     if (!await askConfirm(me.isCmd ? 'Zakończyć akcję dla wszystkich?\n\nZapisz najpierw „Raport + GPX” — po zakończeniu dane osoby zaginionej zostaną usunięte z telefonu.' : 'Opuścić akcję?')) return;

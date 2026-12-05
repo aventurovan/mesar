@@ -113,6 +113,12 @@ export async function pushSarVars(id, team = 0) {
   for (const v of [`sar_id:${id}`, `sar_ch:${S.channelIdx}`, `sar_team:${team || 0}`, `sar_czuwak:${cz}`, `sar_car:${car}`, ...actV]) await quiet(() => ask(Uint8Array.of(41, ...enc.encode(v)), [RESP.OK, RESP.ERR], 2500));
 }
 
+/* jedna zmienna firmware MeSAR (np. sar_net: telefon ma łączność z wozem przez internet, firmware 0.8.0) */
+export async function setSarVar(name, value) {
+  if (!S.connected) return;
+  await quiet(() => ask(Uint8Array.of(41, ...new TextEncoder().encode(`${name}:${value}`)), [RESP.OK, RESP.ERR], 2500));
+}
+
 /* ---------- wiadomości ---------- */
 let syncing = false, again = false;
 export async function syncMessages() {

@@ -126,3 +126,14 @@ console.log(`\n${n} testów OK`);
   if (g.sig) throw new Error('bez zasięgu: ' + JSON.stringify(g));
   console.log('zasięg telefonu w ramce: OK');
 }
+/* PING / PONG (firmware 0.8.0) i puls dowódcy przez internet */
+{
+  const { encode, decode, T, ACTION_FLAG } = await import('../www/js/sarproto.js');
+  const p = decode(encode({ type: T.PING, id: 0, seq: 1, target: 255, nonce: 54321 }));
+  if (!(p.target === 255 && p.nonce === 54321)) throw new Error('ping: ' + JSON.stringify(p));
+  const q = decode(encode({ type: T.PONG, id: 4, seq: 2, nonce: 54321, snr: -7.25, bat: 66 }));
+  if (!(q.nonce === 54321 && q.snr === -7.25 && q.bat === 66 && encode({ type: T.PONG, id: 4, seq: 2, nonce: 1, snr: 0, bat: 0 }).length === 8)) throw new Error('pong: ' + JSON.stringify(q));
+  const a = decode(encode({ type: T.ACTION, id: 0, seq: 3, action: 7, baseLat: 49.8, baseLon: 19, interval: 60, flags: ACTION_FLAG.ACTIVE | ACTION_FLAG.NET_BEAT }));
+  if (!(a.flags & ACTION_FLAG.NET_BEAT)) throw new Error('puls');
+  console.log('PING/PONG i puls: OK');
+}

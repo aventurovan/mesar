@@ -280,7 +280,7 @@ void UITask::loop() {
     s = s * 31 + (uint32_t)(v.base_dist_m < 0 ? 0 : v.base_dist_m < 1000 ? v.base_dist_m / 5 : v.base_dist_m / 100) + v.base_brg / 5;
     uint32_t nowS = rtc_clock.getCurrentTime(); s = s * 31 + (v.car_heard && nowS > v.car_heard ? (nowS - v.car_heard) / 60 : 0);
     s = s * 31 + v.outside_m / 5 + v.sos_dist_m / 5 + v.sos_sent + v.msg_n;
-    s = s * 31 + (v.heading_ok ? 1 + v.heading / 10 : 0) + v.car_pos * 7;
+    s = s * 31 + (v.heading_ok ? 1 + v.heading / 10 : 0) + v.car_pos * 7 + (v.net + 1) * 131;
     if (a == A_CZUWAK) s = s * 31 + v.czuwak_left;
     if (_scr == S_CONFIRM) s = s * 31 + (uint32_t)((_confirm_until - now) / 1000UL);
     if (_scr == S_DISC) { SarCore::Rpt r[3]; int n = sarCore.getRpts(r, 3); s = s * 31 + n + sarCore.discBusy(); for (int i = 0; i < n; i++) s = s * 31 + r[i].snr_x4 + r[i].pk[0]; }
@@ -325,7 +325,7 @@ void UITask::render() {
       else if (v.rep_pending) msg = "Wysłano - czekam";
       else if (v.rep_failed) msg = "BRAK POTWIERDZENIA";
       else if (v.msg[0]) { snprintf(b, sizeof(b), "Dow.: %s", v.msg); msg = b; }
-      wio::home(g, h, v.action, statusUp(v.status), v.base_dist_m, rel(v, v.base_brg), wio::dir8(v.base_brg), heard, msg, hasConnection(), the_mesh.getBLEPin());
+      wio::home(g, h, v.action, statusUp(v.status), v.base_dist_m, rel(v, v.base_brg), wio::dir8(v.base_brg), heard, msg, hasConnection(), the_mesh.getBLEPin(), v.net);
       break;
     }
     case S_MENU: wio::picker(g, "MELDUNEK", _sel, N_MENU, MENU[(_sel + N_MENU - 1) % N_MENU], MENU_UP[_sel], MENU[(_sel + 1) % N_MENU], "góra/dół  OK  < wróć"); break;

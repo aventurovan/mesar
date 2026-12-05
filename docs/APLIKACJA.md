@@ -694,5 +694,10 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - **Sektor do 10 narożników** w ramce SEKTOR (wcześniej radio brało 5 — przy 6–10 obrys był ucięty, ostrzeżenie „poza sektorem” liczone z błędnego kształtu).
 - Napis „Znalezisko” zamiast „Ślad / przedmiot”.
 
+## Łączność wóz–ratownik, ping radia — 5.12.2026 (wieczór)
+- Ratownik: chip „Wóz 3 min” zastąpiony chipem **„Łączność ● R ● I”** — same kolory, bez czasu. R (radio): ramka od dowódcy albo odpowiedź przekaźnika wozu do 5 min zielony, do 12 min żółty, dalej czerwony, szary bez radia. I (internet): puls dowódcy co 30 s; do 75 s zielony, do 3 min żółty, dalej czerwony, szary bez internetu. Czasy, SNR i skoki: Menu → karta radia („Wóz przez radio / przez internet”).
+- Dowódca, Łączność: przycisk **Ping** przy każdym ratowniku i **Ping wszystkich**; wynik w kolumnie „Ping radia” (czas, SNR ping/odpowiedź, skoki). Puls wozu przez radio co 1/2/5 min (domyślnie 2). Test: tests/ping_test.py.
+- Firmware 0.8.0: odpowiedź na PING, `sar_net`, ekran „R 3 min · tel. ok”. Protokół: docs/PROTOKOL-SAR.md.
+
 ## Do następnego wydania firmware (zbiorczo)
 - (pusto) — flaga w HELLO „10 narożników” niepotrzebna: aplikacja zna wersję firmware radia.
