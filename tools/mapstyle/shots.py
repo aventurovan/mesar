@@ -10,6 +10,11 @@ import json
 PLACES0 = [('stare-bielsko', 49.8040, 18.9900, 14.5), ('szyndzielnia-las', 49.7720, 19.0270, 14.5), ('sciezki-z16', 49.7790, 19.0150, 15.8),
           ('beskidy-z12', 49.7600, 19.0300, 12), ('katowice-z13', 50.2600, 19.0200, 13), ('jezioro-goczalkowice', 49.9300, 18.8500, 13)]
 PLACES = [tuple(x) for x in json.loads(os.environ['PLACES'])] if os.environ.get('PLACES') else PLACES0
+import urllib.request, urllib.parse
+def geo(q):   # miejsce podane nazwą: [nazwa, "?zapytanie", null, z] → współrzędne z Nominatim (OSM)
+    r = urllib.request.Request('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + urllib.parse.quote(q), headers={'User-Agent': 'MeSAR-makieta/1.0 (mesar.pl)'})
+    j = json.load(urllib.request.urlopen(r, timeout=30)); print('geo', q, j[:1], flush=True); return float(j[0]['lat']), float(j[0]['lon'])
+PLACES = [(n, *geo(la[1:]), z) if isinstance(la, str) and la.startswith('?') else (n, la, lo, z) for n, la, lo, z in PLACES]
 VARS = os.environ.get('VARS', 'A,B,C').split(',')
 with sync_playwright() as p:
     b = p.chromium.launch(args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
