@@ -13,7 +13,7 @@
  * a w nich pozycję (typ 136) z rozdzielczością 0,0001° (~11 m). Zapytanie jest lokalne, nie zajmuje eteru.
  */
 import { ble, send } from './ble.js';
-import { session, S, ask } from './session.js';
+import { session, S, ask, setSarVar } from './session.js';
 import { Emitter, store } from './util.js';
 
 export const gps = new Emitter(); // zdarzenia: fix ({lat, lon, alt, acc, src}), change
@@ -64,10 +64,23 @@ function emitFix(srcWas) {
 /* ---------- GPS telefonu ---------- */
 const BG = () => window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins?.BackgroundGeolocation;
 let webWatch = null, started = false;
-function onPhone(lat, lon, alt, acc) {
+function onPhone(lat, lon, alt, acc, crs, spd) {
   const was = G.src;
-  G.phone = { lat, lon, alt: alt || 0, acc: acc ?? null, at: now(), src: 'telefon' };
+  G.phone = { lat, lon, alt: alt || 0, acc: acc ?? null, crs: crs ?? null, spd: spd ?? null, at: now(), src: 'telefon' };
+  toRadio(G.phone);
   if (G.mode !== 'wio') emitFix(was); else changed();
+}
+/* GPS telefonu → radio (firmware 0.11.0, zmienna sar_pos): radio w kieszeni albo plecaku nie widzi nieba, a liczy samo
+ * strzałkę marszu, „do wozu”, „poza sektorem” i „SOS w pobliżu”. Co 5 s albo po 10 m ruchu; tylko w pamięci radia (bez zapisu do flasha).
+ * Kurs tylko w ruchu (> 0,7 m/s), inaczej -1. W trybie „tylko GPS Wio” nie wysyłamy. Stare firmware odrzuca zmienną — bez skutków. */
+let radioAt = 0, radioLat = 0, radioLon = 0;
+function toRadio(p) {
+  if (!S.connected || G.mode === 'wio' || p.acc == null || p.acc > 50) return;
+  const t = now(), moved = Math.abs(p.lat - radioLat) + Math.abs(p.lon - radioLon) > 0.00009;
+  if (t - radioAt < (moved ? 2000 : 5000)) return;
+  radioAt = t; radioLat = p.lat; radioLon = p.lon;
+  const crs = p.crs != null && p.crs >= 0 && p.spd != null && p.spd > 0.7 ? Math.round(p.crs) % 360 : -1;
+  setSarVar('sar_pos', `${Math.round(p.lat * 1e6)},${Math.round(p.lon * 1e6)},${Math.round(p.acc)},${crs}`).catch(() => {});
 }
 export async function startPhone() {
   if (started) return;
@@ -84,7 +97,7 @@ export async function startPhone() {
         locationLog: true, // ślad zapisany natywnie — do raportu po akcji
       }, (l, e) => {
         if (e) { G.err = e.code === 'NOT_AUTHORIZED' ? 'Brak zgody na lokalizację „Zawsze”' : e.message; changed(); return; }
-        if (l) onPhone(l.latitude, l.longitude, l.altitude, l.accuracy);
+        if (l) onPhone(l.latitude, l.longitude, l.altitude, l.accuracy, l.bearing, l.speed);
       });
       G.bg = true; G.err = null; changed();
       return;
@@ -92,7 +105,7 @@ export async function startPhone() {
   }
   if (!navigator.geolocation) return;
   webWatch = navigator.geolocation.watchPosition(
-    (p) => onPhone(p.coords.latitude, p.coords.longitude, p.coords.altitude, p.coords.accuracy),
+    (p) => onPhone(p.coords.latitude, p.coords.longitude, p.coords.altitude, p.coords.accuracy, p.coords.heading, p.coords.speed),
     (e) => { G.err = e.code === 1 ? 'Brak zgody na lokalizację' : 'GPS: ' + e.message; changed(); },
     { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 },
   );

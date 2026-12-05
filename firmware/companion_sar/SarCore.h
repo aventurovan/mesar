@@ -16,7 +16,7 @@
 #include <Arduino.h>
 #include <Mesh.h>
 
-#define SAR_FW_VERSION "0.10.1"
+#define SAR_FW_VERSION "0.11.0"
 #define SAR_LOG_N 10   // dziennik radia: tyle ostatnich wiadomości i rozkazów dowódcy
 
 namespace sar {
@@ -52,6 +52,7 @@ struct SarView {
   int8_t link_snr_x4;        // SNR ostatniego pakietu SAR albo odpowiedzi discover
   uint16_t link_age_s;       // ile sekund temu
   uint8_t msg_n;             // ile wpisów w dzienniku radia (0..SAR_LOG_N)
+  bool gps_phone;            // 0.11.0: pozycja (gps_fix, lat/lon, kurs) pochodzi z GPS telefonu przez Bluetooth (sar_pos)
   bool heading_ok;           // znany kierunek marszu (z kolejnych pozycji GPS, tylko w ruchu)
   uint16_t heading;          // kierunek marszu, stopnie od północy
   bool car_pos;              // „do wozu” liczone do pozycji z advertu przekaźnika wozu (inaczej do punktu bazowego akcji)
@@ -152,6 +153,8 @@ private:
   uint8_t _ui[5] = { 0, 0, 0, 0, 0 };
   uint8_t _rep_ref = 0; uint32_t _sos_rtc = 0; uint16_t _out_brg = 0;
   // kierunek marszu z GPS
+  // 0.11.0: pozycja z telefonu (sar_pos) — tylko w pamięci; ważna 20 s i tylko przy połączonym telefonie
+  int32_t _ph_lat = 0, _ph_lon = 0; uint16_t _ph_acc = 0; int16_t _ph_crs = -1; unsigned long _ph_ms = 0; bool _src_phone = false;
   int32_t _hd_lat = 0, _hd_lon = 0; unsigned long _hd_poll = 0, _hd_at = 0; uint16_t _hd_deg = 0; bool _hd_ref = false;
   // przekaźnik wozu (sar_car) i jego pozycja z advertu
   uint8_t _car_pk[6] = {0}; bool _car_pk_ok = false; int32_t _car_lat = 0, _car_lon = 0; unsigned long _car_pos_ms = 0;

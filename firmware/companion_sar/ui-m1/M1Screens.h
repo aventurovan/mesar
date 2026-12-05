@@ -25,6 +25,7 @@ namespace m1 {
     bool snr_ok;         // jest świeży odczyt SNR
     int16_t snr_x4;      // SNR ostatnio słyszanego przekaźnika / pakietu, ×4
     bool fix; uint8_t sats;
+    bool tel = false;    // 0.11.0: pozycja z GPS telefonu — zamiast liczby satelitów „TEL”
     uint8_t batt;        // %
     bool sf9 = false;    // 0.10.0: radio w trybie awaryjnym SF9
   };

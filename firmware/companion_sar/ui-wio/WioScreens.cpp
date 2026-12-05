@@ -91,7 +91,7 @@ void home(MapperGfx& g, const Hdr& h, bool action, const char* status, long dist
   else if (h.sector) snprintf(b, sizeof(b), "R%d·S%d", h.id, h.sector); else snprintf(b, sizeof(b), "R%d", h.id);
   int x = g.text(0, 1, b) + 3;
   bars(g, x, 9, h.bars); x += 13;
-  char pc[8], st[8]; snprintf(pc, sizeof(pc), "%d%%", h.batt); snprintf(st, sizeof(st), "%d", h.sats);
+  char pc[8], st[8]; snprintf(pc, sizeof(pc), "%d%%", h.batt); if (h.tel) snprintf(st, sizeof(st), "TEL"); else snprintf(st, sizeof(st), "%d", h.sats);
   int bw = g.textRight(127, 1, pc), satw = 9 + g.textWidth(h.fix ? st : "-");
   if (h.snr_ok) { snrText(b, sizeof(b), h.snr_x4, false); if (x + g.textWidth(b) + 4 + satw > 127 - bw - 3) snprintf(b, sizeof(b), "%s%d", h.snr_x4 < 0 ? "-" : "+", (abs(h.snr_x4) + 2) / 4); }   // ciasno: bez części dziesiętnej
   else snprintf(b, sizeof(b), "-");

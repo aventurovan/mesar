@@ -72,6 +72,9 @@ Wspólne:
 - **Zgłoszenie i zatwierdzenie:** każde urządzenie zgłasza się do akcji (radiem i internetem), dowódca widzi listę „Oczekujące”, zatwierdza (kod zatwierdzenia idzie radiem i internetem), potem przypisuje zespół i sektor. Przełącznik „zatwierdzaj automatycznie” na duże akcje. Niezatwierdzeni są na mapie szarzy, ich meldunki osobno.
 - Dane osobowe gości (imię, telefon) usuwane razem z danymi akcji po jej zamknięciu i eksporcie raportu.
 
+## GPS telefonu do radia (5.12.2026)
+- Telefon przekazuje radiu (M1, Wio) swoją pozycję przez Bluetooth (`sar_pos`, firmware 0.11.0), żeby funkcje liczone w radiu działały, gdy radio nie widzi nieba. Pozycja z telefonu ma pierwszeństwo, gdy jest świeża (≤ 20 s) i dokładna (≤ 50 m); inaczej GPS radia.
+
 ## Do zrobienia później
 - **ThinkNode M5 (Elecrow) jako companion SAR**: firmware MeSAR companion (jak dla Wio Tracker L1 Pro) na ThinkNode M5 — Paweł kupuje urządzenie (1.12.2026). Sprawdzić wariant MeshCore dla M5, GPS, przycisk SOS, ekran.
 

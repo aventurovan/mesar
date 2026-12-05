@@ -60,6 +60,7 @@ static bool gpsSwitchOn() {
 #endif
 }
 static const char* gpsState(bool enabled, const SarView& v, char* b, int n) {
+  if (v.gps_phone) return "z telefonu";   // 0.11.0: pozycja z GPS telefonu (radio może mieć GPS wyłączony)
   if (!enabled) return "wyłączony";
   if (!gpsSwitchOn()) return "suwak wył.";
   if (v.gps_fix) snprintf(b, n, "wł. · %d sat", v.sats); else if (v.sats) snprintf(b, n, "szuka · %d sat", v.sats); else snprintf(b, n, "szuka sat.");
@@ -325,7 +326,7 @@ void UITask::loop() {
     if (a != _alert) { if (a == A_SOS || _alert == A_SOS) _full = true; _alert = a; _dirty = true; _next_render = 0; urgent = true; }
     SarView v; sarCore.getView(v);
     uint32_t s = v.sector | (v.status << 8) | ((uint32_t) v.action << 16) | ((uint32_t) v.gps_fix << 17) | ((uint32_t) v.sos_acked << 18) | ((uint32_t) v.phone << 19) | ((uint32_t) v.configured << 20);
-    s = s * 31 + v.sats; s = s * 31 + battPct(); s = s * 31 + (v.link_ok ? v.link_snr_x4 + 200 : 0) + v.link_age_s / 120;
+    s = s * 31 + v.sats + (v.gps_phone ? 1000 : 0); s = s * 31 + battPct(); s = s * 31 + (v.link_ok ? v.link_snr_x4 + 200 : 0) + v.link_age_s / 120;
     s = s * 31 + (uint32_t)(v.base_dist_m < 0 ? 0 : v.base_dist_m < 1000 ? v.base_dist_m / 10 : v.base_dist_m / 100) + v.base_brg / 10;
     uint32_t nowS = rtc_clock.getCurrentTime(); s = s * 31 + (v.car_heard && nowS > v.car_heard ? (nowS - v.car_heard) / 60 : 0);
     s = s * 31 + v.outside_m / 10 + v.sos_dist_m / 10 + v.sos_sent + v.msg_n;
@@ -368,7 +369,7 @@ void UITask::render() {
   else switch (_scr) {
     case S_START: m1::start(g, v.configured, v.id, SAR_FW_VERSION); break;
     case S_HOME: case S_SECTOR: {
-      m1::Hdr h; h.sf9 = v.preset; h.cfg = v.configured; h.id = v.id; h.sector = v.sector; h.fix = v.gps_fix; h.sats = v.sats; h.batt = battPct();
+      m1::Hdr h; h.sf9 = v.preset; h.cfg = v.configured; h.id = v.id; h.sector = v.sector; h.fix = v.gps_fix; h.sats = v.sats; h.tel = v.gps_phone; h.batt = battPct();
       h.snr_ok = v.link_ok; h.snr_x4 = v.link_snr_x4;
       int bars = !v.link_ok ? 0 : v.link_snr_x4 >= 20 ? 4 : v.link_snr_x4 >= 0 ? 3 : v.link_snr_x4 >= -28 ? 2 : 1;   // +5 / 0 / −7 dB
       if (v.link_ok && v.link_age_s > 300) bars = bars > 2 ? bars - 2 : 1; else if (v.link_ok && v.link_age_s > 180 && bars > 1) bars--;

@@ -88,7 +88,7 @@ static void hdrHome(Adafruit_GFX& g, const Hdr& h) {
   int fill = (h.batt * 8 + 50) / 100; if (fill > 0) g.fillRect(bx + 3, 11, fill, 4, K);
   // zasięg
   bars(g, x, 20, h.bars); x += 20;
-  char sat[8]; snprintf(sat, sizeof(sat), "%d", h.sats);
+  char sat[8]; if (h.tel) snprintf(sat, sizeof(sat), "TEL"); else snprintf(sat, sizeof(sat), "%d", h.sats);
   int satw = 14 + 2 + width(&M1_B11, h.fix ? sat : "–");
   if (h.snr_ok) {
     snrText(b, sizeof(b), h.snr_x4, true);
