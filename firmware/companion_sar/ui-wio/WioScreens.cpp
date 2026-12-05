@@ -169,13 +169,13 @@ void nav(MapperGfx& g, const char* title, const char* right, int arr, const char
   hint(g, hn);
 }
 
-void message(MapperGfx& g, const char* hhmm, const char* txt, int idx, int n, bool acked) {
-  hdrInv(g, "DOWÓDCA", hhmm);
+void message(MapperGfx& g, const char* hhmm, const char* txt, int idx, int n, bool acked, uint8_t kind) {
+  hdrInv(g, kind == 1 ? "ROZKAZ" : kind == 2 ? "CZAT" : "DOWÓDCA", hhmm);
   if (n <= 0) { g.textCenter(64, 26, "Brak wiadomości"); hint(g, "< wróć"); return; }
   char ln[3][48]; int k = wrap(txt, 21, ln, 3);
   for (int i = 0; i < k; i++) g.textCenter(64, 13 + i * 10, ln[i]);
   char b[40]; snprintf(b, sizeof(b), "%d z %d%s", idx + 1, n, acked ? " · przyjęta" : ""); g.textCenter(64, 44, b);
-  hint(g, acked ? "dół dalej · < wróć" : "OK przyjąłem · < wróć");
+  hint(g, acked || kind != 0 ? "dół dalej · < wróć" : "OK przyjąłem · < wróć");
 }
 
 void battery(MapperGfx& g, uint8_t id, uint8_t pct, bool reported) {

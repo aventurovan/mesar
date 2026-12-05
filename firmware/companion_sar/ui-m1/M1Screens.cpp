@@ -325,7 +325,7 @@ void home2(Adafruit_GFX& g, const Hdr& h, bool action, uint16_t act_no, const ch
 }
 /* makieta 5.12.2026: ekran „Twój sektor” (▼ dwa razy na ekranie głównym). Strzałka do sektora: w ruchu względem kierunku
  * marszu z GPS (góra ekranu = kierunek marszu), w miejscu strona świata. W sektorze: odległość do najbliższej granicy. */
-void sector2(Adafruit_GFX& g, const Hdr& h, uint8_t no, const char* team, bool inside, long dist_m, int arr, const char* dir) {
+void sector2(Adafruit_GFX& g, const Hdr& h, uint8_t no, const char* team, bool inside, long dist_m, int arr, const char* dir, const char* task) {
   clear(g); hdrHome(g, h);
   char b[40];
   if (!no) { text(g, 100, 80, &M1_B16, "Brak sektora", 1); text(g, 100, 102, &M1_R12, "przydzieli dowódca", 1); bar2(g, "Wróć", "3 s · SOS"); return; }
@@ -340,7 +340,8 @@ void sector2(Adafruit_GFX& g, const Hdr& h, uint8_t no, const char* team, bool i
   text(g, 96, 98, &M1_R12, inside ? "do granicy" : "do sektora");
   if (dist_m >= 0) { dist(b, sizeof(b), dist_m); text(g, 96, 124, &M1_B22, b); } else text(g, 96, 122, &M1_B16, h.fix ? "–" : "brak GPS");
   if (dir && dist_m >= 0) { snprintf(b, sizeof(b), "kierunek %s", dir); text(g, 96, 142, &M1_R12, b); }
-  text(g, 100, 166, &M1_R12, arr >= 0 ? "strzałka: względem marszu" : "stoisz: strona świata", 1);
+  if (task && task[0]) text(g, 100, 166, &M1_B13, task, 1);
+  else text(g, 100, 166, &M1_R12, arr >= 0 ? "strzałka: względem marszu" : "stoisz: strona świata", 1);
   bar2(g, "Wróć", "3 s · SOS");
 }
 /* ekran zamiast „Loading…” przy włączaniu: logo MeSAR i wersja firmware */

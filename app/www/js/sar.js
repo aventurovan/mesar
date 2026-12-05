@@ -695,6 +695,7 @@ export function onText(fromName, text, meta = {}) {
   const key = f.id + ':' + f.seq;
   if (seen.has(key)) { inboxVia(key, meta.via); const d = A.action && A.members.get(f.id); if (d) d[meta.via === 'net' ? 'rxNet' : 'rxRadio'] = now(); return true; }   // ta sama ramka drugą drogą: ta droga też żyje
   seen.add(key); if (seen.size > 3000) seen.clear();
+  if (meta.via === 'net' && !me.isCmd) sar.emit('netFrame', f);   // 0.12.0: ramka doszła internetem — aplikacja przekaże ją radiu przez Bluetooth
   if (f.type === T.NAME && !A.action && A.offered && f.id === 0 && f.name) { A.offered.name = f.name; changed(); return true; }
   if (f.type === T.ACTION) { if (A.action && f.id === 0 && !me.isCmd && !(f.flags & ACTION_FLAG.END)) followPreset(!!(f.flags & ACTION_FLAG.SF9));
     if (A.action && f.id === 0 && !me.isCmd) { const c = member(0); c.heard = now(); if (meta.via === 'net') c.rxNet = now(); else { c.rxRadio = now(); c.snr = meta.snr ?? c.snr; c.hops = meta.hops ?? c.hops; } } return onAction(f), true; }   // puls dowódcy = kontakt z wozem

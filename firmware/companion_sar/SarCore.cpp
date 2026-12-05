@@ -124,7 +124,7 @@ bool SarCore::setVar(const char* name, const char* value, bool& ok) {
     const char* q = value; if ((uint8_t) q[0] == 0xC2 && (uint8_t) q[1] == 0xA7) q += 2;
     uint8_t f[64]; int m = 0; uint32_t acc = 0; int bits = 0;
     for (; *q && m < (int) sizeof(f); q++) { const char* c = strchr(B64, *q); if (!c || !*c) break; acc = (acc << 6) | (uint32_t)(c - B64); bits += 6; if (bits >= 8) { bits -= 8; f[m++] = (acc >> bits) & 255; } }
-    if (m < 4 || f[1] != 0 || !(f[0] == sar::TEAM || f[0] == sar::SECTOR || f[0] == sar::NAME || f[0] == sar::SECTOR_STATUS)) { ok = false; return true; }
+    if (m < 4 || f[1] != 0 || !(f[0] == sar::TEAM || f[0] == sar::SECTOR || f[0] == sar::NAME || f[0] == sar::SECTOR_STATUS || f[0] == sar::TASK || f[0] == sar::REPORT)) { ok = false; return true; }
     onFrame(f, m, 0, true); return true;
   }
   else if (strcmp(name, "sar_name") == 0) { strncpy(_act_name, value, sizeof(_act_name) - 1); _act_name[sizeof(_act_name) - 1] = 0; return true; }   // 0.9.0: nazwa akcji z telefonu (tylko w pamięci)
@@ -136,6 +136,10 @@ bool SarCore::setVar(const char* name, const char* value, bool& ok) {
     _ph_lat = (int32_t) la; _ph_lon = (int32_t) lo; _ph_acc = ac > 9999 ? 9999 : (uint16_t) ac;
     _ph_crs = cr >= 0 && cr < 360 ? (int16_t) cr : -1; _ph_ms = millis(); if (!_ph_ms) _ph_ms = 1;
     return true;   // nic do zapisania we flashu
+  }
+  else if (strcmp(name, "sar_msg") == 0) {   // 0.12.0: wiadomość z czatu (przez internet) — do dziennika radia z dźwiękiem; bez odpowiedzi radiem
+    if (!*value) { ok = false; return true; }
+    logAdd(2, value); return true;
   }
   else if (strcmp(name, "sar_net") == 0) { _net_ok = v ? 1 : 0; _net_ms = millis(); return true; }   // 0.8.0: telefon ma kontakt z wozem przez internet (co 30 s)
   else if (strcmp(name, "sar_base") == 0) {   // „lat,lon” w stopniach (punkt bazowy, od niego liczone są pozycje i obrysy sektorów)
@@ -410,7 +414,7 @@ void SarCore::onFrame(const uint8_t* f, int n, float snr, bool local) {
       bool fresh = !_action || aid != _action_id;
       _action = true; _action_id = aid; _base_lat = r32(d + 2); _base_lon = r32(d + 6); _interval = d[10] ? d[10] : 60;
       _action_heard = millis();
-      if (fresh) { _sector = 0; _sos.on = false; _rep.on = false; _pos_at = 0; _msg_n = 0; _car_ms = millis(); _act_name[0] = 0; event("Nowa akcja — dołączono"); logAdd(1, "Nowa akcja — dołączono"); }
+      if (fresh) { _sector = 0; _sos.on = false; _rep.on = false; _pos_at = 0; _msg_n = 0; _car_ms = millis(); _act_name[0] = 0; _task_on = false; event("Nowa akcja — dołączono"); logAdd(1, "Nowa akcja — dołączono"); }
       break;
     }
     case sar::ACK:
@@ -459,6 +463,21 @@ void SarCore::onFrame(const uint8_t* f, int n, float snr, bool local) {
       }
       else if (dl >= 2 && d[0] == _sector && d[1] != _team) { _sector = 0; _poly_cnt = 0; _outside = false; }
       break;
+    case sar::TASK:   // 0.12.0: nr sektora, rodzaj, priorytet, godz., min., cel (UTF-8)
+      if (from == 0 && dl >= 5 && _sector && d[0] == _sector) {
+        static const char* KIND[] = { "Szybkie", "Szczegółowe", "Wzdłuż linii", "Punkt / obiekt" };
+        char goal[20]; int gl = dl - 5; if (gl > (int) sizeof(goal) - 1) gl = sizeof(goal) - 1; memcpy(goal, d + 5, gl); goal[gl] = 0;
+        uint8_t h = d[3] <= 23 ? d[3] : 255, m = d[4] <= 59 ? d[4] : 0;
+        bool same = _task_on && _task_no == d[0] && _task_kind == d[1] && _task_h == h && _task_m == m && strcmp(_task_goal, goal) == 0;
+        _task_on = true; _task_no = d[0]; _task_kind = d[1]; _task_h = h; _task_m = m; memcpy(_task_goal, goal, sizeof(goal));
+        if (!same) {
+          char t[64], due[16] = "";
+          if (h != 255) snprintf(due, sizeof(due), " · do %02u:%02u", h, m);
+          snprintf(t, sizeof(t), "Zadanie S-%02u: %s%s%s%s", d[0], d[1] < 4 ? KIND[d[1]] : "zadanie", goal[0] ? " · " : "", goal, due);
+          logAdd(1, t); event("Nowe zadanie");
+        }
+      }
+      break;
     case sar::TEAM:   // nr, rodzaj, nawigator, k, numery[k], nazwa
       if (dl >= 4 && from == 0) {
         int k = d[3]; bool in = false;
@@ -473,7 +492,7 @@ void SarCore::onFrame(const uint8_t* f, int n, float snr, bool local) {
         char full[64]; int fl = dl - 8; if (fl > (int) sizeof(full) - 1) fl = sizeof(full) - 1;
         memcpy(full, d + 8, fl); full[fl] = 0;
         strncpy(_msg, full, sizeof(_msg) - 1); _msg[sizeof(_msg) - 1] = 0;   // skrót na ekran główny
-        logAdd(0, full);
+        logAdd(local ? 3 : 0, full);   // 0.12.0: z telefonu (doszło internetem) — bez „Przyjąłem” radiem, potwierdza telefon
         char t[40]; snprintf(t, sizeof(t), "Dowódca: %s", _msg); event(t);
       }
       break;
@@ -597,6 +616,7 @@ void SarCore::getView(SarView& v) {
   v.configured = _id <= SAR_MAX_ID && _ch >= 0;
   v.action = _action; v.phone = phone(); v.id = _id; v.status = _status; v.sector = _sector;
   int32_t la = 0, lo = 0; int sats; v.gps_fix = gps(la, lo, sats); v.sats = sats; v.gps_phone = v.gps_fix && _src_phone;
+  v.task_on = _task_on && _task_no == _sector && _sector; v.task_kind = _task_kind; v.task_h = _task_h; v.task_m = _task_m; memcpy(v.task_goal, _task_goal, sizeof(v.task_goal));
   v.sos = _sos.on; v.sos_acked = _sos.acked; v.sos_sent = _sos.tries;
   v.rep_pending = _rep.on; v.rep_acked = _rep.acked; v.rep_failed = _rep.failed; v.rep_code = _rep.code;
   v.action_id = _action_id; v.interval_s = _interval;

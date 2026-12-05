@@ -151,15 +151,32 @@ session.on('ready', () => { secVarKey = ''; });
 setInterval(() => {
   if (me.isCmd || demo.on || !S.connected || !A.action || !A.action.joined) return;
   const base = { lat: A.action.baseLat, lon: A.action.baseLon }, t = me.team ? A.teams.get(me.team) : null, sec = A.mySector ? A.sectors.get(A.mySector) : null;
-  const key = JSON.stringify([A.action.id, me.team, t && t.name, t && t.ids, A.mySector, sec && sec.points]);
+  const tk = A.mySector ? A.tasks.get(A.mySector) : null, task = tk && tk.sentAt ? tk : null;
+  const key = JSON.stringify([A.action.id, me.team, t && t.name, t && t.ids, A.mySector, sec && sec.points, task && [task.seq, task.kind, task.goal, task.due]]);
   if (key === secVarKey) return;
   secVarKey = key;
   const seq = () => Math.floor(Math.random() * 65536);
   const vals = [];
   if (t) vals.push(frameText({ type: FT.TEAM, id: 0, seq: seq(), no: t.no, kind: t.kind || 0, nav: t.nav || 0, ids: t.ids || [], name: t.name || '' }, base));
   if (sec && sec.points && sec.points.length >= 3) vals.push(frameText({ type: FT.SECTOR, id: 0, seq: seq(), no: sec.no, team: me.team || 0, points: sec.points }, base));
+  if (task) { const d = task.due ? new Date(task.due) : null; vals.push(frameText({ type: FT.TASK, id: 0, seq: task.seq ?? seq(), no: A.mySector, kind: task.kind || 0, prio: task.prio || 2, dueH: d ? d.getHours() : null, dueM: d ? d.getMinutes() : null, goal: task.goal || '' }, base)); }   // 0.12.0: zadanie
   (async () => { for (const v of vals) await setSarVar('sar_frame', v.replace(/^§/, '')); })().catch(() => {});
 }, 5000);
+/* 0.12.0: co doszło tylko internetem (radio poza zasięgiem LoRa), telefon przekazuje radiu przez Bluetooth — ratownik widzi i słyszy to
+ * na radiu, telefon zostaje w kieszeni. Ramki od dowódcy: wiadomość do wszystkich, zadanie, sektor, zespół, nazwa akcji (radio odrzuca
+ * powtórki po numerze ramki, więc gdy usłyszy ją też radiem, nie pokaże drugi raz). Czat: tekst do dziennika radia, bez odpowiedzi radiem. */
+const FWD_TYPES = new Set([FT.REPORT, FT.TASK, FT.SECTOR, FT.SECTOR_STATUS, FT.TEAM, FT.NAME]);
+sar.on('netFrame', (f) => {
+  if (me.isCmd || demo.on || !S.connected || !A.action || !A.action.joined || f.id !== 0 || !FWD_TYPES.has(f.type)) return;
+  if (f.type === FT.REPORT && f.code !== REPORT.TEXT) return;
+  const t = frameText(f, { lat: A.action.baseLat, lon: A.action.baseLon });
+  setSarVar('sar_frame', t.replace(/^§/, '')).catch(() => {});
+});
+const utf8Cut = (s, n) => { const e = new TextEncoder(); let o = ''; for (const ch of s) { if (e.encode(o + ch).length > n) return o.slice(0, -1) + '…'; o += ch; } return o; };
+chat.on('msg', (m) => {
+  if (me.isCmd || demo.on || !S.connected) return;
+  setSarVar('sar_msg', utf8Cut(`${label(m.f)}${m.to === 'all' ? ' (wszyscy)' : ''}: ${m.x.replace(/\s+/g, ' ')}`, 60)).catch(() => {});
+});
 /* radio ratownika (firmware 0.8.0) wie, czy telefon ma kontakt z wozem przez internet — ekran radia pokazuje „tel.” obok radia */
 let netVarAt = 0, netVar = null;
 setInterval(() => {

@@ -16,11 +16,11 @@
 #include <Arduino.h>
 #include <Mesh.h>
 
-#define SAR_FW_VERSION "0.11.0"
+#define SAR_FW_VERSION "0.12.0"
 #define SAR_LOG_N 10   // dziennik radia: tyle ostatnich wiadomości i rozkazów dowódcy
 
 namespace sar {
-  enum Type : uint8_t { POS = 1, REPORT = 2, ACK = 3, APEL = 4, APEL_REPLY = 5, SOS = 6, SOS_END = 7, SECTOR = 8, SECTOR_STATUS = 9, ACTION = 10, PRESET = 0x0b, TEAM = 0x10, HELLO = 0x11, PING = 0x14, PONG = 0x15, NAME = 0x16 };
+  enum Type : uint8_t { POS = 1, REPORT = 2, ACK = 3, APEL = 4, APEL_REPLY = 5, SOS = 6, SOS_END = 7, SECTOR = 8, SECTOR_STATUS = 9, ACTION = 10, PRESET = 0x0b, TASK = 0x0d, TEAM = 0x10, HELLO = 0x11, PING = 0x14, PONG = 0x15, NAME = 0x16 };
   enum Code : uint8_t { SECTOR_DONE = 1, NO_ACCESS = 2, CLUE = 3, NEED_HELP = 4, FOUND = 5, CALL_ME = 6, LOW_BATT = 7, OK = 8, GOING = 9, TEXT = 0x10,
                         ST_READY = 0x20, ST_SEARCHING = 0x21, ST_RETURN = 0x22, ST_DONE = 0x23, ST_BREAK = 0x24 };
   const char* codeLabel(uint8_t code);   // po polsku, UTF-8
@@ -63,6 +63,8 @@ struct SarView {
   uint16_t sec_dist_m;       // w środku: do najbliższej granicy; poza: do sektora
   uint16_t sec_brg;          // kierunek do najbliższego punktu granicy
   uint8_t preset;            // 0.10.0: 0 = SF6 (sieć), 1 = SF9 (tryb awaryjny)
+  // 0.12.0: zadanie dla mojego sektora (radiem albo z telefonu)
+  bool task_on; uint8_t task_kind, task_h, task_m; char task_goal[20];   // task_h 255 = bez godziny powrotu
   int8_t net;                // 0.8.0: telefon ma kontakt z wozem przez internet: 1 tak, 0 nie, -1 nie wiadomo (brak telefonu / stara aplikacja)
 };
 
@@ -154,6 +156,7 @@ private:
   uint8_t _rep_ref = 0; uint32_t _sos_rtc = 0; uint16_t _out_brg = 0;
   // kierunek marszu z GPS
   // 0.11.0: pozycja z telefonu (sar_pos) — tylko w pamięci; ważna 20 s i tylko przy połączonym telefonie
+  bool _task_on = false; uint8_t _task_no = 0, _task_kind = 0, _task_h = 255, _task_m = 0; char _task_goal[20] = {0};   // 0.12.0
   int32_t _ph_lat = 0, _ph_lon = 0; uint16_t _ph_acc = 0; int16_t _ph_crs = -1; unsigned long _ph_ms = 0; bool _src_phone = false;
   int32_t _hd_lat = 0, _hd_lon = 0; unsigned long _hd_poll = 0, _hd_at = 0; uint16_t _hd_deg = 0; bool _hd_ref = false;
   // przekaźnik wozu (sar_car) i jego pozycja z advertu

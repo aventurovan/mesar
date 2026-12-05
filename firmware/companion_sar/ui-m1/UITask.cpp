@@ -334,7 +334,7 @@ void UITask::loop() {
     if (a == A_CZUWAK) s = s * 31 + v.czuwak_left / 2;
     if (_scr == S_CONFIRM) s = s * 31 + (uint32_t)((_confirm_until - now) / 1000UL);
     s = s * 31 + v.preset * 977;
-    s = s * 31 + v.sec_dist_m / 5 + v.sec_in * 7 + v.sec_known * 13 + v.sec_brg / 15 + (uint8_t) v.act_name[0] + (uint8_t) v.team_name[0];   // 0.9.0
+    s = s * 31 + v.sec_dist_m / 5 + v.sec_in * 7 + v.sec_known * 13 + v.sec_brg / 15 + (uint8_t) v.act_name[0] + (uint8_t) v.team_name[0] + v.task_on * 17 + v.task_h + v.task_kind * 3;   // 0.9.0, 0.12.0 zadanie
     if (_scr == S_SET) s = s * 31 + (_prefs ? _prefs->gps_enabled : 0) * 2 + gpsSwitchOn();
     if (_scr == S_DISC) { SarCore::Rpt r[3]; int n = sarCore.getRpts(r, 3); s = s * 31 + n + sarCore.discBusy(); for (int i = 0; i < n; i++) s = s * 31 + r[i].snr_x4 + r[i].pk[0]; }
     if (s != _sig) {
@@ -375,7 +375,9 @@ void UITask::render() {
       if (v.link_ok && v.link_age_s > 300) bars = bars > 2 ? bars - 2 : 1; else if (v.link_ok && v.link_age_s > 180 && bars > 1) bars--;
       h.bars = bars;
       if (_scr == S_SECTOR) {   // 0.9.0: Twój sektor — strzałka do sektora (w ruchu względem marszu), odległość do sektora / do granicy
-        m1::sector2(g, h, v.sector, v.team_name, v.sec_in, v.sec_known ? (long) v.sec_dist_m : -1, rel(v, v.sec_brg), m1::dir8(v.sec_brg));
+        char tk[32] = "";
+        if (v.task_on) { static const char* K[] = { "Szybkie", "Szczegółowe", "Wzdłuż linii", "Punkt" }; if (v.task_h != 255) snprintf(tk, sizeof(tk), "%s · do %02u:%02u", v.task_kind < 4 ? K[v.task_kind] : "Zadanie", v.task_h, v.task_m); else snprintf(tk, sizeof(tk), "%s", v.task_kind < 4 ? K[v.task_kind] : "Zadanie"); }
+        m1::sector2(g, h, v.sector, v.team_name, v.sec_in, v.sec_known ? (long) v.sec_dist_m : -1, rel(v, v.sec_brg), m1::dir8(v.sec_brg), tk);
         break;
       }
       int heard = v.car_heard && nowS >= v.car_heard ? (int)((nowS - v.car_heard) / 60) : -1;
