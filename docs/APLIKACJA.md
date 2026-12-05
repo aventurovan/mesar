@@ -722,6 +722,11 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - Telefon ratownika przekazuje radiu przez Bluetooth ramki ZESPÓŁ (z nazwą) i SEKTOR (obrys) swojego zespołu — zmienna `sar_frame:<base64url>` (tylko ramki od nr 0: ZESPÓŁ, SEKTOR, STAN SEKTORA, NAZWA; nie liczą się jako „baza słyszana”). Wysyła po połączeniu, po dołączeniu / powrocie do akcji i przy każdej zmianie zespołu, sektora albo obrysu. Radio, które dołączyło do akcji z telefonu, ma od razu sektor na ekranie „Twój sektor”.
 - Nowa ramka **NAZWA (0x16)**: dowódca wysyła nazwę akcji (do 24 B) przy zmianie nazwy, przy ogłoszeniu akcji (co 10 min) i po zatwierdzeniu ratownika. Telefon ratownika aktualizuje nazwę (wpis w Wiadomościach) i przekazuje ją radiu (`sar_name`); radio z 0.10.1 bierze ją też prosto z eteru.
 
+## Zadania na radiu i ponawianie — firmware 0.11.0 (5.12.2026, noc)
+- Radio (M1, Wio) obsługuje ramkę ZADANIE dla swojego sektora: wpis „ZADANIE” w Dzienniku („S-04: Szczegółowe · powrót 20:21 · cel”) z przyciskiem **Przyjąłem** (wysyła potwierdzenie ramki do dowódcy), okienko z sygnałem. M1: zadanie na dole ekranu „Twój sektor”, tam ● = Przyjąłem (po potwierdzeniu „· OK”).
+- Telefon przekazuje radiu zadanie swojego sektora (`sar_frame`, z numerem ramki od dowódcy).
+- Dowódca: gdy nikt z zespołu nie potwierdzi, aplikacja ponawia zadanie **3 razy co minutę** (wpisy w dzienniku), potem alarm „zespół nie potwierdził”. Potwierdzenie dowolnego z wysłanych numerów zamyka sprawę. Telefon ratownika przy ponowieniu tylko potwierdza (bez nowego alarmu).
+
 ## Do następnego wydania firmware (zbiorczo)
 
 ## Regiony (scope) MeshCore — ustalenia 5.12.2026

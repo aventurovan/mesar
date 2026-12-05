@@ -16,11 +16,11 @@
 #include <Arduino.h>
 #include <Mesh.h>
 
-#define SAR_FW_VERSION "0.10.1"
+#define SAR_FW_VERSION "0.11.0"
 #define SAR_LOG_N 10   // dziennik radia: tyle ostatnich wiadomości i rozkazów dowódcy
 
 namespace sar {
-  enum Type : uint8_t { POS = 1, REPORT = 2, ACK = 3, APEL = 4, APEL_REPLY = 5, SOS = 6, SOS_END = 7, SECTOR = 8, SECTOR_STATUS = 9, ACTION = 10, PRESET = 0x0b, TEAM = 0x10, HELLO = 0x11, PING = 0x14, PONG = 0x15, NAME = 0x16 };
+  enum Type : uint8_t { POS = 1, REPORT = 2, ACK = 3, APEL = 4, APEL_REPLY = 5, SOS = 6, SOS_END = 7, SECTOR = 8, SECTOR_STATUS = 9, ACTION = 10, TASK = 0x0d, PRESET = 0x0b, TEAM = 0x10, HELLO = 0x11, PING = 0x14, PONG = 0x15, NAME = 0x16 };
   enum Code : uint8_t { SECTOR_DONE = 1, NO_ACCESS = 2, CLUE = 3, NEED_HELP = 4, FOUND = 5, CALL_ME = 6, LOW_BATT = 7, OK = 8, GOING = 9, TEXT = 0x10,
                         ST_READY = 0x20, ST_SEARCHING = 0x21, ST_RETURN = 0x22, ST_DONE = 0x23, ST_BREAK = 0x24 };
   const char* codeLabel(uint8_t code);   // po polsku, UTF-8
@@ -61,6 +61,9 @@ struct SarView {
   bool sec_known, sec_in;    // obrys mojego sektora znany / jestem w środku
   uint16_t sec_dist_m;       // w środku: do najbliższej granicy; poza: do sektora
   uint16_t sec_brg;          // kierunek do najbliższego punktu granicy
+  uint8_t task_no;           // 0.11.0: zadanie dla mojego sektora (0 = brak)
+  char task[40];             // „Szczegółowe · powrót 20:21”
+  bool task_acked;
   uint8_t preset;            // 0.10.0: 0 = SF6 (sieć), 1 = SF9 (tryb awaryjny)
   int8_t net;                // 0.8.0: telefon ma kontakt z wozem przez internet: 1 tak, 0 nie, -1 nie wiadomo (brak telefonu / stara aplikacja)
 };
@@ -90,7 +93,7 @@ public:
   static const char* dir8(int brg);     // N, NE, E… z kierunku w stopniach
   // --- ekran ThinkNode M1 (0.2.0) ---
   // wpis dziennika: kind 0 = wiadomość dowódcy (da się potwierdzić „Przyjąłem”), 1 = rozkaz (przydział sektora, zespół, akcja), 2 = czat / inna wiadomość
-  struct Msg { char text[64]; uint32_t rtc; bool acked; uint8_t kind; };
+  struct Msg { char text[64]; uint32_t rtc; bool acked; uint8_t kind; uint16_t seq; };   // kind 3 = zadanie (0.11.0): „Przyjąłem” = potwierdzenie ramki ZADANIE (seq)
   void logAdd(uint8_t kind, const char* text);   // dopisz wpis do dziennika (najnowszy ma numer 0)
   uint16_t logSeq() const { return _log_seq; }   // rośnie z każdym wpisem — ekran po tym poznaje nową wiadomość
   struct Rpt { uint8_t pk[4]; char name[14]; int8_t snr_x4; };
@@ -121,6 +124,7 @@ private:
   unsigned long _action_heard = 0;
   char _act_name[28] = {0}, _team_name[20] = {0}; bool _sec_known = false, _sec_in = false; uint16_t _sec_d = 0;   // 0.9.0
   uint8_t _net_ok = 0; unsigned long _net_ms = 0;
+  uint8_t _task_no = 0; char _task[40] = {0}, _task_goal[24] = {0}; bool _task_acked = false;   // 0.11.0
   uint8_t _preset = 0, _sw_to = 0; unsigned long _sw_at = 0, _p_heard = 0; uint32_t _p9_rtc = 0; bool _p_boot = true;   // 0.10.0: SF9
   void applyPreset(uint8_t p);   // sar_net od telefonu (0.8.0)
   uint16_t _pong_nonce = 0; int8_t _pong_snr = 0; unsigned long _pong_at = 0;   // odpowiedź na PING dowódcy (0.8.0)

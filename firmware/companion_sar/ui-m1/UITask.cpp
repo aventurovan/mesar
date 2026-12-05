@@ -225,7 +225,11 @@ void UITask::onClick(bool upper) {
       }
       _dirty = true; break;
     case S_SECTOR:
-      if (!upper) go(S_HOME); else note("SOS: przytrzymaj ● 3 s", 4000);
+      if (!upper) go(S_HOME);
+      else if (v.task_no && !v.task_acked) {   // 0.11.0: ● = „Przyjąłem” zadanie (potwierdzenie do dowódcy)
+        bool ok = false; SarCore::Msg m; for (int i = 0; i < v.msg_n; i++) if (sarCore.getMsg(i, m) && m.kind == 3) { ok = sarCore.ackMsg(i); break; }
+        note(ok ? "Wysłano: przyjąłem zadanie" : "Nie wysłano", 5000); beep(ok ? "ok:d=16,o=6,b=200:c,g" : "err:d=8,o=5,b=160:c,c"); _dirty = true;
+      } else note("SOS: przytrzymaj ● 3 s", 4000);
       break;
     case S_DISC:
       if (upper) { bool ok = sarCore.discover(); if (!ok) note("Nie wysłano zapytania"); beep("d:d=16,o=6,b=200:e"); _dirty = true; }
@@ -332,7 +336,7 @@ void UITask::loop() {
     s = s * 31 + (v.heading_ok ? 1 + v.heading / 15 : 0) + v.car_pos * 7 + (v.net + 1) * 131;
     if (a == A_CZUWAK) s = s * 31 + v.czuwak_left / 2;
     if (_scr == S_CONFIRM) s = s * 31 + (uint32_t)((_confirm_until - now) / 1000UL);
-    s = s * 31 + v.preset * 977;
+    s = s * 31 + v.preset * 977 + v.task_no * 3 + v.task_acked + (uint8_t) v.task[0] + (uint8_t) v.task[strlen(v.task) ? strlen(v.task) - 1 : 0];
     s = s * 31 + v.sec_dist_m / 5 + v.sec_in * 7 + v.sec_known * 13 + v.sec_brg / 15 + (uint8_t) v.act_name[0] + (uint8_t) v.team_name[0];   // 0.9.0
     if (_scr == S_SET) s = s * 31 + (_prefs ? _prefs->gps_enabled : 0) * 2 + gpsSwitchOn();
     if (_scr == S_DISC) { SarCore::Rpt r[3]; int n = sarCore.getRpts(r, 3); s = s * 31 + n + sarCore.discBusy(); for (int i = 0; i < n; i++) s = s * 31 + r[i].snr_x4 + r[i].pk[0]; }
@@ -374,7 +378,7 @@ void UITask::render() {
       if (v.link_ok && v.link_age_s > 300) bars = bars > 2 ? bars - 2 : 1; else if (v.link_ok && v.link_age_s > 180 && bars > 1) bars--;
       h.bars = bars;
       if (_scr == S_SECTOR) {   // 0.9.0: Twój sektor — strzałka do sektora (w ruchu względem marszu), odległość do sektora / do granicy
-        m1::sector2(g, h, v.sector, v.team_name, v.sec_in, v.sec_known ? (long) v.sec_dist_m : -1, rel(v, v.sec_brg), m1::dir8(v.sec_brg));
+        m1::sector2(g, h, v.sector, v.team_name, v.sec_in, v.sec_known ? (long) v.sec_dist_m : -1, rel(v, v.sec_brg), m1::dir8(v.sec_brg), v.task_no ? v.task : nullptr, v.task_acked);
         break;
       }
       int heard = v.car_heard && nowS >= v.car_heard ? (int)((nowS - v.car_heard) / 60) : -1;

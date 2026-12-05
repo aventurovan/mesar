@@ -151,13 +151,15 @@ session.on('ready', () => { secVarKey = ''; });
 setInterval(() => {
   if (me.isCmd || demo.on || !S.connected || !A.action || !A.action.joined) return;
   const base = { lat: A.action.baseLat, lon: A.action.baseLon }, t = me.team ? A.teams.get(me.team) : null, sec = A.mySector ? A.sectors.get(A.mySector) : null;
-  const key = JSON.stringify([A.action.id, me.team, t && t.name, t && t.ids, A.mySector, sec && sec.points]);
+  const task = A.mySector ? A.tasks.get(A.mySector) : null, tk = task && task.seq != null && task.sentAt ? task : null;
+  const key = JSON.stringify([A.action.id, me.team, t && t.name, t && t.ids, A.mySector, sec && sec.points, tk && [tk.seq, tk.kind, tk.due, tk.goal]]);
   if (key === secVarKey) return;
   secVarKey = key;
   const seq = () => Math.floor(Math.random() * 65536);
   const vals = [];
   if (t) vals.push(frameText({ type: FT.TEAM, id: 0, seq: seq(), no: t.no, kind: t.kind || 0, nav: t.nav || 0, ids: t.ids || [], name: t.name || '' }, base));
   if (sec && sec.points && sec.points.length >= 3) vals.push(frameText({ type: FT.SECTOR, id: 0, seq: seq(), no: sec.no, team: me.team || 0, points: sec.points }, base));
+  if (tk) { const d = tk.due ? new Date(tk.due) : null; vals.push(frameText({ type: FT.TASK, id: 0, seq: tk.seq, no: tk.no, kind: tk.kind || 0, prio: tk.prio || 2, dueH: d ? d.getHours() : null, dueM: d ? d.getMinutes() : null, goal: tk.goal || '' }, base)); }   // zadanie z numerem od dowódcy — „Przyjąłem” na radiu potwierdza właściwą ramkę
   (async () => { for (const v of vals) await setSarVar('sar_frame', v.replace(/^§/, '')); })().catch(() => {});
 }, 5000);
 /* radio ratownika (firmware 0.8.0) wie, czy telefon ma kontakt z wozem przez internet — ekran radia pokazuje „tel.” obok radia */

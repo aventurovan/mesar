@@ -336,7 +336,7 @@ void UITask::render() {
     case S_STATUS: wio::picker(g, "STATUS", _st_sel, N_STAT, STAT[(_st_sel + N_STAT - 1) % N_STAT], STAT_UP[_st_sel], STAT[(_st_sel + 1) % N_STAT], "góra/dół  OK  < wróć"); break;
     case S_MSG: {
       SarCore::Msg m; if (_msg_i >= v.msg_n) _msg_i = 0;
-      if (sarCore.getMsg(_msg_i, m)) { hhmm(m.rtc, t, sizeof(t)); wio::message(g, t, m.text, _msg_i, v.msg_n, m.acked); }
+      if (sarCore.getMsg(_msg_i, m)) { hhmm(m.rtc, t, sizeof(t)); wio::message(g, t, m.text, _msg_i, v.msg_n, m.acked, m.kind); }
       else wio::message(g, "", "", 0, 0, false);
       break;
     }

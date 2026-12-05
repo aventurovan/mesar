@@ -124,7 +124,7 @@ bool SarCore::setVar(const char* name, const char* value, bool& ok) {
     const char* q = value; if ((uint8_t) q[0] == 0xC2 && (uint8_t) q[1] == 0xA7) q += 2;
     uint8_t f[64]; int m = 0; uint32_t acc = 0; int bits = 0;
     for (; *q && m < (int) sizeof(f); q++) { const char* c = strchr(B64, *q); if (!c || !*c) break; acc = (acc << 6) | (uint32_t)(c - B64); bits += 6; if (bits >= 8) { bits -= 8; f[m++] = (acc >> bits) & 255; } }
-    if (m < 4 || f[1] != 0 || !(f[0] == sar::TEAM || f[0] == sar::SECTOR || f[0] == sar::NAME || f[0] == sar::SECTOR_STATUS)) { ok = false; return true; }
+    if (m < 4 || f[1] != 0 || !(f[0] == sar::TEAM || f[0] == sar::SECTOR || f[0] == sar::NAME || f[0] == sar::SECTOR_STATUS || f[0] == sar::TASK)) { ok = false; return true; }
     onFrame(f, m, 0, true); return true;
   }
   else if (strcmp(name, "sar_name") == 0) { strncpy(_act_name, value, sizeof(_act_name) - 1); _act_name[sizeof(_act_name) - 1] = 0; return true; }   // 0.9.0: nazwa akcji z telefonu (tylko w pamięci)
@@ -276,9 +276,17 @@ void SarCore::logAdd(uint8_t kind, const char* text) {
   for (int i = SAR_LOG_N - 1; i > 0; i--) _msgs[i] = _msgs[i - 1];
   if (_msg_n < SAR_LOG_N) _msg_n++;
   strncpy(_msgs[0].text, text ? text : "", sizeof(_msgs[0].text) - 1); _msgs[0].text[sizeof(_msgs[0].text) - 1] = 0;
-  _msgs[0].rtc = the_mesh.getRTCClock()->getCurrentTime(); _msgs[0].acked = false; _msgs[0].kind = kind; _log_seq++;
+  _msgs[0].rtc = the_mesh.getRTCClock()->getCurrentTime(); _msgs[0].acked = false; _msgs[0].kind = kind; _msgs[0].seq = 0; _log_seq++;
 }
-bool SarCore::ackMsg(int i) { if (i < 0 || i >= _msg_n || _msgs[i].acked || _msgs[i].kind != 0) return false; if (!report(sar::OK)) return false; _msgs[i].acked = true; return true; }
+bool SarCore::ackMsg(int i) {
+  if (i < 0 || i >= _msg_n || _msgs[i].acked || (_msgs[i].kind != 0 && _msgs[i].kind != 3)) return false;
+  if (_msgs[i].kind == 3) {   // 0.11.0: zadanie — potwierdzenie ramki ZADANIE do dowódcy
+    uint8_t b[8]; int k = header(b, sar::ACK, ++_seq); b[k++] = 0; w16(b, k, _msgs[i].seq);
+    if (!send(b, k)) return false;
+    _msgs[i].acked = true; _task_acked = true; return true;
+  }
+  if (!report(sar::OK)) return false; _msgs[i].acked = true; return true;
+}
 // --- pozycja wozu z advertu przekaźnika (MeshCore 1.19: repeater z GPS i „advert.loc share”) ---
 void SarCore::onAdvert(const uint8_t* pk, int32_t lat, int32_t lon) {
   if (!_car_pk_ok || memcmp(pk, _car_pk, 6) != 0 || (lat == 0 && lon == 0)) return;
@@ -398,6 +406,19 @@ void SarCore::onFrame(const uint8_t* f, int n, float snr, bool local) {
         uint16_t s = d[1] | (d[2] << 8);
         if (_sos.on && s == _sos.seq && !_sos.acked) { _sos.acked = true; _sos.every = SOS_ACKED_MS; _sos.next = millis() + SOS_ACKED_MS; event("Dowódca przyjął SOS"); }
         else if (_rep.on && s == _rep.seq) { _rep.on = false; _rep.acked = true; event("Dowódca potwierdził"); }
+      }
+      break;
+    case sar::TASK:   // 0.11.0: zadanie dla sektora: nr, rodzaj, priorytet, godzina powrotu (255 = brak), cel
+      if (from == 0 && dl >= 5 && d[0] && d[0] == _sector) {
+        static const char* KIND[4] = { "Szybkie", "Szczegółowe", "Wzdłuż linii", "Punkt / obiekt" };
+        char t[40], goal[24]; int gl = dl - 5; if (gl > (int) sizeof(goal) - 1) gl = sizeof(goal) - 1; memcpy(goal, d + 5, gl > 0 ? gl : 0); goal[gl > 0 ? gl : 0] = 0;
+        if (d[3] != 255) snprintf(t, sizeof(t), "%s · powrót %02d:%02d", KIND[d[1] & 3], d[3], d[4]); else snprintf(t, sizeof(t), "%s", KIND[d[1] & 3]);
+        bool same = _task_no == d[0] && strcmp(t, _task) == 0 && strcmp(goal, _task_goal) == 0;
+        if (same) { for (int i = 0; i < _msg_n; i++) if (_msgs[i].kind == 3) { _msgs[i].seq = seq; break; } break; }   // ponowienie od dowódcy: ten sam wpis, nowy numer do potwierdzenia
+        _task_no = d[0]; strcpy(_task, t); strcpy(_task_goal, goal); _task_acked = false;
+        char full[64]; snprintf(full, sizeof(full), "S-%02d: %s%s%s", d[0], t, goal[0] ? " · " : "", goal);
+        logAdd(3, full); _msgs[0].seq = seq;
+        char ev[48]; snprintf(ev, sizeof(ev), "Zadanie S-%02d · %s", d[0], t); event(ev);
       }
       break;
     case sar::NAME:   // 0.10.1: nazwa akcji od dowódcy (radiem albo z telefonu)
@@ -592,6 +613,7 @@ void SarCore::getView(SarView& v) {
   v.heading_ok = _hd_at && nowm - _hd_at < 30000UL; v.heading = _hd_deg;
   v.car_pos = _car_pos_ms && nowm - _car_pos_ms < 12UL * 3600000UL;   // advert przekaźnika wozu z ostatnich 12 h
   v.preset = _preset;
+  v.task_no = _task_no == _sector ? _task_no : 0; strncpy(v.task, _task, sizeof(v.task) - 1); v.task_acked = _task_acked;
   v.net = phone() && _net_ms && nowm - _net_ms < 90000UL ? (int8_t) _net_ok : -1;   // telefon co 30 s mówi, czy ma kontakt z wozem przez internet
   if (_action && v.gps_fix) {
     float be, bn, ce = 0, cn = 0; toLocal(la, lo, be, bn);

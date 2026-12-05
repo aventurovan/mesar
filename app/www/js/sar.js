@@ -527,11 +527,26 @@ export function dueTs(h, m) {
   if (d.getTime() < now() - 6 * 3600e3) d.setDate(d.getDate() + 1);
   return d.getTime();
 }
+/* zadanie: ponawianie (5.12.2026) — gdy nikt z zespołu nie potwierdzi, 3 razy co minutę ta sama treść z nowym numerem;
+ * potwierdzenie dowolnego z wysłanych numerów (seqs) zamyka zadanie jako przyjęte */
+const TASK_RETRY = 3, TASK_EVERY = 60e3;
+const taskTimers = new Map();
+const taskFrame = (t) => { const due = t.due ? new Date(t.due) : null; return { type: T.TASK, no: t.no, kind: t.kind || 0, prio: t.prio || 2, dueH: due ? due.getHours() : null, dueM: due ? due.getMinutes() : null, goal: t.goal || '' }; };
+function taskRetry(no, n) {
+  clearTimeout(taskTimers.get(no));
+  taskTimers.set(no, setTimeout(async () => {
+    const t = A.tasks.get(no);
+    if (!A.action || !t || (t.acks || []).length) return;
+    if (n >= TASK_RETRY) { logEntry({ id: me.id, kind: 'zadanie', text: `Zadanie ${secNm(no)}: brak potwierdzenia po ${TASK_RETRY} ponowieniach` }); sar.emit('alert', `Zadanie ${secNm(no)}: zespół nie potwierdził`); changed(); return; }
+    try { const f = await tx(taskFrame(t)); t.seq = f.seq; t.seqs = [...(t.seqs || []), f.seq]; logEntry({ id: me.id, kind: 'zadanie', text: `Zadanie ${secNm(no)}: ponowienie ${n + 1}/${TASK_RETRY} (brak potwierdzenia)` }); changed(); } catch { /* brak łącza — spróbujemy za minutę */ }
+    taskRetry(no, n + 1);
+  }, TASK_EVERY));
+}
 export async function sendTask(t) {
-  const due = t.due ? new Date(t.due) : null;
-  const f = await tx({ type: T.TASK, no: t.no, kind: t.kind || 0, prio: t.prio || 2, dueH: due ? due.getHours() : null, dueM: due ? due.getMinutes() : null, goal: t.goal || '' });
+  const f = await tx(taskFrame(t));
   const old = A.tasks.get(t.no) || {};
-  A.tasks.set(t.no, { ...old, ...t, seq: f.seq, sentAt: now(), acks: [], overdue: null });
+  A.tasks.set(t.no, { ...old, ...t, seq: f.seq, seqs: [f.seq], sentAt: now(), acks: [], overdue: null });
+  taskRetry(t.no, 0);
   A.alarms = A.alarms.filter((a) => !(a.kind === 'powrot' && a.id === t.no));
   logEntry({ id: me.id, kind: 'zadanie', text: `Zadanie dla sektora ${t.no}: ${TASK_KIND[t.kind] || ''}${t.goal ? ' – ' + f.goal : ''}${t.due ? ' · powrót ' + hm(t.due) : ''}` });
   changed();
@@ -721,7 +736,7 @@ export function onText(fromName, text, meta = {}) {
       if (f.code === REPORT.FOUND || f.code === REPORT.NEED_HELP) sar.emit('alert', `${label(f.id)}: ${REPORT_LABEL[f.code]}`);
       break;
     case T.ACK:
-      if (f.ackId === me.id && me.isCmd) for (const t of A.tasks.values()) if (t.seq === f.ackSeq && !t.acks.includes(f.id)) t.acks.push(f.id);
+      if (f.ackId === me.id && me.isCmd) for (const t of A.tasks.values()) if ((t.seq === f.ackSeq || (t.seqs || []).includes(f.ackSeq)) && !t.acks.includes(f.id)) { t.acks.push(f.id); clearTimeout(taskTimers.get(t.no)); }
       if (f.ackId === me.id) {
         const p = pending.get(f.ackSeq);
         if (me.isCmd && f.ackId === me.id) { const e = A.log.find((x) => x.id === me.id && x.seq === f.ackSeq); if (e && !(e.acks || []).includes(f.id)) { e.acks = [...(e.acks || []), f.id]; changed(); } }   // „Przyjąłem” ratowników przy wiadomościach dowódcy
@@ -810,6 +825,8 @@ export function onText(fromName, text, meta = {}) {
     case T.DRONE: A.drones.set(f.no, { no: f.no, lat: f.lat, lon: f.lon, h: f.h, spd: f.spd, at: now() }); break;
     case T.TASK: {
       const old = A.tasks.get(f.no) || {};
+      const rep = !me.isCmd && old.seq != null && old.kind === f.kind && old.goal === f.goal && old.due === dueTs(f.dueH, f.dueM);   // ponowienie tego samego zadania przez dowódcę
+      if (rep) { old.seq = f.seq; const sec0 = A.sectors.get(f.no); if (A.mySector === f.no || (sec0 && sec0.team && sec0.team === me.team)) tx({ type: T.ACK, ackId: f.id, ackSeq: f.seq }).catch(() => {}); break; }
       const t = { ...old, no: f.no, kind: f.kind, prio: f.prio, goal: f.goal, due: dueTs(f.dueH, f.dueM), seq: f.seq, sentAt: now(), acks: [], debrief: null };
       A.tasks.set(f.no, t);
       const sec = A.sectors.get(f.no), mine = A.mySector === f.no || (sec && sec.team && sec.team === me.team);

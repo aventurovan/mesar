@@ -19,7 +19,7 @@ namespace wio {
   void sos(MapperGfx& g, bool acked, int sent, const char* hhmm, bool fix, int32_t lat_e6, int32_t lon_e6);
   void czuwak(MapperGfx& g, uint8_t id, int left_s, int total_s);
   void nav(MapperGfx& g, const char* title, const char* right, int arrow, const char* dir, long dist_m, const char* sub, const char* hint);
-  void message(MapperGfx& g, const char* hhmm, const char* text, int idx, int n, bool acked);
+  void message(MapperGfx& g, const char* hhmm, const char* text, int idx, int n, bool acked, uint8_t kind = 0);   // kind 3 = zadanie (0.11.0)
   void battery(MapperGfx& g, uint8_t id, uint8_t pct, bool reported);
   void settings(MapperGfx& g, int sel, int n, const char* const* names, const char* const* values, const char* hint);
   void discovery(MapperGfx& g, const Rpt* items, int n, const char* last_hhmm, bool searching);
