@@ -286,3 +286,7 @@ Tylko w ramkach przez internet (flaga NET_ONLY): po bajcie baterii telefonu opcj
 - **Puls przez radio:** dowódca nadaje ramkę AKCJA co 1/2/5 min (domyślnie 2; Łączność → Puls wozu). Radio ratownika liczy „wóz słyszany” od każdej ramki od numeru 0.
 - **Puls przez internet:** AKCJA z flagą `NET_BEAT` (4) co 30 s, tylko internetem — most wozu nie przekazuje jej do radia.
 - Zmienna `sar_net:0|1` (telefon → radio co 30 s): telefon ma kontakt z wozem przez internet. Ekran radia: „R 3 min · tel. ok” (bez telefonu jak dawniej „słyszany N min”).
+
+
+## NAZWA 0x16 (5.12.2026, firmware 0.10.1)
+Nagłówek 4 + nazwa akcji UTF-8 do 24 B. Od dowódcy (nr 0): przy zmianie nazwy, ogłoszeniu akcji i zatwierdzeniu ratownika. Zmienna radia `sar_frame:<base64url ramki>` — telefon przekazuje radiu ramki ZESPÓŁ / SEKTOR / STAN SEKTORA / NAZWA od nr 0.

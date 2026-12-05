@@ -16,11 +16,11 @@
 #include <Arduino.h>
 #include <Mesh.h>
 
-#define SAR_FW_VERSION "0.10.0"
+#define SAR_FW_VERSION "0.10.1"
 #define SAR_LOG_N 10   // dziennik radia: tyle ostatnich wiadomości i rozkazów dowódcy
 
 namespace sar {
-  enum Type : uint8_t { POS = 1, REPORT = 2, ACK = 3, APEL = 4, APEL_REPLY = 5, SOS = 6, SOS_END = 7, SECTOR = 8, SECTOR_STATUS = 9, ACTION = 10, PRESET = 0x0b, TEAM = 0x10, HELLO = 0x11, PING = 0x14, PONG = 0x15 };
+  enum Type : uint8_t { POS = 1, REPORT = 2, ACK = 3, APEL = 4, APEL_REPLY = 5, SOS = 6, SOS_END = 7, SECTOR = 8, SECTOR_STATUS = 9, ACTION = 10, PRESET = 0x0b, TEAM = 0x10, HELLO = 0x11, PING = 0x14, PONG = 0x15, NAME = 0x16 };
   enum Code : uint8_t { SECTOR_DONE = 1, NO_ACCESS = 2, CLUE = 3, NEED_HELP = 4, FOUND = 5, CALL_ME = 6, LOW_BATT = 7, OK = 8, GOING = 9, TEXT = 0x10,
                         ST_READY = 0x20, ST_SEARCHING = 0x21, ST_RETURN = 0x22, ST_DONE = 0x23, ST_BREAK = 0x24 };
   const char* codeLabel(uint8_t code);   // po polsku, UTF-8
@@ -173,7 +173,7 @@ private:
   bool reportRef(uint8_t code, uint8_t ref);
   bool sendSos(uint16_t seq);
   void event(const char* t);
-  void onFrame(const uint8_t* f, int len, float snr);
+  void onFrame(const uint8_t* f, int len, float snr, bool local = false);   // local: ramka od telefonu przez Bluetooth (sar_frame, 0.10.1)
   void geoLoop(unsigned long now);
   void toLocal(int32_t lat_e6, int32_t lon_e6, float& e, float& n);
   bool sendSosReason(uint16_t seq, uint8_t reason);

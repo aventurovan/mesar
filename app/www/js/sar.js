@@ -201,6 +201,7 @@ export async function announce(end = false) {
   if (!A.action) return;
   await tx({ type: T.ACTION, action: A.action.id, baseLat: A.action.baseLat, baseLon: A.action.baseLon, interval: A.action.interval, flags: end ? ACTION_FLAG.END : ACTION_FLAG.ACTIVE });
   if (end || !me.isCmd) return;
+  setTimeout(() => sendName(true).catch(() => {}), 1500);
   // przypomnienie składu zespołów (dla radiów, które dołączyły później) — co 2 s, żeby nie zapchać kanału
   const tl = teamList().filter((t) => (t.ids || []).length);
   tl.forEach((t, i) => setTimeout(() => sendTeamFrame(t).catch(() => {}), 2000 * (i + 1)));
@@ -444,6 +445,7 @@ export async function approve(id) {
   logEntry({ id, kind: 'zatwierdzenie', text: `Zatwierdzono ${label(id)} do akcji (kod ${code})` });
   changed();
   await tx({ type: T.APPROVE, target: id, tag, code, ok: true });
+  setTimeout(() => sendName().catch(() => {}), 2500);   // nowy ratownik dostaje nazwę akcji
 }
 export async function revoke(id) {
   const a = A.approved.get(id); A.approved.delete(id); A.pending.delete(id);
@@ -452,7 +454,13 @@ export async function revoke(id) {
   await tx({ type: T.APPROVE, target: id, tag: (a && a.tag) || 0, code: 0, ok: false });
 }
 /** zmiana nazwy trwającej akcji (dowódca): nazwa jest w aplikacji, raporcie, archiwum i na ekranach sztabu */
-export function renameAction(name) { if (!A.action) return; A.action.name = name; logEntry({ id: me.id, kind: 'akcja', text: `Nazwa akcji: „${name}”` }); changed(); }
+export function renameAction(name) { if (!A.action) return; A.action.name = name; logEntry({ id: me.id, kind: 'akcja', text: `Nazwa akcji: „${name}”` }); changed(); if (me.isCmd) sendName(true).catch(() => {}); }
+/* nazwa akcji do ratowników (radiem i internetem; radia z firmware 0.10.1 pokazują ją same) — przy zmianie, ogłoszeniu i zatwierdzeniu */
+let nameAt = 0;
+export async function sendName(force = false) {
+  if (!me.isCmd || !A.action || !A.action.name || (!force && now() - nameAt < 60e3)) return;
+  nameAt = now(); await tx({ type: T.NAME, name: A.action.name });
+}
 /** dowódca usuwa osobę z akcji: odebranie dostępu (ramka ZATWIERDZENIE „nie”), wypisanie z zespołu, zniknięcie z mapy i obsady.
  * Telefon ratownika dostaje „Dowódca odebrał Ci dostęp do akcji”; gdy znów się zgłosi — trafi do oczekujących. */
 export async function removeMember(id) {
@@ -687,6 +695,7 @@ export function onText(fromName, text, meta = {}) {
   const key = f.id + ':' + f.seq;
   if (seen.has(key)) { inboxVia(key, meta.via); const d = A.action && A.members.get(f.id); if (d) d[meta.via === 'net' ? 'rxNet' : 'rxRadio'] = now(); return true; }   // ta sama ramka drugą drogą: ta droga też żyje
   seen.add(key); if (seen.size > 3000) seen.clear();
+  if (f.type === T.NAME && !A.action && A.offered && f.id === 0 && f.name) { A.offered.name = f.name; changed(); return true; }
   if (f.type === T.ACTION) { if (A.action && f.id === 0 && !me.isCmd && !(f.flags & ACTION_FLAG.END)) followPreset(!!(f.flags & ACTION_FLAG.SF9));
     if (A.action && f.id === 0 && !me.isCmd) { const c = member(0); c.heard = now(); if (meta.via === 'net') c.rxNet = now(); else { c.rxRadio = now(); c.snr = meta.snr ?? c.snr; c.hops = meta.hops ?? c.hops; } } return onAction(f), true; }   // puls dowódcy = kontakt z wozem
   if (!A.action) return true;
@@ -765,6 +774,7 @@ export function onText(fromName, text, meta = {}) {
       break;
     }
     case T.PRESET: if (f.id === 0) followPreset(f.preset, f.delay); break;
+    case T.NAME: if (f.id === 0 && !me.isCmd && f.name && A.action && f.name !== A.action.name) { const old = A.action.name; A.action.name = f.name; inboxAdd({ key: 'name' + f.seq, kind: 'sys', title: `Nazwa akcji: „${f.name}”`, text: old ? `wcześniej „${old}”` : '', via: meta.via === 'net' ? 'net' : 'radio', read: true }); } break;
     case T.PING: break;   // odpowiada samo radio ratownika (firmware 0.8.0), aplikacja nie
     case T.PONG: if (me.isCmd && meta.via !== 'net') onPong(f, meta); break;
     case T.HELLO: {

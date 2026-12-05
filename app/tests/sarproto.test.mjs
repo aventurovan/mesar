@@ -147,3 +147,10 @@ console.log(`\n${n} testów OK`);
   if (!(q.preset === 1 && o.preset === null && ACTION_FLAG.SF9 === 8)) throw new Error('pong preset');
   console.log('PRESET: OK');
 }
+/* NAZWA AKCJI */
+{
+  const { encode, decode, T } = await import('../www/js/sarproto.js');
+  const n = decode(encode({ type: T.NAME, id: 0, seq: 7, name: 'Stare Bielsko — las Kozy' }));
+  if (n.name !== 'Stare Bielsko — las' && !n.name.startsWith('Stare Bielsko')) throw new Error('nazwa: ' + n.name);
+  console.log('NAZWA: OK', n.name);
+}

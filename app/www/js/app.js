@@ -9,7 +9,7 @@ import {
 } from './sar.js';
 import { flushQueue, actionKey, raiseAlarm, clearAlarm, logKey, logNeedsAck, logUnacked, ackLog, isNetOnly, netPosIv, setNetPosIv, NETPOS_OPTS, ping, BEAT_OPTS, beatMin, setBeatMin, switchPreset } from './sar.js';
 import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TASK_KIND, DEBRIEF_COND, cutText, TEAM_TYPE, MAX_ID, POINT_KIND } from './sarproto.js';
-import { FOUND_STATE, FOUND_LETTER, SEC_MAX } from './sarproto.js';
+import { FOUND_STATE, FOUND_LETTER, SEC_MAX, T as FT, toText as frameText } from './sarproto.js';
 import { rules, setRules, RULES_DEF } from './sar.js';
 import { PROFILES, HINTS, rings, parseOwn, normProfile, RING_PCT } from './isrid.js';
 import { drones, DR, connectUsb as droneUsb, connectBle as droneBle, disconnectDrones, droneName, setDroneName, activeDrones, usbAvailable as droneUsbOk, bleAvailable as droneBleOk, tooHigh } from './drones.js';
@@ -144,6 +144,22 @@ let varsAct = null;   // zmiana akcji (dołączenie, koniec) → radio dostaje s
 sar.on('change', () => { const k = A.action && A.action.joined ? A.action.id + ':' + A.action.name : 0; if (k !== varsAct) { varsAct = k; pushSarVars(me.id, me.team); } });
 sar.on('idChanged', (n) => pushSarVars(n, me.team));
 sar.on('preset', (p) => { setSarVar('sar_preset', p ? 1 : 0).catch(() => {}); render(); });   // radio przechodzi na SF9 / SF6 (firmware 0.10.0)
+/* radio ratownika (firmware 0.10.1): telefon przekazuje radiu przez Bluetooth swój zespół (z nazwą) i obrys swojego sektora — radio,
+ * które dołączyło do akcji z telefonu albo wróciło do akcji, nie słyszało tych ramek w eterze (5.12.2026) */
+let secVarKey = '';
+session.on('ready', () => { secVarKey = ''; });
+setInterval(() => {
+  if (me.isCmd || demo.on || !S.connected || !A.action || !A.action.joined) return;
+  const base = { lat: A.action.baseLat, lon: A.action.baseLon }, t = me.team ? A.teams.get(me.team) : null, sec = A.mySector ? A.sectors.get(A.mySector) : null;
+  const key = JSON.stringify([A.action.id, me.team, t && t.name, t && t.ids, A.mySector, sec && sec.points]);
+  if (key === secVarKey) return;
+  secVarKey = key;
+  const seq = () => Math.floor(Math.random() * 65536);
+  const vals = [];
+  if (t) vals.push(frameText({ type: FT.TEAM, id: 0, seq: seq(), no: t.no, kind: t.kind || 0, nav: t.nav || 0, ids: t.ids || [], name: t.name || '' }, base));
+  if (sec && sec.points && sec.points.length >= 3) vals.push(frameText({ type: FT.SECTOR, id: 0, seq: seq(), no: sec.no, team: me.team || 0, points: sec.points }, base));
+  (async () => { for (const v of vals) await setSarVar('sar_frame', v.replace(/^§/, '')); })().catch(() => {});
+}, 5000);
 /* radio ratownika (firmware 0.8.0) wie, czy telefon ma kontakt z wozem przez internet — ekran radia pokazuje „tel.” obok radia */
 let netVarAt = 0, netVar = null;
 setInterval(() => {

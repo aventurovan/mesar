@@ -120,6 +120,13 @@ bool SarCore::setVar(const char* name, const char* value, bool& ok) {
   else if (strcmp(name, "sar_czuwak") == 0 && v >= 0 && v <= 60) _czuwak_min = v;   // minuty, 0 = wyłączony
   // 0.7.0: stan akcji z telefonu — radio pokazuje akcję od razu po połączeniu, bez czekania na ramkę AKCJA z eteru
   else if (strcmp(name, "sar_preset") == 0) { setPreset(v == 1 ? 1 : 0, "z telefonu"); return true; }   // 0.10.0: telefon / dowódca przestawia radio
+  else if (strcmp(name, "sar_frame") == 0) {   // 0.10.1: telefon przekazuje ramkę ZESPÓŁ / SEKTOR / NAZWA (base64url, jak w kanale) — radio, które dołączyło z telefonu, nie słyszało jej w eterze
+    const char* q = value; if ((uint8_t) q[0] == 0xC2 && (uint8_t) q[1] == 0xA7) q += 2;
+    uint8_t f[64]; int m = 0; uint32_t acc = 0; int bits = 0;
+    for (; *q && m < (int) sizeof(f); q++) { const char* c = strchr(B64, *q); if (!c || !*c) break; acc = (acc << 6) | (uint32_t)(c - B64); bits += 6; if (bits >= 8) { bits -= 8; f[m++] = (acc >> bits) & 255; } }
+    if (m < 4 || f[1] != 0 || !(f[0] == sar::TEAM || f[0] == sar::SECTOR || f[0] == sar::NAME || f[0] == sar::SECTOR_STATUS)) { ok = false; return true; }
+    onFrame(f, m, 0, true); return true;
+  }
   else if (strcmp(name, "sar_name") == 0) { strncpy(_act_name, value, sizeof(_act_name) - 1); _act_name[sizeof(_act_name) - 1] = 0; return true; }   // 0.9.0: nazwa akcji z telefonu (tylko w pamięci)
   else if (strcmp(name, "sar_net") == 0) { _net_ok = v ? 1 : 0; _net_ms = millis(); return true; }   // 0.8.0: telefon ma kontakt z wozem przez internet (co 30 s)
   else if (strcmp(name, "sar_base") == 0) {   // „lat,lon” w stopniach (punkt bazowy, od niego liczone są pozycje i obrysy sektorów)
@@ -366,13 +373,13 @@ bool SarCore::onChannelText(int idx, const char* text, float snr) {
   if (n >= 4) onFrame(f, n, snr);
   return true;
 }
-void SarCore::onFrame(const uint8_t* f, int n, float snr) {
+void SarCore::onFrame(const uint8_t* f, int n, float snr, bool local) {
   uint8_t type = f[0], from = f[1]; uint16_t seq = f[2] | (f[3] << 8);
   if (from == _id && type != sar::ACTION) return;                 // wlasne echo
   uint32_t key = ((uint32_t) from << 16) | seq | ((uint32_t) type << 24);
   for (int i = 0; i < 32; i++) if (_seen[i] == key) return;
   _seen[_seen_i++ & 31] = key;
-  if (from == 0) { _car_heard = the_mesh.getRTCClock()->getCurrentTime(); _car_snr = (int8_t)(snr * 4); _car_ms = millis(); }
+  if (from == 0 && !local) { _car_heard = the_mesh.getRTCClock()->getCurrentTime(); _car_snr = (int8_t)(snr * 4); _car_ms = millis(); }
   const uint8_t* d = f + 4; int dl = n - 4;
   switch (type) {
     case sar::ACTION: {
@@ -392,6 +399,9 @@ void SarCore::onFrame(const uint8_t* f, int n, float snr) {
         if (_sos.on && s == _sos.seq && !_sos.acked) { _sos.acked = true; _sos.every = SOS_ACKED_MS; _sos.next = millis() + SOS_ACKED_MS; event("Dowódca przyjął SOS"); }
         else if (_rep.on && s == _rep.seq) { _rep.on = false; _rep.acked = true; event("Dowódca potwierdził"); }
       }
+      break;
+    case sar::NAME:   // 0.10.1: nazwa akcji od dowódcy (radiem albo z telefonu)
+      if (from == 0 && dl > 0) { int k = dl < (int) sizeof(_act_name) - 1 ? dl : (int) sizeof(_act_name) - 1; memcpy(_act_name, d, k); _act_name[k] = 0; }
       break;
     case sar::PRESET:   // 0.10.0: dowódca przełącza preset: 0 = SF6, 1 = SF9; d[1] = za ile sekund (wszyscy razem)
       if (from == 0 && dl >= 2 && d[0] <= 1 && d[0] != _preset) { _sw_to = d[0]; _sw_at = millis() + (unsigned long)(d[1] ? d[1] : 10) * 1000UL; char t[40]; snprintf(t, sizeof(t), "Przełączenie na %s za %d s", d[0] ? "SF9" : "SF6", d[1] ? d[1] : 10); event(t); logAdd(1, t); }

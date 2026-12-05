@@ -718,6 +718,10 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 ## Wersja aplikacji na ekranie — 5.12.2026
 - `config.js`: `APP_VERSION` i `APP_BUILT` (data · commit) wpisuje workflow: IPA „iOS 0.1.N”, APK „Android 0.1.N”, strona „web-N”; z repozytorium „dev”. Widać w Menu (na dole, razem z wersją firmware radia) i w Ustawieniach → karta „Aplikacja”.
 
+## Sektor i nazwa akcji w radiu z telefonu — firmware 0.10.1 (5.12.2026, noc)
+- Telefon ratownika przekazuje radiu przez Bluetooth ramki ZESPÓŁ (z nazwą) i SEKTOR (obrys) swojego zespołu — zmienna `sar_frame:<base64url>` (tylko ramki od nr 0: ZESPÓŁ, SEKTOR, STAN SEKTORA, NAZWA; nie liczą się jako „baza słyszana”). Wysyła po połączeniu, po dołączeniu / powrocie do akcji i przy każdej zmianie zespołu, sektora albo obrysu. Radio, które dołączyło do akcji z telefonu, ma od razu sektor na ekranie „Twój sektor”.
+- Nowa ramka **NAZWA (0x16)**: dowódca wysyła nazwę akcji (do 24 B) przy zmianie nazwy, przy ogłoszeniu akcji (co 10 min) i po zatwierdzeniu ratownika. Telefon ratownika aktualizuje nazwę (wpis w Wiadomościach) i przekazuje ją radiu (`sar_name`); radio z 0.10.1 bierze ją też prosto z eteru.
+
 ## Do następnego wydania firmware (zbiorczo)
 
 ## Regiony (scope) MeshCore — ustalenia 5.12.2026
