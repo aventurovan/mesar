@@ -596,3 +596,25 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
   (też „auto” o wschodzie i zachodzie słońca) mapa przełącza się bez przeładowania.
 - Dowódca: „BDOT dzień” do wyboru w warstwach (nowa mapa).
 - Ratownik bez akcji i bez pozycji: mapa wektorowa wg ostatniej paczki misji albo ostatniego sprawdzenia (`rescVecLast`).
+
+## PUWG 1992, Course-Up, tryb kieszeniowy, stromizna, trackery, obiekty BDOT — 5.12.2026
+- **PUWG 1992 (EPSG:2180)**: format współrzędnych „PUWG 1992 (Policja, PSP, GOPR)” (Ustawienia → Format współrzędnych),
+  zapis `x 516789  y 497123` (x = północ). Wpisywanie w wyszukiwarce i LKP: „x 516789 y 497123”, „x=516789,5; y=497123”,
+  „PUWG 1992: 516789 497123”. Podgląd punktu pokazuje zawsze drugi układ (PUWG albo stopnie). Przeliczenie: Gauss-Krüger,
+  południk 19°, skala 0,9993, GRS80 — zgodne z pyproj < 5 cm (`maptools.test.mjs`).
+- **Course-Up** (ratownik, nowa mapa): przycisk strzałki na mapie przełącza „północ u góry” ↔ „kierunek marszu u góry”.
+  Kierunek: w ruchu kurs z GPS (≥ 10 m w 30 s), w miejscu kompas telefonu (iPhone pyta o zgodę). Mapa idzie za ratownikiem.
+- **Tryb kieszeniowy** (ratownik, przycisk telefonu ze strzałką): czarny ekran bez mapy (mapa ukryta, nie rysuje się):
+  azymut marszu, żółta strzałka i odległość — do krawędzi swojego sektora (w środku) albo do sektora (na zewnątrz), bez
+  sektora do punktu akcji; stan kolejki. Wyjście: przytrzymaj ekran 1 s. Pozycja i wysyłanie działają dalej.
+- **Ostrzeżenie przed stromizną** (ratownik, domyślnie włączone, Ustawienia): co 10 s po przejściu ≥ 8 m nachylenie z modelu
+  wysokości (z13, ok. 12 m) w punktach 20/40/60 m przed ratownikiem (kierunek ±30°; bez kierunku dookoła, 30 m). Powyżej 30° —
+  wibracja i komunikat „Stromo przed tobą: ok. 34° za 40 m (E)”, raz na 2 min dla miejsca. `steep.js`, test `steep.test.mjs`.
+- **Trackery zewnętrzne** (dowódca: Zespoły → „Trackery”): Traccar Client / OsmAnd (adres serwera `https://api.mesar.pl/osmand`,
+  identyfikator = kod 16 znaków z aplikacji) i Garmin inReach (MapShare ID, opcjonalnie hasło). Serwer: `GET/POST /osmand`,
+  `POST /ext/reg|/ext/del?room=`, `GET /ext?room=` (inReach odpytywany co minutę przy odczycie). Pozycje jawne na serwerze
+  (urządzenie nie zna klucza), 48 h, bez nazw; kod → pokój w obiekcie `tok:<kod>`. Na mapie dowódcy niebieskie kropki z nazwą.
+  Test `trackery_e2e.py`, parser KML `server/test/inreach.test.mjs`.
+- **BDOT: obiekty orientacyjne**: warstwy `obiekty` (OT_OIOR_L ogrodzenia trwałe, wały; OT_BUIN_L mosty, kładki, przepusty)
+  i `punkty` (OT_OIOR_P ambony, krzyże, kapliczki…; OT_BUIN_P), od z13. Styl: ogrodzenia kropkowane, mosty grubą linią,
+  ambony brązowe kropki z opisem od z15. Wymaga przebudowy województwa (śląskie przebudowane 5.12).

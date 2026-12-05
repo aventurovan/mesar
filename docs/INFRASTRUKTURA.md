@@ -156,3 +156,6 @@ Kontrola po wdrożeniu: `https://api.mesar.pl/health`, `https://app.mesar.pl`, w
 
 ## Pełne zdjęcia znalezisk (od 4.12.2026)
 - Worker `mesar-api`: `POST/GET /ph?room=<64 hex>&id=<nr:seq>` — zaszyfrowane w telefonie (AES-GCM, klucz z klucza kanału), przechowywane w Durable Object pokoju akcji (`Room`, tabela SQLite `ph`), 48 h, maks. 300 na akcję, maks. 420 kB na zdjęcie. Bez R2. Klucz kanału nigdy nie trafia na serwer.
+
+## Trackery zewnętrzne (od 5.12.2026)
+- Worker `mesar-api`: `GET/POST https://api.mesar.pl/osmand?id=<kod>&lat=&lon=&timestamp=&speed=&batt=&altitude=` (protokół OsmAnd / Traccar Client, także JSON Traccar), `POST /ext/reg?room=` i `/ext/del?room=` (body text/plain JSON: t, kind osmand|inreach, ms, pw), `GET /ext?room=`. Kod urządzenia → pokój: Durable Object `tok:<kod>` (storage `room`); urządzenia i pozycje: tabela `ext` w DO pokoju (48 h, maks. 40). inReach: fetch `https://share.garmin.com/Feed/Share/<MapShareID>` (Basic auth z hasłem MapShare) co ≥ 60 s przy odczycie listy.

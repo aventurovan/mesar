@@ -15,6 +15,8 @@ import { PROFILES, HINTS, rings, parseOwn, normProfile, RING_PCT } from './isrid
 import { drones, DR, connectUsb as droneUsb, connectBle as droneBle, disconnectDrones, droneName, setDroneName, activeDrones, usbAvailable as droneUsbOk, bleAvailable as droneBleOk, tooHigh } from './drones.js';
 import { photos, shrink, putPhoto, sendPhoto, hasPhoto, photoSync, warmPhotos, pendingPhotos, getPhoto } from './photos.js';
 import { queueFull, setSyncDemo, fetchFull, syncTick } from './sync.js';
+import { compass, COMP, startCompass, myHeading } from './compass.js';
+import { steepest, shouldWarn } from './steep.js';
 import { ext, EXT, extDevs, extName, extAdd, extDel, extPoll, extActive, osmandUrl, setExtCmd } from './ext.js';
 import { outbox, OB, qList, phList as obPhotos, trkPending, count as countOutbox } from './outbox.js';
 import { fmtLL, parseGrid, toUTM, fromUTM, COORD_FMTS, corridorSectors, areaHa as areaHaM, lineLen, bearing, sampleLine, profileStats, distM } from './maptools.js';
@@ -1076,7 +1078,7 @@ function scrMapaR() {
       ${act && !amApproved() ? `<div class="card" style="padding:10px 14px;border-color:var(--warn)">${approvalLine()}</div>` : ''}
       <div class="row"><div class="pill">${esc(radioName())} · <b>${batTxt(bat)}</b></div>${qCount() ? `<button class="pill pillq" id="qBtn" aria-label="Kolejka: ${qCount()} czeka na łączność">Kolejka · <b>${qCount()}</b></button>` : `<div class="pill">Szum · <b>${demo.on ? "−112" : C.noise != null ? String(C.noise).replace("-", "−") : "—"}</b></div>`}<div class="pill">${pos.src === 'wio' ? 'GPS Wio' : 'GPS'} · <b>${pos.acc != null ? '±' + Math.round(pos.acc) + ' m' : '—'}</b></div></div>
     </div>
-    <div class="ov-right">${themeBtn()}<button class="ibtn" id="meBtn" aria-label="Centruj na mnie">${svg(IC.me)}</button><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button></div>
+    <div class="ov-right">${themeBtn()}${GL_MAP ? `<button class="ibtn ${orientCourse() ? 'on' : ''}" id="courseBtn" aria-label="${orientCourse() ? 'Kierunek marszu u góry — przełącz na północ' : 'Północ u góry — przełącz na kierunek marszu'}"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${orientCourse() ? '<path d="M12 3l6 16-6-4-6 4z"/>' : '<circle cx="12" cy="12" r="9"/><path d="M12 5l3 8h-6z" fill="currentColor"/><text x="12" y="21" font-size="6" text-anchor="middle" fill="currentColor" stroke="none">N</text>'}</svg></button>` : ''}<button class="ibtn" id="pocketBtn" aria-label="Tryb kieszeniowy (bez mapy)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 7v6M9.5 10.5L12 13l2.5-2.5"/></svg></button><button class="ibtn" id="meBtn" aria-label="Centruj na mnie">${svg(IC.me)}</button><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button></div>
     <div class="ov-bottom">
       <div class="row between"><div class="col"><div class="t16">${esc(myTeamTxt())} · ${A.myStatus === REPORT.ST_SEARCHING && A.mySector ? 'Sprawdzanie sektora ' + A.mySector : esc(status) + (A.mySector ? ' · sektor ' + A.mySector : '')}</div><div class="t12 muted">${esc(myTeamLine())}${sec ? ' · pokrycie ' + pct + '%' : ''}</div>${taskLine()}</div>${sec ? `<div class="prog"><div style="width:${pct}%"></div></div>` : ''}</div>
       <div class="row" style="align-items:stretch">
@@ -1394,7 +1396,8 @@ function settingsBody() {
       ${userLayers().map((u) => `<div class="row between"><span class="row" style="gap:8px"><span class="sq" style="background:${u.color}"></span><span class="t13">${esc(u.name)} · ${u.gj.features.length} obiektów</span></span><button class="btn small" data-ulrm="${u.id}">Usuń</button></div>`).join('')}
       <label class="btn small" style="display:inline-flex;align-items:center;justify-content:center;cursor:pointer">Wczytaj plik…<input type="file" id="ulFile" accept=".kml,.gpx,.geojson,.json,application/vnd.google-earth.kml+xml,application/gpx+xml,application/geo+json,application/json" hidden></label>
       <button class="btn small" id="offClear">Usuń zapisane mapy</button>
-      ${me.isCmd ? `<div class="row between" style="gap:10px;margin-top:6px"><span class="col"><b>Nowa mapa (test)</b><span class="t12 muted">Silnik MapLibre: obrót i pochylenie mapy (prawy przycisk / dwa palce), szybki wektor. Część nakładek jeszcze nie działa. Po zmianie aplikacja się przeładuje.</span></span><label class="vischk"><input type="checkbox" id="glMapChk" ${store.get('glMap', false) ? 'checked' : ''}> włączona</label></div>` : `<div class="row between" style="gap:10px;margin-top:6px"><span class="col"><b>Mapa wektorowa</b><span class="t12 muted">Ciemna mapa BDOT10k (drogi leśne, ścieżki, cieki, rowy, bagna, budynki) — szybka i lekka do pobrania. Gdy obszar akcji nie ma jeszcze BDOT na serwerze albo telefon nie ma WebGL — mapa OSM jak dotąd. Bez 3D. Po zmianie aplikacja się przeładuje.</span></span><label class="vischk"><input type="checkbox" id="rescVecChk" ${store.get('rescVec', true) ? 'checked' : ''}> włączona</label></div>`}
+      ${me.isCmd ? `<div class="row between" style="gap:10px;margin-top:6px"><span class="col"><b>Nowa mapa (test)</b><span class="t12 muted">Silnik MapLibre: obrót i pochylenie mapy (prawy przycisk / dwa palce), szybki wektor. Część nakładek jeszcze nie działa. Po zmianie aplikacja się przeładuje.</span></span><label class="vischk"><input type="checkbox" id="glMapChk" ${store.get('glMap', false) ? 'checked' : ''}> włączona</label></div>` : `<div class="row between" style="gap:10px;margin-top:6px"><span class="col"><b>Mapa wektorowa</b><span class="t12 muted">Ciemna mapa BDOT10k (drogi leśne, ścieżki, cieki, rowy, bagna, budynki) — szybka i lekka do pobrania. Gdy obszar akcji nie ma jeszcze BDOT na serwerze albo telefon nie ma WebGL — mapa OSM jak dotąd. Bez 3D. Po zmianie aplikacja się przeładuje.</span></span><label class="vischk"><input type="checkbox" id="rescVecChk" ${store.get('rescVec', true) ? 'checked' : ''}> włączona</label></div>
+      <div class="row between" style="gap:10px;margin-top:6px"><span class="col"><b>Ostrzegaj przed stromizną</b><span class="t12 muted">Wibracja i komunikat, gdy przed tobą stok powyżej ${store.get('steepDeg', 30)}° (z modelu wysokości, ok. 12 m — skarpy i urwiska bywają bardziej strome; brak ostrzeżenia nie znaczy, że jest bezpiecznie).</span></span><label class="vischk"><input type="checkbox" id="steepChk" ${store.get('steepOn', true) ? 'checked' : ''}> włączone</label></div>`}
     </div>
     ${me.isCmd && ACC.user && ACC.user.role !== 'ratownik' && apiReady() ? `<div class="card" id="bdotCard"><div class="sec">Mapy na serwerze (BDOT10k)</div>
       <div class="t12 muted">Mapa wektorowa lasów, dróg, ścieżek, cieków i budynków z BDOT10k oraz wysokość z NMT GUGiK (rzeźba terenu, 3D) dla wybranych województw — szybkie w całej Polsce i lekkie offline. Budowę i usuwanie województw włącza administrator.</div>
@@ -1984,6 +1987,100 @@ function zesBar() {
     ${tab('pak', 'Paczka misji', A.action ? packInfo().r + ' km' : '', 'ok')}
     ${tab('ekr', 'Ekrany', SCR.links.length ? SCR.links.length + (SCR.links.length === 1 ? ' link' : ' linki') : '', 'ok')}
   </div></div>`;
+}
+/* ---------- kierunek marszu, Course-Up, stromizna, tryb kieszeniowy (od 5.12.2026) ---------- */
+const myTrack = () => (A.members && A.members.get(me.id) ? A.members.get(me.id).track : []);
+const curHeading = () => myHeading(myTrack());
+const orientCourse = () => !me.isCmd && GL_MAP && store.get('orient', 'north') === 'course';
+let courseT = 0;
+function applyCourse() {
+  if (!orientCourse() || !map || !map.gl || pos.lat == null || Date.now() - courseT < 250) return;
+  const h = curHeading(); if (!h) return;
+  courseT = Date.now();
+  map.gl.easeTo({ bearing: h.deg, center: [pos.lon, pos.lat], duration: 240, essential: true });
+}
+compass.on('change', () => { applyCourse(); if (pocketOn) pocketDraw(); });
+async function toggleCourse() {
+  const on = store.get('orient', 'north') !== 'course';
+  store.set('orient', on ? 'course' : 'north');
+  if (on) { const ok = await startCompass(); toast(ok ? 'Mapa obraca się kierunkiem marszu (w ruchu z GPS, w miejscu z kompasu)' : 'Bez zgody na kompas — obrót tylko w ruchu, z GPS', 3500); applyCourse(); }
+  else { if (map && map.gl) map.gl.easeTo({ bearing: 0, duration: 300 }); toast('Północ u góry', 1500); }
+  render(true);
+}
+/* ostrzeżenie przed stromizną: co 10 s, gdy ratownik przeszedł ≥ 8 m */
+let stP = null, stT = 0, stBusy = false;
+async function steepTick() {
+  if (me.isCmd || demo.on || !store.get('steepOn', true) || pos.lat == null || stBusy || Date.now() - stT < 10000) return;
+  if (stP && distM(stP, pos) < 8) return;
+  stBusy = true; stT = Date.now(); stP = { lat: pos.lat, lon: pos.lon };
+  try {
+    const h = curHeading(), hit = await steepest(elevAt, stP, h ? h.deg : null), lim = store.get('steepDeg', 30);
+    if (shouldWarn(hit, lim)) {
+      navigator.vibrate?.([300, 120, 300, 120, 300]);
+      const txt = `Stromo ${h ? 'przed tobą' : 'obok'}: ok. ${Math.round(hit.deg)}° za ${hit.d} m (${dirName(hit.b)})`;
+      toast(txt + ' — model wygładza skarpy, uważaj', 7000); pushNote?.({ title: 'Stromizna', body: txt });
+    }
+  } catch { /* brak modelu wysokości */ } finally { stBusy = false; }
+}
+gps.on('fix', () => { if (demo.on) return; applyCourse(); steepTick(); if (pocketOn) pocketDraw(); });
+
+/* tryb kieszeniowy: czarny ekran bez mapy — azymut marszu, strzałka do sektora (albo do punktu akcji), odległość do
+ * krawędzi, kolejka. Mapa nie rysuje się w tle (oszczędza baterię). Wyjście: przytrzymaj ekran 1 s. */
+let pocketOn = false, pocketEl = null, pocketIv = null;
+function sectorGeo() {
+  const sc = A.mySector != null && A.sectors.get(A.mySector);
+  const pts = sc && sc.points && sc.points.length >= 3 ? sc.points : null;
+  if (!pts || pos.lat == null) return null;
+  const k = Math.cos(pos.lat * Math.PI / 180), X = (p) => [(p.lon - pos.lon) * 111320 * k, (p.lat - pos.lat) * 111320];
+  const q = pts.map(X); let inside = false, best = null;
+  for (let i = 0, j = q.length - 1; i < q.length; j = i++) {
+    const [xi, yi] = q[i], [xj, yj] = q[j];
+    if ((yi > 0) !== (yj > 0) && 0 < ((xj - xi) * (0 - yi)) / (yj - yi) + xi) inside = !inside;
+    const dx = xj - xi, dy = yj - yi, L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, -(xi * dx + yi * dy) / L2));
+    const px = xi + t * dx, py = yi + t * dy, d = Math.hypot(px, py);
+    if (!best || d < best.d) best = { d, b: (Math.atan2(px, py) * 180 / Math.PI + 360) % 360 };
+  }
+  return { inside, d: best.d, b: best.b, name: secName ? secName(A.mySector) : 'sektor ' + A.mySector };
+}
+function pocketDraw() {
+  if (!pocketEl) return;
+  const h = curHeading(), g = sectorGeo(), base = A.action && pos.lat != null ? { d: distM(pos, { lat: A.action.baseLat, lon: A.action.baseLon }), b: bearing(pos, { lat: A.action.baseLat, lon: A.action.baseLon }) } : null;
+  const tgt = g && !g.inside ? { ...g, t: 'do sektora' } : g ? { ...g, t: 'do krawędzi' } : base ? { ...base, t: 'do punktu akcji' } : null;
+  const rot = tgt ? tgt.b - (h ? h.deg : 0) : 0, qn = qCount();
+  const m = (v) => (v >= 1000 ? (v / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(v) + ' m');
+  pocketEl.querySelector('.pk-az').textContent = h ? Math.round(h.deg) + '°' : '—';
+  pocketEl.querySelector('.pk-azs').textContent = h ? (h.src === 'gps' ? 'kurs z GPS' : 'kompas') : COMP.on ? 'stój chwilę albo idź' : 'dotknij „Kompas”';
+  pocketEl.querySelector('.pk-arr').style.transform = `rotate(${rot}deg)`;
+  pocketEl.querySelector('.pk-arr').style.opacity = tgt ? 1 : 0.2;
+  pocketEl.querySelector('.pk-d').textContent = tgt ? m(tgt.d) : '—';
+  pocketEl.querySelector('.pk-t').textContent = tgt ? (g ? (g.inside ? `w sektorze ${g.name} · ` : `${g.name} · `) : '') + tgt.t + (h ? '' : ' · strzałka od północy') : pos.lat == null ? 'czekam na pozycję GPS' : 'bez akcji — strzałka pojawi się po dołączeniu';
+  pocketEl.querySelector('.pk-q').textContent = qn ? `Kolejka · ${qn}` : 'Wszystko wysłane';
+  pocketEl.querySelector('.pk-q').className = 'pk-q' + (qn ? ' warn' : '');
+}
+function pocketOpen() {
+  if (pocketOn) return;
+  pocketOn = true; document.body.classList.add('pocket');
+  pocketEl = document.createElement('div'); pocketEl.id = 'pocket'; pocketEl.setAttribute('role', 'dialog'); pocketEl.setAttribute('aria-label', 'Tryb kieszeniowy');
+  pocketEl.innerHTML = `<div class="pk-top"><span class="pk-azs"></span><button class="btn small" id="pkComp">Kompas</button></div>
+    <div class="pk-az" aria-label="Azymut marszu"></div>
+    <svg class="pk-arr" viewBox="-50 -50 100 100" width="190" height="190" aria-hidden="true"><path d="M0 -44 L22 18 L0 6 L-22 18 Z" fill="currentColor"/></svg>
+    <div class="pk-d"></div><div class="pk-t"></div><div class="pk-q"></div>
+    <div class="pk-exit">Przytrzymaj ekran 1 s, aby wrócić do mapy</div>`;
+  document.body.appendChild(pocketEl);
+  pocketEl.querySelector('#pkComp').onclick = async (e) => { e.stopPropagation(); const ok = await startCompass(); toast(ok ? 'Kompas włączony' : 'Brak zgody na kompas', 2000); pocketDraw(); };
+  let hold = null;
+  const down = (e) => { if (e.target.closest('button')) return; hold = setTimeout(pocketClose, 1000); };
+  const up = () => clearTimeout(hold);
+  pocketEl.addEventListener('pointerdown', down); pocketEl.addEventListener('pointerup', up); pocketEl.addEventListener('pointercancel', up); pocketEl.addEventListener('pointerleave', up);
+  startCompass().catch(() => {});
+  pocketDraw(); pocketIv = setInterval(pocketDraw, 1000);
+  navigator.vibrate?.(60);
+}
+function pocketClose() {
+  pocketOn = false; clearInterval(pocketIv); document.body.classList.remove('pocket');
+  if (pocketEl) pocketEl.remove(); pocketEl = null;
+  navigator.vibrate?.([40, 60, 40]);
+  setTimeout(() => { if (map) { map.invalidateSize?.(); map.gl?.resize?.(); } }, 50);
 }
 /* ---------- trackery zewnętrzne: Traccar / OsmAnd i Garmin inReach przez serwer MeSAR ---------- */
 function extCard() {
@@ -3924,6 +4021,8 @@ function bind() {
   if ($('netSave')) $('netSave').onclick = () => { setNet(true, $('netUrlIn').value); toast('Adres serwera zapisany', 2000); render(true); };
   if ($('meBtn')) $('meBtn').onclick = centerMe;
   if ($('qBtn')) $('qBtn').onclick = () => queueSheet().catch(() => {});
+  if ($('courseBtn')) $('courseBtn').onclick = () => toggleCourse();
+  if ($('pocketBtn')) $('pocketBtn').onclick = () => pocketOpen();
   if ($('rptLoad')) $('rptLoad').onclick = () => act(async () => { rptList = (await loadRepeaters()).filter((c) => /mesar/i.test(c.name)); render(true); });   // tylko przekaźniki MeSAR
   if ($('rptPing')) $('rptPing').onclick = () => act(async () => { await pingCar(); render(true); });
   if ($('rptClear')) $('rptClear').onclick = () => { setCarRpt(null); pushSarVars(me.id, me.team); render(true); };
@@ -3957,6 +4056,7 @@ function bind() {
   if ($('mapyKeySave')) $('mapyKeySave').onclick = () => { store.set('mapyKey', $('mapyKey').value.trim()); toast('Klucz Mapy.com zapisany', 2000); render(true); };
   if ($('bdotBody')) { if (bdotSt) bdotDraw(); if (!bdotSt || Date.now() - bdotAt > 30000) bdotLoad(); }
   if ($('glMapChk')) $('glMapChk').onchange = () => { store.set('glMap', $('glMapChk').checked); location.reload(); };
+  if ($('steepChk')) $('steepChk').onchange = () => store.set('steepOn', $('steepChk').checked);
   if ($('rescVecChk')) $('rescVecChk').onchange = () => { store.set('rescVec', $('rescVecChk').checked); location.reload(); };
   if ($('offClear')) $('offClear').onclick = () => act(async () => { if (!confirm('Usunąć wszystkie zapisane kafelki map?')) return; await tileClear(); offN = 0; render(true); });
   if ($('offGet')) $('offGet').onclick = () => act(async () => {

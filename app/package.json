@@ -5,7 +5,7 @@
   "description": "MeSAR — koordynacja poszukiwań OSP przez sieć MeshCore (Capacitor, Android + iOS + web)",
   "type": "module",
   "scripts": {
-    "test": "node tests/sarproto.test.mjs && node tests/teren.test.mjs",
+    "test": "node tests/sarproto.test.mjs && node tests/teren.test.mjs && node tests/steep.test.mjs && node tests/maptools.test.mjs",
     "smoke": "python3 tests/smoke_demo.py",
     "sync": "cap sync"
   },

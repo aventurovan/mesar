@@ -60,6 +60,23 @@ with sync_playwright() as p:
     light_bg = r.evaluate(bg); assert r.evaluate("document.documentElement.dataset.basemap") == 'photo'
     assert light_bg and light_bg != dark_bg, (light_bg, dark_bg)
     r.screenshot(path=f'{OUT}/paczka_ratownik_dzien.png')
+    # Course-Up: kierunek z kompasu obraca mapę; tryb kieszeniowy
+    r.evaluate("import('./js/sar.js').then((s) => s.setMyPos({ lat: %f, lon: %f, acc: 5 }))" % (pk['c'][0], pk['c'][1]))
+    r.click('#courseBtn'); r.wait_for_timeout(400)
+    assert r.evaluate("JSON.parse(localStorage.getItem('mesar.orient'))") == 'course'
+    r.evaluate("(() => { const e = new Event('deviceorientationabsolute'); Object.assign(e, { absolute: true, alpha: 270 }); window.dispatchEvent(e); })()"); r.wait_for_timeout(900)
+    brg = r.evaluate("window.mesarMap.gl.getBearing()"); assert abs(((brg - 90) + 180) % 360 - 180) < 3, brg
+    r.screenshot(path=f'{OUT}/course_up.png')
+    r.evaluate("import('./js/sar.js').then((s) => { const p = s.pos, d = 0.002; s.A.sectors.set(7, { no: 7, points: [{ lat: p.lat - d, lon: p.lon - d }, { lat: p.lat - d, lon: p.lon + 0.0005 }, { lat: p.lat + d, lon: p.lon + 0.0005 }, { lat: p.lat + d, lon: p.lon - d }] }); s.A.mySector = 7; })")
+    r.click('#pocketBtn'); r.wait_for_selector('#pocket'); r.wait_for_timeout(1200)
+    assert r.inner_text('#pocket .pk-az') == '90°', r.inner_text('#pocket .pk-az')
+    assert 'Wszystko wysłane' in r.inner_text('#pocket')
+    t = r.inner_text('#pocket'); assert 'w sektorze S-07' in t and 'do krawędzi' in t and '36 m' in t, t
+    assert r.evaluate("getComputedStyle(document.getElementById('map')).visibility") == 'hidden'
+    r.screenshot(path=f'{OUT}/kieszen.png')
+    box = r.locator('#pocket .pk-d').bounding_box(); r.mouse.move(box['x'] + 5, box['y'] + 5); r.mouse.down(); r.wait_for_timeout(1300); r.mouse.up(); r.wait_for_timeout(300)
+    assert r.locator('#pocket').count() == 0, 'tryb kieszeniowy nie zamknął się'
+    r.click('#courseBtn'); r.wait_for_timeout(600); assert abs(r.evaluate("window.mesarMap.gl.getBearing()")) < 1
     # ponownie: już w telefonie
     r.evaluate("location.hash = ''"); assert errs == [], errs
     print('PACZKA MISJI OK', hits)
