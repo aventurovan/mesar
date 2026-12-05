@@ -18,10 +18,10 @@ Warstwa aplikacyjna SAR wspólna dla aplikacji MeSAR, firmware MeSAR RPT (Wio Tr
 ### 1.2 Tryb awaryjny: preset SF9
 
 - Gdy teren jest zbyt trudny dla SF6, dowódca przełącza wszystkie radia akcji na osobny preset (ramka PRZEŁĄCZ PRESET, rozdz. 5).
-- Propozycja: **869,432 MHz · BW 62,5 kHz · SF9 · CR 4/5**.
+- **Zatwierdzone 5.12.2026: 869,432 MHz · BW 62,5 kHz · SF9 · CR 4/5.**
   - Podpasmo 869,40–869,65 MHz: do 500 mW ERP, duty cycle 10%.
   - Odstęp ok. 125 kHz od MeshCore 869,618 MHz (sieci SF7 i SF8).
-  - **Do sprawdzenia:** bramki LoRaWAN systemu SOiA (KG PSP, Milesight UG67 przy każdej remizie) nadają downlinki RX2 standardowo na 869,525 MHz SF9 BW125 (869,4625–869,5875). Nasz kanał styka się z tym zakresem. Przed zatwierdzeniem trzeba ustalić konfigurację RX2 w SOiA.
+  - (sprawdzone i zaakceptowane przez Pawła 5.12.2026) bramki LoRaWAN systemu SOiA (KG PSP, Milesight UG67 przy każdej remizie) nadają downlinki RX2 standardowo na 869,525 MHz SF9 BW125 (869,4625–869,5875). Nasz kanał styka się z tym zakresem. Przed zatwierdzeniem trzeba ustalić konfigurację RX2 w SOiA.
 - Czas nadawania pakietu ok. 40 B: ok. 0,58 s (CR 4/5), ok. 0,8 s (CR 4/8). W trybie SF9 pozycja co 1–2 min.
 
 ### 1.3 Uprawnienia: kto co przekazuje

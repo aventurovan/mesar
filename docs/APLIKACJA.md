@@ -705,7 +705,7 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 ## Firmware companion 0.9.0 (5.12.2026, wieczór) — zrobione
 - M1: przy włączaniu logo MeSAR i „MeSAR · fw 0.9.0” zamiast „Loading…” (Wio: napis „MeSAR” i wersja). Ekran główny bez kółka ze strzałką: „AKCJA 777” + status, nazwa akcji (zmienna `sar_name` z telefonu), „do bazy 1,2 km SW”, „radio 3 min · tel. ok”.
 - M1: **● krótko na ekranie głównym = „Twój sektor”** (● 3 s dalej SOS): S-xx i zespół (nazwa z ramki ZESPÓŁ), POZA SEKTOREM / JESTEŚ W SEKTORZE, strzałka do sektora (w ruchu względem marszu z GPS, w miejscu strona świata), odległość do sektora albo do granicy — liczone w radiu co 15 s. ▼ = wróć.
-- Teksty „baza” zamiast „wóz” na ekranach radia. SF9 i region SAR — w kolejnym wydaniu (czekają na częstotliwość i nazwę regionu).
+- Teksty „baza” zamiast „wóz” na ekranach radia. SF9 i region SAR — w kolejnym wydaniu (częstotliwość SF9 zatwierdzona; region czeka na nazwę).
 
 ## Do następnego wydania firmware (zbiorczo)
 - **Tryb awaryjny SF9** (zaplanowane 5.12.2026, wszystkie urządzenia LoRa MeSAR: M1, Wio, XIAO, RAK repeater, przekaźnik wozu):
@@ -714,7 +714,7 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
   - **powrót na SF6** (ustalone 5.12.2026): (1) przycisk dowódcy „Wróć na SF6” — ramka nadawana kilka razy jeszcze na SF9, radia przełączają się razem po ok. 10 s, potem „Ping wszystkich” na SF6; (2) telefon ratownika z internetem wie, na jakim presecie jest wóz, i przestawia radio przez Bluetooth (w obie strony); (3) automatycznie: **10 min ciszy na SF9 → SF6**, koniec akcji → SF6, po restarcie SF6, chyba że akcja trwa i przełączenie było w ostatnich 2 h; (4) ręcznie: „Preset: SF6 / SF9” w ustawieniach radia ratownika (M1, Wio) **i** u dowódcy;
   - **bez** przypominania wozu na SF6 (wóz nie przeskakuje okresowo na SF6) — decyzja 5.12.2026;
   - aplikacja: przycisk „Tryb awaryjny SF9” z potwierdzeniem, stan presetu przy każdym radiu w Łączności;
-  - **przed wdrożeniem:** zatwierdzić częstotliwość (propozycja 869,432 MHz; sprawdzić RX2 bramek SOiA na 869,525 MHz).
+  - częstotliwość **zatwierdzona 5.12.2026: 869,432 MHz · BW 62,5 kHz · SF9 · CR 4/5**.
 - **Region (scope) SAR** — patrz niżej „Regiony”: companiony wysyłają ramki akcji z kodem regionu, przekaźniki OSP mają ten region dopisany.
 
 ## Regiony (scope) MeshCore — ustalenia 5.12.2026
