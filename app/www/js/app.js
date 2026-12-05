@@ -439,7 +439,7 @@ function ensureMap(el) {
   if (GL_MAP && map.gl) glGuard(map);
   if (GL_MAP) { if (me.isCmd && innerWidth >= 900 && store.get('gl3d', false)) map.set3D(true); }   // telefon dowódcy: 3D tylko na życzenie (menu Narzędzia)   // nowa mapa: dostęp z testów i konsoli; widok 3D zapamiętany
   if (map.getBearing) map.on('rotate', () => { const ic = document.getElementById('northIc'); if (ic) ic.style.transform = `rotate(${-map.getBearing()}deg)`; const b = ic && ic.closest('button'); if (b) b.classList.toggle('on', Math.abs(map.getBearing()) > 1 || map.gl.getPitch() > 1); });
-  map.on('moveend', () => { if (me.isCmd && (drawPts || linePts || areaPts)) loadSnap(); });
+  map.on('moveend', () => { if (me.isCmd && (drawPts || linePts || areaPts)) loadSnap(); if (!me.isCmd && visOn('sektory')) updateMap(); });   // ratownik: etykieta własnego sektora idzie za widokiem
   map.on('click', (e) => {
     if (tropMode && me.isCmd) { tropMode = false; tropSheet({ lat: e.latlng.lat, lon: e.latlng.lng }); }
     else if (pointMode && me.isCmd) { pointMode = false; const b = $('ptBtn'); if (b) b.classList.remove('on'); pointSheet(null, { lat: e.latlng.lat, lon: e.latlng.lng }); }
@@ -720,6 +720,21 @@ function secMultiBar() {
   });
   el.querySelector('[data-smx]').onclick = secMultiClear;
 }
+/* najwyższy widoczny punkt wielokąta: wierzchołek pod nagłówkiem albo przecięcie z linią tuż pod nagłówkiem, z dala od przycisków z prawej */
+function visTop(pts, scr, m = 80, edge = false) {   // edge: lewy brzeg widocznego pasa (podpis rozwija się w prawo, nad przyciskami)
+  const r = map.getContainer().getBoundingClientRect(), ot = document.querySelector('.ov-top'), orr = document.querySelector('.ov-right .ibtn, .ov-right button');
+  const y0 = (ot ? Math.max(0, ot.getBoundingClientRect().bottom - r.top) : 0) + 64, xMin = m, xMax = (edge || !orr ? r.width : orr.getBoundingClientRect().left - r.left) - m;
+  const P = pts.map(scr), best = P.filter((q) => q.y >= y0 && q.y <= r.height - 40 && q.x >= xMin && q.x <= xMax).sort((a, b) => a.y - b.y)[0];
+  const xs = [];
+  for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length]; if ((a.y - y0) * (b.y - y0) < 0) xs.push(a.x + ((y0 - a.y) * (b.x - a.x)) / (b.y - a.y)); }
+  xs.sort((a, b) => a - b);
+  let cut = null;
+  for (let i = 0; i + 1 < xs.length; i += 2) { const lo = Math.max(xs[i], xMin), hi = Math.min(xs[i + 1], xMax); if (hi > lo) { cut = { x: edge ? lo + 6 : (lo + hi) / 2, y: y0 }; break; } }
+  const q = edge ? cut : cut && (!best || best.y > y0 + 40) ? cut : best;
+  if (!q) return null;
+  const ll = map.containerPointToLatLng([q.x, q.y]);
+  return { lat: ll.lat, lon: ll.lng };
+}
 function drawSectors(mine) {
   for (const s of A.sectors.values()) {
     if (!s.points || s.points.length < 3) continue;
@@ -747,9 +762,17 @@ function drawSectors(mine) {
           mk.on('dragend', () => { if (!edit) edit = { status: s.status, team: s.team || 0 }; edit.points = cur.map((x) => ({ ...x })); renderSide(); });
         });
       }
-    } else if (isMine) {
-      const top = s.points.reduce((a, p) => (p.lat > a.lat ? p : a), s.points[0]);
-      tip(L.circleMarker([top.lat, top.lon], { radius: 0, opacity: 0 }).addTo(layers), `SEKTOR ${s.no} · ${(SECTOR_STATUS[s.status] || '').toUpperCase()}`, `ml ${SEC_CLS[s.status] || 'bad'}`, 'top', [0, -6]);
+    } else {
+      /* ratownik (5.12.2026): każdy sektor ma podpis „S-03 · zespół” w kolorze statusu; mój — wyróżniony, przy górnej krawędzi
+       * na ekranie (też przy obróconej mapie), żeby znacznik ratownika w środku go nie zasłaniał */
+      const scr = (p) => (map ? map.latLngToContainerPoint([p.lat, p.lon]) : { y: -p.lat });
+      let top = s.points.reduce((a, p) => (scr(p).y < scr(a).y ? p : a), s.points[0]);
+      if (isMine && map) top = visTop(s.points, scr) || top;   // własny sektor: przy górnej krawędzi WIDOCZNEJ części (pod nagłówkiem), nie poza ekranem
+      const st = (SECTOR_STATUS[s.status] || '').toLowerCase(), c2 = ss ? ss.c : col;
+      if (isMine) tip(L.circleMarker([top.lat, top.lon], { radius: 0, opacity: 0, interactive: false }).addTo(layers), `<div class="seclab mysec" style="border-color:${c2}"><b>${esc(secName(s.no))} · MÓJ</b><span>${esc(st)}</span></div>`, 'mlbox seclabw', 'top', [0, -4]);
+      else if (map && (() => { const c = map.latLngToContainerPoint(pg.getBounds().getCenter()), orr = document.querySelector('.ov-right .ibtn, .ov-right button'), r = map.getContainer().getBoundingClientRect(); return orr && c.x > orr.getBoundingClientRect().left - r.left - 60; })() && (top = visTop(s.points, scr, 4, true)))   // środek pod przyciskami z prawej — podpis w widocznej części
+        tip(L.circleMarker([top.lat, top.lon], { radius: 0, opacity: 0, interactive: false }).addTo(layers), `<div class="seclab sm" style="border-color:${c2}"><b>${esc(secName(s.no))}${s.team ? ' · ' + esc(teamName(s.team)) : ''}</b></div>`, 'mlbox seclabw', 'right', [0, 0]);
+      else tip(pg, `<div class="seclab sm" style="border-color:${c2}"><b>${esc(secName(s.no))}${s.team ? ' · ' + esc(teamName(s.team)) : ''}</b></div>`, 'mlbox seclabw', 'center', [0, 0]);
     }
   }
 }
@@ -1218,7 +1241,7 @@ function scrMapaR() {
     </div>
     <div class="ov-right">${themeBtn()}${GL_MAP ? `<button class="ibtn ${orientCourse() ? 'on' : ''}" id="courseBtn" aria-label="${orientCourse() ? 'Kierunek marszu u góry — przełącz na północ' : 'Północ u góry — przełącz na kierunek marszu'}"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${orientCourse() ? '<path d="M12 3l6 16-6-4-6 4z"/>' : '<circle cx="12" cy="12" r="9"/><path d="M12 5l3 8h-6z" fill="currentColor"/><text x="12" y="21" font-size="6" text-anchor="middle" fill="currentColor" stroke="none">N</text>'}</svg></button>` : ''}<button class="ibtn" id="pocketBtn" aria-label="Tryb kieszeniowy (bez mapy)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 7v6M9.5 10.5L12 13l2.5-2.5"/></svg></button><button class="ibtn" id="meBtn" aria-label="Centruj na mnie">${svg(IC.me)}</button><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button></div>
     <div class="ov-bottom">
-      <div class="row between"><div class="col"><div class="t16">${esc(myTeamTxt())} · ${A.myStatus === REPORT.ST_SEARCHING && A.mySector ? 'Sprawdzanie sektora ' + A.mySector : esc(status) + (A.mySector ? ' · sektor ' + A.mySector : '')}</div><div class="t12 muted">${esc(myTeamLine())}${sec ? ' · pokrycie ' + pct + '%' : ''}</div>${taskLine()}</div>${sec ? `<div class="prog"><div style="width:${pct}%"></div></div>` : ''}</div>
+      <div class="row between"><div class="col"><div class="t16">${esc(myTeamTxt())} · ${A.myStatus === REPORT.ST_SEARCHING && A.mySector ? 'Sprawdzanie ' + secName(A.mySector) : esc(status) + (A.mySector ? ' · ' + secName(A.mySector) : '')}${A.mySector && A.sectors.get(A.mySector) ? ` <span class="muted" style="font-weight:600">(sektor ${esc((SECTOR_STATUS[A.sectors.get(A.mySector).status] || '').toLowerCase())})</span>` : ''}</div><div class="t12 muted">${esc(myTeamLine())}${sec ? ' · pokrycie ' + pct + '%' : ''}</div>${taskLine()}</div>${sec ? `<div class="prog"><div style="width:${pct}%"></div></div>` : ''}</div>
       <div class="row" style="align-items:stretch">
         <button class="btn tint grow" data-rep="${REPORT.CLUE}">Znalezisko</button>
         <button class="btn tint grow" data-rep="${REPORT.NEED_HELP}">Wsparcie</button>

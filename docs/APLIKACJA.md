@@ -677,6 +677,12 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - Sprawdzone na prawdziwych kafelkach (makieta `?b3dop=0.3&ter=1&trk=1`): przezroczystość działa z terenem i bez — ślad widać przez bryły.
 - Ślad cyjan przy rzekach: w ciemnych stylach (MeSAR noc, Jak OSM noc, Turystyczna noc) cieki i rowy ciemniejsze (`waterLine` #2b6596 / #35698f), a ciemna obwódka śladu grubsza (6–7 px).
 
+## Podpisy sektorów u ratownika, kolejność warstw 3D — 5.12.2026 (wieczór)
+- Ratownik widzi podpis każdego sektora „S-03 · zespół” (mały, w kolorze statusu). Własny: duży „S-04 · MÓJ / status” przy górnej krawędzi **widocznej** części sektora, tuż pod nagłówkiem (`visTop` w app.js) — przelicza się po każdym przesunięciu mapy. Podpis obcego sektora, którego środek wypada pod przyciskami z prawej, przesuwa się na lewy brzeg widocznego pasa.
+- Dolny pasek ratownika: „STP-01 · W gotowości · S-04 (sektor przeszukany)”. Nazewnictwo wszędzie `secName()` → S-xx.
+- `.mapfull { isolation: isolate }` — znaczniki mapy (z-index 1400) nie wychodzą ponad paski ratownika.
+- 3D (glmap.js): warstwy podkładu wstawiane POD `bud3d` (`_baseBefore`), podpisy (symbol) NAD nim. Wcześniej po zmianie stylu/przezroczystości tło i lasy lądowały nad bryłami i budynki znikały. W 3D płaskie budynki są widoczne tylko poniżej z15 (`setLayerZoomRange`), od z15 bryły.
+
 ## Do następnego wydania firmware (zbiorczo)
 - **Stan akcji przez Bluetooth** (zgłoszone 5.12.2026: M1 nie pokazał akcji, choć aplikacja była w akcji): aplikacja wysyła już
   zmienne `sar_act:<nr akcji>` (0 = brak) i `sar_base:<lat>,<lon>` przy połączeniu i przy każdej zmianie akcji. Firmware (Wio, M1)

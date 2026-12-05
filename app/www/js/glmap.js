@@ -119,7 +119,7 @@ export class GLMap {
       if (!gl.getSource('bud3d')) gl.addSource('bud3d', { type: 'vector', tiles: [U.bdot], minzoom: 8, maxzoom: 15 });
       if (styleOpts().bud3d === false) { if (gl.getLayer('bud3d')) gl.removeLayer('bud3d'); } else if (!gl.getLayer('bud3d')) gl.addLayer({ id: 'bud3d', type: 'fill-extrusion', source: 'bud3d', 'source-layer': 'budynki', minzoom: 15, paint: {   // od z15 i pełne krycie (półprzezroczyste bryły rysują się dodatkowym przejściem)
         'fill-extrusion-color': styleOpts().bldg3d || BLDG3D_DEFAULT, 'fill-extrusion-opacity': 1 - Math.min(90, styleOpts().bld3dOp || 0) / 100, 'fill-extrusion-base': 0,
-        'fill-extrusion-height': ['*', 3.2, ['max', 1, ['to-number', ['coalesce', ['get', 'kond'], 1], 1]]] } }, this._before());
+        'fill-extrusion-height': ['*', 3.2, ['max', 1, ['to-number', ['coalesce', ['get', 'kond'], 1], 1]]] } }, ((gl.getStyle().layers || []).find((x) => x.type === 'symbol' && /^v\d+-/.test(x.id)) || {}).id || this._before());   // pod napisami podkładu
       if (gl.getLayer('bud3d')) gl.setPaintProperty('bud3d', 'fill-extrusion-color', styleOpts().bldg3d || BLDG3D_DEFAULT); if (gl.getLayer('bud3d')) gl.setPaintProperty('bud3d', 'fill-extrusion-opacity', 1 - Math.min(90, styleOpts().bld3dOp || 0) / 100);   // zmiana koloru z panelu stylu
       gl.setTerrain({ source: 'dem3d', exaggeration: 1.4 });
       gl.setMaxPitch(Math.min(85, Math.max(45, +styleOpts().pitch3d || 60))); this._flatBld(true);   // nachylenie z panelu stylu: 60° (mniej kafelków) … 85° (widać horyzont); płaskie budynki pod bryłami 3D niepotrzebne
@@ -135,7 +135,15 @@ export class GLMap {
     this.fire('rotate');
     return this;
   }
-  _flatBld(hide) { for (const l of this.gl.getStyle().layers || []) if (/-budynki(-obrys)?$/.test(l.id)) this.gl.setLayoutProperty(l.id, 'visibility', hide && this.gl.getLayer('bud3d') ? 'none' : 'visible'); }
+  /* płaskie budynki pod bryłami 3D: w 3D tylko poniżej z15 (bryły są od z15) — wyżej znikają, żeby nie rysować podwójnie.
+   * (5.12.2026: wcześniej ukrywane całkiem — poniżej z15 nie było wtedy żadnych budynków) */
+  _flatBld(hide) {
+    const on = hide && this.gl.getLayer('bud3d');
+    for (const l of this.gl.getStyle().layers || []) if (/-budynki(-obrys)?$/.test(l.id)) {
+      const ly = this.gl.getLayer(l.id); this.gl.setLayoutProperty(l.id, 'visibility', 'visible');
+      this.gl.setLayerZoomRange(l.id, ly.minzoom || 0, on ? 15 : 24);
+    }
+  }
   getBearing() { return this.gl.getBearing(); }
   resetNorth() { this.gl.easeTo({ bearing: 0, pitch: 0, duration: 400 }); return this; }
   /* ---------- podkład i nakładki: te same warstwy co w Leaflet (maps.js applyLayers), tu zamieniane na źródła MapLibre ---------- */
@@ -147,12 +155,14 @@ export class GLMap {
     else if (l instanceof L.ImageOverlay) this._image(l);
   }
   _before() { return this.gl.getLayer('s-fill') ? 's-fill' : undefined; }
+  /* podkład i nakładki rastrowe idą POD bryły 3D — inaczej po zmianie stylu albo podkładu w trakcie 3D nowe warstwy (tło, lasy) przykrywały budynki */
+  _baseBefore() { return this.gl.getLayer('bud3d') ? 'bud3d' : this._before(); }
   _dropGpu(l) { for (const id of (l.__glIds || []).slice().reverse()) if (this.gl.getLayer(id)) this.gl.removeLayer(id); for (const id of l.__glSrc || []) if (this.gl.getSource(id)) this.gl.removeSource(id); l.__glIds = []; l.__glSrc = []; }
   _vectorBase(l) {
     const U = glUrls(), st = bdotStyleFor(l.__glBaseDef, { tiles: U.bdot, dem: U.dem, glyphs: U.glyphs }).style, p = 'v' + (l.__glId ||= ++seq) + '-';
     l.__glIds = []; l.__glSrc = [];
     for (const [k, src] of Object.entries(st.sources)) { this.gl.addSource(p + k, src); l.__glSrc.push(p + k); }
-    for (const x of st.layers) { const id = p + x.id; this.gl.addLayer({ ...x, id, ...(x.source ? { source: p + x.source } : {}) }, this._before()); l.__glIds.push(id); }
+    for (const x of st.layers) { const id = p + x.id; this.gl.addLayer({ ...x, id, ...(x.source ? { source: p + x.source } : {}) }, x.type === 'symbol' ? this._before() : this._baseBefore()); l.__glIds.push(id); }   // napisy nad bryłami
     if (this._3d) this._flatBld(true);   // nowy styl podkładu w trakcie 3D
   }
   _tiles(l) {   // L.TileLayer (XYZ, WMS, CachedXYZ/CachedWMS z maps.js) → źródło rastrowe
@@ -168,7 +178,7 @@ export class GLMap {
     const fb = o.fallback && BASES[o.fallback] ? glUrls().raster(BASES[o.fallback]) : null;
     const tiles = cached ? url.replace(/^https?:/, 'mesar:') + (fb ? '#fb=' + fb.replace(/^mesar:/, 'https:').split('#')[0] : '') : url;
     this.gl.addSource(id, { type: 'raster', tiles: [tiles], tileSize: 256, maxzoom: o.maxNativeZoom || o.maxZoom || 19, ...(o.bounds ? {} : {}) });
-    this.gl.addLayer({ id, type: 'raster', source: id, ...(o.minZoom ? { minzoom: Math.max(0, o.minZoom - Z) } : {}), paint: { 'raster-opacity': o.opacity ?? 1, 'raster-fade-duration': 0, ...(o.dark ? DARK_RASTER : o.blend && document.documentElement.dataset.basemap === 'dark' ? BLEND_RASTER : {}) } }, this._before());
+    this.gl.addLayer({ id, type: 'raster', source: id, ...(o.minZoom ? { minzoom: Math.max(0, o.minZoom - Z) } : {}), paint: { 'raster-opacity': o.opacity ?? 1, 'raster-fade-duration': 0, ...(o.dark ? DARK_RASTER : o.blend && document.documentElement.dataset.basemap === 'dark' ? BLEND_RASTER : {}) } }, this._baseBefore());
     l.__glIds = [id]; l.__glSrc = [id];
     l.fire('loading'); this.gl.once('idle', () => l.fire('load'));   // jak Leaflet: koniec wczytywania kafelków (podgląd wydruku czeka na „load”)
     l.setOpacity = (v) => { o.opacity = v; if (this.gl.getLayer(id)) this.gl.setPaintProperty(id, 'raster-opacity', v); return l; };
@@ -362,7 +372,7 @@ export class GLMap {
     const b = l.getBounds(), id = 'img-' + (l.__glId ||= ++seq); l.__glIds = [id]; l.__glSrc = [id];
     if (this.gl.getSource(id)) return;
     this.gl.addSource(id, { type: 'image', url: l._url, coordinates: [[b.getWest(), b.getNorth()], [b.getEast(), b.getNorth()], [b.getEast(), b.getSouth()], [b.getWest(), b.getSouth()]] });
-    this.gl.addLayer({ id, type: 'raster', source: id, paint: { 'raster-opacity': l.options.opacity ?? 1, 'raster-fade-duration': 0, 'raster-resampling': 'nearest' } }, 's-fill');
+    this.gl.addLayer({ id, type: 'raster', source: id, paint: { 'raster-opacity': l.options.opacity ?? 1, 'raster-fade-duration': 0, 'raster-resampling': 'nearest' } }, this._baseBefore());
   }
 }
 export const glMap = (el, opts) => new GLMap(el, opts);
