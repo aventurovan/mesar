@@ -90,7 +90,9 @@ def collect(woj, pows, tmp, gpkg, report):
                     cols = ', '.join(f'"{f}" AS {s}' for f, s in sel)
                     sql = f'SELECT "{geom}", \'{k}\' AS k{", " + cols if cols else ""} FROM "{lay}"'
                     first = not os.path.exists(gpkg)
-                    r = sh(['ogr2ogr', *(['-f', 'GPKG'] if first else ['-update', '-append']), gpkg, src, '-nln', tgt, '-t_srs', 'EPSG:4326',
+                    # -addfields: pierwsza warstwa źródłowa ustala kolumny celu; bez niego kat i klasa dróg (OT_SKDR) gubiły się, gdy
+                    # pierwsza do „komunikacja” trafiła warstwa bez tych pól (poprawka 5.12.2026)
+                    r = sh(['ogr2ogr', *(['-f', 'GPKG'] if first else ['-update', '-append', '-addfields']), gpkg, src, '-nln', tgt, '-t_srs', 'EPSG:4326',
                             '-nlt', 'PROMOTE_TO_MULTI', '-skipfailures', '-dialect', 'SQLite', '-sql', sql], check=False)
                     if r.returncode: print(f'  {p} {lay}: {r.stderr.strip()[:200]}', file=sys.stderr, flush=True)
                     else: n += 1
@@ -103,6 +105,10 @@ def stats(gpkg, report):
         cols = sh(['ogrinfo', '-so', gpkg, tgt], check=False).stdout
         if 'Feature Count' not in cols: continue
         has_r = re.search(r'^rodzaj:', cols, re.M)
+        if tgt == 'komunikacja' and re.search(r'^klasa:', cols, re.M):
+            kq = f'SELECT k, klasa AS r, COUNT(*) AS n FROM {tgt} GROUP BY k, r ORDER BY k, n DESC'
+            out = sh(['ogrinfo', '-q', gpkg, '-dialect', 'SQLite', '-sql', kq], check=False).stdout
+            print('klasy dróg:', ' '.join(out.split())[:1500], flush=True)
         q = f'SELECT k, {"rodzaj" if has_r else "NULL"} AS r, COUNT(*) AS n FROM {tgt} GROUP BY k, r ORDER BY k, n DESC'
         rows = []
         for ln in sh(['ogrinfo', '-q', '-dialect', 'SQLite', '-sql', q, gpkg], check=False).stdout.split('OGRFeature')[1:]:
