@@ -25,7 +25,7 @@ import { gps, G, startPhone, setMode as setGpsMode, enableWioGps, openSettings, 
 import { store, esc, ago, distBearing, fmtDist } from './util.js';
 import { exportMyGpx, exportAllGpx, exportReport, exportTaskCard, exportTeamCard } from './export.js';
 import { glMap } from './glmap.js';
-import { setRescVec, rescVecOn, bdotCovers, BASES, makeTileLayer, OVERLAYS, mapCfg, setMapCfg, mapyKey, applyLayers, setSimpleMaps, overlaysFor, overlayOpacity, overlayHasOpacity, OVERLAY_GROUPS, ASPECT_LEGEND, DOLY_LEGEND, elevAt, tileCount, tileClear, downloadArea, estimateTiles, OFFLINE_KEYS, SLOPE_LEGEND, userLayers, addUserLayer, removeUserLayer, parseGeoFile , getText } from './maps.js';
+import { setRescVec, rescVecOn, bdotCovers, baseForTheme, BASES, makeTileLayer, OVERLAYS, mapCfg, setMapCfg, mapyKey, applyLayers, setSimpleMaps, overlaysFor, overlayOpacity, overlayHasOpacity, OVERLAY_GROUPS, ASPECT_LEGEND, DOLY_LEGEND, elevAt, tileCount, tileClear, downloadArea, estimateTiles, OFFLINE_KEYS, SLOPE_LEGEND, userLayers, addUserLayer, removeUserLayer, parseGeoFile , getText } from './maps.js';
 import { net, NS, netSend, netOn, startNet, stopNet, setNet, netUrl, netEnabled } from './net.js';
 import { loadConditions, lastConditions, windChill, dirName, sunInfo } from './imgw.js';
 import { loadMeteo, lastMeteo, nowRow, next as meteoNext, bsp, BSP_LVL, wmo } from './meteo.js';
@@ -167,6 +167,10 @@ function applyTheme() {
   const was = document.documentElement.dataset.theme;
   document.documentElement.dataset.theme = t;
   if (was && was !== t && !me.isCmd && map && rescVecOn()) applyMapLayers();   // ratownik: mapa dzienna (jasna) ↔ nocna
+  if (was && was !== t && me.isCmd) {   // dowódca: podkład zapamiętany dla motywu (jasny w dzień nie zostaje na noc)
+    const cfg = mapCfg(), nb = baseForTheme(t, cfg.base);
+    if (nb !== cfg.base) { store.set('mapcfg', { ...cfg, base: nb }); if (map) applyMapLayers(); }
+  }
   document.querySelector('meta[name=theme-color]').content = t === 'dzien' ? '#ffffff' : '#000000';
 }
 setInterval(applyTheme, 60000);
@@ -598,10 +602,7 @@ function drawSectors(mine) {
     const pg = ss ? L.polygon(shape.map((p) => [p.lat, p.lon]), { color: sel ? cssv('--text') : ss.c, weight: sel ? 3.5 : ss.w, opacity: sel ? 1 : ss.o, dashArray: ss.d, fillColor: ss.c, fillOpacity: ss.f }).addTo(layers)
       : L.polygon(shape.map((p) => [p.lat, p.lon]), { color: sel ? cssv('--text') : col, weight: sel ? 3 : 2, dashArray: dashed ? '7 6' : null, fillColor: col, fillOpacity: s.status === 5 ? 0.35 : 0.13 }).addTo(layers);
     if (ss && s.status === 1 && !sel) hatchFill(pg);
-    if (sel && me.isCmd && dtab === 'sektory' && !drawPts && !linePts) for (const nb of secNeighbours(s)) {
-      const mk = L.marker([nb.at.lat, nb.at.lon], { zIndexOffset: 1300, icon: L.divIcon({ className: '', iconSize: [150, 26], iconAnchor: [75, 13], html: `<button class="mergebtn">Połącz ${esc(secName(s.no))} + ${esc(secName(nb.no))}</button>` }) }).addTo(layers);
-      mk.on('click', (e) => { L.DomEvent.stop(e); $('side')?.querySelector(`[data-merge="${nb.no}"]`)?.click(); });
-    }
+    /* przyciski „Połącz S-xx + S-yy” na mapie usunięte 5.12.2026 (zasłaniały mapę) — łączenie zostaje w panelu sektora */
     if (me.isCmd) {
       pg.on('click', (e) => { if (drawPts || linePts || areaPts || measPts || pointMode || tropMode || celAdd || (dtab === 'teren' && TR.pick) || !MAPTABS.includes(dtab)) return; L.DomEvent.stop(e); if (dtab === 'sektory') { selSector = s.no; edit = null; render(true); } secPopup(s.no, e.latlng); });
       const sb = map ? pg.getBounds() : null, sw = sb ? Math.abs(map.latLngToLayerPoint(sb.getNorthEast()).x - map.latLngToLayerPoint(sb.getSouthWest()).x) : 999;
@@ -974,7 +975,7 @@ function updateMap() {
   if (visMapTab() && visOn('saria')) drawSaria(true);
   if (me.isCmd && (dtab === 'cele' || (oneMap() && visOn('cele')))) drawCele();
   // jedna mapa dowódcy: wszystkie tryby (Ludzie, Sektory, Tropy, Pokrycie, Dziennik) rysują to samo — o tym, co widać, decydują ptaszki „na mapie”
-  if (oneMap() && store.get('ringsOn', true)) drawLkp(true);
+  if (oneMap()) drawLkp(true, store.get('ringsOn', true));
   if (visOn('sektory')) drawSectors(!me.isCmd);
   if (oneMap() && visOn('pokrycie') && !RP.on) drawCovTracks();
   if (me.isCmd && dtab === 'mapa' && RP.on) { drawReplay(); return; }
@@ -1787,9 +1788,9 @@ function drawSaria(light) {
   const pls = planPls(); if (pls) L.circleMarker([pls.lat, pls.lon], { radius: 8, color: '#fff', weight: 3, fillColor: cssv('--acc'), fillOpacity: 1 }).addTo(layers).bindTooltip(`SARIA: PLS${pls.time ? ' · ' + hhmm(Date.parse(pls.time)) : ''}`, { className: 'mlbox' });
 }
 /* pierścienie ISRID wokół ostatniego znanego miejsca; light = na mapie akcji (cienkie, bez dopasowania widoku) */
-function drawLkp(light) {
+function drawLkp(light, rings = true) {   // LKP zawsze na mapie (od 5.12.2026); kręgi ISRID tylko z włączonymi „Kręgami”
   if (!wyw.lkp) return;
-  const p = [wyw.lkp.lat, wyw.lkp.lon], acc = cssv('--acc'), R = myRings();
+  const p = [wyw.lkp.lat, wyw.lkp.lon], acc = cssv('--acc'), R = rings ? myRings() : [];
   R.forEach((r, i) => {
     const c = L.circle(p, { radius: r, color: light ? MK.mg : acc, weight: light ? 1.5 : i === 1 ? 2.5 : 1.5, opacity: light ? 0.6 : 0.9, dashArray: light ? '2 6' : i === 1 ? null : '6 6', fill: !light && i < 2, fillColor: acc, fillOpacity: i === 0 ? 0.12 : 0.06, interactive: false }).addTo(layers);
     const ang = (-30 + i * 25) * Math.PI / 180; // etykiety pierścieni rozłożone po łuku, żeby się nie nakładały
@@ -3358,7 +3359,7 @@ function pMapDraw() {
   map = pMap; layers = pMapGroup; dtab = 'mapa';
   try {
     layers.clearLayers();
-    if (store.get('ringsOn', true)) drawLkp(true);
+    drawLkp(true, store.get('ringsOn', true));
     if (visOn('sektory')) drawSectors(false);
     if (visOn('slady')) for (const m of A.members.values()) if (m.id && m.track.length > 1) L.polyline(m.track.map((x) => [x[0], x[1]]), { color: kindCol(kindOf(m.id)), weight: 2, opacity: 0.7, interactive: false }).addTo(layers);
     if (visOn('punkty')) drawPoints();

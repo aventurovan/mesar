@@ -101,7 +101,20 @@ export async function bdotCovers(lat, lon) {
 /* ortofotomapa MeSAR (ortom) usunięta z serwera 4.12.2026 — zapisane ustawienia przenosimy na ortofotomapę Geoportalu */
 const OLD_BASE = { ortom: 'orto', bdotn: 'bdot', bdotc: 'bdot' };   // bdotn/bdotc: od 12.2026 ciemny wariant wektorowy; jasny = bdotd
 export const mapCfg = () => { const c = store.get('mapcfg', { base: 'osm', over: [] }); if (OLD_BASE[c.base]) c.base = OLD_BASE[c.base]; if (c.fav) c.fav = c.fav.map((k) => OLD_BASE[k] || k); return c; };
-export const setMapCfg = (c) => store.set('mapcfg', c);
+/* podkład pamiętany osobno dla motywu dziennego i nocnego (od 5.12.2026): wybór w dzień nie przechodzi na noc */
+const themeKey = () => (typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dzien' ? 'dzien' : 'noc');
+export const setMapCfg = (c) => {
+  const prev = store.get('mapcfg', null);
+  if (c && c.base && (!prev || prev.base !== c.base)) store.set('baseBy', { ...store.get('baseBy', {}), [themeKey()]: c.base });
+  store.set('mapcfg', c);
+};
+/** po zmianie motywu: podkład zapamiętany dla nowego motywu; w nocy bez zapamiętanego — jasny BDOT zamienia się na ciemny */
+export function baseForTheme(t, cur) {
+  const want = store.get('baseBy', {})[t];
+  if (want && BASES[want]) return want;
+  if (t === 'noc' && BASES[cur] && BASES[cur].light) return 'bdot';
+  return cur;
+}
 export const mapyKey = () => store.get('mapyKey', '');
 export const aipKey = () => store.get('openaipKey', '');
 

@@ -43,4 +43,15 @@ with sync_playwright() as p:
     assert c.evaluate("import('./js/maps.js').then((m) => { localStorage.setItem('mesar.mapcfg', JSON.stringify({ base: 'bdotc', over: [] })); return m.mapCfg().base; })") == 'bdot'
     assert c.evaluate("import('./js/maps.js').then((m) => m.BASES.bdot.variant)") == 'B'
     assert not errs, errs; c.close()
+    # podkład pamiętany dla motywu: jasny BDOT w dzień → w nocy ciemny, z powrotem jasny
+    c, errs = page(br, True, {'base': 'osmm', 'over': []})
+    c.evaluate("localStorage.setItem('mesar.theme', JSON.stringify('dzien'))"); c.click('[data-themetg]') if c.evaluate("document.documentElement.dataset.theme") != 'dzien' else None
+    c.wait_for_timeout(500)
+    c.evaluate("import('./js/maps.js').then((m) => m.setMapCfg({ ...m.mapCfg(), base: 'bdotd' }))")
+    c.click('[data-themetg]'); c.wait_for_timeout(800)
+    assert c.evaluate("document.documentElement.dataset.theme") == 'noc'
+    assert c.evaluate("import('./js/maps.js').then((m) => m.mapCfg().base)") == 'bdot'
+    c.click('[data-themetg]'); c.wait_for_timeout(800)
+    assert c.evaluate("import('./js/maps.js').then((m) => m.mapCfg().base)") == 'bdotd'
+    assert not errs, errs; c.close()
     print('OK ciemne podkłady')

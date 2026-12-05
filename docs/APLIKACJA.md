@@ -618,3 +618,9 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - **BDOT: obiekty orientacyjne**: warstwy `obiekty` (OT_OIOR_L ogrodzenia trwałe, wały; OT_BUIN_L mosty, kładki, przepusty)
   i `punkty` (OT_OIOR_P ambony, krzyże, kapliczki…; OT_BUIN_P), od z13. Styl: ogrodzenia kropkowane, mosty grubą linią,
   ambony brązowe kropki z opisem od z15. Wymaga przebudowy województwa (śląskie przebudowane 5.12).
+
+## Poprawki mapy dowódcy — 5.12.2026 (przedpołudnie)
+- Przyciski „Połącz S-xx + S-yy” na mapie usunięte (zasłaniały mapę); łączenie zostaje w panelu sektora („Połącz z:”).
+- LKP (ostatnie znane miejsce) zawsze na mapie dowódcy i na wydruku; „Kręgi” włączają tylko pierścienie ISRID.
+- Podkład pamiętany osobno dla motywu dziennego i nocnego (`baseBy` w pamięci przeglądarki, `setMapCfg` / `baseForTheme`
+  w maps.js). Bez wyboru dla nocy jasny BDOT zamienia się w nocy na ciemny.
