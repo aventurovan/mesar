@@ -26,6 +26,8 @@ Podgląd ekranów bez urządzenia: `sh firmware/tools/m1sim/run.sh` → `out/ekr
 
 **GPS z telefonu (0.11.0):** połączony telefon co ~5 s (po 10 m ruchu co 2 s) przekazuje radiu przez Bluetooth swoją pozycję, dokładność i kurs (zmienna `sar_pos`, tylko w pamięci, bez zapisu do flasha). Gdy jest świeża (do 20 s) i dokładna (do 50 m), radio liczy z niej strzałkę marszu, „Do wozu”, „Poza sektorem” i „SOS w pobliżu” — radio w kieszeni albo plecaku nie musi widzieć nieba. W nagłówku zamiast liczby satelitów jest „TEL”, w Ustawieniach GPS: „z telefonu”. Po rozłączeniu albo 20 s bez pozycji radio wraca do własnego GPS. Aplikacja nie wysyła pozycji w trybie „tylko GPS Wio”.
 
+**Z telefonu do radia (0.12.0):** gdy radio nie ma zasięgu LoRa, a telefon ma internet, telefon przekazuje radiu przez Bluetooth to, co doszło internetem: wiadomość dowódcy do wszystkich, zadanie, sektor, zespół i nazwę akcji (`sar_frame`; radio odrzuca powtórki po numerze ramki) oraz wiadomości z czatu (`sar_msg`, do 60 bajtów). Każda trafia do dziennika radia z dźwiękiem i wybudzeniem ekranu. Wiadomość dowódcy i czat, które przyszły z telefonu, nie mają „Przyjąłem” na radiu — potwierdza się je w telefonie (zadanie można potwierdzić na radiu jak dotąd).
+
 **Bez telefonu** radio samo wysyła pozycję z własnego GPS co tyle sekund, ile ustawił dowódca, i odpowiada na apel. Gdy telefon z aplikacją MeSAR jest połączony, robi to aplikacja. Radio musi wtedy mieć widok nieba: szelka plecaka albo ramię kurtki.
 
 **Ostrzeżenia liczone w radiu (3.12.2026)** — działają też bez telefonu, z GPS radia:
@@ -72,7 +74,7 @@ Baza 1.19 jest dla M1 konieczna: w 1.18 drugi przycisk miał zły pin (11 zamias
 **Ekrany:**
 - **Start:** logo MeSAR, w odwróconym pasku „Ratownik N · fw wersja” (4 s albo do naciśnięcia).
 - **Główny:** pasek `R3·S2` (ratownik, sektor), kreski zasięgu z SNR w dB, satelita z liczbą satelitów, bateria z procentami. Niżej status, strzałka i odległość do wozu, „słyszany N min”, na dole ostatnia wiadomość dowódcy albo komunikat. Bez akcji: PIN Bluetooth do parowania.
-- **Menu (▼) — od 0.6.0 skrócone do minimum** (ratownik i tak ma telefon): **SOS, Odnaleziony, Wsparcie**, Dziennik, Ustawienia. Meldunek trzeba potwierdzić w 5 s (pierścień), inaczej się anuluje. SOS z menu też pyta o potwierdzenie; przytrzymanie ● 3 s wysyła SOS od razu. Zniknęły: Ślad / przedmiot, Wezwij do mnie, Teren niedostępny i wybór statusu (status ustawia aplikacja, radio go tylko pokazuje).
+- **Menu (▼) — od 0.6.0 skrócone do minimum** (ratownik i tak ma telefon): **SOS, Odnaleziony, Wsparcie**, Dziennik, Ustawienia. Meldunek trzeba potwierdzić w 5 s (pierścień), inaczej się anuluje. SOS z menu też pyta o potwierdzenie; przytrzymanie ● 3 s wysyła SOS od razu. Zniknęły: Znalezisko (dawniej „Ślad / przedmiot”), Wezwij do mnie, Teren niedostępny i wybór statusu (status ustawia aplikacja, radio go tylko pokazuje).
 - **SOS:** cały ekran w negatywie, potwierdzenie dowódcy, liczba wysłań, godzina i współrzędne.
 - **Czuwak, Poza sektorem, SOS innego ratownika:** pełny ekran z odliczaniem albo strzałką i odległością. „Idę” wysyła meldunek 0x09 z numerem ratownika; „Wiem” wycisza „poza sektorem” do powrotu, „Zamknij” na 5 min.
 - **Dziennik (0.6.0):** 10 ostatnich wpisów — wiadomości dowódcy („DOWÓDCA”, do 63 znaków, „Przyjąłem” wysyła meldunek „Wszystko OK” 0x08), rozkazy („ROZKAZ”: przydział sektora, zespół, nowa akcja, koniec akcji) i czat akcji / wiadomości prywatne („CZAT”). ▼ pokazuje starsze wpisy. Dziennik jest w pamięci radia — znika po wyłączeniu i przy nowej akcji.

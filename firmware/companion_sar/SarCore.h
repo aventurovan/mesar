@@ -16,7 +16,7 @@
 #include <Arduino.h>
 #include <Mesh.h>
 
-#define SAR_FW_VERSION "0.11.0"
+#define SAR_FW_VERSION "0.12.0"
 #define SAR_LOG_N 10   // dziennik radia: tyle ostatnich wiadomości i rozkazów dowódcy
 
 namespace sar {
