@@ -4,6 +4,7 @@
  *   #k=<klucz>   — przez internet (pokój ekranu na serwerze, szyfrowane kluczem z linku);
  *   bez klucza   — parowanie: ekran pokazuje 6-cyfrowy kod, dowódca wpisuje go w aplikacji (Zespoły → Ekrany sztabowe).
  * Klawisze: 1 / 2 — widok, F — pełny ekran. */
+import { askConfirm } from './dialog.js';
 import { store, esc } from './util.js';
 import { BASES, baseTileLayer } from './maps.js';
 import { glMap } from './glmap.js';
@@ -256,7 +257,7 @@ function controls() {
   const d3 = ctl.querySelector('[data-d3]'); if (d3) d3.onclick = () => { const on = !(map && map.is3D()); store.set('scrD3', on); if (map) map.set3D(on); controls(); };
   const nb = ctl.querySelector('[data-north]'); if (nb) nb.onclick = () => { if (map && map.resetNorth) map.resetNorth(); };
   ctl.querySelector('[data-fs]').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}).finally(() => setTimeout(controls, 300));
-  const up = ctl.querySelector('[data-unpair]'); if (up) up.onclick = () => { if (confirm('Odłączyć ten ekran od akcji? Trzeba będzie sparować go ponownie.')) { store.del('scrPaired'); location.replace(location.pathname); } };
+  const up = ctl.querySelector('[data-unpair]'); if (up) up.onclick = async () => { if (await askConfirm('Odłączyć ten ekran od akcji? Trzeba będzie sparować go ponownie.')) { store.del('scrPaired'); location.replace(location.pathname); } };
 }
 function setRole(r) {
   S.role = r; store.set('scrRole', r);

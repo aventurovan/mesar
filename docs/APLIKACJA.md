@@ -638,6 +638,16 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - **Legenda** (przycisk „Legenda” obok „Zestawy”, gdy podkład jest wektorowy BDOT): okno w prawym dolnym rogu mapy z kolorami z bieżącego stylu (motyw, gotowy styl, suwaki, włączone warstwy). Stan zapamiętany (`legendOn`).
 - **Usuwanie tropów** (dowódca → Tropy → wybierz trop → „Usuń trop”): trop znika z mapy, listy, ekranów sztabu, raportu, GPX i archiwum; w dzienniku zostaje wpis „Usunięto trop: …” (oryginalny wpis oznaczony `deleted`). Trop wysłany już do SARIA trzeba odrzucić w SARIA osobno (komunikat przy potwierdzeniu).
 
+## Ratownik na mapie, zaznaczanie sektorów, okna potwierdzeń — 5.12.2026 (po południu)
+- **Zasięg telefonu ratownika**: ramka POZYCJA wysyłana przez internet (NET_ONLY) ma dodatkowy bajt `sig` (kreski 0–4, rodzaj: brak sieci / komórkowa / Wi-Fi). Źródło: Network Information API (Chrome/Android); iPhone nie podaje — pole puste. To szacunek z przepustowości, nie dBm. Ramki radiowe bez zmian (bez dodatkowego bajtu). Bateria telefonu (`pbat`) była już wysyłana. Obsada: „tel. 54% · ▂▄▆· komórkowa”.
+- **Okienko ratownika** (dowódca, klik w znacznik ratownika na mapie): zespół, sektor, bateria (radio/telefon), zasięg telefonu, ostatni kontakt radiem (hopy, SNR) i internetem, wiek pozycji, źródło GPS; przyciski Wywołaj, Zespół. Otwiera się przy naciśnięciu (znaczniki są przebudowywane przy każdej ramce).
+- **Ekran ratownika nie gaśnie**, dopóki aplikacja jest otwarta (też przed akcją), gdy w ustawieniach włączone „ekran nie gaśnie”. Blokada ekranu (Wake Lock) ponawiana po dotknięciu, powrocie do karty i co 20 s.
+- **Zaznaczanie kilku sektorów**: Ctrl (Mac: ⌘) + klik na mapie. Pasek u góry mapy: lista, łączna powierzchnia, przydział zespołu dla wszystkich, „Usuń zaznaczone”, Esc/Anuluj.
+- **Po usunięciu sektora mapa się nie oddala** (automatyczne dopasowanie widoku tylko gdy przybywa obiektów spoza widoku).
+- **Łączenie sektorów bez zmiany kształtu**: dokładny obrys obu (wspólne boki znikają, narożniki zostają; usuwane tylko punkty leżące na prostej). Gdy sektory nie mają wspólnego boku albo wynik ma więcej niż 10 narożników — komunikat i brak łączenia (wcześniej: obrys wypukły uproszczony do 10 punktów).
+- **Okna potwierdzeń w stylu aplikacji** (`dialog.js`: askConfirm, askPrompt, showInfo) zamiast systemowych okien Chrome; Enter = OK, Esc = Anuluj; przy usuwaniu domyślnie zaznaczone „Anuluj”, czerwony przycisk. Testy Playwright potwierdzają automatycznie (navigator.webdriver), `window.__mesarRealDialog = true` pokazuje okno w teście.
+- **Widok 3D**: włączenie przy dużym przybliżeniu oddala do z16 i nachyla 55° (wcześniej kamera wchodziła tuż nad teren).
+
 ## Do następnego wydania firmware (zbiorczo)
 - Ramka SEKTOR do 10 narożników: tablice `_poly_e/_poly_n` na 10 i `if (np > 5) np = 5` → 10 (SarCore.cpp/.h). Do tego flaga
   w HELLO „obsługuję 10 narożników”, żeby aplikacja wiedziała, które radia są już zaktualizowane.

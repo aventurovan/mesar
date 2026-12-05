@@ -99,3 +99,9 @@ async function applyKeep() {
 /* aplikacja mówi, czy teraz warto trzymać ekran (trwa akcja) */
 export function keepScreen(on) { if (want === !!on) return; want = !!on; applyKeep(); }
 export const refreshKeep = () => applyKeep();
+/* Chrome potrafi odmówić blokady (np. przed pierwszym dotknięciem, przy oszczędzaniu baterii) albo ją zwolnić bez zdarzenia widoczności —
+ * ponawiamy przy każdym dotknięciu ekranu i co 20 s, dopóki aplikacja chce trzymać ekran (5.12.2026) */
+const retry = () => { if (want && notifCfg().keep && !lock && !KA && !hidden()) applyKeep(); };
+for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, retry, { passive: true, capture: true });
+setInterval(retry, 20000);
+window.addEventListener('focus', retry);

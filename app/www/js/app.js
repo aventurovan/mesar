@@ -26,6 +26,7 @@ import { store, esc, ago, distBearing, fmtDist } from './util.js';
 import { exportMyGpx, exportAllGpx, exportReport, exportTaskCard, exportTeamCard, saveFile, gpx } from './export.js';
 import { glMap } from './glmap.js';
 import { baseTileLayer, setRescVec, rescVecOn, bdotCovers, baseForTheme, BASES, makeTileLayer, OVERLAYS, mapCfg, setMapCfg, mapyKey, applyLayers, setSimpleMaps, overlaysFor, overlayOpacity, overlayHasOpacity, OVERLAY_GROUPS, ASPECT_LEGEND, DOLY_LEGEND, elevAt, tileCount, tileClear, downloadArea, estimateTiles, OFFLINE_KEYS, SLOPE_LEGEND, userLayers, addUserLayer, removeUserLayer, parseGeoFile , getText } from './maps.js';
+import { askConfirm, askPrompt } from './dialog.js';
 import { PRESETS, styleOpts, setStyleOpts, legendItems, variantFor } from './mapstyle.js';
 import { archiveNow, listArchive, getArchive, delArchive, withArchived, snapshot as akSnap, kpis as akKpis } from './archive.js';
 import { net, NS, netSend, netOn, startNet, stopNet, setNet, netUrl, netEnabled } from './net.js';
@@ -178,10 +179,21 @@ function applyTheme() {
 }
 setInterval(applyTheme, 60000);
 
+/* zasięg internetu w telefonie ratownika (Chrome/Android: Network Information API; iPhone nie podaje — „nieznany”):
+ * k: 0 nieznany, 1 brak sieci, 2 komórkowa, 3 Wi-Fi; b: kreski 0–4 z szacunku przepustowości (to nie dBm — przeglądarka ich nie daje) */
+function phoneSig() {
+  if (navigator.onLine === false) return { k: 1, b: 0 };
+  const c = navigator.connection; if (!c) return { k: 0, b: null };
+  const k = c.type === 'wifi' || c.type === 'ethernet' ? 3 : c.type === 'cellular' ? 2 : 0, et = c.effectiveType || '';
+  const b = et === 'slow-2g' ? 1 : et === '2g' ? 1 : et === '3g' ? 2 : et === '4g' ? (c.downlink >= 5 ? 4 : 3) : null;
+  return { k, b };
+}
+const SIG_K = ['', 'brak sieci', 'komórkowa', 'Wi-Fi'];
+const sigTxt = (m) => (!m.sig ? '' : m.sig.k === 1 ? 'brak internetu' : `${m.sig.b == null ? '' : '▂▄▆█'.slice(0, m.sig.b).padEnd(4, '·') + ' '}${SIG_K[m.sig.k] || 'internet'}`);
 /* ---------- pozycja: GPS telefonu (także w tle) albo GPS radia Wio — patrz gps.js ---------- */
 gps.on('fix', (p) => {
   if (demo.on) return;
-  setMyPos({ lat: p.lat, lon: p.lon, alt: p.alt || 0, acc: p.acc, src: p.src, bat: battPct() ?? phoneBatt, pbat: phoneBatt, batRadio: battPct() != null });
+  setMyPos({ lat: p.lat, lon: p.lon, alt: p.alt || 0, acc: p.acc, src: p.src, bat: battPct() ?? phoneBatt, pbat: phoneBatt, batRadio: battPct() != null, sig: phoneSig() });
 });
 let gpsSetAt = 0;
 gps.on('change', () => { if ((screen === 'ustawienia' || dtab === 'ustawienia') && Date.now() - gpsSetAt > 15000) { gpsSetAt = Date.now(); render(setForce()); } });   // stan pozycji w ustawieniach: najwyżej co 15 s
@@ -491,13 +503,13 @@ function mountLayerUi() {
   drawLegend();
   if (q.querySelector('#lyVisAll')) q.querySelector('#lyVisAll').onclick = () => { store.set('mapVis', {}); store.set('ringsOn', true); render(true); };
   q.querySelectorAll('[data-preset]').forEach((b) => (b.onclick = () => { presetMenu = false; applyPreset(allPresets()[+b.dataset.preset]); }));
-  if (q.querySelector('#lyPresetSave')) q.querySelector('#lyPresetSave').onclick = () => {
-    const name = (prompt('Nazwa zestawu (np. „Nocne poszukiwania”):') || '').trim().slice(0, 24); if (!name) return;
+  if (q.querySelector('#lyPresetSave')) q.querySelector('#lyPresetSave').onclick = async () => {
+    const name = (await askPrompt('Nazwa zestawu (np. „Nocne poszukiwania”):') || '').trim().slice(0, 24); if (!name) return;
     const x = mapCfg(); store.set('mapPresets', [...userPresets().filter((p) => p.name !== name), { id: 'u' + Date.now().toString(36), name, base: x.base, over: (x.over || []).filter((k) => OVERLAYS[k]), op: x.op || {} }].slice(-8));
     presetMenu = false; mountLayerUi(); toast(`Zapisano zestaw „${name}”`, 2000);
   };
-  if (q.querySelector('#lyPresetDel')) q.querySelector('#lyPresetDel').onclick = () => {
-    const name = (prompt('Który własny zestaw usunąć? ' + userPresets().map((p) => p.name).join(', ')) || '').trim(); if (!name) return;
+  if (q.querySelector('#lyPresetDel')) q.querySelector('#lyPresetDel').onclick = async () => {
+    const name = (await askPrompt('Który własny zestaw usunąć? ' + userPresets().map((p) => p.name).join(', ')) || '').trim(); if (!name) return;
     store.set('mapPresets', userPresets().filter((p) => p.name.toLowerCase() !== name.toLowerCase())); mountLayerUi();
   };
   // włączone nakładki: paski na dole mapy z krzyżykiem
@@ -642,11 +654,41 @@ function meIcon() {
   return L.divIcon({ className: '', iconSize: [44, 44], iconAnchor: [22, 22], html: `<svg width="44" height="44" viewBox="0 0 44 44"><circle cx="22" cy="22" r="16" fill="${c}" opacity=".25"/>${rot == null ? '' : `<path d="M22 3 L27 12 L17 12 Z" fill="${c}" transform="rotate(${rot} 22 22)"/>`}<circle cx="22" cy="22" r="8" fill="${c}" stroke="${cssv('--bg')}" stroke-width="3"/></svg>` });
 }
 const carIcon = () => L.divIcon({ className: '', iconSize: [28, 20], iconAnchor: [14, 10], html: `<svg width="28" height="20"><rect x="1" y="1" width="26" height="18" rx="4" fill="${cssv('--acc')}"/><rect x="5" y="6" width="18" height="8" rx="2" fill="${cssv('--bg')}"/></svg>` });
+/* zaznaczanie kilku sektorów (Ctrl / ⌘ + klik na mapie): pasek z przydziałem zespołu i usuwaniem */
+const secMulti = new Set();
+function secMultiToggle(no) {
+  if (selSector != null && !secMulti.size && selSector !== no) secMulti.add(selSector);   // pierwszy zwykle wybrany sektor też wchodzi do zaznaczenia
+  secMulti.has(no) ? secMulti.delete(no) : secMulti.add(no);
+  if (map) map.closePopup(); updateMap(); secMultiBar();
+}
+function secMultiClear() { secMulti.clear(); secMultiBar(); if (map) updateMap(); }
+function secMultiBar() {
+  const dm = app.querySelector('.dmap'); let el = dm && dm.querySelector('#secMulti');
+  for (const no of [...secMulti]) if (!A.sectors.has(no)) secMulti.delete(no);
+  if (!dm || !secMulti.size) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'secMulti'; el.className = 'secmulti'; dm.appendChild(el); }
+  const nos = [...secMulti].sort((a, b) => a - b), ha = nos.reduce((a, no) => a + areaHa(A.sectors.get(no).points), 0);
+  el.innerHTML = `<div class="row between" style="gap:10px"><b>Zaznaczone: ${nos.map(secName).join(', ')}</b><span class="t12 muted">${nos.length} sekt. · ${ha.toLocaleString('pl-PL', { maximumFractionDigits: 1 })} ha · Ctrl + klik dodaje / odejmuje</span></div>
+    <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><span class="t12 muted">Przydziel:</span>${[...teamList().map((t) => [t.no, t.name]), [0, 'Nikt']].map(([n, nm]) => `<button class="chipsel" data-smteam="${n}">${esc(nm)}</button>`).join('')}
+      <span style="flex:1"></span><button class="btn small" data-smdel style="color:var(--red)">Usuń zaznaczone</button><button class="btn small" data-smx>Anuluj</button></div>`;
+  el.querySelectorAll('[data-smteam]').forEach((b) => (b.onclick = () => act(async () => {
+    const team = +b.dataset.smteam;
+    for (const no of nos) { const x = A.sectors.get(no); if (x && (x.team || 0) !== team) await sendSector({ ...x, team }); }
+    toast(team ? `${nos.map(secName).join(', ')} → ${teamName(team)}${A.action ? ' (wysłano)' : ''}` : `${nos.length} sektorów bez zespołu`, 2500); secMultiClear(); render(true);
+  })));
+  el.querySelector('[data-smdel]').onclick = () => act(async () => {
+    if (!(await askConfirm(`Usunąć ${nos.length} ${nos.length === 1 ? 'sektor' : nos.length < 5 ? 'sektory' : 'sektorów'}: ${nos.map(secName).join(', ')}?`, { sub: 'Znikną też u zespołów. Widok mapy zostaje na miejscu.', ok: 'Usuń', danger: true }))) return;
+    for (const no of nos) await deleteSector(no);
+    if (nos.includes(selSector)) { selSector = null; edit = null; }
+    toast(`Usunięto ${nos.length} sekt.`, 2000); secMultiClear(); render(true);
+  });
+  el.querySelector('[data-smx]').onclick = secMultiClear;
+}
 function drawSectors(mine) {
   for (const s of A.sectors.values()) {
     if (!s.points || s.points.length < 3) continue;
     const col = secCol(s.status), dashed = [0, 1, 6].includes(s.status);
-    const isMine = mine && s.no === A.mySector, sel = me.isCmd && selSector === s.no;
+    const isMine = mine && s.no === A.mySector, sel = me.isCmd && (selSector === s.no || secMulti.has(s.no));
     const shape = sel && edit && edit.points ? edit.points : s.points;   // wybrany sektor: kształt w trakcie edycji
     const ss = me.isCmd ? secStyle(s) : null;
     if (ss) L.polygon(shape.map((p) => [p.lat, p.lon]), { color: MK.halo, weight: ss.w + 3, opacity: 0.85, fill: false, interactive: false }).addTo(layers);   // ciemna obwódka pod linią
@@ -655,7 +697,9 @@ function drawSectors(mine) {
     if (ss && s.status === 1 && !sel) hatchFill(pg);
     /* przyciski „Połącz S-xx + S-yy” na mapie usunięte 5.12.2026 (zasłaniały mapę) — łączenie zostaje w panelu sektora */
     if (me.isCmd) {
-      pg.on('click', (e) => { if (drawPts || linePts || areaPts || measPts || pointMode || tropMode || celAdd || (dtab === 'teren' && TR.pick) || !MAPTABS.includes(dtab)) return; L.DomEvent.stop(e); if (dtab === 'sektory') { selSector = s.no; edit = null; render(true); } secPopup(s.no, e.latlng); });
+      pg.on('click', (e) => { if (drawPts || linePts || areaPts || measPts || pointMode || tropMode || celAdd || (dtab === 'teren' && TR.pick) || !MAPTABS.includes(dtab)) return; L.DomEvent.stop(e);
+        const oe = e.originalEvent || {}; if (oe.ctrlKey || oe.metaKey) { secMultiToggle(s.no); return; }   // Ctrl / ⌘ + klik: zaznaczanie kilku sektorów
+        if (secMulti.size) secMultiClear(); if (dtab === 'sektory') { selSector = s.no; edit = null; render(true); } secPopup(s.no, e.latlng); });
       const sb = map ? pg.getBounds() : null, sw = sb ? Math.abs(map.latLngToLayerPoint(sb.getNorthEast()).x - map.latLngToLayerPoint(sb.getSouthWest()).x) : 999;
     if (sw < 120) tip(pg, `<div class="seclab" style="border-color:${ss ? ss.c : col};padding:1px 6px"><b>${esc(secName(s.no))}</b></div>`, 'mlbox seclabw', 'center', [0, 0]);
     else tip(pg, `<div class="seclab" style="border-color:${ss ? ss.c : col}"><b>${esc(secName(s.no))}${s.team ? ' · ' + esc(teamName(s.team)) : ''}</b><span>${areaHa(s.points).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} ha${s.pct ? ' · ' + s.pct + '%' : ''}</span></div>`, 'mlbox seclabw', 'center', [0, 0]);
@@ -714,7 +758,7 @@ function drawMembers() {
       const age = m.heard ? Date.now() - m.heard : Infinity, lowBat = Math.min(m.bat || 101, m.pbat ?? 101) < rules().lowBat;
       const ringM = m.sos || lost || age > watchMin() * 60e3 || lowBat ? 'lost' : age > rules().lateMin * 60e3 ? 'late' : 'ok';
       const pillT = visOn('podpisy') || m.sos || lost ? `${esc(label(m.id))}${m.bat ? ' · ' + m.bat + '%' : ''}${m.sos ? ' · SOS' : lost ? ' · brak kontaktu' : unapp ? ' · niezatwierdzony' : ''}` : '';
-      mks.push({ ll: [m.lat, m.lon], z: m.sos ? 900 : 300, col: m.sos || lost ? MK.rd : kindCol(kindOf(m.id)), icon: teamIcon(m, { ring: ringM, grey: unapp && !m.sos, pill: pillT, bad: m.sos || lost, k: map.getZoom() >= 16 ? 1 : map.getZoom() >= 14 ? 0.78 : 0.6 }) });
+      mks.push({ m, ll: [m.lat, m.lon], z: m.sos ? 900 : 300, col: m.sos || lost ? MK.rd : kindCol(kindOf(m.id)), icon: teamIcon(m, { ring: ringM, grey: unapp && !m.sos, pill: pillT, bad: m.sos || lost, k: map.getZoom() >= 16 ? 1 : map.getZoom() >= 14 ? 0.78 : 0.6 }) });
       continue;
     }
     const mk = L.circleMarker([m.lat, m.lon], { radius: 7, color: bg, weight: 2, fillColor: col, fillOpacity: 1 }).addTo(layers);
@@ -724,7 +768,8 @@ function drawMembers() {
     const sp = spread(map, mks.map((x) => x.ll), (pills ? 124 : 50) * kz, (pills ? 64 : 50) * kz, (pills ? 68 : 54) * kz, (pills ? 176 : 58) * kz);
     mks.forEach((x, i) => {
       if (sp[i].moved) { L.polyline([x.ll, sp[i].ll], { color: x.col, weight: 1.5, opacity: 0.75, interactive: false }).addTo(layers); L.circleMarker(x.ll, { radius: 3.5, color: MK.halo, weight: 1.5, fillColor: x.col, fillOpacity: 1, interactive: false }).addTo(layers); }
-      L.marker(sp[i].ll, { icon: x.icon, interactive: false, zIndexOffset: x.z }).addTo(layers);
+      const mk = L.marker(sp[i].ll, { icon: x.icon, interactive: !!x.m, zIndexOffset: x.z }).addTo(layers);
+      const el = x.m && mk.getElement && mk.getElement(); if (el) { el.dataset.mid = x.m.id; const q = L.latLng(sp[i].ll); el.dataset.mll = q.lat + ',' + q.lng; }   // klik obsługuje memDown (znaczniki są przebudowywane co chwilę)
     });
   }
 }
@@ -1074,14 +1119,16 @@ function updateMap() {
   if (me.isCmd && visOn('goscie')) drawGuests();
   if (!me.isCmd) { drawMe(); fitMySector(); } else fitAll();
 }
-let fittedAll = 0;
+let fittedAll = null;
 function fitAll() { // dowódca: pokaż sektory i ludzi (gdy pojawi się coś nowego do pokazania)
   const pts = [];
   for (const s of A.sectors.values()) (s.points || []).forEach((p) => pts.push([p.lat, p.lon]));
   for (const m of A.members.values()) if (m.lat != null) pts.push([m.lat, m.lon]);
-  const key = A.sectors.size * 100 + A.members.size;
-  if (pts.length < 2 || key === fittedAll || drawPts) return;
-  fittedAll = key;
+  const ns = A.sectors.size, nm = A.members.size, prev = fittedAll || { s: -1, m: -1 };
+  if (pts.length < 2 || drawPts) return;
+  fittedAll = { s: ns, m: nm };
+  if (ns <= prev.s && nm <= prev.m) return;   // ubyło (usunięty sektor) albo bez zmian — widok zostaje tam, gdzie dowódca pracuje
+  if (prev.s >= 0 && map.getBounds().contains(L.latLngBounds(pts))) return;   // nowe obiekty i tak są w widoku
   map.fitBounds(L.latLngBounds(pts), { padding: [60, 60], maxZoom: 17 });
 }
 let fittedSector = null;
@@ -1519,12 +1566,12 @@ function bdotDraw() {
     ${admin && !bdotSt.can ? '<div class="t12 warn">Budowanie z aplikacji jest wyłączone: brak sekretu GH_ACTIONS_TOKEN na serwerze (GitHub → Settings → Secrets → Actions, token z prawem Actions: odczyt i zapis do repozytorium).</div>' : ''}
     <div>${Object.keys(WOJ_N).map(row).join('')}</div>`;
   el.querySelectorAll('[data-bdot]').forEach((b) => (b.onclick = () => act(async () => {
-    const k = b.dataset.bdot; if (!confirm(`Zbudować mapę BDOT10k i wysokość (rzeźba terenu, 3D) dla województwa ${WOJ_N[k]}? Trwa to zwykle 1–3 godziny na serwerze GitHub.`)) return;
+    const k = b.dataset.bdot; if (!await askConfirm(`Zbudować mapę BDOT10k i wysokość (rzeźba terenu, 3D) dla województwa ${WOJ_N[k]}? Trwa to zwykle 1–3 godziny na serwerze GitHub.`)) return;
     const r = await apiCall('/mapy/woj/' + k, { method: 'POST' }); if (!r.ok) throw new Error(r.message || 'Serwer nie uruchomił budowy');
     toast(`Budowa: ${WOJ_N[k]} — uruchomiona`, 3000); setTimeout(bdotLoad, 4000);
   })));
   el.querySelectorAll('[data-bdotdel]').forEach((b) => (b.onclick = () => act(async () => {
-    const k = b.dataset.bdotdel; if (!confirm(`Usunąć mapę BDOT10k i wysokość województwa ${WOJ_N[k]} z serwera? Można je potem zbudować ponownie.`)) return;
+    const k = b.dataset.bdotdel; if (!await askConfirm(`Usunąć mapę BDOT10k i wysokość województwa ${WOJ_N[k]} z serwera? Można je potem zbudować ponownie.`)) return;
     const r = await apiCall(`/mapy/woj/${k}/usun`, { method: 'POST' }); if (!r.ok) throw new Error(r.message || 'Nie udało się usunąć');
     toast(`Usunięto: ${WOJ_N[k]}`, 2500); bdotLoad();
   })));
@@ -1878,8 +1925,8 @@ function obsadaItem(m) {
   if (m.sos) return `<div class="ditem sos"><div class="col"><b>${esc(label(m.id))} · SOS</b><span class="s">${esc((SOS_REASON[m.sos.reason] || 'SOS').toLowerCase())} · ${shortAgo(Date.now() - m.sos.since)} temu</span></div>${m.sos.acked ? '<span class="t12 ok" style="font-weight:700">przyjęte</span>' : `<button class="btn sos small" style="font-size:13px;letter-spacing:0" data-ack="${m.id}:${m.sos.seq}">Przyjmij</button>`}</div>`;
   const lost = A.alarms.find((a) => a.kind === 'kontakt' && a.id === m.id);
   if (lost) return `<div class="ditem sos"><div class="col"><b>${esc(label(m.id))} · brak kontaktu</b><span class="s">${heardTxt(m)} cisza · ${bat2(m)}${lost.acked ? ' · przyjęte' : ''}</span></div><button class="btn small" style="font-size:12px;min-height:34px" data-call="${m.id}">Wywołaj</button></div>`;
-  if (isSilent(m)) return `<div class="ditem warn"><div class="col"><b>${esc(label(m.id))}${sec}</b><span class="s">${heardTxt(m)} bez sygnału · ${bat2(m)}</span></div><span class="dot warn"></span></div>`;
-  return `<div class="ditem"><div class="col"><b>${esc(label(m.id))}${sec}</b><span class="s">${m.heard ? heardTxt(m) : 'nie słyszany'} · ${bat2(m)}${m.hops != null && m.rxRadio ? ' · ' + hopTxt(m.hops) : ''}${linkTxt(m) ? ' · ' + linkTxt(m) : ''}</span></div><span class="dot ${m.heard ? '' : 'off'}"></span></div>`;
+  if (isSilent(m)) return `<div class="ditem warn"><div class="col"><b>${esc(label(m.id))}${sec}</b><span class="s">${heardTxt(m)} bez sygnału · ${bat2(m)}${sigTxt(m) ? ' · ' + sigTxt(m) : ''}</span></div><span class="dot warn"></span></div>`;
+  return `<div class="ditem"><div class="col"><b>${esc(label(m.id))}${sec}</b><span class="s">${m.heard ? heardTxt(m) : 'nie słyszany'} · ${bat2(m)}${m.hops != null && m.rxRadio ? ' · ' + hopTxt(m.hops) : ''}${linkTxt(m) ? ' · ' + linkTxt(m) : ''}${sigTxt(m) ? ' · ' + sigTxt(m) : ''}</span></div><span class="dot ${m.heard ? '' : 'off'}"></span></div>`;
 }
 const LOG_COL = ['#85B7EB', '#5DCAA5', '#ED93B1', '#AFA9EC', '#F0997B', '#97C459', '#FAC775', '#9FE1CB'];
 const LOG_SYS = ['akcja', 'apel', 'zatwierdzenie', 'kontakt', 'alarm', 'punkt'];
@@ -2324,7 +2371,7 @@ function screenLinkSheet(l) {
   box.querySelector('#slCopy').onclick = () => copyScreenLink(l);
   const sh = box.querySelector('#slShare'); if (sh) sh.onclick = () => navigator.share({ title: 'MeSAR — ekran akcji', text: `Podgląd akcji „${A.action?.name || ''}” (tylko do odczytu):`, url }).catch(() => {});
 }
-async function copyScreenLink(l) { try { await navigator.clipboard.writeText(screenUrl(l)); toast('Skopiowano link ekranu', 2500); } catch { prompt('Skopiuj link ekranu:', screenUrl(l)); } }
+async function copyScreenLink(l) { try { await navigator.clipboard.writeText(screenUrl(l)); toast('Skopiowano link ekranu', 2500); } catch { await askPrompt('Skopiuj link ekranu:', screenUrl(l)); } }
 function screenNewSheet() {
   const el = openSheet('', () => {}), box = el.querySelector('.sheetbox');
   box.innerHTML = `<div class="row between"><div class="t17">Link do ekranu dla służby</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
@@ -2428,7 +2475,7 @@ function teamSheet(no) {
     box.querySelectorAll('[data-tnav]').forEach((b) => (b.onclick = () => { keep(); t.nav = +b.dataset.tnav; draw(); }));
     box.querySelectorAll('[data-ts]').forEach((b) => (b.onclick = () => { keep(); const n = +b.dataset.ts; secSel.has(n) ? secSel.delete(n) : secSel.add(n); draw(); }));
     if (box.querySelector('#tmCard')) box.querySelector('#tmCard').onclick = () => act(() => printTeamCard(t.no));
-    if (box.querySelector('#tmDel')) box.querySelector('#tmDel').onclick = () => { if (!confirm(`Usunąć zespół ${t.name}? Jego sektory staną się nieprzypisane.`)) return; act(async () => { await removeTeam(t.no); el.remove(); render(true); }); };
+    if (box.querySelector('#tmDel')) box.querySelector('#tmDel').onclick = async () => { if (!await askConfirm(`Usunąć zespół ${t.name}? Jego sektory staną się nieprzypisane.`)) return; act(async () => { await removeTeam(t.no); el.remove(); render(true); }); };
     box.querySelector('#tmSave').onclick = () => act(async () => {
       keep();
       box.querySelector('#tmSave').disabled = true;
@@ -2456,6 +2503,32 @@ function areaHa(pts) {
 }
 /* okienko po kliknięciu w sektor — to samo w każdym trybie mapy */
 /* Makieta 3: szybkie menu po kliknięciu sektora na mapie — przydział zespołu i status od ręki, reszta skokiem do właściwej zakładki */
+/* znaczniki ratowników są przebudowywane przy każdej ramce — zwykły „click” Leafleta ginie między naciśnięciem a puszczeniem,
+ * dlatego okienko otwieramy już przy naciśnięciu (jeden nasłuch na całym dokumencie) */
+document.addEventListener('pointerdown', (e) => {
+  const t = me.isCmd && e.button === 0 && e.target.closest && e.target.closest('#map [data-mid]'); if (!t) return;
+  e.stopPropagation(); e.preventDefault(); memPopup(+t.dataset.mid, t.dataset.mll.split(',').map(Number));
+}, true);
+/* okienko ratownika po kliknięciu na mapie dowódcy: zespół, sektor, bateria, zasięg, ostatni kontakt radiem i internetem */
+const agoTxt = (t) => (t ? shortAgo(Date.now() - t) + ' temu' : 'nigdy');
+function memPopup(id, ll) {
+  const m = A.members.get(id); if (!m || !map) return;
+  const tno = teamOf(id), t = tno ? A.teams.get(tno) : null, secs = tno ? [...A.sectors.values()].filter((x) => x.team === tno).map((x) => secName(x.no)) : [];
+  const lost = A.alarms.some((a) => a.kind === 'kontakt' && a.id === id), low = batMin(m) < rules().lowBat;
+  const row = (k, v, cls = '') => `<span>${k}</span><b class="${cls}">${v}</b>`;
+  const html = `<div class="secpop-in"><div class="row between"><b style="font-size:17px">${esc(label(id))}</b>${m.sos ? '<span class="chip" style="border-color:var(--sos);color:var(--sos)">SOS</span>' : lost ? '<span class="chip" style="border-color:var(--warn);color:var(--warn)">brak kontaktu</span>' : ''}</div>
+    <div class="spgrid">${row('Zespół', t ? esc(t.name) : 'bez zespołu')}${row('Sektor', secs.length ? secs.join(', ') : m.sector ? secName(m.sector) + ' (z radia)' : 'nie przydzielony')}
+      ${row('Bateria', bat2(m) || '—', low ? 'bad' : '')}${m.sig ? row('Zasięg tel.', sigTxt(m)) : ''}
+      ${row('Kontakt radio', m.rxRadio ? agoTxt(m.rxRadio) + (m.hops != null ? ' · ' + hopTxt(m.hops) : '') + (m.snr != null ? ` · SNR ${m.snr}` : '') : 'brak', m.rxRadio && Date.now() - m.rxRadio < 10 * 60e3 ? 'ok' : '')}
+      ${row('Kontakt internet', m.rxNet ? agoTxt(m.rxNet) : 'brak', m.rxNet && Date.now() - m.rxNet < 2 * 60e3 ? 'ok' : '')}
+      ${row('Pozycja', `${agoTxt(m.heard)}${m.gpsSrc ? ' · ' + (m.gpsSrc === 'radio' ? 'GPS radia' : 'GPS tel.') : ''}${m.acc ? ' · ±' + Math.round(m.acc) + ' m' : ''}`)}</div>
+    <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn small" data-mpcall="${id}">Wywołaj</button>${secs.length || tno ? `<button class="btn small" data-mpteam="${tno || 0}">Zespół</button>` : ''}</div></div>`;
+  const pop = L.popup({ className: 'secpop', maxWidth: 340, minWidth: 270, autoPanPadding: [20, 70], offset: [0, -14], closeOnClick: false }).setLatLng(ll).setContent(html).openOn(map);
+  const el = pop.getElement(); if (!el) return;
+  L.DomEvent.disableClickPropagation(el);
+  el.querySelector('[data-mpcall]').onclick = () => act(async () => { const n = label(id); await broadcast(cutText(`${n} odezwij`)); ackAlarm('kontakt', id); toast(`Wywołano ${n}`, 2000); map.closePopup(); });
+  const tb = el.querySelector('[data-mpteam]'); if (tb) tb.onclick = () => { map.closePopup(); go('zespoly'); };
+}
 function secPopup(no, ll, mode = '') {
   const s = A.sectors.get(no); if (!s || !map) return;
   const pct = Math.round(coverage(s)), t = A.tasks.get(no), [tst] = taskState(t);
@@ -2743,7 +2816,7 @@ function splitSide(el) {
   el.querySelector('#splitCalc').onclick = () => act(async () => { el.querySelector('#splitCalc').textContent = 'Liczę…'; await splitGo(); });
   el.querySelectorAll('[data-splitopt]').forEach((i) => (i.onchange = () => { const k = i.dataset.splitopt, v = +i.value; if (!Number.isFinite(v) || v <= 0) return; splitOpt[k] = v; store.set({ people: 'splitPeople', spacing: 'sweepSpacing', target: 'splitTarget' }[k], v); secEst.clear(); if (splitPrev) act(splitGo); }));
   if (el.querySelector('#splitMake')) el.querySelector('#splitMake').onclick = () => act(async () => {
-    if (!confirm(A.action ? `Utworzyć ${n} sektorów i wysłać je radiem?` : `Utworzyć ${n} sektorów? Akcja jeszcze nie trwa — pójdą radiem po jej rozpoczęciu.`)) return;
+    if (!await askConfirm(A.action ? `Utworzyć ${n} sektorów i wysłać je radiem?` : `Utworzyć ${n} sektorów? Akcja jeszcze nie trwa — pójdą radiem po jej rozpoczęciu.`)) return;
     let no = Math.max(0, ...A.sectors.keys());
     for (const q of splitPrev) { no++; await sendSector({ no, team: 0, points: q.points }); }
     toast(`Utworzono ${n} sektorów`, 2500); areaPts = null; splitPrev = null; render(true);
@@ -2893,7 +2966,7 @@ function lineSide(el) {
   el.querySelectorAll('[data-ls]').forEach((b) => (b.onclick = () => { lineSeg = +b.dataset.ls; updateMap(); renderSide(); }));
   el.querySelector('#lineCancel').onclick = () => { linePts = null; render(true); };
   el.querySelector('#lineGo').onclick = () => act(async () => {
-    if (!confirm(A.action ? `Utworzyć ${polys.length} sektorów wzdłuż linii i wysłać je radiem?` : `Utworzyć ${polys.length} sektorów wzdłuż linii? Akcja jeszcze nie trwa — pójdą radiem po jej rozpoczęciu.`)) return;
+    if (!await askConfirm(A.action ? `Utworzyć ${polys.length} sektorów wzdłuż linii i wysłać je radiem?` : `Utworzyć ${polys.length} sektorów wzdłuż linii? Akcja jeszcze nie trwa — pójdą radiem po jej rozpoczęciu.`)) return;
     let no = Math.max(0, ...A.sectors.keys());
     for (const q of polys) { no++; await sendSector({ no, team: 0, points: q }); }
     linePts = null; toast(A.action ? `Utworzono ${polys.length} sektorów` : `Utworzono ${polys.length} sektorów — pójdą radiem po rozpoczęciu akcji`, 3000); render(true);
@@ -2936,7 +3009,7 @@ function renderSide() {
     if (el.querySelector('#genGo')) el.querySelector('#genGo').onclick = () => act(async () => {
       const z = planZones().find((x) => x.id === genZone); if (!z) return;
       const { polys } = zoneSectors(z, genN);
-      if (!confirm(`Utworzyć ${polys.length} sektorów ze strefy SARIA ${z.percentile}% i wysłać je radiem?`)) return;
+      if (!await askConfirm(`Utworzyć ${polys.length} sektorów ze strefy SARIA ${z.percentile}% i wysłać je radiem?`)) return;
       let no = Math.max(0, ...A.sectors.keys());
       for (const p of polys) { no++; await sendSector({ no, team: 0, points: p, saria: z.id, sariaTask: z.task_id || undefined }); }
       genZone = null; toast(`Utworzono ${polys.length} sektorów`, 2000); render(true);
@@ -2968,14 +3041,14 @@ function renderSide() {
   $('secCancel').onclick = () => { drawPts = null; selSector = null; edit = null; render(true); };
   if ($('secFinish')) $('secFinish').onclick = () => newSecSheet();
   if ($('secDel')) $('secDel').onclick = () => act(async () => {
-    if (!confirm(`Usunąć ${secName(no)}? Zniknie też u zespołów.`)) return;
+    if (!await askConfirm(`Usunąć ${secName(no)}? Zniknie też u zespołów.`)) return;
     await deleteSector(no); selSector = null; edit = null; toast(`Usunięto ${secName(no)}`, 2000); render(true);
   });
   el.querySelectorAll('[data-split]').forEach((b) => (b.onclick = () => act(async () => {
     const src = edit.points || s.points, parts = splitRing(src, b.dataset.split === 'ns');
     if (!parts) throw new Error('Nie da się podzielić tego kształtu');
     const no2 = Math.max(0, ...A.sectors.keys()) + 1;
-    if (!confirm(`Podzielić ${secName(no)} na dwa sektory? Druga część dostanie numer ${no2} (bez przydziału).`)) return;
+    if (!await askConfirm(`Podzielić ${secName(no)} na dwa sektory? Druga część dostanie numer ${no2} (bez przydziału).`)) return;
     await sendSector({ ...s, points: parts[0] });
     await sendSector({ no: no2, team: 0, points: parts[1], status: s.status, pct: 0, saria: s.saria, sariaTask: s.sariaTask, sariaName: s.sariaName });
     edit = null; toast(`Podzielono: ${secName(no)} i ${secName(no2)}`, 2500); render(true);
@@ -2983,9 +3056,10 @@ function renderSide() {
   el.querySelectorAll('[data-merge]').forEach((b) => (b.onclick = () => act(async () => {
     const o = A.sectors.get(+b.dataset.merge); if (!o) return;
     if (s.sariaTask && o.sariaTask && s.sariaTask !== o.sariaTask) throw new Error('Sektory z różnych zadań SARIA — nie łączę');
-    const pts = ringTo5(hullRing([...(edit.points || s.points), ...o.points]));
-    if (pts.length < 3) throw new Error('Nie da się połączyć tych kształtów');
-    if (!confirm(`Połączyć ${secName(no)} z ${secName(o.no)}? Powstanie jeden sektor ${secName(no)} (obrys obu, do ${SEC_MAX} narożników), a ${secName(o.no)} zniknie.`)) return;
+    const pts = unionRings(edit.points || s.points, o.points);   // dokładny obrys obu — narożniki i kształt bez zmian (5.12.2026)
+    if (!pts) throw new Error(`${secName(no)} i ${secName(o.no)} nie stykają się bokami — połączenie zmieniłoby ich kształt. Przesuń narożniki tak, żeby miały wspólny bok.`);
+    if (pts.length > SEC_MAX) throw new Error(`Po połączeniu sektor miałby ${pts.length} narożników, a radio przenosi najwyżej ${SEC_MAX}. Nie łączę, żeby nie zmieniać kształtu.`);
+        if (!await askConfirm(`Połączyć ${secName(no)} z ${secName(o.no)}? Powstanie jeden sektor ${secName(no)} — dokładnie obrys obu (${pts.length} narożników), a ${secName(o.no)} zniknie.`)) return;
     await sendSector({ ...s, points: pts, sariaTask: s.sariaTask || o.sariaTask, sariaName: s.sariaName || o.sariaName, saria: s.saria || o.saria });
     await deleteSector(o.no);
     edit = null; toast(`Połączono w ${secName(no)}`, 2500); render(true);
@@ -3012,6 +3086,32 @@ function ringTo5(pts, max = SEC_MAX) {
     out.splice(bi, 1);
   }
   return out;
+}
+/* suma dwóch sąsiednich wielokątów bez zmiany narożników: wspólne boki znikają, reszta boków obu sektorów zostaje.
+ * Narożnik jednego leżący na boku drugiego dzieli ten bok (sektory po „Podziel” mają wspólny bok z innymi punktami).
+ * Usuwane są tylko punkty leżące dokładnie na prostej (nie zmieniają kształtu). null = sektory się nie stykają albo obrys się rozpada. */
+function unionRings(a, b, tol = 1.0) {
+  const all = [...a, ...b], la0 = all.reduce((x, p) => x + p.lat, 0) / all.length, lo0 = all.reduce((x, p) => x + p.lon, 0) / all.length, k = Math.cos(la0 * Math.PI / 180);
+  const xy = (p) => [(p.lon - lo0) * 111320 * k, (p.lat - la0) * 111320];
+  const A0 = a.map(xy), B0 = b.map(xy), same = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < tol;
+  const onSeg = (p, s, e) => { const dx = e[0] - s[0], dy = e[1] - s[1], l = dx * dx + dy * dy; if (!l) return false; const t = ((p[0] - s[0]) * dx + (p[1] - s[1]) * dy) / l; if (t <= 0.001 || t >= 0.999) return false; return Math.hypot(s[0] + t * dx - p[0], s[1] + t * dy - p[1]) < tol; };
+  const densify = (R, other) => { const out = []; for (let i = 0; i < R.length; i++) { const s0 = R[i], e0 = R[(i + 1) % R.length]; out.push(s0); const ins = other.filter((p) => onSeg(p, s0, e0)).sort((p, q) => Math.hypot(p[0] - s0[0], p[1] - s0[1]) - Math.hypot(q[0] - s0[0], q[1] - s0[1])); out.push(...ins); } return out; };
+  const orient = (R) => (R.reduce((acc, p, i) => { const n = R[(i + 1) % R.length]; return acc + p[0] * n[1] - n[0] * p[1]; }, 0) < 0 ? R.slice().reverse() : R);
+  const A = orient(densify(A0, B0)), B = orient(densify(B0, A0));
+  const edges = (R) => R.map((p, i) => [p, R[(i + 1) % R.length]]);
+  const shared = (e, E) => E.some(([s0, e0]) => same(e[0], e0) && same(e[1], s0));   // wspólny bok: w drugim wielokącie idzie w przeciwną stronę
+  const keep = [...edges(A).filter((e) => !shared(e, edges(B))), ...edges(B).filter((e) => !shared(e, edges(A)))];
+  if (keep.length === edges(A).length + edges(B).length) return null;   // brak wspólnego boku
+  const ring = [keep[0][0]]; let cur = keep[0], used = new Set([0]);
+  while (used.size < keep.length) {
+    const j = keep.findIndex((e, i) => !used.has(i) && same(e[0], cur[1])); if (j < 0) return null;
+    used.add(j); cur = keep[j]; if (same(cur[0], ring[0])) return null;   // obrys rozpada się na dwa (np. dziura) — nie łączę
+    ring.push(cur[0]);
+  }
+  if (!same(cur[1], ring[0])) return null;
+  const out = ring.filter((p, i) => { const pr = ring[(i + ring.length - 1) % ring.length], nx = ring[(i + 1) % ring.length]; return Math.abs((p[0] - pr[0]) * (nx[1] - pr[1]) - (nx[0] - pr[0]) * (p[1] - pr[1])) / (Math.hypot(nx[0] - pr[0], nx[1] - pr[1]) || 1) > tol * 0.5; });
+  const orig = [...a, ...b];   // współrzędne oryginalnych narożników (bez zaokrągleń przeliczenia)
+  return out.map((q) => { const p0 = { lat: la0 + q[1] / 111320, lon: lo0 + q[0] / (111320 * k) }; return orig.find((o) => Math.hypot((o.lat - p0.lat) * 111320, (o.lon - p0.lon) * 111320 * k) < tol) || p0; });
 }
 /* obrys wypukły zbioru punktów */
 function hullRing(pts) {
@@ -3521,12 +3621,12 @@ function akBind() {
   $('akGpx').onclick = () => run(() => saveFile(`MeSAR-${(s.name || 'akcja').replace(/[^\w-]+/g, '-').slice(0, 40)}-slady.gpx`, gpx(s.members.map((m) => m.id), s.name), 'application/gpx+xml'));
   if ($('akResume')) $('akResume').onclick = () => act(async () => {
     if (A.action) throw new Error('Najpierw zakończ bieżącą akcję');
-    if (!confirm(`Wczytać ${s.sectors.length} sektorów z „${s.name}” jako plan nowej akcji? Obecne sektory planu zostaną zastąpione.`)) return;
+    if (!await askConfirm(`Wczytać ${s.sectors.length} sektorów z „${s.name}” jako plan nowej akcji? Obecne sektory planu zostaną zastąpione.`)) return;
     for (const no of [...A.sectors.keys()]) await deleteSector(no);
     for (const x of s.sectors) await sendSector({ no: x.no, team: 0, points: x.points, status: 0, pct: 0 });
     toast(`Wczytano ${s.sectors.length} sektorów jako plan`, 3000); go('sektory');
   });
-  if ($('akDel')) $('akDel').onclick = () => act(async () => { if (!confirm(`Usunąć „${s.name}” z archiwum na tym urządzeniu?`)) return; await delArchive(s.key); akSel = null; await akLoad(); });
+  if ($('akDel')) $('akDel').onclick = () => act(async () => { if (!await askConfirm(`Usunąć „${s.name}” z archiwum na tym urządzeniu?`)) return; await delArchive(s.key); akSel = null; await akLoad(); });
 }
 function scrPulpit() {
   const p = curPulpit(), list = pulpits();
@@ -3593,8 +3693,8 @@ function bindPulpit() {
   if ($('pNew')) $('pNew').onclick = () => act(() => { addPulpit(); pEdit = true; pScroll = 0; render(true); });
   if ($('pEditBtn')) $('pEditBtn').onclick = () => { pEdit = !pEdit; render(true); };
   if ($('pName')) $('pName').onchange = () => renamePulpit($('pName').value);
-  if ($('pReset')) $('pReset').onclick = () => { if (confirm('Przywrócić domyślny układ tego pulpitu? Obecne okna i notatki z niego znikną.')) resetPulpit(); };
-  if ($('pDelete')) $('pDelete').onclick = () => { if (confirm(`Usunąć pulpit „${curPulpit().name}”?`)) act(() => { pScroll = 0; removePulpit(); }); };
+  if ($('pReset')) $('pReset').onclick = async () => { if (await askConfirm('Przywrócić domyślny układ tego pulpitu? Obecne okna i notatki z niego znikną.')) resetPulpit(); };
+  if ($('pDelete')) $('pDelete').onclick = async () => { if (await askConfirm(`Usunąć pulpit „${curPulpit().name}”?`)) act(() => { pScroll = 0; removePulpit(); }); };
   app.querySelectorAll('[data-pnote]').forEach((t) => { t.oninput = () => setItemText(t.dataset.pnote, t.value); });
   pMapInit();
   if (!pEdit) return;
@@ -3748,7 +3848,7 @@ function applyAccountIdentity() {
 }
 /* ---------- Demo akcji: całe ćwiczenie w jednym urządzeniu, bez radia i internetu ---------- */
 async function startFullDemo() {
-  if (A.action && !demo.on && !confirm('Demo zastąpi bieżącą akcję w tym urządzeniu (nic nie zostanie wysłane do innych). Dalej?')) return;
+  if (A.action && !demo.on && !await askConfirm('Demo zastąpi bieżącą akcję w tym urządzeniu (nic nie zostanie wysłane do innych). Dalej?')) return;
   if (demo.on) stopDemo();
   stopNet(); resetLocal();
   startDemo(true);
@@ -3982,6 +4082,7 @@ function render(force) {
   if ($('map')) { const fresh = !map, kv = keepView || (fresh ? lastViews[viewKey()] || null : null); ensureMap($('map')); updateMap(); setTimeout(() => { if (!map) return; map.invalidateSize({ pan: false }); if (kv) map.setView(kv.c, kv.z, { animate: false }); else if (fresh) { fittedAll = 0; fittedSector = null; } updateMap(); }, 60); }
   if (me.isCmd && ['sektory', 'cele', 'teren'].includes(dtab)) renderSide();
   if (me.isCmd && dtab === 'akcje') akBind();
+  if (me.isCmd && secMulti.size) secMultiBar();
   if (!me.isCmd && screen === 'punkt') drawCompass();
 }
 app.addEventListener('click', (ev) => { const x = ev.target.closest('[data-logack]'); if (!x || ev.target.closest('button')) return; ackLog(x.dataset.logack); });
@@ -4066,10 +4167,10 @@ function bind() {
   });
   if ($('tPrint')) $('tPrint').onclick = () => act(async () => { saveTaskDraft({ ...taskDraft }); const s = A.sectors.get(taskDraft.no); await exportTaskCard({ sector: s, task: A.tasks.get(taskDraft.no), secName, teams: teamsOfSec(s), wywiad: wyw, area: areaHa(s.points), profileName: (PROFILES.find((x) => x[0] === wyw.profile) || [])[1] }); });
   // znaleziska
-  app.querySelectorAll('[data-tdel]').forEach((b) => (b.onclick = () => {
+  app.querySelectorAll('[data-tdel]').forEach((b) => (b.onclick = async () => {
     const k = b.dataset.tdel, e = clues().find((x) => clueKey(x) === k); if (!e) return;
     const sent = sariaOn() && sariaCfg().auto && e.seq != null;
-    if (!confirm(`Usunąć trop „${e.text || REPORT_LABEL[e.code] || ''}”?${e.code === REPORT.FOUND ? '\n\nTo jest zgłoszenie ODNALEZIONO.' : ''}\n\nZniknie z mapy, listy tropów, ekranów sztabu i raportu. W dzienniku zostanie wpis o usunięciu.${sent ? '\nW SARIA (skrzynka „do zatwierdzenia”) trzeba go odrzucić osobno.' : ''}`)) return;
+    if (!await askConfirm(`Usunąć trop „${e.text || REPORT_LABEL[e.code] || ''}”?${e.code === REPORT.FOUND ? '\n\nTo jest zgłoszenie ODNALEZIONO.' : ''}\n\nZniknie z mapy, listy tropów, ekranów sztabu i raportu. W dzienniku zostanie wpis o usunięciu.${sent ? '\nW SARIA (skrzynka „do zatwierdzenia”) trzeba go odrzucić osobno.' : ''}`)) return;
     removeClue(k); if (clueSel === k) clueSel = null; toast('Usunięto trop', 2000); render(true);
   }));
   app.querySelectorAll('[data-csel]').forEach((b) => (b.onclick = () => { clueSel = clueSel === b.dataset.csel ? null : b.dataset.csel; render(true); }));
@@ -4095,7 +4196,7 @@ function bind() {
   app.querySelectorAll('[data-w]').forEach((i) => (i.oninput = () => { wyw[i.dataset.w] = i.value; store.set('wywiad', wyw); }));
   if ($('teamAdd')) $('teamAdd').onclick = () => teamSheet(null);
   app.querySelectorAll('[data-tedit]').forEach((b) => (b.onclick = () => teamSheet(+b.dataset.tedit)));
-  if ($('locNew')) $('locNew').onclick = () => act(async () => { const n = prompt('Imię osoby (do opisu na mapie):', ''); if (n === null) return; const l = await newLocator(n.trim() || 'Osoba'); render(true); locSheet(l.lid); });
+  if ($('locNew')) $('locNew').onclick = () => act(async () => { const n = await askPrompt('Imię osoby (do opisu na mapie):', ''); if (n === null) return; const l = await newLocator(n.trim() || 'Osoba'); render(true); locSheet(l.lid); });
   document.querySelectorAll('[data-loc]').forEach((b) => (b.onclick = () => locSheet(+b.dataset.loc)));
   if ($('gOpen')) $('gOpen').onclick = () => act(async () => { await openGuests(A.action ? A.action.name : 'Akcja'); guestQrSheet(); render(true); });
   if ($('gQr')) $('gQr').onclick = () => guestQrSheet();
@@ -4114,22 +4215,22 @@ function bind() {
   if ($('scrNew')) $('scrNew').onclick = () => screenNewSheet();
   app.querySelectorAll('[data-scrqr]').forEach((b) => (b.onclick = () => screenLinkSheet(SCR.links.find((l) => l.id === b.dataset.scrqr))));
   app.querySelectorAll('[data-scrcopy]').forEach((b) => (b.onclick = () => copyScreenLink(SCR.links.find((l) => l.id === b.dataset.scrcopy))));
-  app.querySelectorAll('[data-scrdel]').forEach((b) => (b.onclick = () => { const l = SCR.links.find((x) => x.id === b.dataset.scrdel); if (l && confirm(`Zamknąć link „${l.name}”? Ekrany z tym linkiem przestaną pokazywać akcję.`)) act(async () => { await removeLink(l.id); render(true); }); }));
-  if ($('gClose')) $('gClose').onclick = () => { if (confirm('Zakończyć dostęp gości? Ich telefony przestaną działać w akcji, a dane gości (imiona, telefony, pozycje, zdjęcia) zostaną skasowane z serwera.')) act(async () => { await closeGuests(); render(true); }); };
+  app.querySelectorAll('[data-scrdel]').forEach((b) => (b.onclick = async () => { const l = SCR.links.find((x) => x.id === b.dataset.scrdel); if (l && await askConfirm(`Zamknąć link „${l.name}”? Ekrany z tym linkiem przestaną pokazywać akcję.`)) act(async () => { await removeLink(l.id); render(true); }); }));
+  if ($('gClose')) $('gClose').onclick = async () => { if (await askConfirm('Zakończyć dostęp gości? Ich telefony przestaną działać w akcji, a dane gości (imiona, telefony, pozycje, zdjęcia) zostaną skasowane z serwera.')) act(async () => { await closeGuests(); render(true); }); };
   app.querySelectorAll('[data-gok]').forEach((b) => (b.onclick = () => act(async () => {
     const gid = +b.dataset.gok; let team = (app.querySelector(`[data-gtm="${gid}"]`) || {}).value || '';
-    if (team === '__') { team = prompt('Nazwa zespołu gościa', '') || ''; }
+    if (team === '__') { team = await askPrompt('Nazwa zespołu gościa', '') || ''; }
     await guestDecide(gid, guestFields(team, (app.querySelector(`[data-gsec="${gid}"]`) || {}).value, undefined)); toast(`Zatwierdzono gościa ${guestName(gid)}`, 2000); render(true);
   })));
   app.querySelectorAll('[data-gno]').forEach((b) => (b.onclick = () => act(async () => { await guestDecide(+b.dataset.gno, { ok: false }); render(true); })));
-  app.querySelectorAll('[data-grev]').forEach((b) => (b.onclick = () => { if (confirm(`Odebrać dostęp ${guestName(+b.dataset.grev)}?`)) act(async () => { await guestDecide(+b.dataset.grev, { ok: false }); render(true); }); }));
+  app.querySelectorAll('[data-grev]').forEach((b) => (b.onclick = async () => { if (await askConfirm(`Odebrać dostęp ${guestName(+b.dataset.grev)}?`)) act(async () => { await guestDecide(+b.dataset.grev, { ok: false }); render(true); }); }));
   app.querySelectorAll('[data-gedit]').forEach((b) => (b.onclick = () => guestAssignSheet(+b.dataset.gedit)));
   app.querySelectorAll('[data-gph]').forEach((b) => (b.onclick = () => act(async () => { const u = await guestPhoto(+b.dataset.gph); const el = openSheet('', () => {}); el.querySelector('.sheetbox').innerHTML = `<div class="row between"><div class="t17">Zdjęcie od gościa</div><button class="ibtn" data-x>✕</button></div><img src="${u}" style="width:100%;border-radius:10px">`; el.querySelector('[data-x]').onclick = () => el.remove(); })));
   if ($('autoAppr')) $('autoAppr').onchange = () => { setAutoApprove($('autoAppr').checked); setTimeout(() => render(true), 300); };
   if ($('apprList')) $('apprList').onclick = () => { showApproved = !showApproved; render(true); };
   app.querySelectorAll('[data-appr]').forEach((b) => (b.onclick = () => act(async () => { const id = +b.dataset.appr; await approveTo(id, (app.querySelector(`[data-aptm="${id}"]`) || {}).value, (app.querySelector(`[data-apsec="${id}"]`) || {}).value); render(true); })));
   app.querySelectorAll('[data-rej]').forEach((b) => (b.onclick = () => { A.pending.delete(+b.dataset.rej); render(true); }));
-  app.querySelectorAll('[data-revoke]').forEach((b) => (b.onclick = () => act(async () => { if (confirm(`Odebrać dostęp ${label(+b.dataset.revoke)}?`)) { await revoke(+b.dataset.revoke); render(true); } })));
+  app.querySelectorAll('[data-revoke]').forEach((b) => (b.onclick = () => act(async () => { if (await askConfirm(`Odebrać dostęp ${label(+b.dataset.revoke)}?`)) { await revoke(+b.dataset.revoke); render(true); } })));
   app.querySelectorAll('[data-tst]').forEach((b) => (b.onclick = () => { const [no, d] = b.dataset.tst.split(':').map(Number); const t = A.teams.get(no); const cur = teamStatus(t).status; const i = Math.max(0, Math.min(ST_ORDER.length - 1, ST_ORDER.indexOf(cur) + d)); setTeamStatus(no, ST_ORDER[i]); }));
   app.querySelectorAll('[data-selsec]').forEach((b) => (b.onclick = () => { selSector = +b.dataset.selsec; edit = null; render(true); }));
   app.querySelectorAll('[data-covt]').forEach((b) => (b.onclick = () => { covT = +b.dataset.covt; store.set('covT', covT); render(true); }));
@@ -4147,8 +4248,8 @@ function bind() {
   renderMeas();
   if ($('bcBtn')) $('bcBtn').onclick = () => act(async () => { const t = $('bcText').value.trim(); if (!t) return; await broadcast(t); $('bcText').value = ''; toast('Wysłano do wszystkich', 2000); });
   if ($('joinBtn')) $('joinBtn').onclick = () => { joinOffered(); go('mapa'); };
-  if ($('endBtn')) $('endBtn').onclick = () => {
-    if (!confirm(me.isCmd ? 'Zakończyć akcję dla wszystkich?\n\nZapisz najpierw „Raport + GPX” — po zakończeniu dane osoby zaginionej zostaną usunięte z telefonu.' : 'Opuścić akcję?')) return;
+  if ($('endBtn')) $('endBtn').onclick = async () => {
+    if (!await askConfirm(me.isCmd ? 'Zakończyć akcję dla wszystkich?\n\nZapisz najpierw „Raport + GPX” — po zakończeniu dane osoby zaginionej zostaną usunięte z telefonu.' : 'Opuścić akcję?')) return;
     act(async () => {
       if (me.isCmd) await archiveNow({ ended: true, isDemo: demo.full, lkp: wyw.lkp, coverage }).catch(() => {});
       await endAction();
@@ -4179,7 +4280,7 @@ function bind() {
   if ($('rcClock')) $('rcClock').onclick = () => act(async () => { await rcSyncClock(); toast('Zegar radia ustawiony'); render(true); });
   if ($('rcGpsIntSave')) $('rcGpsIntSave').onclick = () => act(async () => { await rcSetVar('gps_interval', rcV('gps_interval', RC.vars.gps_interval)); rcDone(['gps_interval'], 'Zapisano'); });
   if ($('rcTxSave')) $('rcTxSave').onclick = () => act(async () => { await rcSetTx(rcV('tx', S.self.txPower)); rcDone(['tx'], 'Moc nadawania zapisana'); });
-  if ($('rcReboot')) $('rcReboot').onclick = () => { if (!confirm('Zrestartować radio? Połączenie zerwie się na kilkanaście sekund.')) return; act(async () => { await rebootCompanion(); toast('Radio się restartuje'); }); };
+  if ($('rcReboot')) $('rcReboot').onclick = async () => { if (!await askConfirm('Zrestartować radio? Połączenie zerwie się na kilkanaście sekund.')) return; act(async () => { await rebootCompanion(); toast('Radio się restartuje'); }); };
   app.querySelectorAll('[data-rcs]').forEach((el) => (el.onchange = () => act(async () => { try { await rcSetOther({ [el.dataset.rcs]: +el.value }); toast('Zapisano w radiu'); } finally { render(true); } })));
   app.querySelectorAll('[data-rcc]').forEach((el) => (el.onchange = () => act(async () => { try { if (el.dataset.rcc === 'gps') await rcSetVar('gps', el.checked ? '1' : '0'); else await rcSetOther({ [el.dataset.rcc]: el.checked ? 1 : 0 }); toast('Zapisano w radiu'); } finally { render(true); } })));
   app.querySelectorAll('[data-rcvar]').forEach((el) => (el.onclick = () => act(async () => { const k = el.dataset.rcvar; await rcSetVar(k, rcV('var:' + k, RC.vars[k])); rcDone(['var:' + k], 'Zapisano'); })));
@@ -4191,12 +4292,12 @@ function bind() {
   app.querySelectorAll('[data-rptset]').forEach((el) => (el.onclick = () => act(async () => { const k = el.dataset.rptset; await setRptField(k, String(rcV('rpt:' + k, RPT.vals[k])).replace(',', '.')); rcDone(['rpt:' + k], 'Zapisano w przekaźniku'); })));
   app.querySelectorAll('[data-rptcmd]').forEach((el) => (el.onclick = () => act(async () => { const r = await rptCmd(el.dataset.rptcmd); toast(r.slice(0, 90)); })));
   if ($('rptCliSend')) { const go = () => act(async () => { const c = String(rcDraft.rptcli || '').trim(); if (cliBlocked(c)) throw new Error('Presetu radia i klucza przekaźnika aplikacja nie zmienia'); await rptCmd(c); delete rcDraft.rptcli; render(true); }); $('rptCliSend').onclick = go; $('rptCli').onkeydown = (e) => { if (e.key === 'Enter') go(); }; }
-  if ($('rptReboot')) $('rptReboot').onclick = () => { if (!confirm('Zrestartować przekaźnik wozu? Przez około minutę nie będzie przekazywał ramek.')) return; act(async () => { await rebootRpt(); toast('Przekaźnik się restartuje — zaloguj się ponownie za minutę'); render(true); }); };
+  if ($('rptReboot')) $('rptReboot').onclick = async () => { if (!await askConfirm('Zrestartować przekaźnik wozu? Przez około minutę nie będzie przekazywał ramek.')) return; act(async () => { await rebootRpt(); toast('Przekaźnik się restartuje — zaloguj się ponownie za minutę'); render(true); }); };
   bindPulpit();
   if ($('discBtn')) $('discBtn').onclick = () => act(() => disconnect());
   if ($('fullDemoBtn')) $('fullDemoBtn').onclick = () => act(() => (demo.full ? stopFullDemo() : startFullDemo()));
   if ($('demoBtn')) $('demoBtn').onclick = () => { if (demo.on) { stopDemo(); updTransport(); } else startDemo(); render(true); };
-  if ($('logoutBtn')) $('logoutBtn').onclick = () => { if (confirm(isDevice() ? 'Odłączyć ten telefon? Ponowne użycie wymaga kodu parowania od admina.' : 'Wylogować?')) logout(); };
+  if ($('logoutBtn')) $('logoutBtn').onclick = async () => { if (await askConfirm(isDevice() ? 'Odłączyć ten telefon? Ponowne użycie wymaga kodu parowania od admina.' : 'Wylogować?')) logout(); };
   if ($('accPhone')) $('accPhone').onclick = () => askPhone(true);
   if ($('accHolder')) $('accHolder').onchange = () => act(async () => { await updateMe({ holder: $('accHolder').value.trim() }); applyAccountIdentity(); toast('Zapisano', 1500); });
   if ($('myRole')) $('myRole').onchange = async () => {
@@ -4259,7 +4360,7 @@ function bind() {
   if ($('glMapChk')) $('glMapChk').onchange = () => { store.set('glMap', $('glMapChk').checked); location.reload(); };
   if ($('steepChk')) $('steepChk').onchange = () => store.set('steepOn', $('steepChk').checked);
   if ($('rescVecChk')) $('rescVecChk').onchange = () => { store.set('rescVec', $('rescVecChk').checked); location.reload(); };
-  if ($('offClear')) $('offClear').onclick = () => act(async () => { if (!confirm('Usunąć wszystkie zapisane kafelki map?')) return; await tileClear(); offN = 0; render(true); });
+  if ($('offClear')) $('offClear').onclick = () => act(async () => { if (!await askConfirm('Usunąć wszystkie zapisane kafelki map?')) return; await tileClear(); offN = 0; render(true); });
   if ($('offGet')) $('offGet').onclick = () => act(async () => {
     const r = +$('offR').value, c = A.action ? { lat: A.action.baseLat, lon: A.action.baseLon } : pos.lat != null ? { lat: pos.lat, lon: pos.lon } : null;
     if (!c) throw new Error('Brak punktu: dołącz do akcji albo poczekaj na GPS');
@@ -4637,7 +4738,7 @@ notify.on((x) => { if (x && x.go === 'chat') openChat(x.conv); });
 /* ekran nie gaśnie w czasie akcji; o zgodę na powiadomienia pytamy przy pierwszej akcji */
 let notifAsked = false;
 function actionSide() {
-  const on = !!(A.action && A.action.joined);
+  const on = !!(A.action && A.action.joined) || (!me.isCmd && !!me.id);   // ratownik: ekran nie gaśnie, dopóki aplikacja jest otwarta (też przed akcją)
   keepScreen(on);
   if (on && !notifAsked && notifCfg().on && NT.perm !== 'granted' && NT.perm !== 'denied' && NT.perm !== 'brak') { notifAsked = true; askNotify().then(() => render()); }
 }
@@ -4788,6 +4889,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     keyPrefix = '';
     if ($('sheet')) { $('sheet').remove(); layerDraw = null; document.body.classList.remove('lyopen'); if (map) setTimeout(() => map && map.invalidateSize(), 30); }
+    if (secMulti.size) { secMultiClear(); return; }
     if (measPts || drawPts || linePts || pointMode || lkpFull) { const wasFull = lkpFull; measPts = null; drawPts = null; linePts = null; pointMode = false; lkpFull = false; render(true); if (wasFull && map) setTimeout(() => map && map.setView(lkpCenter(), map.getZoom(), { animate: false }), 80); }
     return;
   }
@@ -4817,3 +4919,4 @@ if (last && ble.native) connect(last).catch(() => {});
 // komputer (PWA): radio USB, na które użytkownik już raz pozwolił, łączy się samo po otwarciu aplikacji
 if (last && last.id === 'usb' && me.isCmd && ble.serialAvailable()) navigator.serial.getPorts().then((p) => { if (p.length === 1) connect({ id: 'usb', name: last.name, serial: p[0] }).catch(() => {}); });
 setInterval(() => { if (screen !== 'ustawienia' && dtab !== 'ustawienia') render(); }, 15000); // „x min temu”
+

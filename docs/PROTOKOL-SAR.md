@@ -273,3 +273,7 @@ Pozycja co minutę, przy wygaszaniu średnio 2 nadania na pakiet: 6 × 60 × 2 �
   pomoc, 3 brak funkcji życiowych), bity 0–5 = numer sektora (sektor > 63 wysyłany jako 0). Radio bez aplikacji wysyła
   stan 0. Starsza aplikacja potraktuje `ref` jako numer sektora (64–255) — tylko błędny sektor we wpisie.
 - **ZESPÓŁ:** nowe wartości `kind`: 7 szybka trójka, 8 tyraliera, 9 pies tropiący, 10 pies rewirowy.
+
+
+### POZYCJA — drugi bajt dodatkowy (5.12.2026)
+Tylko w ramkach przez internet (flaga NET_ONLY): po bajcie baterii telefonu opcjonalny bajt zasięgu telefonu — bity 0–2 kreski 0–4 (7 = nieznane), bity 3–4 rodzaj (0 nieznany, 1 brak sieci, 2 komórkowa, 3 Wi-Fi). Dekoder czyta go tylko, gdy jest. Ramki radiowe go nie mają.

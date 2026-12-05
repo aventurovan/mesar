@@ -89,6 +89,8 @@ export function encode(f, base) {
         .u8(f.flags || 0).u8(f.sector || 0)
         // bajt dodatkowy (opcjonalny): bateria TELEFONU 0–100 (127 = nieznana), bit 7 = pole bat pochodzi z radia
         .u8(((f.pbat == null ? 127 : Math.min(100, Math.max(0, Math.round(f.pbat)))) & 127) | (f.batRadio ? 128 : 0));
+        // drugi bajt dodatkowy (5.12.2026, tylko gdy jest f.sig): zasięg internetu w telefonie — bity 0–2 kreski 0–4 (7 = nieznane), bity 3–4 rodzaj: 0 nieznany, 1 brak sieci, 2 komórkowa, 3 Wi-Fi
+      if (f.sig) w.u8(((f.sig.b == null ? 7 : Math.min(4, f.sig.b)) & 7) | ((f.sig.k & 3) << 3));   // tylko ramki przez internet (NET_ONLY) — radio nie dostaje dodatkowego bajtu
       break;
     case T.REPORT: pos(w, f, base).u8(f.code).u8(f.ref || 0).bytes(te.encode(cutText(f.text))); break;
     case T.ACK: w.u8(f.ackId).u16(f.ackSeq); break;
@@ -133,6 +135,7 @@ export function decode(bytes, base) {
       rpos(); f.alt = r.i16(); const acc = r.u8(); f.acc = acc === 255 ? null : acc;
       const b = r.u8(); f.bat = b & 127; f.charging = !!(b & 128); f.flags = r.u8(); f.sector = r.u8();
       if (r.left()) { const pb = r.u8(); f.pbat = (pb & 127) === 127 ? null : pb & 127; f.batRadio = !!(pb & 128); }   // starsze aplikacje i samo radio: brak bajtu
+      if (r.left()) { const sg = r.u8(); f.sig = { b: (sg & 7) === 7 ? null : sg & 7, k: (sg >> 3) & 3 }; }
       break;
     }
     case T.REPORT: rpos(); f.code = r.u8(); f.ref = r.u8(); f.text = td.decode(r.rest()); break;

@@ -116,3 +116,13 @@ ok('czas nadawania SF9 ok. 0,58 s dla 40 B (CR 4/5)', () => {
   assert.ok(t > 500 && t < 650, String(t));
 });
 console.log(`\n${n} testów OK`);
+/* zasięg telefonu (bajt tylko w ramkach przez internet) */
+{
+  const { encode, decode, T } = await import('../www/js/sarproto.js');
+  const base = { lat: 49.8, lon: 19 };
+  const f = decode(encode({ type: T.POS, id: 3, seq: 9, lat: 49.81, lon: 19.01, bat: 80, pbat: 55, sig: { k: 2, b: 3 } }, base), base);
+  if (!(f.pbat === 55 && f.sig && f.sig.k === 2 && f.sig.b === 3)) throw new Error('zasięg: ' + JSON.stringify(f));
+  const g = decode(encode({ type: T.POS, id: 3, seq: 9, lat: 49.81, lon: 19.01, bat: 80, pbat: 55 }, base), base);
+  if (g.sig) throw new Error('bez zasięgu: ' + JSON.stringify(g));
+  console.log('zasięg telefonu w ramce: OK');
+}

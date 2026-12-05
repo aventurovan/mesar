@@ -46,7 +46,7 @@ async function ensureLocationOn() {
   if (PLATFORM !== 'android') return;
   try {
     if (await Ble.isLocationEnabled()) return;
-    alert('Włącz lokalizację w telefonie — bez niej Android nie pokazuje urządzeń Bluetooth. Za chwilę otworzą się ustawienia.');
+    await (window.mesarDialog ? window.mesarDialog.showInfo : alert)('Włącz lokalizację w telefonie — bez niej Android nie pokazuje urządzeń Bluetooth. Za chwilę otworzą się ustawienia.');
     await Ble.openLocationSettings();
   } catch { /* starszy Android */ }
 }

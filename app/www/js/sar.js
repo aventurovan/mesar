@@ -92,7 +92,7 @@ let lastSentPos = null, lastSentAt = 0;
 export function setMyPos(p) {
   Object.assign(pos, p, { at: now() });
   const m = member(me.id);
-  Object.assign(m, { lat: pos.lat, lon: pos.lon, heard: now(), bat: pos.bat ?? m.bat, pbat: pos.pbat, batRadio: pos.batRadio });
+  Object.assign(m, { lat: pos.lat, lon: pos.lon, heard: now(), bat: pos.bat ?? m.bat, pbat: pos.pbat, batRadio: pos.batRadio, sig: pos.sig });
   if (pushTrack(m, pos.lat, pos.lon) && A.action && A.action.joined) trkAdd(actionKey(), pos, !!(transport && transport.netReady && transport.netReady() && netPosIv()));   // ślad do lokalnej bazy (UUID, UTC)
   maybeSendPos();
   sar.emit('change');
@@ -126,7 +126,7 @@ function maybeSendNetPos() {
   const mv = lastNetPos ? Math.hypot((pos.lat - lastNetPos.lat) * 111320, (pos.lon - lastNetPos.lon) * 111320 * Math.cos(pos.lat * Math.PI / 180)) : Infinity;
   if (mv < 3 && now() - lastNetAt < 30000) return;   // stoję: nie powtarzam tej samej pozycji częściej niż co 30 s
   const flags = (mv > 3 ? POS_FLAG.MOVING : 0) | (A.mySos ? POS_FLAG.SOS : 0) | (A.mySector ? POS_FLAG.IN_SECTOR : 0) | (pos.src === 'wio' ? POS_FLAG.RADIO_GPS : 0) | POS_FLAG.NET_ONLY;
-  const f = { id: me.id, seq: nextSeq(), type: T.POS, lat: pos.lat, lon: pos.lon, alt: pos.alt, acc: pos.acc, bat: pos.bat ?? 0, charging: pos.charging, flags, sector: A.mySector, pbat: pos.pbat ?? null, batRadio: !!pos.batRadio };
+  const f = { id: me.id, seq: nextSeq(), type: T.POS, lat: pos.lat, lon: pos.lon, alt: pos.alt, acc: pos.acc, bat: pos.bat ?? 0, charging: pos.charging, flags, sector: A.mySector, pbat: pos.pbat ?? null, batRadio: !!pos.batRadio, sig: pos.sig || null };
   lastNetAt = now(); lastNetPos = { lat: pos.lat, lon: pos.lon };
   transport.sendNet(toText(f, base())).catch(() => {});
 }
@@ -600,7 +600,7 @@ export function onText(fromName, text, meta = {}) {
   if (meta.via === 'net') m.rxNet = now(); else m.rxRadio = now();   // którą drogą ostatnio słyszany (ramka idzie obiema — liczy się pierwsza)
   switch (f.type) {
     case T.POS:
-      Object.assign(m, { lat: f.lat, lon: f.lon, alt: f.alt, acc: f.acc, bat: f.bat, charging: f.charging, flags: f.flags, sector: f.sector, pbat: f.pbat, batRadio: f.batRadio, gpsSrc: f.flags & POS_FLAG.RADIO_GPS ? 'radio' : 'tel', posVia: meta.via === 'net' ? 'net' : 'radio', posAt: now() });
+      Object.assign(m, { lat: f.lat, lon: f.lon, alt: f.alt, acc: f.acc, bat: f.bat, charging: f.charging, flags: f.flags, sector: f.sector, pbat: f.pbat, batRadio: f.batRadio, ...(f.sig ? { sig: f.sig, sigAt: now() } : {}), gpsSrc: f.flags & POS_FLAG.RADIO_GPS ? 'radio' : 'tel', posVia: meta.via === 'net' ? 'net' : 'radio', posAt: now() });
       pushTrack(m, f.lat, f.lon);
       break;
     case T.REPORT:

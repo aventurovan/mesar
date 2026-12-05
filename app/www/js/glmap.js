@@ -122,7 +122,8 @@ export class GLMap {
         'fill-extrusion-height': ['*', 3.2, ['max', 1, ['to-number', ['coalesce', ['get', 'kond'], 1], 1]]] } }, this._before());
       gl.setTerrain({ source: 'dem3d', exaggeration: 1.4 });
       try { gl.setSky({ 'sky-color': '#9cc9ef', 'horizon-color': '#dfeefa', 'fog-color': '#dfeefa', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.5, 'fog-ground-blend': 0.6 }); } catch { /* starsze MapLibre */ }
-      if (gl.getPitch() < 30) gl.easeTo({ pitch: 60, duration: 600 });
+      /* przy dużym przybliżeniu (z17+) kamera 3D wchodziła tuż nad teren i widać było kilka metrów mapy — oddalamy do z16, nachylenie 55° (5.12.2026) */
+      if (gl.getPitch() < 30 || gl.getZoom() > 16.5) gl.easeTo({ pitch: Math.max(gl.getPitch(), 55), zoom: Math.min(gl.getZoom(), 16), duration: 700 });
     } else {
       gl.setTerrain(null);
       if (gl.getLayer('bud3d')) gl.removeLayer('bud3d');
@@ -305,7 +306,7 @@ export class GLMap {
     if (sz) { el.style.width = sz.x + 'px'; el.style.height = sz.y + 'px'; }
     if (o.zIndexOffset) el.style.zIndex = String(1000 + o.zIndexOffset);
     const m = new maplibregl.Marker({ element: el, anchor: 'top-left', offset: [-an.x, -an.y], draggable: !!o.draggable, pitchAlignment: 'viewport', rotationAlignment: 'viewport' }).setLngLat(coord(l.getLatLng())).addTo(this.gl);
-    m._mesarMarker = true;
+    m._mesarMarker = true; l._icon = el;   // getElement() jak w Leaflet (app.js oznacza znaczniki ratowników)
     if (o.interactive !== false) el.addEventListener('click', (ev) => { this._markClick = performance.now(); ev.stopPropagation(); const lt = m.getLngLat(); l.fire('click', { latlng: L.latLng(lt.lat, lt.lng), originalEvent: ev, target: l }, true); });
     if (o.draggable) {
       m.on('drag', () => { const lt = m.getLngLat(); l._latlng = L.latLng(lt.lat, lt.lng); l.fire('drag', { latlng: l._latlng, target: l }); });
