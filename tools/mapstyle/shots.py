@@ -17,6 +17,8 @@ with sync_playwright() as p:
             try: c.wait_for_function('window.__idle === true', timeout=60000)
             except Exception: print('bez idle:', name, v, file=sys.stderr)
             c.wait_for_timeout(1500)
+            cnt = c.evaluate("(() => { const o = {}; for (const f of window.__map.queryRenderedFeatures()) { const k = f.sourceLayer || f.layer.id; o[k] = (o[k] || 0) + 1; } return o; })()")
+            print('warstwy', name, v, 'z', z, cnt, flush=True)
             err = c.evaluate('window.__err || []')
             if err: print(name, v, 'błędy:', err[:3], file=sys.stderr)
             c.screenshot(path=os.path.join(OUT, f'{name}_{v}.png')); c.close()
