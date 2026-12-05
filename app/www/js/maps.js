@@ -213,13 +213,20 @@ async function fetchBin(url, signal) {
   if (!r.ok) throw new Error('HTTP ' + r.status);
   return r.arrayBuffer();
 }
+/* kafelek wektorowy spakowany gzipem bez nagłówka (błąd serwera do 5.12.2026, mógł trafić do pamięci telefonu) → rozpakuj */
+async function ungz(buf) {
+  const u8 = new Uint8Array(buf);
+  if (u8.length < 3 || u8[0] !== 0x1f || u8[1] !== 0x8b || typeof DecompressionStream === 'undefined') return buf;
+  try { return await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); } catch { return buf; }
+}
 async function glTile(url, signal) {
   const [u, fb] = url.split('#fb=');   // #fb=<adres zapasowy> — gdy serwer MeSAR nie ma kafelka (poza obszarem paczki)
   const k = keyOf(u), hit = await tileGet(k);
-  if (hit && hit.size) return hit.arrayBuffer();
+  if (hit && hit.size) { const raw = await hit.arrayBuffer(), b = await ungz(raw); if (b !== raw) tilePut(k, new Blob([b])); return b; }
   if (fb) { const k2 = keyOf(decodeURIComponent(fb)), h2 = await tileGet(k2); if (h2 && h2.size) return h2.arrayBuffer(); }
   let buf, netErr = false; try { buf = await fetchBin(u, signal); } catch (e) { if (signal && signal.aborted) throw e; netErr = true; buf = new ArrayBuffer(0); }   // brak sieci: pusty kafelek (bez zapisu — spróbujemy, gdy wróci)
   if (!buf.byteLength && fb) { const f = decodeURIComponent(fb); try { buf = await fetchBin(f, signal); } catch (e) { if (signal && signal.aborted) throw e; return new ArrayBuffer(0); } if (buf.byteLength) tilePut(keyOf(f), new Blob([buf])); return buf; }
+  buf = await ungz(buf);
   if (!netErr) tilePut(k, new Blob([buf]));
   return buf;
 }

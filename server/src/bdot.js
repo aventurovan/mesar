@@ -75,7 +75,11 @@ export async function bdotRoute(req, env, url, ctx) {
     const o = await env.TILES.get(m[1] ? 'tiles/bdot/manifest.json' : `tiles/bdot/raport-${m[2]}.json`);
     return new Response(o ? o.body : '{}', { status: o ? 200 : 404, headers: { ...cors, 'content-type': 'application/json', 'cache-control': 'public, max-age=300' } });
   }
-  const cache = caches.default, c = await cache.match(req); if (c) return c;
+  /* pamięć Cloudflare trzyma kafelek NIESPAKOWANY: odpowiedź z ręcznym gzip (encodeBody: 'manual') wyjęta z cache.match
+   * przychodziła jako spakowane bajty bez nagłówka — MapLibre „Unable to parse the tile” (od drugiego pobrania; poprawka 5.12.2026) */
+  const cache = caches.default, ck = new Request(req.url.replace(/\?.*$/, '') + '?raw=1');
+  const c = await cache.match(ck);
+  if (c) return c.status === 204 ? new Response(null, { status: 204, headers: { ...cors, 'cache-control': 'public, max-age=3600' } }) : gzRes(new Uint8Array(await c.arrayBuffer()), req);
   const z = +m[3], x = +m[4], y = +m[5], box = tileBox(z, x, y), M = await manifest(env), got = [];
   for (const w of Object.keys(M.woj || {}).sort()) {
     for (const part of M.woj[w].parts || []) {
@@ -87,9 +91,14 @@ export async function bdotRoute(req, env, url, ctx) {
   }
   if (!got.length) return new Response(null, { status: 204, headers: { ...cors, 'cache-control': 'public, max-age=3600' } });
   const body = got.length === 1 ? got[0] : merge(got);
-  const gz = new Response(new Blob([body]).stream().pipeThrough(new CompressionStream('gzip')));
-  const res = new Response(await gz.arrayBuffer(), { encodeBody: 'manual', headers: { ...cors, 'content-type': 'application/x-protobuf', 'content-encoding': 'gzip', 'cache-control': 'public, max-age=86400' } });
-  ctx && ctx.waitUntil(cache.put(req, res.clone()));
-  return res;
+  ctx && ctx.waitUntil(cache.put(ck, new Response(body, { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'public, max-age=86400' } })));
+  return gzRes(body, req);
+}
+/* kafelek do przeglądarki: spakowany gzip, gdy klient go przyjmuje (prawie zawsze), inaczej surowy */
+async function gzRes(body, req) {
+  const h = { ...cors, 'content-type': 'application/x-protobuf', 'cache-control': 'public, max-age=86400' };
+  if (!/gzip/.test(req.headers.get('accept-encoding') || '')) return new Response(body, { headers: h });
+  const gz = await new Response(new Blob([body]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+  return new Response(gz, { encodeBody: 'manual', headers: { ...h, 'content-encoding': 'gzip' } });
 }
 export const _merge = merge;   // do testu
