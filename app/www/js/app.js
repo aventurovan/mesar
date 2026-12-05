@@ -1510,6 +1510,14 @@ function rptCfgCard() {
     <button class="btn small" id="rptReboot" ${busy}>Zrestartuj przekaźnik</button>
   </div>`;
 }
+/* klucz publiczny companiona w całości (5.12.2026): do dodania radia jako kontaktu / w ACL przekaźnika, porównania z mapą sieci */
+let pkShow = false;
+function pkBox() {
+  const k = S.self.pubKey.toUpperCase();
+  if (!pkShow) return `<div class="row" style="align-items:center"><span class="t13 muted grow">Klucz publiczny radia: <b>${esc(k.slice(0, 8))}…</b></span><button class="btn small" id="pkShow">Pokaż cały klucz</button></div>`;
+  return `<div class="field"><label>Klucz publiczny radia (64 znaki)</label><div style="font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-all;font-size:14px;line-height:1.5;user-select:all;padding:8px 10px;border:1px solid var(--bord);border-radius:10px">${esc(k.match(/.{1,8}/g).join(' '))}</div>
+    <div class="row"><button class="btn small grow" id="pkCopy">Kopiuj</button><button class="btn small grow" id="pkHide">Ukryj</button></div><div class="t12 muted">Klucz publiczny można pokazywać — to nie jest klucz kanału akcji.</div></div>`;
+}
 /* ---------- ustawienia (ratownik i dowódca) ---------- */
 let scanList = [], rptList = null, offN = null;
 tileCount().then((n) => { offN = n; });
@@ -1518,6 +1526,7 @@ function settingsBody() {
   const cfg = channelCfg();
   return `<div class="card"><div class="sec">Radio</div>
       <div class="t13 muted">${S.connected ? `Połączono: ${esc(ble.device?.name || '')}${S.self ? ' · ' + esc(S.self.name) : ''} · bateria ${batTxt(battPct())}` : demo.on ? 'Tryb demo (bez radia)' : 'Nie połączono'}</div>
+      ${S.connected && S.self && S.self.pubKey ? pkBox() : ''}
       ${S.connected ? '<button class="btn small" id="discBtn">Rozłącz</button>' : `<div class="row">${me.isCmd && ble.serialAvailable() ? '<button class="btn acc grow" id="usbBtn">Połącz przez USB</button>' : ''}<button class="btn ${me.isCmd && ble.serialAvailable() ? '' : 'acc'} grow" id="connBtn">${ble.native ? 'Szukaj radia' : 'Bluetooth'}</button></div>`}
       ${scanList.map((d) => `<button class="item" data-dev="${esc(d.id)}"><b>${esc(d.name || d.id)}</b></button>`).join('')}
       <div class="row"><button class="btn small grow ${demo.full ? '' : 'acc'}" id="fullDemoBtn">${demo.full ? 'Zakończ demo akcji' : 'Demo akcji — ćwiczenie ze wszystkim'}</button>${demo.full ? '' : `<button class="btn small grow" id="demoBtn">${demo.on ? 'Wyłącz demo' : 'Tryb demo (bez radia)'}</button>`}</div>
@@ -4381,6 +4390,9 @@ function bind() {
   if ($('measBtn')) $('measBtn').onclick = () => { measPts = measPts ? null : []; pointMode = false; render(true); };
   renderMeas();
   if ($('bcBtn')) $('bcBtn').onclick = () => act(async () => { const t = $('bcText').value.trim(); if (!t) return; await broadcast(t); $('bcText').value = ''; toast('Wysłano do wszystkich', 2000); });
+  if ($('pkShow')) $('pkShow').onclick = () => { pkShow = true; render(true); };
+  if ($('pkHide')) $('pkHide').onclick = () => { pkShow = false; render(true); };
+  if ($('pkCopy')) $('pkCopy').onclick = () => { navigator.clipboard.writeText(S.self.pubKey.toUpperCase()).then(() => toast('Skopiowano klucz', 2000), () => toast('Nie udało się skopiować — zaznacz klucz ręcznie', 3000)); };
   document.querySelectorAll('[data-ping]').forEach((b) => (b.onclick = () => act(async () => { await ping(+b.dataset.ping); render(); })));
   if ($('pingAll')) $('pingAll').onclick = () => act(async () => { await ping(255); toast('Ping do wszystkich radiów — wynik po ok. 25 s', 3000); render(); });
   document.querySelectorAll('[data-beat]').forEach((b) => (b.onclick = () => { setBeatMin(+b.dataset.beat); render(); }));

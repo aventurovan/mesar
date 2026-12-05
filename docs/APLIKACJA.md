@@ -700,4 +700,16 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - Firmware 0.8.0: odpowiedź na PING, `sar_net`, ekran „R 3 min · tel. ok”. Protokół: docs/PROTOKOL-SAR.md.
 
 ## Do następnego wydania firmware (zbiorczo)
-- (pusto) — flaga w HELLO „10 narożników” niepotrzebna: aplikacja zna wersję firmware radia.
+- **Tryb awaryjny SF9** (zaplanowane 5.12.2026, wszystkie urządzenia LoRa MeSAR: M1, Wio, XIAO, RAK repeater, przekaźnik wozu):
+  - dowódca wysyła ramkę PRZEŁĄCZ PRESET (0x0b) kilka razy; radia przełączają się po ok. 10 s razem;
+  - na SF9 dowódca robi „Ping wszystkich” — widać, kto przeszedł;
+  - zabezpieczenie: radio, które przez N min (np. 10) nic nie usłyszy na SF9, samo wraca na SF6; powrót też ramką od dowódcy i po końcu akcji;
+  - aplikacja: przycisk „Tryb awaryjny SF9” z potwierdzeniem, stan presetu przy każdym radiu w Łączności;
+  - **przed wdrożeniem:** zatwierdzić częstotliwość (propozycja 869,432 MHz; sprawdzić RX2 bramek SOiA na 869,525 MHz).
+- **Region (scope) SAR** — patrz niżej „Regiony”: companiony wysyłają ramki akcji z kodem regionu, przekaźniki OSP mają ten region dopisany.
+
+## Regiony (scope) MeshCore — ustalenia 5.12.2026
+- MeshCore 1.19: pakiet wysłany „w regionie” ma kod regionu w nagłówku. Przekaźnik przekazuje go **tylko, jeśli ma ten region u siebie dopisany**. Przekaźnik bez regionów (większość sieci SF6) taki pakiet **odrzuca** — nie zaśmieca on eteru dalej, ale też nie niesie go dalej.
+- Pakiety bez regionu (jak dziś) przekazuje każdy przekaźnik (o ile nie ma zablokowanego „*”).
+- Wniosek: region SAR (np. `sar-osp-sb`) ogranicza ruch akcji do naszych przekaźników (OSP, wóz) i tych punktów sieci, których właściciele dopiszą nasz region. Zasięg = tylko te przekaźniki + companiony ratowników (nasz firmware przekazuje ruch akcji).
+- Starsze firmware (sprzed regionów) może traktować pakiet z regionem inaczej — do sprawdzenia na przekaźnikach w okolicy.
