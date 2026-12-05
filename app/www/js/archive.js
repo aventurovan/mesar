@@ -66,5 +66,5 @@ export async function withArchived(s, fn) {
 export function kpis(s) {
   const end = s.endedAt || s.savedAt, km = s.members.reduce((acc, m) => { let d = 0; for (let i = 1; i < m.track.length; i++) { const [a, b] = [m.track[i - 1], m.track[i]], k = Math.cos(a[0] * Math.PI / 180); d += Math.hypot((b[0] - a[0]) * 111.32, (b[1] - a[1]) * 111.32 * k); } return acc + d; }, 0);
   const cov = s.sectors.length ? Math.round(s.sectors.reduce((a, x) => a + (x.cov || 0), 0) / s.sectors.length) : 0;
-  return { min: Math.round((end - s.startedAt) / 60000), teams: s.teams.length, people: s.members.length, sectors: s.sectors.length, cov, clues: s.log.filter((e) => isClue(e.code) || e.code === REPORT.FOUND).length, km: Math.round(km * 10) / 10 };
+  return { min: Math.round((end - s.startedAt) / 60000), teams: s.teams.length, people: s.members.length, sectors: s.sectors.length, cov, clues: s.log.filter((e) => !e.deleted && isClue(e.code) || e.code === REPORT.FOUND).length, km: Math.round(km * 10) / 10 };
 }

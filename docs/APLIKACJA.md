@@ -632,6 +632,12 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - **Styl mapy BDOT10k** (Warstwy → „🎨 Styl mapy BDOT10k…”, gdy podkład jest wektorowy): gotowe style MeSAR, Jak OSM, Turystyczna, Kontrast / druk; suwaki Jasność dróg, Drobne drogi od przybliżenia, Grubość linii, Cieniowanie terenu, Kolor lasu; warstwy Ścieżki, Chodniki i aleje, Drogi leśne, Budynki, Budynki 3D, Bagna, Kapliczki/bunkry/mosty, Nazwy: mniej. Ustawienia osobno dla trybu jasnego i ciemnego (`localStorage mesar.bdotSt`), zmiana od razu bez pobierania mapy (tylko styl, `mapstyle.js`). Domyślnie hierarchia dróg i ciemniejsze drogi w nocy.
 - **OSM wg motywu**: podkłady OSM (`osm`, `osmm`) w trybie jasnym są jasne, w ciemnym ciemne (odwrócone).
 
+## Drogi jak OSM, legenda, usuwanie tropów — 5.12.2026 (popołudnie)
+- **Drogi BDOT10k we wszystkich stylach** (`mapstyle.js` → `roads2`): obwódka + wypełnienie, kolor wg klasy drogi (autostrada/ekspresowa, główna ruchu przyśpieszonego, główna, zbiorcza, lokalna, dojazdowa, wewnętrzna); od z14 szerokość w metrach (na zbliżeniu prawdziwa szerokość jezdni); od z15 rysowane są **jezdnie (JZ)** zamiast osi (DR) — widać obie jezdnie dróg dwujezdniowych i łącznice węzłów. Mosty jako przygaszony pokład pod drogą. Tylko styl — mapa nie była przebudowywana. Numerów dróg (S52, DK) nie ma w kafelkach (wymagałoby dodania pola i przebudowy).
+- **Jasność dróg** miesza kolor drogi z tłem (nie samo krycie); domyślnie w dzień 85, w nocy 50. **Kolor lasu** w pełnym zakresie (0 = bez koloru lasu), domyślnie 75. W panelu stylu „Podgląd” z próbkami kolorów, odświeżany na żywo.
+- **Legenda** (przycisk „Legenda” obok „Zestawy”, gdy podkład jest wektorowy BDOT): okno w prawym dolnym rogu mapy z kolorami z bieżącego stylu (motyw, gotowy styl, suwaki, włączone warstwy). Stan zapamiętany (`legendOn`).
+- **Usuwanie tropów** (dowódca → Tropy → wybierz trop → „Usuń trop”): trop znika z mapy, listy, ekranów sztabu, raportu, GPX i archiwum; w dzienniku zostaje wpis „Usunięto trop: …” (oryginalny wpis oznaczony `deleted`). Trop wysłany już do SARIA trzeba odrzucić w SARIA osobno (komunikat przy potwierdzeniu).
+
 ## Do następnego wydania firmware (zbiorczo)
 - Ramka SEKTOR do 10 narożników: tablice `_poly_e/_poly_n` na 10 i `if (np > 5) np = 5` → 10 (SarCore.cpp/.h). Do tego flaga
   w HELLO „obsługuję 10 narożników”, żeby aplikacja wiedziała, które radia są już zaktualizowane.

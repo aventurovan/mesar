@@ -31,6 +31,18 @@ with sync_playwright() as p:
     tb = c.query_selector_all('.secpop [data-spt]')[0].get_attribute('data-spt')
     c.click(f'.secpop [data-spt="{tb}"]'); c.wait_for_timeout(500)
     assert c.evaluate(f"import('./js/sar.js').then(({{ A }}) => A.sectors.get({no}).team)") == int(tb)
+    # --- usuwanie tropu przez dowódcę ---
+    c.click('.rail [data-go="znaleziska"]'); c.wait_for_timeout(800)
+    for _ in range(40):
+        n1 = c.evaluate("import('./js/sar.js').then(({ clues }) => clues().length)")
+        if n1: break
+        c.wait_for_timeout(1000)
+    c.click('.rail [data-go="znaleziska"]'); c.wait_for_timeout(600)
+    assert n1 > 0, 'brak tropów w demo'
+    c.click('[data-csel]'); c.wait_for_timeout(400)
+    c.click('[data-tdel]'); c.wait_for_timeout(500)
+    r = c.evaluate("import('./js/sar.js').then(({ clues, A }) => [clues().length, A.log.some((e) => e.deleted), A.log.some((e) => /Usunięto trop/.test(e.text))])")
+    assert r[0] == n1 - 1 and r[1] and r[2], (n1, r)
     # --- okno nowego sektora ---
     c.keyboard.press('Escape'); c.wait_for_timeout(200)
     c.click('.rail [data-go="sektory"]')

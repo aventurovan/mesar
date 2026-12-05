@@ -71,6 +71,7 @@ with sync_playwright() as p:
     bg = "(() => { const g = window.mesarMap.gl; const l = g.getStyle().layers.find((x) => x.type === 'background'); return l && g.getPaintProperty(l.id, 'background-color'); })()"
     c.click('[data-layers]'); c.wait_for_timeout(300); c.click('#lyStyle'); c.wait_for_timeout(300)
     assert 'Styl mapy BDOT10k' in c.inner_text('#sheet')
+    assert c.query_selector('#stPrev')
     c.click('[data-preset="osm"]'); c.wait_for_timeout(900)
     st = json.loads(c.evaluate("localStorage.getItem('mesar.bdotSt')"))
     assert st['noc']['preset'] == 'osm', st
@@ -81,5 +82,10 @@ with sync_playwright() as p:
     c.click('#stReset'); c.wait_for_timeout(900)
     assert c.evaluate("window.mesarMap.gl.getStyle().layers.some((x) => /budynki$/.test(x.id))")
     c.click('#stDone'); c.wait_for_timeout(200); assert c.query_selector('#lyStyle')
+    assert c.query_selector('#stPrev') is None
+    c.click('#lyLegBtn'); c.wait_for_timeout(300)
+    lg = c.inner_text('#mapLegend'); assert 'Autostrada' in lg and 'Las' in lg, lg
+    c.screenshot(path=os.path.join(T, 'out', 'legenda.png'))
+    c.click('[data-legx]'); c.wait_for_timeout(200); assert c.query_selector('#mapLegend') is None
     assert not errs, errs; c.close()
     print('OK ciemne podkłady')

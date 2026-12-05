@@ -153,7 +153,7 @@ function roads2(c, o, br, mz) {
   const lay = (id, i, g, paint) => ({ id, type: 'line', source: 'bdot', 'source-layer': 'komunikacja', minzoom: Math.max(minz(i), g[2]), maxzoom: g[3], filter: filt(i, g[1]), layout: { 'line-cap': 'round', 'line-join': 'round' }, paint });
   const out = [];
   for (const g of geoms) for (let i = 0; i < RCLS.length; i++) { const [key, , , px, m] = RCLS[i]; out.push(lay(`r2-${g[0]}-${key}-case`, i, g, { 'line-color': c.roadCase, 'line-width': wid(px, m, 2), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 11, 0, 13, 0.9] })); }
-  out.push({ id: 'r2-mosty', type: 'line', source: 'bdot', 'source-layer': 'obiekty', minzoom: 14, filter: ['==', ['get', 'k'], 'IN'], layout: { 'line-cap': 'butt' }, paint: { 'line-color': c.label, 'line-opacity': 0.75, 'line-width': wid(1.7, 11, 5) } });
+  out.push({ id: 'r2-mosty', type: 'line', source: 'bdot', 'source-layer': 'obiekty', minzoom: 14, filter: ['==', ['get', 'k'], 'IN'], layout: { 'line-cap': 'butt' }, paint: { 'line-color': mix(c.roadCase, c.label, 0.3), 'line-opacity': 0.6, 'line-width': wid(1.7, 11, 5) } });   // most: przygaszony pokład pod drogą
   for (const g of geoms) for (let i = 0; i < RCLS.length; i++) { const [key, , , px, m, ck] = RCLS[i]; out.push(lay(`r2-${g[0]}-${key}`, i, g, { 'line-color': fill(ck), 'line-width': wid(px, m) })); }
   return out;
 }
@@ -163,8 +163,8 @@ export function legendItems(v, o = DEFAULT_OPTS) {
   return [
     ['Drogi', null], ['Autostrada, ekspresowa', 'line', rc('mw'), c.roadCase], ['Główna ruchu przyśpieszonego', 'line', rc('main'), c.roadCase], ['Główna', 'line', rc('main2'), c.roadCase],
     ['Zbiorcza (powiatowa)', 'line', rc('zb'), c.roadCase], ['Lokalna (gminna)', 'line', rc('road'), c.roadCase], ['Dojazdowa', 'line', rc('roadMid'), c.roadCase], ['Wewnętrzna', 'line', rc('roadMinor'), c.roadCase],
-    ...(o.lesne !== false ? [['Gruntowa, leśna, polna', 'dash', c.dirt]] : []), ...(o.sciezki !== false ? [['Ścieżka', 'dash', c.path]] : []), ['Most, wiadukt', 'line', c.label], ['Kolej', 'line', c.rail],
-    ['Teren', null], ['Las', 'fill', mix(c.bg, c.forest, 0.4 + 0.6 * f)], ['Młodnik, zagajnik', 'fill', mix(c.bg, c.young, 0.4 + 0.6 * f)], ['Zarośla', 'fill', c.scrub], ['Łąka, trawa', 'fill', c.grass], ['Uprawy', 'fill', c.crop],
+    ...(o.lesne !== false ? [['Gruntowa, leśna, polna', 'dash', c.dirt]] : []), ...(o.sciezki !== false ? [['Ścieżka', 'dash', c.path]] : []), ['Most, wiadukt', 'line', mix(c.roadCase, c.label, 0.3)], ['Kolej', 'line', c.rail],
+    ['Teren', null], ['Las', 'fill', mix(c.bg, c.forest, f)], ['Młodnik, zagajnik', 'fill', mix(c.bg, c.young, f)], ['Zarośla', 'fill', c.scrub], ['Łąka, trawa', 'fill', c.grass], ['Uprawy', 'fill', c.crop],
     ['Zabudowa, teren pod drogami', 'fill', c.built], ...(o.budynki !== false ? [['Budynek', 'fill', c.bldg, c.bldgLine]] : []),
     ['Woda', null], ['Woda stojąca, rzeka', 'fill', c.water], ['Strumień, rów', 'line', c.waterLine], ...(o.bagna !== false ? [['Bagno, teren podmokły', 'fill', c.wet]] : []),
     ...(o.punkty !== false ? [['Obiekty', null], ['Kapliczka, krzyż, bunkier, wieża', 'dot', c.label]] : []),
@@ -187,7 +187,7 @@ export const PRESETS = {
   tur: { name: 'Turystyczna', dark: 'TURD', light: 'TUR' },
   kontrast: { name: 'Kontrast / druk', dark: 'C', light: 'C' },
 };
-export const DEFAULT_OPTS = { preset: 'mesar', roads: 45, minorZoom: 14, lineW: 1, shade: 55, forest: 60, sciezki: true, chodniki: false, lesne: true, budynki: true, bud3d: true, bagna: true, punkty: true, mniejNazw: true };
+export const DEFAULT_OPTS = { preset: 'mesar', roads: 45, minorZoom: 14, lineW: 1, shade: 55, forest: 75, sciezki: true, chodniki: false, lesne: true, budynki: true, bud3d: true, bagna: true, punkty: true, mniejNazw: true };
 const ST_KEY = 'mesar.bdotSt';
 const themeNow = () => (typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dzien' ? 'dzien' : 'noc');
 export function styleOpts(t = themeNow()) {
@@ -217,7 +217,7 @@ function applyOpts(st, c, o) {
   const st2 = hierRoads(st, c, o);
   const off = new Set([...(o.budynki === false ? ['budynki', 'budynki-obrys'] : []), ...(o.bagna === false ? ['bagna'] : []), ...(o.punkty === false ? ['punkty', 'punkty-opis'] : [])]);
   st2.layers = st2.layers.filter((l) => !off.has(l.id)).map((l) => {
-    if (l.id === 'las') return { ...l, paint: { ...l.paint, 'fill-color': ['case', YOUNG, mix(c.bg, c.young, 0.4 + 0.6 * f), mix(c.bg, c.forest, 0.4 + 0.6 * f)] } };
+    if (l.id === 'las') return { ...l, paint: { ...l.paint, 'fill-color': ['case', YOUNG, mix(c.bg, c.young, f), mix(c.bg, c.forest, f)] } };
     if (l.id === 'cieniowanie') return { ...l, paint: { ...l.paint, 'hillshade-exaggeration': +(((o.shade ?? 55) / 100) * 0.9).toFixed(2) } };
     return l;
   });

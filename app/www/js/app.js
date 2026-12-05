@@ -5,7 +5,7 @@ import {
   sar, A, me, pos, setMyPos, setTransport, onText, startAction, joinOffered, endAction, report, setStatus,
   sos, cancelSos, ack, apel, sendSector, deleteSector, sectorStatus, membersList, silentFor, label, roster, setRoster, setMySector, myAirPct,
   broadcast, teamList, teamOf, teamName, teamSectors, nextTeamNo, saveTeam, removeTeam, setTeamStatus, teamStatus, hello, APEL_WAIT, resetLocal, approve, revoke, isApproved, amApproved, autoApprove, setAutoApprove,
-  sendDrone, savePoint, removePoint, nextPointNo, sendTask, saveTaskDraft, myTask, myClues, debrief, setClueMeta, clues, watchMin, setWatchMin, ackAlarm, activeAlarms, czuwak, czuwakOk, poke, addLog,
+  sendDrone, savePoint, removePoint, nextPointNo, sendTask, removeClue, saveTaskDraft, myTask, myClues, debrief, setClueMeta, clues, watchMin, setWatchMin, ackAlarm, activeAlarms, czuwak, czuwakOk, poke, addLog,
 } from './sar.js';
 import { flushQueue, actionKey, raiseAlarm, clearAlarm, logKey, logNeedsAck, logUnacked, ackLog, isNetOnly, netPosIv, setNetPosIv, NETPOS_OPTS } from './sar.js';
 import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TASK_KIND, DEBRIEF_COND, cutText, TEAM_TYPE, MAX_ID, POINT_KIND } from './sarproto.js';
@@ -26,7 +26,7 @@ import { store, esc, ago, distBearing, fmtDist } from './util.js';
 import { exportMyGpx, exportAllGpx, exportReport, exportTaskCard, exportTeamCard, saveFile, gpx } from './export.js';
 import { glMap } from './glmap.js';
 import { baseTileLayer, setRescVec, rescVecOn, bdotCovers, baseForTheme, BASES, makeTileLayer, OVERLAYS, mapCfg, setMapCfg, mapyKey, applyLayers, setSimpleMaps, overlaysFor, overlayOpacity, overlayHasOpacity, OVERLAY_GROUPS, ASPECT_LEGEND, DOLY_LEGEND, elevAt, tileCount, tileClear, downloadArea, estimateTiles, OFFLINE_KEYS, SLOPE_LEGEND, userLayers, addUserLayer, removeUserLayer, parseGeoFile , getText } from './maps.js';
-import { PRESETS, styleOpts, setStyleOpts } from './mapstyle.js';
+import { PRESETS, styleOpts, setStyleOpts, legendItems, variantFor } from './mapstyle.js';
 import { archiveNow, listArchive, getArchive, delArchive, withArchived, snapshot as akSnap, kpis as akKpis } from './archive.js';
 import { net, NS, netSend, netOn, startNet, stopNet, setNet, netUrl, netEnabled } from './net.js';
 import { loadConditions, lastConditions, windChill, dirName, sunInfo } from './imgw.js';
@@ -455,7 +455,24 @@ sar.on('change', () => {
 setTimeout(() => checkRescVec().catch(() => {}), 500);
 /* ratownik: zawsze nowa mapa (płaska, bez 3D), gdy telefon ma WebGL — podkład wektorowy BDOT; wyłącznik: Ustawienia → „Mapa wektorowa” */
 const GL_MAP = !!(window.maplibregl && (me.isCmd ? store.get('glMap', false) : store.get('rescVec', true) && hasWebgl()));
-function applyMapLayers() { if (map && map.applyLayers) map.applyLayers(); else if (map) applyLayers(map, mapLayers); }
+function applyMapLayers() { if (map && map.applyLayers) map.applyLayers(); else if (map) applyLayers(map, mapLayers); drawLegend(); }
+/* Legenda mapy BDOT10k: z bieżącego stylu (wariant wg motywu, suwaki, warstwy) — te same kolory co na mapie */
+const isVecBase = () => me.isCmd && (BASES[mapCfg().base] || {}).kind === 'maplibre';
+function legendHtml(compact = false) {
+  const def = BASES[mapCfg().base] || {}, o = styleOpts(), v = variantFor(def, document.documentElement.dataset.theme, o);
+  const sw = ([, t, col, cs]) => t === 'line' ? `<svg width="34" height="12" aria-hidden="true"><line x1="3" y1="6" x2="31" y2="6" stroke="${cs || 'transparent'}" stroke-width="8" stroke-linecap="round"/><line x1="3" y1="6" x2="31" y2="6" stroke="${col}" stroke-width="5" stroke-linecap="round"/></svg>`
+    : t === 'dash' ? `<svg width="34" height="12" aria-hidden="true"><line x1="2" y1="6" x2="32" y2="6" stroke="${col}" stroke-width="2.5" stroke-dasharray="6 3"/></svg>`
+    : t === 'dot' ? `<svg width="34" height="12" aria-hidden="true"><circle cx="17" cy="6" r="4" fill="${col}"/></svg>` : `<span class="legsq" style="background:${col};${cs ? 'border-color:' + cs : ''}"></span>`;
+  const items = legendItems(v, o).filter((x) => !compact || (x[1] && (x[0].startsWith('Autostr') || x[0].startsWith('Główna') || x[0].startsWith('Lokalna') || x[0].startsWith('Wewn') || x[0] === 'Las' || x[0].startsWith('Ścieżka'))));
+  return items.map((x) => x[1] == null ? `<div class="legh">${x[0]}</div>` : `<div class="legi">${sw(x)}<span>${x[0]}</span></div>`).join('');
+}
+function drawLegend() {
+  const dm = app.querySelector('.dmap'); let el = dm && dm.querySelector('#mapLegend');
+  if (!dm || !isVecBase() || !store.get('legendOn', false)) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'mapLegend'; el.className = 'maplegend'; dm.appendChild(el); }
+  el.innerHTML = `<div class="row between"><b>Legenda · BDOT10k</b><button class="ibtn" style="width:32px;height:32px" data-legx aria-label="Zamknij legendę">✕</button></div>${legendHtml()}`;
+  el.querySelector('[data-legx]').onclick = () => { store.set('legendOn', false); mountLayerUi(); };
+}
 function applyPreset(p) { setLayers((x) => { x.base = BASES[p.base] && !(BASES[p.base].needsKey && !mapyKey()) ? p.base : x.base; x.over = [...p.over.filter((k) => OVERLAYS[k]), ...(x.over || []).filter((k) => k.startsWith('user:'))]; if (p.op) x.op = { ...(x.op || {}), ...p.op }; }); toast(`Zestaw: ${p.name}`, 1800); }
 let presetMenu = false, layerDraw = null;
 /* przyciski na mapie dowódcy: dokładane obok przycisku warstw po każdym narysowaniu ekranu */
@@ -466,10 +483,12 @@ function mountLayerUi() {
   let q = host.querySelector('#lyQuick'); if (!q) { q = document.createElement('div'); q.id = 'lyQuick'; q.className = 'lyquick'; lb.insertAdjacentElement('afterend', q); }
   const c = mapCfg(), fav = favBases();
   q.innerHTML = `<div class="lyseg" role="group" aria-label="Podkład mapy">${fav.map((k) => `<button class="${c.base === k ? 'on' : ''}" data-qbase="${k}">${BASE_SHORT[k] || BASES[k].name}</button>`).join('')}</div>
-    <div class="row" style="gap:8px;justify-content:flex-end">${visMapTab() && visHidden() ? `<button class="btn small" id="lyVisAll" style="background:var(--surf);border-color:var(--warn);color:var(--warn)" title="Część warstw akcji jest ukryta — pokaż wszystko">Ukryte: ${visHidden()} · pokaż</button>` : ''}<button class="btn small ${presetMenu ? 'on' : ''}" id="lyPresetBtn" style="background:${presetMenu ? '' : 'var(--surf)'}">Zestawy</button></div>
+    <div class="row" style="gap:8px;justify-content:flex-end">${visMapTab() && visHidden() ? `<button class="btn small" id="lyVisAll" style="background:var(--surf);border-color:var(--warn);color:var(--warn)" title="Część warstw akcji jest ukryta — pokaż wszystko">Ukryte: ${visHidden()} · pokaż</button>` : ''}<button class="btn small ${presetMenu ? 'on' : ''}" id="lyPresetBtn" style="background:${presetMenu ? '' : 'var(--surf)'}">Zestawy</button>${isVecBase() ? `<button class="btn small ${store.get('legendOn', false) ? 'on' : ''}" id="lyLegBtn" style="background:${store.get('legendOn', false) ? '' : 'var(--surf)'}">Legenda</button>` : ''}</div>
     ${presetMenu ? `<div class="lymenu">${allPresets().map((p, i) => `<button class="lypreset ${samePreset(p, c) ? 'on' : ''}" data-preset="${i}"><b>${esc(p.name)}</b><span>${esc(presetSub(p))}</span></button>`).join('')}<button class="btn small" id="lyPresetSave" style="border-style:dashed">+ Zapisz obecny układ</button>${userPresets().length ? '<button class="btn small" id="lyPresetDel">Usuń własny zestaw…</button>' : ''}</div>` : ''}`;
   q.querySelectorAll('[data-qbase]').forEach((b) => (b.onclick = () => setLayers((x) => { x.base = b.dataset.qbase; })));
   q.querySelector('#lyPresetBtn').onclick = () => { presetMenu = !presetMenu; mountLayerUi(); };
+  if (q.querySelector('#lyLegBtn')) q.querySelector('#lyLegBtn').onclick = () => { store.set('legendOn', !store.get('legendOn', false)); mountLayerUi(); };
+  drawLegend();
   if (q.querySelector('#lyVisAll')) q.querySelector('#lyVisAll').onclick = () => { store.set('mapVis', {}); store.set('ringsOn', true); render(true); };
   q.querySelectorAll('[data-preset]').forEach((b) => (b.onclick = () => { presetMenu = false; applyPreset(allPresets()[+b.dataset.preset]); }));
   if (q.querySelector('#lyPresetSave')) q.querySelector('#lyPresetSave').onclick = () => {
@@ -500,6 +519,7 @@ function styleSection() {
     <div class="sec">Gotowy styl</div><div class="grid2" style="gap:8px">${Object.entries(PRESETS).map(([k, p]) => `<button class="stbtn ${o.preset === k ? 'on' : ''}" style="font-size:13px" data-preset="${k}">${p.name}</button>`).join('')}</div>
     <div class="sec">Kolory i drogi</div><div class="col" style="gap:8px">${ST_SLIDERS.map(([k, n, a, b, st, f]) => `<label class="col" style="gap:2px"><span class="row between t13"><span>${n}</span><span class="muted" data-stv="${k}">${f(o[k])}</span></span><input type="range" min="${a}" max="${b}" step="${st}" value="${o[k]}" data-st="${k}"></label>`).join('')}</div>
     <div class="sec">Warstwy mapy</div><div class="grid2" style="gap:8px">${ST_TOGGLES.map(([k, n]) => `<button class="stbtn ${o[k] ? 'on' : ''}" style="font-size:13px" data-stt="${k}">${n}</button>`).join('')}</div>
+    <div class="sec">Podgląd</div><div class="legprev" id="stPrev">${legendHtml(true)}</div>
     <div class="t12 muted">Poziomice są osobną nakładką (Nakładki → Teren). Zmiany widać od razu, mapa nie jest pobierana od nowa.</div>
     <div class="row" style="gap:8px"><button class="btn" style="flex:1" id="stReset">Przywróć domyślne</button><button class="btn primary" style="flex:1" id="stDone">Gotowe</button></div>`;
 }
@@ -540,7 +560,7 @@ function layerSheet() {
     if (lyStyle && !(me.isCmd && (BASES[c.base] || {}).kind === 'maplibre')) lyStyle = false;
     if (lyStyle) {
       el.innerHTML = `<div class="sheetbox"><div class="row between"><div class="t17">Styl mapy BDOT10k</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>${styleSection()}</div>`;
-      const live = (patch) => { setStyleOpts(patch); clearTimeout(lyStyleT); lyStyleT = setTimeout(() => { applyMapLayers(); if (map && map.is3D && map.is3D()) map.set3D(true); }, 250); };
+      const live = (patch) => { setStyleOpts(patch); clearTimeout(lyStyleT); if (el.querySelector('#stPrev')) el.querySelector('#stPrev').innerHTML = legendHtml(true); lyStyleT = setTimeout(() => { applyMapLayers(); if (map && map.is3D && map.is3D()) map.set3D(true); }, 250); };
       el.querySelector('[data-x]').onclick = close;
       el.querySelector('#stBack').onclick = el.querySelector('#stDone').onclick = () => { lyStyle = false; draw(); };
       el.querySelector('#stReset').onclick = () => { setStyleOpts(null); applyMapLayers(); draw(); };
@@ -1164,7 +1184,7 @@ function targets() {
   if (car && car.lat != null) t.push({ key: 'w', name: 'Wóz dowódcy', sub: 'miejsce zbiórki', lat: car.lat, lon: car.lon, col: acc });
   else if (A.action) t.push({ key: 'w', name: 'Punkt bazowy akcji', sub: 'baza', lat: A.action.baseLat, lon: A.action.baseLon, col: acc });
   for (const p of A.points.values()) t.push({ key: 'p' + p.no, name: p.name || POINT_KIND[p.kind], sub: POINT_KIND[p.kind] + (p.radius ? ' · promień ' + p.radius + ' m' : ''), lat: p.lat, lon: p.lon, col: cssv(POINT_COL[p.kind] || '--muted') });
-  A.log.forEach((e, i) => { if ((isClue(e.code) || e.code === REPORT.NO_ACCESS || e.code === REPORT.FOUND) && e.lat != null) t.push({ key: 'l' + i, name: e.text, sub: `${e.code === REPORT.NO_ACCESS ? 'niedostępne' : 'znalezisko'} · ${label(e.id)} · ${hhmm(e.ts)}`, lat: e.lat, lon: e.lon, col: e.code === REPORT.NO_ACCESS ? cssv('--muted') : cssv('--warn') }); });
+  A.log.forEach((e, i) => { if (!e.deleted && (isClue(e.code) || e.code === REPORT.NO_ACCESS || e.code === REPORT.FOUND) && e.lat != null) t.push({ key: 'l' + i, name: e.text, sub: `${e.code === REPORT.NO_ACCESS ? 'niedostępne' : 'znalezisko'} · ${label(e.id)} · ${hhmm(e.ts)}`, lat: e.lat, lon: e.lon, col: e.code === REPORT.NO_ACCESS ? cssv('--muted') : cssv('--warn') }); });
   { const u = unitBase(); t.push({ key: 'r', name: 'Remiza', sub: u.name + ' · powrót do bazy', lat: u.lat, lon: u.lon, col: cssv('--muted') }); }
   for (const m of A.members.values()) if (m.id && m.id !== me.id && m.lat != null) t.push({ key: 'm' + m.id, name: label(m.id), sub: m.sos ? 'SOS' : 'słyszany ' + heardTxt(m) + ' temu', lat: m.lat, lon: m.lon, col: m.sos ? cssv('--sos') : cssv('--ok') });
   return t;
@@ -3119,7 +3139,8 @@ function scrZnaleziska() {
         ${found ? '' : `<span class="s"><b class="${TROP_ST[st][1]}">${TROP_ST[st][0]}</b>${meta.cred ? ' · wiarygodność: ' + TROP_CRED[meta.cred].toLowerCase() : ''}</span>`}</span></button>${ph}</div>
       ${found || !sel ? '' : `<div class="row" style="gap:6px;flex-wrap:wrap">${TROP_ST.map(([n], r) => `<button class="chipsel ${st === r ? 'on' : ''}" data-rate="${k}:${r}">${n}</button>`).join('')}</div>
         <div class="row" style="gap:6px;flex-wrap:wrap"><span class="t12 muted" style="align-self:center">Wiarygodność:</span>${TROP_CRED.slice(1).map((n, r) => `<button class="chipsel ${meta.cred === r + 1 ? 'on' : ''}" data-cred="${k}:${r + 1}">${n}</button>`).join('')}</div>
-        ${e.lat != null ? `<div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn small" data-tlkp="${k}">Ustaw jako ostatnie znane miejsce</button><button class="btn small" data-tpt="${k}">Punkt dla zespołów</button></div>` : ''}`}</div>`;
+        ${e.lat != null ? `<div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn small" data-tlkp="${k}">Ustaw jako ostatnie znane miejsce</button><button class="btn small" data-tpt="${k}">Punkt dla zespołów</button></div>` : ''}`}
+      ${sel ? `<div class="row" style="justify-content:flex-end"><button class="btn small" data-tdel="${k}" style="color:var(--red)">Usuń trop</button></div>` : ''}</div>`;
   }).join('');
   const cnt = (n) => list.filter((e) => e.code !== REPORT.FOUND && tropSt(A.clueMeta[clueKey(e)] || {}) === n).length;
   return `${dHeader()}<div class="${onemapCls()}">${rail()}
@@ -3470,7 +3491,7 @@ function akDraw() {
   g.clearLayers();
   for (const x of s.sectors) if (x.points && x.points.length >= 3) L.polygon(x.points.map((p) => [p.lat, p.lon]), { color: secCol(x.status), weight: 2, fillOpacity: 0.08 }).bindTooltip(secName(x.no), { permanent: false }).addTo(g);
   s.members.forEach((m, i) => { const tr = m.track.filter((p) => p[2] <= T); if (tr.length > 1) L.polyline(tr.map((p) => [p[0], p[1]]), { color: col(i), weight: 2.5, opacity: 0.85 }).addTo(g); const l = tr[tr.length - 1]; if (l) L.circleMarker([l[0], l[1]], { radius: 5, color: '#fff', weight: 2, fillColor: col(i), fillOpacity: 1 }).bindTooltip((s.names || {})[m.id] || 'R' + m.id).addTo(g); });
-  for (const e of s.log) if (e.lat != null && e.ts <= T && (isClue(e.code) || e.code === REPORT.FOUND)) L.circleMarker([e.lat, e.lon], { radius: 6, color: e.code === REPORT.FOUND ? '#FF1744' : '#FFD600', weight: 3, fillOpacity: 0.3 }).bindTooltip(e.text || '').addTo(g);
+  for (const e of s.log) if (e.lat != null && !e.deleted && e.ts <= T && (isClue(e.code) || e.code === REPORT.FOUND)) L.circleMarker([e.lat, e.lon], { radius: 6, color: e.code === REPORT.FOUND ? '#FF1744' : '#FFD600', weight: 3, fillOpacity: 0.3 }).bindTooltip(e.text || '').addTo(g);
   if (s.lkp) L.circleMarker([s.lkp.lat, s.lkp.lon], { radius: 7, color: '#FF1744', weight: 3, fillColor: '#fff', fillOpacity: 1 }).bindTooltip('LKP').addTo(g);
   if (s.action && s.action.baseLat != null) L.circleMarker([s.action.baseLat, s.action.baseLon], { radius: 5, color: '#fff', weight: 2, fillColor: '#000', fillOpacity: 1 }).bindTooltip('Sztab').addTo(g);
 }
@@ -4045,6 +4066,12 @@ function bind() {
   });
   if ($('tPrint')) $('tPrint').onclick = () => act(async () => { saveTaskDraft({ ...taskDraft }); const s = A.sectors.get(taskDraft.no); await exportTaskCard({ sector: s, task: A.tasks.get(taskDraft.no), secName, teams: teamsOfSec(s), wywiad: wyw, area: areaHa(s.points), profileName: (PROFILES.find((x) => x[0] === wyw.profile) || [])[1] }); });
   // znaleziska
+  app.querySelectorAll('[data-tdel]').forEach((b) => (b.onclick = () => {
+    const k = b.dataset.tdel, e = clues().find((x) => clueKey(x) === k); if (!e) return;
+    const sent = sariaOn() && sariaCfg().auto && e.seq != null;
+    if (!confirm(`Usunąć trop „${e.text || REPORT_LABEL[e.code] || ''}”?${e.code === REPORT.FOUND ? '\n\nTo jest zgłoszenie ODNALEZIONO.' : ''}\n\nZniknie z mapy, listy tropów, ekranów sztabu i raportu. W dzienniku zostanie wpis o usunięciu.${sent ? '\nW SARIA (skrzynka „do zatwierdzenia”) trzeba go odrzucić osobno.' : ''}`)) return;
+    removeClue(k); if (clueSel === k) clueSel = null; toast('Usunięto trop', 2000); render(true);
+  }));
   app.querySelectorAll('[data-csel]').forEach((b) => (b.onclick = () => { clueSel = clueSel === b.dataset.csel ? null : b.dataset.csel; render(true); }));
   app.querySelectorAll('[data-rate]').forEach((b) => (b.onclick = () => { const [k1, k2, r] = b.dataset.rate.split(':'); setClueMeta(k1 + ':' + k2, { st: +r, rating: +r === 2 ? 1 : +r === 3 ? 2 : 0, stAt: Date.now() }); render(true); }));
   app.querySelectorAll('[data-cred]').forEach((b) => (b.onclick = () => { const [k1, k2, r] = b.dataset.cred.split(':'); const k = k1 + ':' + k2; setClueMeta(k, { cred: (A.clueMeta[k] || {}).cred === +r ? 0 : +r }); render(true); }));

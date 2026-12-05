@@ -447,7 +447,14 @@ export async function debrief({ pct, cond, text = '' }) {
   changed();
 }
 export const setClueMeta = (key, v) => { A.clueMeta[key] = { ...(A.clueMeta[key] || {}), ...v }; changed(); };
-export const clues = () => A.log.filter((e) => isClue(e.code) || e.code === REPORT.FOUND);
+export const clues = () => A.log.filter((e) => !e.deleted && (isClue(e.code) || e.code === REPORT.FOUND));
+/** dowódca usuwa trop (pomyłka, zdublowany, wykluczony bez wartości): wpis zostaje w dzienniku jako usunięty — ślad decyzji w raporcie */
+export function removeClue(key) {
+  const e = A.log.find((x) => x.id + ':' + x.seq === key); if (!e || e.deleted) return false;
+  e.deleted = now(); delete A.clueMeta[key];
+  logEntry({ id: me.id, kind: 'trop', text: `Usunięto trop: ${e.text || REPORT_LABEL[e.code] || ''} (${label(e.id)}, ${hm(e.ts)})` });
+  changed(); return true;
+}
 
 /* ---------- kontrola czasu (dowódca): brak kontaktu z ratownikiem i spóźniony powrót zespołu ---------- */
 export const watchMin = () => store.get('watchMin', 10);

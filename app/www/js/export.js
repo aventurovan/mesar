@@ -32,7 +32,7 @@ export function gpx(ids, title) {
     if (!m || m.track.length < 2) return '';
     return `<trk><name>${esc(label(id))}</name><trkseg>${m.track.map(([la, lo, t]) => `<trkpt lat="${la.toFixed(6)}" lon="${lo.toFixed(6)}"><time>${iso(t)}</time></trkpt>`).join('')}</trkseg></trk>`;
   }).join('\n');
-  const wpt = A.log.filter((e) => e.lat != null && e.kind === 'meldunek').map((e) => `<wpt lat="${e.lat.toFixed(6)}" lon="${e.lon.toFixed(6)}"><time>${iso(e.ts)}</time><name>${esc(label(e.id) + ': ' + e.text)}</name></wpt>`).join('\n');
+  const wpt = A.log.filter((e) => e.lat != null && !e.deleted && e.kind === 'meldunek').map((e) => `<wpt lat="${e.lat.toFixed(6)}" lon="${e.lon.toFixed(6)}"><time>${iso(e.ts)}</time><name>${esc(label(e.id) + ': ' + e.text)}</name></wpt>`).join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="MeSAR" xmlns="http://www.topografix.com/GPX/1/1"><metadata><name>${esc(title)}</name><time>${iso(Date.now())}</time></metadata>\n${wpt}\n${trk}\n</gpx>\n`;
 }
 export async function exportMyGpx() {
