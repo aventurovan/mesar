@@ -1,6 +1,10 @@
 # Makieta stylu mapy wektorowej BDOT10k: zrzuty 3 wariantów stylu (tools/mapstyle) z prawdziwych kafelków z api.<domena>.
 name: Makieta stylu mapy
-on: { workflow_dispatch: {} }
+on:
+  workflow_dispatch:
+    inputs:
+      places: { description: 'JSON [[nazwa, lat, lon, z], …] (puste = domyślne)', default: '' }
+      vars: { description: 'warianty, np. B,Bh (h = hierarchia dróg)', default: 'A,B,C' }
 permissions: { contents: write }
 jobs:
   zrzuty:
@@ -12,6 +16,7 @@ jobs:
         with: { python-version: '3.12' }
       - run: npm i --no-save maplibre-gl@5 && pip install playwright && python -m playwright install --with-deps chromium
       - run: OUT=$RUNNER_TEMP/makieta python tools/mapstyle/shots.py
+        env: { PLACES: '${{ inputs.places }}', VARS: '${{ inputs.vars }}' }
       - uses: actions/upload-artifact@v4
         with: { name: makieta, path: '${{ runner.temp }}/makieta' }
       # zrzuty także na gałęzi makieta-zrzuty (do podglądu bez pobierania artefaktu)

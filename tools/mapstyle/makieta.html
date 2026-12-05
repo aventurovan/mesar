@@ -8,7 +8,7 @@
 <script type="module">
 import { bdotStyle, marshPattern } from '/app/www/js/mapstyle.js';
 const q = new URLSearchParams(location.search), v = q.get('v') || 'A';
-const map = new maplibregl.Map({ container: 'm', style: bdotStyle(v, { tiles: 'https://api.mesar.pl/tiles/bdot/{z}/{x}/{y}.pbf', dem: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png' }),
+const map = new maplibregl.Map({ container: 'm', style: bdotStyle(v, { hier: q.get('h') === '1', tiles: 'https://api.mesar.pl/tiles/bdot/{z}/{x}/{y}.pbf', dem: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png' }),
   center: [+q.get('lon') || 19.0, +q.get('lat') || 49.8], zoom: +q.get('z') || 14, pitch: +q.get('pitch') || 0, attributionControl: { compact: false }, preserveDrawingBuffer: true, fadeDuration: 0 });
 map.on('styleimagemissing', (e) => { if (e.id.startsWith('bagno-')) map.addImage(e.id, marshPattern(e.id.slice(6))); });
 map.on('error', (e) => { window.__err = (window.__err || []).concat(String(e.error && e.error.message || e)); });

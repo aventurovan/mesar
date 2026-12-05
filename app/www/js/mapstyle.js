@@ -29,10 +29,10 @@ const W = (a, b) => ['interpolate', ['exponential', 1.6], ['zoom'], 10, a, 16, b
 const WR = (lo, hi) => ['interpolate', ['exponential', 1.6], ['zoom'], 10, ['case', MAIN, lo[0], MAIN2, lo[1], lo[2]], 16, ['case', MAIN, hi[0], MAIN2, hi[1], hi[2]]];
 
 /** styl MapLibre; tiles = adres kafelków BDOT10k, dem = adres kafelków wysokości Terrarium */
-export function bdotStyle(v = 'A', { tiles, dem, glyphs } = {}) {
+export function bdotStyle(v = 'A', { tiles, dem, glyphs, hier = false } = {}) {
   const c = VARIANTS[v] || VARIANTS.A;
   const roadLike = ['==', ['geometry-type'], 'LineString'];
-  return {
+  const st = {
     version: 8, name: 'MeSAR BDOT10k ' + c.name,
     glyphs: glyphs || 'https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf',   // w aplikacji: vendor/glyphs (Noto Sans, offline)
     sources: {
@@ -68,6 +68,43 @@ export function bdotStyle(v = 'A', { tiles, dem, glyphs } = {}) {
       { id: 'nazwy', type: 'symbol', source: 'bdot', 'source-layer': 'nazwy', layout: { 'text-field': ['get', 'nazwa'], 'text-font': ['Noto Sans Medium'], 'text-size': ['interpolate', ['linear'], ['zoom'], 9, 11, 14, 16] }, paint: { 'text-color': c.label, 'text-halo-color': c.halo, 'text-halo-width': 2 } },
     ],
   };
+  return hier ? hierRoads(st, c) : st;
+}
+
+/* ---------- propozycja 5.12.2026: hierarchia dróg i nazw (makieta, ?h=1) ----------
+ * Kłopot: przy z12–13 wszystkie drogi gminne, wewnętrzne, chodniki („aleja lub pasaż”, 132 tys.) i jezdnie (JZ, druga linia
+ * tej samej drogi) rysowały się jasno — „spaghetti” zasłaniało teren. Zasada: im mniejsza skala, tym mniej i ciemniej. */
+const KAT = ['downcase', ['coalesce', ['get', 'kat'], '']];
+const POW = ['in', 'powiat', KAT], GMI = ['in', 'gmin', KAT];
+const RODZ = ['downcase', ['coalesce', ['get', 'rodzaj'], '']];
+function hierRoads(st, c) {
+  const minor = c.roadMinor || '#5d636c', mid = c.roadMid || '#878d96';
+  const DRx = ['all', ['==', ['get', 'k'], 'DR'], ['!', DIRT]];
+  const L = (id, minzoom, filter, color, w, extra = {}) => ({ id, type: 'line', source: 'bdot', 'source-layer': 'komunikacja', minzoom, filter, layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': color, 'line-width': w, ...extra } });
+  const ROADS = [
+    L('h-gruntowe', 13, ['all', ['in', ['get', 'k'], ['literal', ['DR', 'JZ']]], DIRT], c.dirt, W(0.6, 2.2), { 'line-dasharray': [4, 2], 'line-opacity': 0.75 }),
+    L('h-sciezki', 14, ['all', ['==', ['get', 'k'], 'RP'], ['in', 'ścieżk', RODZ]], c.path, W(0.5, 1.6), { 'line-dasharray': [2, 1.5], 'line-opacity': 0.8 }),
+    L('h-rowery', 15, ['all', ['==', ['get', 'k'], 'RP'], ['in', 'rower', RODZ]], mid, W(0.4, 1.2), { 'line-dasharray': [1, 2], 'line-opacity': 0.6 }),
+    L('h-obrys', 15, DRx, c.roadCase, WR([2.6, 2.2, 1.4], [12, 10, 6])),
+    L('h-wewn', 14, ['all', DRx, ['!', MAIN], ['!', MAIN2], ['!', POW], ['!', GMI]], minor, W(0.4, 2)),
+    L('h-gminne', 12.5, ['all', DRx, GMI], mid, W(0.5, 3)),
+    L('h-powiat', 10, ['all', DRx, POW], c.road, W(0.6, 4), { 'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.6, 13, 1] }),
+    L('h-woj', 0, ['all', DRx, MAIN2, ['!', MAIN]], c.main2, W(0.9, 6)),
+    L('h-krajowe', 0, ['all', DRx, MAIN], c.main, W(1.2, 7.5)),
+  ];
+  const drop = new Set(['sciezki', 'drogi-gruntowe', 'drogi-obrys', 'drogi', 'nazwy']);
+  const out = [];
+  for (const l of st.layers) {
+    if (l.id === 'drogi') out.push(...ROADS);
+    if (l.id === 'nazwy') {
+      const N = (id, minzoom, f, size) => ({ id, type: 'symbol', source: 'bdot', 'source-layer': 'nazwy', minzoom, filter: f, layout: { 'text-field': ['get', 'nazwa'], 'text-font': ['Noto Sans Medium'], 'text-size': size, 'text-padding': 6 }, paint: { 'text-color': c.label, 'text-halo-color': c.halo, 'text-halo-width': 2 } });
+      out.push(N('h-nazwy-czesci', 13.5, ['!', ['any', ['in', 'miasto', RODZ], ['==', RODZ, 'wieś']]], ['interpolate', ['linear'], ['zoom'], 13.5, 11, 16, 13]),
+        N('h-nazwy-wsie', 11, ['==', RODZ, 'wieś'], ['interpolate', ['linear'], ['zoom'], 11, 11, 15, 15]),
+        N('h-nazwy-miasta', 0, ['all', ['in', 'miasto', RODZ], ['!', ['in', 'część', RODZ]]], ['interpolate', ['linear'], ['zoom'], 9, 13, 14, 18]));
+    }
+    if (!drop.has(l.id)) out.push(l);
+  }
+  return { ...st, layers: out };
 }
 /** wzór szrafury bagna (MapLibre: map.addImage) */
 export function marshPattern(v = 'A') {
