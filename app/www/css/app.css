@@ -613,3 +613,5 @@ body.pocket #map, body.pocket .leaflet-container, body.pocket .maplibregl-map { 
 .legprev { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; padding: 8px 10px; border-radius: 12px; background: var(--bg); border: 1px solid var(--bord); font-size: 12px; }
 .secmulti { position: absolute; left: 50%; transform: translateX(-50%); top: 64px; z-index: 1200; width: min(720px, calc(100% - 140px)); display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 16px; background: var(--surf); border: 2px solid var(--acc); box-shadow: 0 6px 24px rgba(0,0,0,.35); }
 
+.bldsw { width: 34px; height: 30px; border-radius: 8px; border: 2px solid var(--bord); font-size: 10px; color: var(--muted); cursor: pointer; }
+.bldsw.on { border-color: var(--acc); box-shadow: 0 0 0 2px var(--acc-t); }
