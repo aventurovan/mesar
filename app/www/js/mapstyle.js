@@ -9,27 +9,27 @@
  * Pola: rodzaj, kat (kategoria), klasa, naw (nawierzchnia), nazwa, kond, fun. */
 
 export const VARIANTS = {
-  A: { name: 'Topo dzień', bg: '#f3f0e6', forest: '#c9dfb0', young: '#dbe9c4', scrub: '#d5e3bd', grass: '#ecf0d8', crop: '#efe9d2', built: '#e6dfd6', waste: '#e4ddcf',
+  A: { mw: '#ec7f4f', zb: '#fff3b8', name: 'Topo dzień', bg: '#f3f0e6', forest: '#c9dfb0', young: '#dbe9c4', scrub: '#d5e3bd', grass: '#ecf0d8', crop: '#efe9d2', built: '#e6dfd6', waste: '#e4ddcf',
        water: '#a9cfe8', waterLine: '#3d8fd0', wet: '#7fb3a6', bldg: '#8b8279', road: '#ffffff', roadMid: '#ffffff', roadMinor: '#fbfaf7', roadCase: '#9a958c', main: '#f6b04a', main2: '#fbe08a', dirt: '#9b6b3c',
        path: '#c8372d', rail: '#555555', label: '#2b2b2b', halo: '#ffffff', shade: 0.35, shadeCol: '#3b3324' },
-  B: { name: 'Noc', bg: '#141719', forest: '#1d2e22', young: '#223527', scrub: '#22311f', grass: '#191d1b', crop: '#1b1d19', built: '#24262b', waste: '#22211f',
+  B: { mw: '#d8714a', zb: '#9c9a7c', name: 'Noc', bg: '#141719', forest: '#1d2e22', young: '#223527', scrub: '#22311f', grass: '#191d1b', crop: '#1b1d19', built: '#24262b', waste: '#22211f',
        water: '#16324a', waterLine: '#3b8fd1', wet: '#1f4a44', bldg: '#555b66', bldgLine: '#7d838e', road: '#8f959d', roadMid: '#666c74', roadMinor: '#4b5057', roadCase: '#0d0f10', main: '#e0a040', main2: '#d8c070', dirt: '#b58a55',
        path: '#ffd400', rail: '#8a8f96', label: '#e8eaed', halo: '#0d0f10', shade: 0.55, shadeCol: '#000000' },
   /* „Jak OSM” (podobne barwy do OpenStreetMap Carto): jasny i ciemny */
-  OSML: { name: 'Jak OSM', bg: '#f2efe9', forest: '#add19e', young: '#c2e0b4', scrub: '#c8d7ab', grass: '#cdebb0', crop: '#eef0d5', built: '#e0dfdf', waste: '#e5ddd2',
+  OSML: { mw: '#e892a2', zb: '#f7fabf', name: 'Jak OSM', bg: '#f2efe9', forest: '#add19e', young: '#c2e0b4', scrub: '#c8d7ab', grass: '#cdebb0', crop: '#eef0d5', built: '#e0dfdf', waste: '#e5ddd2',
        water: '#aad3df', waterLine: '#6fa8dc', wet: '#9fc7b8', bldg: '#d9d0c9', bldgLine: '#c4b6ab', road: '#ffffff', roadMid: '#ffffff', roadMinor: '#ffffff', roadCase: '#c4c0b8', main: '#f9b29c', main2: '#fcd6a4', dirt: '#ac8327',
        path: '#fa8072', rail: '#707070', label: '#333333', halo: '#ffffff', shade: 0.3, shadeCol: '#4a4030' },
-  OSMD: { name: 'Jak OSM (ciemna)', bg: '#1b1e21', forest: '#22352a', young: '#283d2f', scrub: '#26352a', grass: '#1f2a22', crop: '#21241f', built: '#26282c', waste: '#25231f',
+  OSMD: { mw: '#b5606f', zb: '#8d8f6e', name: 'Jak OSM (ciemna)', bg: '#1b1e21', forest: '#22352a', young: '#283d2f', scrub: '#26352a', grass: '#1f2a22', crop: '#21241f', built: '#26282c', waste: '#25231f',
        water: '#1b3a4b', waterLine: '#4a8fc0', wet: '#1f4440', bldg: '#4a4e55', bldgLine: '#62666e', road: '#7b8088', roadMid: '#646970', roadMinor: '#4c5157', roadCase: '#0f1112', main: '#b97d63', main2: '#b59a6a', dirt: '#8e7040',
        path: '#c96a5e', rail: '#7d8288', label: '#e3e5e8', halo: '#0f1112', shade: 0.5, shadeCol: '#000000' },
   /* „Turystyczna”: szlaki i ścieżki na czerwono, lasy wyraźne */
-  TUR: { name: 'Turystyczna', bg: '#f6f4ea', forest: '#bfdca4', young: '#d4e9bf', scrub: '#cde0b5', grass: '#e9f1d6', crop: '#f1ecd8', built: '#e7e1d8', waste: '#e8e0d2',
+  TUR: { mw: '#e8733a', zb: '#fff1b0', name: 'Turystyczna', bg: '#f6f4ea', forest: '#bfdca4', young: '#d4e9bf', scrub: '#cde0b5', grass: '#e9f1d6', crop: '#f1ecd8', built: '#e7e1d8', waste: '#e8e0d2',
        water: '#9ccbe6', waterLine: '#2f7fc4', wet: '#7cb8a4', bldg: '#8b8279', bldgLine: '#6f675f', road: '#fffdf6', roadMid: '#fffdf6', roadMinor: '#fffdf6', roadCase: '#8c867c', main: '#f2a33a', main2: '#f7d66b', dirt: '#8a5a2b',
        path: '#d11f1f', rail: '#4a4a4a', label: '#222222', halo: '#ffffff', shade: 0.45, shadeCol: '#2f2a1f' },
-  TURD: { name: 'Turystyczna (ciemna)', bg: '#16191b', forest: '#1f3324', young: '#253a29', scrub: '#233220', grass: '#1a201b', crop: '#1c1e1a', built: '#25272b', waste: '#232220',
+  TURD: { mw: '#c46a43', zb: '#97946f', name: 'Turystyczna (ciemna)', bg: '#16191b', forest: '#1f3324', young: '#253a29', scrub: '#233220', grass: '#1a201b', crop: '#1c1e1a', built: '#25272b', waste: '#232220',
        water: '#16324a', waterLine: '#3b8fd1', wet: '#1f4a44', bldg: '#4a4f58', bldgLine: '#6a7079', road: '#7f858d', roadMid: '#60666e', roadMinor: '#474c53', roadCase: '#0d0f10', main: '#c08a3e', main2: '#a8935a', dirt: '#9a7548',
        path: '#e0413a', rail: '#8a8f96', label: '#e8eaed', halo: '#0d0f10', shade: 0.6, shadeCol: '#000000' },
-  C: { name: 'Teren kontrast', bg: '#ffffff', forest: '#d6ead0', young: '#e6f2df', scrub: '#e1eed8', grass: '#ffffff', crop: '#ffffff', built: '#efefef', waste: '#f1ede4',
+  C: { mw: '#e8001c', zb: '#fff08a', name: 'Teren kontrast', bg: '#ffffff', forest: '#d6ead0', young: '#e6f2df', scrub: '#e1eed8', grass: '#ffffff', crop: '#ffffff', built: '#efefef', waste: '#f1ede4',
        water: '#9fd3ff', waterLine: '#0072ce', wet: '#5fb8a6', bldg: '#555555', road: '#ffffff', roadCase: '#333333', main: '#ff8a00', main2: '#ffd34d', dirt: '#7a4a1e',
        path: '#e00000', rail: '#222222', label: '#111111', halo: '#ffffff', shade: 0.6, shadeCol: '#1a1a1a' },
 };
@@ -114,7 +114,8 @@ function hierRoads(st, c, o = DEFAULT_OPTS) {
     L('h-glowne', 0, ['all', DRx, ['any', R1, MAIN2], ['!', ['any', R0, MAIN]]], c.main2, Wk(0.9, 6), { 'line-opacity': op(0.6) }),
     L('h-krajowe', 0, ['all', DRx, ['any', R0, MAIN]], c.main, Wk(1.2, 7.5), { 'line-opacity': op(0.7) }),
   ].filter(Boolean);
-  const drop = new Set(['sciezki', 'drogi-gruntowe', 'drogi-obrys', 'drogi', ...(o.mniejNazw === false ? [] : ['nazwy'])]);
+  if (o.drogi2 !== false) ROADS.splice(ROADS.findIndex((l) => l.id === 'h-obrys'), 99, ...roads2(c, o, br, mz));
+  const drop = new Set(['sciezki', 'drogi-gruntowe', 'drogi-obrys', 'drogi', ...(o.drogi2 !== false ? ['mosty'] : []), ...(o.mniejNazw === false ? [] : ['nazwy'])]);
   const out = [];
   for (const l of st.layers) {
     if (l.id === 'drogi') out.push(...ROADS);
@@ -127,6 +128,47 @@ function hierRoads(st, c, o = DEFAULT_OPTS) {
     if (!drop.has(l.id)) out.push(l);
   }
   return { ...st, layers: out };
+}
+/* Drogi „jak OSM” (5.12.2026): obwódka + wypełnienie, szerokość w metrach od z14 (na zbliżeniu droga ma prawdziwą szerokość),
+ * od z15 rysowane są jezdnie (JZ) zamiast osi (DR) — widać obie jezdnie drogi ekspresowej i łącznice węzłów.
+ * Klasa z pola klasa (klasaDrogi BDOT10k); kategoria (kat) tylko jako zapas. Jasność dróg miesza kolor z tłem (nie samo krycie). */
+const RCLS = [   // [klucz, filtr, minzoom (względem mz dla drobnych), px na z10, metry jezdni, klucz koloru]
+  ['wewn', null, 0, 0.4, 3.5, 'roadMinor'],
+  ['doj', KLASS(['dojazd'], ['d']), -1, 0.5, 4.5, 'roadMid'],
+  ['lok', ['any', R3, ['in', 'gmin', KAT]], -1.5, 0.6, 5.5, 'road'],
+  ['zb', ['any', R2, ['in', 'powiat', KAT]], null, 0.8, 6.5, 'zb'],
+  ['gl', ['all', R1, ['!', KLASS(['przyspiesz', 'przyśpiesz'], ['gp'])]], null, 1.1, 7, 'main2'],
+  ['gp', KLASS(['przyspiesz', 'przyśpiesz'], ['gp']), null, 1.4, 7.5, 'main'],
+  ['mw', KLASS(['autostr', 'ekspres'], ['a', 's']), null, 1.7, 9, 'mw'],
+];
+function roads2(c, o, br, mz) {
+  const k = o.lineW || 1, MPP = 100926;   // m/px na z0 dla ~50°N
+  const wid = (px10, m, add = 0) => ['interpolate', ['exponential', 2], ['zoom'], 8, px10 * 0.45 * k + add * 0.5, 10, px10 * k + add * 0.6, 12, Math.max(px10 * 1.6, m * 4096 / MPP) * k + add * 0.8,
+    14, Math.max(px10 * 2.4, m * 16384 / MPP) * k + add, 16, m * 65536 / MPP * k + add * 1.2, 18, m * 262144 / MPP * k + add * 1.6, 20, m * 1048576 / MPP * k + add * 2];
+  const fill = (key) => mix(c.bg, c[key] || c.road, 0.3 + 0.7 * br);
+  const higher = (i) => RCLS.slice(i + 1).map((x) => x[1]);
+  const filt = (i, g) => { const f = RCLS[i][1], hi = higher(i); return ['all', g, ['!', DIRT], ...(f ? [f] : []), ...(hi.length ? [['!', ['any', ...hi]]] : [])]; };
+  const geoms = [['o', ['==', ['get', 'k'], 'DR'], 0, 15], ['j', ['==', ['get', 'k'], 'JZ'], 15, 24]];
+  const minz = (i) => { const m = RCLS[i][2]; return m == null ? (RCLS[i][0] === 'zb' ? 10.5 : RCLS[i][0] === 'gl' ? 8 : 0) : mz + m; };
+  const lay = (id, i, g, paint) => ({ id, type: 'line', source: 'bdot', 'source-layer': 'komunikacja', minzoom: Math.max(minz(i), g[2]), maxzoom: g[3], filter: filt(i, g[1]), layout: { 'line-cap': 'round', 'line-join': 'round' }, paint });
+  const out = [];
+  for (const g of geoms) for (let i = 0; i < RCLS.length; i++) { const [key, , , px, m] = RCLS[i]; out.push(lay(`r2-${g[0]}-${key}-case`, i, g, { 'line-color': c.roadCase, 'line-width': wid(px, m, 2), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 11, 0, 13, 0.9] })); }
+  out.push({ id: 'r2-mosty', type: 'line', source: 'bdot', 'source-layer': 'obiekty', minzoom: 14, filter: ['==', ['get', 'k'], 'IN'], layout: { 'line-cap': 'butt' }, paint: { 'line-color': c.label, 'line-opacity': 0.75, 'line-width': wid(1.7, 11, 5) } });
+  for (const g of geoms) for (let i = 0; i < RCLS.length; i++) { const [key, , , px, m, ck] = RCLS[i]; out.push(lay(`r2-${g[0]}-${key}`, i, g, { 'line-color': fill(ck), 'line-width': wid(px, m) })); }
+  return out;
+}
+/** pozycje legendy dla stylu (te same kolory co na mapie): [nazwa, rodzaj 'line'|'fill'|'dash'|'dot', kolor, kolor obwódki] */
+export function legendItems(v, o = DEFAULT_OPTS) {
+  const c = VARIANTS[v] || VARIANTS.A, br = (o.roads ?? 45) / 100, f = Math.max(0, Math.min(1, (o.forest ?? 60) / 100)), rc = (key) => mix(c.bg, c[key] || c.road, 0.3 + 0.7 * br);
+  return [
+    ['Drogi', null], ['Autostrada, ekspresowa', 'line', rc('mw'), c.roadCase], ['Główna ruchu przyśpieszonego', 'line', rc('main'), c.roadCase], ['Główna', 'line', rc('main2'), c.roadCase],
+    ['Zbiorcza (powiatowa)', 'line', rc('zb'), c.roadCase], ['Lokalna (gminna)', 'line', rc('road'), c.roadCase], ['Dojazdowa', 'line', rc('roadMid'), c.roadCase], ['Wewnętrzna', 'line', rc('roadMinor'), c.roadCase],
+    ...(o.lesne !== false ? [['Gruntowa, leśna, polna', 'dash', c.dirt]] : []), ...(o.sciezki !== false ? [['Ścieżka', 'dash', c.path]] : []), ['Most, wiadukt', 'line', c.label], ['Kolej', 'line', c.rail],
+    ['Teren', null], ['Las', 'fill', mix(c.bg, c.forest, 0.4 + 0.6 * f)], ['Młodnik, zagajnik', 'fill', mix(c.bg, c.young, 0.4 + 0.6 * f)], ['Zarośla', 'fill', c.scrub], ['Łąka, trawa', 'fill', c.grass], ['Uprawy', 'fill', c.crop],
+    ['Zabudowa, teren pod drogami', 'fill', c.built], ...(o.budynki !== false ? [['Budynek', 'fill', c.bldg, c.bldgLine]] : []),
+    ['Woda', null], ['Woda stojąca, rzeka', 'fill', c.water], ['Strumień, rów', 'line', c.waterLine], ...(o.bagna !== false ? [['Bagno, teren podmokły', 'fill', c.wet]] : []),
+    ...(o.punkty !== false ? [['Obiekty', null], ['Kapliczka, krzyż, bunkier, wieża', 'dot', c.label]] : []),
+  ];
 }
 /** wzór szrafury bagna (MapLibre: map.addImage) */
 export function marshPattern(v = 'A') {
@@ -150,7 +192,7 @@ const ST_KEY = 'mesar.bdotSt';
 const themeNow = () => (typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dzien' ? 'dzien' : 'noc');
 export function styleOpts(t = themeNow()) {
   let all = {}; try { all = JSON.parse(localStorage.getItem(ST_KEY) || '{}') || {}; } catch { /* brak */ }
-  return { ...DEFAULT_OPTS, ...(all[t] || {}) };
+  return { ...DEFAULT_OPTS, roads: t === 'dzien' ? 85 : 50, ...(all[t] || {}) };   // jasność dróg: w dzień pełne kolory, w nocy przygaszone
 }
 export function setStyleOpts(patch, t = themeNow()) {
   let all = {}; try { all = JSON.parse(localStorage.getItem(ST_KEY) || '{}') || {}; } catch { /* brak */ }

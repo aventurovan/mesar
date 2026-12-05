@@ -6,12 +6,24 @@
 <body><div id="m"></div>
 <script src="/node_modules/maplibre-gl/dist/maplibre-gl.js"></script>
 <script type="module">
-import { bdotStyle, marshPattern } from '/app/www/js/mapstyle.js';
+import { bdotStyle, marshPattern, legendItems, DEFAULT_OPTS, VARIANTS } from '/app/www/js/mapstyle.js';
 const q = new URLSearchParams(location.search), v = q.get('v') || 'A';
-const map = new maplibregl.Map({ container: 'm', style: bdotStyle(v, { hier: q.get('h') === '1', tiles: 'https://api.mesar.pl/tiles/bdot/{z}/{x}/{y}.pbf', dem: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png' }),
+const map = new maplibregl.Map({ container: 'm', style: bdotStyle(v, { hier: q.get('h') === '1', o: q.get('o') ? { ...DEFAULT_OPTS, ...JSON.parse(q.get('o')) } : null, tiles: 'https://api.mesar.pl/tiles/bdot/{z}/{x}/{y}.pbf', dem: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png' }),
   center: [+q.get('lon') || 19.0, +q.get('lat') || 49.8], zoom: +q.get('z') || 14, pitch: +q.get('pitch') || 0, attributionControl: { compact: false }, preserveDrawingBuffer: true, fadeDuration: 0 });
 map.on('styleimagemissing', (e) => { if (e.id.startsWith('bagno-')) map.addImage(e.id, marshPattern(e.id.slice(6))); });
 map.on('error', (e) => { window.__err = (window.__err || []).concat(String(e.error && e.error.message || e)); });
 map.once('idle', () => { window.__idle = true; });
 window.__map = map;
+/* legenda (makieta przycisku „Legenda”): ?leg=1 */
+if (q.get('leg') === '1') {
+  const o = { ...DEFAULT_OPTS, ...JSON.parse(q.get('o') || '{}') }, c = VARIANTS[v], dark = /^#[0-3]/.test(c.bg);
+  const sw = ([, t, col, cs]) => t === 'line' ? `<svg width="34" height="12"><line x1="2" y1="6" x2="32" y2="6" stroke="${cs || 'transparent'}" stroke-width="8" stroke-linecap="round"/><line x1="2" y1="6" x2="32" y2="6" stroke="${col}" stroke-width="5" stroke-linecap="round"/></svg>`
+    : t === 'dash' ? `<svg width="34" height="12"><line x1="2" y1="6" x2="32" y2="6" stroke="${col}" stroke-width="2.5" stroke-dasharray="6 3"/></svg>`
+    : t === 'dot' ? `<svg width="34" height="12"><circle cx="17" cy="6" r="4" fill="${col}"/></svg>` : `<span style="display:inline-block;width:30px;height:14px;background:${col};border:1px solid ${cs || 'rgba(127,127,127,.4)'};border-radius:3px"></span>`;
+  const el = document.createElement('div');
+  el.style.cssText = `position:absolute;right:16px;bottom:16px;z-index:5;width:300px;max-height:calc(100% - 32px);overflow:auto;padding:14px 16px;border-radius:16px;font:13px Inter,system-ui,sans-serif;background:${dark ? 'rgba(14,16,18,.94)' : 'rgba(255,255,255,.95)'};color:${dark ? '#e8eaed' : '#222'};border:1px solid ${dark ? '#333' : '#ccc'};box-shadow:0 6px 24px rgba(0,0,0,.35)`;
+  el.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:16px;margin-bottom:6px"><span>Legenda · BDOT10k</span><span style="opacity:.6">✕</span></div>` + legendItems(v, o).map((x) => x[1] == null
+    ? `<div style="margin:10px 0 4px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;opacity:.6">${x[0]}</div>` : `<div style="display:flex;align-items:center;gap:10px;margin:3px 0">${sw(x)}<span>${x[0]}</span></div>`).join('');
+  document.body.appendChild(el);
+}
 </script></body></html>
