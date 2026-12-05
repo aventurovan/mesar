@@ -91,10 +91,13 @@ def collect(woj, pows, tmp, gpkg, report):
                     for fp, short in FIELDS:
                         f = next((x for x in flds if re.search(fp, x, re.I)), None)
                         if f and short not in [s for _, s in sel]: sel.append((f, short))
-                    cols = ', '.join(f'"{f}" AS {s}' for f, s in sel)
+                    # numer drogi: „E462|E75|S52” → „S52” (ostatni człon; numery europejskie pomijamy)
+                    cols = ', '.join((f'replace("{f}", rtrim("{f}", replace("{f}", \'|\', \'\')), \'\') AS {s}' if s == 'nr' else f'"{f}" AS {s}') for f, s in sel)
                     uf = [next((x for x in flds if x.lower() == u), None) for u in UL]
                     if uf[1]:
-                        ul = f"NULLIF(TRIM(COALESCE(\"{uf[0]}\", '') || ' ' || COALESCE(\"{uf[1]}\", '')), '')" if uf[0] else f'"{uf[1]}"'
+                        n1 = f'"{uf[1]}"'   # nazwa zaczynająca się od „Aleja”, „Plac”, „Rondo”… nie dostaje cechy (było „al. Aleja gen. …”)
+                        full = ' OR '.join(f"lower({n1}) LIKE '{w}%'" for w in ('aleja', 'plac', 'rondo', 'ulica', 'osiedle', 'skwer', 'bulwar', 'park', 'droga', 'trakt', 'wybrzeże'))
+                        ul = f"NULLIF(TRIM(CASE WHEN {full} THEN {n1} ELSE COALESCE(\"{uf[0]}\", '') || ' ' || COALESCE({n1}, '') END), '')" if uf[0] else n1
                         cols += (', ' if cols else '') + ul + ' AS ul'
                     sql = f'SELECT "{geom}", \'{k}\' AS k{", " + cols if cols else ""} FROM "{lay}"'
                     first = not os.path.exists(gpkg)
