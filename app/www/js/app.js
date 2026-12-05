@@ -393,6 +393,23 @@ let keepView = null; // widok mapy do zachowania przy przebudowie ekranu (zmiana
 const lastViews = {}; let mapKey = 'm', lastView = null;
 const viewKey = () => (me.isCmd && dtab === 'wywiad' ? 'w' : 'm');
 function destroyMap() { celFit = false; if (map) { try { lastViews[mapKey] = { c: map.getCenter(), z: map.getZoom(), fa: fittedAll, fs: fittedSector }; } catch { /* mapa bez widoku */ } map.stop(); map._animatingZoom = false; map.remove(); map = null; layers = null; mapLayers = {}; fittedSector = null; fittedAll = 0; } } // _animatingZoom: zaplanowane zakończenie animacji zoomu nie sięga do usuniętej mapy
+/* nowa mapa: zabezpieczenie po powrocie z innej strony (np. Ustawień), gdy podkład się nie narysował —
+ * utrata kontekstu WebGL (przeglądarka zabiera go przy wielu mapach naraz) albo podkład bez kafelków po wczytaniu:
+ * jedna ponowna próba podkładu, a przy utracie kontekstu nowa mapa (5.12.2026) */
+function glGuard(m) {
+  const gl = m.gl, cv = gl.getCanvas();
+  cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); console.warn('[MeSAR] nowa mapa: utracony kontekst WebGL — buduję mapę od nowa'); setTimeout(() => { if (map === m) { const v = { c: m.getCenter(), z: m.getZoom() }; destroyMap(); keepView = v; render(true); } }, 300); }, { once: true });
+  let tries = 0;
+  const check = () => {
+    if (map !== m || tries++ > 1) return;
+    const ids = (gl.getStyle().layers || []).filter((l) => /^v\d+-/.test(l.id) || /^t\d+$/.test(l.id)).map((l) => l.id);
+    if (!ids.length) { console.warn('[MeSAR] nowa mapa: brak warstw podkładu — ponawiam'); applyMapLayers(); setTimeout(check, 4000); return; }
+    const srcIds = [...new Set(ids.map((id) => (gl.getLayer(id) || {}).source).filter(Boolean))];
+    const empty = srcIds.length && srcIds.every((sid) => { const sc = gl.style && gl.style.sourceCaches && gl.style.sourceCaches[sid]; return sc && !Object.keys(sc._tiles || {}).length; });
+    if (empty && navigator.onLine !== false) { console.warn('[MeSAR] nowa mapa: podkład bez kafelków — ponawiam'); applyMapLayers(); setTimeout(check, 4000); }
+  };
+  gl.once('idle', () => setTimeout(check, 1500));
+}
 function ensureMap(el) {
   if (map) return;
   const c = A.action ? [A.action.baseLat, A.action.baseLon] : pos.lat != null ? [pos.lat, pos.lon] : [unitBase().lat, unitBase().lon];
@@ -405,6 +422,7 @@ function ensureMap(el) {
   terLayer = L.layerGroup().addTo(map); terDraw();
   map.on('zoomend', () => { if (me.isCmd && oneMap()) updateMap(); });
   window.mesarMap = map;
+  if (GL_MAP && map.gl) glGuard(map);
   if (GL_MAP) { if (me.isCmd && innerWidth >= 900 && store.get('gl3d', false)) map.set3D(true); }   // telefon dowódcy: 3D tylko na życzenie (menu Narzędzia)   // nowa mapa: dostęp z testów i konsoli; widok 3D zapamiętany
   if (map.getBearing) map.on('rotate', () => { const ic = document.getElementById('northIc'); if (ic) ic.style.transform = `rotate(${-map.getBearing()}deg)`; const b = ic && ic.closest('button'); if (b) b.classList.toggle('on', Math.abs(map.getBearing()) > 1 || map.gl.getPitch() > 1); });
   map.on('moveend', () => { if (me.isCmd && (drawPts || linePts || areaPts)) loadSnap(); });
