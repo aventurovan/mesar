@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
-      - run: npm i --no-save maplibre-gl@5 pmtiles@3 && pip install playwright && python -m playwright install --with-deps chromium
+      - run: npm i --no-save maplibre-gl@5 pmtiles@3 && pip install playwright pmtiles && python -m playwright install --with-deps chromium
       - name: Testowe kafelki BDOT (wybrane powiaty)
         if: ${{ inputs.bdot != '' }}
         run: |
