@@ -17,8 +17,12 @@ const map = new maplibregl.Map({ container: 'm', style: bdotStyle(v, { hier: q.g
 map.on('styleimagemissing', (e) => { if (e.id.startsWith('bagno-')) map.addImage(e.id, marshPattern(e.id.slice(6))); });
 map.on('error', (e) => { window.__err = (window.__err || []).concat(String(e.error && e.error.message || e)); });
 /* ?b3d=kolor — budynki 3D jak w aplikacji (glmap.set3D) */
+/* ?b3dop=0.3 — przezroczystość brył; ?ter=1 — teren 3D jak w aplikacji (setTerrain); ?trk=1 — testowy ślad cyjan przez środek */
+if (q.get('ter') === '1') map.on('load', () => { map.addSource('dem3d', { type: 'raster-dem', tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'], encoding: 'terrarium', tileSize: 256, maxzoom: 13 }); map.setTerrain({ source: 'dem3d', exaggeration: 1.4 }); });
+if (q.get('trk') === '1') map.on('load', () => { const c = map.getCenter(), d = 0.004; map.addSource('trk', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: [[c.lng - d * 1.5, c.lat - d], [c.lng, c.lat], [c.lng + d * 1.5, c.lat + d * 0.6]] } } });
+  map.addLayer({ id: 'trk-h', type: 'line', source: 'trk', paint: { 'line-color': '#05070A', 'line-width': 5.5 } }); map.addLayer({ id: 'trk', type: 'line', source: 'trk', paint: { 'line-color': '#00E5FF', 'line-width': 2.5 } }); });
 if (q.get('b3d')) map.on('load', () => map.addLayer({ id: 'bud3d', type: 'fill-extrusion', source: 'bdot', 'source-layer': 'budynki', minzoom: 14, paint: {
-  'fill-extrusion-color': q.get('b3d'), 'fill-extrusion-opacity': 0.9, 'fill-extrusion-height': ['*', 3.2, ['max', 1, ['to-number', ['coalesce', ['get', 'kond'], 1], 1]]] } }));
+  'fill-extrusion-color': q.get('b3d'), 'fill-extrusion-opacity': +(q.get('b3dop') || 0.9), 'fill-extrusion-height': ['*', 3.2, ['max', 1, ['to-number', ['coalesce', ['get', 'kond'], 1], 1]]] } }));
 map.once('idle', () => { window.__idle = true; });
 window.__map = map;
 /* legenda (makieta przycisku „Legenda”): ?leg=1 */
