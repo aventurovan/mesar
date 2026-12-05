@@ -648,6 +648,12 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - **Okna potwierdzeń w stylu aplikacji** (`dialog.js`: askConfirm, askPrompt, showInfo) zamiast systemowych okien Chrome; Enter = OK, Esc = Anuluj; przy usuwaniu domyślnie zaznaczone „Anuluj”, czerwony przycisk. Testy Playwright potwierdzają automatycznie (navigator.webdriver), `window.__mesarRealDialog = true` pokazuje okno w teście.
 - **Widok 3D**: włączenie przy dużym przybliżeniu oddala do z16 i nachyla 55° (wcześniej kamera wchodziła tuż nad teren).
 
+## Płynność mapy 3D (nowa mapa) — 5.12.2026
+- **Znaczniki ponownie używane** (`glmap.js` `_recycle`/`_reuse`): przy przebudowie warstw (każda ramka z radia) zdjęty znacznik lub podpis czeka w puli do końca zadania i jest użyty przez identyczny — bez budowania DOM od nowa. Pomiar `tests/perf_3d.py` (demo, obrót kamery 6 s): nowe elementy strony 632 → 9, czas skryptów 1590 → 810 ms (w teście z programowym GPU; na karcie graficznej różnica w klatkach jest większa).
+- **W ruchu kamery mapa nie przebudowuje znaczników** — raz po zakończeniu ruchu (poza rysowaniem i pomiarem).
+- **3D**: płaskie budynki ukryte pod bryłami, bryły od z15 z pełnym kryciem, nachylenie najwyżej 60° (mniej kafelków po horyzont).
+- Poprawki przy okazji: okienka (sektor, ratownik, punkt z wyszukiwania) otwierają się też na nowej mapie (`map.openPopup` zamiast `openOn`); okienko nie zamyka się od kliknięcia, które je otworzyło; podpisy nie psują się po oznaczeniu znaczników ratowników.
+
 ## Do następnego wydania firmware (zbiorczo)
 - Ramka SEKTOR do 10 narożników: tablice `_poly_e/_poly_n` na 10 i `if (np > 5) np = 5` → 10 (SarCore.cpp/.h). Do tego flaga
   w HELLO „obsługuję 10 narożników”, żeby aplikacja wiedziała, które radia są już zaktualizowane.

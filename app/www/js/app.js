@@ -769,7 +769,7 @@ function drawMembers() {
     mks.forEach((x, i) => {
       if (sp[i].moved) { L.polyline([x.ll, sp[i].ll], { color: x.col, weight: 1.5, opacity: 0.75, interactive: false }).addTo(layers); L.circleMarker(x.ll, { radius: 3.5, color: MK.halo, weight: 1.5, fillColor: x.col, fillOpacity: 1, interactive: false }).addTo(layers); }
       const mk = L.marker(sp[i].ll, { icon: x.icon, interactive: !!x.m, zIndexOffset: x.z }).addTo(layers);
-      const el = x.m && mk.getElement && mk.getElement(); if (el) { el.dataset.mid = x.m.id; const q = L.latLng(sp[i].ll); el.dataset.mll = q.lat + ',' + q.lng; }   // klik obsługuje memDown (znaczniki są przebudowywane co chwilę)
+      const el = x.m && ((mk.getElement && mk.getElement()) || mk.__glEl); if (el) { el.dataset.mid = x.m.id; const q = L.latLng(sp[i].ll); el.dataset.mll = q.lat + ',' + q.lng; }   // klik obsługuje memDown (znaczniki są przebudowywane co chwilę)
     });
   }
 }
@@ -1063,8 +1063,11 @@ function snapLL(ll) {
   return out || raw;
 }
 function refreshTools() { const mt = $('mtools'); if (mt) { const h = mapToolsInner(); if (h !== mt.dataset.h) { mt.dataset.h = h; mt.innerHTML = h; bindTools(); } } }
+/* w czasie ruchu kamery (obrót, nachylenie, przesuwanie, zoom) nowej mapy nie przebudowujemy znaczników — raz po zakończeniu ruchu */
+let umWait = false;
 function updateMap() {
   if (!map) return;
+  if (map.gl && map.gl.isMoving() && !drawPts && !linePts && !measPts && !areaPts) { if (!umWait) { umWait = true; map.gl.once('moveend', () => { umWait = false; updateMap(); }); } return; }
   refreshTools();   // pasek narzędzi nadąża za stanem (rysowanie, pomiar, liczba obiektów)
   layers.clearLayers();
   if (me.isCmd && dtab === 'wywiad') { drawSaria(); return drawLkp(); }
@@ -1692,7 +1695,7 @@ function mapSide() {
 }
 async function mapSearch() {
   const q = ($('msQ') || {}).value || '', res = $('msRes'); if (!q.trim() || !map) return;
-  const show = (lat, lon, name) => { map.setView([lat, lon], Math.max(map.getZoom(), 16)); L.popup().setLatLng([lat, lon]).setContent(`<b>${esc(name)}</b><br>${esc(ll(lat, lon))}`).openOn(map); };
+  const show = (lat, lon, name) => { map.setView([lat, lon], Math.max(map.getZoom(), 16)); map.openPopup(L.popup().setLatLng([lat, lon]).setContent(`<b>${esc(name)}</b><br>${esc(ll(lat, lon))}`)); };
   const c = parseCoords(q); if (c) return show(c.lat, c.lon, 'Współrzędne');
   if (res) res.textContent = 'Szukam adresu…';
   try {
@@ -2523,7 +2526,7 @@ function memPopup(id, ll) {
       ${row('Kontakt internet', m.rxNet ? agoTxt(m.rxNet) : 'brak', m.rxNet && Date.now() - m.rxNet < 2 * 60e3 ? 'ok' : '')}
       ${row('Pozycja', `${agoTxt(m.heard)}${m.gpsSrc ? ' · ' + (m.gpsSrc === 'radio' ? 'GPS radia' : 'GPS tel.') : ''}${m.acc ? ' · ±' + Math.round(m.acc) + ' m' : ''}`)}</div>
     <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn small" data-mpcall="${id}">Wywołaj</button>${secs.length || tno ? `<button class="btn small" data-mpteam="${tno || 0}">Zespół</button>` : ''}</div></div>`;
-  const pop = L.popup({ className: 'secpop', maxWidth: 340, minWidth: 270, autoPanPadding: [20, 70], offset: [0, -14], closeOnClick: false }).setLatLng(ll).setContent(html).openOn(map);
+  const pop = L.popup({ className: 'secpop', maxWidth: 340, minWidth: 270, autoPanPadding: [20, 70], offset: [0, -14], closeOnClick: false }).setLatLng(ll).setContent(html); map.openPopup(pop);
   const el = pop.getElement(); if (!el) return;
   L.DomEvent.disableClickPropagation(el);
   el.querySelector('[data-mpcall]').onclick = () => act(async () => { const n = label(id); await broadcast(cutText(`${n} odezwij`)); ackAlarm('kontakt', id); toast(`Wywołano ${n}`, 2000); map.closePopup(); });
@@ -2539,7 +2542,7 @@ function secPopup(no, ll, mode = '') {
     <div class="spgrid"><span>Powierzchnia</span><b>${areaHa(s.points).toFixed(2)} ha</b><span>Zespół</span><b>${s.team ? esc(teamName(s.team)) : 'nie przydzielony'}</b><span>Pokrycie śladem</span><b>${pct}%${s.pct ? ` · raport ${s.pct}%` : ''}</b><span>Zadanie</span><b>${t ? esc((TASK_KIND[t.kind] || '') + ' · ' + tst) : 'brak'}</b>${t && t.due ? `<span>Powrót</span><b>${hhmm(t.due)}</b>` : ''}</div>
     <div class="grid2" style="gap:6px"><button class="btn small ${mode === 'team' ? 'on' : 'acc'}" data-sp="team">Przydziel zespół</button><button class="btn small" data-sp="task">Zadanie</button><button class="btn small ${mode === 'st' ? 'on' : ''}" data-sp="st">Status ▾</button><button class="btn small" data-sp="edit">Edytuj kształt</button><button class="btn small" data-sp="ns">Podziel</button><button class="btn small" data-sp="merge">Połącz</button><button class="btn small" data-sp="pok">Pokaż pokrycie</button><button class="btn small" data-sp="more">Więcej…</button></div>
     ${sub}</div>`;
-  const pop = L.popup({ className: 'secpop', maxWidth: 340, minWidth: 280, autoPanPadding: [20, 70] }).setLatLng(ll).setContent(html).openOn(map);
+  const pop = L.popup({ className: 'secpop', maxWidth: 340, minWidth: 280, autoPanPadding: [20, 70] }).setLatLng(ll).setContent(html); map.openPopup(pop);
   const el = pop.getElement(); if (!el) return;
   L.DomEvent.disableClickPropagation(el);
   const side = (sel) => () => $('side')?.querySelector(sel)?.click();

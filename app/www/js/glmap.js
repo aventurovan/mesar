@@ -117,21 +117,23 @@ export class GLMap {
     if (on) {
       if (!gl.getSource('dem3d')) gl.addSource('dem3d', { type: 'raster-dem', tiles: [U.dem], encoding: 'terrarium', tileSize: 256, maxzoom: 13 });
       if (!gl.getSource('bud3d')) gl.addSource('bud3d', { type: 'vector', tiles: [U.bdot], minzoom: 8, maxzoom: 15 });
-      if (styleOpts().bud3d === false) { if (gl.getLayer('bud3d')) gl.removeLayer('bud3d'); } else if (!gl.getLayer('bud3d')) gl.addLayer({ id: 'bud3d', type: 'fill-extrusion', source: 'bud3d', 'source-layer': 'budynki', minzoom: 14, paint: {
-        'fill-extrusion-color': '#b9b2a8', 'fill-extrusion-opacity': 0.9, 'fill-extrusion-base': 0,
+      if (styleOpts().bud3d === false) { if (gl.getLayer('bud3d')) gl.removeLayer('bud3d'); } else if (!gl.getLayer('bud3d')) gl.addLayer({ id: 'bud3d', type: 'fill-extrusion', source: 'bud3d', 'source-layer': 'budynki', minzoom: 15, paint: {   // od z15 i pełne krycie (półprzezroczyste bryły rysują się dodatkowym przejściem)
+        'fill-extrusion-color': '#b9b2a8', 'fill-extrusion-opacity': 1, 'fill-extrusion-base': 0,
         'fill-extrusion-height': ['*', 3.2, ['max', 1, ['to-number', ['coalesce', ['get', 'kond'], 1], 1]]] } }, this._before());
       gl.setTerrain({ source: 'dem3d', exaggeration: 1.4 });
+      gl.setMaxPitch(60); this._flatBld(true);   // 60°: mniej kafelków po horyzont; płaskie budynki pod bryłami 3D niepotrzebne
       try { gl.setSky({ 'sky-color': '#9cc9ef', 'horizon-color': '#dfeefa', 'fog-color': '#dfeefa', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.5, 'fog-ground-blend': 0.6 }); } catch { /* starsze MapLibre */ }
       /* przy dużym przybliżeniu (z17+) kamera 3D wchodziła tuż nad teren i widać było kilka metrów mapy — oddalamy do z16, nachylenie 55° (5.12.2026) */
       if (gl.getPitch() < 30 || gl.getZoom() > 16.5) gl.easeTo({ pitch: Math.max(gl.getPitch(), 55), zoom: Math.min(gl.getZoom(), 16), duration: 700 });
     } else {
-      gl.setTerrain(null);
+      gl.setTerrain(null); gl.setMaxPitch(70); this._flatBld(false);
       if (gl.getLayer('bud3d')) gl.removeLayer('bud3d');
       gl.easeTo({ pitch: 0, duration: 400 });
     }
     this.fire('rotate');
     return this;
   }
+  _flatBld(hide) { for (const l of this.gl.getStyle().layers || []) if (/-budynki(-obrys)?$/.test(l.id)) this.gl.setLayoutProperty(l.id, 'visibility', hide && this.gl.getLayer('bud3d') ? 'none' : 'visible'); }
   getBearing() { return this.gl.getBearing(); }
   resetNorth() { this.gl.easeTo({ bearing: 0, pitch: 0, duration: 400 }); return this; }
   /* ---------- podkład i nakładki: te same warstwy co w Leaflet (maps.js applyLayers), tu zamieniane na źródła MapLibre ---------- */
@@ -149,6 +151,7 @@ export class GLMap {
     l.__glIds = []; l.__glSrc = [];
     for (const [k, src] of Object.entries(st.sources)) { this.gl.addSource(p + k, src); l.__glSrc.push(p + k); }
     for (const x of st.layers) { const id = p + x.id; this.gl.addLayer({ ...x, id, ...(x.source ? { source: p + x.source } : {}) }, this._before()); l.__glIds.push(id); }
+    if (this._3d) this._flatBld(true);   // nowy styl podkładu w trakcie 3D
   }
   _tiles(l) {   // L.TileLayer (XYZ, WMS, CachedXYZ/CachedWMS z maps.js) → źródło rastrowe
     const o = l.options || {}, id = 't' + (l.__glId ||= ++seq);
@@ -194,7 +197,7 @@ export class GLMap {
     if (l.__glIds || l.__glSrc) this._dropGpu(l);
     this._pending = this._pending.filter((x) => x !== l);
     if (this._shapes.delete(l)) this._dirty = true;
-    const ms = this._marks.get(l); if (ms) { for (const m of ms) m.remove(); this._marks.delete(l); }
+    const ms = this._marks.get(l); if (ms) { for (const m of ms) this._recycle(m); this._marks.delete(l); }
     if (l.__glMove) l.off('move', l.__glMove);
     l._map = null; this._kick();
     l.fire && l.fire('remove');   // Leaflet zamyka wtedy podpisy warstwy
@@ -204,7 +207,7 @@ export class GLMap {
   openPopup(p) {
     this.closePopup();
     const o = p.options || {}, c = p._content, html = typeof c === 'function' ? c(p) : c;
-    this._popup = new maplibregl.Popup({ className: 'leaflet-popup ' + (o.className || ''), maxWidth: (o.maxWidth || 300) + 'px', closeButton: o.closeButton !== false, offset: 8 })
+    this._popup = new maplibregl.Popup({ className: 'leaflet-popup ' + (o.className || ''), maxWidth: (o.maxWidth || 300) + 'px', closeButton: o.closeButton !== false, closeOnClick: o.closeOnClick !== false, offset: 8 })
       .setLngLat(coord(p.getLatLng())).setHTML(typeof html === 'string' ? html : '').addTo(this.gl);
     if (html && typeof html !== 'string') this._popup.setDOMContent(html);
     const el = this._popup.getElement(); p._container = el; p._map = this;
@@ -295,41 +298,59 @@ export class GLMap {
     t.bringToFront = t.bringToBack = () => t;
     draw();
   }
-  /* ---------- znaczniki HTML (divIcon) i podpisy ---------- */
+  /* ---------- znaczniki HTML (divIcon) i podpisy ----------
+   * app.js przebudowuje warstwy znaczników przy każdej ramce (clearLayers + nowe). Zamiast niszczyć i tworzyć elementy strony,
+   * zdjęty znacznik czeka do końca bieżącego zadania w puli i jest użyty ponownie przez identyczny (ten sam HTML, klasa, rozmiar) —
+   * przeglądarka nie buduje DOM od nowa, a w 3D mapa nie przelicza nowych znaczników (5.12.2026, płynność 3D). */
+  _recycle(m) {
+    if (!m.__key) { m.remove(); return; }
+    (this._pool ||= new Map()); const a = this._pool.get(m.__key) || []; a.push(m); this._pool.set(m.__key, a);
+    if (!this._poolFlush) { this._poolFlush = true; queueMicrotask(() => { this._poolFlush = false; for (const a2 of this._pool.values()) for (const x of a2) x.remove(); this._pool.clear(); }); }
+  }
+  _reuse(key) { const a = key && this._pool && this._pool.get(key); return a && a.length ? a.pop() : null; }
   _marker(l) {
     if (!this._layers.has(l)) return;
     const old = this._marks.get(l); if (old && old[0] && old[0]._mesarMarker) { old[0].setLngLat(coord(l.getLatLng())); return; }
-    const o = l.options || {}, ic = (o.icon && o.icon.options) || {}, el = document.createElement('div');
+    const o = l.options || {}, ic = (o.icon && o.icon.options) || {};
+    const key = !o.draggable && typeof ic.html === 'string' ? ['m', ic.className, ic.html, ic.iconSize, ic.iconAnchor, o.interactive, o.zIndexOffset].join('|') : null;
+    const re = this._reuse(key);
+    if (re) { re.setLngLat(coord(l.getLatLng())); re.getElement().__l = l; l.__glEl = re.getElement(); if (old) for (const x of old) this._recycle(x); this._marks.set(l, [re]); return; }
+    const el = document.createElement('div');
     el.className = 'leaflet-marker-icon ' + (ic.className || '') + (o.interactive === false ? '' : ' leaflet-interactive') + (o.draggable ? ' leaflet-marker-draggable' : '');
     if (ic.html != null) { if (typeof ic.html === 'string') el.innerHTML = ic.html; else el.appendChild(ic.html); }
     const sz = ic.iconSize ? L.point(ic.iconSize) : null, an = ic.iconAnchor ? L.point(ic.iconAnchor) : sz ? sz.divideBy(2) : L.point(0, 0);
     if (sz) { el.style.width = sz.x + 'px'; el.style.height = sz.y + 'px'; }
     if (o.zIndexOffset) el.style.zIndex = String(1000 + o.zIndexOffset);
     const m = new maplibregl.Marker({ element: el, anchor: 'top-left', offset: [-an.x, -an.y], draggable: !!o.draggable, pitchAlignment: 'viewport', rotationAlignment: 'viewport' }).setLngLat(coord(l.getLatLng())).addTo(this.gl);
-    m._mesarMarker = true; l._icon = el;   // getElement() jak w Leaflet (app.js oznacza znaczniki ratowników)
-    if (o.interactive !== false) el.addEventListener('click', (ev) => { this._markClick = performance.now(); ev.stopPropagation(); const lt = m.getLngLat(); l.fire('click', { latlng: L.latLng(lt.lat, lt.lng), originalEvent: ev, target: l }, true); });
+    m._mesarMarker = true; m.__key = key; el.__l = l; l.__glEl = el;   // element znacznika (app.js oznacza znaczniki ratowników); nie _icon — Leaflet wtedy psuje podpisy
+    if (o.interactive !== false) el.addEventListener('click', (ev) => { this._markClick = performance.now(); ev.stopPropagation(); const lt = m.getLngLat(); el.__l.fire('click', { latlng: L.latLng(lt.lat, lt.lng), originalEvent: ev, target: el.__l }, true); });
     if (o.draggable) {
       m.on('drag', () => { const lt = m.getLngLat(); l._latlng = L.latLng(lt.lat, lt.lng); l.fire('drag', { latlng: l._latlng, target: l }); });
       m.on('dragend', () => { const lt = m.getLngLat(); l._latlng = L.latLng(lt.lat, lt.lng); this._markClick = performance.now(); l.fire('dragend', { target: l }); });
     }
     if (o.interactive !== false) {
-      el.addEventListener('mouseenter', (ev) => { const lt = m.getLngLat(); l.fire('mouseover', { latlng: L.latLng(lt.lat, lt.lng), originalEvent: ev, target: l }); });
-      el.addEventListener('mouseleave', (ev) => { const lt = m.getLngLat(); l.fire('mouseout', { latlng: L.latLng(lt.lat, lt.lng), originalEvent: ev, target: l }); });
+      el.addEventListener('mouseenter', (ev) => { const lt = m.getLngLat(); el.__l.fire('mouseover', { latlng: L.latLng(lt.lat, lt.lng), originalEvent: ev, target: el.__l }); });
+      el.addEventListener('mouseleave', (ev) => { const lt = m.getLngLat(); el.__l.fire('mouseout', { latlng: L.latLng(lt.lat, lt.lng), originalEvent: ev, target: el.__l }); });
     }
-    if (old) for (const x of old) x.remove();
+    if (old) for (const x of old) this._recycle(x);
     this._marks.set(l, [m]);
   }
   _tip(owner, t, at, ret) {
     const o = t.options || {};
     let pos = at;
     if (!pos) { try { pos = owner.getBounds ? owner.getBounds().getCenter() : owner.getLatLng(); } catch { return null; } }
-    const dir = o.direction || 'auto', off = o.offset ? L.point(o.offset) : L.point(0, 0), el = document.createElement('div');
+    const dir = o.direction || 'auto', off = o.offset ? L.point(o.offset) : L.point(0, 0);
+    const c0 = t._content, html0 = typeof c0 === 'function' ? c0(t._source || owner) : (c0 ?? '');
+    const key = typeof html0 === 'string' && !o.interactive ? ['t', o.className, html0, dir, off.x, off.y].join('|') : null, re = this._reuse(key);
+    if (re) { re.setLngLat(coord(pos)); if (ret) return re; const list = this._marks.get(owner) || []; list.push(re); this._marks.set(owner, list); return re; }
+    const el = document.createElement('div');
     const d = dir === 'auto' ? 'right' : dir;
     el.className = `leaflet-tooltip leaflet-tooltip-${d} ${o.className || ''}`;
     const c = t._content; el.innerHTML = typeof c === 'function' ? c(t._source || owner) : (c ?? '');
     const anchor = { top: 'bottom', bottom: 'top', left: 'right', right: 'left', center: 'center' }[d] || 'left';
     const extra = { top: [0, -8], bottom: [0, 8], left: [-8, 0], right: [8, 0], center: [0, 0] }[d] || [0, 0];
     const m = new maplibregl.Marker({ element: el, anchor, offset: [off.x + extra[0], off.y + extra[1]], pitchAlignment: 'viewport', rotationAlignment: 'viewport' }).setLngLat(coord(pos)).addTo(this.gl);
+    m.__key = key;
     el.style.pointerEvents = o.interactive ? '' : 'none';
     if (ret) return m;
     const list = this._marks.get(owner) || []; list.push(m); this._marks.set(owner, list);

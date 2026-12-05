@@ -10,11 +10,11 @@ INIT = re.search(r'add_init_script\("(.*)"\)', open(os.path.join(T, 'full_demo_t
 SEC = """(no) => import('./js/sar.js').then(({ A }) => { const s = A.sectors.get(no); const la0 = s.points.reduce((a,p)=>a+p.lat,0)/s.points.length, lo0 = s.points.reduce((a,p)=>a+p.lon,0)/s.points.length, la = la0 * 0.6 + s.points[0].lat * 0.4, lo = lo0 * 0.6 + s.points[0].lon * 0.4;   // obok środka (tam bywają znaczniki ratowników)
   const p = window.mesarMap.latLngToContainerPoint([la, lo]), r = document.getElementById('map').getBoundingClientRect(); return [r.left + p.x, r.top + p.y]; })"""
 with sync_playwright() as p:
-    br = p.chromium.launch()
+    br = p.chromium.launch(args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
     c = br.new_page(viewport={'width': 1920, 'height': 1080}); errs = []; sysdlg = []
     c.on('pageerror', lambda e: errs.append(str(e))); c.on('dialog', lambda d: (sysdlg.append(d.message), d.accept()))
     c.route(re.compile(r'.*(tile|WMS|wms|terrarium|MapServer|tiles/).*'), lambda r: r.fulfill(status=204))
-    c.add_init_script(INIT + "; window.__mesarRealDialog = true;"); c.goto('http://127.0.0.1:8844/index.html'); c.wait_for_timeout(800)
+    c.add_init_script((INIT.replace("localStorage.clear();", "localStorage.clear(); localStorage.setItem('mesar.glMap','true');") if os.environ.get('GL') else INIT) + "; window.__mesarRealDialog = true;"); c.goto('http://127.0.0.1:8844/index.html'); c.wait_for_timeout(800)
     c.click('#fullDemoBtn'); c.wait_for_timeout(9000)
     c.click('[data-go="@mapa"]'); c.wait_for_timeout(1200)
     nos = c.evaluate("import('./js/sar.js').then(({ A }) => [...A.sectors.keys()].sort((a,b)=>a-b))")
