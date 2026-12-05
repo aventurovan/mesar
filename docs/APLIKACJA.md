@@ -671,6 +671,10 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - **Live Activity (iOS 16.2+)**: ekran blokady i Dynamic Island w czasie akcji — nazwa i czas akcji, mój sektor, zespół, status, godzina powrotu, liczba nieprzeczytanych i ostatnia wiadomość dowódcy, łączność (radio/internet), kolejka meldunków, czerwony pasek SOS. Nowe SOS i nowa wiadomość krótko rozświetlają ekran blokady. Aktualizuje aplikacja w tle (zwykłe zmiany najwyżej co 15 s, co minutę odświeżenie). Kod natywny: `app/native` (wtyczka `LiveActivityPlugin`, rozszerzenie `MesarWidget`, skrypt `add_widget.rb` w workflow IPA; wzór z Azimo). Push z serwera (APNs) — gdy będzie klucz .p8.
 - Wymagane iOS 16.2 (cel wdrożenia aplikacji podniesiony z 15.0). W Ustawieniach iOS → MeSAR → „Aktywności na żywo” musi być włączone.
 
+## 3D: przezroczystość budynków i nachylenie kamery — 5.12.2026
+- Panel „Styl mapy BDOT10k”: suwak **Przezroczystość budynków 3D** 0–70% (`bld3dOp`, domyślnie 0 = pełne bryły; przezroczystość kosztuje jedno dodatkowe przejście rysowania).
+- **Kamera 3D — nachylenie do** 60° (domyślnie, płynniej) / 75° / 85° (widać horyzont) (`pitch3d`). Niebo przy horyzoncie wg motywu: w nocy ciemne, w dzień jasne.
+
 ## Do następnego wydania firmware (zbiorczo)
 - **Stan akcji przez Bluetooth** (zgłoszone 5.12.2026: M1 nie pokazał akcji, choć aplikacja była w akcji): aplikacja wysyła już
   zmienne `sar_act:<nr akcji>` (0 = brak) i `sar_base:<lat>,<lon>` przy połączeniu i przy każdej zmianie akcji. Firmware (Wio, M1)

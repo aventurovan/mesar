@@ -212,7 +212,7 @@ export const PRESETS = {
   tur: { name: 'Turystyczna', dark: 'TURD', light: 'TUR' },
   kontrast: { name: 'Kontrast / druk', dark: 'C', light: 'C' },
 };
-export const DEFAULT_OPTS = { preset: 'mesar', roads: 45, minorZoom: 14, lineW: 1, shade: 55, forest: 75, sciezki: true, chodniki: false, lesne: true, budynki: true, bud3d: true, bagna: true, punkty: true, mniejNazw: true, nazwyUlic: true, bldg: '', bldg3d: '' };
+export const DEFAULT_OPTS = { preset: 'mesar', roads: 45, minorZoom: 14, lineW: 1, shade: 55, forest: 75, sciezki: true, chodniki: false, lesne: true, budynki: true, bud3d: true, bagna: true, punkty: true, mniejNazw: true, nazwyUlic: true, bldg: '', bldg3d: '', bld3dOp: 0, pitch3d: 60 };   // bld3dOp: przezroczystość budynków 3D w %, pitch3d: maks. nachylenie kamery 3D
 /* kolory budynków do wyboru (2D i 3D osobno); '' = kolor stylu */
 export const BLDG_COLORS = [['', 'Styl'], ['#9aa0a6', 'Szary'], ['#5b6068', 'Grafit'], ['#d9c9b0', 'Beż'], ['#c8735a', 'Cegła'], ['#e9e6df', 'Biały'], ['#7d6aa8', 'Fiolet'], ['#3d7fbf', 'Niebieski']];
 export const BLDG3D_DEFAULT = '#b9b2a8';

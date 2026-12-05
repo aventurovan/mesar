@@ -118,12 +118,13 @@ export class GLMap {
       if (!gl.getSource('dem3d')) gl.addSource('dem3d', { type: 'raster-dem', tiles: [U.dem], encoding: 'terrarium', tileSize: 256, maxzoom: 13 });
       if (!gl.getSource('bud3d')) gl.addSource('bud3d', { type: 'vector', tiles: [U.bdot], minzoom: 8, maxzoom: 15 });
       if (styleOpts().bud3d === false) { if (gl.getLayer('bud3d')) gl.removeLayer('bud3d'); } else if (!gl.getLayer('bud3d')) gl.addLayer({ id: 'bud3d', type: 'fill-extrusion', source: 'bud3d', 'source-layer': 'budynki', minzoom: 15, paint: {   // od z15 i pełne krycie (półprzezroczyste bryły rysują się dodatkowym przejściem)
-        'fill-extrusion-color': styleOpts().bldg3d || BLDG3D_DEFAULT, 'fill-extrusion-opacity': 1, 'fill-extrusion-base': 0,
+        'fill-extrusion-color': styleOpts().bldg3d || BLDG3D_DEFAULT, 'fill-extrusion-opacity': 1 - Math.min(70, styleOpts().bld3dOp || 0) / 100, 'fill-extrusion-base': 0,
         'fill-extrusion-height': ['*', 3.2, ['max', 1, ['to-number', ['coalesce', ['get', 'kond'], 1], 1]]] } }, this._before());
-      if (gl.getLayer('bud3d')) gl.setPaintProperty('bud3d', 'fill-extrusion-color', styleOpts().bldg3d || BLDG3D_DEFAULT);   // zmiana koloru z panelu stylu
+      if (gl.getLayer('bud3d')) gl.setPaintProperty('bud3d', 'fill-extrusion-color', styleOpts().bldg3d || BLDG3D_DEFAULT); if (gl.getLayer('bud3d')) gl.setPaintProperty('bud3d', 'fill-extrusion-opacity', 1 - Math.min(70, styleOpts().bld3dOp || 0) / 100);   // zmiana koloru z panelu stylu
       gl.setTerrain({ source: 'dem3d', exaggeration: 1.4 });
-      gl.setMaxPitch(60); this._flatBld(true);   // 60°: mniej kafelków po horyzont; płaskie budynki pod bryłami 3D niepotrzebne
-      try { gl.setSky({ 'sky-color': '#9cc9ef', 'horizon-color': '#dfeefa', 'fog-color': '#dfeefa', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.5, 'fog-ground-blend': 0.6 }); } catch { /* starsze MapLibre */ }
+      gl.setMaxPitch(Math.min(85, Math.max(45, +styleOpts().pitch3d || 60))); this._flatBld(true);   // nachylenie z panelu stylu: 60° (mniej kafelków) … 85° (widać horyzont); płaskie budynki pod bryłami 3D niepotrzebne
+      const night = document.documentElement.dataset.theme !== 'dzien';   // niebo przy dużym nachyleniu (horyzont): w nocy ciemne, w dzień jasne
+      try { gl.setSky(night ? { 'sky-color': '#0b1320', 'horizon-color': '#1d2834', 'fog-color': '#161e27', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.5, 'fog-ground-blend': 0.6 } : { 'sky-color': '#9cc9ef', 'horizon-color': '#dfeefa', 'fog-color': '#dfeefa', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.5, 'fog-ground-blend': 0.6 }); } catch { /* starsze MapLibre */ }
       /* przy dużym przybliżeniu (z17+) kamera 3D wchodziła tuż nad teren i widać było kilka metrów mapy — oddalamy do z16, nachylenie 55° (5.12.2026) */
       if (gl.getPitch() < 30 || gl.getZoom() > 16.5) gl.easeTo({ pitch: Math.max(gl.getPitch(), 55), zoom: Math.min(gl.getZoom(), 16), duration: 700 });
     } else {

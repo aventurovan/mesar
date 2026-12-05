@@ -555,13 +555,14 @@ function mountLayerUi() {
 function refreshLayerUi() { mountLayerUi(); if (layerDraw && $('sheet')) layerDraw(); }
 let lySearch = '', lyOpen = new Set(), lyMoreBases = false, lyStyle = false, lyStyleT = 0;
 /* Styl mapy BDOT10k (Makieta 4): gotowe style + suwaki + warstwy; osobno dla trybu jasnego i ciemnego, zapis w przeglądarce */
-const ST_SLIDERS = [['roads', 'Jasność dróg', 10, 100, 5, (v) => v + '%'], ['minorZoom', 'Drobne drogi od przybliżenia', 12, 16, 0.5, (v) => v], ['lineW', 'Grubość linii', 0.6, 1.8, 0.1, (v) => '×' + (+v).toFixed(1)], ['shade', 'Cieniowanie terenu', 0, 100, 5, (v) => v + '%'], ['forest', 'Kolor lasu', 0, 100, 5, (v) => v + '%']];
+const ST_SLIDERS = [['roads', 'Jasność dróg', 10, 100, 5, (v) => v + '%'], ['minorZoom', 'Drobne drogi od przybliżenia', 12, 16, 0.5, (v) => v], ['lineW', 'Grubość linii', 0.6, 1.8, 0.1, (v) => '×' + (+v).toFixed(1)], ['shade', 'Cieniowanie terenu', 0, 100, 5, (v) => v + '%'], ['forest', 'Kolor lasu', 0, 100, 5, (v) => v + '%'], ['bld3dOp', 'Przezroczystość budynków 3D', 0, 70, 5, (v) => v + '%']];
 const ST_TOGGLES = [['sciezki', 'Ścieżki'], ['chodniki', 'Chodniki i aleje'], ['lesne', 'Drogi leśne i gruntowe'], ['budynki', 'Budynki'], ['bud3d', 'Budynki 3D'], ['bagna', 'Bagna'], ['punkty', 'Kapliczki, bunkry, mosty'], ['nazwyUlic', 'Nazwy ulic i numery dróg'], ['mniejNazw', 'Nazwy: mniej']];
 function styleSection() {
   const o = styleOpts(), t = document.documentElement.dataset.theme === 'dzien' ? 'jasnego' : 'ciemnego';
   return `<div class="row between"><button class="stbtn" style="font-size:13px;flex:none;width:auto;padding:8px 14px" id="stBack">‹ Warstwy</button><span class="t12 muted">dla trybu ${t}</span></div>
     <div class="sec">Gotowy styl</div><div class="grid2" style="gap:8px">${Object.entries(PRESETS).map(([k, p]) => `<button class="stbtn ${o.preset === k ? 'on' : ''}" style="font-size:13px" data-preset="${k}">${p.name}</button>`).join('')}</div>
     <div class="sec">Kolory i drogi</div><div class="col" style="gap:8px">${ST_SLIDERS.map(([k, n, a, b, st, f]) => `<label class="col" style="gap:2px"><span class="row between t13"><span>${n}</span><span class="muted" data-stv="${k}">${f(o[k])}</span></span><input type="range" min="${a}" max="${b}" step="${st}" value="${o[k]}" data-st="${k}"></label>`).join('')}</div>
+    <div class="sec">Kamera 3D</div><div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><span class="t12 muted" style="width:120px">Nachylenie do</span>${[[60, '60° · płynniej'], [75, '75°'], [85, '85° · horyzont']].map(([d, n]) => `<button class="chipsel ${(+o.pitch3d || 60) === d ? 'on' : ''}" data-pitch="${d}">${n}</button>`).join('')}</div>
     <div class="sec">Kolor budynków</div>${[['bldg', '2D (płaskie)'], ['bldg3d', '3D']].map(([k, n]) => `<div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><span class="t12 muted" style="width:86px">${n}</span>${BLDG_COLORS.map(([col, nm]) => `<button class="bldsw ${(o[k] || '') === col ? 'on' : ''}" data-bld="${k}:${col}" title="${nm}" aria-label="Budynki ${n}: ${nm}" style="background:${col || (k === 'bldg3d' ? BLDG3D_DEFAULT : 'transparent')}">${col ? '' : 'styl'}</button>`).join('')}</div>`).join('')}
     <div class="sec">Warstwy mapy</div><div class="grid2" style="gap:8px">${ST_TOGGLES.map(([k, n]) => `<button class="stbtn ${o[k] ? 'on' : ''}" style="font-size:13px" data-stt="${k}">${n}</button>`).join('')}</div>
     <div class="sec">Podgląd</div><div class="legprev" id="stPrev">${legendHtml(true)}</div>
@@ -610,6 +611,7 @@ function layerSheet() {
       el.querySelector('#stBack').onclick = el.querySelector('#stDone').onclick = () => { lyStyle = false; draw(); };
       el.querySelector('#stReset').onclick = () => { setStyleOpts(null); applyMapLayers(); draw(); };
       el.querySelectorAll('[data-preset]').forEach((b) => (b.onclick = () => { live({ preset: b.dataset.preset }); draw(); }));
+      el.querySelectorAll('[data-pitch]').forEach((b) => (b.onclick = () => { live({ pitch3d: +b.dataset.pitch }); draw(); }));
       el.querySelectorAll('[data-bld]').forEach((b) => (b.onclick = () => { const [k, col] = b.dataset.bld.split(':'); live({ [k]: col }); draw(); }));
       el.querySelectorAll('[data-stt]').forEach((b) => (b.onclick = () => { live({ [b.dataset.stt]: !styleOpts()[b.dataset.stt] }); draw(); }));
       el.querySelectorAll('[data-st]').forEach((r) => (r.oninput = () => { const k = r.dataset.st, d = ST_SLIDERS.find((x) => x[0] === k); el.querySelector(`[data-stv="${k}"]`).textContent = d[5](r.value); live({ [k]: +r.value }); }));
