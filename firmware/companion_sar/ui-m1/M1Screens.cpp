@@ -292,4 +292,42 @@ void off(Adafruit_GFX& g) {
   text(g, 100, 192, &M1_B16, M1_OWNER_TEL, 1);
 }
 
+/* ---- makieta 5.12.2026 (nie podpięta w UITask, czeka na akceptację) ----
+ * Ekran główny bez kółka ze strzałką: numer i nazwa akcji, status i sektor, odległość i strona świata do wozu, łączność. */
+void home2(Adafruit_GFX& g, const Hdr& h, bool action, uint16_t act_no, const char* act_name, const char* status, long dist_m, const char* dir,
+           int heard_min, int net, const char* msg, bool phone, uint32_t pin) {
+  clear(g); hdrHome(g, h);
+  char b[48];
+  if (!h.cfg) { text(g, 100, 70, &M1_B16, "Połącz z aplikacją", 1); text(g, 100, 92, &M1_R12, "MeSAR przez Bluetooth", 1); }
+  else if (!action) {
+    text(g, 100, 58, &M1_B16, "Brak akcji", 1); text(g, 100, 78, &M1_R12, "czekam na dowódcę", 1);
+    if (phone) text(g, 100, 108, &M1_B13, "Telefon połączony", 1);
+    else if (pin) { snprintf(b, sizeof(b), "PIN Bluetooth %06lu", (unsigned long) pin); text(g, 100, 108, &M1_B13, b, 1); }
+  } else {
+    snprintf(b, sizeof(b), "AKCJA %u", act_no); text(g, 7, 46, &M1_B16, b);
+    text(g, 193, 46, &M1_B13, status, 2);
+    char ln[2][40]; int n = wrap(&M1_B13, act_name && act_name[0] ? act_name : "(nazwa z telefonu)", 186, ln, 1);
+    if (n) text(g, 7, 66, act_name && act_name[0] ? &M1_B13 : &M1_R12, ln[0]);
+    g.drawFastHLine(0, 75, 200, K);
+    text(g, 7, 92, &M1_R12, "do wozu");
+    if (dist_m >= 0) { dist(b, sizeof(b), dist_m); int w = text(g, 7, 117, &M1_B22, b); if (dir) text(g, 7 + w + 8, 117, &M1_B16, dir); }
+    else text(g, 7, 115, &M1_B16, h.fix ? "–" : "brak GPS");
+    char r[12]; if (heard_min < 0) snprintf(r, sizeof(r), "brak"); else snprintf(r, sizeof(r), "%d min", heard_min);
+    if (net >= 0) snprintf(b, sizeof(b), "radio %s · tel. %s", r, net ? "ok" : "brak"); else snprintf(b, sizeof(b), "wóz słyszany: %s", r);
+    text(g, 193, 92, &M1_R12, b, 2);
+  }
+  hline(g, 134, 1);
+  char ln[2][40]; int n = wrap(&M1_B13, msg ? msg : "", 190, ln, 2);
+  if (n == 1) text(g, 100, 158, &M1_B13, ln[0], 1);
+  else if (n >= 2) { text(g, 100, 150, &M1_B13, ln[0], 1); text(g, 100, 166, &M1_B13, ln[1], 1); }
+  bar2(g, "Menu", "3 s · SOS");
+}
+/* ekran zamiast „Loading…” przy włączaniu: logo MeSAR i wersja firmware */
+void boot(Adafruit_GFX& g, const char* fw) {
+  clear(g);
+  g.drawBitmap(0, 0, M1_LOGO_START, M1_LOGO_START_W, M1_LOGO_START_H, K);
+  g.fillRect(0, 176, 200, 24, K);
+  char b[40]; snprintf(b, sizeof(b), "MeSAR · fw %s · start…", fw);
+  text(g, 100, 193, &M1_B13, b, 1, P);
+}
 }  // namespace m1

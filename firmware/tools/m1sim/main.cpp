@@ -12,6 +12,10 @@ int main() {
   Hdr hw = { true, 12, 10, 1, true, -50, true, 12, 100 };
   start(c, true, 3, "0.6.0"); save(c, "01_start");
   home(c, h, true, "SZUKA", 1240, 55, "SW", 2, "Dowódca: wracajcie wzdłuż potoku", false, 123456); save(c, "02_glowny");
+  boot(c, "0.9.0"); save(c, "m1_boot");
+  home2(c, h, true, 777, "Stare Bielsko — las Kozy", "SZUKA", 1240, "SW", 3, 1, "Dowódca: wracajcie wzdłuż potoku", true, 123456); save(c, "m2_akcja");
+  home2(c, hw, true, 12, "", "PRZERWA", 85, "N", -1, -1, "Przydział: sektor 10", false, 123456); save(c, "m3_akcja_bez_nazwy");
+  home2(c, h, false, 0, "", "", -1, NULL, -1, -1, "", false, 123456); save(c, "m4_brak_akcji");
   home(c, h, true, "SZUKA", 1240, 55, "SW", 12, "Dowódca: wracajcie wzdłuż potoku", true, 123456, 1); save(c, "02b_glowny_tel");
   home(c, h, true, "SZUKA", 1240, 55, "SW", -1, "", true, 123456, 0); save(c, "02c_glowny_brak");
   home(c, hw, true, "PRZERWA", 85, -1, "SW", -1, "Przydział: sektor 10", false, 123456); save(c, "03_glowny_ciasno");
