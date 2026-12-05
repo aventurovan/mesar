@@ -13,7 +13,7 @@ export const VARIANTS = {
        water: '#a9cfe8', waterLine: '#3d8fd0', wet: '#7fb3a6', bldg: '#8b8279', road: '#ffffff', roadCase: '#9a958c', main: '#f6b04a', main2: '#fbe08a', dirt: '#9b6b3c',
        path: '#c8372d', rail: '#555555', label: '#2b2b2b', halo: '#ffffff', shade: 0.35, shadeCol: '#3b3324' },
   B: { name: 'Noc', bg: '#141719', forest: '#1d2e22', young: '#223527', scrub: '#22311f', grass: '#191d1b', crop: '#1b1d19', built: '#24262b', waste: '#22211f',
-       water: '#16324a', waterLine: '#3b8fd1', wet: '#1f4a44', bldg: '#3a3e46', road: '#c9ccd1', roadCase: '#0d0f10', main: '#e0a040', main2: '#d8c070', dirt: '#b58a55',
+       water: '#16324a', waterLine: '#3b8fd1', wet: '#1f4a44', bldg: '#555b66', bldgLine: '#7d838e', road: '#c9ccd1', roadCase: '#0d0f10', main: '#e0a040', main2: '#d8c070', dirt: '#b58a55',
        path: '#ffd400', rail: '#8a8f96', label: '#e8eaed', halo: '#0d0f10', shade: 0.55, shadeCol: '#000000' },
   C: { name: 'Teren kontrast', bg: '#ffffff', forest: '#d6ead0', young: '#e6f2df', scrub: '#e1eed8', grass: '#ffffff', crop: '#ffffff', built: '#efefef', waste: '#f1ede4',
        water: '#9fd3ff', waterLine: '#0072ce', wet: '#5fb8a6', bldg: '#555555', road: '#ffffff', roadCase: '#333333', main: '#ff8a00', main2: '#ffd34d', dirt: '#7a4a1e',
@@ -52,6 +52,8 @@ export function bdotStyle(v = 'A', { tiles, dem, glyphs } = {}) {
       { id: 'rowy', type: 'line', source: 'bdot', 'source-layer': 'wody', minzoom: 12, filter: ['==', ['get', 'k'], 'RM'], paint: { 'line-color': c.waterLine, 'line-width': W(0.4, 1.4), 'line-dasharray': [3, 2] } },
       { id: 'cieki', type: 'line', source: 'bdot', 'source-layer': 'wody', filter: ['!=', ['get', 'k'], 'RM'], paint: { 'line-color': c.waterLine, 'line-width': W(0.8, 3) } },
       { id: 'budynki', type: 'fill', source: 'bdot', 'source-layer': 'budynki', minzoom: 14, paint: { 'fill-color': c.bldg } },
+      /* obrys budynku (od 5.12.2026): w nocnym wariancie sam kolor ginął na tle zabudowy */
+      { id: 'budynki-obrys', type: 'line', source: 'bdot', 'source-layer': 'budynki', minzoom: 15, paint: { 'line-color': c.bldgLine || c.bldg, 'line-width': 0.6 } },
       { id: 'tory', type: 'line', source: 'bdot', 'source-layer': 'komunikacja', filter: ['==', ['get', 'k'], 'TR'], paint: { 'line-color': c.rail, 'line-width': W(1, 2.5), 'line-dasharray': [4, 2] } },
       { id: 'sciezki', type: 'line', source: 'bdot', 'source-layer': 'komunikacja', minzoom: 12, filter: ['==', ['get', 'k'], 'RP'], paint: { 'line-color': c.path, 'line-width': W(0.8, 2.4), 'line-dasharray': [2, 1.5] } },
       { id: 'drogi-gruntowe', type: 'line', source: 'bdot', 'source-layer': 'komunikacja', minzoom: 11, filter: ['all', ['in', ['get', 'k'], ['literal', ['DR', 'JZ']]], DIRT], paint: { 'line-color': c.dirt, 'line-width': W(0.8, 3), 'line-dasharray': [5, 2] } },

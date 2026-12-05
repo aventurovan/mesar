@@ -31,7 +31,7 @@ static MomentaryButton joy_down(JOYSTICK_DOWN, 1000, true, false, false);
 #define N_SET  7
 
 static const uint8_t MENU_CODE[5] = { sar::CLUE, sar::NEED_HELP, sar::FOUND, sar::CALL_ME, sar::NO_ACCESS };
-static const char* MENU[N_MENU]    = { "Ślad / przedmiot", "Wsparcie", "Odnaleziono", "Wezwij do mnie", "Teren niedostępny", "Status", "Wiadomości", "Ustawienia" };
+static const char* MENU[N_MENU]    = { "Znalezisko", "Wsparcie", "Odnaleziono", "Wezwij do mnie", "Teren niedostępny", "Status", "Wiadomości", "Ustawienia" };
 static const char* MENU_UP[N_MENU] = { "ŚLAD", "WSPARCIE", "ODNALEZIONO", "WEZWIJ DO MNIE", "TEREN NIEDOSTĘPNY", "STATUS", "WIADOMOŚCI", "USTAWIENIA" };
 static const uint8_t STAT_CODE[N_STAT] = { sar::ST_READY, sar::ST_SEARCHING, sar::ST_BREAK, sar::ST_RETURN, sar::ST_DONE };
 static const char* STAT[N_STAT]    = { "Gotowy", "Szuka", "Przerwa", "Wraca", "Koniec pracy" };

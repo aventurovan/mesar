@@ -1082,7 +1082,7 @@ function scrMapaR() {
     <div class="ov-bottom">
       <div class="row between"><div class="col"><div class="t16">${esc(myTeamTxt())} · ${A.myStatus === REPORT.ST_SEARCHING && A.mySector ? 'Sprawdzanie sektora ' + A.mySector : esc(status) + (A.mySector ? ' · sektor ' + A.mySector : '')}</div><div class="t12 muted">${esc(myTeamLine())}${sec ? ' · pokrycie ' + pct + '%' : ''}</div>${taskLine()}</div>${sec ? `<div class="prog"><div style="width:${pct}%"></div></div>` : ''}</div>
       <div class="row" style="align-items:stretch">
-        <button class="btn tint grow" data-rep="${REPORT.CLUE}">Ślad</button>
+        <button class="btn tint grow" data-rep="${REPORT.CLUE}">Znalezisko</button>
         <button class="btn tint grow" data-rep="${REPORT.NEED_HELP}">Wsparcie</button>
         <button class="btn dark grow" data-go="meldunki">Meldunek…</button>
         <button class="btn sos" id="sosBtn" style="width:64px;padding:0" aria-label="SOS – przytrzymaj 2 s">SOS</button>

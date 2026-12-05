@@ -6,7 +6,7 @@
  * Mowi tym samym protokolem co aplikacja MeSAR (docs/PROTOKOL-SAR.md, app/www/js/sarproto.js):
  * ramki binarne zakodowane jako tekst kanalu „§” + base64url, wysylane na kanal akcji.
  *  - uczy sie akcji z ramki AKCJA dowodcy (punkt bazowy, interwal) i dolacza automatycznie,
- *  - przyciski na ekranie: Slad, Wsparcie, Odnaleziono, Wezwij do mnie, status zespolu, SOS (z ponawianiem do ACK),
+ *  - przyciski na ekranie: Znalezisko, Wsparcie, Odnaleziono, Wezwij do mnie, status zespolu, SOS (z ponawianiem do ACK),
  *  - gdy telefon NIE jest polaczony: sam wysyla pozycje (GPS radia) i odpowiada na apel,
  *  - w trakcie akcji przekazuje (jak repeater) pakiety kanalu akcji — tylko SAR, obcego ruchu nie,
  *  - ustawienia z aplikacji: zmienne „sar_id” (0 dowodca, 1–250 ratownicy), „sar_team” (zespół; zwykle z ramki ZESPÓŁ), „sar_ch” (nr kanalu akcji)

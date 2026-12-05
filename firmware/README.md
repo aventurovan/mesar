@@ -16,7 +16,7 @@ Od 0.5.0 Wio ma **tylko ekran MeSAR** (`companion_sar/ui-wio/`), ten sam układ 
 
 **Sterowanie:** joystick góra/dół = wybór, **OK** (środek) albo w prawo = dalej / potwierdź, w lewo albo przycisk wstecz = wróć. **OK przytrzymane 3 s = SOS**; w trakcie SOS lewo (albo wstecz) przytrzymane 2 s = odwołanie.
 
-**Ekrany:** Start (logo, „Ratownik N · fw”), Główny (pasek `R3·S2`, zasięg z SNR, satelity, bateria; strzałka względem marszu albo strona świata, odległość do wozu, „słyszany N min”, ostatni komunikat), Meldunek (Ślad / przedmiot, Wsparcie, Odnaleziono, Wezwij do mnie, Teren niedostępny, Status, Wiadomości, Ustawienia — potwierdzenie w 5 s), Status, SOS (cały ekran świeci), Czuwak, Poza sektorem, SOS innego ratownika („Idę”), Wiadomość dowódcy („Przyjąłem”), Bateria (20% i 10%), Ustawienia, Discovery (tylko przekaźniki MeSAR).
+**Ekrany:** Start (logo, „Ratownik N · fw”), Główny (pasek `R3·S2`, zasięg z SNR, satelity, bateria; strzałka względem marszu albo strona świata, odległość do wozu, „słyszany N min”, ostatni komunikat), Meldunek (Znalezisko, Wsparcie, Odnaleziono, Wezwij do mnie, Teren niedostępny, Status, Wiadomości, Ustawienia — potwierdzenie w 5 s), Status, SOS (cały ekran świeci), Czuwak, Poza sektorem, SOS innego ratownika („Idę”), Wiadomość dowódcy („Przyjąłem”), Bateria (20% i 10%), Ustawienia, Discovery (tylko przekaźniki MeSAR).
 
 **Ustawienia:** Dźwięk (włączony / tylko alarmy / wyłączony), Jasność (średnia / niska / wysoka), Wygaszanie ekranu (1 min / 5 min / nigdy; pierwsze naciśnięcie tylko budzi ekran, alarm budzi go sam), GPS co, Wiadomości, Discovery, Wyłącz radio.
 

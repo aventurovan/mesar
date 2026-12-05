@@ -18,7 +18,7 @@ Makieta: artefakt „MeSAR – makieta” w Claude.
 2. Dowódca ogłasza akcję: **Dołącz do akcji**.
 3. Dojście na sektor: status **Sprawdzanie sektora**.
 4. Nawigator trójki trzyma kierunek i odstęp od poprzedniej linii, boczni idą obok.
-5. Znalezisko: **Meldunek → Ślad / przedmiot**. Pozycja dołącza się sama, czekaj na potwierdzenie dowódcy.
+5. Znalezisko: przycisk **Znalezisko** na mapie albo **Meldunek → Znalezisko**. Pozycja dołącza się sama, czekaj na potwierdzenie dowódcy.
 6. Koniec sektora: **Sektor zakończony**, czekaj na przydział.
 7. Zagrożenie: **SOS** (przytrzymaj 2 s albo przycisk na L1 Pro). Odwołanie: przytrzymaj 3 s.
 8. Apel: telefon odpowiada sam.

@@ -93,7 +93,7 @@ Kody meldunków:
 |---|---|
 | 0x01 | Sektor zakończony |
 | 0x02 | Miejsce niedostępne |
-| 0x03 | Ślad / przedmiot |
+| 0x03 | Znalezisko (do 4.12.2026 „Ślad / przedmiot”) |
 | 0x04 | Potrzebuję wsparcia |
 | 0x05 | **ODNALEZIONO** |
 | 0x06 | Wezwij do mnie |

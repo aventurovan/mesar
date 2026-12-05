@@ -30,7 +30,7 @@ let linkInfo = () => ({});
 export function initScreens(opts = {}) { if (opts.linkInfo) linkInfo = opts.linkInfo; startBc(); for (const l of SCR.links) open(l); }
 
 /* ---------- migawka ---------- */
-const CLUE_NAME = Object.fromEntries([...CLUE_KINDS, [REPORT.CLUE, 'Ślad / przedmiot'], [REPORT.FOUND, 'ODNALEZIONO']]);
+const CLUE_NAME = Object.fromEntries([...CLUE_KINDS, [REPORT.CLUE, 'Znalezisko'], [REPORT.FOUND, 'ODNALEZIONO']]);
 const r6 = (v) => (v == null ? null : Math.round(v * 1e5) / 1e5);
 const secNo = (no) => 'S-' + String(no).padStart(2, '0');
 export function snapshot() {
