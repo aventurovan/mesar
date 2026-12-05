@@ -7,7 +7,7 @@
 #include "MapperGfx.h"
 
 namespace wio {
-  struct Hdr { bool cfg; uint8_t id; uint8_t sector; int8_t bars; bool snr_ok; int16_t snr_x4; bool fix; uint8_t sats; uint8_t batt; };
+  struct Hdr { bool cfg; uint8_t id; uint8_t sector; int8_t bars; bool snr_ok; int16_t snr_x4; bool fix; uint8_t sats; uint8_t batt; bool tel = false; };   // tel (0.11.0): pozycja z GPS telefonu
   struct Rpt { char name[14]; int16_t snr_x4; uint8_t bars; };
 
   void start(MapperGfx& g, bool cfg, uint8_t id, const char* fw);

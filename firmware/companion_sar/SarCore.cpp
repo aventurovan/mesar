@@ -128,6 +128,15 @@ bool SarCore::setVar(const char* name, const char* value, bool& ok) {
     onFrame(f, m, 0, true); return true;
   }
   else if (strcmp(name, "sar_name") == 0) { strncpy(_act_name, value, sizeof(_act_name) - 1); _act_name[sizeof(_act_name) - 1] = 0; return true; }   // 0.9.0: nazwa akcji z telefonu (tylko w pamięci)
+  else if (strcmp(name, "sar_pos") == 0) {   // 0.11.0: „lat_e6,lon_e6,dokładność_m[,kurs_st]” — GPS telefonu co ~5 s; kurs -1 = nie wiadomo (stoi)
+    char* e; long la = strtol(value, &e, 10); if (*e != ',') { ok = false; return true; }
+    long lo = strtol(e + 1, &e, 10); if (*e != ',') { ok = false; return true; }
+    long ac = strtol(e + 1, &e, 10); long cr = *e == ',' ? strtol(e + 1, &e, 10) : -1;
+    if (la < -90000000L || la > 90000000L || lo < -180000000L || lo > 180000000L || (la == 0 && lo == 0) || ac < 0) { ok = false; return true; }
+    _ph_lat = (int32_t) la; _ph_lon = (int32_t) lo; _ph_acc = ac > 9999 ? 9999 : (uint16_t) ac;
+    _ph_crs = cr >= 0 && cr < 360 ? (int16_t) cr : -1; _ph_ms = millis(); if (!_ph_ms) _ph_ms = 1;
+    return true;   // nic do zapisania we flashu
+  }
   else if (strcmp(name, "sar_net") == 0) { _net_ok = v ? 1 : 0; _net_ms = millis(); return true; }   // 0.8.0: telefon ma kontakt z wozem przez internet (co 30 s)
   else if (strcmp(name, "sar_base") == 0) {   // „lat,lon” w stopniach (punkt bazowy, od niego liczone są pozycje i obrysy sektorów)
     const char* c = strchr(value, ',');
@@ -182,9 +191,17 @@ void SarCore::setPreset(uint8_t p, const char* why) {
 
 // ---------------- pomocnicze ----------------
 bool SarCore::phone() { BaseSerialInterface* s = the_mesh.mpSerial(); return s && s->isConnected(); }
+// pozycja: GPS telefonu (sar_pos, świeży i dokładny) ma pierwszeństwo — radio w kieszeni / plecaku często nie widzi nieba;
+// bez telefonu albo po 20 s ciszy — własny GPS radia. sats zawsze z modułu radia (ekran ustawień).
+#define PHONE_POS_TTL_MS 20000UL
+#define PHONE_POS_MAX_ACC 50
 bool SarCore::gps(int32_t& lat, int32_t& lon, int& sats) {
   LocationProvider* l = sensors.getLocationProvider();
   sats = l ? (int) l->satellitesCount() : 0;
+  if (_ph_ms && millis() - _ph_ms < PHONE_POS_TTL_MS && _ph_acc <= PHONE_POS_MAX_ACC && phone()) {
+    lat = _ph_lat; lon = _ph_lon; _src_phone = true; return true;
+  }
+  _src_phone = false;
   if (!l || !l->isValid()) return false;
   lat = l->getLatitude(); lon = l->getLongitude();
   return lat != 0 || lon != 0;
@@ -297,7 +314,10 @@ void SarCore::headingLoop(unsigned long now) {
   if (now - _hd_poll < 2000UL) return;
   _hd_poll = now;
   int32_t la, lo; int sats;
-  if (!gps(la, lo, sats) || sats < 5) { _hd_ref = false; return; }
+  if (!gps(la, lo, sats) || (!_src_phone && sats < 5)) { _hd_ref = false; return; }
+  if (_src_phone && _ph_crs >= 0) {   // telefon podaje kurs (w ruchu) — bierzemy go wprost
+    _hd_deg = (uint16_t) _ph_crs; _hd_at = now ? now : 1; _hd_lat = la; _hd_lon = lo; _hd_ref = true; return;
+  }
   if (!_hd_ref) { _hd_lat = la; _hd_lon = lo; _hd_ref = true; return; }
   float c = cosf((float) la * 1e-6f * 0.0174533f);
   float de = (float)(lo - _hd_lon) * 0.11132f * c, dn = (float)(la - _hd_lat) * 0.11132f;   // metry
@@ -597,7 +617,7 @@ void SarCore::getView(SarView& v) {
   memset(&v, 0, sizeof(v));
   v.configured = _id <= SAR_MAX_ID && _ch >= 0;
   v.action = _action; v.phone = phone(); v.id = _id; v.status = _status; v.sector = _sector;
-  int32_t la = 0, lo = 0; int sats; v.gps_fix = gps(la, lo, sats); v.sats = sats;
+  int32_t la = 0, lo = 0; int sats; v.gps_fix = gps(la, lo, sats); v.sats = sats; v.gps_phone = v.gps_fix && _src_phone;
   v.sos = _sos.on; v.sos_acked = _sos.acked; v.sos_sent = _sos.tries;
   v.rep_pending = _rep.on; v.rep_acked = _rep.acked; v.rep_failed = _rep.failed; v.rep_code = _rep.code;
   v.action_id = _action_id; v.interval_s = _interval;
