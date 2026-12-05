@@ -631,3 +631,4 @@ body.pocket #map, body.pocket .leaflet-container, body.pocket .maplibregl-map { 
 .witem { flex-direction: column; align-items: stretch; gap: 6px; }
 .wkind { font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
 .wvia { font-size: 12px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--bord); color: var(--muted); font-weight: 700; }
+.actname { background: none; border: 0; color: inherit; font: inherit; padding: 0; cursor: pointer; text-align: left; } .actname span { font-size: .6em; color: var(--muted); } .actname:hover span { color: var(--acc); }

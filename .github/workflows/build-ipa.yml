@@ -37,6 +37,22 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           npx cap sync ios
+      - name: Live Activity – rozszerzenie widgetu i wtyczka (app/native, wzór z Azimo)
+        run: |
+          gem list xcodeproj -i || sudo gem install xcodeproj -N
+          APP_VERSION=$APP_VERSION APP_BUILD=${{ github.run_number }} ruby native/add_widget.rb ios/App/App.xcodeproj native
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $APP_VERSION" native/widget/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${{ github.run_number }}" native/widget/Info.plist
+          SB=ios/App/App/Base.lproj/Main.storyboard
+          sed -i '' 's/customClass="CAPBridgeViewController" customModule="Capacitor"/customClass="MyViewController" customModule="App" customModuleProvider="target"/' $SB
+          echo "storyboard MyViewController: $(grep -c MyViewController $SB || true)"
+          python3 - ios/App/App/capacitor.config.json <<'EOF'
+          import json, sys
+          p = sys.argv[1]; c = json.load(open(p))
+          lst = c.get('packageClassList') or []
+          if 'LiveActivityPlugin' not in lst: lst.append('LiveActivityPlugin')
+          c['packageClassList'] = lst; json.dump(c, open(p, 'w'), indent=2); print('packageClassList:', lst)
+          EOF
       - name: Budowanie
         working-directory: app/ios/App
         run: |

@@ -106,7 +106,11 @@ export async function pushSarVars(id, team = 0) {
   const cz = (() => { try { const on = JSON.parse(localStorage.getItem('mesar.czuwakOn') ?? 'true'); return on ? JSON.parse(localStorage.getItem('mesar.czuwakMin') ?? '20') : 0; } catch { return 20; } })();
   // przekaźnik wozu: początek jego klucza — radio bierze pozycję wozu z advertu tego przekaźnika (firmware 0.3.0, MeshCore 1.19)
   const car = (() => { try { const r = JSON.parse(localStorage.getItem('mesar.carRpt') ?? 'null'); return r && /^[0-9a-f]{12}/i.test(r.pk) ? r.pk.slice(0, 12) : '0'; } catch { return '0'; } })();
-  for (const v of [`sar_id:${id}`, `sar_ch:${S.channelIdx}`, `sar_team:${team || 0}`, `sar_czuwak:${cz}`, `sar_car:${car}`]) await quiet(() => ask(Uint8Array.of(41, ...enc.encode(v)), [RESP.OK, RESP.ERR], 2500));
+  // akcja (5.12.2026): radio wie po Bluetooth, że telefon jest w akcji, nawet gdy nie słyszało ramki AKCJA (np. dołączenie przez internet);
+  // sar_act: numer akcji (0 = brak), sar_base: punkt bazowy do odczytu współrzędnych sektorów — firmware użyje w następnym wydaniu
+  const act = (() => { try { return JSON.parse(localStorage.getItem('mesar.action') ?? 'null'); } catch { return null; } })();
+  const actV = act && act.joined ? [`sar_act:${act.id}`, `sar_base:${(+act.baseLat).toFixed(5)},${(+act.baseLon).toFixed(5)}`] : ['sar_act:0'];
+  for (const v of [`sar_id:${id}`, `sar_ch:${S.channelIdx}`, `sar_team:${team || 0}`, `sar_czuwak:${cz}`, `sar_car:${car}`, ...actV]) await quiet(() => ask(Uint8Array.of(41, ...enc.encode(v)), [RESP.OK, RESP.ERR], 2500));
 }
 
 /* ---------- wiadomości ---------- */

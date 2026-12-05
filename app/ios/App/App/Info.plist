@@ -12,6 +12,8 @@
 	<string>MeSAR wysyła Twoją pozycję do dowódcy także przy wygaszonym ekranie, gdy telefon jest w kieszeni.</string>
 	<key>NSLocationAlwaysUsageDescription</key>
 	<string>MeSAR wysyła Twoją pozycję do dowódcy także przy wygaszonym ekranie, gdy telefon jest w kieszeni.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>

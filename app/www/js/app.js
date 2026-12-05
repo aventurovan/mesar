@@ -5,7 +5,7 @@ import {
   sar, A, me, pos, setMyPos, setTransport, onText, startAction, joinOffered, endAction, report, setStatus,
   sos, cancelSos, ack, apel, sendSector, deleteSector, sectorStatus, membersList, silentFor, label, roster, setRoster, setMySector, myAirPct,
   broadcast, teamList, teamOf, teamName, teamSectors, nextTeamNo, saveTeam, removeTeam, setTeamStatus, teamStatus, hello, APEL_WAIT, resetLocal, approve, revoke, isApproved, amApproved, autoApprove, setAutoApprove,
-  sendDrone, savePoint, removePoint, nextPointNo, sendTask, removeClue, inboxUnread, inboxSeen, inboxAck, saveTaskDraft, myTask, myClues, debrief, setClueMeta, clues, watchMin, setWatchMin, ackAlarm, activeAlarms, czuwak, czuwakOk, poke, addLog,
+  sendDrone, savePoint, removePoint, nextPointNo, sendTask, removeClue, removeMember, renameAction, inboxUnread, inboxSeen, inboxAck, saveTaskDraft, myTask, myClues, debrief, setClueMeta, clues, watchMin, setWatchMin, ackAlarm, activeAlarms, czuwak, czuwakOk, poke, addLog,
 } from './sar.js';
 import { flushQueue, actionKey, raiseAlarm, clearAlarm, logKey, logNeedsAck, logUnacked, ackLog, isNetOnly, netPosIv, setNetPosIv, NETPOS_OPTS } from './sar.js';
 import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TASK_KIND, DEBRIEF_COND, cutText, TEAM_TYPE, MAX_ID, POINT_KIND } from './sarproto.js';
@@ -139,6 +139,8 @@ async function applyGroupChannel() {
 }
 session.on('log', (m) => console.log('[radio]', m));
 session.on('ready', () => pushSarVars(me.id, me.team));
+let varsAct = null;   // zmiana akcji (dołączenie, koniec) → radio dostaje sar_act przez Bluetooth
+sar.on('change', () => { const k = A.action && A.action.joined ? A.action.id : 0; if (k !== varsAct) { varsAct = k; pushSarVars(me.id, me.team); } });
 sar.on('idChanged', (n) => pushSarVars(n, me.team));
 
 /* ---------- motyw: noc / dzień ---------- */
@@ -226,7 +228,16 @@ function toast(text, ms = 4000) {
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), Math.max(ms, toastN ? 6000 : 0));
   navigator.vibrate?.([200, 100, 200]);
 }
-sar.on('alert', (t) => { if (!A.mySos) toast(t); pushNote({ title: /^Dowódca: /.test(t) ? 'Dowódca' : 'MeSAR', body: t.replace(/^Dowódca: /, ''), group: 'info', extra: { go: 'app' } }); });
+let inboxNoteAt = 0;
+sar.on('alert', (t) => { if (!A.mySos) toast(t); setTimeout(() => { if (!me.isCmd && Date.now() - inboxNoteAt < 300) return;   // ratownik: powiadomienie idzie z Wiadomości (z przyciskiem „Przyjąłem”)
+  pushNote({ title: /^Dowódca: /.test(t) ? 'Dowódca' : 'MeSAR', body: t.replace(/^Dowódca: /, ''), group: 'info', extra: { go: me.isCmd ? 'app' : 'wiad' } }); }, 50); });
+/* ratownik: każda nowa wiadomość → powiadomienie systemowe (gdy aplikacji nie widać); polecenia, przydziały i zadania z przyciskiem „Przyjąłem” */
+sar.on('inbox', (x) => {
+  if (!x || me.isCmd || x.read) return;
+  inboxNoteAt = Date.now();
+  if (x.kind === 'alarm' && /^SOS/.test(x.title)) return;   // SOS ma własne powiadomienie alarmowe
+  pushNote({ title: { cmd: 'Dowódca', task: 'Zadanie', alarm: 'Alarm', sys: 'MeSAR' }[x.kind] || 'MeSAR', body: x.title.replace(/^„|”$/g, '') + (x.text ? ' · ' + x.text : ''), alarm: x.kind === 'alarm', group: x.kind === 'alarm' ? 'alarm' : 'info', actions: !!(x.need && x.kind !== 'alarm'), extra: { go: 'wiad', key: x.key } });
+});
 /* sygnał dźwiękowy (alarmy dowódcy, czuwak) — WebAudio, bez plików */
 let actx = null;
 function beep(n = 3, f = 880) {
@@ -1820,7 +1831,7 @@ const layersBtn = () => `<div style="position:absolute;right:12px;top:12px;z-ind
 function dHeader() {
   const act = A.action;
   const sub = dtab === 'mapa' && act ? `<span data-clock="${act.startedAt}">${fmtClock(Date.now() - act.startedAt)}</span> · ${S.self?.sf ? 'SF' + S.self.sf : 'SF6'} · ${esc(channelCfg().name)} · tryb akcji` : act && dtab !== 'wywiad' ? DSUB[dtab] || '' : DSUB[dtab] || 'brak akcji';
-  return `<div class="dhead"><div class="row" style="gap:14px;min-width:0"><h1>${act ? esc(act.name) : '[Nazwa akcji]'}</h1><span class="t13 muted" style="white-space:nowrap">${sub}</span>${pHead() ? pChips() : ''}</div>
+  return `<div class="dhead"><div class="row" style="gap:14px;min-width:0"><h1>${act ? `<button class="actname" id="actRename" title="Zmień nazwę akcji" aria-label="Zmień nazwę akcji: ${esc(act.name)}">${esc(act.name)} <span aria-hidden="true">✎</span></button>` : '[Nazwa akcji]'}</h1><span class="t13 muted" style="white-space:nowrap">${sub}</span>${pHead() ? pChips() : ''}</div>
     <div class="row"><span id="hdrChips" class="row">${hdrChips()}</span>${A.action ? chatBtn() : ''}${themeBtn()}${innerWidth >= 900 && keysOn() ? '<button class="ibtn" id="keysBtn" aria-label="Skróty klawiszowe" title="Skróty klawiszowe (?)" style="font-weight:800;font-size:18px">?</button>' : ''}${innerWidth >= 900 ? '<button class="btn small" data-scrwin="mapa" style="min-height:44px" title="Otwórz ekran sztabu w drugim oknie (na telewizor)">Ekran sztabu</button>' : ''}${pHead() ? `<button class="btn small ${pEdit ? 'acc' : ''}" id="pEditBtn" style="min-height:44px">${pEdit ? 'Gotowe' : 'Edytuj układ'}</button>` : ''}<button class="ibtn" data-go="ustawienia" aria-label="Ustawienia">${svg(IC.gear)}</button><button class="btn small" id="sf9Btn" style="min-height:44px">Tryb awaryjny SF9</button><button class="ibtn phonly" id="phMoreBtn" aria-label="Więcej: czat, ustawienia, tryb awaryjny" style="font-weight:800;font-size:20px">⋯</button><button class="btn acc small" id="apelBtn" style="min-height:44px;min-width:80px">Apel</button></div></div>
     <div class="dtabs">${DTABS.map(([k, n]) => `<button data-go="${k}" class="${dtab === k || (k === '@mapa' && MAPTABS.includes(dtab)) ? 'on' : ''}">${n}${k === 'dziennik' ? ` <span class="badge ${logUnacked() ? '' : 'hidden'}" data-railb="dziennik">${logUnacked()}</span>` : ''}</button>`).join('')}${statusPills()}</div>
     <div id="alarmBar">${alarmBar()}</div>`;
@@ -2345,7 +2356,7 @@ function approvalCard() {
         <button class="btn acc small" data-appr="${id}">Zatwierdź</button><button class="btn small" data-rej="${id}">Odrzuć</button></div>`).join('') + '</div>'
       : '<div class="t13 muted">Nikt nie czeka. Ratownik po dołączeniu do akcji zgłasza się sam (radiem i internetem) — tu go zatwierdzasz i przydzielasz.</div>'}
     <div class="row" style="gap:8px;align-items:center"><button class="btn small" id="apprList">${showApproved ? 'Ukryj' : 'Pokaż'} zatwierdzonych (${appr.length})</button></div>
-    ${showApproved ? `<div class="row" style="flex-wrap:wrap;gap:6px">${appr.map((id) => `<span class="chip">${esc(label(id))} · nr ${id} · kod ${A.approved.get(id).code} <button class="btn small" style="min-height:28px;padding:0 8px" data-revoke="${id}">Odbierz dostęp</button></span>`).join('') || '<span class="t13 muted">Brak</span>'}</div>` : ''}
+    ${showApproved ? `<div class="row" style="flex-wrap:wrap;gap:6px">${appr.map((id) => `<span class="chip">${esc(label(id))} · nr ${id} · kod ${A.approved.get(id).code} <button class="btn small" style="min-height:28px;padding:0 8px" data-revoke="${id}">Odbierz dostęp</button><button class="btn small" style="min-height:28px;padding:0 8px;color:var(--red)" data-mdel="${id}">Usuń z akcji</button></span>`).join('') || '<span class="t13 muted">Brak</span>'}</div>` : ''}
   </div>`;
 }
 const LOC_SAY = ['Zostań w miejscu, idziemy do Ciebie', 'Włącz latarkę w telefonie', 'Krzyknij lub zagwiżdż co minutę', 'Jesteśmy blisko — odezwij się', 'Oszczędzaj baterię, nie zamykaj strony'];
@@ -2582,12 +2593,16 @@ function memPopup(id, ll) {
       ${row('Kontakt radio', m.rxRadio ? agoTxt(m.rxRadio) + (m.hops != null ? ' · ' + hopTxt(m.hops) : '') + (m.snr != null ? ` · SNR ${m.snr}` : '') : 'brak', m.rxRadio && Date.now() - m.rxRadio < 10 * 60e3 ? 'ok' : '')}
       ${row('Kontakt internet', m.rxNet ? agoTxt(m.rxNet) : 'brak', m.rxNet && Date.now() - m.rxNet < 2 * 60e3 ? 'ok' : '')}
       ${row('Pozycja', `${agoTxt(m.heard)}${m.gpsSrc ? ' · ' + (m.gpsSrc === 'radio' ? 'GPS radia' : 'GPS tel.') : ''}${m.acc ? ' · ±' + Math.round(m.acc) + ' m' : ''}`)}</div>
-    <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn small" data-mpcall="${id}">Wywołaj</button>${secs.length || tno ? `<button class="btn small" data-mpteam="${tno || 0}">Zespół</button>` : ''}</div></div>`;
+    <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn small" data-mpcall="${id}">Wywołaj</button>${secs.length || tno ? `<button class="btn small" data-mpteam="${tno || 0}">Zespół</button>` : ''}<button class="btn small" data-mpdel style="color:var(--red)">Usuń z akcji</button></div></div>`;
   const pop = L.popup({ className: 'secpop', maxWidth: 340, minWidth: 270, autoPanPadding: [20, 70], offset: [0, -14], closeOnClick: false }).setLatLng(ll).setContent(html); map.openPopup(pop);
   const el = pop.getElement(); if (!el) return;
   L.DomEvent.disableClickPropagation(el);
   el.querySelector('[data-mpcall]').onclick = () => act(async () => { const n = label(id); await broadcast(cutText(`${n} odezwij`)); ackAlarm('kontakt', id); toast(`Wywołano ${n}`, 2000); map.closePopup(); });
   const tb = el.querySelector('[data-mpteam]'); if (tb) tb.onclick = () => { map.closePopup(); go('zespoly'); };
+  el.querySelector('[data-mpdel]').onclick = () => act(async () => {
+    if (!await askConfirm(`Usunąć ${label(id)} z akcji?`, { sub: 'Zniknie z mapy, obsady i zespołu, a jego telefon dostanie informację o odebraniu dostępu. Gdy zgłosi się ponownie — trafi do oczekujących na zatwierdzenie.', ok: 'Usuń z akcji', danger: true })) return;
+    map.closePopup(); await removeMember(id); toast(`Usunięto z akcji: ${label(id)}`, 2500); render(true);
+  });
 }
 function secPopup(no, ll, mode = '') {
   const s = A.sectors.get(no); if (!s || !map) return;
@@ -4291,6 +4306,7 @@ function bind() {
   if ($('apprList')) $('apprList').onclick = () => { showApproved = !showApproved; render(true); };
   app.querySelectorAll('[data-appr]').forEach((b) => (b.onclick = () => act(async () => { const id = +b.dataset.appr; await approveTo(id, (app.querySelector(`[data-aptm="${id}"]`) || {}).value, (app.querySelector(`[data-apsec="${id}"]`) || {}).value); render(true); })));
   app.querySelectorAll('[data-rej]').forEach((b) => (b.onclick = () => { A.pending.delete(+b.dataset.rej); render(true); }));
+  app.querySelectorAll('[data-mdel]').forEach((b) => (b.onclick = () => act(async () => { const id = +b.dataset.mdel; if (!await askConfirm(`Usunąć ${label(id)} z akcji?`, { sub: 'Zniknie z mapy, obsady i zespołu; telefon dostanie informację o odebraniu dostępu.', ok: 'Usuń z akcji', danger: true })) return; await removeMember(id); render(true); })));
   app.querySelectorAll('[data-revoke]').forEach((b) => (b.onclick = () => act(async () => { if (await askConfirm(`Odebrać dostęp ${label(+b.dataset.revoke)}?`)) { await revoke(+b.dataset.revoke); render(true); } })));
   app.querySelectorAll('[data-tst]').forEach((b) => (b.onclick = () => { const [no, d] = b.dataset.tst.split(':').map(Number); const t = A.teams.get(no); const cur = teamStatus(t).status; const i = Math.max(0, Math.min(ST_ORDER.length - 1, ST_ORDER.indexOf(cur) + d)); setTeamStatus(no, ST_ORDER[i]); }));
   app.querySelectorAll('[data-selsec]').forEach((b) => (b.onclick = () => { selSector = +b.dataset.selsec; edit = null; render(true); }));
@@ -4320,6 +4336,10 @@ function bind() {
       if (me.isCmd) { for (const k of Object.keys(wyw)) if (k !== 'profile') delete wyw[k]; store.set('wywiad', wyw); render(true); }
     });
   };
+  if ($('actRename')) $('actRename').onclick = () => act(async () => {
+    const n = ((await askPrompt('Nazwa akcji', A.action.name || '')) || '').trim().slice(0, 40); if (!n || n === A.action.name) return;
+    renameAction(n); wyw.nazwa = n; store.set('wywiad', wyw); toast('Nazwa akcji: ' + n, 2000); render(true);
+  });
   if ($('startBtn')) $('startBtn').onclick = () => act(async () => {
     const car = pos.lat != null ? { lat: pos.lat, lon: pos.lon } : null;
     const c = wyw.lkp || car || { lat: unitBase().lat, lon: unitBase().lon };
@@ -4795,7 +4815,39 @@ chat.on('msg', (m) => {
 });
 
 /* dotknięcie powiadomienia systemowego: czat otwiera rozmowę, reszta po prostu pokazuje aplikację */
-notify.on((x) => { if (x && x.go === 'chat') openChat(x.conv); });
+notify.on((x) => { if (!x) return; if (x.action === 'ack' && x.key) { inboxAck(x.key); return; } if (x.go === 'chat') openChat(x.conv); else if (x.go === 'wiad' && !me.isCmd) go('wiad'); });
+/* Live Activity (iOS, ekran blokady i Dynamic Island) — ratownik w akcji: sektor, zespół, status, powrót, nieprzeczytane,
+ * ostatnia wiadomość, łączność, SOS. Aktualizuje aplikacja działająca w tle (bez pusha z serwera). Wtyczka: app/native. */
+const LA = window.Capacitor?.isNativePlatform?.() && window.Capacitor.getPlatform() === 'ios' ? window.Capacitor.Plugins?.LiveActivity : null;
+let laOn = false, laLast = '', laAt = 0, laAlertKey = '';
+function laState() {
+  const t = myTask(), team = me.team ? A.teams.get(me.team) : null, sosM = [...A.members.values()].find((m) => m.sos && m.id !== me.id);
+  const cmd = [...A.inbox].reverse().find((x) => x.kind === 'cmd' || x.kind === 'task');
+  const radio = !!(S && S.connected), inet = NS.state === 'on';
+  return { action: A.action.name || 'Akcja', started: A.action.startedAt || Date.now(), sector: A.mySector ? secName(A.mySector) : '', team: team ? team.name : '', status: REPORT_LABEL[A.myStatus] || '',
+    due: t && t.due ? hhmm(t.due) : '', unread: inboxUnread(), last: cmd ? cmd.title.replace(/^„|”$/g, '') : '', link: radio && inet ? 'radio · internet' : radio ? 'radio' : inet ? 'internet' : 'brak łączności',
+    sos: A.mySos ? 'Twój SOS wysłany' : sosM ? 'SOS — ' + label(sosM.id) : '', queued: qCount() };
+}
+async function laTick(force = false) {
+  if (!LA || me.isCmd) return;
+  const want = !!(A.action && A.action.joined);
+  try {
+    if (!want) { if (laOn) { laOn = false; laLast = ''; await LA.end(); } return; }
+    const st = laState(), key = JSON.stringify({ ...st, started: 0 });
+    if (!laOn) { const r = await LA.start(st); laOn = !!(r && r.ok); laLast = key; laAt = Date.now(); return; }
+    if (key === laLast) return;
+    const alertKey = st.sos + '|' + (st.unread > JSON.parse(laLast || '{}').unread ? st.last : '');
+    const urgent = st.sos !== JSON.parse(laLast || '{}').sos || st.unread !== JSON.parse(laLast || '{}').unread;
+    if (!force && !urgent && Date.now() - laAt < 15000) return;   // zwykłe zmiany najwyżej co 15 s (limit iOS na aktualizacje)
+    laLast = key; laAt = Date.now();
+    const alert = urgent && alertKey !== laAlertKey && (st.sos || st.last) ? (st.sos || st.last) : '';
+    if (alert) laAlertKey = alertKey;
+    await LA.update({ ...st, alert });
+  } catch { /* brak wtyczki albo wyłączone Live Activities w ustawieniach iOS */ }
+}
+sar.on('change', () => laTick()); sar.on('inbox', () => laTick()); net.on('change', () => laTick());
+setInterval(() => laTick(true), 60000);
+
 /* ekran nie gaśnie w czasie akcji; o zgodę na powiadomienia pytamy przy pierwszej akcji */
 let notifAsked = false;
 function actionSide() {

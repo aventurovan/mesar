@@ -369,6 +369,19 @@ export async function revoke(id) {
   changed();
   await tx({ type: T.APPROVE, target: id, tag: (a && a.tag) || 0, code: 0, ok: false });
 }
+/** zmiana nazwy trwającej akcji (dowódca): nazwa jest w aplikacji, raporcie, archiwum i na ekranach sztabu */
+export function renameAction(name) { if (!A.action) return; A.action.name = name; logEntry({ id: me.id, kind: 'akcja', text: `Nazwa akcji: „${name}”` }); changed(); }
+/** dowódca usuwa osobę z akcji: odebranie dostępu (ramka ZATWIERDZENIE „nie”), wypisanie z zespołu, zniknięcie z mapy i obsady.
+ * Telefon ratownika dostaje „Dowódca odebrał Ci dostęp do akcji”; gdy znów się zgłosi — trafi do oczekujących. */
+export async function removeMember(id) {
+  if (!id) return;
+  for (const t of [...A.teams.values()]) if ((t.ids || []).includes(id)) await saveTeam({ ...t, ids: t.ids.filter((x) => x !== id) }).catch(() => {});
+  const a = A.approved.get(id); A.approved.delete(id); A.pending.delete(id);
+  A.members.delete(id); A.alarms = A.alarms.filter((x) => x.id !== id);
+  logEntry({ id, kind: 'zatwierdzenie', text: `Usunięto z akcji: ${label(id)}` });
+  changed();
+  await tx({ type: T.APPROVE, target: id, tag: (a && a.tag) || 0, code: 0, ok: false }).catch(() => {});
+}
 const reApproveAt = new Map();
 
 /* ---------- apel ----------
@@ -755,7 +768,7 @@ const saveInbox = () => store.set('inbox', A.inbox.slice(-300));
 export function inboxAdd(o) {
   if (me.isCmd) return;
   if (A.inbox.some((x) => x.key === o.key)) return;
-  A.inbox.push({ ts: now(), read: false, ackAt: null, ...o }); saveInbox(); sar.emit('inbox');
+  const x = { ts: now(), read: false, ackAt: null, ...o }; A.inbox.push(x); saveInbox(); sar.emit('inbox', x);
 }
 function inboxVia(key, via) {
   const x = A.inbox.find((y) => y.key === key); if (!x) return;

@@ -664,7 +664,18 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - Dymki u góry ekranu bez zmian. Kolor „Od dowódcy”: w nocy żółty akcent, w dzień ciemnożółty (czerwień zostaje dla alarmów).
 - Test: `app/tests/wiadomosci_test.py`.
 
+## Usuwanie osób, nazwa akcji, powiadomienia, Live Activity — 5.12.2026 (wieczór)
+- **Usuń z akcji** (dowódca): w okienku ratownika na mapie i w Zespołach przy zatwierdzonych. Wypisuje z zespołu, odbiera dostęp (ramka ZATWIERDZENIE „nie”), usuwa z mapy, obsady i alarmów; wpis w Dzienniku. Telefon dostaje „Dowódca odebrał Ci dostęp”, ponowne zgłoszenie trafia do oczekujących.
+- **Zmiana nazwy akcji**: kliknięcie nazwy akcji w nagłówku dowódcy (✎). Nazwa w aplikacji dowódcy, raporcie, archiwum, ekranach sztabu; wpis w Dzienniku. Przez radio nazwa nie idzie (ramka AKCJA jej nie ma).
+- **Powiadomienia ratownika z Wiadomości**: każda nowa wiadomość (gdy aplikacji nie widać) jako powiadomienie; polecenia, przydziały i zadania z przyciskiem **„✓ Przyjąłem”** na powiadomieniu (bez otwierania aplikacji) i „Otwórz”; dotknięcie otwiera zakładkę Wiadomości. SOS ma osobne powiadomienie alarmowe.
+- **Live Activity (iOS 16.2+)**: ekran blokady i Dynamic Island w czasie akcji — nazwa i czas akcji, mój sektor, zespół, status, godzina powrotu, liczba nieprzeczytanych i ostatnia wiadomość dowódcy, łączność (radio/internet), kolejka meldunków, czerwony pasek SOS. Nowe SOS i nowa wiadomość krótko rozświetlają ekran blokady. Aktualizuje aplikacja w tle (zwykłe zmiany najwyżej co 15 s, co minutę odświeżenie). Kod natywny: `app/native` (wtyczka `LiveActivityPlugin`, rozszerzenie `MesarWidget`, skrypt `add_widget.rb` w workflow IPA; wzór z Azimo). Push z serwera (APNs) — gdy będzie klucz .p8.
+- Wymagane iOS 16.2 (cel wdrożenia aplikacji podniesiony z 15.0). W Ustawieniach iOS → MeSAR → „Aktywności na żywo” musi być włączone.
+
 ## Do następnego wydania firmware (zbiorczo)
+- **Stan akcji przez Bluetooth** (zgłoszone 5.12.2026: M1 nie pokazał akcji, choć aplikacja była w akcji): aplikacja wysyła już
+  zmienne `sar_act:<nr akcji>` (0 = brak) i `sar_base:<lat>,<lon>` przy połączeniu i przy każdej zmianie akcji. Firmware (Wio, M1)
+  ma po nich przejść w tryb akcji i pokazać ją na ekranie, bez czekania na ramkę AKCJA z eteru.
+- **M1: włącznik GPS w Ustawieniach** (dziś jest tylko interwał) i **wyjście z Ustawień** (dziś nie da się wyjść) — zgłoszone ponownie 5.12.2026.
 - Ramka SEKTOR do 10 narożników: tablice `_poly_e/_poly_n` na 10 i `if (np > 5) np = 5` → 10 (SarCore.cpp/.h). Do tego flaga
   w HELLO „obsługuję 10 narożników”, żeby aplikacja wiedziała, które radia są już zaktualizowane.
 - Napis „Znalezisko” zamiast „Ślad / przedmiot” (już w źródłach, wejdzie z kompilacją).

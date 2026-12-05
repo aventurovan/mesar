@@ -41,7 +41,9 @@ export async function initNotify() {
         await LN.createChannel({ id: CH_MSG, name: 'Wiadomości i przydziały', importance: 4, visibility: 0, vibration: true });
         await LN.createChannel({ id: CH_ALARM, name: 'Alarmy (SOS, czuwak)', importance: 5, visibility: 1, vibration: true, lights: true, lightColor: '#FF0000' });
       }
-      LN.addListener('localNotificationActionPerformed', (e) => { const x = e?.notification?.extra || {}; listeners.forEach((fn) => { try { fn(x); } catch { /* nic */ } }); });
+      /* przycisk „Przyjąłem” na powiadomieniu (bez otwierania aplikacji) — wiadomości dowódcy, przydziały, zadania */
+      try { await LN.registerActionTypes({ types: [{ id: 'mesar-ack', actions: [{ id: 'ack', title: '✓ Przyjąłem' }, { id: 'open', title: 'Otwórz', foreground: true }] }] }); } catch { /* starsza wtyczka */ }
+      LN.addListener('localNotificationActionPerformed', (e) => { const x = { ...(e?.notification?.extra || {}), action: e?.actionId }; listeners.forEach((fn) => { try { fn(x); } catch { /* nic */ } }); });
     } else if ('Notification' in window) N.perm = Notification.permission === 'default' ? 'prompt' : Notification.permission;
     else N.perm = 'brak';
   } catch { N.perm = 'brak'; }
@@ -66,6 +68,7 @@ export async function push(o) {
     if (LN) {
       const n = { id: ++nextId, title, body, channelId: o.alarm ? CH_ALARM : CH_MSG, extra: o.extra || {}, autoCancel: true };
       if (o.group) { n.group = 'mesar-' + o.group; n.threadIdentifier = 'mesar-' + o.group; }
+      if (o.actions) n.actionTypeId = 'mesar-ack';
       if (o.alarm) n.interruptionLevel = 'timeSensitive';
       await LN.schedule({ notifications: [n] });
       return true;
