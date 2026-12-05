@@ -9,7 +9,7 @@ import {
 } from './sar.js';
 import { flushQueue, actionKey, raiseAlarm, clearAlarm, logKey, logNeedsAck, logUnacked, ackLog, isNetOnly, netPosIv, setNetPosIv, NETPOS_OPTS } from './sar.js';
 import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TASK_KIND, DEBRIEF_COND, cutText, TEAM_TYPE, MAX_ID, POINT_KIND } from './sarproto.js';
-import { FOUND_STATE, FOUND_LETTER } from './sarproto.js';
+import { FOUND_STATE, FOUND_LETTER, SEC_MAX } from './sarproto.js';
 import { rules, setRules, RULES_DEF } from './sar.js';
 import { PROFILES, HINTS, rings, parseOwn, normProfile, RING_PCT } from './isrid.js';
 import { drones, DR, connectUsb as droneUsb, connectBle as droneBle, disconnectDrones, droneName, setDroneName, activeDrones, usbAvailable as droneUsbOk, bleAvailable as droneBleOk, tooHigh } from './drones.js';
@@ -400,7 +400,7 @@ function ensureMap(el) {
     else if (me.isCmd && dtab === 'teren' && TR.pick) terPick(e.latlng);
     else if (areaPts && areaPts.length < 20) { areaPts.push(snapLL(e.latlng)); splitPrev = null; updateMap(); renderSide(); }
     else if (linePts && linePts.length < 40) { linePts.push(snapLL(e.latlng)); updateMap(); renderSide(); }
-    else if (drawPts && drawPts.length < 5) { drawPts.push(snapLL(e.latlng)); updateMap(); renderSide(); }
+    else if (drawPts && drawPts.length < SEC_MAX) { drawPts.push(snapLL(e.latlng)); updateMap(); renderSide(); }
     else if (me.isCmd && dtab === 'wywiad') setLkp(e.latlng.lat, e.latlng.lng);
   });
   if (!keepView && !lastView && !me.isCmd && pos.lat != null && !A.action) map.setView([pos.lat, pos.lon], 16);
@@ -1499,7 +1499,7 @@ const onemapCls = () => `dbody onemap${panelHid() ? ' phid' : ''}`;
 /* jeden pasek narzędzi nad mapą we wszystkich panelach; narzędzie należące do innego panelu samo go otwiera */
 function mapToolsInner() {
   const b = (to, t, on = false, key = '') => `<button class="btn small ${on ? 'on' : ''}" data-mt="${to}">${key && keysOn() ? `<kbd>${key}</kbd>` : ''}${t}</button>`;
-  return b('sektory:drawBtn', drawPts ? `Rysuję… ${drawPts.length}/5` : 'Nowy sektor', !!drawPts, 'N') + (drawPts && drawPts.length ? b('sektory:undoBtn', 'Cofnij punkt') : '')
+  return b('sektory:drawBtn', drawPts ? `Rysuję… ${drawPts.length}/${SEC_MAX}` : 'Nowy sektor', !!drawPts, 'N') + (drawPts && drawPts.length ? b('sektory:undoBtn', 'Cofnij punkt') : '')
     + (drawPts ? '' : b('sektory:lineBtn', linePts ? 'Rysuję linię…' : 'Pas wzdłuż linii', !!linePts)) + (linePts && linePts.length ? b('sektory:lineUndo', 'Cofnij punkt') : '')
     + (drawPts || linePts ? `<button class="btn small ${snapOn() ? 'on' : ''}" id="snapBtn" title="Przyciąganie do dróg, ścieżek i narożników sektorów">Przyciąganie: ${snapOn() ? 'wł.' : 'wył.'}</button>` : '')
     + b('mapa:ptBtn', pointMode ? 'Dotknij mapy…' : 'Punkt', pointMode) + b('znaleziska:tropBtn', tropMode ? 'Dotknij mapy…' : 'Trop', tropMode) + b('cele:celAddBtn', celAdd ? 'Dotknij mapy…' : 'Cel', celAdd)
@@ -2421,7 +2421,7 @@ function scrSektory() {
   return `${dHeader()}<div class="${onemapCls()}">${rail()}
     <div class="dmap"><div id="map" class="map"></div>${mapTools()}
       <div style="position:absolute;right:12px;top:12px;z-index:601"><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button></div>
-      <div class="chips"><button class="btn small ${drawPts ? 'on' : ''}" id="drawBtn" style="background:${drawPts ? '' : 'var(--surf)'}">${drawPts ? `Rysuję… ${drawPts.length}/5` : 'Rysuj wielokąt'}</button>${drawPts && drawPts.length ? '<button class="btn small" id="undoBtn">Cofnij punkt</button>' : ''}${drawPts ? '' : `<button class="btn small ${linePts ? 'on' : ''}" id="lineBtn" style="background:${linePts ? '' : 'var(--surf)'}">${linePts ? 'Rysuję linię…' : 'Pas wzdłuż linii'}</button>`}${linePts && linePts.length ? '<button class="btn small" id="lineUndo">Cofnij punkt</button>' : ''}</div>
+      <div class="chips"><button class="btn small ${drawPts ? 'on' : ''}" id="drawBtn" style="background:${drawPts ? '' : 'var(--surf)'}">${drawPts ? `Rysuję… ${drawPts.length}/${SEC_MAX}` : 'Rysuj wielokąt'}</button>${drawPts && drawPts.length ? '<button class="btn small" id="undoBtn">Cofnij punkt</button>' : ''}${drawPts ? '' : `<button class="btn small ${linePts ? 'on' : ''}" id="lineBtn" style="background:${linePts ? '' : 'var(--surf)'}">${linePts ? 'Rysuję linię…' : 'Pas wzdłuż linii'}</button>`}${linePts && linePts.length ? '<button class="btn small" id="lineUndo">Cofnij punkt</button>' : ''}</div>
     </div>
     <div class="dcol r pl" style="width:330px"><div class="row between"><div class="sec">Sektory · ${A.sectors.size}</div>${visChk('sektory')}</div><div id="side" class="sidein"></div></div></div>`;
 }
@@ -2805,7 +2805,7 @@ function renderSide() {
   if (linePts) { lineSide(el); return; }
   if (areaPts) { splitSide(el); return; }
   const drawing = !!drawPts, s = selSector ? A.sectors.get(selSector) : null;
-  if (drawPts) { const btn = $('drawBtn'); if (btn) btn.textContent = `Rysuję… ${drawPts.length}/5`; }
+  if (drawPts) { const btn = $('drawBtn'); if (btn) btn.textContent = `Rysuję… ${drawPts.length}/${SEC_MAX}`; }
   if (!drawing && !s) {
     el.innerHTML = `<div class="sec">Sektory</div><div class="list">${[...A.sectors.values()].map((x) => `<button class="item" data-selsec="${x.no}"><span class="row" style="gap:10px"><span class="sq" style="background:${secCol(x.status)}"></span><b>${secName(x.no)}</b></span><span class="s">${fmtArea(areaHa(x.points))} · ${(SECTOR_STATUS[x.status] || '').toLowerCase()} · ${estTxt(sectorEst(x.points, teamSize(x.team)))}</span></button>`).join('') || '<div class="t13 muted">Brak sektorów.</div>'}</div>${A.sectors.size ? `<div class="t13 muted" id="secTotal">Razem ${A.sectors.size} sekt. · ${fmtArea([...A.sectors.values()].reduce((a, x) => a + areaHa(x.points), 0))} · przeszukane ${fmtArea([...A.sectors.values()].filter((x) => x.status === 2).reduce((a, x) => a + areaHa(x.points), 0))}</div>` : ''}${me.isCmd ? `<button class="btn small" id="splitStart">Podziel obszar na sektory…</button>` : ''}<div class="t12 muted">Czas pracy: ${splitOpt.spacing} m odstępu, ludzie z zespołu (bez zespołu ${splitOpt.people} os.), tempo z terenu i stoków.</div><div class="t13 muted">„Rysuj wielokąt” i dotknij mapy 3–5 razy. Istniejący sektor wybierzesz dotykając go na mapie.</div>
       ${planTasks().length && sariaCfg().actionId ? `<div class="sec">Zadania SARIA</div><div class="list">${planTasks().map((t) => { const n = [...A.sectors.values()].filter((x) => x.sariaTask === t.id).length; return `<div class="item" style="flex-wrap:wrap;gap:6px"><span class="col"><b>${esc(t.id)} · ${t.sensitive ? '<span class="warn">' + esc(t.name) + '</span>' : esc(t.name)}</b><span class="s">${esc(String(t.status || 'nowe').replace('_', ' '))}${t.pod_pct ? ' · POD ' + Math.round(t.pod_pct) + '%' : ''}${n ? ' · sektorów MeSAR: ' + n : ''}</span></span><span class="row" style="gap:4px">${t.kind === 'zone' && !n ? `<button class="btn small" data-srzone="${esc(t.zoneId)}">Podziel</button>` : ''}${t.kind === 'shape' && !n ? `<button class="btn small" data-srtask="${esc(t.id)}">→ sektor</button>` : ''}<select data-srst="${esc(t.id)}" style="max-width:130px"><option value="">meldunek…</option><option value="w_toku">w toku</option><option value="zakonczone">zakończone</option><option value="do_ponowienia">do ponowienia</option></select></span></div>`; }).join('')}</div>
@@ -2813,7 +2813,7 @@ function renderSide() {
       ${planZones().length && sariaCfg().actionId ? `<div class="sec">Obszary dowódcy ze stref SARIA (bez POA)</div><div class="row" style="flex-wrap:wrap;gap:6px">${planZones().map((z) => `<button class="chipsel ${genZone === z.id ? 'on' : ''}" data-genz="${esc(z.id)}">${z.percentile}%</button>`).join('')}</div>
         <div class="row" style="gap:6px;align-items:center"><span class="t13 muted">Wycinków:</span>${[4, 6, 8, 12].map((n) => `<button class="chipsel ${genN === n ? 'on' : ''}" data-genn="${n}">${n}</button>`).join('')}</div>
         <button class="btn small acc" id="genGo" ${genZone ? '' : 'disabled'}>Utwórz sektory (podgląd na mapie)</button>
-        <div class="t12 muted">Pierścień między poprzednią a wybraną strefą dzielony na wycinki od północy; każdy do 5 narożników, jak w ramce SEKTOR. To obszary dowódcy: nie mają POA i nie wracają do SARIA jako zadania ani sektory — do SARIA idzie tylko zbiorczy meldunek z zadania strefy.</div>` : ''}`;
+        <div class="t12 muted">Pierścień między poprzednią a wybraną strefą dzielony na wycinki od północy; każdy do ${SEC_MAX} narożników, jak w ramce SEKTOR. To obszary dowódcy: nie mają POA i nie wracają do SARIA jako zadania ani sektory — do SARIA idzie tylko zbiorczy meldunek z zadania strefy.</div>` : ''}`;
     // lista bywa odświeżana samym renderSide() (np. po ramce z radia) — wybór sektora podpinamy tutaj, inaczej klik przestaje działać
     el.querySelectorAll('[data-selsec]').forEach((b) => (b.onclick = () => { selSector = +b.dataset.selsec; edit = null; render(true); }));
     if ($('splitStart')) $('splitStart').onclick = () => { drawPts = null; linePts = null; selSector = null; areaPts = []; splitPrev = null; render(true); };
@@ -2825,7 +2825,7 @@ function renderSide() {
     })));
     el.querySelectorAll('[data-srtask]').forEach((b) => (b.onclick = () => act(async () => {
       const t = planTasks().find((x) => x.id === b.dataset.srtask); if (!t) return;
-      const pts = simplifyRing(t.geometry, 5); if (pts.length < 3) throw new Error('Zadanie SARIA bez poprawnego kształtu');
+      const pts = simplifyRing(t.geometry, SEC_MAX); if (pts.length < 3) throw new Error('Zadanie SARIA bez poprawnego kształtu');
       const no = Math.max(0, ...A.sectors.keys()) + 1;
       await sendSector({ no, team: 0, points: pts, sariaTask: t.id, sariaName: t.name });
       toast(`Sektor ${no} z zadania SARIA ${t.id}`, 2000); render(true);
@@ -2858,7 +2858,7 @@ function renderSide() {
     ${A.sectors.size > 1 ? `<div class="t13 muted">Połącz z:</div><div class="row" style="flex-wrap:wrap;gap:6px">${[...A.sectors.values()].filter((x) => x.no !== no && x.points && x.points.length >= 3).sort((a, b) => a.no - b.no).map((x) => `<button class="chipsel" data-merge="${x.no}">${secName(x.no)}</button>`).join('')}</div>` : ''}
     <button class="btn small" id="secDel">Usuń sektor</button>`}
     <div style="flex:1"></div>
-    <div class="t12 muted">Przez radio idzie maks. 5 narożników.</div>
+    <div class="t12 muted">Przez radio idzie maks. ${SEC_MAX} narożników.</div>
     <div class="row"><button class="btn small" id="secCancel">Anuluj</button><button class="btn acc grow" id="secSend" ${pts.length < 3 ? 'disabled' : ''}>${edit.team && A.action ? 'Zapisz i wyślij do ' + esc(teamName(edit.team)) : 'Zapisz sektor'}</button></div>
     ${!A.action ? '<div class="t12 muted">Akcja jeszcze nie trwa — sektor zostaje w aplikacji (plan) i pójdzie radiem do wszystkich zaraz po rozpoczęciu akcji.</div>' : edit.team ? '' : '<div class="t12 muted">Bez zespołu: obrys pojawi się na mapach, ale nikt nie dostanie przydziału. Zespół wybierzesz później.</div>'}`;
   el.querySelectorAll('[data-edst]').forEach((b) => (b.onclick = () => { edit.status = +b.dataset.edst; renderSide(); }));
@@ -2882,14 +2882,14 @@ function renderSide() {
     if (s.sariaTask && o.sariaTask && s.sariaTask !== o.sariaTask) throw new Error('Sektory z różnych zadań SARIA — nie łączę');
     const pts = ringTo5(hullRing([...(edit.points || s.points), ...o.points]));
     if (pts.length < 3) throw new Error('Nie da się połączyć tych kształtów');
-    if (!confirm(`Połączyć ${secName(no)} z ${secName(o.no)}? Powstanie jeden sektor ${secName(no)} (obrys obu, do 5 narożników), a ${secName(o.no)} zniknie.`)) return;
+    if (!confirm(`Połączyć ${secName(no)} z ${secName(o.no)}? Powstanie jeden sektor ${secName(no)} (obrys obu, do ${SEC_MAX} narożników), a ${secName(o.no)} zniknie.`)) return;
     await sendSector({ ...s, points: pts, sariaTask: s.sariaTask || o.sariaTask, sariaName: s.sariaName || o.sariaName, saria: s.saria || o.saria });
     await deleteSector(o.no);
     edit = null; toast(`Połączono w ${secName(no)}`, 2500); render(true);
   })));
   $('secSend').onclick = () => act(async () => {
     const team = edit.team || 0, st = edit.status;
-    if (drawing) { const p = drawPts.slice(0, 5); drawPts = null; await sendSector({ no, team, points: p }); }
+    if (drawing) { const p = drawPts.slice(0, SEC_MAX); drawPts = null; await sendSector({ no, team, points: p }); }
     else if (team !== (s.team || 0) || edit.points) await sendSector({ ...s, team, points: edit.points || s.points });
     if (st !== (drawing ? 0 : s.status)) await sectorStatus(no, st, A.sectors.get(no)?.pct || 0);
     else if (drawing && st) await sectorStatus(no, st);
@@ -2901,7 +2901,7 @@ function renderSide() {
 function ringXY(pts) { const la0 = pts.reduce((a, p) => a + p.lat, 0) / pts.length, lo0 = pts.reduce((a, p) => a + p.lon, 0) / pts.length, k = Math.cos(la0 * Math.PI / 180); return { xy: pts.map((p) => [(p.lon - lo0) * 111320 * k, (p.lat - la0) * 111320]), back: ([x, y]) => ({ lat: la0 + y / 111320, lon: lo0 + x / (111320 * k) }) }; }
 const ringArea = (q) => Math.abs(q.reduce((a, p, i) => { const n = q[(i + 1) % q.length]; return a + p[0] * n[1] - n[0] * p[1]; }, 0)) / 2;
 /* usuwa narożniki o najmniejszym wpływie na kształt, aż zostanie max (domyślnie 5) */
-function ringTo5(pts, max = 5) {
+function ringTo5(pts, max = SEC_MAX) {
   const out = pts.map((p) => ({ ...p }));
   while (out.length > max) {
     const { xy } = ringXY(out); let bi = 0, ba = Infinity;

@@ -139,8 +139,10 @@ Nagłówek 4 + dLat/dLon 6 + przyczyna 1 (przycisk / brak ruchu X min / z aplika
 ### 0x07 SOS KONIEC (4 B)
 Sam nagłówek. Wysyła poszkodowany albo dowódca.
 
-### 0x08 SEKTOR (maks. 27 B, dowódca)
-Nagłówek 4 + nr sektora 1 + **nr zespołu** 1 (0 = nieprzydzielony; w protokole 0.1 była tu maska bitowa ratowników 1–6) + liczba punktów 1 + punkty po 4 B (int16 E/N, jednostki 5 m od bazy), **maks. 5 punktów**. Większe kształty są upraszczane przed wysłaniem.
+### 0x08 SEKTOR (maks. 47 B, dowódca)
+Nagłówek 4 + nr sektora 1 + **nr zespołu** 1 (0 = nieprzydzielony; w protokole 0.1 była tu maska bitowa ratowników 1–6) + liczba punktów 1 + punkty po 4 B (int16 E/N, jednostki 5 m od bazy), **maks. 10 punktów** (od 5.12.2026; wcześniej 5 i 27 B). Większe kształty są upraszczane przed wysłaniem. Tekst w kanale ok. 65 znaków; pakiet w eterze ok. 100 B (SF9: ok. 1,2 s). Sektor nie jest nadawany cyklicznie, tylko przy utworzeniu, przydziale i zmianie kształtu.
+
+**Zgodność:** radio z firmware sprzed zmiany bierze pierwsze 5 punktów (bez awarii, ale obrys obcięty → możliwy fałszywy alarm „POZA SEKTOREM”). Firmware z obsługą 10 punktów — w następnym wydaniu firmware (zbiorczo z innymi zmianami).
 
 
 **Usunięcie sektora (3.12.2026):** ramka SEKTOR bez narożników (n = 0) i z zespołem 0 — odbiorcy kasują sektor i jego kartę zadania; radio zwalnia przydział. Podział i łączenie sektorów w aplikacji dowódcy to zwykłe ramki SEKTOR (nowy kształt, nowy numer) oraz usunięcie.

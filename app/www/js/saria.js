@@ -1,5 +1,5 @@
 /* MeSAR — połączenie z SARIA (planowanie akcji). Umowa: docs/saria-api.openapi.yaml (źródło prawdy: repo lczernik/saria-mesar, wersja 0.2-draft).
- * Zasady umowy: strefy, klin i POA liczy wyłącznie SARIA — MeSAR je tylko wyświetla; uproszczenie zadania do 5 narożników to transport;
+ * Zasady umowy: strefy, klin i POA liczy wyłącznie SARIA — MeSAR je tylko wyświetla; uproszczenie zadania do 10 narożników (SEC_MAX) to transport;
  * obszary dowódcy z MeSAR nie mają POA i nie wracają do SARIA; wszystko z MeSAR trafia do skrzynki „do zatwierdzenia”.
  *
  * Tryby:
@@ -10,6 +10,7 @@
  * punkty „istotne” (sensitive) widzi wyłącznie dowódca — MeSAR nie rozsyła ich ratownikom. */
 import { Emitter, store } from './util.js';
 import { netUrl } from './net.js';
+import { SEC_MAX } from './sarproto.js';
 
 export const saria = new Emitter(); // zdarzenia: change, plan(nowa wersja)
 export const SP = { actions: null, plan: null, version: 0, at: 0, err: null, busy: false };
@@ -96,7 +97,7 @@ export const planCele = () => planPoints().filter((p) => p.category === 'cel' &&
 /** punkty blokad/obserwacji z modułu SARIA „Rozstaw teraz” (umowa 0.4, kind: post) wg rankingu; MeSAR nie liczy własnej listy blokad */
 export const planPosts = () => planFeatures('post').map((f) => ({ id: f.id || 'post-' + f.properties.post_id, ...f.properties, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] })).sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999));
 /** uproszczenie wielokąta do ≤ n narożników (tylko na potrzeby ramki SEKTOR — transport, nie zmiana planu): usuwa wierzchołki o najmniejszym polu trójkąta */
-export function simplifyRing(geom, n = 5) {
+export function simplifyRing(geom, n = SEC_MAX) {
   if (!geom || !geom.coordinates || !geom.coordinates[0]) return [];
   let r = geom.coordinates[0].map(([lon, lat]) => ({ lat: +lat.toFixed(6), lon: +lon.toFixed(6) }));
   if (r.length > 1 && r[0].lat === r[r.length - 1].lat && r[0].lon === r[r.length - 1].lon) r.pop();
@@ -164,7 +165,7 @@ export async function sendTaskStatus(taskId, s) {
   } catch (err) { SP.err = err.message; changed(); return false; }
 }
 
-/* podział strefy (pierścień między poprzednim a tym promieniem) na n wycinków; każdy ≤ 5 narożników (limit ramki SEKTOR) */
+/* podział strefy (pierścień między poprzednim a tym promieniem) na n wycinków; każdy ≤ SEC_MAX narożników (limit ramki SEKTOR) */
 export function zoneSectors(zone, n = 6, startBearing = 0) {
   const zs = planZones().filter((z) => z.track === zone.track), i = zs.findIndex((z) => z.id === zone.id);
   const rIn = i > 0 ? zs[i - 1].radius_m : 0, rOut = zone.radius_m;

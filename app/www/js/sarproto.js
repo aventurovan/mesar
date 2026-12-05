@@ -97,7 +97,7 @@ export function encode(f, base) {
     case T.SOS: pos(w, f, base).u8(f.reason || 0); break;
     case T.SOS_END: w.u8(f.target ?? f.id); break;
     case T.SECTOR: {
-      const pts = (f.points || []).slice(0, 5);
+      const pts = (f.points || []).slice(0, SEC_MAX);
       w.u8(f.no).u8(f.team || 0).u8(pts.length); // bajt 5: numer zespołu (0 = nieprzydzielony); w protokole 0.1 była tu maska ratowników
       for (const p of pts) w.i16(Math.round((p.lon - base.lon) * 111320 * Math.cos(base.lat * Math.PI / 180) / 5)).i16(Math.round((p.lat - base.lat) * 111320 / 5));
       break;
@@ -191,6 +191,9 @@ export function unb64u(s) {
   }
   return Uint8Array.from(out);
 }
+/* maks. narożników sektora w ramce SEKTOR: 10 od 5.12.2026 (było 5); 10 × 4 B + 7 B = 47 B, ok. 65 znaków w kanale.
+ * Radio ze starym firmware bierze pierwsze 5 — do wgrania firmware z obsługą 10. */
+export const SEC_MAX = 10;
 export const toText = (f, base) => PREFIX + b64u(encode(f, base));
 export const isSarText = (s) => typeof s === 'string' && s.startsWith(PREFIX) && s.length > 6;
 export const fromText = (s, base) => decode(unb64u(s.slice(PREFIX.length)), base);

@@ -102,7 +102,7 @@ export const lineLen = (pts) => pts.reduce((s, p, i) => (i ? s + distM(pts[i - 1
 export function areaHa(pts) { if (pts.length < 3) return 0; const P = proj(pts[0]), q = pts.map(P.to); let s = 0; for (let i = 0; i < q.length; i++) { const [x1, y1] = q[i], [x2, y2] = q[(i + 1) % q.length]; s += x1 * y2 - x2 * y1; } return Math.abs(s) / 2 / 10000; }
 
 /** Pas wzdłuż linii → czworokąty dla zespołów. line: [{lat, lon}], width: szerokość pasa [m] (po połowie na stronę),
- *  seg: największa długość odcinka [m]. Odcinki łamią się w wierzchołkach linii (sektor radiowy ma do 5 narożników,
+ *  seg: największa długość odcinka [m]. Odcinki łamią się w wierzchołkach linii (sektor radiowy ma do 10 narożników,
  *  więc każdy odcinek jest prosty), sąsiednie mają wspólne boki. Zwraca [[{lat,lon}×4], …]. */
 export function corridorSectors(line, width = 50, seg = 300) {
   const pts = line.filter((p, i) => !i || distM(line[i - 1], p) > 1);

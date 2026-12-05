@@ -7,6 +7,7 @@
  * Z tego liczymy: nachylenie, zagrożenia terenu (stoki, woda, bagna), szacunek czasu przeszukania sektora, czas dojścia
  * ratowników (izochrony), widoczność z punktu i linię łączności radiowej z profilem i strefą Fresnela.
  * To szacunki dla dowódcy, nie model zaginionego — POA i strefy liczy SARIA. */
+import { SEC_MAX } from './sarproto.js';
 /* maps.js wczytujemy dopiero przy pobieraniu (moduł obliczeń da się wtedy testować bez przeglądarki) */
 const MAPS = () => import('./maps.js');
 
@@ -240,7 +241,7 @@ export function overlay(g, colorOf) {
 /* ---------- automatyczny podział obszaru na sektory o podobnym czasie pracy ----------
  * Cięcia proste: najpierw wzdłuż barier (drogi, ścieżki, cieki — cięciwa między wejściem i wyjściem bariery z obszaru),
  * a gdy żadna bariera nie dzieli obszaru sensownie — prostopadle do dłuższej osi, w miejscu wyrównującym czas.
- * Każdy kawałek ma najwyżej 5 narożników (ramka SEKTOR w radiu). Zwraca [{ points, est }]. */
+ * Każdy kawałek ma najwyżej SEC_MAX (10) narożników (ramka SEKTOR w radiu). Zwraca [{ points, est }]. */
 const proj = (pts) => { const la0 = pts.reduce((a, p) => a + p.lat, 0) / pts.length, lo0 = pts.reduce((a, p) => a + p.lon, 0) / pts.length, k = Math.cos(la0 * rad);
   return { to: (p) => [(p.lon - lo0) * 111320 * k, (p.lat - la0) * 111320], back: ([x, y]) => ({ lat: la0 + y / 111320, lon: lo0 + x / (111320 * k) }) }; };
 const areaXY = (q) => Math.abs(q.reduce((a, p, i) => { const n = q[(i + 1) % q.length]; return a + p[0] * n[1] - n[0] * p[1]; }, 0)) / 2;
@@ -253,7 +254,7 @@ function clipHalf(ring, A, B, side) {   // część wielokąta po jednej stronie
   }
   return out;
 }
-function to5(ring, max = 5) {
+function to5(ring, max = SEC_MAX) {
   const out = ring.slice();
   while (out.length > max) {
     let bi = 0, ba = Infinity;
