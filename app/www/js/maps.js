@@ -35,6 +35,8 @@ export const BASES = {
   cyclosm: { name: 'CyclOSM (ścieżki, drogi leśne)', kind: 'xyz', url: 'https://a.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', max: 20, dark: true, attr: '© CyclOSM, OpenStreetMap' },
   hot: { name: 'OSM Humanitarian (miasto)', kind: 'xyz', url: 'https://a.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', max: 19, dark: true, attr: '© OpenStreetMap, HOT' },
   bdot: { name: 'BDOT10k wektor (test)', kind: 'maplibre', variant: 'B', max: 20, offline: true, dark: true, attr: 'BDOT10k © GUGiK, wysokość © Mapzen' },
+  /* jedyny jasny podkład (od 5.12.2026): mapa dzienna BDOT — u ratownika sama w motywie dziennym, u dowódcy do wyboru */
+  bdotd: { name: 'BDOT10k dzień (jasna)', kind: 'maplibre', variant: 'A', max: 20, offline: true, dark: false, light: true, attr: 'BDOT10k © GUGiK, wysokość © Mapzen' },
   none: { name: 'Bez podkładu', kind: 'none' },
 };
 const wms3 = (url, layers, extra = {}) => ({ kind: 'wms', url, opts: { layers, format: 'image/png', transparent: true, version: '1.1.1', crs: L.CRS.EPSG3857, ...extra } });
@@ -97,7 +99,7 @@ export async function bdotCovers(lat, lon) {
   return Object.values(m.woj).some((w) => (w.parts || []).some(({ bounds: b }) => b && lon >= b[0] && lat >= b[1] && lon <= b[2] && lat <= b[3]));
 }
 /* ortofotomapa MeSAR (ortom) usunięta z serwera 4.12.2026 — zapisane ustawienia przenosimy na ortofotomapę Geoportalu */
-const OLD_BASE = { ortom: 'orto', bdotn: 'bdot', bdotc: 'bdot' };   // bdotn/bdotc: od 12.2026 tylko ciemny wariant wektorowy
+const OLD_BASE = { ortom: 'orto', bdotn: 'bdot', bdotc: 'bdot' };   // bdotn/bdotc: od 12.2026 ciemny wariant wektorowy; jasny = bdotd
 export const mapCfg = () => { const c = store.get('mapcfg', { base: 'osm', over: [] }); if (OLD_BASE[c.base]) c.base = OLD_BASE[c.base]; if (c.fav) c.fav = c.fav.map((k) => OLD_BASE[k] || k); return c; };
 export const setMapCfg = (c) => store.set('mapcfg', c);
 export const mapyKey = () => store.get('mapyKey', '');
@@ -489,11 +491,11 @@ export function applyLayers(map, holder) {
   for (const l of holder.list || []) map.removeLayer(l);
   holder.list = [];
   const cfg = mapCfg();
-  let base = simpleMaps ? (rescVec ? BASES.bdot : BASES.osmm) : BASES[cfg.base] || BASES.osm; // ratownik: BDOT wektor (nowa mapa) albo OSM z naszego serwera
+  let base = simpleMaps ? (rescVec ? (document.documentElement.dataset.theme === 'dzien' ? BASES.bdotd : BASES.bdot) : BASES.osmm) : BASES[cfg.base] || BASES.osm; // ratownik: BDOT wektor (w dzień jasny) albo OSM z naszego serwera
   if (base.needsKey && !mapyKey()) base = BASES.osm;
   const bl = baseTileLayer(base);
   if (bl) { bl.addTo(map); holder.list.push(bl); }
-  document.documentElement.dataset.basemap = base.photo && base.kind !== 'maplibre' ? 'photo' : 'dark';
+  document.documentElement.dataset.basemap = base.light || (base.photo && base.kind !== 'maplibre') ? 'photo' : 'dark';
   for (const k of cfg.over || []) {
     if (k.startsWith('user:')) { const u = userLayers().find((x) => 'user:' + x.id === k); if (u) { const l = userLayer(u); l.addTo(map); holder.list.push(l); } continue; }
     const d = OVERLAYS[k]; if (!d) continue;

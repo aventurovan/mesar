@@ -588,3 +588,11 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
   Kafelek bez sieci = pusty, nie zapisywany (bez błędów w konsoli, ponowna próba po powrocie zasięgu).
 - Testy: `offline_e2e.py` (z licznikiem kolejki), `paczka_misji_test.py`.
 - Etap 6 (Wi-Fi sztabowe na Raspberry Pi 5) — później.
+
+## Mapa dzienna (jasna) — 5.12.2026
+- Jedyny jasny podkład: **„BDOT10k dzień (jasna)”** (`bdotd`, wariant A „Topo dzień” w `mapstyle.js`). Wszystkie inne podkłady
+  poza zdjęciami zostają ciemne.
+- Ratownik (mapa wektorowa): w motywie dziennym sam dostaje mapę dzienną, w nocnym ciemną (wariant B); przy zmianie motywu
+  (też „auto” o wschodzie i zachodzie słońca) mapa przełącza się bez przeładowania.
+- Dowódca: „BDOT dzień” do wyboru w warstwach (nowa mapa).
+- Ratownik bez akcji i bez pozycji: mapa wektorowa wg ostatniej paczki misji albo ostatniego sprawdzenia (`rescVecLast`).

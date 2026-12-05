@@ -159,7 +159,9 @@ function applyTheme() {
     const lat = pos.lat ?? 49.8, lon = pos.lon ?? 19.0, s = sunTimes(lat, lon), now = Date.now();
     t = s.polar || (now > s.rise && now < s.set ? 'dzien' : 'noc');
   }
+  const was = document.documentElement.dataset.theme;
   document.documentElement.dataset.theme = t;
+  if (was && was !== t && !me.isCmd && map && rescVecOn()) applyMapLayers();   // ratownik: mapa dzienna (jasna) ↔ nocna
   document.querySelector('meta[name=theme-color]').content = t === 'dzien' ? '#ffffff' : '#000000';
 }
 setInterval(applyTheme, 60000);
@@ -394,7 +396,7 @@ function ensureMap(el) {
 }
 /* ---------- wybór warstw: szybki przełącznik podkładu i zestawy na mapie, pełna lista w panelu z boku (telefon: arkusz od dołu) ---------- */
 const PRINT_LIGHT = { className: 'baselight', dark: false };
-const BASE_SHORT = { bdot: 'BDOT', osmm: 'Mapa', topom: 'Topo', osm: 'OSM', topo: 'Topo GUGiK', orto: 'Zdjęcie', ortohr: 'Orto HR', otm: 'OpenTopo', mapycz: 'Mapy.com', mapyzima: 'Zima', esri: 'Esri', esritopo: 'Esri Topo', cyclosm: 'CyclOSM', hot: 'Miasto', none: 'Brak' };
+const BASE_SHORT = { bdot: 'BDOT', bdotd: 'BDOT dzień', osmm: 'Mapa', topom: 'Topo', osm: 'OSM', topo: 'Topo GUGiK', orto: 'Zdjęcie', ortohr: 'Orto HR', otm: 'OpenTopo', mapycz: 'Mapy.com', mapyzima: 'Zima', esri: 'Esri', esritopo: 'Esri Topo', cyclosm: 'CyclOSM', hot: 'Miasto', none: 'Brak' };
 const favBases = () => { const f = (mapCfg().fav || ['orto', 'osmm', 'topom']).filter((k) => BASES[k]); return f.length ? f.slice(0, 3) : ['orto', 'osmm', 'topom']; };
 /* zestawy: podkład + nakładki pod typ działań; własne zestawy dowódcy w store 'mapPresets' */
 const MAP_PRESETS = [
@@ -418,9 +420,11 @@ const rescKeys = () => (rescVecOn() ? ['bdot'] : ['osmm']);
 /* czy obszar akcji ratownika ma BDOT na serwerze — wtedy podkład wektorowy, inaczej OSM MeSAR */
 async function checkRescVec() {
   if (me.isCmd || !GL_MAP) return;
-  const c = A.action ? { lat: A.action.baseLat, lon: A.action.baseLon } : pos.lat != null ? { lat: pos.lat, lon: pos.lon } : null;
-  if (!c) return;
-  if (setRescVec(await bdotCovers(c.lat, c.lon)) && map) applyMapLayers();
+  const pk = store.get('pack', null);
+  const c = A.action ? { lat: A.action.baseLat, lon: A.action.baseLon } : pos.lat != null ? { lat: pos.lat, lon: pos.lon } : pk && pk.c ? { lat: pk.c[0], lon: pk.c[1] } : null;
+  const on = c ? await bdotCovers(c.lat, c.lon) : store.get('rescVecLast', false);   // bez akcji i pozycji: jak ostatnio
+  store.set('rescVecLast', on);
+  if (setRescVec(on) && map) applyMapLayers();
 }
 let vecA = undefined;
 sar.on('change', () => {
@@ -2025,7 +2029,7 @@ function packFromHash() {
     el.querySelector('#pkGo').onclick = () => { close(); checkRescVecAt(pk.c[0], pk.c[1]).then(() => packDownload(pk)); };
   });
 }
-async function checkRescVecAt(lat, lon) { if (!me.isCmd && GL_MAP && setRescVec(await bdotCovers(lat, lon)) && map) applyMapLayers(); }
+async function checkRescVecAt(lat, lon) { if (me.isCmd || !GL_MAP) return; const on = await bdotCovers(lat, lon); store.set('rescVecLast', on); if (setRescVec(on) && map) applyMapLayers(); }
 function approvalCard() {
   const pend = [...A.pending.entries()].sort((a, b) => a[1].ts - b[1].ts);
   const appr = [...A.approved.keys()].sort((a, b) => a - b);

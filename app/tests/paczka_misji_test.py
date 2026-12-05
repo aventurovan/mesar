@@ -51,6 +51,15 @@ with sync_playwright() as p:
     assert r.locator('#map .maplibregl-canvas').count() == 1, 'mapa ratownika nie jest wektorowa'
     assert r.locator('[data-d3]').count() == 0, 'ratownik nie może mieć 3D'
     r.screenshot(path=f'{OUT}/paczka_ratownik.png')
+    # mapa dzienna: motyw dzienny → jasny BDOT (wariant A), nocny → ciemny (B)
+    bg = "(() => { const g = window.mesarMap.gl, l = g.getStyle().layers.find((x) => x.type === 'background'); return l ? g.getPaintProperty(l.id, 'background-color') : null; })()"
+    dark_bg = r.evaluate(bg)
+    r.evaluate("localStorage.setItem('mesar.theme', JSON.stringify('dzien')); import('./js/util.js')"); r.reload(); r.wait_for_timeout(2500)
+    r.click('[data-go=mapa]'); r.wait_for_timeout(3000)
+    assert r.evaluate("document.documentElement.dataset.theme") == 'dzien'
+    light_bg = r.evaluate(bg); assert r.evaluate("document.documentElement.dataset.basemap") == 'photo'
+    assert light_bg and light_bg != dark_bg, (light_bg, dark_bg)
+    r.screenshot(path=f'{OUT}/paczka_ratownik_dzien.png')
     # ponownie: już w telefonie
     r.evaluate("location.hash = ''"); assert errs == [], errs
     print('PACZKA MISJI OK', hits)
