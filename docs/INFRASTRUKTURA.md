@@ -159,3 +159,9 @@ Kontrola po wdrożeniu: `https://api.mesar.pl/health`, `https://app.mesar.pl`, w
 
 ## Trackery zewnętrzne (od 5.12.2026)
 - Worker `mesar-api`: `GET/POST https://api.mesar.pl/osmand?id=<kod>&lat=&lon=&timestamp=&speed=&batt=&altitude=` (protokół OsmAnd / Traccar Client, także JSON Traccar), `POST /ext/reg?room=` i `/ext/del?room=` (body text/plain JSON: t, kind osmand|inreach, ms, pw), `GET /ext?room=`. Kod urządzenia → pokój: Durable Object `tok:<kod>` (storage `room`); urządzenia i pozycje: tabela `ext` w DO pokoju (48 h, maks. 40). inReach: fetch `https://share.garmin.com/Feed/Share/<MapShareID>` (Basic auth z hasłem MapShare) co ≥ 60 s przy odczycie listy.
+
+## Serwer lokalny w sztabie (plan, 5.12.2026 — jeszcze nie zbudowany)
+Komputer w sztabie z własnym serwerem, gdy będzie sprzęt:
+- radio (USB) i Remote ID podłączone do serwera, nie do przeglądarki — odświeżenie strony nie rozłącza radia;
+- lokalna kopia map (BDOT, NMT, rastry) i danych akcji, synchronizowana z api.mesar.pl, gdy jest internet;
+- lokalny WWW z SSL (aplikacja z tego serwera w sieci sztabu), strumień wideo z drona, odbiornik GPS.

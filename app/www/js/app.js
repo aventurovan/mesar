@@ -191,7 +191,10 @@ function phoneSig() {
   return { k, b };
 }
 const SIG_K = ['', 'brak sieci', 'komórkowa', 'Wi-Fi'];
-const sigTxt = (m) => (!m.sig ? '' : m.sig.k === 1 ? 'brak internetu' : `${m.sig.b == null ? '' : '▂▄▆█'.slice(0, m.sig.b).padEnd(4, '·') + ' '}${SIG_K[m.sig.k] || 'internet'}`);
+/* internet „żywy”: ostatnia ramka siecią młodsza niż 70 s (pozycja przez internet najrzadziej co 30 s). Wcześniej 2 min — po trybie samolotowym
+ * telefon długo jeszcze „miał internet” (5.12.2026). Zasięg telefonu też tylko wtedy, inaczej to stara wartość. */
+const netFresh = (m) => !!m.rxNet && Date.now() - m.rxNet < 70e3;
+const sigTxt = (m) => (!m.sig || !netFresh(m) ?  '' : m.sig.k === 1 ? 'brak internetu' : `${m.sig.b == null ? '' : '▂▄▆█'.slice(0, m.sig.b).padEnd(4, '·') + ' '}${SIG_K[m.sig.k] || 'internet'}`);
 /* ---------- pozycja: GPS telefonu (także w tle) albo GPS radia Wio — patrz gps.js ---------- */
 gps.on('fix', (p) => {
   if (demo.on) return;
@@ -288,7 +291,7 @@ const isSilent = (m) => m.heard && silentFor(m) > 3 * 60e3;
 const fmtClock = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((v) => String(v).padStart(2, '0')).join(':'); };
 /* skąd pozycja: GPS radia czy telefonu i którą drogą ostatnio doszła (LoRa / internet) */
 const linkTxt = (m) => {
-  const n = Date.now(), r = m.rxRadio && n - m.rxRadio < 10 * 60e3, i = m.rxNet && n - m.rxNet < 2 * 60e3;
+  const n = Date.now(), r = m.rxRadio && n - m.rxRadio < 10 * 60e3, i = netFresh(m);
   const via = r && i ? 'LoRa + internet' : i ? 'internet' : r ? 'LoRa' : '';
   return [m.gpsSrc ? (m.gpsSrc === 'radio' ? 'GPS radia' : 'GPS tel.') : '', via].filter(Boolean).join(' · ');
 };
@@ -1227,7 +1230,7 @@ function scrMapaR() {
   const act = A.action, sec = A.mySector ? A.sectors.get(A.mySector) : null;
   const head = act
     ? `<div class="col"><div class="t12 muted">Akcja aktywna · <span data-clock="${act.startedAt}">${fmtClock(Date.now() - act.startedAt)}</span></div><div class="t17">${esc(act.name)}</div></div>`
-    : `<div class="col"><div class="t12 muted">${A.offered ? 'Nowa akcja od dowódcy' : 'Brak akcji'}</div><div class="t17">${A.offered ? esc(A.offered.name) : 'Menu → dołącz do akcji'}</div></div>`;
+    : `<div class="col"><div class="t12 muted">${A.offered ? (A.offered.back ? 'Wyszedłeś z akcji' : 'Nowa akcja od dowódcy') : 'Brak akcji'}</div><div class="t17">${A.offered ? esc(A.offered.name) : 'Menu → dołącz do akcji'}</div></div>`;
   const bat = battPct() ?? pos.bat ?? phoneBatt;
   const net = demo.on ? 'Tryb · <b>DEMO</b>' : S.connected ? `Sieć · <b>${S.self?.sf ? 'SF' + S.self.sf : 'OK'}</b>` : 'Radio · <b>brak</b>';
   const status = REPORT_LABEL[A.myStatus] || 'W gotowości';
@@ -1366,7 +1369,7 @@ function approvalLine() {
 function scrStart() {
   const bat = battPct() ?? pos.bat ?? phoneBatt;
   const car = A.members.get(0);
-  const offer = A.offered && !A.action ? `<div class="card acc"><div class="sec" style="color:var(--acc)">Nowa akcja od dowódcy</div><div class="t20">${esc(A.offered.name)}</div><div class="t13 muted">Pozycja co ${A.offered.interval} s · Twój numer: ${me.id}${me.team ? ' · zespół: ' + esc(myTeamTxt()) : ' · zespół przydzieli dowódca'}</div><button class="btn acc big" id="joinBtn" style="font-size:17px">Dołącz do akcji</button></div>` : '';
+  const offer = A.offered && !A.action ? `<div class="card acc"><div class="sec" style="color:var(--acc)">${A.offered.back ? 'Wyszedłeś z akcji — możesz wrócić' : 'Nowa akcja od dowódcy'}</div><div class="t20">${esc(A.offered.name)}</div><div class="t13 muted">Pozycja co ${A.offered.interval} s · Twój numer: ${me.id}${me.team ? ' · zespół: ' + esc(myTeamTxt()) : ' · zespół przydzieli dowódca'}</div><button class="btn acc big" id="joinBtn" style="font-size:17px">${A.offered.back ? 'Wróć do akcji' : 'Dołącz do akcji'}</button></div>` : '';
   const action = A.action ? `<div class="card"><div class="sec">Akcja</div><div class="t17">${esc(A.action.name)}</div><div class="t13 muted">Start ${hhmm(A.action.startedAt)} · pozycja co ${A.action.interval} s</div>${approvalLine()}<button class="btn small" id="endBtn">Opuść akcję</button></div>` : '';
   const android = window.Capacitor?.getPlatform?.() === 'android';
   return `<div class="scroll"><div class="pad" style="padding-top:16px">
@@ -2616,7 +2619,7 @@ function memPopup(id, ll) {
     <div class="spgrid">${row('Zespół', t ? esc(t.name) : 'bez zespołu')}${row('Sektor', secs.length ? secs.join(', ') : m.sector ? secName(m.sector) + ' (z radia)' : 'nie przydzielony')}
       ${row('Bateria', bat2(m) || '—', low ? 'bad' : '')}${m.sig ? row('Zasięg tel.', sigTxt(m)) : ''}
       ${row('Kontakt radio', m.rxRadio ? agoTxt(m.rxRadio) + (m.hops != null ? ' · ' + hopTxt(m.hops) : '') + (m.snr != null ? ` · SNR ${m.snr}` : '') : 'brak', m.rxRadio && Date.now() - m.rxRadio < 10 * 60e3 ? 'ok' : '')}
-      ${row('Kontakt internet', m.rxNet ? agoTxt(m.rxNet) : 'brak', m.rxNet && Date.now() - m.rxNet < 2 * 60e3 ? 'ok' : '')}
+      ${row('Kontakt internet', m.rxNet ? agoTxt(m.rxNet) : 'brak', netFresh(m) ? 'ok' : '')}
       ${row('Pozycja', `${agoTxt(m.heard)}${m.gpsSrc ? ' · ' + (m.gpsSrc === 'radio' ? 'GPS radia' : 'GPS tel.') : ''}${m.acc ? ' · ±' + Math.round(m.acc) + ' m' : ''}`)}</div>
     <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn small" data-mpcall="${id}">Wywołaj</button>${secs.length || tno ? `<button class="btn small" data-mpteam="${tno || 0}">Zespół</button>` : ''}<button class="btn small" data-mpdel style="color:var(--red)">Usuń z akcji</button></div></div>`;
   const pop = L.popup({ className: 'secpop', maxWidth: 340, minWidth: 270, autoPanPadding: [20, 70], offset: [0, -14], closeOnClick: false }).setLatLng(ll).setContent(html); map.openPopup(pop);

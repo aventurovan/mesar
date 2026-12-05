@@ -222,9 +222,17 @@ export async function removePoint(no) {
 setInterval(() => { if (me.isCmd && A.action) announce().catch(() => {}); }, 10 * 60e3);
 export function joinOffered() {
   if (!A.offered) return;
-  A.action = { ...A.offered, joined: true, startedAt: now() };
+  const back = store.get('leftAct', null), same = back && back.action && back.action.id === A.offered.id;   // powrót do akcji, z której wyszedłem: wracają moje dane
+  A.action = { ...A.offered, joined: true, startedAt: same ? back.action.startedAt : now() };
   A.offered = null; A.log = []; A.gaps = []; A.members.clear(); A.tasks.clear(); A.alarms = []; A.points.clear(); A.myApproval = null; keepMe();
-  A.inbox = []; inboxAdd({ key: 'start', kind: 'sys', title: `Dołączono do akcji „${A.action.name}”`, via: 'radio', read: true });
+  A.inbox = [];
+  if (same) {
+    A.log = back.log || []; A.sectors = new Map(back.sectors || []); A.teams = new Map(back.teams || []); A.tasks = new Map(back.tasks || []); A.points = new Map(back.points || []);
+    A.mySector = back.mySector || 0; me.team = back.team || 0; A.inbox = back.inbox || []; A.clueMeta = back.clueMeta || {};
+    if (back.myApproval && back.myApproval.action === A.action.id) A.myApproval = back.myApproval;
+  }
+  store.set('leftAct', null);
+  inboxAdd({ key: same ? 'start' + now() : 'start', kind: 'sys', title: same ? `Powrót do akcji „${A.action.name}”` : `Dołączono do akcji „${A.action.name}”`, via: 'radio', read: true });
   setOutboxAction(actionKey()); cleanup().catch(() => {});
   logEntry({ id: me.id, kind: 'akcja', text: 'Dołączono do akcji' });
   changed();
@@ -234,6 +242,14 @@ export function joinOffered() {
 }
 export async function endAction() {
   if (me.isCmd) await announce(true).catch(() => {});
+  if (!me.isCmd && A.action) {
+    /* ratownik wychodzi z akcji (5.12.2026): ekrany od razu puste, ale dane zostają w telefonie (leftAct) — przy powrocie do tej samej akcji wracają.
+     * Akcja dalej trwa, więc od razu jest w menu do ponownego dołączenia (bez czekania na ogłoszenie dowódcy, które idzie co 10 min). */
+    const { joined, ...act } = A.action;
+    store.set('leftAct', { action: A.action, log: A.log, sectors: [...A.sectors], teams: [...A.teams], tasks: [...A.tasks], points: [...A.points], mySector: A.mySector, team: me.team, inbox: A.inbox, myApproval: A.myApproval, clueMeta: A.clueMeta, at: now() });
+    A.offered = { ...act, back: true };
+    A.log = []; A.gaps = []; A.sectors.clear(); A.teams.clear(); A.tasks.clear(); A.members.clear(); A.drones.clear(); A.alarms = []; A.mySector = 0; me.team = 0; A.inbox = []; saveInbox(); A.myApproval = null; A.clueMeta = {};
+  }
   A.points.clear();
   A.action = null; A.mySos = null; changed();
 }
@@ -603,7 +619,7 @@ export function onText(fromName, text, meta = {}) {
   }
   if (f.id === me.id && f.type !== T.ACTION) return true; // własna ramka (echo)
   const key = f.id + ':' + f.seq;
-  if (seen.has(key)) { inboxVia(key, meta.via); return true; }
+  if (seen.has(key)) { inboxVia(key, meta.via); const d = A.action && A.members.get(f.id); if (d) d[meta.via === 'net' ? 'rxNet' : 'rxRadio'] = now(); return true; }   // ta sama ramka drugą drogą: ta droga też żyje
   seen.add(key); if (seen.size > 3000) seen.clear();
   if (f.type === T.ACTION) return onAction(f), true;
   if (!A.action) return true;
@@ -753,6 +769,7 @@ function onAction(f) {
   }
   if (A.action && A.action.id === f.action) return; // już w tej akcji
   if (me.isCmd) return;
+  if (A.offered && A.offered.id === f.action) return;   // już proponowana (też: akcja, z której wyszedłem — zostaje jej nazwa)
   A.offered = { id: f.action, name: 'Akcja ' + f.action, baseLat: f.baseLat, baseLon: f.baseLon, interval: f.interval };
   sar.emit('alert', 'Nowa akcja od dowódcy');
   changed();

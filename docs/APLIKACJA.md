@@ -684,6 +684,10 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - `.mapfull { isolation: isolate }` — znaczniki mapy (z-index 1400) nie wychodzą ponad paski ratownika.
 - 3D (glmap.js), kolejność warstw: podkład (z napisami) → kształty aplikacji `s-*` (sektory, ślady, kręgi) → `bud3d` na samej górze. Przy terenie 3D MapLibre rysuje warstwy płaskie leżące NAD bryłą w osobnym przejściu terenu, które bryły zasłaniają w całości (sprawdzone na czystej stronie MapLibre) — ślad pod budynkiem znikał nawet przy 90% przezroczystości. Podkład wstawiany przed `s-fill` (`_baseBefore`). Test: tests/warstwy_3d_test.py. Wcześniej po zmianie stylu/przezroczystości tło i lasy lądowały nad bryłami i budynki znikały. W 3D płaskie budynki są widoczne tylko poniżej z15 (`setLayerZoomRange`), od z15 bryły.
 
+## Wyjście ratownika z akcji, świeżość internetu — 5.12.2026 (wieczór)
+- „Opuść akcję” u ratownika: ekrany od razu puste (sektory, zespół, wiadomości, punkty). Dane zostają w telefonie (`leftAct` w pamięci przeglądarki). Akcja jest od razu w menu („Wyszedłeś z akcji — możesz wrócić”, przycisk „Wróć do akcji”), bez czekania na ogłoszenie dowódcy (co 10 min). Po powrocie do tej samej akcji wracają sektor, zespół, wiadomości, dziennik i zatwierdzenie. Test: tests/wyjscie_akcji_test.py.
+- Dowódca: „internet” przy ratowniku tylko gdy ramka siecią przyszła w ostatnich 70 s (było 2 min); zasięg telefonu też tylko wtedy. Ta sama ramka drugą drogą (radio + internet) odświeża obie drogi.
+
 ## Do następnego wydania firmware (zbiorczo)
 - **Stan akcji przez Bluetooth** (zgłoszone 5.12.2026: M1 nie pokazał akcji, choć aplikacja była w akcji): aplikacja wysyła już
   zmienne `sar_act:<nr akcji>` (0 = brak) i `sar_base:<lat>,<lon>` przy połączeniu i przy każdej zmianie akcji. Firmware (Wio, M1)
