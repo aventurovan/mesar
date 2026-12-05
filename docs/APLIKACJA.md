@@ -624,3 +624,8 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - LKP (ostatnie znane miejsce) zawsze na mapie dowódcy i na wydruku; „Kręgi” włączają tylko pierścienie ISRID.
 - Podkład pamiętany osobno dla motywu dziennego i nocnego (`baseBy` w pamięci przeglądarki, `setMapCfg` / `baseForTheme`
   w maps.js). Bez wyboru dla nocy jasny BDOT zamienia się w nocy na ciemny.
+
+## Do następnego wydania firmware (zbiorczo)
+- Ramka SEKTOR do 10 narożników: tablice `_poly_e/_poly_n` na 10 i `if (np > 5) np = 5` → 10 (SarCore.cpp/.h). Do tego flaga
+  w HELLO „obsługuję 10 narożników”, żeby aplikacja wiedziała, które radia są już zaktualizowane.
+- Napis „Znalezisko” zamiast „Ślad / przedmiot” (już w źródłach, wejdzie z kompilacją).
