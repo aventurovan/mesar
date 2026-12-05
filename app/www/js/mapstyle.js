@@ -74,8 +74,12 @@ export function bdotStyle(v = 'A', { tiles, dem, glyphs, hier = false } = {}) {
 /* ---------- propozycja 5.12.2026: hierarchia dróg i nazw (makieta, ?h=1) ----------
  * Kłopot: przy z12–13 wszystkie drogi gminne, wewnętrzne, chodniki („aleja lub pasaż”, 132 tys.) i jezdnie (JZ, druga linia
  * tej samej drogi) rysowały się jasno — „spaghetti” zasłaniało teren. Zasada: im mniejsza skala, tym mniej i ciemniej. */
+/* klasa techniczna drogi (KLASADROGI): pełna nazwa albo kod A / S / GP / G / Z / L / D / I */
+const KL = ['downcase', ['coalesce', ['get', 'klasa'], '']];
+const KLASS = (names, codes) => ['any', ...names.map((n) => ['in', n, KL]), ['in', KL, ['literal', codes]]];
+const R0 = KLASS(['autostr', 'ekspres', 'przyspiesz'], ['a', 's', 'gp']), R1 = KLASS(['główn'], ['g']), R2 = KLASS(['zbiorcz'], ['z']), R3 = KLASS(['lokaln'], ['l']);
 const KAT = ['downcase', ['coalesce', ['get', 'kat'], '']];
-const POW = ['in', 'powiat', KAT], GMI = ['in', 'gmin', KAT];
+const POW = ['any', R2, ['in', 'powiat', KAT]], GMI = ['any', R3, ['in', 'gmin', KAT]];
 const RODZ = ['downcase', ['coalesce', ['get', 'rodzaj'], '']];
 function hierRoads(st, c) {
   const minor = c.roadMinor || '#5d636c', mid = c.roadMid || '#878d96';
@@ -86,11 +90,11 @@ function hierRoads(st, c) {
     L('h-sciezki', 14, ['all', ['==', ['get', 'k'], 'RP'], ['in', 'ścieżk', RODZ]], c.path, W(0.5, 1.6), { 'line-dasharray': [2, 1.5], 'line-opacity': 0.8 }),
     L('h-rowery', 15, ['all', ['==', ['get', 'k'], 'RP'], ['in', 'rower', RODZ]], mid, W(0.4, 1.2), { 'line-dasharray': [1, 2], 'line-opacity': 0.6 }),
     L('h-obrys', 15, DRx, c.roadCase, WR([2.6, 2.2, 1.4], [12, 10, 6])),
-    L('h-wewn', 14, ['all', DRx, ['!', MAIN], ['!', MAIN2], ['!', POW], ['!', GMI]], minor, W(0.4, 2)),
-    L('h-gminne', 12.5, ['all', DRx, GMI], mid, W(0.5, 3)),
-    L('h-powiat', 10, ['all', DRx, POW], c.road, W(0.6, 4), { 'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.6, 13, 1] }),
-    L('h-woj', 0, ['all', DRx, MAIN2, ['!', MAIN]], c.main2, W(0.9, 6)),
-    L('h-krajowe', 0, ['all', DRx, MAIN], c.main, W(1.2, 7.5)),
+    L('h-wewn', 14, ['all', DRx, ['!', ['any', R0, R1, POW, GMI, MAIN, MAIN2]]], minor, W(0.4, 2)),
+    L('h-lokalne', 12.5, ['all', DRx, GMI, ['!', ['any', R0, R1, POW, MAIN, MAIN2]]], mid, W(0.5, 3)),
+    L('h-zbiorcze', 10.5, ['all', DRx, POW, ['!', ['any', R0, R1, MAIN, MAIN2]]], c.road, W(0.6, 4), { 'line-opacity': ['interpolate', ['linear'], ['zoom'], 10.5, 0.55, 13, 1] }),
+    L('h-glowne', 0, ['all', DRx, ['any', R1, MAIN2], ['!', ['any', R0, MAIN]]], c.main2, W(0.9, 6)),
+    L('h-krajowe', 0, ['all', DRx, ['any', R0, MAIN]], c.main, W(1.2, 7.5)),
   ];
   const drop = new Set(['sciezki', 'drogi-gruntowe', 'drogi-obrys', 'drogi', 'nazwy']);
   const out = [];
