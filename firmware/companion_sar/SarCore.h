@@ -123,7 +123,7 @@ private:
   // zdarzenia do ekranu
   char _ev[40] = ""; bool _ev_on = false;
   // sektor (obrys z ramki SEKTOR, metry wzgledem bazy) i ostrzezenie „poza sektorem”
-  int16_t _poly_e[10] = {0}, _poly_n[10] = {0};   // obrys sektora do 10 narożników (0.7.0; wcześniej 5) uint8_t _poly_cnt = 0, _poly_no = 0;
+  int16_t _poly_e[10] = {0}, _poly_n[10] = {0}; uint8_t _poly_cnt = 0, _poly_no = 0;   // obrys sektora do 10 narożników (0.7.0; wcześniej 5)
   bool _outside = false; uint8_t _out_hits = 0; uint16_t _out_m = 0; unsigned long _out_warn = 0, _geo_at = 0;
   // SOS innego ratownika (kierunek dla najblizszych)
   uint8_t _sos_from = 0; int32_t _sos_lat = 0, _sos_lon = 0; unsigned long _sos_at = 0, _sos_warn = 0;
