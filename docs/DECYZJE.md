@@ -17,7 +17,7 @@ Stan na 30.11.2026.
 
 ## Sieć
 - **Główna: sieć SF6** (MeshCore Południe) z **regionem SAR**.
-- **Awaryjnie: preset SF9** (propozycja 869,432 MHz / 62,5 kHz / SF9 / CR 4/5), przełączany ramką dowódcy.
+- **Awaryjnie: preset SF9** (869,432 MHz / 62,5 kHz / SF9 / CR 4/5), przełączany ramką dowódcy. Przełączają się **tylko** radia companion ratowników i RPT na samochodzie; repeatery SF6 Południe nie (ustalone 6.12.2026) — na SF9 łączność idzie bezpośrednio i przez RPT samochodu.
 - Odrzucone: osobny preset na stałe (SF6 + region SAR daje zasięg całej sieci).
 - Sąsiednie sieci: Polska SF8 (869,618 / 62,5 / SF8 / CR8), Słowacja SF7, Meshtastic EU_868 (869,525 / BW250).
 - Stałe punkty: **repeatery OSP off-grid** + istniejące **wysokie punkty sieci**. Montaż przy remizach: bez problemu.
@@ -47,7 +47,7 @@ Stan na 30.11.2026.
 
 ## Do ustalenia z OSP
 - ~~Konfiguracja RX2 bramek SOiA~~ — ustalone 6.12.2026: tryb SF9 na 869,432 MHz nie przeszkadza SOiA (potwierdził Paweł).
-- Które stałe punkty zostają repeaterami SF6 — chodzi o RPT sieci SF6 Południe, na które wgrywamy MeSAR RPT (sar channel, tryb SF9); pozostałe przekazują ruch jak zwykle.
+- ~~Które stałe punkty przełączają się na SF9~~ — ustalone 6.12.2026: **żadne**. Repeatery sieci SF6 Południe zostają na SF6 i działają jak zwykle. Na SF9 przechodzą tylko radia companion ratowników i RPT na samochodzie (MeSAR RPT).
 - ~~Wywiad: jakie pola i profile osób zaginionych~~ — ustalone 6.12.2026: pola wywiadu i profile osób zaginionych bierzemy z SARIA (MeSAR ich nie definiuje).
 - ~~Promienie pokrycia i rozmiary sektorów~~ — 6.12.2026 przyjęty standard światowy (do korekty przez grupę):
   - **Promienie:** pierścienie odległości ISRID (R. Koester, „Lost Person Behavior”) — 25/50/75/95% odnalezionych, według profilu osoby i terenu (Beskidy = góry strefy umiarkowanej); w aplikacji: warstwa „Kręgi ISRID”, app/www/js/isrid.js.

@@ -709,6 +709,7 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 
 ## Tryb awaryjny SF9 — firmware companion 0.10.0, RPT 0.4.0 (5.12.2026, noc) — zrobione
 - **869,432 MHz · BW 62,5 kHz · SF9 · CR 4/5.** Parametry zmieniane tylko w pamięci radia — zapisane ustawienia zostają SF6.
+- Na SF9 przechodzą tylko radia companion ratowników i RPT na samochodzie (MeSAR RPT). Repeatery sieci SF6 Południe zostają na SF6 — nie wgrywamy na nie MeSAR RPT (decyzja 6.12.2026).
 - Dowódca: przycisk „Tryb awaryjny SF9” / „Wróć na SF6” (z potwierdzeniem). Ramka PRZEŁĄCZ PRESET (0x0b) 3 razy co 3 s z czasem do wspólnej chwili (10 s); radio dowódcy dostaje `sar_preset` przez Bluetooth w tej samej chwili. Chip „SF9” w nagłówku. Puls bazy (radio i internet) niesie flagę SF9 (`ACTION_FLAG.SF9 = 8`).
 - Ratownik: aplikacja przestawia swoje radio (`sar_preset`), gdy dowie się radiem albo internetem, że baza jest na SF9 / SF6; wpis w Wiadomościach; „SF9” w chipie Łączność.
 - Radio (M1, Wio, XIAO): przełącza się po ramce od dowódcy; wraca na SF6 po **10 min ciszy na SF9**, po końcu akcji (ramka AKCJA-koniec albo `sar_act:0`) i po restarcie, chyba że przełączenie było w ostatnich 2 h. Ręcznie: Ustawienia → „Preset” (M1, Wio). M1: znaczek „SF9” na ekranie głównym; Wio: „SF9” przed statusem. PONG niesie preset (Łączność: „· SF9”).
