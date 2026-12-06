@@ -179,10 +179,11 @@ function keepMe() { if (pos.lat != null) { const m = member(me.id); Object.assig
 function logEntry(e) { const x = { ts: now(), ...e }; if (x.late && x.text) x.text += ` · z kolejki, doszło ${new Date(x.late).toTimeString().slice(0, 5)}`; A.log.push(x); sar.emit('log', x); }
 
 /* ---------- akcja ---------- */
-export async function startAction({ name, lat, lon, interval = 60 }) {
+export async function startAction({ name, lat, lon, interval = 60, clearSectors = false, clearTeams = false }) {
   const id = Math.floor(Math.random() * 65535) + 1;
   A.action = { id, name, baseLat: +lat.toFixed(6), baseLon: +lon.toFixed(6), interval, joined: true, startedAt: now() };
-  const planned = [...A.sectors.values()].filter((s) => s.planned);   // sektory narysowane przed akcją zostają i idą radiem po starcie
+  if (clearTeams) A.teams.clear();   // 6.12.2026: wybór przy starcie — zespoły z poprzedniej akcji / archiwum
+  const planned = clearSectors ? [] : [...A.sectors.values()].filter((s) => s.planned);   // sektory narysowane przed akcją zostają i idą radiem po starcie
   A.log = []; A.gaps = []; A.sectors.clear(); A.members.clear(); A.tasks.clear(); A.clueMeta = {}; A.alarms = []; A.approved.clear(); A.pending.clear(); keepMe();
   for (const s of planned) { delete s.planned; A.sectors.set(s.no, s); }
   for (const t of A.teams.values()) { t.status = REPORT.ST_READY; t.statusAt = now(); } // skład zespołów zostaje z poprzedniej akcji / odprawy

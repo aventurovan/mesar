@@ -743,6 +743,8 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - Ramka NAZWA ma numer akcji (u16 + nazwa) — nazwa nowej akcji nie trafia do starej. Radio 0.12.3 czyta nowy układ.
 - Radio (0.12.3): koniec akcji (ramka albo `sar_act:0`) czyści sektor, obrys, zespół, zadanie, nazwę i dziennik.
 
+- Nowa akcja (Wywiad → „Utwórz akcję”): gdy zostały sektory / zespoły z archiwum albo poprzedniej akcji — pola „przy starcie usuń: sektory (N) · zespoły (N, osób M)”, **domyślnie zaznaczone**. Odznaczone = zostają w nowej akcji (sektory idą radiem po starcie).
+
 ## Do następnego wydania firmware (zbiorczo)
 
 ## Regiony (scope) MeshCore — ustalenia 5.12.2026

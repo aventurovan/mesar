@@ -1565,6 +1565,15 @@ function regionBox() {
   return `<div class="field"><label for="rgName">Region (scope) radia — teraz: <b>${esc(cur)}</b></label><div class="row"><input id="rgName" maxlength="30" placeholder="np. sar-osp-sb" value="${esc(RG.cur || '')}"><button class="btn small" id="rgSet">Ustaw</button><button class="btn small" id="rgOff">Bez regionu</button></div>
     <div class="t12 muted">Pakiety z regionem przekazują tylko przekaźniki z tym samym regionem. Przekaźniki bez regionu (większość sieci) ich nie przekażą — mniejszy zasięg, mniej ruchu w sieci.</div></div>`;
 }
+/* nowa akcja (6.12.2026): sektory i zespoły zostałe z archiwum / poprzedniej akcji — wybór, co usunąć; domyślnie wszystko zaznaczone */
+function leftoversBox() {
+  const ns = A.sectors.size, nt = A.teams.size;
+  if (A.action || (!ns && !nt)) return '';
+  const nppl = [...A.teams.values()].reduce((n, t) => n + (t.ids || []).length, 0);
+  return `<div class="field"><label>Zostało z poprzedniej akcji — przy starcie usuń:</label>
+    ${ns ? `<label class="row t13" style="gap:8px;align-items:center"><input type="checkbox" id="acClrSec" checked> sektory (${ns})</label>` : ''}
+    ${nt ? `<label class="row t13" style="gap:8px;align-items:center"><input type="checkbox" id="acClrTeam" checked> zespoły (${nt}${nppl ? ', osób ' + nppl : ''})</label>` : ''}</div>`;
+}
 /* ---------- ustawienia (ratownik i dowódca) ---------- */
 let scanList = [], rptList = null, offN = null;
 tileCount().then((n) => { offN = n; });
@@ -2012,6 +2021,7 @@ function scrWywiad() {
       ${A.action ? `<div class="note-ok">Akcja „${esc(A.action.name)}” trwa od ${hhmm(A.action.startedAt)}.</div><button class="btn big" data-go="mapa">Przejdź do mapy</button>`
         : `<div class="row"><div class="field grow"><label for="acName">Nazwa akcji</label><input id="acName" placeholder="[Nazwa akcji]" value="${esc(wyw.nazwa || '')}"></div><div class="field" style="width:34%"><label for="acIv">Pozycja co</label><select id="acIv"><option value="30">30 s</option><option value="60" selected>60 s</option><option value="120">120 s</option></select></div></div>
         <div class="t12 muted">Dane osobowe usuwane po zamknięciu akcji. Do radiów idzie tylko punkt bazowy${wyw.lkp ? ' (ostatnie znane miejsce)' : ' (pozycja bazy)'} i numer akcji.</div>
+        ${leftoversBox()}
         <button class="btn acc big" id="startBtn" style="font-size:17px">Utwórz akcję i wyślij do zespołów</button>
         <button class="btn small" id="fullDemoBtn">albo: Demo akcji — przećwicz obsługę bez radia</button>`}
     </div>${sariaCard()}</div>`;
@@ -4475,7 +4485,7 @@ function bind() {
     const c = wyw.lkp || car || { lat: unitBase().lat, lon: unitBase().lon };
     const name = $('acName').value.trim() || 'Akcja';
     wyw.nazwa = name; store.set('wywiad', wyw);
-    await startAction({ name, ...c, interval: +$('acIv').value });
+    await startAction({ name, ...c, interval: +$('acIv').value, clearSectors: $('acClrSec') ? $('acClrSec').checked : false, clearTeams: $('acClrTeam') ? $('acClrTeam').checked : false });
     go('mapa');
   });
   if ($('connBtn')) $('connBtn').onclick = () => act(async () => { if (ble.native) { scanList = []; await startScan(); render(true); } else await connect(); });
