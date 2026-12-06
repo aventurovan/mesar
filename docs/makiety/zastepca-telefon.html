@@ -1,0 +1,121 @@
+<!doctype html><html data-theme="noc"><head><meta charset="utf-8"><link rel="stylesheet" href="css/app.css">
+<style>
+@font-face{font-family:Inter;src:url(vendor/fonts/inter-latin-400-normal.woff2)}@font-face{font-family:Inter;font-weight:600;src:url(vendor/fonts/inter-latin-600-normal.woff2)}@font-face{font-family:Inter;font-weight:700;src:url(vendor/fonts/inter-latin-700-normal.woff2)}@font-face{font-family:Inter;font-weight:800;src:url(vendor/fonts/inter-latin-800-normal.woff2)}
+@font-face{font-family:Inter;src:url(vendor/fonts/inter-latin-ext-400-normal.woff2)}@font-face{font-family:Inter;font-weight:600;src:url(vendor/fonts/inter-latin-ext-600-normal.woff2)}@font-face{font-family:Inter;font-weight:700;src:url(vendor/fonts/inter-latin-ext-700-normal.woff2)}@font-face{font-family:Inter;font-weight:800;src:url(vendor/fonts/inter-latin-ext-800-normal.woff2)}
+html,body{height:auto;background:#2a2a2a}
+.wall{display:flex;gap:28px;padding:28px;align-items:flex-start;flex-wrap:nowrap}
+.cap{min-height:0;color:#ddd;font:700 18px Inter;margin:0 0 10px 4px}.capn{height:52px;color:#999;font:400 13px Inter;margin:-6px 0 10px 4px;max-width:390px}
+.ph{width:390px;height:844px;background:var(--bg);border-radius:36px;overflow:hidden;position:relative;border:6px solid #111;box-shadow:0 10px 40px rgba(0,0,0,.6);display:flex;flex-direction:column}
+.sb{height:44px;display:flex;justify-content:space-between;align-items:center;padding:0 26px;font:700 15px Inter;color:#fff}
+.hd{padding:6px 16px 10px;display:flex;flex-direction:column;gap:6px}
+.hd h1{margin:0;font:800 24px Inter;color:var(--text)}.hd .s{font-size:13px;color:var(--muted)}
+.body{flex:1;overflow:hidden;padding:0 14px;display:flex;flex-direction:column;gap:10px}
+.tb{height:78px;border-top:1px solid var(--bord);display:flex;justify-content:space-around;align-items:flex-start;padding-top:10px;background:var(--bg)}
+.tb div{display:flex;flex-direction:column;align-items:center;gap:4px;font:700 12px Inter;color:var(--dim)}.tb div.on{color:var(--acc)}
+.tb svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.qb{border-radius:16px;background:var(--surf);border:1px solid var(--bord);padding:14px;display:flex;flex-direction:column;gap:4px;min-height:74px}
+.qb b{font:800 17px Inter;color:var(--text)}.qb span{font-size:12px;color:var(--muted)}.qb.lock{opacity:.45}.qb.acc{border-color:var(--acc-b);background:var(--acc-t)}.qb.acc b{color:var(--acc)}
+.al{border-left:4px solid var(--red,#e5484d)}
+.lk{display:inline-flex;align-items:center;gap:4px;font:700 12px Inter}.lk i{width:9px;height:9px;border-radius:2px;display:inline-block}
+.g{background:#30c46c}.y{background:#f5c400}.r{background:#e5484d}.gr{background:#666}
+.row2{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.li{border-radius:14px;background:var(--surf);border:1px solid var(--bord);padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.li .t{font:800 15px Inter;color:var(--text)}.li .m{font-size:12px;color:var(--muted)}
+.sm{min-height:34px;padding:0 12px;font-size:13px;border-radius:10px}
+.map{flex:1;position:relative;background:#0d0f0d;overflow:hidden}
+.map svg{position:absolute;inset:0;width:100%;height:100%}
+.ovtop{position:absolute;left:12px;right:12px;top:10px;display:flex;flex-direction:column;gap:8px}
+.banner{background:var(--bg);border:1px solid var(--acc-b);border-radius:14px;padding:10px 12px;font:600 13px Inter;color:var(--text)}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--surf);border-top:1px solid var(--bord);border-radius:20px 20px 0 0;padding:14px;display:flex;flex-direction:column;gap:10px}
+.seg{display:flex;gap:6px}.seg span{flex:1;text-align:center;padding:9px;border-radius:10px;border:1px solid var(--bord);font:700 13px Inter;color:var(--dim)}.seg span.on{border-color:var(--acc);color:var(--acc);background:var(--acc-t)}
+.fab{position:absolute;right:14px;bottom:16px;background:var(--acc);color:#000;font:800 15px Inter;border-radius:16px;padding:14px 16px}
+.ck{display:flex;gap:10px;align-items:center;font:600 14px Inter;color:var(--text);padding:8px 0;border-bottom:1px solid var(--bord)}
+.ck .bx{width:22px;height:22px;border-radius:6px;border:2px solid var(--bord2);display:flex;align-items:center;justify-content:center;font:800 14px Inter;color:#000}.ck .bx.on{background:var(--acc);border-color:var(--acc)}
+.ck .d{margin-left:auto;font:400 12px Inter;color:var(--muted)}
+.tag{font:800 11px Inter;letter-spacing:.06em;padding:3px 7px;border-radius:6px;background:var(--acc);color:#000}
+</style></head><body><div class="wall">
+<!-- ikony -->
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="i-pul" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
+<symbol id="i-map" viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></symbol>
+<symbol id="i-ppl" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20c1-4 4-6 7-6s6 2 7 6"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14c2.5 0 4.5 1.5 5 4.5"/></symbol>
+<symbol id="i-inb" viewBox="0 0 24 24"><path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 3h6l1-3h5"/></symbol>
+<symbol id="i-men" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+</defs></svg>
+<script>
+const TB=(on)=>`<div class="tb">${[['pul','Pulpit'],['map','Mapa'],['ppl','Obsada'],['inb','Wiadomości'],['men','Menu']].map(([k,n],i)=>`<div class="${i===on?'on':''}"><svg><use href="#i-${k}"/></svg>${n}</div>`).join('')}</div>`;
+const SB=`<div class="sb"><span>11:24</span><span>5G ▮▮▮ 82%</span></div>`;
+const HD=(t,s)=>`<div class="hd"><div class="row2"><h1>${t}</h1><span class="chip" style="color:var(--text)">Łączność <span class="lk"><i class="g"></i>R</span><span class="lk"><i class="g"></i>I</span></span></div><div class="s">${s}</div></div>`;
+const MAP=(extra='')=>`<svg viewBox="0 0 390 600"><rect width="390" height="600" fill="#101310"/>
+<path d="M-10 420 C80 380 140 430 230 360 S360 300 420 320" stroke="#2c3a2c" stroke-width="40" fill="none"/>
+<path d="M-10 150 L400 230" stroke="#3a3a3a" stroke-width="5"/><path d="M120 -10 L180 610" stroke="#3a3a3a" stroke-width="4"/><path d="M0 520 C100 500 200 540 400 480" stroke="#2a4a6a" stroke-width="5" fill="none"/>
+<polygon points="20,40 170,60 160,200 30,180" fill="rgba(48,196,108,.12)" stroke="#30c46c" stroke-width="3"/>
+<polygon points="190,40 360,60 350,190 175,170" fill="rgba(255,212,0,.12)" stroke="#ffd400" stroke-width="3"/>
+<polygon points="40,230 160,240 150,380 30,360" fill="rgba(120,140,255,.10)" stroke="#7d8cff" stroke-width="3" stroke-dasharray="8 6"/>
+<g font-family="Inter" font-weight="700" font-size="13" fill="#fff"><rect x="58" y="100" width="96" height="24" rx="7" fill="#000"/><text x="66" y="117">S-01 · STP-01</text>
+<rect x="222" y="100" width="96" height="24" rx="7" fill="#000"/><text x="230" y="117">S-02 · STP-02</text>
+<rect x="56" y="290" width="84" height="24" rx="7" fill="#000"/><text x="64" y="307">S-03 · wolny</text></g>
+<g font-family="Inter" font-weight="800" font-size="11"><circle cx="90" cy="150" r="11" fill="#30c46c"/><text x="83" y="154" fill="#000">R1</text><circle cx="120" cy="90" r="11" fill="#30c46c"/><text x="113" y="94" fill="#000">R3</text>
+<circle cx="260" cy="150" r="11" fill="#ffd400"/><text x="253" y="154" fill="#000">R4</text><circle cx="320" cy="170" r="11" fill="#e5484d"/><text x="313" y="174" fill="#fff">R5</text>
+<rect x="190" y="440" width="22" height="22" rx="5" fill="#fff"/><text x="194" y="455" fill="#000">B</text></g>${extra}</svg>`;
+const P=[];
+// 1 Pulpit
+P.push(['1. Pulpit zastępcy','Szybki dostęp do tego, co ma od dowódcy. Zablokowane rzeczy są szare (np. zakończenie akcji, SF9).',`${SB}${HD('Ćwiczenia lotnisko','Akcja 57876 · 00:42 · <span class="tag">ZASTĘPCA</span> · uprawnienia od dowódcy')}
+<div class="body">
+<div class="card al" style="border-left:4px solid #e5484d"><div class="row2"><span class="sec" style="color:#e5484d">Wymaga uwagi · 2</span></div>
+<div class="row2"><div><b style="font-size:15px">R4 · Znalezisko: odzież</b><div class="t12 muted">S-02 · 3 min temu</div></div><button class="btn sm">Przyjąłem</button></div>
+<div class="row2"><div><b style="font-size:15px">R7 Marek czeka na zatwierdzenie</b><div class="t12 muted">nowy w akcji</div></div><button class="btn sm acc">Zatwierdź</button></div></div>
+<div class="grid">
+<div class="qb"><b>Obsada</b><span>8 w akcji · 2 zespoły</span></div>
+<div class="qb"><b>Sektory</b><span>3 · 1 bez zespołu</span></div>
+<div class="qb acc"><b>+ Sektor palcem</b><span>rysuj na mapie</span></div>
+<div class="qb"><b>Zadanie</b><span>dla zespołu</span></div>
+<div class="qb"><b>Wiadomość</b><span>do wszystkich / zespołu</span></div>
+<div class="qb"><b>Apel</b><span>kto słyszy?</span></div>
+<div class="qb lock"><b>Tryb SF9</b><span>🔒 tylko dowódca</span></div>
+<div class="qb lock"><b>Zakończ akcję</b><span>🔒 tylko dowódca</span></div>
+</div>
+<div class="t12 muted">Dowódca prowadzi akcję z komputera w bazie. Twoje zmiany widzi od razu (radiem i internetem) i ma je w dzienniku.</div>
+</div>${TB(0)}`]);
+// 2 Mapa
+P.push(['2. Mapa','Pozycje ratowników, sektory i znaleziska — bez 3D. Dotknięcie sektora = przydział i status (ekran 5).',`${SB}<div class="map">${MAP()}
+<div class="ovtop"><div class="row2"><span class="chip" style="color:var(--text);background:var(--bg)">Ćwiczenia lotnisko · 00:42</span><span class="chip" style="color:var(--text);background:var(--bg)">Łączność <span class="lk"><i class="g"></i>R</span><span class="lk"><i class="g"></i>I</span></span></div></div>
+<div class="fab">+ Sektor palcem</div></div>${TB(1)}`]);
+// 3 Rysowanie
+const DRAW=`<polygon points="200,250 330,262 345,330 260,365 195,320" fill="rgba(255,212,0,.15)" stroke="#ffd400" stroke-width="3"/>
+${[[200,250],[330,262],[345,330],[260,365],[195,320]].map(([x,y],i)=>`<circle cx="${x}" cy="${y}" r="${i===4?11:8}" fill="${i===4?'#ffd400':'#000'}" stroke="#ffd400" stroke-width="3"/>`).join('')}`;
+P.push(['3. Sektor palcem','Dotykasz mapę — narożniki (3–10) albo prostokąt dwoma palcami. Zapis: projekt dla dowódcy albo od razu do zespołów (jeśli ma uprawnienie).',`${SB}<div class="map">${MAP(DRAW)}
+<div class="ovtop"><div class="banner">Nowy sektor — dotykaj mapy, żeby dodać narożniki. Przeciągnij punkt, żeby go przesunąć.</div></div>
+<div class="sheet"><div class="seg"><span class="on">Narożniki</span><span>Prostokąt</span><span>Wzdłuż linii</span></div>
+<div class="row2"><b style="font-size:16px">S-04 · 5 narożników z 10</b><span class="t13 muted">12,4 ha</span></div>
+<div class="row" style="gap:8px"><button class="btn sm grow">Cofnij punkt</button><button class="btn sm grow">Anuluj</button></div>
+<button class="btn acc">Wyślij do zespołów</button><button class="btn">Zapisz jako projekt dla dowódcy</button></div></div>${TB(1)}`]);
+// 4 Obsada
+P.push(['4. Obsada','Kto jest w akcji, łączność radio/internet (kolory), bateria, sektor. Ping radia i zatwierdzanie nowych.',`${SB}${HD('Obsada','8 w akcji · 1 czeka · najdłużej niesłyszani na górze')}
+<div class="body">
+<div class="li" style="border-color:var(--acc-b)"><div class="row2"><span class="t">R7 Marek</span><button class="btn sm acc">Zatwierdź</button></div><div class="m">czeka na zatwierdzenie · tel. 64%</div></div>
+<div class="li"><div class="row2"><span class="t">R5 Ola · STP-02</span><span><span class="lk"><i class="r"></i>R</span> <span class="lk"><i class="y"></i>I</span></span></div><div class="row2"><span class="m">S-02 · 6 min temu · radio 41%</span><button class="btn sm">Ping</button></div></div>
+<div class="li"><div class="row2"><span class="t">R4 Kuba · STP-02</span><span><span class="lk"><i class="g"></i>R</span> <span class="lk"><i class="g"></i>I</span></span></div><div class="row2"><span class="m">S-02 · 20 s · radio 77%</span><span class="t12" style="color:#30c46c">✓ ping 0,6 s · 2 hopy</span></div></div>
+<div class="li"><div class="row2"><span class="t">R1 Paweł · STP-01</span><span><span class="lk"><i class="g"></i>R</span> <span class="lk"><i class="g"></i>I</span></span></div><div class="row2"><span class="m">S-01 · 5 s · radio 96%</span><button class="btn sm">Ping</button></div></div>
+<div class="li"><div class="row2"><span class="t">R3 Ania · STP-01</span><span><span class="lk"><i class="g"></i>R</span> <span class="lk"><i class="gr"></i>I</span></span></div><div class="row2"><span class="m">S-01 · 12 s · radio 88%</span><button class="btn sm">Ping</button></div></div>
+<button class="btn">Ping wszystkich</button>
+</div>${TB(2)}`]);
+// 5 Sektor: przydział + zadanie
+P.push(['5. Sektor: przydział i zadanie','Po dotknięciu sektora. Zespół z listy, status, zadanie z gotowych pól — idzie radiem i internetem, z ponawianiem.',`${SB}<div class="map" style="flex:none;height:250px">${MAP()}</div>
+<div class="body" style="padding-top:12px"><div class="row2"><b style="font-size:20px">S-03</b><span class="t13 muted">9,8 ha · bez zespołu</span></div>
+<div class="sec">Zespół</div><div class="seg"><span>STP-01</span><span class="on">STP-02</span><span>+ nowy</span></div>
+<div class="sec">Status</div><div class="seg"><span class="on">Do przeszukania</span><span>W trakcie</span><span>Przeszukany</span></div>
+<div class="sec">Zadanie</div><div class="seg"><span>Szybkie</span><span class="on">Szczegółowe</span><span>Wzdłuż linii</span></div>
+<div class="row" style="gap:8px"><div class="field grow"><label>Powrót o</label><input value="13:30"></div><div class="field grow"><label>Cel (krótko)</label><input value="potok i ambony"></div></div>
+<button class="btn acc">Wyślij zadanie do STP-02</button></div>${TB(1)}`]);
+// 6 Uprawnienia
+const CK=(on,t,d)=>`<div class="ck"><span class="bx ${on?'on':''}">${on?'✓':''}</span>${t}<span class="d">${d}</span></div>`;
+P.push(['6. Uprawnienia zastępcy','Dowódca nadaje je na komputerze (Obsada → zastępca) po zgodzie przez krótkofalówkę. Zastępca widzi, co może; zmiana przychodzi od razu.',`${SB}${HD('Uprawnienia','Od dowódcy · zmienione 11:02')}
+<div class="body"><div class="card" style="gap:0">
+${CK(1,'Zatwierdzanie ratowników','')}${CK(1,'Przydział zespołów do sektorów','')}${CK(1,'Zadania dla zespołów','')}${CK(1,'Wiadomości i apel','')}
+${CK(1,'Rysowanie sektorów','wysyła od razu')}${CK(1,'Status sektorów','')}${CK(0,'Usuwanie ratowników z akcji','')}${CK(0,'Tryb SF9 / SF6','')}${CK(0,'Zakończenie akcji','')}
+</div><div class="t12 muted">Bez uprawnienia „Rysowanie sektorów — wysyła od razu” sektor z telefonu trafia do dowódcy jako projekt do zatwierdzenia.</div>
+<button class="btn">Poproś dowódcę o uprawnienie</button></div>${TB(4)}`]);
+document.querySelector('.wall').insertAdjacentHTML('beforeend',P.map(([c,n,h])=>`<div><div class="cap">${c}</div><div class="capn">${n}</div><div class="ph">${h}</div></div>`).join(''));
+</script></div></body></html>

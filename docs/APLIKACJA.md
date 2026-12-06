@@ -745,6 +745,11 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 
 - Nowa akcja (Wywiad → „Utwórz akcję”): gdy zostały sektory / zespoły z archiwum albo poprzedniej akcji — pola „przy starcie usuń: sektory (N) · zespoły (N, osób M)”, **domyślnie zaznaczone**. Odznaczone = zostają w nowej akcji (sektory idą radiem po starcie).
 
+## Zastępca dowódcy na telefonie — makieta 6.12.2026 (czeka na akceptację)
+- Ustalenia: na telefonie dowodzi **zastępca**; część rzeczy robi równolegle z dowódcą po jego zgodzie (ustnie przez krótkofalówkę) — dowódca nadaje uprawnienia na komputerze. Rysowanie sektora palcem na telefonie (też w trakcie wyjazdu).
+- Makieta: docs/makiety/zastepca-telefon.png (6 ekranów: Pulpit, Mapa, Sektor palcem, Obsada, Sektor: przydział i zadanie, Uprawnienia).
+- Tylko na komputerze: edycja/dzielenie/łączenie sektorów, wywiad i profil, kręgi, pokrycie, warstwy, 3D, ekrany TV, goście, archiwum, raport i GPX, ustawienia przekaźników i radia bazy.
+
 ## Do następnego wydania firmware (zbiorczo)
 
 ## Regiony (scope) MeshCore — ustalenia 5.12.2026
