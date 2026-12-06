@@ -748,6 +748,8 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 ## Zastępca dowódcy na telefonie — makieta 6.12.2026 (czeka na akceptację)
 - Ustalenia: na telefonie dowodzi **zastępca**; część rzeczy robi równolegle z dowódcą po jego zgodzie (ustnie przez krótkofalówkę) — dowódca nadaje uprawnienia na komputerze. Rysowanie sektora palcem na telefonie (też w trakcie wyjazdu).
 - Makieta: docs/makiety/zastepca-telefon.png (6 ekranów: Pulpit, Mapa, Sektor palcem, Obsada, Sektor: przydział i zadanie, Uprawnienia).
+- Zaakceptowane 6.12.2026: domyślne uprawnienia jak w makiecie; sektor z telefonu bez uprawnienia „od razu do zespołów” idzie do dowódcy jako projekt do zatwierdzenia.
+- Komputer dowódcy (Full HD): docs/makiety/zastepca-uprawnienia-komputer.png — Zespoły: osoba z oznaczeniem ZASTĘPCA, karta uprawnień (Wszystkie / Domyślne / Odbierz rolę), karta „Do zatwierdzenia” (projekt sektora: Zatwierdź i wyślij / Popraw / Odrzuć; prośba o uprawnienie: Nadaj / Odmów).
 - Tylko na komputerze: edycja/dzielenie/łączenie sektorów, wywiad i profil, kręgi, pokrycie, warstwy, 3D, ekrany TV, goście, archiwum, raport i GPX, ustawienia przekaźników i radia bazy.
 
 ## Do następnego wydania firmware (zbiorczo)

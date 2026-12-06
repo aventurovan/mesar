@@ -1,0 +1,69 @@
+<!doctype html><html data-theme="noc"><head><meta charset="utf-8"><link rel="stylesheet" href="css/app.css">
+<style>
+@font-face{font-family:Inter;src:url(vendor/fonts/inter-latin-400-normal.woff2)}@font-face{font-family:Inter;font-weight:600;src:url(vendor/fonts/inter-latin-600-normal.woff2)}@font-face{font-family:Inter;font-weight:700;src:url(vendor/fonts/inter-latin-700-normal.woff2)}@font-face{font-family:Inter;font-weight:800;src:url(vendor/fonts/inter-latin-800-normal.woff2)}
+@font-face{font-family:Inter;src:url(vendor/fonts/inter-latin-ext-400-normal.woff2)}@font-face{font-family:Inter;font-weight:600;src:url(vendor/fonts/inter-latin-ext-600-normal.woff2)}@font-face{font-family:Inter;font-weight:700;src:url(vendor/fonts/inter-latin-ext-700-normal.woff2)}@font-face{font-family:Inter;font-weight:800;src:url(vendor/fonts/inter-latin-ext-800-normal.woff2)}
+html,body{width:1920px;height:1080px;overflow:hidden}
+.top{height:80px;display:flex;align-items:center;padding:0 20px;gap:12px;border-bottom:1px solid var(--bord)}
+.top h1{margin:0;font:800 24px Inter;color:var(--text)}.top .s{color:var(--muted);font-size:14px}
+.tabs{height:62px;display:flex;align-items:center;gap:6px;padding:0 20px;border-bottom:1px solid var(--bord)}
+.tabs span{padding:10px 18px;border-radius:12px;font:700 15px Inter;color:var(--text)}.tabs span.on{background:var(--acc-t);color:var(--acc);border:1px solid var(--acc-b)}
+.main{display:flex;height:938px}
+.left{width:430px;border-right:1px solid var(--bord);padding:14px;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+.map{flex:1;position:relative;background:#101310}.map svg{position:absolute;inset:0;width:100%;height:100%}
+.right{width:520px;border-left:1px solid var(--bord);padding:16px;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.li{border-radius:14px;background:var(--surf);border:1px solid var(--bord);padding:10px 12px;display:flex;justify-content:space-between;align-items:center}
+.li b{font-size:15px;color:var(--text)}.li .m{font-size:12px;color:var(--muted)}
+.lk{display:inline-flex;align-items:center;gap:4px;font:700 12px Inter;color:var(--text)}.lk i{width:9px;height:9px;border-radius:2px;display:inline-block}.g{background:#30c46c}.y{background:#f5c400}.r{background:#e5484d}
+.tag{font:800 11px Inter;letter-spacing:.06em;padding:3px 7px;border-radius:6px;background:var(--acc);color:#000}
+.ck{display:flex;gap:10px;align-items:center;font:600 14px Inter;color:var(--text);padding:9px 0;border-bottom:1px solid var(--bord)}
+.ck .bx{width:22px;height:22px;border-radius:6px;border:2px solid var(--bord2);display:flex;align-items:center;justify-content:center;font:800 14px Inter;color:#000}.ck .bx.on{background:var(--acc);border-color:var(--acc)}
+.ck .d{margin-left:auto;font:400 12px Inter;color:var(--muted)}
+.sm{min-height:36px;padding:0 14px;font-size:13px;border-radius:10px}
+.note{position:absolute;background:#fff;color:#000;font:700 13px Inter;padding:8px 12px;border-radius:10px;box-shadow:0 4px 18px rgba(0,0,0,.5)}
+</style></head><body>
+<div class="top"><h1>Ćwiczenia lotnisko</h1><span class="s">00:42 · SF6 · tryb akcji</span><span style="flex:1"></span>
+<span class="chip ok"><span class="d"></span>Internet · 6</span><span class="chip ok"><span class="d"></span>XIAO Baza · kanał OK</span><button class="btn sm">Czat</button><button class="btn sm">Ekran sztabu</button><button class="btn sm">Tryb awaryjny SF9</button><button class="btn sm acc">Apel</button></div>
+<div class="tabs"><span>Pulpit</span><span>Akcje</span><span>Wywiad</span><span>Mapa</span><span>Dziennik</span><span class="on">Zespoły</span><span>Zadania</span><span>Łączność</span><span>Warunki</span></div>
+<div class="main">
+<div class="left"><div class="sec">Obsada · 8</div>
+<div class="li" style="border-color:var(--acc-b)"><div><b>R2 Tomek</b> <span class="tag">ZASTĘPCA</span><div class="m">telefon · 6 z 9 uprawnień · 10 s</div></div><span><span class="lk"><i class="g"></i>R</span> <span class="lk"><i class="g"></i>I</span></span></div>
+<div class="li"><div><b>R1 Paweł · STP-01</b><div class="m">S-01 · 5 s · radio 96%</div></div><span><span class="lk"><i class="g"></i>R</span> <span class="lk"><i class="g"></i>I</span></span></div>
+<div class="li"><div><b>R3 Ania · STP-01</b><div class="m">S-01 · 12 s · radio 88%</div></div><span><span class="lk"><i class="g"></i>R</span> <span class="lk"><i class="g"></i>I</span></span></div>
+<div class="li"><div><b>R4 Kuba · STP-02</b><div class="m">S-02 · 20 s · radio 77%</div></div><span><span class="lk"><i class="g"></i>R</span> <span class="lk"><i class="g"></i>I</span></span></div>
+<div class="li"><div><b>R5 Ola · STP-02</b><div class="m">S-02 · 6 min · radio 41%</div></div><span><span class="lk"><i class="r"></i>R</span> <span class="lk"><i class="y"></i>I</span></span></div>
+<div class="li"><div><b>R7 Marek</b><div class="m">czeka na zatwierdzenie</div></div><button class="btn sm acc">Zatwierdź</button></div>
+<div class="t12 muted">Kliknij osobę → „Ustaw jako zastępcę”. Zastępców może być kilku.</div></div>
+<div class="map"><svg viewBox="0 0 970 938"><rect width="970" height="938" fill="#101310"/>
+<path d="M-10 640 C200 580 360 660 560 560 S860 480 990 500" stroke="#2c3a2c" stroke-width="70" fill="none"/><path d="M-10 230 L980 360" stroke="#3a3a3a" stroke-width="7"/><path d="M300 -10 L430 950" stroke="#3a3a3a" stroke-width="6"/>
+<polygon points="60,80 360,110 340,380 80,350" fill="rgba(48,196,108,.12)" stroke="#30c46c" stroke-width="3"/>
+<polygon points="420,100 760,130 740,420 400,370" fill="rgba(255,212,0,.12)" stroke="#ffd400" stroke-width="3"/>
+<polygon points="90,420 330,440 310,700 70,670" fill="rgba(120,140,255,.10)" stroke="#7d8cff" stroke-width="3"/>
+<polygon points="480,470 760,490 790,640 600,720 470,640" fill="rgba(255,140,0,.12)" stroke="#ff8c00" stroke-width="3" stroke-dasharray="12 8"/>
+<g font-family="Inter" font-weight="700" font-size="15" fill="#fff"><rect x="150" y="200" width="118" height="28" rx="8" fill="#000"/><text x="160" y="220">S-01 · STP-01</text>
+<rect x="520" y="230" width="118" height="28" rx="8" fill="#000"/><text x="530" y="250">S-02 · STP-02</text><rect x="150" y="550" width="104" height="28" rx="8" fill="#000"/><text x="160" y="570">S-03 · wolny</text>
+<rect x="540" y="570" width="196" height="28" rx="8" fill="#000" stroke="#ff8c00"/><text x="550" y="590">S-04 · projekt od R2</text></g>
+<g font-family="Inter" font-weight="800" font-size="12"><circle cx="200" cy="270" r="13" fill="#30c46c"/><text x="192" y="274" fill="#000">R1</text><circle cx="260" cy="160" r="13" fill="#30c46c"/><text x="252" y="164" fill="#000">R3</text>
+<circle cx="600" cy="320" r="13" fill="#30c46c"/><text x="592" y="324" fill="#000">R4</text><circle cx="690" cy="190" r="13" fill="#e5484d"/><text x="682" y="194" fill="#fff">R5</text>
+<circle cx="560" cy="800" r="13" fill="#ffd400"/><text x="552" y="804" fill="#000">R2</text><rect x="470" y="820" width="26" height="26" rx="6" fill="#fff"/><text x="477" y="838" fill="#000">B</text></g></svg></div>
+<div class="right">
+<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><div class="sec">Zastępca · R2 Tomek</div><span class="t12 muted">telefon · iOS 0.1.33</span></div>
+<div class="t13 muted">Uprawnienia nadajesz po zgodzie przez krótkofalówkę. Zmiana idzie do telefonu zastępcy od razu (internet i radio) i trafia do dziennika.</div>
+<div>
+<div class="ck"><span class="bx on">✓</span>Zatwierdzanie ratowników</div>
+<div class="ck"><span class="bx on">✓</span>Przydział zespołów do sektorów</div>
+<div class="ck"><span class="bx on">✓</span>Zadania dla zespołów</div>
+<div class="ck"><span class="bx on">✓</span>Wiadomości i apel</div>
+<div class="ck"><span class="bx on">✓</span>Status sektorów</div>
+<div class="ck"><span class="bx on">✓</span>Rysowanie sektorów<span class="d">projekt do Twojego zatwierdzenia</span></div>
+<div class="ck"><span class="bx"></span>Sektory z telefonu idą od razu do zespołów</div>
+<div class="ck"><span class="bx"></span>Usuwanie ratowników z akcji</div>
+<div class="ck"><span class="bx"></span>Tryb SF9 / SF6</div>
+<div class="ck" style="border:0"><span class="bx"></span>Zakończenie akcji</div></div>
+<div style="display:flex;gap:8px"><button class="btn sm grow">Wszystkie</button><button class="btn sm grow">Domyślne</button><button class="btn sm grow">Odbierz rolę zastępcy</button></div></div>
+<div class="card" style="border-color:#ff8c00"><div class="sec" style="color:#ff8c00">Do zatwierdzenia · 2</div>
+<div style="display:flex;justify-content:space-between;align-items:center"><div><b style="font-size:15px">Sektor S-04 · projekt od R2</b><div class="t12 muted">5 narożników · 14,1 ha · 11:06 · pokazany na mapie</div></div></div>
+<div style="display:flex;gap:8px"><button class="btn sm acc grow">Zatwierdź i wyślij</button><button class="btn sm grow">Popraw</button><button class="btn sm grow">Odrzuć</button></div>
+<div style="height:1px;background:var(--bord)"></div>
+<div style="display:flex;justify-content:space-between;align-items:center"><div><b style="font-size:15px">R2 prosi o: Usuwanie ratowników</b><div class="t12 muted">11:08</div></div><div style="display:flex;gap:8px"><button class="btn sm acc">Nadaj</button><button class="btn sm">Odmów</button></div></div></div>
+</div></div>
+</body></html>
