@@ -290,3 +290,13 @@ Tylko w ramkach przez internet (flaga NET_ONLY): po bajcie baterii telefonu opcj
 
 ## NAZWA 0x16 (5.12.2026, firmware 0.10.1)
 Nagłówek 4 + numer akcji u16 (od 6.12.2026, firmware 0.12.3) + nazwa akcji UTF-8 do 24 B. Od dowódcy (nr 0): przy zmianie nazwy, ogłoszeniu akcji i zatwierdzeniu ratownika. Zmienna radia `sar_frame:<base64url ramki>` — telefon przekazuje radiu ramki ZESPÓŁ / SEKTOR / STAN SEKTORA / NAZWA od nr 0.
+
+## POLECENIE 0x17 i NADAJ 0x18 — zastępca dowódcy (6.12.2026, tylko aplikacja)
+**NADAJ 0x18** (od dowódcy nr 0): nagłówek 4 + target u8 + uprawnienia u16 (bity: 0 zatwierdzanie, 1 przydział, 2 zadania, 3 wiadomości i apel, 4 status sektorów, 5 rysowanie, 6 sektor od razu do zespołów, 7 usuwanie, 8 SF9/SF6, 9 koniec akcji). 0 = odebranie roli. Domyślnie 0b111111. Dowódca powtarza NADAJ przy ogłoszeniu akcji i po odrzuconym poleceniu.
+**POLECENIE 0x17** (od zastępcy, z potwierdzeniem ACK jak meldunek): nagłówek 4 + op u8 + dane:
+- 1 zatwierdź: id u8 · 2 przydział: nr sektora u8, zespół u8 · 3 status sektora: nr u8, status u8
+- 4 zadanie: nr u8, rodzaj u8, priorytet u8, godz. powrotu u8 (255 = brak), min u8, cel UTF-8 do 18 B
+- 5 wiadomość do wszystkich: tekst UTF-8 do 60 B · 6 apel (bez danych)
+- 7 projekt sektora: liczba narożników u8 + i16 wsch./półn. w jednostkach 5 m względem bazy (jak SEKTOR)
+- 8 prośba o uprawnienie: numer bitu u8
+Radia (firmware) tych ramek nie interpretują — skutki idą od dowódcy zwykłymi ramkami (SEKTOR, ZADANIE, ZATWIERDZENIE…).

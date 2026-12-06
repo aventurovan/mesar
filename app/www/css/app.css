@@ -563,7 +563,7 @@ button.pkpi { cursor: pointer; } button.pkpi:hover { border-color: var(--acc); }
 .phonly { display: none !important; }
 body.cmdph .dhead h1 { font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 52vw; }
 body.cmdph .dhead > .row:first-child > :not(h1) { display: none !important; }
-body.cmdph .dhead > .row:last-child > :not(#apelBtn):not(#phMoreBtn) { display: none !important; }
+body.cmdph .dhead > .row:last-child > :not(#apelBtn):not(#phMoreBtn):not(#phViewBtn) { display: none !important; }
 body.cmdph .dhead { flex-wrap: nowrap; }
 body.cmdph #phMoreBtn { display: inline-flex !important; }
 body.cmdph .dtabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
@@ -640,3 +640,23 @@ body.pocket #map, body.pocket .leaflet-container, body.pocket .maplibregl-map { 
 .lk { display: inline-flex; align-items: center; gap: 4px; }
 .lk .d { width: 10px; height: 10px; }
 .lk.ok .d { background: var(--ok-t); } .lk.warn .d { background: var(--warn); } .lk.bad .d { background: var(--red); } .lk.off .d { background: var(--dim); opacity: .5; }
+
+/* ---------- zastępca dowódcy i dowódca na telefonie (Pulpit · Mapa · Obsada) ---------- */
+.ztag { display: inline-block; padding: 2px 8px; border-radius: 6px; background: var(--acc); color: #04121f; font-size: 11px; font-weight: 800; letter-spacing: .06em; vertical-align: middle; }
+.ztag.cmd { background: var(--red); color: #fff; }
+.zgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ztile { min-height: 96px; border-radius: 16px; background: var(--surf); border: 1px solid var(--bord); color: var(--text); display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 4px; padding: 12px 14px; text-align: left; }
+.ztile svg { width: 26px; height: 26px; fill: none; stroke: var(--acc); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; margin-bottom: auto; }
+.ztile b { font-size: 16px; }
+.ztile span { font-size: 12px; color: var(--muted); }
+.ztile.lock { opacity: .55; border-style: dashed; }
+.ztile.lock svg { stroke: var(--muted); }
+.ztile.bad { border-color: var(--red); }
+.ztile.bad svg { stroke: var(--red); }
+.ztile:disabled { opacity: .4; }
+.permrow { gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--bord); align-items: flex-start; font-size: 14px; }
+.permrow input { width: 22px; height: 22px; flex: none; margin: 0; }
+.zdrawbar { position: fixed; left: 10px; right: 10px; bottom: calc(82px + env(safe-area-inset-bottom)); z-index: 900; background: var(--surf); border: 1px solid var(--bord2); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 2px 12px rgba(0, 0, 0, .45); }
+body.zc .dtabs, body.zc .phzwin, body.zc .phfullbtn { display: none !important; }
+body.zc.phfull .dmap { height: calc(100dvh - 64px - 72px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+body.zc.phfull .phstat { display: none !important; }

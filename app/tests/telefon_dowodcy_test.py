@@ -10,7 +10,7 @@ INIT = re.search(r'add_init_script\("(.*)"\)', open(os.path.join(T, 'full_demo_t
 with sync_playwright() as p:
     b = p.chromium.launch(); errs = []
     c = b.new_page(viewport={'width': 390, 'height': 844}); c.on('pageerror', lambda e: errs.append(str(e))); c.on('dialog', lambda d: d.accept())
-    c.add_init_script(INIT); c.goto('http://127.0.0.1:8835/index.html'); c.wait_for_timeout(800)
+    c.add_init_script(INIT + ";localStorage.setItem('mesar.deskView','true');"); c.goto('http://127.0.0.1:8835/index.html'); c.wait_for_timeout(800)
     c.click('#fullDemoBtn'); c.wait_for_timeout(8000)
     c.locator('[data-go="@mapa"]').first.click(); c.wait_for_timeout(1200)
     c.add_style_tag(content='#toast{display:none!important}')

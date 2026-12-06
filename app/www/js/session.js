@@ -3,6 +3,7 @@
 import { ble, send } from './ble.js';
 import { cmd, RESP, PUSH, parseSelfInfo, parseDeviceInfo, parseBattery, parseContactMsg } from './protocol.js';
 import { Emitter, store, sleep, hex, s8, cstr } from './util.js';
+import { dlog } from './diag.js';
 
 export const session = new Emitter(); // zdarzenia: change, chmsg, log, cli, ready
 export const S = { connected: false, self: null, dev: null, battMv: null, channelIdx: null, channelOk: false, lastRx: 0 };
@@ -119,6 +120,7 @@ export async function pushSarVars(id, team = 0) {
 export async function setSarVar(name, value) {   // true = radio przyjęło
   if (!S.connected) return false;
   const r = await quiet(() => ask(Uint8Array.of(41, ...new TextEncoder().encode(`${name}:${value}`)), [RESP.OK, RESP.ERR], 2500));
+  dlog('ble', { var: name, val: String(value).slice(0, 80), ok: !!r && r[0] === RESP.OK ? 1 : 0 });
   return !!r && r[0] === RESP.OK;
 }
 

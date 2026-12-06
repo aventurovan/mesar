@@ -2,6 +2,9 @@
  * Transport podawany z zewnątrz (radio albo tryb demo): setTransport({send(text)}); odbiór: onText(from, text, meta). */
 import { T, REPORT, REPORT_LABEL, isStatus, isClue, toText, fromText, isSarText, ACTION_FLAG, POS_FLAG, inRange, TASK_KIND, DEBRIEF_COND, MAX_ID, cutText, POINT_KIND, POINT_DEL, SOS_REASON, SECTOR_STATUS } from './sarproto.js';
 import { Emitter, store } from './util.js';
+import { dlog } from './diag.js';
+const TN = Object.fromEntries(Object.entries(T).map(([k, v]) => [v, k]));   // numer ramki → nazwa (dziennik diagnostyczny)
+const fd = (f) => ({ ty: TN[f.type] || f.type, ...f, type: undefined });
 import { trkAdd, trkAll, qAdd, qList, qDel, setOutboxAction, cleanup } from './outbox.js';
 
 export const sar = new Emitter(); // zdarzenia: change, log(entry), sos(member), alert(text), alarm({kind,id}), czuwak
@@ -64,7 +67,7 @@ export async function flushQueue() {
   try {
     for (const r of await qList()) {
       if (!transport) break;
-      try { await transport.send(r.text, r.t); await qDel(r.u); markLog(r.seq, me.isCmd ? 'dowódca' : 'czeka'); }
+      try { await transport.send(r.text, r.t); dlog('tx', { flush: 1, seq: r.seq, raw: r.text, age: Date.now() - (r.t || Date.now()) }); await qDel(r.u); markLog(r.seq, me.isCmd ? 'dowódca' : 'czeka'); }
       catch { break; }   // łącze znów padło — spróbujemy później
     }
   } finally { flushing = false; }
@@ -76,10 +79,11 @@ async function tx(frame) {
   if (!transport && !QUEUE_TYPES.has(frame.type)) throw new Error('Brak połączenia z radiem');
   const f = { id: me.id, seq: nextSeq(), ...frame };
   const text = toText(f, base());
+  dlog('tx', { ...fd(f), raw: text, act: A.action ? A.action.id : null });
   if (QUEUE_TYPES.has(f.type)) {
     let sent = false;
     if (transport) { try { await transport.send(text); sent = true; } catch { /* do kolejki */ } }
-    if (!sent) { await qAdd(text, { seq: f.seq, type: f.type }); f.queued = true; sar.emit('change'); return f; }
+    if (!sent) { await qAdd(text, { seq: f.seq, type: f.type }); f.queued = true; dlog('tx', { q: 1, seq: f.seq, ty: TN[f.type] }); sar.emit('change'); return f; }
   } else await transport.send(text);
   A.air.push({ ts: now(), bytes: text.length + 20 });
   A.air = A.air.filter((x) => now() - x.ts < 3600e3);
@@ -176,7 +180,7 @@ export const silentFor = (m) => (m.heard ? now() - m.heard : Infinity);
 function keepMe() { if (pos.lat != null) { const m = member(me.id); Object.assign(m, { lat: pos.lat, lon: pos.lon, heard: now(), bat: pos.bat }); pushTrack(m, pos.lat, pos.lon); } }
 
 /* ---------- dziennik ---------- */
-function logEntry(e) { const x = { ts: now(), ...e }; if (x.late && x.text) x.text += ` · z kolejki, doszło ${new Date(x.late).toTimeString().slice(0, 5)}`; A.log.push(x); sar.emit('log', x); }
+function logEntry(e) { const x = { ts: now(), ...e }; dlog('dz', { id: x.id, kind: x.kind, text: x.text, code: x.code, sector: x.sector, ack: x.ack, via: x.via }); if (x.late && x.text) x.text += ` · z kolejki, doszło ${new Date(x.late).toTimeString().slice(0, 5)}`; A.log.push(x); sar.emit('log', x); }
 
 /* ---------- akcja ---------- */
 export async function startAction({ name, lat, lon, interval = 60, clearSectors = false, clearTeams = false }) {
@@ -203,6 +207,7 @@ export async function announce(end = false) {
   await tx({ type: T.ACTION, action: A.action.id, baseLat: A.action.baseLat, baseLon: A.action.baseLon, interval: A.action.interval, flags: end ? ACTION_FLAG.END : ACTION_FLAG.ACTIVE });
   if (end || !me.isCmd) return;
   setTimeout(() => sendName(true).catch(() => {}), 1500);
+  setTimeout(() => { for (const [id, perms] of A.deputies) tx({ type: T.GRANT, target: id, perms }).catch(() => {}); }, 3000);   // zastępcy po restarcie telefonu
   // przypomnienie składu zespołów (dla radiów, które dołączyły później) — co 2 s, żeby nie zapchać kanału
   const tl = teamList().filter((t) => (t.ids || []).length);
   tl.forEach((t, i) => setTimeout(() => sendTeamFrame(t).catch(() => {}), 2000 * (i + 1)));
@@ -261,6 +266,58 @@ function followPreset(p, delay = 0) {   // ratownik: baza jest na presecie p
   setTimeout(() => sar.emit('preset', p), delay * 1000);
   inboxAdd({ key: 'preset' + now(), kind: 'sys', title: p ? 'Baza przeszła na tryb awaryjny SF9' : 'Baza wróciła na SF6', via: 'net', read: false });
 }
+/* ---------- zastępca dowódcy (6.12.2026, makieta zaakceptowana) ----------
+ * Dowódca nadaje ratownikowi rolę zastępcy i uprawnienia (ramka NADAJ). Zastępca wysyła POLECENIE; dowódca (aplikacja w bazie)
+ * sprawdza uprawnienia i wykonuje je jako nr 0 — radia i telefony ratowników słuchają tylko dowódcy, więc jest jedno źródło prawdy.
+ * Sektor narysowany przez zastępcę bez uprawnienia „od razu do zespołów” czeka u dowódcy jako projekt do zatwierdzenia. */
+export const PERM = { APPROVE: 0, ASSIGN: 1, TASK: 2, MSG: 3, STATUS: 4, DRAW: 5, DRAW_DIRECT: 6, REMOVE: 7, SF9: 8, END: 9 };
+export const PERM_LABEL = ['Zatwierdzanie ratowników', 'Przydział zespołów do sektorów', 'Zadania dla zespołów', 'Wiadomości i apel', 'Status sektorów', 'Rysowanie sektorów', 'Sektory z telefonu idą od razu do zespołów', 'Usuwanie ratowników z akcji', 'Tryb SF9 / SF6', 'Zakończenie akcji'];
+export const PERM_DEFAULT = 0b111111;   // bez: od razu do zespołów, usuwania, SF9, końca akcji
+export const ALL_PERMS = 0b1111111111;
+A.deputies = new Map(); A.drafts = []; A.permAsks = []; A.myPerms = 0;
+export const can = (bit) => me.isCmd || !!(A.myPerms & (1 << bit));
+export const isDeputy = () => !me.isCmd && !!A.myPerms;
+export async function grantDeputy(id, perms) {
+  if (!me.isCmd) return;
+  if (perms) A.deputies.set(id, perms); else A.deputies.delete(id);
+  A.permAsks = A.permAsks.filter((x) => x.id !== id || (perms & (1 << x.bit)) === 0);
+  logEntry({ id: me.id, kind: 'akcja', text: perms ? `Zastępca ${label(id)}: uprawnienia ${PERM_LABEL.filter((_, i) => perms & (1 << i)).length} z ${PERM_LABEL.length}` : `Odebrano rolę zastępcy: ${label(id)}` });
+  changed();
+  if (A.action) await tx({ type: T.GRANT, target: id, perms });
+}
+/* zastępca (albo dowódca na telefonie — wtedy od razu): polecenie */
+export async function deputyOp(op) {
+  if (me.isCmd) return execOp(me.id, op);
+  if (!A.action) throw new Error('Brak akcji');
+  await sendWithAck({ type: T.CMDREQ, ...op });
+  logEntry({ id: me.id, kind: 'akcja', text: 'Do dowódcy: ' + opText(op) }); changed();
+}
+const opText = (o) => o.op === 1 ? `zatwierdź ${label(o.id)}` : o.op === 2 ? `przydział ${secNm(o.no)} → ${o.team ? teamName(o.team) : 'bez zespołu'}` : o.op === 3 ? `${secNm(o.no)}: ${(SECTOR_STATUS[o.status] || '').toLowerCase()}` : o.op === 4 ? `zadanie ${secNm(o.no)}` : o.op === 5 ? `wiadomość „${o.text}”` : o.op === 6 ? 'apel' : o.op === 7 ? `projekt sektora (${(o.points || []).length} narożn.)` : o.op === 8 ? `prośba o: ${PERM_LABEL[o.bit] || ''}` : '?';
+const OP_PERM = { 1: PERM.APPROVE, 2: PERM.ASSIGN, 3: PERM.STATUS, 4: PERM.TASK, 5: PERM.MSG, 6: PERM.MSG, 7: PERM.DRAW };
+export const nextSectorNo = () => Math.max(0, ...A.sectors.keys()) + 1;
+async function execOp(from, o) {
+  dlog('op', { from, ...o, perms: from === me.id ? 'cmd' : A.deputies.get(from) || 0 });
+  const self = from === me.id, who = self ? '' : `Zastępca ${label(from)}: `;
+  if (o.op === 8) { if (!A.permAsks.some((x) => x.id === from && x.bit === o.bit)) A.permAsks.push({ id: from, bit: o.bit, at: now() }); sar.emit('alert', `${label(from)} prosi o uprawnienie: ${PERM_LABEL[o.bit] || ''}`); changed(); return; }
+  const perms = self ? ALL_PERMS : A.deputies.get(from) || 0, bit = OP_PERM[o.op];
+  if (bit == null || !(perms & (1 << bit))) { logEntry({ id: from, kind: 'akcja', text: `${who}brak uprawnienia — ${opText(o)}` }); changed(); if (!self && A.action) tx({ type: T.GRANT, target: from, perms }).catch(() => {}); return; }
+  if (o.op === 1) await approve(o.id);
+  else if (o.op === 2) { const sc = A.sectors.get(o.no); if (sc) await sendSector({ ...sc, team: o.team || 0 }); }
+  else if (o.op === 3) await sectorStatus(o.no, o.status);
+  else if (o.op === 4) await sendTask({ no: o.no, kind: o.kind, prio: o.prio, due: o.dueH == null ? null : dueTs(o.dueH, o.dueM), goal: o.goal || '' });
+  else if (o.op === 5) await broadcast(o.text);
+  else if (o.op === 6) await apel();
+  else if (o.op === 7) {
+    if (!o.points || o.points.length < 3) return;
+    if (self || perms & (1 << PERM.DRAW_DIRECT)) await sendSector({ no: nextSectorNo(), team: 0, points: o.points });
+    else { A.drafts.push({ key: 'd' + now() + from, from, points: o.points, at: now() }); sar.emit('alert', `Projekt sektora od ${label(from)}`); }
+  }
+  if (!self) logEntry({ id: from, kind: 'akcja', text: who + opText(o) });
+  changed();
+}
+export async function approveDraft(key) { const d = A.drafts.find((x) => x.key === key); if (!d) return; A.drafts = A.drafts.filter((x) => x !== d); const no = nextSectorNo(); await sendSector({ no, team: 0, points: d.points }); logEntry({ id: me.id, kind: 'akcja', text: `Zatwierdzono projekt ${label(d.from)} → ${secNm(no)}` }); changed(); return no; }
+export function rejectDraft(key) { const d = A.drafts.find((x) => x.key === key); A.drafts = A.drafts.filter((x) => x.key !== key); if (d) logEntry({ id: me.id, kind: 'akcja', text: `Odrzucono projekt sektora od ${label(d.from)}` }); changed(); }
+
 /* Ping radia ratownika: odpowiada samo radio (PONG), więc to sprawdza zasięg radiowy, nie internet.
  * Do jednej osoby: 3 próby co 10 s. Do wszystkich: jedna ramka (radia odpowiadają po kolei, do ok. 20 s), wynik po 25 s. */
 const pings = new Map();   // nonce → {target, ids:Set, at, tries, timer}
@@ -317,13 +374,14 @@ export async function endAction() {
     const { joined, ...act } = A.action;
     store.set('leftAct', { action: A.action, log: A.log, sectors: [...A.sectors], teams: [...A.teams], tasks: [...A.tasks], points: [...A.points], mySector: A.mySector, team: me.team, inbox: A.inbox, myApproval: A.myApproval, clueMeta: A.clueMeta, at: now() });
     A.offered = { ...act, back: true };
-    A.log = []; A.gaps = []; A.sectors.clear(); A.teams.clear(); A.tasks.clear(); A.members.clear(); A.drones.clear(); A.alarms = []; A.mySector = 0; me.team = 0; A.inbox = []; saveInbox(); A.myApproval = null; A.clueMeta = {};
+    A.log = []; A.gaps = []; A.sectors.clear(); A.teams.clear(); A.tasks.clear(); A.members.clear(); A.drones.clear(); A.alarms = []; A.mySector = 0; me.team = 0; A.inbox = []; saveInbox(); A.myApproval = null; A.clueMeta = {}; A.myPerms = 0;
   }
   if (me.isCmd) {
     /* dowódca kończy akcję (6.12.2026): archiwum jest już zapisane — zespoły (z osobami), sektory, zadania, obsada i dziennik znikają,
      * żeby nowa akcja zaczynała się od zera (wcześniej zespoły zostawały na mapie i trzeba było je usuwać ręcznie) */
     A.log = []; A.gaps = []; A.sectors.clear(); A.teams.clear(); A.tasks.clear(); A.members.clear(); A.drones.clear(); A.alarms = [];
     A.approved.clear(); A.pending.clear(); A.clueMeta = {}; for (const t of taskTimers.values()) clearTimeout(t); taskTimers.clear(); keepMe();
+    A.deputies.clear(); A.drafts = []; A.permAsks = [];
   }
   A.points.clear();
   A.action = null; A.mySos = null; changed();
@@ -337,8 +395,9 @@ async function sendWithAck(frame, { tries = 3, every = 20000 } = {}) {
   pending.set(f.seq, p);
   const again = async () => {
     if (!pending.has(f.seq)) return;
-    if (p.tries >= tries && frame.type !== T.SOS) { pending.delete(f.seq); markLog(f.seq, 'brak potwierdzenia'); return; }
+    if (p.tries >= tries && frame.type !== T.SOS) { pending.delete(f.seq); markLog(f.seq, 'brak potwierdzenia'); dlog('retry', { seq: f.seq, ty: TN[f.type], fail: 1 }); return; }
     p.tries++;
+    dlog('retry', { seq: f.seq, ty: TN[f.type], try: p.tries });
     try { await transport.send(toText(f, base())); } catch { /* następna próba */ }
     const wait = frame.type === T.SOS && A.mySos && A.mySos.acked ? 120000 : every;
     if (frame.type === T.SOS && A.mySos && A.mySos.seq === f.seq) { A.mySos.sent = p.tries; A.mySos.nextAt = now() + wait; sar.emit('change'); }
@@ -703,7 +762,8 @@ export function onText(fromName, text, meta = {}) {
   try {
     // AKCJA nie potrzebuje bazy — pozostałe ramki dekodujemy względem bazy znanej akcji
     f = fromText(text, base());
-  } catch { return false; }
+  } catch (e) { dlog('rxerr', { via: meta.via, from: fromName, raw: text, err: e.message }); return false; }
+  dlog('rx', { via: meta.via || 'radio', from: fromName, snr: meta.snr, hops: meta.hops, raw: text, dup: seen.has(f.id + ':' + f.seq) ? 1 : 0, own: f.id === me.id ? 1 : 0, ...(f.type === T.POS ? { ty: 'POS', id: f.id, seq: f.seq, lat: f.lat != null ? +f.lat.toFixed(5) : null, lon: f.lon != null ? +f.lon.toFixed(5) : null, bat: f.bat, fl: f.flags } : fd(f)) });
   if (f.type === T.HELLO && f.id === me.id && !me.isCmd && f.tag !== me.tag && store.get('fixedId', false)) { // numer z konta jest stały — tylko ostrzeżenie
     sar.emit('alert', `Uwaga: inne urządzenie używa Twojego numeru ${me.id} — zgłoś dowódcy`);
     return true;
@@ -798,6 +858,8 @@ export function onText(fromName, text, meta = {}) {
       break;
     }
     case T.PRESET: if (f.id === 0) followPreset(f.preset, f.delay); break;
+    case T.GRANT: if (f.id === 0 && !me.isCmd && f.target === me.id) { const was = A.myPerms; A.myPerms = f.perms; if (was !== f.perms) { inboxAdd({ key: 'grant' + now(), kind: 'cmd', title: f.perms ? (was ? 'Dowódca zmienił Twoje uprawnienia zastępcy' : 'Jesteś zastępcą dowódcy') : 'Dowódca odebrał Ci rolę zastępcy', via: meta.via === 'net' ? 'net' : 'radio', read: false }); sar.emit('alert', f.perms ? 'Uprawnienia zastępcy' : 'Koniec roli zastępcy'); } } break;
+    case T.CMDREQ: if (me.isCmd && f.id !== me.id) { tx({ type: T.ACK, ackId: f.id, ackSeq: f.seq }).catch(() => {}); execOp(f.id, f).catch((e) => logEntry({ id: f.id, kind: 'akcja', text: 'Polecenie zastępcy nie wykonane: ' + e.message })); } break;
     case T.NAME: if (f.id === 0 && !me.isCmd && f.name && A.action && f.action === A.action.id && f.name !== A.action.name) { const old = A.action.name; A.action.name = f.name; inboxAdd({ key: 'name' + f.seq, kind: 'sys', title: `Nazwa akcji: „${f.name}”`, text: old ? `wcześniej „${old}”` : '', via: meta.via === 'net' ? 'net' : 'radio', read: true }); } break;
     case T.PING: break;   // odpowiada samo radio ratownika (firmware 0.8.0), aplikacja nie
     case T.PONG: if (me.isCmd && meta.via !== 'net') onPong(f, meta); break;
@@ -805,6 +867,7 @@ export function onText(fromName, text, meta = {}) {
       const r = roster();
       if (f.name && r[f.id] !== f.name) { r[f.id] = f.name; store.set('roster', r); }
       m.tag = f.tag; m.helloTeam = f.team;
+      if (!me.isCmd) m.wantsIn = f.flags & 2 && !m.okAt ? now() : 0;   // zastępca widzi, kto czeka na zatwierdzenie (HELLO z flagą „niezatwierdzony”)
       if (me.isCmd) {
         const ap = A.approved.get(f.id);
         if (ap && ap.tag && f.tag && ap.tag !== f.tag) { A.approved.delete(f.id); }            // inne urządzenie z tym numerem — od nowa
@@ -818,6 +881,7 @@ export function onText(fromName, text, meta = {}) {
       break;
     }
     case T.APPROVE: {
+      if (!me.isCmd && f.ok && f.target !== me.id) { const t = member(f.target); t.okAt = now(); }
       if (me.isCmd || f.target !== me.id || (f.tag && f.tag !== me.tag)) break;
       if (f.ok) {
         const was = amApproved();
@@ -871,7 +935,7 @@ export function onText(fromName, text, meta = {}) {
 function closeAction(why, via) {
   const name = A.action ? A.action.name : '';
   A.log = []; A.gaps = []; A.sectors.clear(); A.teams.clear(); A.tasks.clear(); A.members.clear(); A.drones.clear(); A.points.clear();
-  A.alarms = []; A.mySector = 0; me.team = 0; A.myApproval = null; A.mySos = null; A.clueMeta = {};
+  A.alarms = []; A.mySector = 0; me.team = 0; A.myApproval = null; A.mySos = null; A.clueMeta = {}; A.myPerms = 0;
   for (const p of pending.values()) clearTimeout(p.timer); pending.clear();
   if (A.preset) { A.preset = 0; store.set('preset', 0); }
   store.set('leftAct', null);

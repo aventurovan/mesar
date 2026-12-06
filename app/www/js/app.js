@@ -7,7 +7,7 @@ import {
   broadcast, teamList, teamOf, teamName, teamSectors, nextTeamNo, saveTeam, removeTeam, setTeamStatus, teamStatus, hello, APEL_WAIT, resetLocal, approve, revoke, isApproved, amApproved, autoApprove, setAutoApprove,
   sendDrone, savePoint, removePoint, nextPointNo, sendTask, removeClue, removeMember, renameAction, inboxUnread, inboxSeen, inboxAck, saveTaskDraft, myTask, myClues, debrief, setClueMeta, clues, watchMin, setWatchMin, ackAlarm, activeAlarms, czuwak, czuwakOk, poke, addLog,
 } from './sar.js';
-import { flushQueue, actionKey, raiseAlarm, clearAlarm, logKey, logNeedsAck, logUnacked, ackLog, isNetOnly, netPosIv, setNetPosIv, NETPOS_OPTS, ping, BEAT_OPTS, beatMin, setBeatMin, switchPreset } from './sar.js';
+import { flushQueue, actionKey, raiseAlarm, clearAlarm, logKey, logNeedsAck, logUnacked, ackLog, isNetOnly, netPosIv, setNetPosIv, NETPOS_OPTS, ping, BEAT_OPTS, beatMin, setBeatMin, switchPreset, PERM, PERM_LABEL, PERM_DEFAULT, ALL_PERMS, can, isDeputy, grantDeputy, deputyOp, approveDraft, rejectDraft, nextSectorNo } from './sar.js';
 import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TASK_KIND, DEBRIEF_COND, cutText, TEAM_TYPE, MAX_ID, POINT_KIND } from './sarproto.js';
 import { FOUND_STATE, FOUND_LETTER, SEC_MAX, T as FT, toText as frameText } from './sarproto.js';
 import { rules, setRules, RULES_DEF } from './sar.js';
@@ -30,6 +30,7 @@ import { askConfirm, askPrompt } from './dialog.js';
 import { PRESETS, styleOpts, setStyleOpts, legendItems, variantFor, BLDG_COLORS, BLDG3D_DEFAULT } from './mapstyle.js';
 import { archiveNow, listArchive, getArchive, delArchive, withArchived, snapshot as akSnap, kpis as akKpis } from './archive.js';
 import { APP_VERSION, APP_BUILT } from './config.js';
+import { dlog, diagOn, setDiagOn, diagInfo, diagClear, diagText } from './diag.js';
 import { net, NS, netSend, netOn, startNet, stopNet, setNet, netUrl, netEnabled } from './net.js';
 import { loadConditions, lastConditions, windChill, dirName, sunInfo } from './imgw.js';
 import { loadMeteo, lastMeteo, nowRow, next as meteoNext, bsp, BSP_LVL, wmo } from './meteo.js';
@@ -71,12 +72,14 @@ const dualTransport = {
   async send(text, t = 0) {
     mark(text, 'radio'); mark(text, 'net');
     let ok = false;
-    if (S.connected) { try { await sendChannel(text); ok = true; } catch { /* spróbuj internetem */ } }
-    if (await netSend(text, myName(), t)) ok = true;
+    let r = 0, n = 0, er = null;
+    if (S.connected) { try { await sendChannel(text); ok = true; r = 1; } catch (e) { er = e.message; /* spróbuj internetem */ } }
+    if (await netSend(text, myName(), t)) { ok = true; n = 1; }
+    dlog('out', { raw: text, r, n, ble: S.connected ? 1 : 0, net: NS.state, er });
     if (!ok) throw new Error(S.connected ? 'Nie wysłano' : 'Brak radia i internetu');
   },
   netReady: () => netOn(),
-  async sendNet(text) { mark(text, 'net'); if (!(await netSend(text, myName()))) throw new Error('Brak internetu'); },   // tylko internet (częsta pozycja)
+  async sendNet(text) { mark(text, 'net'); const ok = await netSend(text, myName()); dlog('out', { raw: text, n: ok ? 1 : 0, only: 'net' }); if (!ok) throw new Error('Brak internetu'); },   // tylko internet (częsta pozycja)
 };
 /* licznik „Kolejka” na pasku ratownika (makieta zatwierdzona 4.12.2026): meldunki + pełne zdjęcia + ślad bez internetu (jedna pozycja) */
 const qCount = () => (demo.on ? 0 : OB.q + OB.ph + (OB.trk ? 1 : 0));
@@ -111,14 +114,14 @@ function bridgeToRadio(text) { // kolejka do radia: odstęp 1,5 s, pozycje odrzu
   if (bridgeQ.length > 8) bridgeQ = bridgeQ.filter((x, i) => i < 4);
   bridgeQ.push(text);
   if (bridgeT) return;
-  const step = () => { const t = bridgeQ.shift(); if (!t) { bridgeT = null; return; } const h = heard.get(t) || {}; if (!h.radio && S.connected) { mark(t, 'radio'); sendChannel(t).catch(() => {}); } bridgeT = setTimeout(step, 1500); };
+  const step = () => { const t = bridgeQ.shift(); if (!t) { bridgeT = null; return; } const h = heard.get(t) || {}; if (!h.radio && S.connected) { mark(t, 'radio'); dlog('brg', { raw: t, q: bridgeQ.length }); sendChannel(t).catch((e) => dlog('brg', { raw: t, er: e.message })); } bridgeT = setTimeout(step, 1500); };
   step();
 }
 session.on('chmsg', (m) => {
   if (demo.on) return;
   const h = mark(m.text, 'radio');
   onText(m.from, m.text, m);
-  if (me.isCmd && !h.net && m.text.startsWith('§') && netOn()) { mark(m.text, 'net'); netSend(m.text, m.from); } // most: radio → internet
+  if (me.isCmd && !h.net && m.text.startsWith('§') && netOn()) { mark(m.text, 'net'); dlog('brg', { toNet: 1, raw: m.text }); netSend(m.text, m.from); } // most: radio → internet
 });
 net.on('text', ({ from, text, t }) => {
   if (demo.on) return;
@@ -128,7 +131,7 @@ net.on('text', ({ from, text, t }) => {
 });
 let netState = null;
 let netSig = '';
-net.on('change', () => { updTransport(); const sig = NS.state + ':' + (NS.peers || 0), ch = sig !== netSig; netSig = sig; if (NS.state !== netState || ch) { netState = NS.state; render(ch && setForce()); } });
+net.on('change', () => { dlog('net', { st: NS.state, peers: NS.peers, err: NS.err, room: !!NS.room }); updTransport(); const sig = NS.state + ':' + (NS.peers || 0), ch = sig !== netSig; netSig = sig; if (NS.state !== netState || ch) { netState = NS.state; render(ch && setForce()); } });
 session.on('change', () => { updTransport(); render(setForce()); });
 setTimeout(() => { startNet(channelCfg().secret); applyGroupChannel(); }, 0);
 /* klucz kanału z konta: gdy serwer ma inny niż zapisany w telefonie — przyjmij go (i wpisz do radia) */
@@ -138,7 +141,8 @@ async function applyGroupChannel() {
   if (c.secret === g.secret && c.name === g.name) return;
   try { await setChannelCfg(g.name, g.secret); startNet(g.secret); toast(`Kanał grupy: ${g.name}`, 2500); render(true); } catch (e) { toast(e.message, 4000); }
 }
-session.on('log', (m) => console.log('[radio]', m));
+session.on('log', (m) => { console.log('[radio]', m); dlog('ble', { m: String(m) }); });
+session.on('ready', () => dlog('ble', { ready: 1, name: radioName(), fw: S.dev?.version, sf: S.self?.sf }));
 session.on('ready', () => { RG.cur = undefined; pushSarVars(me.id, me.team).then(() => { if (A.action && A.preset) setSarVar('sar_preset', 1).catch(() => {}); }); });
 let varsAct = null;   // zmiana akcji (dołączenie, koniec) → radio dostaje sar_act przez Bluetooth
 sar.on('change', () => { const k = A.action && A.action.joined ? A.action.id + ':' + A.action.name : 0; if (k !== varsAct) { varsAct = k; pushSarVars(me.id, me.team); } });
@@ -266,6 +270,7 @@ window.addEventListener('deviceorientation', onOrient);
 let toastT = 0, toastN = 0;
 /* okienko komunikatu: u dowódcy pod menu, na mapie; kolejne komunikaty w czasie wyświetlania liczy „+N” */
 function toast(text, ms = 4000) {
+  dlog('toast', { text });
   const t = $('toast'); toastN = t.classList.contains('hidden') ? 0 : toastN + 1;
   t.innerHTML = `<span class="tx"></span>${toastN ? `<span class="tn">+${toastN}</span>` : ''}<button aria-label="Zamknij">✕</button>`;
   t.querySelector('.tx').textContent = text; t.querySelector('button').onclick = () => t.classList.add('hidden');
@@ -306,6 +311,7 @@ sar.on('sos', (m) => { toast(`SOS: ${label(m.id)}`, 10000); pushNote({ title: 'S
 
 /* ---------- ikony (obrys 24×24, jak na makiecie) ---------- */
 const IC = {
+  grid: '<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
   map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/>', msg: '<path d="M4 5h16v11H8l-4 4V5z"/>',
   pin: '<path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
@@ -430,13 +436,18 @@ async function lkpSearch() {
     res.querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => { const x = list[+b.dataset.i]; res.classList.add('hidden'); setLkp(+x.lat, +x.lon, 16); }));
   } catch { res.innerHTML = '<div class="t13 muted" style="padding:8px 10px">Wyszukiwanie adresu wymaga internetu. Współrzędne działają zawsze.</div>'; }
 }
-function go(s) { if (s === '@mapa') { const mm = store.get('mapMode', 'mapa'); s = MAPTABS.includes(dtab) || !MAPTABS.includes(mm) ? 'mapa' : mm; } if (me.isCmd && MAPTABS.includes(s)) store.set('mapMode', s); if (RP.on && s !== 'mapa') rpClose(); celFit = false; lkpFull = false; linePts = null; areaPts = null; splitPrev = null; TR.pick = ''; measPts = null; celAdd = false; presetMenu = false; if (layerDraw && $('sheet')) { $('sheet').remove(); layerDraw = null; } document.body.classList.remove('lyopen'); if (me.isCmd) { dtab = s; store.set('dtab', s); } else { screen = s; store.set('screen', s); } if (!(me.isCmd && map && MAPTABS.includes(render.key) && MAPTABS.includes(s))) destroyMap(); else { fitClues.k = clueSel; celFit = true; } render(true); }
+function go(s) { dlog('nav', { to: s, from: me.isCmd ? dtab : screen }); if (s === '@mapa') { const mm = store.get('mapMode', 'mapa'); s = MAPTABS.includes(dtab) || !MAPTABS.includes(mm) ? 'mapa' : mm; } if (me.isCmd && MAPTABS.includes(s)) store.set('mapMode', s); if (RP.on && s !== 'mapa') rpClose(); celFit = false; lkpFull = false; linePts = null; areaPts = null; splitPrev = null; TR.pick = ''; measPts = null; celAdd = false; presetMenu = false; if (layerDraw && $('sheet')) { $('sheet').remove(); layerDraw = null; } document.body.classList.remove('lyopen'); if (me.isCmd) { dtab = s; store.set('dtab', s); } else { screen = s; store.set('screen', s); } if (!(me.isCmd && map && MAPTABS.includes(render.key) && MAPTABS.includes(s))) destroyMap(); else { fitClues.k = clueSel; celFit = true; } render(true); }
 function renderTabs() {
   // pasek dolny tylko na mapie ratownika (podstrony mają przycisk „wstecz”, jak na makiecie)
+  if (ZC()) {   // dowódca na telefonie: pasek dolny jak u zastępcy
+    tabsEl.classList.remove('hidden');
+    tabsEl.innerHTML = TABS_ZC.map(([k, n, ic]) => `<button data-go="${k}" class="${k === dtab || (k === 'mapa' && MAPTABS.includes(dtab)) || (k === 'zmenu' && ['ustawienia', 'akcje', 'wywiad', 'warunki', 'zadania', 'zespoly', 'lacznosc', 'pulpit'].includes(dtab)) ? 'on' : ''}" style="position:relative">${svg(ic)}${n}${k === 'zpulpit' && attnItems().length ? `<span class="tabbadge">${attnItems().length}</span>` : ''}</button>`).join('');
+    return;
+  }
   if (me.isCmd) { tabsEl.classList.add('hidden'); return; }
   tabsEl.classList.remove('hidden');
   const nu = inboxUnread();
-  tabsEl.innerHTML = TABS_R.map(([k, n, ic]) => `<button data-go="${k}" class="${k === screen || (k === 'start' && ['ustawienia', 'slady'].includes(screen)) ? 'on' : ''}" style="position:relative">${svg(ic)}${n}${k === 'wiad' && nu ? `<span class="tabbadge">${nu}</span>` : ''}</button>`).join('');
+  tabsEl.innerHTML = (ZR() ? TABS_Z : TABS_R).map(([k, n, ic]) => `<button data-go="${k}" class="${k === screen || (k === 'start' && ['ustawienia', 'slady', 'meldunki', 'punkt'].includes(screen) && ZR()) || (k === 'start' && ['ustawienia', 'slady'].includes(screen)) ? 'on' : ''}" style="position:relative">${svg(ic)}${n}${k === 'wiad' && nu ? `<span class="tabbadge">${nu}</span>` : ''}</button>`).join('');
 }
 sar.on('inbox', () => { renderTabs(); if (!me.isCmd && screen === 'wiad') render(true); });
 tabsEl.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
@@ -489,6 +500,8 @@ function ensureMap(el) {
   if (map.getBearing) map.on('rotate', () => { const ic = document.getElementById('northIc'); if (ic) ic.style.transform = `rotate(${-map.getBearing()}deg)`; const b = ic && ic.closest('button'); if (b) b.classList.toggle('on', Math.abs(map.getBearing()) > 1 || map.gl.getPitch() > 1); });
   map.on('moveend', () => { if (me.isCmd && (drawPts || linePts || areaPts)) loadSnap(); if (!me.isCmd && visOn('sektory')) updateMap(); });   // ratownik: etykieta własnego sektora idzie za widokiem
   map.on('click', (e) => {
+    if (zDraw) { if (zDraw.length < ZDRAW_MAX) { zDraw.push({ lat: e.latlng.lat, lon: e.latlng.lng }); updateMap(); zDrawBar(); } return; }
+    if (ZR() && !me.isCmd) { const sc = sectorAt({ lat: e.latlng.lat, lon: e.latlng.lng }); if (sc) zSecSheet(sc.no); return; }
     if (tropMode && me.isCmd) { tropMode = false; tropSheet({ lat: e.latlng.lat, lon: e.latlng.lng }); }
     else if (pointMode && me.isCmd) { pointMode = false; const b = $('ptBtn'); if (b) b.classList.remove('on'); pointSheet(null, { lat: e.latlng.lat, lon: e.latlng.lng }); }
     else if (measPts && oneMap()) { measPts.push({ lat: e.latlng.lat, lon: e.latlng.lng }); updateMap(); renderMeas(); }
@@ -1201,6 +1214,12 @@ function updateMap() {
     L.polygon(drawPts.map((p) => [p.lat, p.lon]), { color: c, weight: 2, fillColor: cssv('--red'), fillOpacity: 0.15 }).addTo(layers);
     drawPts.forEach((p) => L.circleMarker([p.lat, p.lon], { radius: 7, color: '#fff', weight: 3, fillColor: cssv('--red'), fillOpacity: 1 }).addTo(layers));
   }
+  if (zDraw && zDraw.length) {   // zastępca / dowódca na telefonie: sektor rysowany palcem
+    const c = cssv('--acc');
+    (zDraw.length >= 3 ? L.polygon : L.polyline)(zDraw.map((p) => [p.lat, p.lon]), { color: c, weight: 3, fillColor: c, fillOpacity: 0.15, interactive: false }).addTo(layers);
+    zDraw.forEach((p) => L.circleMarker([p.lat, p.lon], { radius: 9, color: '#fff', weight: 3, fillColor: c, fillOpacity: 1, interactive: false }).addTo(layers));
+  }
+  if (me.isCmd && A.drafts.length) for (const d of A.drafts) L.polygon(d.points.map((p) => [p.lat, p.lon]), { color: '#ff9f1a', weight: 3, dashArray: '8 6', fillColor: '#ff9f1a', fillOpacity: 0.1, interactive: false }).addTo(layers).bindTooltip(`Projekt: ${esc(label(d.from))}`, { permanent: true, direction: 'center', className: 'seclab' });
   if (areaPts && areaPts.length) {   // obszar do automatycznego podziału i podgląd sektorów z czasem pracy
     const c = cssv('--text');
     if (splitPrev) splitPrev.forEach((q, i) => { const col = q.est && q.est.min > splitOpt.target * 1.5 ? MK.rd : q.est && q.est.min > splitOpt.target * 1.15 ? MK.am : MK.gr; L.polygon(q.points.map((p) => [p.lat, p.lon]), { color: col, weight: 2, fillColor: col, fillOpacity: 0.16, interactive: false }).addTo(layers).bindTooltip(`${i + 1} · ${q.est ? fmtMin(q.est.min) : '?'}`, { permanent: true, direction: 'center', className: 'seclab' }); });
@@ -1438,6 +1457,7 @@ function scrStart() {
     </div>${A.action && !me.isCmd ? wozLinkLines() : ''}${carLinkLine()}</div>
     ${offer}${action}
     <button class="menuitem" data-go="mapa">${svg(IC.map)}MAPA</button>
+${ZR() ? `<button class="menuitem" data-go="meldunki">${svg(IC.msg)}MELDUNKI</button><button class="menuitem" data-go="punkt">${svg(IC.pin)}PUNKTY</button>` : ''}
     <button class="menuitem" data-go="slady">${svg(IC.route)}MOJE ŚLADY</button>
     ${A.action ? `<button class="menuitem" data-chat>${svg(IC.route).replace(/<path[^>]*>/g, '')}CZAT${chatUnread() ? ` <span class="badge">${chatUnread()}</span>` : ''}</button>` : ''}
     ${A.action && !demo.full ? '' : `<button class="menuitem" id="fullDemoBtn">${svg(IC.map)}${demo.full ? 'ZAKOŃCZ DEMO AKCJI' : 'DEMO AKCJI (ĆWICZENIE)'}</button>`}
@@ -1688,8 +1708,31 @@ function settingsBody() {
     <div class="card"><div class="sec">Wygląd</div><div class="grid4" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[['auto', 'Auto (słońce)'], ['noc', 'Noc'], ['dzien', 'Dzień']].map(([k, n]) => `<button class="stbtn ${store.get('theme', 'auto') === k ? 'on' : ''}" style="font-size:13px" data-thm="${k}">${n}</button>`).join('')}</div></div>
     <div class="card"><div class="sec">Format współrzędnych</div><div class="grid2" style="gap:8px">${COORD_FMTS.map(([k, n, ex]) => `<button class="stbtn ${store.get('coordFmt', 'dd') === k ? 'on' : ''}" style="font-size:13px" data-cfmt="${k}">${n}<span class="t12 muted" style="display:block;font-weight:400">${ex}</span></button>`).join('')}</div>
       <div class="t12 muted">Tak aplikacja pokazuje współrzędne punktów, znalezisk i Twojej pozycji. Wpisywać można w każdym z tych formatów.</div></div>
+    ${diagCard()}
     <div class="t12 muted">MeSAR MVP · protokół 0.1 · transport tekstowy kanału</div>`;
 }
+function diagCard() {
+  const i = diagInfo(), d = (t) => (t ? new Date(t).toLocaleString('pl-PL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
+  return `<div class="card" id="diagCard"><div class="row between"><div class="sec">Dziennik diagnostyczny</div><label class="row" style="gap:6px"><input type="checkbox" id="diagOn" ${diagOn() ? 'checked' : ''}><span class="t13">zapisuj</span></label></div>
+    <div class="t13">${i.n} zdarzeń · ${(i.bytes / 1024).toFixed(0)} kB · od ${d(i.from)} do ${d(i.to)}</div>
+    <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn small acc" id="diagSave">Zapisz / wyślij plik</button><button class="btn small" id="diagCopy">Kopiuj</button><button class="btn small" id="diagClr">Wyczyść</button></div>
+    <div class="t12 muted">Ramki radia i internetu (odebrane i wysłane), Bluetooth, internet, polecenia, błędy, stan co minutę — do sprawdzenia, czy wszystko działa. Plik prześlij Claude. Bez klucza kanału i bez danych z SARIA.</div></div>`;
+}
+const diagHeader = () => ({ app: APP_VERSION, built: APP_BUILT, platform: window.Capacitor?.getPlatform?.() || 'web', role: me.isCmd ? 'dowodca' : isDeputy() ? 'zastepca' : 'ratownik', id: me.id, name: label(me.id), radio: S.connected ? radioName() : null, fw: S.dev?.version || null, act: A.action ? { id: A.action.id, name: A.action.name } : null, snap: diagSnap() });
+function diagSnap() {
+  const ms = [...A.members.values()].map((m) => ({ id: m.id, hrd: m.heard ? Date.now() - m.heard : null, rxR: m.rxRadio ? Date.now() - m.rxRadio : null, rxN: m.rxNet ? Date.now() - m.rxNet : null, st: m.status, sec: m.sector, bat: m.bat, pbat: m.pbat, hops: m.hops, snr: m.snr, sos: m.sos ? 1 : 0, tr: (m.track || []).length, via: m.posVia }));
+  return { scr: me.isCmd ? dtab : screen, act: A.action ? { id: A.action.id, name: A.action.name, joined: A.action.joined, iv: A.action.interval } : null, offered: A.offered ? A.offered.id : null, preset: A.preset || 0,
+    ble: { on: !!S.connected, name: S.connected ? radioName() : null, sf: S.self?.sf, fw: S.dev?.version, bat: battPct() }, net: { st: NS.state, peers: NS.peers, err: NS.err }, gps: { acc: pos.acc, src: pos.src, age: pos.at ? Date.now() - pos.at : null },
+    me: { id: me.id, team: me.team, sec: A.mySector, st: A.myStatus, perms: A.myPerms, appr: amApproved() }, deps: [...A.deputies], drafts: A.drafts.length, asks: A.permAsks.length,
+    n: { mem: A.members.size, sec: A.sectors.size, teams: A.teams.size, tasks: A.tasks.size, log: A.log.length, inbox: A.inbox.length, alarms: A.alarms.length, pend: A.pending.size, appr: A.approved.size, q: qCount() }, ms, air: +myAirPct().toFixed(2), demo: demo.on ? (demo.full ? 'full' : 1) : 0, vis: document.visibilityState };
+}
+let diagSig = '';
+setInterval(() => {   // zmiany stanu co 2 s, pełny obraz co minutę
+  const sig = JSON.stringify([A.action && A.action.id, A.action && A.action.joined, A.offered && A.offered.id, A.preset, !!S.connected, NS.state, NS.peers, me.id, me.team, A.mySector, A.myPerms, [...A.deputies], me.isCmd ? dtab : screen, amApproved(), document.visibilityState]);
+  if (sig !== diagSig) { diagSig = sig; dlog('st', { s: JSON.parse(sig) }); }
+}, 2000);
+setInterval(() => dlog('snap', diagSnap()), 60000);
+setTimeout(() => dlog('snap', { start: 1, ...diagHeader() }), 3000);
 /* Ustawienia dowódcy na szerokim ekranie: kategorie z lewej, karty w dwóch kolumnach (te same karty co na telefonie, tylko poukładane) */
 const SET_CATS = [
   ['radio', 'Radio i łączność', ['Radio', 'Ustawienia radia', 'Przekaźnik bazy', 'Łącze internetowe', 'Kanał akcji', 'Odbiornik dronów']],
@@ -1697,7 +1740,7 @@ const SET_CATS = [
   ['akcja', 'Akcja i alarmy', ['Reguły akcji', 'Powiadomienia i ekran', 'Czuwak', 'Pozycja', 'Przekazanie zmiany']],
   ['mapy', 'Mapy', ['Mapy', 'Własne warstwy', 'Format współrzędnych']],
   ['integ', 'SARIA i integracje', ['SARIA']],
-  ['app', 'Aplikacja i wygląd', ['Wygląd']],
+  ['app', 'Aplikacja i wygląd', ['Wygląd', 'Dziennik diagnostyczny']],
 ];
 function arrangeSettings() {
   const pad = app.querySelector('.scroll > .pad'); if (!pad || !me.isCmd || innerWidth < 900 || pad.dataset.arr) return;
@@ -1946,7 +1989,7 @@ function dHeader() {
   const act = A.action;
   const sub = dtab === 'mapa' && act ? `<span data-clock="${act.startedAt}">${fmtClock(Date.now() - act.startedAt)}</span> · ${S.self?.sf ? 'SF' + S.self.sf : 'SF6'} · ${esc(channelCfg().name)} · tryb akcji` : act && dtab !== 'wywiad' ? DSUB[dtab] || '' : DSUB[dtab] || 'brak akcji';
   return `<div class="dhead"><div class="row" style="gap:14px;min-width:0"><h1>${act ? `<button class="actname" id="actRename" title="Zmień nazwę akcji" aria-label="Zmień nazwę akcji: ${esc(act.name)}">${esc(act.name)} <span aria-hidden="true">✎</span></button>` : '[Nazwa akcji]'}</h1><span class="t13 muted" style="white-space:nowrap">${sub}</span>${pHead() ? pChips() : ''}</div>
-    <div class="row"><span id="hdrChips" class="row">${hdrChips()}</span>${A.action ? chatBtn() : ''}${themeBtn()}${innerWidth >= 900 && keysOn() ? '<button class="ibtn" id="keysBtn" aria-label="Skróty klawiszowe" title="Skróty klawiszowe (?)" style="font-weight:800;font-size:18px">?</button>' : ''}${innerWidth >= 900 ? '<button class="btn small" data-scrwin="mapa" style="min-height:44px" title="Otwórz ekran sztabu w drugim oknie (na telewizor)">Ekran sztabu</button>' : ''}${pHead() ? `<button class="btn small ${pEdit ? 'acc' : ''}" id="pEditBtn" style="min-height:44px">${pEdit ? 'Gotowe' : 'Edytuj układ'}</button>` : ''}<button class="ibtn" data-go="ustawienia" aria-label="Ustawienia">${svg(IC.gear)}</button><button class="btn small" id="sf9Btn" style="min-height:44px">${A.preset ? 'Wróć na SF6' : 'Tryb awaryjny SF9'}</button><button class="ibtn phonly" id="phMoreBtn" aria-label="Więcej: czat, ustawienia, tryb awaryjny" style="font-weight:800;font-size:20px">⋯</button><button class="btn acc small" id="apelBtn" style="min-height:44px;min-width:80px">Apel</button></div></div>
+    <div class="row"><span id="hdrChips" class="row">${hdrChips()}</span>${A.action ? chatBtn() : ''}${themeBtn()}${innerWidth >= 900 && keysOn() ? '<button class="ibtn" id="keysBtn" aria-label="Skróty klawiszowe" title="Skróty klawiszowe (?)" style="font-weight:800;font-size:18px">?</button>' : ''}${innerWidth >= 900 ? '<button class="btn small" data-scrwin="mapa" style="min-height:44px" title="Otwórz ekran sztabu w drugim oknie (na telewizor)">Ekran sztabu</button>' : ''}${pHead() ? `<button class="btn small ${pEdit ? 'acc' : ''}" id="pEditBtn" style="min-height:44px">${pEdit ? 'Gotowe' : 'Edytuj układ'}</button>` : ''}${PH() && deskView() ? '<button class="btn small acc" id="phViewBtn" style="min-height:44px">Widok telefonu</button>' : ''}<button class="ibtn" data-go="ustawienia" aria-label="Ustawienia">${svg(IC.gear)}</button><button class="btn small" id="sf9Btn" style="min-height:44px">${A.preset ? 'Wróć na SF6' : 'Tryb awaryjny SF9'}</button><button class="ibtn phonly" id="phMoreBtn" aria-label="Więcej: czat, ustawienia, tryb awaryjny" style="font-weight:800;font-size:20px">⋯</button><button class="btn acc small" id="apelBtn" style="min-height:44px;min-width:80px">Apel</button></div></div>
     <div class="dtabs">${DTABS.map(([k, n]) => `<button data-go="${k}" class="${dtab === k || (k === '@mapa' && MAPTABS.includes(dtab)) ? 'on' : ''}">${n}${k === 'dziennik' ? ` <span class="badge ${logUnacked() ? '' : 'hidden'}" data-railb="dziennik">${logUnacked()}</span>` : ''}</button>`).join('')}${statusPills()}</div>
     <div id="alarmBar">${alarmBar()}</div>`;
 }
@@ -2111,8 +2154,8 @@ function obsadaItem(m) {
   if (m.sos) return `<div class="ditem sos"><div class="col"><b>${esc(label(m.id))} · SOS</b><span class="s">${esc((SOS_REASON[m.sos.reason] || 'SOS').toLowerCase())} · ${shortAgo(Date.now() - m.sos.since)} temu</span></div>${m.sos.acked ? '<span class="t12 ok" style="font-weight:700">przyjęte</span>' : `<button class="btn sos small" style="font-size:13px;letter-spacing:0" data-ack="${m.id}:${m.sos.seq}">Przyjmij</button>`}</div>`;
   const lost = A.alarms.find((a) => a.kind === 'kontakt' && a.id === m.id);
   if (lost) return `<div class="ditem sos"><div class="col"><b>${esc(label(m.id))} · brak kontaktu</b><span class="s">${heardTxt(m)} cisza · ${bat2(m)}${lost.acked ? ' · przyjęte' : ''}</span></div><button class="btn small" style="font-size:12px;min-height:34px" data-call="${m.id}">Wywołaj</button></div>`;
-  if (isSilent(m)) return `<div class="ditem warn"><div class="col"><b>${esc(label(m.id))}${sec}</b><span class="s">${heardTxt(m)} bez sygnału · ${bat2(m)}${sigTxt(m) ? ' · ' + sigTxt(m) : ''}</span></div><span class="dot warn"></span></div>`;
-  return `<div class="ditem"><div class="col"><b>${esc(label(m.id))}${sec}</b><span class="s">${m.heard ? heardTxt(m) : 'nie słyszany'} · ${bat2(m)}${m.hops != null && m.rxRadio ? ' · ' + hopTxt(m.hops) : ''}${linkTxt(m) ? ' · ' + linkTxt(m) : ''}${sigTxt(m) ? ' · ' + sigTxt(m) : ''}</span></div><span class="dot ${m.heard ? '' : 'off'}"></span></div>`;
+  if (isSilent(m)) return `<div class="ditem warn"><div class="col"><b>${esc(label(m.id))}${A.deputies.has(m.id) ? ' <span class="ztag">ZASTĘPCA</span>' : ''}${sec}</b><span class="s">${heardTxt(m)} bez sygnału · ${bat2(m)}${sigTxt(m) ? ' · ' + sigTxt(m) : ''}</span></div><span class="dot warn"></span></div>`;
+  return `<div class="ditem"><div class="col"><b>${esc(label(m.id))}${A.deputies.has(m.id) ? ' <span class="ztag">ZASTĘPCA</span>' : ''}${sec}</b><span class="s">${m.heard ? heardTxt(m) : 'nie słyszany'} · ${bat2(m)}${m.hops != null && m.rxRadio ? ' · ' + hopTxt(m.hops) : ''}${linkTxt(m) ? ' · ' + linkTxt(m) : ''}${sigTxt(m) ? ' · ' + sigTxt(m) : ''}</span></div><span class="dot ${m.heard ? '' : 'off'}"></span></div>`;
 }
 const LOG_COL = ['#85B7EB', '#5DCAA5', '#ED93B1', '#AFA9EC', '#F0997B', '#97C459', '#FAC775', '#9FE1CB'];
 const LOG_SYS = ['akcja', 'apel', 'zatwierdzenie', 'kontakt', 'alarm', 'punkt'];
@@ -2154,7 +2197,7 @@ const droneListHtml = () => {
     + (pts.length ? `<div class="sec" style="margin-top:6px">Punkty · ${pts.length}</div><div class="list">${pts.map((p) => `<button class="ditem" data-ptedit="${p.no}" style="text-align:left"><div class="col"><b>${esc(p.name)}</b><span class="s">${esc(POINT_KIND[p.kind] || '')}${p.radius ? ' · ' + p.radius + ' m' : ''}</span></div><span class="sq" style="background:var(${POINT_COL[p.kind] || '--muted'})"></span></button>`).join('')}</div>` : '');
 };
 /* ---------- „Wymaga uwagi”: tylko to, co odbiega od normy, od najpilniejszego, z akcją jednym kliknięciem ---------- */
-const ATT_PRI = { sos: 0, kontakt: 1, gsos: 1, geo: 2, teren: 3, bezruch: 4, powrot: 5, praca: 6, bat: 7, zmeczenie: 8 };
+const ATT_PRI = { draft: 2, perm: 3, sos: 0, kontakt: 1, gsos: 1, geo: 2, teren: 3, bezruch: 4, powrot: 5, praca: 6, bat: 7, zmeczenie: 8 };
 function attnItems() {
   if (!me.isCmd || !A.action) return [];
   const out = [], n = Date.now(), at = (lat, lon) => (lat != null ? `${(+lat).toFixed(6)},${(+lon).toFixed(6)}` : '');
@@ -2171,6 +2214,8 @@ function attnItems() {
     else if (a.kind === 'gsos') out.push({ k: a.kind, id: a.id, col: 'var(--sos)', t: 'SOS od gościa', b: '', show: '' });
   }
   for (const { t, w } of tiredTeams().filter(({ t, w }) => !wtAcked.has(t.no + ':' + w.level))) out.push({ k: 'zmeczenie', id: t.no, col: 'var(--warn)', t: `${esc(t.name || teamName(t.no))}: długo w terenie`, b: `bez przerwy ${wtHm(w.cont)} · łącznie ${wtHm(w.total)}`, wt: t.no + ':' + w.level });
+  for (const d of A.drafts) { const c = d.points.reduce((o, p) => ({ lat: o.lat + p.lat / d.points.length, lon: o.lon + p.lon / d.points.length }), { lat: 0, lon: 0 }); out.push({ k: 'draft', id: d.from, col: 'var(--warn)', t: `Projekt sektora od ${esc(label(d.from))}`, b: `${d.points.length} narożników · ${hhmm(d.at)} · na mapie przerywana pomarańczowa linia`, show: at(c.lat, c.lon), draft: d.key }); }
+  for (const q of A.permAsks) out.push({ k: 'perm', id: q.id, col: 'var(--warn)', t: `${esc(label(q.id))} prosi o uprawnienie`, b: esc(PERM_LABEL[q.bit] || ''), perm: q.id + ':' + q.bit });
   return out.sort((a, b) => (ATT_PRI[a.k] ?? 9) - (ATT_PRI[b.k] ?? 9));
 }
 function attnHtml(compact = false) {
@@ -2181,8 +2226,10 @@ function attnHtml(compact = false) {
     x.call != null ? btn('Wywołaj', `data-call="${x.call}"`, true) : '',
     x.back != null ? btn('Wyślij: wróć', `data-attback="${x.back}"`, true) : '',
     x.warnTo != null ? btn('Ostrzeż', `data-attwarn="${x.warnTo}"`, true) : '',
-    x.show ? btn('Pokaż', `data-attshow="${x.show}"`, x.call == null && x.back == null && x.warnTo == null) : '',
-    x.wt ? btn('Wiem', `data-wtack="${x.wt}"`) : x.k !== 'sos' ? btn('Wiem', `data-alack="${x.k}:${x.id}"`) : '',
+    x.draft ? btn('Zatwierdź', `data-dfok="${x.draft}"`, true) + btn('Odrzuć', `data-dfno="${x.draft}"`) : '',
+    x.perm ? btn('Nadaj', `data-pmok="${x.perm}"`, true) + btn('Odmów', `data-pmno="${x.perm}"`) : '',
+    x.show ? btn('Pokaż', `data-attshow="${x.show}"`, x.call == null && x.back == null && x.warnTo == null && !x.draft) : '',
+    x.wt ? btn('Wiem', `data-wtack="${x.wt}"`) : x.k !== 'sos' && !x.draft && !x.perm ? btn('Wiem', `data-alack="${x.k}:${x.id}"`) : '',
   ].join('')}</div></div>`).join('');
 }
 const apelTxt = (list) => (A.apel ? `Ostatni apel ${hhmm(A.apel.at)} · ${A.apel.replies.size}/${list.filter((m) => m.heard).length} odpowiedzi` : 'Apel: jeszcze nie było');
@@ -2231,6 +2278,13 @@ function teamRow(t) {
     <td class="t13 ${lost ? 'bad' : ''}">${lost ? esc(label(lost.id)) + ': BRAK KONTAKTU' : esc(t.comment || '')}</td>
     <td><button class="btn small" data-tedit="${t.no}">Edycja</button></td></tr>`;
 }
+/* zastępca dowódcy na komputerze: lista zastępców, nadanie roli */
+function deputyCard() {
+  const deps = [...A.deputies], cand = membersList().filter((m) => m.id && !A.deputies.has(m.id));
+  return `<div class="card" style="grid-column:1/3"><div class="row between" style="flex-wrap:wrap;gap:8px"><div class="sec">Zastępca dowódcy</div>
+    <span class="row" style="gap:6px">${cand.length ? `<select id="zDepSel" aria-label="Ratownik">${cand.map((m) => `<option value="${m.id}">${esc(label(m.id))} · nr ${m.id}</option>`).join('')}</select><button class="btn small acc" id="zDepAdd">Ustaw jako zastępcę</button>` : ''}</span></div>
+    ${deps.length ? `<div class="row" style="flex-wrap:wrap;gap:8px">${deps.map(([id, p]) => `<button class="btn small" data-zdep="${id}"><span class="ztag">ZASTĘPCA</span> ${esc(label(id))} · ${permCount(p)}/${PERM_LABEL.length} ✎</button>`).join('')}</div>` : '<div class="t13 muted">Brak. Zastępca pracuje na telefonie — najpierw ustal przez radio, potem nadaj uprawnienia. Jego polecenia wykonuje ten komputer; projekty sektorów trafiają do „Wymaga uwagi”.</div>'}</div>`;
+}
 function scrZespoly() {
   const teams = teamList(), free = freeRescuers();
   const freeSec = [...A.sectors.values()].filter((s) => !s.team);
@@ -2239,6 +2293,7 @@ function scrZespoly() {
   return `${dHeader()}<div class="dgrid" style="grid-template-columns:minmax(0,1fr) minmax(0,2fr);grid-template-rows:auto auto 1fr">
     ${zesBar()}
     ${A.pending.size || extTab === 'zgl' ? approvalCard() : ''}
+    ${A.action ? deputyCard() : ''}
     ${extTab === 'lok' ? locatorCard() : extTab === 'gos' ? guestsCard() : extTab === 'ekr' ? screensCard() : extTab === 'pak' ? packCard() : extTab === 'trk' ? extCard() : ''}
     <div class="card" style="grid-column:1/3"><div class="row between" style="flex-wrap:wrap"><div class="row" style="gap:12px"><div class="sec">Zespoły · ${teams.length} · osób ${persons}</div><button class="btn acc small" id="teamAdd">+ Nowy zespół</button></div>
         <div class="row" style="gap:6px;flex-wrap:wrap"><span class="t13 muted">Alarm braku kontaktu po</span>${[5, 10, 15, 20, 30].map((v) => `<button class="chipsel ${watchMin() === v ? 'on' : ''}" data-watch="${v}">${v} min</button>`).join('')}</div></div>
@@ -4212,11 +4267,208 @@ function renderSos() {
   holdButton($('sosCancel'), 3000, () => act(() => cancelSos()));
 }
 
+/* ---------- ZASTĘPCA DOWÓDCY i dowódca na telefonie ----------
+ * Zastępca (ratownik z uprawnieniami od dowódcy) i dowódca na telefonie mają ten sam układ: Pulpit · Mapa · Obsada.
+ * Zastępca wysyła polecenia do dowódcy (deputyOp → ramka POLECENIE), dowódca wykonuje je od razu. Kafelki bez uprawnienia mają kłódkę. */
+const deskView = () => store.get('deskView', false);
+const ZC = () => me.isCmd && PH() && !deskView();
+const ZR = () => !me.isCmd && isDeputy();
+const TABS_Z = [['zpulpit', 'Pulpit', IC.grid], ['mapa', 'Mapa', IC.map], ['zobsada', 'Obsada', RIC.lud], ['wiad', 'Wiadomości', IC.inbox], ['start', 'Menu', IC.menu]];
+const TABS_ZC = [['zpulpit', 'Pulpit', IC.grid], ['mapa', 'Mapa', IC.map], ['zobsada', 'Obsada', RIC.lud], ['dziennik', 'Dziennik', IC.inbox], ['zmenu', 'Menu', IC.menu]];
+const permCount = (p) => PERM_LABEL.filter((_, i) => p & (1 << i)).length;
+const zTag = () => `<span class="ztag ${me.isCmd ? 'cmd' : ''}">${me.isCmd ? 'DOWÓDCA' : 'ZASTĘPCA'}</span>`;
+function zHead(title) {
+  const a = A.action;
+  return `<div class="hdr"><div class="col" style="min-width:0;flex:1"><div class="row" style="gap:8px">${zTag()}<span class="t12 muted">${a ? `<span data-clock="${a.startedAt}">${fmtClock(Date.now() - a.startedAt)}</span>${A.preset ? ' · <b class="bad">SF9</b>' : ''}` : 'brak akcji'}</span></div><div class="t20" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${title || (a ? esc(a.name) : 'Brak akcji')}</div></div>${me.isCmd && A.action ? chatBtn() : ''}</div>`;
+}
+/* osoby czekające na zatwierdzenie: dowódca ma własną listę, zastępca widzi zgłoszenia (HELLO) i zatwierdzenia z eteru */
+const zPending = () => me.isCmd ? [...A.pending.keys()].filter((id) => !isApproved(id)).map((id) => A.members.get(id) || { id }) : [...A.members.values()].filter((m) => m.id && m.id !== me.id && m.wantsIn && !m.okAt);
+const lockAttr = (bit) => `data-zask="${bit}" aria-label="Brak uprawnienia — poproś dowódcę"`;
+function zTile(id, ic, t, s, bit, attrs = '') {
+  const ok = bit == null || can(bit), off = !A.action && id !== 'obsada' && id !== 'tv' && id !== 'desk';
+  return `<button class="ztile ${ok ? '' : 'lock'}" ${ok ? `data-zt="${id}" ${attrs}` : lockAttr(bit)} ${off && ok ? 'disabled' : ''}>${svg(ic)}<b>${t}${ok ? '' : ' 🔒'}</b><span>${s}</span></button>`;
+}
+function zAttn() {
+  const out = [];
+  if (me.isCmd) out.push(attnHtml(true));
+  else {
+    for (const m of A.members.values()) if (m.id && m.sos) out.push(`<div class="attn" style="border-left-color:var(--sos)"><b>SOS · ${esc(label(m.id))}</b><span>${esc((SOS_REASON[m.sos.reason] || 'SOS').toLowerCase())} · ${shortAgo(Date.now() - m.sos.since)} temu${m.sos.acked ? ' · przyjęte' : ''}</span></div>`);
+    const p = zPending();
+    if (p.length) out.push(`<div class="attn" style="border-left-color:var(--warn)"><b>Czekają na zatwierdzenie · ${p.length}</b>${p.map((m) => `<div class="row between"><span>${esc(label(m.id))} · nr ${m.id}</span>${can(PERM.APPROVE) ? `<button class="btn small acc" data-zok="${m.id}">Zatwierdź</button>` : ''}</div>`).join('')}</div>`);
+    if (!out.length) out.push(A.action ? '<div class="note-ok">Wszystko w normie.</div>' : '');
+  }
+  return out.join('');
+}
+function scrZPulpit() {
+  const a = A.action, n = me.isCmd ? attnItems().length : zPending().length + [...A.members.values()].filter((m) => m.id && m.sos).length;
+  const secs = A.sectors.size, people = membersList().filter((m) => m.id).length;
+  const tiles = [
+    zTile('obsada', RIC.lud, 'Obsada', `${people} os. · ${zPending().length} czeka`, null),
+    zTile('sektory', RIC.sek, 'Sektory', `${secs} · przydział, status`, null),
+    zTile('rysuj', IC.pin, '+ Sektor palcem', can(PERM.DRAW_DIRECT) ? 'od razu do zespołów' : 'projekt dla dowódcy', PERM.DRAW),
+    zTile('zadanie', IC.route, 'Zadanie', 'dla zespołu w sektorze', PERM.TASK),
+    zTile('wiad', IC.msg, 'Wiadomość', 'do wszystkich', PERM.MSG),
+    zTile('apel', IC.inbox, 'Apel', A.apel ? `ostatni ${hhmm(A.apel.at)}` : 'sprawdź obecność', PERM.MSG),
+  ];
+  if (!me.isCmd) tiles.push(zTile('meld', IC.msg, 'Meldunki', 'mój status i meldunek', null));
+  if (me.isCmd) tiles.push(
+    `<button class="ztile" id="sf9Btn" ${a ? '' : 'disabled'}>${svg(IC.warn)}<b>${A.preset ? 'Wróć na SF6' : 'Tryb SF9'}</b><span>${A.preset ? 'teraz tryb awaryjny' : 'awaryjny, większy zasięg'}</span></button>`,
+    zTile('tv', IC.map, 'Ekrany TV', 'ekran sztabu, telewizory', null),
+    `<button class="ztile bad" id="endBtn" ${a ? '' : 'disabled'}>${svg(IC.warn)}<b>Zakończ akcję</b><span>dla wszystkich</span></button>`,
+    zTile('desk', IC.gear, 'Widok komputera', 'pełny pulpit dowódcy', null));
+  const perms = me.isCmd ? '' : `<div class="t12 muted">Twoje uprawnienia: ${permCount(A.myPerms)} z ${PERM_LABEL.length}. Kafelek z kłódką — dotknij, żeby poprosić dowódcę.</div>`;
+  return `${zHead()}<div class="scroll"><div class="pad">
+    ${a ? '' : `<div class="card"><div class="t13 muted">${me.isCmd ? 'Nie ma akcji. Nową akcję założysz w Menu → Wywiad.' : 'Akcja się skończyła.'}</div></div>`}
+    ${a ? `<div class="sec">Wymaga uwagi · ${n}</div><div class="list" id="zattn">${zAttn()}</div>` : ''}
+    <div class="zgrid">${tiles.join('')}</div>${perms}
+  </div></div>`;
+}
+function zMemberRow(m) {
+  const L = linkOf(m), tm = teamOf(m.id), sec = m.sector || (tm ? (teamSectors(tm)[0] || {}).no : 0);
+  const pend = zPending().some((x) => x.id === m.id), dep = me.isCmd && A.deputies.has(m.id);
+  const btns = [
+    pend && can(PERM.APPROVE) ? `<button class="btn small acc" data-zok="${m.id}">Zatwierdź</button>` : '',
+    me.isCmd && m.heard ? `<button class="btn small" data-zping="${m.id}">Ping</button>` : '',
+    me.isCmd && A.action ? `<button class="btn small ${dep ? 'on' : ''}" data-zdep="${m.id}">${dep ? 'Zastępca ✎' : 'Zastępca'}</button>` : '',
+  ].join('');
+  return `<div class="ditem ${m.sos ? 'sos' : ''}"><div class="col" style="min-width:0"><b>${esc(label(m.id))}${dep ? ' <span class="ztag">ZASTĘPCA</span>' : ''}${pend ? ' <span class="chip warn" style="font-size:11px">czeka</span>' : ''}</b>
+    <span class="s">${tm ? esc(teamName(tm)) : 'bez zespołu'}${sec ? ' · ' + esc(secName(sec)) : ''} · ${m.heard ? heardTxt(m) : 'nie słyszany'} · ${bat2(m)}</span></div>
+    <div class="row" style="gap:6px;flex-wrap:nowrap"><span class="lk ${L.radio}" title="radio"><span class="d"></span>R</span><span class="lk ${L.net}" title="internet"><span class="d"></span>I</span>${btns}</div></div>`;
+}
+function linkOf(m) { const n = Date.now(), f = (t, lim) => (!t ? 'off' : n - t < lim ? 'ok' : n - t < lim * 3 ? 'warn' : 'off'); return { radio: f(m.rxRadio, 3 * 60e3), net: f(m.rxNet, 70e3) }; }
+function scrZObsada() {
+  const list = membersList().filter((m) => m.id && m.id !== me.id), p = zPending();
+  const deps = me.isCmd ? [...A.deputies] : [];
+  return `${zHead('Obsada · ' + list.length)}<div class="scroll"><div class="pad">
+    ${p.length ? `<div class="sec">Czekają na zatwierdzenie · ${p.length}</div><div class="list">${p.map((m) => `<div class="ditem"><div class="col"><b>${esc(label(m.id))}</b><span class="s">nr ${m.id}</span></div>${can(PERM.APPROVE) ? `<button class="btn small acc" data-zok="${m.id}">Zatwierdź</button>` : lockBtn(PERM.APPROVE)}</div>`).join('')}</div>` : ''}
+    ${deps.length ? `<div class="sec">Zastępcy</div><div class="list">${deps.map(([id, pm]) => `<button class="ditem" data-zdep="${id}" style="text-align:left"><div class="col"><b>${esc(label(id))} <span class="ztag">ZASTĘPCA</span></b><span class="s">uprawnienia ${permCount(pm)} z ${PERM_LABEL.length}</span></div><span class="t13">✎</span></button>`).join('')}</div>` : ''}
+    <div class="sec">W akcji</div><div class="list">${list.map(zMemberRow).join('') || '<div class="t13 muted">Nikt jeszcze nie nadaje</div>'}</div>
+    ${me.isCmd ? '<div class="t12 muted">Zastępca: najpierw ustal przez radio, potem nadaj uprawnienia. Ping sprawdza zasięg radia (odpowiada samo radio).</div>' : ''}
+  </div></div>`;
+}
+const lockBtn = (bit) => `<button class="btn small" ${lockAttr(bit)}>🔒</button>`;
+function scrZMenu() {
+  const it = (go, ic, t) => `<button class="menuitem" data-go="${go}">${svg(ic)}${t}</button>`;
+  return `${zHead('Menu')}<div class="scroll"><div class="pad">
+    ${it('wywiad', IC.route, A.action ? 'WYWIAD' : 'NOWA AKCJA · WYWIAD')}${it('zespoly', RIC.lud, 'ZESPOŁY')}${it('sektory', RIC.sek, 'SEKTORY')}${it('zadania', IC.msg, 'ZADANIA')}${it('lacznosc', IC.inbox, 'ŁĄCZNOŚĆ')}${it('akcje', IC.map, 'AKCJE · ARCHIWUM')}${it('ustawienia', IC.gear, 'USTAWIENIA')}
+    <button class="menuitem" data-zt="tv">${svg(IC.map)}EKRANY TV</button>
+    <button class="menuitem" data-zt="desk">${svg(IC.gear)}WIDOK KOMPUTERA</button>
+    <div class="t12 muted" style="text-align:center">MeSAR ${esc(APP_VERSION)}${APP_BUILT ? ' · ' + esc(APP_BUILT) : ''}</div>
+  </div></div>`;
+}
+/* arkusz sektora: przydział zespołu, status, zadanie */
+function zSecList() {
+  const l = [...A.sectors.values()].sort((a, b) => a.no - b.no);
+  openSheet(`<div class="row between"><div class="t17">Sektory · ${l.length}</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+    <div class="list">${l.map((x) => `<button class="ditem" data-zsec="${x.no}" style="text-align:left;border-left:4px solid ${secCol(x.status)}"><div class="col"><b>${esc(secName(x.no))}</b><span class="s">${x.team ? esc(teamName(x.team)) : 'bez zespołu'} · ${(SECTOR_STATUS[x.status] || '').toLowerCase()}${A.tasks.get(x.no)?.sentAt ? ' · zadanie wysłane' : ''}</span></div><span>›</span></button>`).join('') || '<div class="t13 muted">Brak sektorów. Narysuj palcem na mapie.</div>'}</div>`,
+    (el, close) => el.querySelectorAll('[data-zsec]').forEach((b) => (b.onclick = () => { close(); zSecSheet(+b.dataset.zsec); })));
+}
+function zSecSheet(no) {
+  const s = A.sectors.get(no); if (!s) return;
+  const t = A.tasks.get(no) || {}, d = t.due ? new Date(t.due) : null;
+  const teams = teamList();
+  openSheet(`<div class="row between"><div class="t17">${esc(secName(no))}</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+    <div class="sec">Zespół</div>${can(PERM.ASSIGN) ? `<div class="row"><select id="zTeam" class="grow"><option value="0">bez zespołu</option>${teams.map((x) => `<option value="${x.no}" ${x.no === s.team ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select><button class="btn acc small" id="zTeamOk">Przydziel</button></div>` : `<div class="row between"><span>${s.team ? esc(teamName(s.team)) : 'bez zespołu'}</span>${lockBtn(PERM.ASSIGN)}</div>`}
+    <div class="sec">Status</div>${can(PERM.STATUS) ? `<div class="grid2" style="gap:8px">${SECTOR_STATUS.map((n, i) => `<button class="stbtn ${s.status === i ? 'on' : ''}" style="font-size:13px" data-zst="${i}">${n}</button>`).join('')}</div>` : `<div class="row between"><span>${esc(SECTOR_STATUS[s.status] || '')}</span>${lockBtn(PERM.STATUS)}</div>`}
+    <div class="sec">Zadanie</div>${can(PERM.TASK) ? `<select id="zKind">${TASK_KIND.map((n, i) => `<option value="${i}" ${t.kind === i ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      <input id="zGoal" maxlength="18" placeholder="cel, np. potok i szałas" value="${esc(t.goal || '')}" aria-label="Cel zadania (do 18 znaków)">
+      <div class="row"><label class="t13 muted" for="zDue">Powrót</label><input id="zDue" type="time" value="${d ? String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') : ''}" class="grow"><select id="zPrio" aria-label="Priorytet"><option value="1" ${t.prio === 1 ? 'selected' : ''}>pilne</option><option value="2" ${t.prio !== 1 && t.prio !== 3 ? 'selected' : ''}>zwykłe</option><option value="3" ${t.prio === 3 ? 'selected' : ''}>niskie</option></select></div>
+      <button class="btn acc" id="zTaskOk">Wyślij zadanie</button>${t.sentAt ? `<div class="t12 muted">Wysłane ${hhmm(t.sentAt)} · potwierdzeń ${(t.acks || []).length}</div>` : ''}` : `<div class="row between"><span class="t13 muted">${t.sentAt ? 'wysłane ' + hhmm(t.sentAt) : 'brak'}</span>${lockBtn(PERM.TASK)}</div>`}
+    ${me.isCmd ? '' : '<div class="t12 muted">Polecenia idą do dowódcy — on je wysyła do zespołów.</div>'}`,
+    (el, close) => {
+      const run = (op, msg) => act(async () => { await deputyOp(op); toast(msg, 2200); close(); });
+      el.querySelector('#zTeamOk')?.addEventListener('click', () => run({ op: 2, no, team: +el.querySelector('#zTeam').value }, 'Przydział wysłany'));
+      el.querySelectorAll('[data-zst]').forEach((b) => (b.onclick = () => run({ op: 3, no, status: +b.dataset.zst }, 'Status wysłany')));
+      el.querySelector('#zTaskOk')?.addEventListener('click', () => { const tm = el.querySelector('#zDue').value; const [h, m] = tm ? tm.split(':').map(Number) : [null, 0]; run({ op: 4, no, kind: +el.querySelector('#zKind').value, prio: +el.querySelector('#zPrio').value, dueH: h, dueM: m, goal: el.querySelector('#zGoal').value.trim() }, 'Zadanie wysłane'); });
+      zBindLocks(el);
+    });
+}
+function zMsgSheet() {
+  openSheet(`<div class="row between"><div class="t17">Wiadomość do wszystkich</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+    <input id="zMsg" maxlength="24" placeholder="np. zbiórka przy bazie" aria-label="Wiadomość do wszystkich">
+    <button class="btn acc" id="zMsgOk">Wyślij</button>${me.isCmd ? '' : '<div class="t12 muted">Pójdzie od dowódcy do wszystkich radiów i telefonów.</div>'}`,
+    (el, close) => { const i = el.querySelector('#zMsg'); setTimeout(() => i.focus(), 50); el.querySelector('#zMsgOk').onclick = () => { const v = i.value.trim(); if (!v) return; act(async () => { await deputyOp({ op: 5, text: v }); toast('Wysłano', 2000); close(); }); }; });
+}
+/* nadanie i edycja uprawnień zastępcy (dowódca: komputer i telefon) */
+function permSheet(id) {
+  let p = A.deputies.get(id) ?? PERM_DEFAULT;
+  const box = () => PERM_LABEL.map((n, i) => `<label class="row permrow"><input type="checkbox" data-pb="${i}" ${p & (1 << i) ? 'checked' : ''}><span>${n}${PERM_DEFAULT & (1 << i) ? '' : ' <span class="t12 muted">· poza domyślnymi</span>'}</span></label>`).join('');
+  openSheet(`<div class="row between"><div class="t17">Zastępca: ${esc(label(id))}</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+    <div class="t13 muted">Najpierw ustal przez radio. Polecenia zastępcy wykonuje Twoja aplikacja — w dzienniku widać, kto co zlecił.</div>
+    <div class="row" style="gap:6px"><button class="btn small" data-pset="def">Domyślne</button><button class="btn small" data-pset="all">Wszystkie</button></div>
+    <div class="col" id="pBox" style="gap:4px">${box()}</div>
+    <button class="btn acc" id="pOk">${A.deputies.has(id) ? 'Zapisz uprawnienia' : 'Ustaw jako zastępcę'}</button>
+    ${A.deputies.has(id) ? '<button class="btn" id="pOff">Odbierz rolę zastępcy</button>' : ''}`,
+    (el, close) => {
+      const sync = () => el.querySelectorAll('[data-pb]').forEach((c) => (c.onchange = () => { const b = 1 << +c.dataset.pb; p = c.checked ? p | b : p & ~b; }));
+      sync();
+      el.querySelectorAll('[data-pset]').forEach((b) => (b.onclick = () => { p = b.dataset.pset === 'all' ? ALL_PERMS : PERM_DEFAULT; el.querySelector('#pBox').innerHTML = box(); sync(); }));
+      el.querySelector('#pOk').onclick = () => act(async () => { if (!p) return toast('Zaznacz co najmniej jedno uprawnienie'); await grantDeputy(id, p); toast(`${label(id)}: zastępca`, 2000); close(); });
+      el.querySelector('#pOff')?.addEventListener('click', () => act(async () => { await grantDeputy(id, 0); close(); }));
+    });
+}
+function zBindLocks(root) {
+  root.querySelectorAll('[data-zask]').forEach((b) => (b.onclick = async (e) => {
+    e.stopPropagation(); const bit = +b.dataset.zask;
+    if (!A.action) return;
+    if (!await askConfirm(`Nie masz uprawnienia: ${PERM_LABEL[bit]}.\n\nPoprosić dowódcę? (Najlepiej uprzedź go przez radio.)`)) return;
+    act(async () => { await deputyOp({ op: 8, bit }); toast('Prośba wysłana do dowódcy', 2500); });
+  }));
+}
+/* rysowanie sektora palcem: dotknięcia mapy = narożniki (3–10) */
+let zDraw = null;
+const ZDRAW_MAX = 10;
+function zDrawStart() { zDraw = []; if ((me.isCmd ? dtab : screen) !== 'mapa') go(me.isCmd ? 'mapa' : 'mapa'); if (ZC()) phSetFull(true); setTimeout(zDrawBar, 80); }
+function zDrawStop() { zDraw = null; $('zdrawBar')?.remove(); updateMap(); }
+function zDrawBar() {
+  if (!zDraw) return;
+  let el = $('zdrawBar'); if (!el) { el = document.createElement('div'); el.id = 'zdrawBar'; el.className = 'zdrawbar'; document.body.appendChild(el); }
+  const n = zDraw.length, direct = can(PERM.DRAW_DIRECT);
+  el.innerHTML = `<div class="t13"><b>Sektor palcem</b> · dotknij mapy w narożnikach · ${n}/${ZDRAW_MAX}</div>
+    <div class="row" style="gap:6px"><button class="btn small" id="zdUndo" ${n ? '' : 'disabled'}>Cofnij</button><button class="btn small" id="zdNo">Anuluj</button><button class="btn acc small grow" id="zdOk" ${n >= 3 ? '' : 'disabled'}>${direct ? 'Wyślij do zespołów' : 'Wyślij projekt do dowódcy'}</button></div>`;
+  $('zdUndo').onclick = () => { zDraw.pop(); updateMap(); zDrawBar(); };
+  $('zdNo').onclick = zDrawStop;
+  $('zdOk').onclick = () => { const pts = zDraw.slice(); act(async () => { await deputyOp({ op: 7, points: pts }); zDrawStop(); toast(direct ? 'Sektor wysłany do zespołów' : 'Projekt wysłany — czeka na dowódcę', 2800); }); };
+}
+function inPoly(pt, poly) { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a.lat > pt.lat) !== (b.lat > pt.lat) && pt.lon < ((b.lon - a.lon) * (pt.lat - a.lat)) / (b.lat - a.lat) + a.lon) c = !c; } return c; }
+const sectorAt = (pt) => [...A.sectors.values()].reverse().find((s) => s.points && s.points.length >= 3 && inPoly(pt, s.points));
+function zBindAttn() {
+  app.querySelectorAll('[data-dfok]').forEach((b) => (b.onclick = () => act(async () => { const no = await approveDraft(b.dataset.dfok); if (no) toast(`Projekt zatwierdzony → ${secName(no)}`, 2500); })));
+  app.querySelectorAll('[data-dfno]').forEach((b) => (b.onclick = () => rejectDraft(b.dataset.dfno)));
+  app.querySelectorAll('[data-pmok]').forEach((b) => (b.onclick = () => { const [id, bit] = b.dataset.pmok.split(':').map(Number); act(() => grantDeputy(id, (A.deputies.get(id) || 0) | (1 << bit))); }));
+  app.querySelectorAll('[data-pmno]').forEach((b) => (b.onclick = () => { const [id, bit] = b.dataset.pmno.split(':').map(Number); A.permAsks = A.permAsks.filter((x) => !(x.id === id && x.bit === bit)); render(true); }));
+}
+function zBind() {
+  app.querySelectorAll('[data-zt]').forEach((b) => (b.onclick = () => {
+    const k = b.dataset.zt;
+    if (k === 'obsada') go('zobsada');
+    else if (k === 'sektory' || k === 'zadanie') zSecList();
+    else if (k === 'rysuj') zDrawStart();
+    else if (k === 'wiad') zMsgSheet();
+    else if (k === 'apel') askConfirm('Ogłosić apel? Każde radio odpowie automatycznie.').then((ok) => ok && act(async () => { await deputyOp({ op: 6 }); toast('Apel ogłoszony', 2000); }));
+    else if (k === 'meld') go('meldunki');
+    else if (k === 'tv') { if (me.isCmd) { extTab = 'ekr'; go('zespoly'); } }
+    else if (k === 'desk') { store.set('deskView', true); phSetFull(false); go('mapa'); }
+  }));
+  app.querySelectorAll('[data-zok]').forEach((b) => (b.onclick = () => act(async () => { await deputyOp({ op: 1, id: +b.dataset.zok }); toast(me.isCmd ? 'Zatwierdzono' : 'Wysłano do dowódcy', 2000); })));
+  app.querySelectorAll('[data-zping]').forEach((b) => (b.onclick = () => act(async () => { await ping(+b.dataset.zping); toast('Ping wysłany', 1500); })));
+  app.querySelectorAll('[data-zdep]').forEach((b) => (b.onclick = () => permSheet(+b.dataset.zdep)));
+  if ($('zDepAdd')) $('zDepAdd').onclick = () => permSheet(+$('zDepSel').value);
+  zBindAttn();
+  zBindLocks(app);
+  if ($('phViewBtn')) $('phViewBtn').onclick = () => { store.set('deskView', false); go('zpulpit'); };
+}
+
 /* ---------- render ---------- */
-const SCR_R = { mapa: scrMapaR, meldunki: scrMeldunki, wiad: scrWiad, punkt: scrPunkt, start: scrStart, ustawienia: scrUstawienia, slady: scrSlady };
-const SCR_D = { warunki: scrWarunki, wywiad: scrWywiad, mapa: scrMapaD, zespoly: scrZespoly, lacznosc: scrLacznosc, sektory: scrSektory, cele: scrCele, teren: scrTeren, zadania: scrZadania, znaleziska: scrZnaleziska, pokrycie: scrPokrycie, dziennik: scrDziennik, pulpit: scrPulpit, akcje: scrAkcje, ustawienia: scrDUst };
+const SCR_R = { mapa: scrMapaR, meldunki: scrMeldunki, wiad: scrWiad, punkt: scrPunkt, start: scrStart, ustawienia: scrUstawienia, slady: scrSlady, zpulpit: scrZPulpit, zobsada: scrZObsada };
+const SCR_D = { zpulpit: scrZPulpit, zobsada: scrZObsada, zmenu: scrZMenu, warunki: scrWarunki, wywiad: scrWywiad, mapa: scrMapaD, zespoly: scrZespoly, lacznosc: scrLacznosc, sektory: scrSektory, cele: scrCele, teren: scrTeren, zadania: scrZadania, znaleziska: scrZnaleziska, pokrycie: scrPokrycie, dziennik: scrDziennik, pulpit: scrPulpit, akcje: scrAkcje, ustawienia: scrDUst };
 let lastFull = 0, sosShown = false;
 function render(force) {
+  if (!me.isCmd && !ZR() && ['zpulpit', 'zobsada'].includes(screen)) screen = 'mapa';
+  if (me.isCmd && !ZC() && ['zpulpit', 'zobsada', 'zmenu'].includes(dtab)) dtab = 'mapa';
+  if (ZC() && dtab === 'mapa' && !phFull) phFull = true;
+  if (zDraw && (me.isCmd ? dtab : screen) !== 'mapa') zDrawStop();
+  document.body.classList.toggle('zc', ZC()); document.body.classList.toggle('zr', ZR());
   document.body.classList.toggle('cmdph', PH()); document.body.classList.toggle('phfull', PH() && phFull);
   applyTheme(); renderTabs();
   if (chatOpen && !A.action) { chatOpen = false; renderChat(); }
@@ -4310,10 +4562,16 @@ function bindAlarm() {
   app.querySelectorAll('[data-attback]').forEach((b) => (b.onclick = () => act(async () => { const id = +b.dataset.attback; await broadcast(cutText(`${label(id)} wróć do sektora`)); toast(`Wysłano: ${label(id)} wróć do sektora`, 2500); })));
   app.querySelectorAll('[data-attwarn]').forEach((b) => (b.onclick = () => act(async () => { const id = +b.dataset.attwarn; await broadcast(cutText(`${label(id)} uwaga stok`)); ackAlarm('teren', id); toast(`Ostrzeżono ${label(id)}`, 2500); })));
   app.querySelectorAll('[data-call]').forEach((b) => (b.onclick = () => act(async () => { const n = label(+b.dataset.call); await broadcast(cutText(`${n} odezwij`)); ackAlarm('kontakt', +b.dataset.call); toast(`Wywołano ${n}`, 2000); })));
+  zBindAttn();
   app.querySelectorAll('[data-tsel]').forEach((b) => (b.onclick = () => { taskSel = +b.dataset.tsel; taskDraft = null; if (dtab !== 'zadania') go('zadania'); else render(true); }));
 }
 function bindAcks() { app.querySelectorAll('[data-ack]').forEach((b) => (b.onclick = () => { const [id, s] = b.dataset.ack.split(':').map(Number); act(() => ack(id, s)); })); }
 function bind() {
+  zBind();
+  if ($('diagOn')) $('diagOn').onchange = (e) => { setDiagOn(e.target.checked); };
+  if ($('diagSave')) $('diagSave').onclick = () => act(async () => { const ts = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, ''); await saveFile(`MeSAR-diag-${me.isCmd ? 'dowodca' : 'nr' + me.id}-${ts}.jsonl`, diagText(diagHeader()), 'application/x-ndjson'); });
+  if ($('diagCopy')) $('diagCopy').onclick = () => act(async () => { await navigator.clipboard.writeText(diagText(diagHeader())); toast('Skopiowano dziennik diagnostyczny', 2000); });
+  if ($('diagClr')) $('diagClr').onclick = async () => { if (await askConfirm('Wyczyścić dziennik diagnostyczny?')) { diagClear(); render(true); } };
   app.querySelectorAll('[data-rulec]').forEach((i) => (i.onchange = () => setRules({ [i.dataset.rulec]: i.checked })));
   app.querySelectorAll('[data-watchmin]').forEach((i) => (i.onchange = () => { const v = Math.max(2, Math.min(60, +i.value || 10)); i.value = v; setWatchMin(v); }));
   if ($('rulesReset')) $('rulesReset').onclick = () => { store.set('rules', {}); setWatchMin(10); render(true); toast('Przywrócono domyślne reguły', 2500); };

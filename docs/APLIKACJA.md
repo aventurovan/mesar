@@ -745,7 +745,7 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 
 - Nowa akcja (Wywiad → „Utwórz akcję”): gdy zostały sektory / zespoły z archiwum albo poprzedniej akcji — pola „przy starcie usuń: sektory (N) · zespoły (N, osób M)”, **domyślnie zaznaczone**. Odznaczone = zostają w nowej akcji (sektory idą radiem po starcie).
 
-## Zastępca dowódcy na telefonie — makieta 6.12.2026 (czeka na akceptację)
+## Zastępca dowódcy na telefonie — zrobione 6.12.2026 (makiety zaakceptowane)
 - Ustalenia: na telefonie dowodzi **zastępca**; część rzeczy robi równolegle z dowódcą po jego zgodzie (ustnie przez krótkofalówkę) — dowódca nadaje uprawnienia na komputerze. Rysowanie sektora palcem na telefonie (też w trakcie wyjazdu).
 - Makieta: docs/makiety/zastepca-telefon.png (6 ekranów: Pulpit, Mapa, Sektor palcem, Obsada, Sektor: przydział i zadanie, Uprawnienia).
 - **Ekrany TV także na telefonie** (dowódca/zastępca) — decyzja 6.12.2026; rozbudowa, gdy będzie RPi i serwer lokalny w bazie.
@@ -753,6 +753,21 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - Zaakceptowane 6.12.2026: domyślne uprawnienia jak w makiecie; sektor z telefonu bez uprawnienia „od razu do zespołów” idzie do dowódcy jako projekt do zatwierdzenia.
 - Komputer dowódcy (Full HD): docs/makiety/zastepca-uprawnienia-komputer.png — Zespoły: osoba z oznaczeniem ZASTĘPCA, karta uprawnień (Wszystkie / Domyślne / Odbierz rolę), karta „Do zatwierdzenia” (projekt sektora: Zatwierdź i wyślij / Popraw / Odrzuć; prośba o uprawnienie: Nadaj / Odmów).
 - Tylko na komputerze: edycja/dzielenie/łączenie sektorów, wywiad i profil, kręgi, pokrycie, warstwy, 3D, ekrany TV, goście, archiwum, raport i GPX, ustawienia przekaźników i radia bazy.
+- **Zrobione 6.12.2026 (aplikacja, bez firmware):**
+  - Ramki NADAJ 0x18 (dowódca → ratownik: uprawnienia) i POLECENIE 0x17 (zastępca → dowódca), opis w PROTOKOL-SAR.md. Polecenia wykonuje aplikacja dowódcy jako nr 0 — radia i telefony słuchają tylko dowódcy. Polecenie bez uprawnienia: wpis w dzienniku i ponowne NADAJ z aktualnymi uprawnieniami.
+  - Ratownik po NADAJ: pasek Pulpit · Mapa · Obsada · Wiadomości · Menu (Meldunki i Punkty w Menu). Kafelki bez uprawnienia z kłódką — dotknięcie wysyła prośbę do dowódcy. Dotknięcie sektora na mapie: przydział, status, zadanie. Uprawnienia 0 = zwykły ratownik.
+  - Sektor palcem: 3–10 narożników; z uprawnieniem „od razu do zespołów” sektor idzie od dowódcy do wszystkich, bez niego projekt czeka u dowódcy w „Wymaga uwagi” (przerywana pomarańczowa linia na mapie, Zatwierdź / Odrzuć). „Popraw” — jeszcze nie (dowódca może zatwierdzić i poprawić w Sektorach).
+  - Dowódca na telefonie (szerokość < 900 px): Pulpit (Wymaga uwagi, kafelki, SF9, Zakończ akcję, Ekrany TV, Widok komputera) · Mapa (pełna) · Obsada (zatwierdzanie, ping, „Zastępca” → uprawnienia) · Dziennik · Menu. „Widok komputera” zapamiętuje `deskView`; powrót przyciskiem „Widok telefonu” w nagłówku.
+  - Komputer: Zespoły → karta „Zastępca dowódcy” (ustaw, edytuj, odbierz), znaczek ZASTĘPCA w Obsadzie, projekty i prośby w „Wymaga uwagi”.
+  - Zastępca widzi czekających na zatwierdzenie z HELLO z flagą „niezatwierdzony” i APPROVE z eteru.
+  - Test: app/tests/zastepca_test.py.
+
+## Dziennik diagnostyczny — 6.12.2026
+- Moduł app/www/js/diag.js, na każdym urządzeniu (komputer dowódcy, telefony). Ustawienia → „Dziennik diagnostyczny”: zapisuj (wł./wył.), „Zapisz / wyślij plik” (iOS: arkusz udostępniania), „Kopiuj”, „Wyczyść”.
+- Pamięć: localStorage `mesar.diag`, do 25 000 zdarzeń / ok. 3,8 MB, najstarsze odpadają.
+- Plik `MeSAR-diag-<dowodca|nrN>-<RRRRMMDDGGMM>.jsonl`: linia 1 `hdr` (wersja, platforma, rola, nr, radio, fw, akcja, pełny obraz stanu), dalej po jednym zdarzeniu `{t, k, ...}`.
+- Rodzaje `k`: rx / rxerr (ramka odebrana: via, snr, hops, raw, dup, pola; POS skrócone), tx (ramka wysłana, raw), out (droga: r=radio, n=internet), retry, brg (most dowódcy radio↔internet), ble (log sesji, zmienne sar_*), net, dz (wpis Dziennika akcji), toast, nav, st (zmiana stanu co 2 s), snap (pełny stan co 60 s: członkowie, świeżość R/I, kolejka, GPS), op (polecenie zastępcy), err (błędy JS).
+- Bez klucza kanału i bez danych z SARIA.
 
 ## Do następnego wydania firmware (zbiorczo)
 
