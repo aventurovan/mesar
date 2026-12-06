@@ -1218,7 +1218,7 @@ function updateMap() {
     const c = cssv('--acc');
     (zDraw.length >= 3 ? L.polygon : L.polyline)(zDraw.map((p) => [p.lat, p.lon]), { color: c, weight: 3, fillColor: c, fillOpacity: 0.15, interactive: false }).addTo(layers);
     zDraw.forEach((p, i) => L.marker([p.lat, p.lon], { draggable: true, keyboard: false, icon: L.divIcon({ className: '', html: `<div class="zpt" style="background:${c}">${i + 1}</div>`, iconSize: [30, 30], iconAnchor: [15, 15] }) })
-      .on('dragend', (e) => { const ll = e.target.getLatLng(); if (zDraw && zDraw[i]) { zDraw[i] = { lat: ll.lat, lon: ll.lng }; updateMap(); } }).on('click', (e) => L.DomEvent.stop(e)).addTo(layers));
+      .on('dragend', (e) => { const ll = e.target.getLatLng(); if (zDraw && zDraw[i]) { zDraw[i] = { lat: ll.lat, lon: ll.lng }; updateMap(); zDrawBar(); } }).on('click', (e) => L.DomEvent.stop(e)).addTo(layers));
   }
   if (me.isCmd && A.drafts.length) for (const d of A.drafts.filter((x) => x.key !== zDrawDraft)) L.polygon(d.points.map((p) => [p.lat, p.lon]), { color: '#ff9f1a', weight: 3, dashArray: '8 6', fillColor: '#ff9f1a', fillOpacity: 0.1, interactive: false }).addTo(layers).bindTooltip(`Projekt: ${esc(label(d.from))}`, { permanent: true, direction: 'center', className: 'seclab' });
   if (areaPts && areaPts.length) {   // obszar do automatycznego podziału i podgląd sektorów z czasem pracy
@@ -2736,6 +2736,10 @@ function teamSheet(no) {
 /* ---------- dowódca: Sektory (rysowanie i edycja) ---------- */
 let edit = null; // {status, team}
 let genZone = null, genN = 6;
+/* Wzorzec rozmiaru sektora (standard szkoleń SAR, np. NASAR / Alpine Rescue / ASRC): sektor = obszar, który jeden zespół
+ * przeszuka w 4–6 h, ok. 0,25 mi² = 0,4 km² = 40 ha. Powyżej 2× wzorca podpowiadamy podział. Kręgi odległości: ISRID (isrid.js). */
+const SEG_HA = 40;
+const segHint = (ha) => ha > SEG_HA * 2 ? `<div class="t12 bad" style="margin-top:4px">Duży sektor — wzorzec to ok. ${SEG_HA} ha (zespół w 4–6 h). Rozważ podział.</div>` : `<div class="t12 muted" style="margin-top:4px">Wzorzec: ok. ${SEG_HA} ha na zespół (4–6 h).</div>`;
 function areaHa(pts) {
   if (!pts || pts.length < 3) return 0;
   const lat0 = pts[0].lat * Math.PI / 180, k = 111320;
@@ -2782,7 +2786,7 @@ function secPopup(no, ll, mode = '') {
   const sub = mode === 'team' ? `<div class="row" style="flex-wrap:wrap;gap:6px">${[...teamList().map((x) => [x.no, x.name]), [0, 'Nikt']].map(([n, nm]) => `<button class="chipsel ${(s.team || 0) === n ? 'on' : ''}" data-spt="${n}">${esc(nm)}</button>`).join('')}</div>`
     : mode === 'st' ? `<div class="row" style="flex-wrap:wrap;gap:6px">${SECTOR_STATUS.map((n, i) => `<button class="chipsel ${s.status === i ? 'on' : ''}" data-sps="${i}"><span class="sq" style="background:${secCol(i)};display:inline-block;margin-right:4px"></span>${n}</button>`).join('')}</div>` : '';
   const html = `<div class="secpop-in"><div class="row between"><b style="font-size:17px">${esc(secName(no))}</b><span class="chip" style="border-color:${secCol(s.status)}">${esc((SECTOR_STATUS[s.status] || '').toLowerCase())}</span></div>
-    <div class="spgrid"><span>Powierzchnia</span><b>${areaHa(s.points).toFixed(2)} ha</b><span>Zespół</span><b>${s.team ? esc(teamName(s.team)) : 'nie przydzielony'}</b><span>Pokrycie śladem</span><b>${pct}%${s.pct ? ` · raport ${s.pct}%` : ''}</b><span>Zadanie</span><b>${t ? esc((TASK_KIND[t.kind] || '') + ' · ' + tst) : 'brak'}</b>${t && t.due ? `<span>Powrót</span><b>${hhmm(t.due)}</b>` : ''}</div>
+    <div class="spgrid"><span>Powierzchnia</span><b>${areaHa(s.points).toFixed(2)} ha${areaHa(s.points) > SEG_HA * 2 ? ' <span class="bad" title="Wzorzec ok. 40 ha na zespół (4–6 h)">· duży</span>' : ''}</b><span>Zespół</span><b>${s.team ? esc(teamName(s.team)) : 'nie przydzielony'}</b><span>Pokrycie śladem</span><b>${pct}%${s.pct ? ` · raport ${s.pct}%` : ''}</b><span>Zadanie</span><b>${t ? esc((TASK_KIND[t.kind] || '') + ' · ' + tst) : 'brak'}</b>${t && t.due ? `<span>Powrót</span><b>${hhmm(t.due)}</b>` : ''}</div>
     <div class="grid2" style="gap:6px"><button class="btn small ${mode === 'team' ? 'on' : 'acc'}" data-sp="team">Przydziel zespół</button><button class="btn small" data-sp="task">Zadanie</button><button class="btn small ${mode === 'st' ? 'on' : ''}" data-sp="st">Status ▾</button><button class="btn small" data-sp="edit">Edytuj kształt</button><button class="btn small" data-sp="ns">Podziel</button><button class="btn small" data-sp="merge">Połącz</button><button class="btn small" data-sp="pok">Pokaż pokrycie</button><button class="btn small" data-sp="more">Więcej…</button></div>
     ${sub}</div>`;
   const pop = L.popup({ className: 'secpop', maxWidth: 340, minWidth: 280, autoPanPadding: [20, 70] }).setLatLng(ll).setContent(html); map.openPopup(pop);
@@ -3266,7 +3270,7 @@ function renderSide() {
   const pts = drawing ? drawPts : s.points;
   if (!edit) edit = { status: drawing ? 0 : s.status, team: drawing ? 0 : s.team || 0 };
   el.innerHTML = `<div class="field"><label>Nazwa</label><input value="${secName(no)}" readonly></div>
-    <div class="row"><div class="kpi grow"><span>Powierzchnia</span><b>${areaHa(pts).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} ha</b></div><div class="kpi grow"><span>Punkty</span><b>${pts.length} / ${SEC_MAX}</b></div></div>
+    <div class="row"><div class="kpi grow"><span>Powierzchnia</span><b>${areaHa(pts).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} ha</b></div><div class="kpi grow"><span>Punkty</span><b>${pts.length} / ${SEC_MAX}</b></div></div>${pts.length >= 3 ? segHint(areaHa(pts)) : ''}
     ${pts.length >= 3 ? (() => { const ppl = teamSize(edit.team), e = sectorEst(pts, ppl); return `<div class="kpi"><span>Szacunkowy czas przeszukania (${ppl} os. co ${splitOpt.spacing} m)</span><b>${estTxt(e)}</b>${e && e.min != null ? `<span class="t12 muted">${esc(e.main)} · śr. stok ${Math.round(e.slope)}°${e.water > 0.05 ? ' · woda/bagno ' + fmtArea(e.water) : ''}${e.known ? '' : ' · bez pokrycia terenu'}</span>` : ''}</div>`; })() : ''}
     <div class="sec">Status</div>
     <div class="grid2" style="gap:8px">${SECTOR_STATUS.map((n, i) => `<button class="statbtn ${edit.status === i ? 'on' : ''}" data-edst="${i}"><span class="sq" style="background:${secCol(i)}"></span>${n}</button>`).join('')}</div>
@@ -4434,7 +4438,7 @@ function zDrawBar() {
   if (!zDraw) return;
   let el = $('zdrawBar'); if (!el) { el = document.createElement('div'); el.id = 'zdrawBar'; el.className = 'zdrawbar'; document.body.appendChild(el); }
   const n = zDraw.length, direct = can(PERM.DRAW_DIRECT), dr = zDrawDraft && A.drafts.find((x) => x.key === zDrawDraft);
-  el.innerHTML = `<div class="t13"><b>${dr ? `Poprawa projektu od ${esc(label(dr.from))}` : 'Sektor palcem'}</b> · dotknij mapy, by dodać narożnik, przeciągnij, by przesunąć · ${n}/${ZDRAW_MAX}</div>
+  el.innerHTML = `<div class="t13"><b>${dr ? `Poprawa projektu od ${esc(label(dr.from))}` : 'Sektor palcem'}</b> · dotknij mapy, by dodać narożnik, przeciągnij, by przesunąć · ${n}/${ZDRAW_MAX}${n >= 3 ? ` · <b>${areaHa(zDraw).toFixed(1)} ha</b>` : ''}</div>${n >= 3 ? segHint(areaHa(zDraw)) : ''}
     <div class="row" style="gap:6px"><button class="btn small" id="zdUndo" ${n ? '' : 'disabled'}>Cofnij</button><button class="btn small" id="zdNo">Anuluj</button><button class="btn acc small grow" id="zdOk" ${n >= 3 ? '' : 'disabled'}>${dr ? 'Zatwierdź i wyślij' : direct ? 'Wyślij do zespołów' : 'Wyślij projekt do dowódcy'}</button></div>`;
   $('zdUndo').onclick = () => { zDraw.pop(); updateMap(); zDrawBar(); };
   $('zdNo').onclick = zDrawStop;

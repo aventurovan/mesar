@@ -47,9 +47,12 @@ Stan na 30.11.2026.
 
 ## Do ustalenia z OSP
 - ~~Konfiguracja RX2 bramek SOiA~~ — ustalone 6.12.2026: tryb SF9 na 869,432 MHz nie przeszkadza SOiA (potwierdził Paweł).
-- Które stałe punkty zostają repeaterami SF6.
+- Które stałe punkty zostają repeaterami SF6 — chodzi o RPT sieci SF6 Południe, na które wgrywamy MeSAR RPT (sar channel, tryb SF9); pozostałe przekazują ruch jak zwykle.
 - ~~Wywiad: jakie pola i profile osób zaginionych~~ — ustalone 6.12.2026: pola wywiadu i profile osób zaginionych bierzemy z SARIA (MeSAR ich nie definiuje).
-- Promienie pokrycia i rozmiary sektorów używane przez grupę.
+- ~~Promienie pokrycia i rozmiary sektorów~~ — 6.12.2026 przyjęty standard światowy (do korekty przez grupę):
+  - **Promienie:** pierścienie odległości ISRID (R. Koester, „Lost Person Behavior”) — 25/50/75/95% odnalezionych, według profilu osoby i terenu (Beskidy = góry strefy umiarkowanej); w aplikacji: warstwa „Kręgi ISRID”, app/www/js/isrid.js.
+  - **Sektor:** obszar dla jednego zespołu na 4–6 h, ok. 0,25 mi² = 0,4 km² = **40 ha** (szkolenia SAR w USA: NASAR, Alpine Rescue, ASRC). W aplikacji: podpowiedź przy rysowaniu i „duży” powyżej 80 ha (stała SEG_HA w app.js).
+  - Granice sektorów po elementach widocznych w terenie (drogi, potoki, grzbiety), nie prostokąty.
 - Szczegóły aplikacji dowódcy.
 
 ## Uczestnicy akcji i dostęp (ustalenia 1.12.2026, zbudowane)
