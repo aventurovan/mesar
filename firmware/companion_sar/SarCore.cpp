@@ -151,7 +151,7 @@ bool SarCore::setVar(const char* name, const char* value, bool& ok) {
     return true;   // nic do zapisania we flashu
   }
   else if (strcmp(name, "sar_act") == 0) {   // „numer[,interwał s]”, 0 = telefon nie jest w akcji
-    if (v <= 0) { if (_action) { _action = false; event("Telefon poza akcją"); logAdd(1, "Telefon poza akcją"); } if (_preset) setPreset(0, "koniec akcji"); return true; }
+    if (v <= 0) { if (_action) { _action = false; clearAction(); event("Koniec akcji"); logAdd(1, "Koniec akcji (telefon)"); } if (_preset) setPreset(0, "koniec akcji"); return true; }
     const char* c = strchr(value, ','); int iv = c ? atoi(c + 1) : 0;
     joinFromPhone((uint16_t) v, iv > 0 && iv < 256 ? (uint8_t) iv : 0);
     return true;
@@ -170,6 +170,12 @@ int SarCore::listVars(char* dest, int max) {
   return n < 0 ? 0 : n >= max ? max - 1 : n;   // snprintf zwraca długość bez obcięcia — nie wolno wyjść poza bufor
 }
 
+// 0.12.3: koniec akcji — sektor, obrys, zespół, zadanie, nazwa i dziennik znikają (radio jest czyste przed następną akcją)
+void SarCore::clearAction() {
+  _sector = 0; _poly_cnt = 0; _poly_no = 0; _outside = false; _out_hits = 0; _team = 0; _team_name[0] = 0;
+  _task_no = 0; _task[0] = 0; _task_goal[0] = 0; _task_acked = false; _act_name[0] = 0; _sos.on = false; _rep.on = false;
+  _msg_n = 0; _local_ms = 0; save();
+}
 void SarCore::joinFromPhone(uint16_t aid, uint8_t iv) {
   bool fresh = !_action || aid != _action_id;
   if (fresh && !_pb_ok && (_action_id != aid || (_base_lat == 0 && _base_lon == 0))) return;   // bez punktu bazowego pozycje byłyby liczone od zera — czekamy na sar_base albo ramkę AKCJA
@@ -459,7 +465,7 @@ void SarCore::onFrame(const uint8_t* f, int n, float snr, bool local) {
       if (dl < 12) return;
       uint16_t aid = d[0] | (d[1] << 8);
       uint8_t flags = d[11];
-      if (flags & 2) { if (_action && aid == _action_id) { _action = false; event("Akcja zakończona"); logAdd(1, "Akcja zakończona"); if (_preset) setPreset(0, "koniec akcji"); } return; }
+      if (flags & 2) { if (_action && aid == _action_id) { _action = false; clearAction(); event("Akcja zakończona"); logAdd(1, "Dowódca zakończył akcję"); if (_preset) setPreset(0, "koniec akcji"); } return; }
       bool fresh = !_action || aid != _action_id;
       _action = true; _action_id = aid; _base_lat = r32(d + 2); _base_lon = r32(d + 6); _interval = d[10] ? d[10] : 60;
       _action_heard = millis();
@@ -486,8 +492,8 @@ void SarCore::onFrame(const uint8_t* f, int n, float snr, bool local) {
         char ev[48]; snprintf(ev, sizeof(ev), "Zadanie S-%02d · %s", d[0], t); event(ev);
       }
       break;
-    case sar::NAME:   // 0.10.1: nazwa akcji od dowódcy (radiem albo z telefonu)
-      if (from == 0 && dl > 0) { int k = dl < (int) sizeof(_act_name) - 1 ? dl : (int) sizeof(_act_name) - 1; memcpy(_act_name, d, k); _act_name[k] = 0; }
+    case sar::NAME:   // 0.10.1: nazwa akcji od dowódcy; 0.12.3: najpierw numer akcji (u16) — nazwa innej akcji nie nadpisuje bieżącej
+      if (from == 0 && dl > 2 && _action && (uint16_t)(d[0] | (d[1] << 8)) == _action_id) { int k = dl - 2 < (int) sizeof(_act_name) - 1 ? dl - 2 : (int) sizeof(_act_name) - 1; memcpy(_act_name, d + 2, k); _act_name[k] = 0; }
       break;
     case sar::PRESET:   // 0.10.0: dowódca przełącza preset: 0 = SF6, 1 = SF9; d[1] = za ile sekund (wszyscy razem)
       if (from == 0 && dl >= 2 && d[0] <= 1 && d[0] != _preset) { _sw_to = d[0]; _sw_at = millis() + (unsigned long)(d[1] ? d[1] : 10) * 1000UL; char t[40]; snprintf(t, sizeof(t), "Przełączenie na %s za %d s", d[0] ? "SF9" : "SF6", d[1] ? d[1] : 10); event(t); logAdd(1, t); }

@@ -736,6 +736,13 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - Objaw (film z M1): „Przydział: sektor 3”, chwilę później „Akcja z telefonu — dołączono” i „Brak sektora”. Telefon wysyła zespół/sektor zaraz po połączeniu, często przed `sar_act`; dołączenie do akcji kasowało sektor i dziennik.
 - Teraz dołączenie (z telefonu albo z ramki AKCJA w eterze) nie kasuje sektora, zespołu, nazwy ani dziennika, jeśli w ostatnich 2 min przyszła ramka od telefonu (`sar_frame`).
 
+## Koniec akcji czyści wszystko — firmware 0.12.3 (6.12.2026)
+- Ratownik po ramce AKCJA-koniec (radiem albo internetem): sektory, zespoły, zadania, obsada, punkty, meldunki w toku i Wiadomości znikają, wylogowanie z akcji, ekran startowy; jeden wpis „Dowódca zakończył akcję” z prawdziwą drogą (radio / internet — wcześniej zawsze „radio”). Kopia „Wróć do akcji” kasowana. Radio dostaje `sar_act:0`.
+- Ratownik, który przegapił koniec akcji, a dostaje ogłoszenie NOWEJ akcji od dowódcy: stara akcja kończy się tak samo („Poprzednia akcja zakończona — dowódca prowadzi nową”), nowa jest do dołączenia.
+- Dowódca po „Zakończ akcję” (archiwum zapisane wcześniej): zespoły razem z osobami, sektory, zadania, obsada, zatwierdzenia i dziennik znikają — nowa akcja od zera.
+- Ramka NAZWA ma numer akcji (u16 + nazwa) — nazwa nowej akcji nie trafia do starej. Radio 0.12.3 czyta nowy układ.
+- Radio (0.12.3): koniec akcji (ramka albo `sar_act:0`) czyści sektor, obrys, zespół, zadanie, nazwę i dziennik.
+
 ## Do następnego wydania firmware (zbiorczo)
 
 ## Regiony (scope) MeshCore — ustalenia 5.12.2026

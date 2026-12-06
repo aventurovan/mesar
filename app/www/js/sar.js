@@ -317,6 +317,12 @@ export async function endAction() {
     A.offered = { ...act, back: true };
     A.log = []; A.gaps = []; A.sectors.clear(); A.teams.clear(); A.tasks.clear(); A.members.clear(); A.drones.clear(); A.alarms = []; A.mySector = 0; me.team = 0; A.inbox = []; saveInbox(); A.myApproval = null; A.clueMeta = {};
   }
+  if (me.isCmd) {
+    /* dowódca kończy akcję (6.12.2026): archiwum jest już zapisane — zespoły (z osobami), sektory, zadania, obsada i dziennik znikają,
+     * żeby nowa akcja zaczynała się od zera (wcześniej zespoły zostawały na mapie i trzeba było je usuwać ręcznie) */
+    A.log = []; A.gaps = []; A.sectors.clear(); A.teams.clear(); A.tasks.clear(); A.members.clear(); A.drones.clear(); A.alarms = [];
+    A.approved.clear(); A.pending.clear(); A.clueMeta = {}; for (const t of taskTimers.values()) clearTimeout(t); taskTimers.clear(); keepMe();
+  }
   A.points.clear();
   A.action = null; A.mySos = null; changed();
 }
@@ -459,7 +465,7 @@ export function renameAction(name) { if (!A.action) return; A.action.name = name
 let nameAt = 0;
 export async function sendName(force = false) {
   if (!me.isCmd || !A.action || !A.action.name || (!force && now() - nameAt < 60e3)) return;
-  nameAt = now(); await tx({ type: T.NAME, name: A.action.name });
+  nameAt = now(); await tx({ type: T.NAME, action: A.action.id, name: A.action.name });
 }
 /** dowódca usuwa osobę z akcji: odebranie dostępu (ramka ZATWIERDZENIE „nie”), wypisanie z zespołu, zniknięcie z mapy i obsady.
  * Telefon ratownika dostaje „Dowódca odebrał Ci dostęp do akcji”; gdy znów się zgłosi — trafi do oczekujących. */
@@ -711,9 +717,9 @@ export function onText(fromName, text, meta = {}) {
   if (seen.has(key)) { inboxVia(key, meta.via); const d = A.action && A.members.get(f.id); if (d) d[meta.via === 'net' ? 'rxNet' : 'rxRadio'] = now(); return true; }   // ta sama ramka drugą drogą: ta droga też żyje
   seen.add(key); if (seen.size > 3000) seen.clear();
   if (meta.via === 'net' && !me.isCmd) sar.emit('netFrame', f);   // 0.12.0: ramka doszła internetem — aplikacja przekaże ją radiu przez Bluetooth
-  if (f.type === T.NAME && !A.action && A.offered && f.id === 0 && f.name) { A.offered.name = f.name; changed(); return true; }
+  if (f.type === T.NAME && !A.action && A.offered && f.id === 0 && f.name && f.action === A.offered.id) { A.offered.name = f.name; changed(); return true; }
   if (f.type === T.ACTION) { if (A.action && f.id === 0 && !me.isCmd && !(f.flags & ACTION_FLAG.END)) followPreset(!!(f.flags & ACTION_FLAG.SF9));
-    if (A.action && f.id === 0 && !me.isCmd) { const c = member(0); c.heard = now(); if (meta.via === 'net') c.rxNet = now(); else { c.rxRadio = now(); c.snr = meta.snr ?? c.snr; c.hops = meta.hops ?? c.hops; } } return onAction(f), true; }   // puls dowódcy = kontakt z wozem
+    if (A.action && f.id === 0 && !me.isCmd) { const c = member(0); c.heard = now(); if (meta.via === 'net') c.rxNet = now(); else { c.rxRadio = now(); c.snr = meta.snr ?? c.snr; c.hops = meta.hops ?? c.hops; } } return onAction(f, meta), true; }   // puls dowódcy = kontakt z wozem
   if (!A.action) return true;
   const m = member(f.id);
   // przerwa w łączności (do mapy „gdzie brakowało radia”): ostatnia pozycja przed ciszą i pierwsza po niej
@@ -790,7 +796,7 @@ export function onText(fromName, text, meta = {}) {
       break;
     }
     case T.PRESET: if (f.id === 0) followPreset(f.preset, f.delay); break;
-    case T.NAME: if (f.id === 0 && !me.isCmd && f.name && A.action && f.name !== A.action.name) { const old = A.action.name; A.action.name = f.name; inboxAdd({ key: 'name' + f.seq, kind: 'sys', title: `Nazwa akcji: „${f.name}”`, text: old ? `wcześniej „${old}”` : '', via: meta.via === 'net' ? 'net' : 'radio', read: true }); } break;
+    case T.NAME: if (f.id === 0 && !me.isCmd && f.name && A.action && f.action === A.action.id && f.name !== A.action.name) { const old = A.action.name; A.action.name = f.name; inboxAdd({ key: 'name' + f.seq, kind: 'sys', title: `Nazwa akcji: „${f.name}”`, text: old ? `wcześniej „${old}”` : '', via: meta.via === 'net' ? 'net' : 'radio', read: true }); } break;
     case T.PING: break;   // odpowiada samo radio ratownika (firmware 0.8.0), aplikacja nie
     case T.PONG: if (me.isCmd && meta.via !== 'net') onPong(f, meta); break;
     case T.HELLO: {
@@ -858,15 +864,31 @@ export function onText(fromName, text, meta = {}) {
   changed();
   return true;
 }
-function onAction(f) {
+/* koniec akcji u ratownika (6.12.2026): wszystko z tej akcji znika z telefonu (sektory, zespoły, zadania, meldunki, wiadomości),
+ * ratownik jest wylogowany z akcji, radio dostaje sar_act:0 i samo się czyści. Zostaje jeden wpis „Dowódca zakończył akcję”. */
+function closeAction(why, via) {
+  const name = A.action ? A.action.name : '';
+  A.log = []; A.gaps = []; A.sectors.clear(); A.teams.clear(); A.tasks.clear(); A.members.clear(); A.drones.clear(); A.points.clear();
+  A.alarms = []; A.mySector = 0; me.team = 0; A.myApproval = null; A.mySos = null; A.clueMeta = {};
+  for (const p of pending.values()) clearTimeout(p.timer); pending.clear();
+  if (A.preset) { A.preset = 0; store.set('preset', 0); }
+  store.set('leftAct', null);
+  A.inbox = []; inboxAdd({ key: 'end' + now(), kind: 'cmd', title: why, text: name ? `„${name}”` : '', via, read: false });
+  A.action = null;
+  sar.emit('alert', why); sar.emit('actionClosed');
+}
+function onAction(f, meta = {}) {
+  const via = meta.via === 'net' ? 'net' : 'radio';
   if (f.flags & ACTION_FLAG.END) {
-    if (A.action && A.action.id === f.action && !me.isCmd) { logEntry({ id: f.id, kind: 'akcja', text: 'Dowódca zakończył akcję' }); sar.emit('alert', 'Akcja zakończona'); inboxAdd({ key: 'end', kind: 'cmd', title: 'Dowódca zakończył akcję', via: 'radio' }); }
+    if (A.action && A.action.id === f.action && !me.isCmd) closeAction('Dowódca zakończył akcję', via);
     if (A.offered && A.offered.id === f.action) A.offered = null;
+    const back = store.get('leftAct', null); if (back && back.action && back.action.id === f.action) store.set('leftAct', null);
     changed();
     return;
   }
   if (A.action && A.action.id === f.action) return; // już w tej akcji
   if (me.isCmd) return;
+  if (A.action && f.id === 0) closeAction('Poprzednia akcja zakończona — dowódca prowadzi nową', via);   // przegapiony koniec akcji: nowa akcja od dowódcy = stara się skończyła
   if (A.offered && A.offered.id === f.action) return;   // już proponowana (też: akcja, z której wyszedłem — zostaje jej nazwa)
   A.offered = { id: f.action, name: 'Akcja ' + f.action, baseLat: f.baseLat, baseLon: f.baseLon, interval: f.interval };
   sar.emit('alert', 'Nowa akcja od dowódcy');

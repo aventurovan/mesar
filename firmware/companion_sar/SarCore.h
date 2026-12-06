@@ -16,7 +16,7 @@
 #include <Arduino.h>
 #include <Mesh.h>
 
-#define SAR_FW_VERSION "0.12.2"
+#define SAR_FW_VERSION "0.12.3"
 #define SAR_LOG_N 16   // dziennik radia: tyle ostatnich wiadomości i rozkazów dowódcy (0.12.1: było 10)
 
 namespace sar {
@@ -130,6 +130,7 @@ private:
   unsigned long _local_ms = 0;   // 0.12.2: ostatnia ramka od telefonu (sar_frame) — dołączenie z telefonu jej nie kasuje
   uint16_t _sent_seq = 0xffff;   // 0.11.1: ostatni wpis „Wysłano” (ponowienia tej samej ramki nie dublują wpisu)
   void logSent(uint8_t type, uint16_t seq, uint8_t code, const char* txt);
+  void clearAction();
   uint8_t _task_no = 0; char _task[40] = {0}, _task_goal[24] = {0}; bool _task_acked = false;   // 0.11.0
   uint8_t _preset = 0, _sw_to = 0; unsigned long _sw_at = 0, _p_heard = 0; uint32_t _p9_rtc = 0; bool _p_boot = true;   // 0.10.0: SF9
   void applyPreset(uint8_t p);   // sar_net od telefonu (0.8.0)

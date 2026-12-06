@@ -143,6 +143,7 @@ session.on('ready', () => { RG.cur = undefined; pushSarVars(me.id, me.team).then
 let varsAct = null;   // zmiana akcji (dołączenie, koniec) → radio dostaje sar_act przez Bluetooth
 sar.on('change', () => { const k = A.action && A.action.joined ? A.action.id + ':' + A.action.name : 0; if (k !== varsAct) { varsAct = k; pushSarVars(me.id, me.team); } });
 sar.on('idChanged', (n) => pushSarVars(n, me.team));
+sar.on('actionClosed', () => { if (!me.isCmd) { clearChat(); go('start'); } });   // ratownik: koniec akcji od dowódcy — czysto, ekran startowy
 sar.on('preset', (p) => { setSarVar('sar_preset', p ? 1 : 0).catch(() => {}); render(); });   // radio przechodzi na SF9 / SF6 (firmware 0.10.0)
 /* radio ratownika (firmware 0.10.1): telefon przekazuje radiu przez Bluetooth swój zespół (z nazwą) i obrys swojego sektora — radio,
  * które dołączyło do akcji z telefonu albo wróciło do akcji, nie słyszało tych ramek w eterze (5.12.2026) */

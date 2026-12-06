@@ -118,8 +118,8 @@ export function encode(f, base) {
     /* PUNKT (≤ 26 B, dowódca): nr, rodzaj (255 = usuń), pozycja, promień w m (0 = bez okręgu), nazwa ≤ 12 B */
     case T.APPROVE: w.u8(f.target).u16(f.tag || 0).u16(f.code || 0).u8(f.ok ? 1 : 0); break;
     case T.POINT: w.u8(f.no).u8(f.kind ?? 7); pos(w, f, base).u16(Math.min(65535, Math.round(f.radius || 0))).bytes(te.encode(cutText(f.name))); break;
-    /* NAZWA AKCJI (≤ 28 B, dowódca, 5.12.2026): nazwa do 24 B UTF-8 — przy zmianie nazwy, ogłoszeniu akcji i zatwierdzeniu ratownika */
-    case T.NAME: w.bytes(te.encode(cutText(f.name, 24))); break;
+    /* NAZWA AKCJI (≤ 30 B, dowódca, 5.12.2026; numer akcji od 6.12.2026): numer akcji u16, nazwa do 24 B UTF-8 — przy zmianie nazwy, ogłoszeniu akcji i zatwierdzeniu ratownika */
+    case T.NAME: w.u16(f.action || 0).bytes(te.encode(cutText(f.name, 24))); break;   // 6.12.2026: numer akcji — nazwa nie trafia do innej akcji
     /* PRZEŁĄCZ PRESET (6 B, dowódca, firmware 0.10.0 / RPT 0.4.0): 0 = SF6 (sieć), 1 = SF9 (869,432 MHz · BW 62,5 · SF9 · CR 4/5); za ile sekund (wszyscy razem) */
     case T.PRESET: w.u8(f.preset ? 1 : 0).u8(Math.max(1, Math.min(60, f.delay ?? 10))); break;
     /* PING (7 B, dowódca, 5.12.2026): do kogo (255 = wszyscy w akcji), numer pingu. Odpowiada SAMO RADIO ratownika (firmware 0.8.0), nie aplikacja */
@@ -168,7 +168,7 @@ export function decode(bytes, base) {
     case T.HELLO: f.team = r.u8(); f.flags = r.u8(); f.tag = r.u16(); f.name = td.decode(r.rest()); break;
     case T.APPROVE: f.target = r.u8(); f.tag = r.u16(); f.code = r.u16(); f.ok = !!r.u8(); break;
     case T.POINT: f.no = r.u8(); f.kind = r.u8(); rpos(); f.radius = r.u16(); f.name = td.decode(r.rest()); break;
-    case T.NAME: f.name = td.decode(r.rest()); break;
+    case T.NAME: f.action = r.u16(); f.name = td.decode(r.rest()); break;
     case T.PRESET: f.preset = r.u8(); f.delay = r.left() ? r.u8() : 10; break;
     case T.PING: f.target = r.u8(); f.nonce = r.u16(); break;
     case T.PONG: { f.nonce = r.u16(); const q = r.u8(); f.snr = (q > 127 ? q - 256 : q) / 4; f.bat = r.u8(); f.preset = r.left() ? r.u8() : null; break; }   // preset: firmware 0.10.0+

@@ -289,4 +289,4 @@ Tylko w ramkach przez internet (flaga NET_ONLY): po bajcie baterii telefonu opcj
 
 
 ## NAZWA 0x16 (5.12.2026, firmware 0.10.1)
-Nagłówek 4 + nazwa akcji UTF-8 do 24 B. Od dowódcy (nr 0): przy zmianie nazwy, ogłoszeniu akcji i zatwierdzeniu ratownika. Zmienna radia `sar_frame:<base64url ramki>` — telefon przekazuje radiu ramki ZESPÓŁ / SEKTOR / STAN SEKTORA / NAZWA od nr 0.
+Nagłówek 4 + numer akcji u16 (od 6.12.2026, firmware 0.12.3) + nazwa akcji UTF-8 do 24 B. Od dowódcy (nr 0): przy zmianie nazwy, ogłoszeniu akcji i zatwierdzeniu ratownika. Zmienna radia `sar_frame:<base64url ramki>` — telefon przekazuje radiu ramki ZESPÓŁ / SEKTOR / STAN SEKTORA / NAZWA od nr 0.

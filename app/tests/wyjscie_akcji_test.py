@@ -31,7 +31,14 @@ with sync_playwright() as p:
     assert back[6] >= before[6], (before, back)
     assert back[0] == before[0] and back[1] == before[1] and back[2] == before[2] and back[3] and back[4] == before[4] and back[5] == before[5], (before, back)
     # nazwa akcji od dowódcy (ramka NAZWA) — ratownik aktualizuje nazwę i dostaje wpis w Wiadomościach
-    r.evaluate("""Promise.all([import('./js/sar.js'), import('./js/sarproto.js')]).then(([M, P]) => M.onText('x', P.toText({ type: P.T.NAME, id: 0, seq: 61001, name: 'Las Kozy' }, null), { via: 'net' }))"""); r.wait_for_timeout(300)
+    r.evaluate("""Promise.all([import('./js/sar.js'), import('./js/sarproto.js')]).then(([M, P]) => M.onText('x', P.toText({ type: P.T.NAME, id: 0, seq: 61001, action: M.A.action.id, name: 'Las Kozy' }, null), { via: 'net' }))"""); r.wait_for_timeout(300)
     assert q("A.action.name") == 'Las Kozy', q("A.action.name")
+    # nazwa innej akcji nie zmienia bieżącej
+    r.evaluate("""Promise.all([import('./js/sar.js'), import('./js/sarproto.js')]).then(([M, P]) => M.onText('x', P.toText({ type: P.T.NAME, id: 0, seq: 61002, action: 1, name: 'Obca' }, null), { via: 'net' }))"""); r.wait_for_timeout(200)
+    assert q("A.action.name") == 'Las Kozy'
+    # koniec akcji od dowódcy: wszystko znika, ratownik wylogowany, jeden wpis w Wiadomościach (droga: internet)
+    r.evaluate("""Promise.all([import('./js/sar.js'), import('./js/sarproto.js')]).then(([M, P]) => M.onText('x', P.toText({ type: P.T.ACTION, id: 0, seq: 61003, action: M.A.action.id, baseLat: M.A.action.baseLat, baseLon: M.A.action.baseLon, interval: 60, flags: P.ACTION_FLAG.END }, null), { via: 'net' }))"""); r.wait_for_timeout(500)
+    st = q("[!!A.action, A.sectors.size, A.teams.size, A.tasks.size, me.team, A.mySector, A.inbox.length, A.inbox[0] && A.inbox[0].title, A.inbox[0] && A.inbox[0].via, !!A.offered]")
+    assert st == [False, 0, 0, 0, 0, 0, 1, 'Dowódca zakończył akcję', 'net', False], st
     assert not errs, errs
     print('OK wyjście i powrót do akcji', before, after, back)
