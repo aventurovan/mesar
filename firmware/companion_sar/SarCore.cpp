@@ -125,6 +125,7 @@ bool SarCore::setVar(const char* name, const char* value, bool& ok) {
     uint8_t f[64]; int m = 0; uint32_t acc = 0; int bits = 0;
     for (; *q && m < (int) sizeof(f); q++) { const char* c = strchr(B64, *q); if (!c || !*c) break; acc = (acc << 6) | (uint32_t)(c - B64); bits += 6; if (bits >= 8) { bits -= 8; f[m++] = (acc >> bits) & 255; } }
     if (m < 4 || f[1] != 0 || !(f[0] == sar::TEAM || f[0] == sar::SECTOR || f[0] == sar::NAME || f[0] == sar::SECTOR_STATUS || f[0] == sar::TASK || f[0] == sar::REPORT)) { ok = false; return true; }
+    _local_ms = millis(); if (!_local_ms) _local_ms = 1;
     onFrame(f, m, 0, true); return true;
   }
   else if (strcmp(name, "sar_name") == 0) { strncpy(_act_name, value, sizeof(_act_name) - 1); _act_name[sizeof(_act_name) - 1] = 0; return true; }   // 0.9.0: nazwa akcji z telefonu (tylko w pamięci)
@@ -175,7 +176,13 @@ void SarCore::joinFromPhone(uint16_t aid, uint8_t iv) {
   _action = true; _action_id = aid; _action_heard = millis();
   if (_pb_ok) { _base_lat = _pb_lat; _base_lon = _pb_lon; }
   if (iv) _interval = iv;
-  if (fresh) { _sector = 0; _sos.on = false; _rep.on = false; _pos_at = 0; _msg_n = 0; _car_ms = millis(); event("Akcja z telefonu — dołączono"); logAdd(1, "Akcja z telefonu — dołączono"); }
+  if (fresh) {
+    // 0.12.2: telefon wysyła zespół / sektor / zadanie zaraz po połączeniu — często PRZED „sar_act”. Nie kasujemy ich ani dziennika,
+    // jeśli przyszły z telefonu w ostatnich 2 min (wcześniej „Przydział: sektor 3”, a chwilę potem „Brak sektora”).
+    bool keep = _local_ms && millis() - _local_ms < 120000UL;
+    if (!keep) { _sector = 0; _msg_n = 0; }
+    _sos.on = false; _rep.on = false; _pos_at = 0; _car_ms = millis(); event("Akcja z telefonu — dołączono"); logAdd(1, "Akcja z telefonu — dołączono");
+  }
 }
 
 // 0.10.0: tryb awaryjny SF9 — zmiana parametrów radia tylko w pamięci (ustawienia radia w telefonie/flash zostają SF6)
@@ -456,7 +463,7 @@ void SarCore::onFrame(const uint8_t* f, int n, float snr, bool local) {
       bool fresh = !_action || aid != _action_id;
       _action = true; _action_id = aid; _base_lat = r32(d + 2); _base_lon = r32(d + 6); _interval = d[10] ? d[10] : 60;
       _action_heard = millis();
-      if (fresh) { _sector = 0; _sos.on = false; _rep.on = false; _pos_at = 0; _msg_n = 0; _car_ms = millis(); _act_name[0] = 0; event("Nowa akcja — dołączono"); logAdd(1, "Nowa akcja — dołączono"); }
+      if (fresh) { bool keep = _local_ms && millis() - _local_ms < 120000UL; if (!keep) { _sector = 0; _msg_n = 0; _act_name[0] = 0; } _sos.on = false; _rep.on = false; _pos_at = 0; _car_ms = millis(); event("Nowa akcja — dołączono"); logAdd(1, "Nowa akcja — dołączono"); }   // 0.12.2: nie kasuj sektora z telefonu
       break;
     }
     case sar::ACK:

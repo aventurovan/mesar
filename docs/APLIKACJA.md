@@ -732,6 +732,10 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - Telefon: przekazanie zespołu / sektora / zadania do radia (`sar_frame`) sprawdza odpowiedź radia; gdy radio nie przyjmie (stary firmware, zajęte łącze) — ponowienie za 30 s; po połączeniu start po 3 s (najpierw numer, akcja, punkt bazowy).
 - Uwaga: IPA 0.1.30 (5.12, ~22:10) nie ma jeszcze przekazywania sektora i nazwy akcji do radia — potrzebne nowsze IPA.
 
+## Poprawka 0.12.2 (6.12.2026): sektor znikał po dołączeniu z telefonu
+- Objaw (film z M1): „Przydział: sektor 3”, chwilę później „Akcja z telefonu — dołączono” i „Brak sektora”. Telefon wysyła zespół/sektor zaraz po połączeniu, często przed `sar_act`; dołączenie do akcji kasowało sektor i dziennik.
+- Teraz dołączenie (z telefonu albo z ramki AKCJA w eterze) nie kasuje sektora, zespołu, nazwy ani dziennika, jeśli w ostatnich 2 min przyszła ramka od telefonu (`sar_frame`).
+
 ## Do następnego wydania firmware (zbiorczo)
 
 ## Regiony (scope) MeshCore — ustalenia 5.12.2026
