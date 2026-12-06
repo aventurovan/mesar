@@ -353,7 +353,8 @@ function secStyle(s) {
   return { c: secCol(s.status), w: 2, o: 0.9, d: s.status === 5 ? null : '7 6', f: s.status === 5 ? 0.35 : 0.13 };
 }
 const secCol = (st) => cssv(SEC_VAR[st] || '--red');
-const radioName = () => (demo.on ? 'Demo' : S.connected ? (ble.device?.name || 'Radio').replace(/^(MeshCore|MeSAR)-?/i, '') || 'Radio' : 'Radio');
+/* nazwa radia: ta ustawiona w companionie (SELF_INFO), a nie nazwa Bluetooth z kluczem (np. „MeshCore-1a2b3c4d”) — 6.12.2026 */
+const radioName = () => (demo.on ? 'Demo' : S.connected ? ((S.self && S.self.name ? S.self.name.trim() : '') || (ble.device?.name || 'Radio').replace(/^(MeshCore|MeSAR)-?/i, '') || 'Radio') : 'Radio');
 
 function holdButton(el, ms, fn) {
   const fill = document.createElement('div'); fill.className = 'fill'; el.classList.add('hold'); el.prepend(fill);
@@ -1755,7 +1756,7 @@ function scrUstawienia() { return `${subHeader('Ustawienia', '', 'start')}<div c
 const DSUB = { pulpit: 'własny układ okien', lacznosc: 'radio dowódcy, przekaźnik bazy, eter, słyszalność ratowników', warunki: 'pogoda IMGW, warunki BSP, prognoza, słońce, ostrzeżenia', wywiad: 'przygotowanie akcji', zespoly: 'zespoły i kontrola czasu', sektory: 'rysowanie sektora', zadania: 'karty zadań i raporty po powrocie', znaleziska: 'rejestr znalezisk', pokrycie: 'pokrycie terenu ze śladów', ustawienia: 'ustawienia' };
 /* znaczki stanu w nagłówku (Internet, Radio, BSP, szum) — odświeżane także wtedy, gdy reszta ekranu się nie przerysowuje */
 function hdrChips() {
-  const radio = demo.on ? '<span class="chip acc">DEMO</span>' : S.connected ? `<span class="chip ${S.channelOk ? 'ok' : 'warn'}"><span class="d"></span>${S.channelOk ? 'Radio · kanał OK' : 'Radio · brak kanału'}</span>` : '<span class="chip bad"><span class="d"></span>Radio rozłączone</span>';
+  const radio = demo.on ? '<span class="chip acc">DEMO</span>' : S.connected ? `<span class="chip ${S.channelOk ? 'ok' : 'warn'}"><span class="d"></span>${esc(radioName())} · ${S.channelOk ? 'kanał OK' : 'brak kanału'}</span>` : '<span class="chip bad"><span class="d"></span>Radio rozłączone</span>';
   const noise = S.connected && C.noise != null ? `<span class="chip">Szum ${noiseTxt()}</span>` : '';
   const dchip = DR.state === 'on' ? `<span class="chip ${activeDrones(30e3).length ? 'ok' : ''}"><span class="d"></span>BSP · ${activeDrones(30e3).length}</span>` : '';
   const inet = netEnabled() ? `<span class="chip ${NS.state === 'on' ? 'ok' : 'warn'}"><span class="d"></span>${NS.state === 'on' ? 'Internet' + (NS.peers ? ' · ' + NS.peers : '') : 'Internet —'}</span>` : '';
