@@ -131,7 +131,7 @@ function maybeSendNetPos() {
   transport.sendNet(toText(f, base())).catch(() => {});
 }
 /* ramka tylko-internetowa (częsta pozycja) — most w wozie nie przekazuje jej do radia */
-export function isNetOnly(text) { try { const f = fromText(text, base()); return (f.type === T.POS && !!(f.flags & POS_FLAG.NET_ONLY)) || (f.type === T.ACTION && !!(f.flags & ACTION_FLAG.NET_BEAT)); } catch { return false; } }
+export function isNetOnly(text) { try { const f = fromText(text, base()); return (f.type === T.POS && !!(f.flags & POS_FLAG.NET_ONLY)) || (f.type === T.ACTION && !!(f.flags & ACTION_FLAG.NET_BEAT)) || f.type === T.NAME; } catch { return false; } }   // NAZWA: radiem idzie od dowódcy sama, most jej nie powtarza
 setInterval(() => { maybeSendPos(); maybeSendNetPos(); }, 1000);
 
 /* ---------- członkowie ---------- */
@@ -236,6 +236,7 @@ setInterval(() => {
   if (now() - beatAt >= beatMin() * 60e3) { beatAt = now(); tx(actFrame(ACTION_FLAG.ACTIVE)).catch(() => {}); }
   if (transport.sendNet && transport.netReady && transport.netReady() && now() - netBeatAt >= 30e3) {
     netBeatAt = now(); transport.sendNet(toText({ id: me.id, seq: nextSeq(), ...actFrame(ACTION_FLAG.ACTIVE | ACTION_FLAG.NET_BEAT) }, base())).catch(() => {});
+    if (A.action.name) transport.sendNet(toText({ id: me.id, seq: nextSeq(), type: T.NAME, action: A.action.id, name: A.action.name }, base())).catch(() => {});   // 6.12.2026: nazwa akcji co 30 s tylko internetem — ratownik, który przegapił ogłoszenie, nie czeka 10 min
   }
 }, 5000);
 /* ---------- tryb awaryjny SF9 (5.12.2026, firmware 0.10.0 / RPT 0.4.0) ----------
