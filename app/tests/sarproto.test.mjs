@@ -161,9 +161,10 @@ console.log(`\n${n} testów OK`);
   const base = { lat: 49.8, lon: 19.05 };
   const g = decode(encode({ type: T.GRANT, id: 0, seq: 1, target: 2, perms: 0b111111 }, base), base);
   if (!(g.target === 2 && g.perms === 63)) throw new Error('grant');
-  const ops = [{ op: 1, id: 7 }, { op: 2, no: 3, team: 2 }, { op: 3, no: 3, status: 6 }, { op: 4, no: 3, kind: 1, prio: 1, dueH: 13, dueM: 30, goal: 'potok' }, { op: 5, text: 'Wracamy' }, { op: 6 }, { op: 7, points: [{ lat: 49.80, lon: 19.05 }, { lat: 49.81, lon: 19.05 }, { lat: 49.81, lon: 19.06 }] }, { op: 8, bit: 7 }];
+  const ops = [{ op: 1, who: 7 }, { op: 9, who: 5 }, { op: 10, preset: 1 }, { op: 11 }, { op: 2, no: 3, team: 2 }, { op: 3, no: 3, status: 6 }, { op: 4, no: 3, kind: 1, prio: 1, dueH: 13, dueM: 30, goal: 'potok' }, { op: 5, text: 'Wracamy' }, { op: 6 }, { op: 7, points: [{ lat: 49.80, lon: 19.05 }, { lat: 49.81, lon: 19.05 }, { lat: 49.81, lon: 19.06 }] }, { op: 8, bit: 7 }];
   for (const o of ops) {
     const d = decode(encode({ type: T.CMDREQ, id: 2, seq: 9, ...o }, base), base);
+    if (d.id !== 2) throw new Error('cmdreq ' + o.op + ': nadawca nadpisany ' + d.id);
     for (const k of Object.keys(o)) if (k !== 'points' && d[k] !== o[k]) throw new Error('cmdreq ' + o.op + ' ' + k + ': ' + d[k]);
     if (o.points && (d.points.length !== 3 || Math.abs(d.points[2].lon - 19.06) > 0.0001)) throw new Error('cmdreq punkty');
   }

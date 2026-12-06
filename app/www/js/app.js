@@ -809,7 +809,7 @@ function drawSectors(mine) {
     if (ss && s.status === 1 && !sel) hatchFill(pg);
     /* przyciski „Połącz S-xx + S-yy” na mapie usunięte 5.12.2026 (zasłaniały mapę) — łączenie zostaje w panelu sektora */
     if (me.isCmd) {
-      pg.on('click', (e) => { if (drawPts || linePts || areaPts || measPts || pointMode || tropMode || celAdd || (dtab === 'teren' && TR.pick) || !MAPTABS.includes(dtab)) return; L.DomEvent.stop(e);
+      pg.on('click', (e) => { if (zDraw || drawPts || linePts || areaPts || measPts || pointMode || tropMode || celAdd || (dtab === 'teren' && TR.pick) || !MAPTABS.includes(dtab)) return; L.DomEvent.stop(e);
         const oe = e.originalEvent || {}; if (oe.ctrlKey || oe.metaKey) { secMultiToggle(s.no); return; }   // Ctrl / ⌘ + klik: zaznaczanie kilku sektorów
         if (secMulti.size) secMultiClear(); if (dtab === 'sektory') { selSector = s.no; edit = null; render(true); } secPopup(s.no, e.latlng); });
       const sb = map ? pg.getBounds() : null, sw = sb ? Math.abs(map.latLngToLayerPoint(sb.getNorthEast()).x - map.latLngToLayerPoint(sb.getSouthWest()).x) : 999;
@@ -1217,9 +1217,10 @@ function updateMap() {
   if (zDraw && zDraw.length) {   // zastępca / dowódca na telefonie: sektor rysowany palcem
     const c = cssv('--acc');
     (zDraw.length >= 3 ? L.polygon : L.polyline)(zDraw.map((p) => [p.lat, p.lon]), { color: c, weight: 3, fillColor: c, fillOpacity: 0.15, interactive: false }).addTo(layers);
-    zDraw.forEach((p) => L.circleMarker([p.lat, p.lon], { radius: 9, color: '#fff', weight: 3, fillColor: c, fillOpacity: 1, interactive: false }).addTo(layers));
+    zDraw.forEach((p, i) => L.marker([p.lat, p.lon], { draggable: true, keyboard: false, icon: L.divIcon({ className: '', html: `<div class="zpt" style="background:${c}">${i + 1}</div>`, iconSize: [30, 30], iconAnchor: [15, 15] }) })
+      .on('dragend', (e) => { const ll = e.target.getLatLng(); if (zDraw && zDraw[i]) { zDraw[i] = { lat: ll.lat, lon: ll.lng }; updateMap(); } }).on('click', (e) => L.DomEvent.stop(e)).addTo(layers));
   }
-  if (me.isCmd && A.drafts.length) for (const d of A.drafts) L.polygon(d.points.map((p) => [p.lat, p.lon]), { color: '#ff9f1a', weight: 3, dashArray: '8 6', fillColor: '#ff9f1a', fillOpacity: 0.1, interactive: false }).addTo(layers).bindTooltip(`Projekt: ${esc(label(d.from))}`, { permanent: true, direction: 'center', className: 'seclab' });
+  if (me.isCmd && A.drafts.length) for (const d of A.drafts.filter((x) => x.key !== zDrawDraft)) L.polygon(d.points.map((p) => [p.lat, p.lon]), { color: '#ff9f1a', weight: 3, dashArray: '8 6', fillColor: '#ff9f1a', fillOpacity: 0.1, interactive: false }).addTo(layers).bindTooltip(`Projekt: ${esc(label(d.from))}`, { permanent: true, direction: 'center', className: 'seclab' });
   if (areaPts && areaPts.length) {   // obszar do automatycznego podziału i podgląd sektorów z czasem pracy
     const c = cssv('--text');
     if (splitPrev) splitPrev.forEach((q, i) => { const col = q.est && q.est.min > splitOpt.target * 1.5 ? MK.rd : q.est && q.est.min > splitOpt.target * 1.15 ? MK.am : MK.gr; L.polygon(q.points.map((p) => [p.lat, p.lon]), { color: col, weight: 2, fillColor: col, fillOpacity: 0.16, interactive: false }).addTo(layers).bindTooltip(`${i + 1} · ${q.est ? fmtMin(q.est.min) : '?'}`, { permanent: true, direction: 'center', className: 'seclab' }); });
@@ -2226,7 +2227,7 @@ function attnHtml(compact = false) {
     x.call != null ? btn('Wywołaj', `data-call="${x.call}"`, true) : '',
     x.back != null ? btn('Wyślij: wróć', `data-attback="${x.back}"`, true) : '',
     x.warnTo != null ? btn('Ostrzeż', `data-attwarn="${x.warnTo}"`, true) : '',
-    x.draft ? btn('Zatwierdź', `data-dfok="${x.draft}"`, true) + btn('Odrzuć', `data-dfno="${x.draft}"`) : '',
+    x.draft ? btn('Zatwierdź', `data-dfok="${x.draft}"`, true) + btn('Popraw', `data-dfed="${x.draft}"`) + btn('Odrzuć', `data-dfno="${x.draft}"`) : '',
     x.perm ? btn('Nadaj', `data-pmok="${x.perm}"`, true) + btn('Odmów', `data-pmno="${x.perm}"`) : '',
     x.show ? btn('Pokaż', `data-attshow="${x.show}"`, x.call == null && x.back == null && x.warnTo == null && !x.draft) : '',
     x.wt ? btn('Wiem', `data-wtack="${x.wt}"`) : x.k !== 'sos' && !x.draft && !x.perm ? btn('Wiem', `data-alack="${x.k}:${x.id}"`) : '',
@@ -4311,6 +4312,8 @@ function scrZPulpit() {
     zTile('apel', IC.inbox, 'Apel', A.apel ? `ostatni ${hhmm(A.apel.at)}` : 'sprawdź obecność', PERM.MSG),
   ];
   if (!me.isCmd) tiles.push(zTile('meld', IC.msg, 'Meldunki', 'mój status i meldunek', null));
+  if (!me.isCmd && can(PERM.SF9)) tiles.push(zTile('sf9', IC.warn, A.preset ? 'Wróć na SF6' : 'Tryb SF9', A.preset ? 'teraz tryb awaryjny' : 'awaryjny, większy zasięg', PERM.SF9));
+  if (!me.isCmd && can(PERM.END)) tiles.push(zTile('end', IC.warn, 'Zakończ akcję', 'dla wszystkich', PERM.END).replace('class="ztile ', 'class="ztile bad '));
   if (me.isCmd) tiles.push(
     `<button class="ztile" id="sf9Btn" ${a ? '' : 'disabled'}>${svg(IC.warn)}<b>${A.preset ? 'Wróć na SF6' : 'Tryb SF9'}</b><span>${A.preset ? 'teraz tryb awaryjny' : 'awaryjny, większy zasięg'}</span></button>`,
     zTile('tv', IC.map, 'Ekrany TV', 'ekran sztabu, telewizory', null),
@@ -4329,6 +4332,7 @@ function zMemberRow(m) {
   const btns = [
     pend && can(PERM.APPROVE) ? `<button class="btn small acc" data-zok="${m.id}">Zatwierdź</button>` : '',
     me.isCmd && m.heard ? `<button class="btn small" data-zping="${m.id}">Ping</button>` : '',
+    A.action && can(PERM.REMOVE) && !dep ? `<button class="btn small" data-zrm="${m.id}" aria-label="Usuń z akcji">Usuń</button>` : '',
     me.isCmd && A.action ? `<button class="btn small ${dep ? 'on' : ''}" data-zdep="${m.id}">${dep ? 'Zastępca ✎' : 'Zastępca'}</button>` : '',
   ].join('');
   return `<div class="ditem ${m.sos ? 'sos' : ''}"><div class="col" style="min-width:0"><b>${esc(label(m.id))}${dep ? ' <span class="ztag">ZASTĘPCA</span>' : ''}${pend ? ' <span class="chip warn" style="font-size:11px">czeka</span>' : ''}</b>
@@ -4416,25 +4420,32 @@ function zBindLocks(root) {
   }));
 }
 /* rysowanie sektora palcem: dotknięcia mapy = narożniki (3–10) */
-let zDraw = null;
+let zDraw = null, zDrawDraft = null;   // zDrawDraft: klucz projektu poprawianego przez dowódcę
 const ZDRAW_MAX = 10;
+function zEditDraft(key) {
+  const d = A.drafts.find((x) => x.key === key); if (!d) return;
+  zDraw = d.points.map((p) => ({ ...p })); zDrawDraft = key;
+  if (dtab !== 'mapa') go('mapa'); if (ZC()) phSetFull(true);
+  setTimeout(() => { zDrawBar(); try { map.fitBounds(L.latLngBounds(zDraw.map((p) => [p.lat, p.lon])).pad(0.4)); } catch { /* mapa */ } updateMap(); }, 120);
+}
 function zDrawStart() { zDraw = []; if ((me.isCmd ? dtab : screen) !== 'mapa') go(me.isCmd ? 'mapa' : 'mapa'); if (ZC()) phSetFull(true); setTimeout(zDrawBar, 80); }
-function zDrawStop() { zDraw = null; $('zdrawBar')?.remove(); updateMap(); }
+function zDrawStop() { zDraw = null; zDrawDraft = null; $('zdrawBar')?.remove(); updateMap(); }
 function zDrawBar() {
   if (!zDraw) return;
   let el = $('zdrawBar'); if (!el) { el = document.createElement('div'); el.id = 'zdrawBar'; el.className = 'zdrawbar'; document.body.appendChild(el); }
-  const n = zDraw.length, direct = can(PERM.DRAW_DIRECT);
-  el.innerHTML = `<div class="t13"><b>Sektor palcem</b> · dotknij mapy w narożnikach · ${n}/${ZDRAW_MAX}</div>
-    <div class="row" style="gap:6px"><button class="btn small" id="zdUndo" ${n ? '' : 'disabled'}>Cofnij</button><button class="btn small" id="zdNo">Anuluj</button><button class="btn acc small grow" id="zdOk" ${n >= 3 ? '' : 'disabled'}>${direct ? 'Wyślij do zespołów' : 'Wyślij projekt do dowódcy'}</button></div>`;
+  const n = zDraw.length, direct = can(PERM.DRAW_DIRECT), dr = zDrawDraft && A.drafts.find((x) => x.key === zDrawDraft);
+  el.innerHTML = `<div class="t13"><b>${dr ? `Poprawa projektu od ${esc(label(dr.from))}` : 'Sektor palcem'}</b> · dotknij mapy, by dodać narożnik, przeciągnij, by przesunąć · ${n}/${ZDRAW_MAX}</div>
+    <div class="row" style="gap:6px"><button class="btn small" id="zdUndo" ${n ? '' : 'disabled'}>Cofnij</button><button class="btn small" id="zdNo">Anuluj</button><button class="btn acc small grow" id="zdOk" ${n >= 3 ? '' : 'disabled'}>${dr ? 'Zatwierdź i wyślij' : direct ? 'Wyślij do zespołów' : 'Wyślij projekt do dowódcy'}</button></div>`;
   $('zdUndo').onclick = () => { zDraw.pop(); updateMap(); zDrawBar(); };
   $('zdNo').onclick = zDrawStop;
-  $('zdOk').onclick = () => { const pts = zDraw.slice(); act(async () => { await deputyOp({ op: 7, points: pts }); zDrawStop(); toast(direct ? 'Sektor wysłany do zespołów' : 'Projekt wysłany — czeka na dowódcę', 2800); }); };
+  $('zdOk').onclick = () => { const pts = zDraw.slice(); if (dr) return act(async () => { const no = await approveDraft(dr.key, pts); zDrawStop(); if (no) toast(`Projekt poprawiony i wysłany → ${secName(no)}`, 2800); }); act(async () => { await deputyOp({ op: 7, points: pts }); zDrawStop(); toast(direct ? 'Sektor wysłany do zespołów' : 'Projekt wysłany — czeka na dowódcę', 2800); }); };
 }
 function inPoly(pt, poly) { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a.lat > pt.lat) !== (b.lat > pt.lat) && pt.lon < ((b.lon - a.lon) * (pt.lat - a.lat)) / (b.lat - a.lat) + a.lon) c = !c; } return c; }
 const sectorAt = (pt) => [...A.sectors.values()].reverse().find((s) => s.points && s.points.length >= 3 && inPoly(pt, s.points));
 function zBindAttn() {
   app.querySelectorAll('[data-dfok]').forEach((b) => (b.onclick = () => act(async () => { const no = await approveDraft(b.dataset.dfok); if (no) toast(`Projekt zatwierdzony → ${secName(no)}`, 2500); })));
   app.querySelectorAll('[data-dfno]').forEach((b) => (b.onclick = () => rejectDraft(b.dataset.dfno)));
+  app.querySelectorAll('[data-dfed]').forEach((b) => (b.onclick = () => zEditDraft(b.dataset.dfed)));
   app.querySelectorAll('[data-pmok]').forEach((b) => (b.onclick = () => { const [id, bit] = b.dataset.pmok.split(':').map(Number); act(() => grantDeputy(id, (A.deputies.get(id) || 0) | (1 << bit))); }));
   app.querySelectorAll('[data-pmno]').forEach((b) => (b.onclick = () => { const [id, bit] = b.dataset.pmno.split(':').map(Number); A.permAsks = A.permAsks.filter((x) => !(x.id === id && x.bit === bit)); render(true); }));
 }
@@ -4447,10 +4458,13 @@ function zBind() {
     else if (k === 'wiad') zMsgSheet();
     else if (k === 'apel') askConfirm('Ogłosić apel? Każde radio odpowie automatycznie.').then((ok) => ok && act(async () => { await deputyOp({ op: 6 }); toast('Apel ogłoszony', 2000); }));
     else if (k === 'meld') go('meldunki');
+    else if (k === 'sf9') { const on = !A.preset; askConfirm(on ? 'Przełączyć wszystkich na tryb awaryjny SF9?\n\nDowódca wyśle ramkę do radiów; wcześniej uzgodnij to przez radio.' : 'Wrócić wszystkich na SF6?').then((ok) => ok && act(async () => { await deputyOp({ op: 10, preset: on ? 1 : 0 }); toast(on ? 'Polecenie SF9 wysłane do dowódcy' : 'Polecenie SF6 wysłane do dowódcy', 2500); })); }
+    else if (k === 'end') askConfirm('Zakończyć akcję dla wszystkich?\n\nUzgodnij to wcześniej z dowódcą przez radio.').then((ok) => ok && act(async () => { await deputyOp({ op: 11 }); toast('Polecenie zakończenia wysłane do dowódcy', 2500); }));
     else if (k === 'tv') { if (me.isCmd) { extTab = 'ekr'; go('zespoly'); } }
     else if (k === 'desk') { store.set('deskView', true); phSetFull(false); go('mapa'); }
   }));
-  app.querySelectorAll('[data-zok]').forEach((b) => (b.onclick = () => act(async () => { await deputyOp({ op: 1, id: +b.dataset.zok }); toast(me.isCmd ? 'Zatwierdzono' : 'Wysłano do dowódcy', 2000); })));
+  app.querySelectorAll('[data-zok]').forEach((b) => (b.onclick = () => act(async () => { await deputyOp({ op: 1, who: +b.dataset.zok }); toast(me.isCmd ? 'Zatwierdzono' : 'Wysłano do dowódcy', 2000); })));
+  app.querySelectorAll('[data-zrm]').forEach((b) => (b.onclick = async () => { const id = +b.dataset.zrm; if (await askConfirm(`Usunąć ${label(id)} z akcji?`)) act(async () => { await deputyOp({ op: 9, who: id }); toast(me.isCmd ? 'Usunięto z akcji' : 'Polecenie wysłane do dowódcy', 2000); }); }));
   app.querySelectorAll('[data-zping]').forEach((b) => (b.onclick = () => act(async () => { await ping(+b.dataset.zping); toast('Ping wysłany', 1500); })));
   app.querySelectorAll('[data-zdep]').forEach((b) => (b.onclick = () => permSheet(+b.dataset.zdep)));
   if ($('zDepAdd')) $('zDepAdd').onclick = () => permSheet(+$('zDepSel').value);

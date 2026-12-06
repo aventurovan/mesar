@@ -46,9 +46,9 @@ Stan na 30.11.2026.
 - Dane osobowe zaginionego usuwane po zamknięciu akcji. Do radiów idzie tylko punkt bazowy i nazwa akcji.
 
 ## Do ustalenia z OSP
-- Konfiguracja RX2 bramek SOiA (kanał i SF), zanim zatwierdzimy SF9 na 869,432 MHz.
+- ~~Konfiguracja RX2 bramek SOiA~~ — ustalone 6.12.2026: tryb SF9 na 869,432 MHz nie przeszkadza SOiA (potwierdził Paweł).
 - Które stałe punkty zostają repeaterami SF6.
-- Wywiad: jakie pola i profile osób zaginionych.
+- ~~Wywiad: jakie pola i profile osób zaginionych~~ — ustalone 6.12.2026: pola wywiadu i profile osób zaginionych bierzemy z SARIA (MeSAR ich nie definiuje).
 - Promienie pokrycia i rozmiary sektorów używane przez grupę.
 - Szczegóły aplikacji dowódcy.
 

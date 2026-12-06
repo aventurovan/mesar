@@ -299,4 +299,6 @@ Nagłówek 4 + numer akcji u16 (od 6.12.2026, firmware 0.12.3) + nazwa akcji UTF
 - 5 wiadomość do wszystkich: tekst UTF-8 do 60 B · 6 apel (bez danych)
 - 7 projekt sektora: liczba narożników u8 + i16 wsch./półn. w jednostkach 5 m względem bazy (jak SEKTOR)
 - 8 prośba o uprawnienie: numer bitu u8
+- 9 usuń z akcji: nr osoby u8 · 10 tryb: u8 (1 = SF9, 0 = SF6) · 11 koniec akcji (bez danych)
+- W aplikacji numer osoby (op 1 i 9) to pole `who` — `id` w nagłówku to zawsze nadawca.
 Radia (firmware) tych ramek nie interpretują — skutki idą od dowódcy zwykłymi ramkami (SEKTOR, ZADANIE, ZATWIERDZENIE…).

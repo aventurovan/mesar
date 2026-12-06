@@ -292,8 +292,8 @@ export async function deputyOp(op) {
   await sendWithAck({ type: T.CMDREQ, ...op });
   logEntry({ id: me.id, kind: 'akcja', text: 'Do dowódcy: ' + opText(op) }); changed();
 }
-const opText = (o) => o.op === 1 ? `zatwierdź ${label(o.id)}` : o.op === 2 ? `przydział ${secNm(o.no)} → ${o.team ? teamName(o.team) : 'bez zespołu'}` : o.op === 3 ? `${secNm(o.no)}: ${(SECTOR_STATUS[o.status] || '').toLowerCase()}` : o.op === 4 ? `zadanie ${secNm(o.no)}` : o.op === 5 ? `wiadomość „${o.text}”` : o.op === 6 ? 'apel' : o.op === 7 ? `projekt sektora (${(o.points || []).length} narożn.)` : o.op === 8 ? `prośba o: ${PERM_LABEL[o.bit] || ''}` : '?';
-const OP_PERM = { 1: PERM.APPROVE, 2: PERM.ASSIGN, 3: PERM.STATUS, 4: PERM.TASK, 5: PERM.MSG, 6: PERM.MSG, 7: PERM.DRAW };
+const opText = (o) => o.op === 1 ? `zatwierdź ${label(o.who)}` : o.op === 2 ? `przydział ${secNm(o.no)} → ${o.team ? teamName(o.team) : 'bez zespołu'}` : o.op === 3 ? `${secNm(o.no)}: ${(SECTOR_STATUS[o.status] || '').toLowerCase()}` : o.op === 4 ? `zadanie ${secNm(o.no)}` : o.op === 5 ? `wiadomość „${o.text}”` : o.op === 6 ? 'apel' : o.op === 7 ? `projekt sektora (${(o.points || []).length} narożn.)` : o.op === 8 ? `prośba o: ${PERM_LABEL[o.bit] || ''}` : o.op === 9 ? `usuń z akcji ${label(o.who)}` : o.op === 10 ? (o.preset ? 'tryb SF9' : 'powrót na SF6') : o.op === 11 ? 'koniec akcji' : '?';
+const OP_PERM = { 1: PERM.APPROVE, 2: PERM.ASSIGN, 3: PERM.STATUS, 4: PERM.TASK, 5: PERM.MSG, 6: PERM.MSG, 7: PERM.DRAW, 9: PERM.REMOVE, 10: PERM.SF9, 11: PERM.END };
 export const nextSectorNo = () => Math.max(0, ...A.sectors.keys()) + 1;
 async function execOp(from, o) {
   dlog('op', { from, ...o, perms: from === me.id ? 'cmd' : A.deputies.get(from) || 0 });
@@ -301,7 +301,7 @@ async function execOp(from, o) {
   if (o.op === 8) { if (!A.permAsks.some((x) => x.id === from && x.bit === o.bit)) A.permAsks.push({ id: from, bit: o.bit, at: now() }); sar.emit('alert', `${label(from)} prosi o uprawnienie: ${PERM_LABEL[o.bit] || ''}`); changed(); return; }
   const perms = self ? ALL_PERMS : A.deputies.get(from) || 0, bit = OP_PERM[o.op];
   if (bit == null || !(perms & (1 << bit))) { logEntry({ id: from, kind: 'akcja', text: `${who}brak uprawnienia — ${opText(o)}` }); changed(); if (!self && A.action) tx({ type: T.GRANT, target: from, perms }).catch(() => {}); return; }
-  if (o.op === 1) await approve(o.id);
+  if (o.op === 1) await approve(o.who);
   else if (o.op === 2) { const sc = A.sectors.get(o.no); if (sc) await sendSector({ ...sc, team: o.team || 0 }); }
   else if (o.op === 3) await sectorStatus(o.no, o.status);
   else if (o.op === 4) await sendTask({ no: o.no, kind: o.kind, prio: o.prio, due: o.dueH == null ? null : dueTs(o.dueH, o.dueM), goal: o.goal || '' });
@@ -312,10 +312,13 @@ async function execOp(from, o) {
     if (self || perms & (1 << PERM.DRAW_DIRECT)) await sendSector({ no: nextSectorNo(), team: 0, points: o.points });
     else { A.drafts.push({ key: 'd' + now() + from, from, points: o.points, at: now() }); sar.emit('alert', `Projekt sektora od ${label(from)}`); }
   }
+  else if (o.op === 9) { if (!o.who || o.who === from) return; if (!self) logEntry({ id: from, kind: 'akcja', text: who + opText(o) }); await removeMember(o.who); changed(); return; }
+  else if (o.op === 10) { if (!!A.preset !== !!o.preset) await switchPreset(o.preset); }
+  else if (o.op === 11) { if (!A.action) return; logEntry({ id: from, kind: 'akcja', text: who + opText(o) }); if (!self) sar.emit('alert', `${label(from)} zakończył akcję`); await endAction(); changed(); return; }
   if (!self) logEntry({ id: from, kind: 'akcja', text: who + opText(o) });
   changed();
 }
-export async function approveDraft(key) { const d = A.drafts.find((x) => x.key === key); if (!d) return; A.drafts = A.drafts.filter((x) => x !== d); const no = nextSectorNo(); await sendSector({ no, team: 0, points: d.points }); logEntry({ id: me.id, kind: 'akcja', text: `Zatwierdzono projekt ${label(d.from)} → ${secNm(no)}` }); changed(); return no; }
+export async function approveDraft(key, points) { const d = A.drafts.find((x) => x.key === key); if (!d) return; A.drafts = A.drafts.filter((x) => x !== d); const no = nextSectorNo(); await sendSector({ no, team: 0, points: points && points.length >= 3 ? points : d.points }); logEntry({ id: me.id, kind: 'akcja', text: `Zatwierdzono projekt ${label(d.from)}${points ? ' (poprawiony)' : ''} → ${secNm(no)}` }); changed(); return no; }
 export function rejectDraft(key) { const d = A.drafts.find((x) => x.key === key); A.drafts = A.drafts.filter((x) => x.key !== key); if (d) logEntry({ id: me.id, kind: 'akcja', text: `Odrzucono projekt sektora od ${label(d.from)}` }); changed(); }
 
 /* Ping radia ratownika: odpowiada samo radio (PONG), więc to sprawdza zasięg radiowy, nie internet.

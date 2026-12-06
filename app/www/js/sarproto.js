@@ -123,14 +123,16 @@ export function encode(f, base) {
     /* POLECENIE ZASTĘPCY (6.12.2026, zastępca → dowódca): kod polecenia i dane; dowódca sprawdza uprawnienia i wykonuje jako nr 0 */
     case T.CMDREQ: {
       w.u8(f.op);
-      if (f.op === 1) w.u8(f.id);                                   // zatwierdź ratownika
+      if (f.op === 1) w.u8(f.who);                                  // zatwierdź ratownika (who: nie id — id to nadawca)
       else if (f.op === 2) w.u8(f.no).u8(f.team || 0);              // przydział zespołu do sektora
       else if (f.op === 3) w.u8(f.no).u8(f.status);                 // status sektora
       else if (f.op === 4) w.u8(f.no).u8(f.kind || 0).u8(f.prio || 2).u8(f.dueH ?? 255).u8(f.dueM ?? 0).bytes(te.encode(cutText(f.goal, 18)));   // zadanie
       else if (f.op === 5) w.bytes(te.encode(cutText(f.text, 60)));  // wiadomość do wszystkich
       else if (f.op === 7) { const pts = (f.points || []).slice(0, SEC_MAX); w.u8(pts.length); for (const p of pts) w.i16(Math.round((p.lon - base.lon) * 111320 * Math.cos(base.lat * Math.PI / 180) / 5)).i16(Math.round((p.lat - base.lat) * 111320 / 5)); }   // projekt sektora
       else if (f.op === 8) w.u8(f.bit);                              // prośba o uprawnienie
-      break;                                                         // 6 = apel (bez danych)
+      else if (f.op === 9) w.u8(f.who);                              // usuń osobę z akcji
+      else if (f.op === 10) w.u8(f.preset ? 1 : 0);                  // tryb SF9 (1) / SF6 (0)
+      break;                                                         // 6 = apel, 11 = koniec akcji (bez danych)
     }
     /* NAZWA AKCJI (≤ 30 B, dowódca, 5.12.2026; numer akcji od 6.12.2026): numer akcji u16, nazwa do 24 B UTF-8 — przy zmianie nazwy, ogłoszeniu akcji i zatwierdzeniu ratownika */
     case T.NAME: w.u16(f.action || 0).bytes(te.encode(cutText(f.name, 24))); break;   // 6.12.2026: numer akcji — nazwa nie trafia do innej akcji
@@ -185,13 +187,15 @@ export function decode(bytes, base) {
     case T.GRANT: f.target = r.u8(); f.perms = r.u16(); break;
     case T.CMDREQ: {
       f.op = r.u8();
-      if (f.op === 1) f.id = r.u8();
+      if (f.op === 1) f.who = r.u8();
       else if (f.op === 2) { f.no = r.u8(); f.team = r.u8(); }
       else if (f.op === 3) { f.no = r.u8(); f.status = r.u8(); }
       else if (f.op === 4) { f.no = r.u8(); f.kind = r.u8(); f.prio = r.u8(); const h = r.u8(), m = r.u8(); f.dueH = h === 255 ? null : h; f.dueM = m; f.goal = td.decode(r.rest()); }
       else if (f.op === 5) f.text = td.decode(r.rest());
       else if (f.op === 7) { const n = r.u8(); f.points = []; for (let k = 0; k < n; k++) { const e = r.i16() * 5, nn = r.i16() * 5; if (base) f.points.push({ lat: +(base.lat + nn / 111320).toFixed(6), lon: +(base.lon + e / (111320 * Math.cos(base.lat * Math.PI / 180))).toFixed(6) }); } }
       else if (f.op === 8) f.bit = r.u8();
+      else if (f.op === 9) f.who = r.u8();
+      else if (f.op === 10) f.preset = r.u8();
       break;
     }
     case T.NAME: f.action = r.u16(); f.name = td.decode(r.rest()); break;

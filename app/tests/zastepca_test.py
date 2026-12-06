@@ -50,8 +50,33 @@ with sync_playwright() as p:
     no = q("[...A.sectors.keys()].pop()"); tm = q("[...A.teams.keys()][0]")
     c.evaluate(FR % ("{ type: P.T.CMDREQ, id: %d, seq: 62004, op: 2, no: %d, team: %d }" % (dep, no, tm))); c.wait_for_timeout(500)
     assert q("A.sectors.get(%d).team" % no) == tm, 'przydział nie wykonany'
+    # Popraw: projekt otwiera się do edycji, zatwierdzenie wysyła poprawiony sektor
+    c.evaluate(FR % ("{ type: P.T.CMDREQ, id: %d, seq: 62005, op: 7, points: %s }" % (dep, pts))); c.wait_for_timeout(400)
+    n1 = q("A.sectors.size")
+    c.click('#tabs [data-go="zpulpit"]'); c.wait_for_timeout(600); c.click('[data-dfed]'); c.wait_for_selector('#zdrawBar'); c.wait_for_timeout(500)
+    assert 'Poprawa projektu' in c.inner_text('#zdrawBar') and c.locator('.zpt').count() == 3
+    box = c.locator('#map').bounding_box(); c.mouse.click(box['x'] + 60, box['y'] + 140); c.wait_for_timeout(300)
+    c.screenshot(path=os.path.join(T, 'out', 'zastepca_popraw.png')); assert '4/10' in c.inner_text('#zdrawBar'), (box, c.inner_text('#zdrawBar'))
+    c.screenshot(path=os.path.join(T, 'out', 'zastepca_popraw.png'))
+    c.click('#zdOk'); c.wait_for_timeout(700)
+    assert q("A.drafts.length") == 0 and q("A.sectors.size") == n1 + 1 and q("[...A.sectors.values()].pop().points.length") == 4, 'poprawiony projekt'
+    # usuwanie osoby: bez uprawnienia odmowa, z uprawnieniem (wszystkie) wykonane
+    victim = q("[...A.members.values()].find((m) => m.id && m.id !== %d && m.id !== %d).id" % (dep, other))
+    c.evaluate(FR % ("{ type: P.T.CMDREQ, id: %d, seq: 62006, op: 9, who: %d }" % (dep, victim))); c.wait_for_timeout(400)
+    assert q("A.members.has(%d)" % victim), 'usunięty bez uprawnienia'
+    c.evaluate("import('./js/sar.js').then((M) => M.grantDeputy(%d, M.ALL_PERMS))" % dep); c.wait_for_timeout(300)
+    c.evaluate(FR % ("{ type: P.T.CMDREQ, id: %d, seq: 62007, op: 9, who: %d }" % (dep, victim))); c.wait_for_timeout(600)
+    assert not q("A.members.has(%d)" % victim), 'nie usunięty'
+    # zatwierdzenie przez zastępcę dotyczy wskazanej osoby, nie nadawcy
+    c.evaluate(FR % ("{ type: P.T.CMDREQ, id: %d, seq: 62011, op: 1, who: 41 }" % dep)); c.wait_for_timeout(500)
+    assert q("A.approved.has(41)"), 'zatwierdzenie 41'
+    # SF9 z uprawnieniem
+    c.evaluate(FR % ("{ type: P.T.CMDREQ, id: %d, seq: 62009, op: 10, preset: 1 }" % dep)); c.wait_for_timeout(11000)
+    assert q("A.preset") == 1, 'SF9 od zastępcy'
+    c.evaluate(FR % ("{ type: P.T.CMDREQ, id: %d, seq: 62010, op: 10, preset: 0 }" % dep)); c.wait_for_timeout(11000)
+    assert q("A.preset") == 0
     # Widok komputera i powrót
-    c.click('[data-zt="desk"]'); c.wait_for_timeout(900)
+    c.click('#tabs [data-go="zpulpit"]'); c.wait_for_timeout(600); c.click('[data-zt="desk"]'); c.wait_for_timeout(900)
     assert c.locator('.dtabs').first.is_visible() and not c.locator('#tabs').is_visible(), 'widok komputera'
     c.click('#phViewBtn'); c.wait_for_timeout(700); assert 'DOWÓDCA' in c.inner_text('#app')
     # dziennik diagnostyczny: ramki odebrane i wysłane, polecenia, stan
@@ -90,6 +115,12 @@ with sync_playwright() as p:
     r.click('#tabs [data-go="zpulpit"]'); r.wait_for_timeout(700)
     assert r.locator('.ztile.lock').count() == 3, r.locator('.ztile.lock').count()   # zadanie, wiadomość, apel
     r.screenshot(path=os.path.join(T, 'out', 'zastepca_pulpit.png'))
+    # pełne uprawnienia: kafelki SF9 i koniec akcji, przycisk Usuń w Obsadzie
+    r.evaluate(FR % "{ type: P.T.GRANT, id: 0, seq: 63004, target: 37, perms: 0b1111111111 }"); r.wait_for_timeout(500)
+    r.click('#tabs [data-go="zpulpit"]'); r.wait_for_timeout(600)
+    assert r.locator('[data-zt="sf9"]').count() == 1 and r.locator('[data-zt="end"]').count() == 1 and r.locator('.ztile.lock').count() == 0
+    r.click('#tabs [data-go="zobsada"]'); r.wait_for_timeout(600); assert r.locator('[data-zrm]').count() > 0
+    r.evaluate(FR % "{ type: P.T.GRANT, id: 0, seq: 63005, target: 37, perms: 0b100001 }"); r.wait_for_timeout(500)
     r.click('#tabs [data-go="zobsada"]'); r.wait_for_timeout(600); assert 'W AKCJI' in r.inner_text('#app').upper(), (r.inner_text('#app')[:400], errs)
     # odebranie roli: wraca zwykły pasek
     r.evaluate(FR % "{ type: P.T.GRANT, id: 0, seq: 63003, target: 37, perms: 0 }"); r.wait_for_timeout(700)

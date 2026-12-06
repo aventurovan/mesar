@@ -760,6 +760,9 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
   - Dowódca na telefonie (szerokość < 900 px): Pulpit (Wymaga uwagi, kafelki, SF9, Zakończ akcję, Ekrany TV, Widok komputera) · Mapa (pełna) · Obsada (zatwierdzanie, ping, „Zastępca” → uprawnienia) · Dziennik · Menu. „Widok komputera” zapamiętuje `deskView`; powrót przyciskiem „Widok telefonu” w nagłówku.
   - Komputer: Zespoły → karta „Zastępca dowódcy” (ustaw, edytuj, odbierz), znaczek ZASTĘPCA w Obsadzie, projekty i prośby w „Wymaga uwagi”.
   - Zastępca widzi czekających na zatwierdzenie z HELLO z flagą „niezatwierdzony” i APPROVE z eteru.
+  - Uzupełnione 6.12.2026 wieczorem: polecenia 9 usuń z akcji, 10 SF9/SF6, 11 koniec akcji. Zastępca ma kafelki „Tryb SF9” i „Zakończ akcję” i przycisk „Usuń” w Obsadzie **tylko** wtedy, gdy dostał te uprawnienia (domyślnie ich nie ma). Koniec akcji od zastępcy: dowódca dostaje alarm i wpis w dzienniku.
+  - „Popraw” przy projekcie sektora (komputer i telefon dowódcy): projekt otwiera się na mapie z numerowanymi narożnikami — przeciągnij, by przesunąć, dotknij mapy, by dodać, „Cofnij”; „Zatwierdź i wyślij” wysyła poprawiony sektor. Ten sam tryb (przeciąganie narożników) działa przy rysowaniu palcem.
+  - Poprawka: w poleceniach 1 i 9 numer osoby jest w polu `who` (wcześniej nadpisywał numer nadawcy — zatwierdzenie przez zastępcę zatwierdziłoby jego samego).
   - Test: app/tests/zastepca_test.py.
 
 ## Dziennik diagnostyczny — 6.12.2026
