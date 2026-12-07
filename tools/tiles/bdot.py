@@ -37,6 +37,7 @@ LAYERS = [  # (wzorzec klasy, warstwa w kafelkach, minzoom)
     (r'OT_BU(IN)_P', 'punkty', 13),        # przepusty i inne budowle punktowe
 ]
 BDL_WFS = 'https://wfs.bdl.lasy.gov.pl/geoserver/BDL/ows'
+missing = {}   # warstwa BDL → ile wydzieleń nie udało się pobrać
 RDLP = ['Białystok', 'Gdańsk', 'Katowice', 'Kraków', 'Krosno', 'Lublin', 'Olsztyn', 'Piła', 'Poznań', 'Radom', 'Szczecin', 'Szczecinek',
         'Toruń', 'Warszawa', 'Wrocław', 'Zielona_Góra', 'Łódź']
 LASY = ('lasy', 12)   # warstwa w kafelkach, minzoom
@@ -142,7 +143,7 @@ def wfs_fetch(layer, bb, out, page=5000):
     m = re.search(rb'numberOfFeatures="(\d+)"', h or b'')
     total = int(m.group(1)) if m else 0
     if not total: return 0
-    n = 0
+    n = 0; skipped = []
     with open(out, 'w') as f:
         for start in range(0, total, page):
             # serwer BDL pod obciążeniem (kilka województw naraz) potrafi oddać pustą lub urwaną odpowiedź — ponawiamy, mniejszymi porcjami
@@ -156,9 +157,26 @@ def wfs_fetch(layer, bb, out, page=5000):
                     except ValueError: got = None; break
                 if got is not None: feats = got; break
                 print(f'  {layer}: zła odpowiedź od {start} ({k + 1}/4)', file=sys.stderr, flush=True); time.sleep(30 * (k + 1))
-            if feats is None: print(f'  {layer}: pomijam {page} obiektów od {start}', file=sys.stderr, flush=True); continue
+            if feats is None: print(f'  {layer}: odkładam {page} obiektów od {start}', file=sys.stderr, flush=True); skipped.append(start); continue
             for ft in feats:
                 f.write(json.dumps(ft, ensure_ascii=False) + '\n'); n += 1
+        # druga runda dla odłożonych porcji: serwer BDL bywa przeciążony, gdy kilka województw pobiera naraz — czekamy dłużej (7.12.2026)
+        for rnd, wait in enumerate((180, 420, 900), 1):
+            if not skipped: break
+            print(f'  {layer}: {len(skipped)} porcji odłożonych — czekam {wait} s (runda {rnd}/3)', file=sys.stderr, flush=True); time.sleep(wait)
+            left = []
+            for start in skipped:
+                got = []
+                for st in range(start, start + page, page // 5):
+                    b = get({**base, 'outputFormat': 'application/json', 'maxFeatures': page // 5, 'startIndex': st, 'sortBy': 'a_i_num'})
+                    try: got += json.loads(b or b'').get('features', [])
+                    except ValueError: got = None; break
+                if got is None: left.append(start); continue
+                for ft in got:
+                    f.write(json.dumps(ft, ensure_ascii=False) + '\n'); n += 1
+            skipped = left
+    missing[layer] = max(0, total - n)
+    if missing[layer]: print(f'::warning::{layer}: brakuje {missing[layer]} z {total} wydzieleń (serwer BDL nie oddał danych)', flush=True)
     print(f'  {layer}: {n}/{total}', flush=True)
     return n
 
@@ -177,6 +195,7 @@ def forests(gpkg, tmp, report, bbox=None):
         raw = os.path.join(tmp, f'bdl_{rd}.geojsonl')
         cnt = wfs_fetch(f'BDL:RDLP_{rd}_wydzielenia', [w, s_, e, n], raw)
         if not cnt:
+            if missing.get(f'BDL:RDLP_{rd}_wydzielenia'): report.setdefault('lasy_braki', {})[rd] = missing[f'BDL:RDLP_{rd}_wydzielenia']
             if os.path.exists(raw): os.remove(raw)
             continue
         src = raw; raw = os.path.join(tmp, f'bdl_{rd}.gpkg')
@@ -190,6 +209,7 @@ def forests(gpkg, tmp, report, bbox=None):
                   '-dialect', 'SQLite', '-sql', sql], check=False)
         if res.returncode: print(f'  lasy {rd}: {res.stderr.strip()[:300]}', file=sys.stderr, flush=True)
         report['lasy'][rd] = cnt
+        if missing.get(f'BDL:RDLP_{rd}_wydzielenia'): report.setdefault('lasy_braki', {})[rd] = missing[f'BDL:RDLP_{rd}_wydzielenia']
         print(f'  lasy {rd}: {cnt} wydzieleń', flush=True)
         os.remove(raw)
 
@@ -271,7 +291,7 @@ def main():
     full = os.path.join(tmp, f'{woj}_full.pmtiles'); build(gpkg, full)
     size = os.path.getsize(full)
     parts = split(full, woj, a.max_mb, dst)
-    entry = {'nazwa': WOJ.get(woj, ''), 'powiaty': len(pows), 'lasy': sum(report.get('lasy', {}).values()), 'parts': parts, 'bytes': size,
+    entry = {'nazwa': WOJ.get(woj, ''), 'powiaty': len(pows), 'lasy': sum(report.get('lasy', {}).values()), **({'lasy_braki': report['lasy_braki']} if report.get('lasy_braki') else {}), 'parts': parts, 'bytes': size,
              'built': time.strftime('%Y-%m-%d'), 'minutes': round((time.time() - t0) / 60)}
     json.dump(entry, open(os.path.join(dst, f'{woj}.entry.json'), 'w'), ensure_ascii=False)
     json.dump(report, open(os.path.join(dst, f'{woj}.raport.json'), 'w'), ensure_ascii=False, indent=1)

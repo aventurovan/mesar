@@ -72,4 +72,4 @@ jobs:
             echo "spis nadpisany — ponawiam ($try)"
           done
           for f in $(cat stale.txt); do npx --yes wrangler@4 r2 object delete "mesar-tiles/tiles/bdot/$f" --remote || true; done
-          python3 -c "import json;e=json.load(open('out/bdot/$W.entry.json'));print(f\"### {e['nazwa']}: {len(e['parts'])} plik(ów), {e['bytes']/1e6:.0f} MB, {e['powiaty']} powiatów, {e['minutes']} min\")" >> $GITHUB_STEP_SUMMARY
+          python3 -c "import json;e=json.load(open('out/bdot/$W.entry.json'));print(f\"### {e['nazwa']}: {len(e['parts'])} plik(ów), {e['bytes']/1e6:.0f} MB, {e['powiaty']} powiatów, {e['minutes']} min\" + (f\", BRAKI LASÓW: {e['lasy_braki']}\" if e.get('lasy_braki') else ''))" >> $GITHUB_STEP_SUMMARY

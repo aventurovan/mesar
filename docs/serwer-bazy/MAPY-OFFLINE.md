@@ -30,6 +30,8 @@ Cofnięcie dostępu: https://myaccount.google.com/permissions → „MeSAR mapy�
 
 ## Uruchomione 7.12.2026
 - BDOT10k + lasy BDL: wszystkie 16 województw naraz (każde ok. 1,5 h).
+  - Serwer lasów BDL (wfs.bdl.lasy.gov.pl) przy kilkunastu województwach naraz oddaje puste odpowiedzi. Porcje, które się nie udały, są pobierane jeszcze raz na końcu (czekanie 3, 7 i 15 min). Jeśli i to nie pomoże, budowa kończy się, ale w spisie `tiles/bdot/manifest.json` województwo ma pole `lasy_braki` (RDLP → ile wydzieleń brakuje), a w podsumowaniu runu jest „BRAKI LASÓW”. Takie województwo trzeba zbudować jeszcze raz, najlepiej gdy nic innego nie pobiera z BDL (7.12.2026).
+  - Pierwsze budowy 12 (małopolskie) i 26 (świętokrzyskie) z 7.12 mają niepełne lasy (brak części RDLP Katowice i Radom) — do przebudowy.
 - Ortofoto: powiat bielski z18 (dokończenie), potem cała Polska z16 (120 zadań po 3 naraz — kilka dni; przy przerwaniu uruchomić ponownie, gotowe paczki są pomijane).
 - OSM wektorowa Polski → Dysk.
 
