@@ -16,7 +16,8 @@ elif [ -n "${GDRIVE_REFRESH_TOKEN:-}" ]; then
   GDRIVE_REFRESH_TOKEN=$(printf '%s' "$GDRIVE_REFRESH_TOKEN" | tr -d '[:space:]"')
   GDRIVE_CLIENT_ID=$(printf '%s' "$GDRIVE_CLIENT_ID" | tr -d '[:space:]"')
   GDRIVE_CLIENT_SECRET=$(printf '%s' "$GDRIVE_CLIENT_SECRET" | tr -d '[:space:]"')
-  echo "długości: client_id ${#GDRIVE_CLIENT_ID}, secret ${#GDRIVE_CLIENT_SECRET}, refresh ${#GDRIVE_REFRESH_TOKEN} (refresh zaczyna się od 1//: $([[ $GDRIVE_REFRESH_TOKEN == 1//* ]] && echo tak || echo NIE))"
+  chk() { [[ $1 == $2 ]] && echo tak || echo NIE; }
+  echo "sprawdzenie sekretów (bez wartości): client_id kończy się .apps.googleusercontent.com: $(chk "$GDRIVE_CLIENT_ID" '*.apps.googleusercontent.com'), secret zaczyna się od GOCSPX-: $(chk "$GDRIVE_CLIENT_SECRET" 'GOCSPX-*'), refresh token zaczyna się od 1//: $(chk "$GDRIVE_REFRESH_TOKEN" '1//*'); w refresh tokenie jest token dostępu (ya29.): $(chk "$GDRIVE_REFRESH_TOKEN" 'ya29.*'); w sekrecie jest refresh token: $(chk "$GDRIVE_CLIENT_SECRET" '1//*'); długości ${#GDRIVE_CLIENT_ID}/${#GDRIVE_CLIENT_SECRET}/${#GDRIVE_REFRESH_TOKEN}"
   {
     echo '[gdrive]'; echo 'type = drive'; echo 'scope = drive.file'
     echo "client_id = $GDRIVE_CLIENT_ID"; echo "client_secret = $GDRIVE_CLIENT_SECRET"
