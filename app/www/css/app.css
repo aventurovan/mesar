@@ -666,3 +666,16 @@ body.zc.phfull .phstat { display: none !important; }
 /* skrót SOS z widżetu iOS: przycisk SOS pulsuje kilka sekund */
 .btn.sos.flash { animation: sosflash 0.6s ease-in-out 6; box-shadow: 0 0 0 4px var(--red); }
 @keyframes sosflash { 50% { transform: scale(1.12); } }
+/* ratownik, Meldunek: przerwa (niebieski — inny niż statusy pracy) i SOS innego ratownika z „Idę na pomoc” (makieta B, 7.12.2026) */
+:root { --brk: #5aa9ff; --brkbg: #0d2238; --brktx: #bfe0ff; }
+.brkpill { border: 1.5px solid var(--brk); color: #9ccaff; background: transparent; border-radius: 999px; padding: 6px 12px; min-height: 36px; font-size: 13px; font-weight: 800; letter-spacing: 0; text-transform: none; }
+.brkpill.on { background: var(--brkbg); color: var(--brktx); }
+.brkbar { background: var(--brkbg); border: 1.5px solid var(--brk); border-radius: 14px; padding: 9px 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--brktx); font-size: 14px; }
+.brkbar b { color: #fff; }
+.sosbox { background: #3a0707; border: 2px solid var(--sos); border-radius: 16px; padding: 11px 12px; display: flex; align-items: center; gap: 10px; }
+.sosbox b { color: #ff5a5a; font-size: 16px; font-weight: 900; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sosbox span { color: #ffc9c9; font-size: 13px; }
+.idebtn { background: var(--sos); color: #fff; border: 0; border-radius: 12px; padding: 12px; min-height: 48px; font-weight: 900; font-size: 15px; white-space: nowrap; }
+:root[data-theme="dzien"] .brkpill { color: #1565c0; border-color: #1565c0; } :root[data-theme="dzien"] .brkpill.on, :root[data-theme="dzien"] .brkbar { background: #e3f0ff; color: #0d3c78; border-color: #1565c0; } :root[data-theme="dzien"] .brkbar b { color: #0d3c78; }
+:root[data-theme="dzien"] .sosbox { background: #ffe9e9; } :root[data-theme="dzien"] .sosbox b { color: #c40000; } :root[data-theme="dzien"] .sosbox span { color: #7a1010; }
+.brkpill .pz { display: inline-block; width: 9px; height: 11px; margin-right: 6px; vertical-align: -1px; border-left: 3px solid currentColor; border-right: 3px solid currentColor; box-sizing: border-box; }

@@ -415,10 +415,10 @@ async function sendWithAck(frame, { tries = 3, every = 20000 } = {}) {
 }
 function markLog(seqNo, ack) { const e = A.log.find((x) => x.id === me.id && x.seq === seqNo); if (e) { e.ack = ack; changed(); } }
 
-export async function report(code, text = '', state = 0) {
-  const ref = code === REPORT.FOUND && state ? ((state & 3) << 6) | (A.mySector < 64 ? A.mySector : 0) : A.mySector;   // ODNALEZIONO: stan osoby w dwóch górnych bitach
+export async function report(code, text = '', state = 0, refTo = null) {
+  const ref = refTo != null ? refTo : code === REPORT.FOUND && state ? ((state & 3) << 6) | (A.mySector < 64 ? A.mySector : 0) : A.mySector;   // ODNALEZIONO: stan osoby w dwóch górnych bitach
   const f = await sendWithAck({ type: T.REPORT, lat: pos.lat ?? base()?.lat, lon: pos.lon ?? base()?.lon, code, ref, text });
-  logEntry({ id: me.id, kind: isStatus(code) ? 'status' : 'meldunek', code, text: REPORT_LABEL[code] + (text ? ` „${text}”` : ''), note: f.text || '', lat: pos.lat, lon: pos.lon, acc: pos.acc, seq: f.seq, sector: A.mySector, state: code === REPORT.FOUND ? state : undefined, ack: me.isCmd ? 'dowódca' : f.queued ? 'w kolejce' : 'czeka' });
+  logEntry({ id: me.id, kind: isStatus(code) ? 'status' : 'meldunek', code, text: REPORT_LABEL[code] + (code === REPORT.GOING && refTo ? ` → ${label(refTo)}` : '') + (text ? ` „${text}”` : ''), note: f.text || '', lat: pos.lat, lon: pos.lon, acc: pos.acc, seq: f.seq, sector: A.mySector, state: code === REPORT.FOUND ? state : undefined, ack: me.isCmd ? 'dowódca' : f.queued ? 'w kolejce' : 'czeka' });
   poke();
   changed();
   return f;

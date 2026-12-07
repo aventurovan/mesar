@@ -1399,14 +1399,26 @@ function bindWiad() {
   app.querySelectorAll('[data-wgo]').forEach((b) => (b.onclick = () => { const g = b.dataset.wgo; if (g === 'sec') { fittedSector = null; go('mapa'); } else { target = g; go('punkt'); } }));
   setTimeout(() => { if (screen === 'wiad') { inboxSeen(); renderTabs(); } }, 1500);   // zwykłe wpisy liczą się jako przeczytane po obejrzeniu listy
 }
+/* SOS innego ratownika: czerwona karta z „Idę na pomoc” (meldunek 0x09, odniesienie = numer ratownika z SOS) — makieta 7.12.2026 */
+function sosHelpCard() {
+  const l = [...A.members.values()].filter((m) => m.id && m.id !== me.id && m.sos).sort((a, b) => b.sos.since - a.sos.since);
+  if (!l.length) return '';
+  const m = l[0], db = pos.lat != null && m.lat != null ? distBearing(pos, m) : null, going = store.get('goingTo', 0) === m.id;
+  const where = db ? `${fmtDist(db.dist)} na ${db.dir}` : 'pozycja nieznana';
+  return `<div class="sosbox"><div class="col" style="min-width:0;flex:1"><b>${going ? `Idziesz do: ${esc(label(m.id))}` : `SOS · ${esc(label(m.id))} (R${m.id})`}</b>
+    <span>${esc((SOS_REASON[m.sos.reason] || 'SOS').toLowerCase())} · ${where} · ${shortAgo(Date.now() - m.sos.since)} temu</span></div>
+    ${going ? `<button class="idebtn" data-sosmap="${m.id}">NA MAPIE</button>` : `<button class="idebtn" data-going="${m.id}">IDĘ NA POMOC</button>`}</div>`;
+}
 function scrMeldunki() {
-  const st = [REPORT.ST_READY, REPORT.ST_SEARCHING, REPORT.ST_RETURN, REPORT.ST_DONE];
+  const st = [REPORT.ST_READY, REPORT.ST_SEARCHING, REPORT.ST_RETURN, REPORT.ST_DONE], brk = A.myStatus === REPORT.ST_BREAK;
   const mine = A.log.filter((e) => e.id === me.id && (e.kind === 'meldunek' || e.kind === 'status' || e.kind === 'raport')).slice(-6).reverse();
   const ackTxt = (e) => (e.ack === 'dowódca' || e.ack === 'przyjęte' ? '<span class="ok t13" style="font-weight:700">✓ Dowódca</span>' : e.ack === 'brak potwierdzenia' ? '<span class="bad t13" style="font-weight:700">Brak ACK</span>' : '<span class="warn t13" style="font-weight:700">Czeka na ACK</span>');
   return `${subHeader('Meldunek', `Do dowódcy · pozycja dołączona${pos.acc != null ? ' ±' + Math.round(pos.acc) + ' m' : ''}`)}
   <div class="scroll"><div class="pad">
-    <div class="sec">Status · ${esc(myTeamTxt())}</div>
-    <div class="grid4">${st.map((c) => `<button class="stbtn ${A.myStatus === c ? 'on' : ''}" data-st="${c}">${REPORT_LABEL[c]}</button>`).join('')}</div>
+    ${sosHelpCard()}
+    <div class="sec row between" style="align-items:center">Status · ${esc(myTeamTxt())}<button class="brkpill ${brk ? 'on' : ''}" id="brkBtn" aria-pressed="${brk}"><i class="pz"></i>Przerwa</button></div>
+    ${brk ? `<div class="brkbar"><span><b>Przerwa</b> od ${hhmm(store.get('brkAt', Date.now()))} · ${Math.max(0, Math.round((Date.now() - store.get('brkAt', Date.now())) / 60000))} min</span><button class="brkpill on" id="brkEnd">Koniec przerwy</button></div>` : ''}
+    <div class="grid4" style="${brk ? 'opacity:.55' : ''}">${st.map((c) => `<button class="stbtn ${A.myStatus === c ? 'on' : ''}" data-st="${c}">${REPORT_LABEL[c]}</button>`).join('')}</div>
     ${taskCardR()}
     <button class="found" data-rep="${REPORT.FOUND}">ODNALEZIONO<span>pozycja idzie do dowódcy</span></button>
     ${voiceSupported() ? '<button class="btn" id="voiceBtn" style="min-height:64px;font-size:18px;font-weight:800">🎤 MELDUNEK GŁOSEM</button>' : ''}
@@ -4671,6 +4683,12 @@ function bind() {
     }), code === REPORT.FOUND);
   }));
   app.querySelectorAll('[data-st]').forEach((b) => (b.onclick = () => { const c = +b.dataset.st; if (c === A.myStatus) return; confirmAct('Status: ' + REPORT_LABEL[c], () => act(() => setStatus(c))); }));
+  /* przerwa: osobny przełącznik — po końcu wraca status sprzed przerwy */
+  const brkEnd = () => confirmAct('Koniec przerwy', () => act(async () => { const prev = store.get('stPrev', REPORT.ST_SEARCHING); await setStatus(prev === REPORT.ST_BREAK ? REPORT.ST_SEARCHING : prev); toast('Koniec przerwy — ' + REPORT_LABEL[A.myStatus], 2000); }));
+  if ($('brkBtn')) $('brkBtn').onclick = () => { if (A.myStatus === REPORT.ST_BREAK) return brkEnd(); confirmAct('Przerwa', () => act(async () => { store.set('stPrev', A.myStatus); store.set('brkAt', Date.now()); await setStatus(REPORT.ST_BREAK); })); };
+  if ($('brkEnd')) $('brkEnd').onclick = brkEnd;
+  app.querySelectorAll('[data-going]').forEach((b) => (b.onclick = () => { const id = +b.dataset.going; confirmAct('Idę na pomoc → ' + label(id), () => act(async () => { const f = await report(REPORT.GOING, '', 0, id); store.set('goingTo', id); toast((f.queued ? 'W kolejce: ' : 'Wysłano: ') + 'Idę na pomoc → ' + label(id), 2500); render(true); })); }));
+  app.querySelectorAll('[data-sosmap]').forEach((b) => (b.onclick = () => { target = 'm' + b.dataset.sosmap; go('punkt'); }));
   app.querySelectorAll('[data-tg]').forEach((b) => (b.onclick = () => { target = b.dataset.tg; render(true); }));
   if ($('voiceBtn')) $('voiceBtn').onclick = () => voiceSheet();
   bindAcks(); bindAlarm(); bindPoints();

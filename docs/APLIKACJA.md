@@ -203,7 +203,8 @@ Firmware 0.2.0 radia ThinkNode M1 wysyła dwa nowe kody, które aplikacja rozumi
 - **Status „Przerwa” (0x24)** — w obsadzie i dzienniku jako status; nie liczy się do czasu pracy w terenie.
 - **„Idę na pomoc” (0x09)** — po SOS innego ratownika; w dzienniku „Idę na pomoc → R5” (numer ratownika z SOS).
 - „Przyjąłem” po wiadomości dowódcy przychodzi jako istniejący meldunek „Wszystko OK” (0x08), a alarm baterii jako „Niska bateria” (0x07).
-- Przycisków „Przerwa” i „Idę” w aplikacji ratownika jeszcze nie ma (zmiana wyglądu ekranu Meldunek — do decyzji).
+- **W aplikacji ratownika (7.12.2026, makieta wariant B, kolor niebieski):** na ekranie Meldunek obok nagłówka STATUS jest przycisk **Przerwa**. Po potwierdzeniu wysyła status 0x24 i pokazuje niebieski pasek „Przerwa od HH:MM · N min” z przyciskiem **Koniec przerwy**, który przywraca poprzedni status (domyślnie „Sprawdzanie sektora”). Kafelki statusu są wtedy przygaszone.
+- Gdy inny ratownik nada SOS, na górze ekranu Meldunek pojawia się czerwona karta „SOS · imię (Rn)” z powodem, odległością i kierunkiem oraz przyciskiem **IDĘ NA POMOC**. Po potwierdzeniu idzie meldunek 0x09 z numerem tego ratownika; karta zmienia się na „Idziesz do: …” z przyciskiem **NA MAPIE**. Test: `app/tests/przerwa_ide_test.py`.
 
 ## Przekaźnik wozu: pozycja z advertu (3.12.2026)
 
