@@ -3,12 +3,20 @@
 # Sekrety GitHuba (dodaje Paweł, nigdy w kodzie ani w czacie) — jeden z dwóch wariantów:
 #   A) GDRIVE_SA_JSON   — klucz konta serwisowego Google (JSON) + zmienna GDRIVE_SHARED_DRIVE_ID (dysk współdzielony Workspace,
 #                          konto serwisowe dodane do niego jako „Menedżer treści”). Konto serwisowe nie ma własnego miejsca na „Moim dysku”.
-#   B) GDRIVE_RCLONE_CONF — cały plik rclone.conf z sekcją [gdrive] (OAuth własnego konta, np. Google One 2 TB).
+#   B) GDRIVE_RCLONE_CONF — cały plik rclone.conf z sekcją [gdrive] (OAuth własnego konta).
+#   C) prywatny Dysk Google (Google One 2 TB — wariant MeSAR od 7.12.2026): GDRIVE_CLIENT_ID, GDRIVE_CLIENT_SECRET, GDRIVE_REFRESH_TOKEN
+#      (własny klient OAuth w Google Cloud, zakres drive.file — rclone widzi tylko pliki, które sam utworzył). Instrukcja: docs/serwer-bazy/MAPY-OFFLINE.md
 set -euo pipefail
 command -v rclone >/dev/null || curl -sfL https://rclone.org/install.sh | sudo bash >/dev/null
 mkdir -p ~/.config/rclone
 if [ -n "${GDRIVE_RCLONE_CONF:-}" ]; then
   printf '%s\n' "$GDRIVE_RCLONE_CONF" > ~/.config/rclone/rclone.conf
+elif [ -n "${GDRIVE_REFRESH_TOKEN:-}" ]; then
+  {
+    echo '[gdrive]'; echo 'type = drive'; echo 'scope = drive.file'
+    echo "client_id = $GDRIVE_CLIENT_ID"; echo "client_secret = $GDRIVE_CLIENT_SECRET"
+    echo "token = {\"access_token\":\"\",\"token_type\":\"Bearer\",\"refresh_token\":\"$GDRIVE_REFRESH_TOKEN\",\"expiry\":\"2000-01-01T00:00:00Z\"}"
+  } > ~/.config/rclone/rclone.conf
 elif [ -n "${GDRIVE_SA_JSON:-}" ]; then
   printf '%s' "$GDRIVE_SA_JSON" > "$RUNNER_TEMP/sa.json"
   {
@@ -17,7 +25,7 @@ elif [ -n "${GDRIVE_SA_JSON:-}" ]; then
     [ -n "${GDRIVE_FOLDER_ID:-}" ] && echo "root_folder_id = $GDRIVE_FOLDER_ID"
   } > ~/.config/rclone/rclone.conf
 else
-  echo "::error::Brak sekretu GDRIVE_SA_JSON ani GDRIVE_RCLONE_CONF — zobacz docs/serwer-bazy/MAPY-OFFLINE.md"; exit 1
+  echo "::error::Brak sekretów Dysku Google (GDRIVE_REFRESH_TOKEN + GDRIVE_CLIENT_ID + GDRIVE_CLIENT_SECRET) — zobacz docs/serwer-bazy/MAPY-OFFLINE.md"; exit 1
 fi
 rclone mkdir gdrive:MeSAR-mapy
 rclone about gdrive: 2>/dev/null | head -4 || true

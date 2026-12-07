@@ -1,0 +1,33 @@
+# Mapy offline dla serwera bazy — budowa na GitHubie, przechowanie na Dysku Google
+
+Stan: 7.12.2026. Mapy buduje GitHub Actions i wgrywa do kosza R2 (`mesar-tiles`), a workflow **„Mapy na Dysk Google”** kopiuje je na prywatny Dysk Google Pawła (Google One 2 TB) do folderu `MeSAR-mapy/<warstwa>/`. Serwer bazy (Lenovo ThinkCentre M75q G2) pobierze je stamtąd, gdy będzie gotowy.
+
+## Co i ile (szacunek)
+
+| Warstwa | Zakres | Rozmiar | Workflow |
+|---|---|---|---|
+| `bdot` — mapa wektorowa BDOT10k + lasy z BDL | 16 województw | 8–12 GB | „Mapa BDOT10k → PMTiles” (po jednym województwie) |
+| `orto` — ortofoto GUGiK | cała Polska do z16 + powiat bielski z Bielskiem-Białą do z18 | 50–70 GB + kilka GB | „Kafelki mapy”: obszar Polski, zmax 16, **„Tylko paczki w granicach Polski”**, podział 120, równolegle 3 |
+| `nmt` — teren (cieniowanie) | województwa | kilka GB | „NMT” |
+| OSM wektorowa, NMT co 5 m | cała Polska | 1,5–2,5 GB / 30–40 GB | skrypty do przygotowania |
+
+Ortofoto: prostokąt Polski `14.07,48.99,24.16,54.84`; poza obrysem kraju (Natural Earth) paczki są pomijane. Manifest zachowuje strefy o różnej szczegółowości (`zones`), więc z18 dla powiatu bielskiego zostaje.
+
+## Dysk Google — jednorazowe podłączenie (prywatne konto, bez wiersza poleceń)
+
+Konto serwisowe Google nie ma miejsca na prywatnym Dysku, dlatego GitHub loguje się jako Paweł przez własnego klienta OAuth. Zakres `drive.file`: rclone widzi i zmienia **tylko pliki, które sam utworzył** (folder `MeSAR-mapy`), nic więcej z Dysku.
+
+1. https://console.cloud.google.com — zaloguj się **prywatnym kontem z 2 TB** → nowy projekt „MeSAR mapy”.
+2. *APIs & Services → Library* → **Google Drive API** → *Enable*.
+3. *Google Auth Platform* (ekran zgody OAuth): typ **External**, nazwa „MeSAR mapy”, swój e-mail. W *Data access* dodaj zakres `https://www.googleapis.com/auth/drive.file`. W *Audience* kliknij **Publish app** (stan *In production*) — w trybie testowym token wygasa po 7 dniach.
+4. *Clients → Create client* → **Web application**, w *Authorized redirect URIs* wpisz `https://developers.google.com/oauthplayground` → zapisz **Client ID** i **Client secret**.
+5. https://developers.google.com/oauthplayground → koło zębate → **Use your own OAuth credentials** → wklej Client ID i secret. W *Step 1* wpisz zakres `https://www.googleapis.com/auth/drive.file` → *Authorize APIs* → zaloguj się prywatnym kontem (ostrzeżenie „aplikacja niezweryfikowana” → *Zaawansowane* → *Przejdź do MeSAR mapy*). *Step 2* → **Exchange authorization code for tokens** → skopiuj **Refresh token**.
+6. GitHub → repo `aventurovan/mesar` → *Settings → Secrets and variables → Actions* → trzy sekrety: `GDRIVE_CLIENT_ID`, `GDRIVE_CLIENT_SECRET`, `GDRIVE_REFRESH_TOKEN`. **Nigdy w czacie ani w kodzie.**
+7. Próba: Actions → „Mapy na Dysk Google” → pole warstw puste → *Run*. Na Dysku pojawi się folder `MeSAR-mapy`, w logu wolne miejsce.
+
+Cofnięcie dostępu: https://myaccount.google.com/permissions → „MeSAR mapy” → usuń dostęp.
+
+## Kopia na Dysk
+
+Actions → **„Mapy na Dysk Google”** → warstwy np. `bdot,orto,nmt`. Pliki, które już są na Dysku, są pomijane; jedno uruchomienie trwa do ok. 5,5 h — przy ortofoto całej Polski uruchom kilka razy, aż podsumowanie pokaże „nie zdążyłem 0”.
+Skrypty: `tools/drive/rclone-setup.sh` (logowanie rclone), `tools/drive/r2_to_drive.py` (R2 → Dysk).
