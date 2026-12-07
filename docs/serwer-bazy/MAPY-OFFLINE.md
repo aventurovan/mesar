@@ -31,7 +31,9 @@ Cofnięcie dostępu: https://myaccount.google.com/permissions → „MeSAR mapy�
 ## Uruchomione 7.12.2026
 - BDOT10k + lasy BDL: wszystkie 16 województw naraz (każde ok. 1,5 h).
   - Serwer lasów BDL (wfs.bdl.lasy.gov.pl) przy kilkunastu województwach naraz oddaje puste odpowiedzi. Porcje, które się nie udały, są pobierane jeszcze raz na końcu (czekanie 3, 7 i 15 min). Jeśli i to nie pomoże, budowa kończy się, ale w spisie `tiles/bdot/manifest.json` województwo ma pole `lasy_braki` (RDLP → ile wydzieleń brakuje), a w podsumowaniu runu jest „BRAKI LASÓW”. Takie województwo trzeba zbudować jeszcze raz, najlepiej gdy nic innego nie pobiera z BDL (7.12.2026).
-  - Pierwsze budowy 12 (małopolskie) i 26 (świętokrzyskie) z 7.12 mają niepełne lasy (brak części RDLP Katowice i Radom) — do przebudowy.
+  - **Od 8.12.2026 lasy idą osobno:** workflow **„Lasy BDL → R2”** (`lasy.yml`, ręcznie, „wszystkie” = 17 RDLP po 2 naraz, najpierw południe) pobiera każde RDLP z WFS raz, w całości, do R2: `tiles/bdot/lasy/<RDLP>-<n>.geojsonl.gz` (po 40 tys. wydzieleń) i `<RDLP>.json` (liczba, braki, zasięg, części). `bdot.yml` bierze lasy z tej kopii i przycina do zasięgu województwa; z WFS BDL tylko wtedy, gdy kopii danego RDLP nie ma. Powód: przy 16 województwach naraz każde ściągało te same RDLP (Katowice — 4 województwa), serwer odmawiał, lasy miały dziury, a 02, 08, 14, 28, 30, 32 przekroczyły limit 340 min.
+  - Kolejność po zmianie danych BDL: najpierw „Lasy BDL → R2”, potem województwa.
+  - Budowy województw z 7.12 (stary kod) mają dziury w lasach — wszystkie do przebudowy po skopiowaniu RDLP.
 - Ortofoto: powiat bielski z18 (dokończenie), potem cała Polska z16 (120 zadań po 3 naraz — kilka dni; przy przerwaniu uruchomić ponownie, gotowe paczki są pomijane).
 - OSM wektorowa Polski → Dysk.
 

@@ -180,6 +180,59 @@ def wfs_fetch(layer, bb, out, page=5000):
     print(f'  {layer}: {n}/{total}', flush=True)
     return n
 
+LASY_R2 = 'mesar-tiles/tiles/bdot/lasy'   # całe RDLP pobrane raz z BDL (workflow „Lasy BDL → R2”, 8.12.2026)
+PL_BB = [14.0, 48.9, 24.3, 55.0]
+
+def r2_get(key, dst):
+    if not os.environ.get('CLOUDFLARE_API_TOKEN'): return False
+    r = sh(['npx', '--yes', 'wrangler@4', 'r2', 'object', 'get', f'{LASY_R2}/{key}', '--file', dst, '--remote'], check=False)
+    return r.returncode == 0 and os.path.exists(dst) and os.path.getsize(dst) > 0
+
+def coords_bb(g, bb):
+    if isinstance(g, (list, tuple)) and g and isinstance(g[0], (int, float)):
+        bb[0] = min(bb[0], g[0]); bb[1] = min(bb[1], g[1]); bb[2] = max(bb[2], g[0]); bb[3] = max(bb[3], g[1])
+    elif isinstance(g, (list, tuple)):
+        for x in g: coords_bb(x, bb)
+
+def rdlp_dump(rd, out, per_part=40000):
+    """całe RDLP z BDL → <out>/lasy/<rd>-<n>.geojsonl.gz (po 40 tys. wydzieleń) + <rd>.json (liczby, braki, zasięg)"""
+    import gzip
+    d = os.path.join(out, 'lasy'); os.makedirs(d, exist_ok=True)
+    lay = f'BDL:RDLP_{rd}_wydzielenia'; raw = os.path.join(d, f'{rd}.geojsonl')
+    t0 = time.time(); n = wfs_fetch(lay, PL_BB, raw)
+    bb = [180.0, 90.0, -180.0, -90.0]; parts = []; f = None; k = 0
+    if n:
+        for line in open(raw):
+            if f is None or k >= per_part:
+                if f: f.close()
+                name = f'{rd}-{len(parts) + 1}.geojsonl.gz'; parts.append(name); f = gzip.open(os.path.join(d, name), 'wt'); k = 0
+            f.write(line); k += 1
+            try: coords_bb((json.loads(line).get('geometry') or {}).get('coordinates'), bb)
+            except ValueError: pass
+        if f: f.close()
+        os.remove(raw)
+    meta = {'rdlp': rd, 'n': n, 'missing': missing.get(lay, 0), 'bbox': [round(v, 5) for v in bb], 'parts': parts,
+            'built': time.strftime('%Y-%m-%d'), 'minutes': round((time.time() - t0) / 60)}
+    json.dump(meta, open(os.path.join(d, f'{rd}.json'), 'w'), ensure_ascii=False)
+    print(f'RDLP {rd}: {n} wydzieleń, brak {meta["missing"]}, {len(parts)} części, {meta["minutes"]} min', flush=True)
+    return meta
+
+def from_r2(rd, bb, tmp):
+    """wydzielenia RDLP z kopii w R2, gdy zachodzi na zasięg województwa → (plik GeoJSONSeq, braki) albo None, gdy kopii brak"""
+    import gzip
+    mf = os.path.join(tmp, f'lasy_{rd}.json')
+    if not r2_get(f'{rd}.json', mf): return None
+    m = json.load(open(mf)); b = m.get('bbox') or PL_BB
+    if not m.get('n') or b[0] > bb[2] or b[2] < bb[0] or b[1] > bb[3] or b[3] < bb[1]: return ('', 0)
+    raw = os.path.join(tmp, f'bdl_{rd}.geojsonl')
+    with open(raw, 'w') as out:
+        for p in m['parts']:
+            gz = os.path.join(tmp, p)
+            if not r2_get(p, gz): print(f'  lasy {rd}: brak części {p} w R2 — pobieram z BDL', file=sys.stderr, flush=True); return None
+            with gzip.open(gz, 'rt') as f: shutil.copyfileobj(f, out)
+            os.remove(gz)
+    return (raw, m.get('missing', 0))
+
 def forests(gpkg, tmp, report, bbox=None):
     """wydzielenia leśne z WFS Banku Danych o Lasach w zasięgu województwa → warstwa „lasy”"""
     bb = extent(gpkg, bbox=bbox)
@@ -192,15 +245,27 @@ def forests(gpkg, tmp, report, bbox=None):
                "area_type AS typ, species_cd AS gat, CAST(spec_age AS INTEGER) AS wiek, "
                "replace(substr(nazwa, 11, length(nazwa) - 15), '_', ' ') AS nadl FROM \"{lay}\"")
     for rd in RDLP:
-        raw = os.path.join(tmp, f'bdl_{rd}.geojsonl')
-        cnt = wfs_fetch(f'BDL:RDLP_{rd}_wydzielenia', [w, s_, e, n], raw)
+        raw = os.path.join(tmp, f'bdl_{rd}.geojsonl'); spat = []
+        got = from_r2(rd, [w, s_, e, n], tmp)
+        if got is not None:
+            if not got[0]: continue
+            raw = got[0]; spat = ['-spat', str(w), str(s_), str(e), str(n)]
+            if got[1]: missing[f'BDL:RDLP_{rd}_wydzielenia'] = got[1]
+            cnt = 1
+            print(f'  lasy {rd}: z kopii w R2', flush=True)
+        else:
+            cnt = wfs_fetch(f'BDL:RDLP_{rd}_wydzielenia', [w, s_, e, n], raw)
         if not cnt:
             if missing.get(f'BDL:RDLP_{rd}_wydzielenia'): report.setdefault('lasy_braki', {})[rd] = missing[f'BDL:RDLP_{rd}_wydzielenia']
             if os.path.exists(raw): os.remove(raw)
             continue
         src = raw; raw = os.path.join(tmp, f'bdl_{rd}.gpkg')
         if os.path.exists(raw): os.remove(raw)
-        sh(['ogr2ogr', '-f', 'GPKG', raw, src, '-nln', 'raw', '-nlt', 'PROMOTE_TO_MULTI', '-skipfailures'], check=False); os.remove(src)
+        sh(['ogr2ogr', '-f', 'GPKG', raw, src, '-nln', 'raw', '-nlt', 'PROMOTE_TO_MULTI', '-skipfailures', *spat], check=False); os.remove(src)
+        if spat:   # kopia z R2 to całe RDLP — liczymy tylko to, co weszło w zasięg województwa
+            fc = re.search(r'Feature Count: (\d+)', sh(['ogrinfo', '-so', raw, 'raw'], check=False).stdout)
+            cnt = int(fc.group(1)) if fc else 0
+            if not cnt: os.remove(raw); continue
         info = layer_info(raw).get('raw')
         if not info: print(f'  lasy {rd}: brak warstwy po konwersji', file=sys.stderr, flush=True); continue
         if 'adr_for' not in info[0]: print(f'  lasy {rd}: brak pola adr_for, pola: {info[0]}', file=sys.stderr, flush=True); continue
@@ -264,11 +329,14 @@ def split(path, woj, max_mb, outdir):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--woj', required=True); ap.add_argument('--out', default='out'); ap.add_argument('--max-mb', type=int, default=280)
+    ap.add_argument('--woj', default=''); ap.add_argument('--rdlp', default='', help='tylko pobierz całe RDLP z BDL do <out>/lasy (workflow „Lasy BDL → R2”)'); ap.add_argument('--out', default='out'); ap.add_argument('--max-mb', type=int, default=280)
     ap.add_argument('--powiaty', default='', help='tylko te powiaty (test)')
     ap.add_argument('--bez-lasow', action='store_true', help='bez wydzieleń leśnych z BDL')
     ap.add_argument('--test-lasow', default='', help='w,s,e,n: tylko pobierz wydzielenia z BDL w tym prostokącie i pokaż próbkę (bez kafelków)')
     a = ap.parse_args()
+    if a.rdlp:
+        rdlp_dump(a.rdlp, a.out); return
+    if not a.woj: ap.error('podaj --woj albo --rdlp')
     if a.test_lasow:
         tmp = os.path.join(a.out, 'tmp'); os.makedirs(tmp, exist_ok=True); g = os.path.join(tmp, 'test_lasy.gpkg')
         if os.path.exists(g): os.remove(g)

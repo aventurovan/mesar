@@ -1,0 +1,54 @@
+# Wydzielenia leśne z Banku Danych o Lasach: każde RDLP pobierane z WFS raz, w całości → R2 (tiles/bdot/lasy/<RDLP>-<n>.geojsonl.gz + <RDLP>.json).
+# Budowa województwa (bdot.yml) bierze lasy z tej kopii i przycina do swojego zasięgu, a z WFS BDL tylko wtedy, gdy kopii nie ma.
+# Powód (8.12.2026): przy 16 województwach naraz każde pobierało te same RDLP (np. Katowice — 4 województwa), serwer BDL odmawiał,
+# lasy miały dziury, a duże województwa przekraczały limit czasu. Skrypt: tools/tiles/bdot.py --rdlp.
+name: Lasy BDL → R2
+run-name: Lasy BDL ${{ inputs.rdlp }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      rdlp: { description: 'RDLP albo wszystkie (po 2 naraz)', default: 'wszystkie', type: choice,
+              options: ['wszystkie', 'Białystok', 'Gdańsk', 'Katowice', 'Kraków', 'Krosno', 'Lublin', 'Olsztyn', 'Piła', 'Poznań', 'Radom',
+                        'Szczecin', 'Szczecinek', 'Toruń', 'Warszawa', 'Wrocław', 'Zielona_Góra', 'Łódź'] }
+
+env:
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+jobs:
+  lista:
+    runs-on: ubuntu-24.04
+    outputs: { rdlp: '${{ steps.l.outputs.rdlp }}' }
+    steps:
+      - id: l
+        run: |
+          if [ "${{ inputs.rdlp }}" = wszystkie ]; then
+            # najpierw południe (obszar grupy), potem reszta
+            echo 'rdlp=["Katowice","Kraków","Krosno","Wrocław","Łódź","Radom","Lublin","Warszawa","Poznań","Zielona_Góra","Piła","Toruń","Białystok","Olsztyn","Gdańsk","Szczecinek","Szczecin"]' >> $GITHUB_OUTPUT
+          else
+            echo 'rdlp=["${{ inputs.rdlp }}"]' >> $GITHUB_OUTPUT
+          fi
+
+  lasy:
+    needs: lista
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: { rdlp: '${{ fromJSON(needs.lista.outputs.rdlp) }}' }
+    name: ${{ matrix.rdlp }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pobranie RDLP z BDL
+        run: python3 tools/tiles/bdot.py --rdlp '${{ matrix.rdlp }}' --out out
+      - name: Wgranie do R2
+        run: |
+          R='${{ matrix.rdlp }}'
+          for f in $(python3 -c "import json;print(' '.join(json.load(open('out/lasy/$R.json'))['parts']))"); do
+            npx --yes wrangler@4 r2 object put "mesar-tiles/tiles/bdot/lasy/$f" --file "out/lasy/$f" --content-type application/gzip --remote
+          done
+          # spis RDLP na końcu: dopiero wtedy bdot.yml zacznie z tej kopii korzystać
+          npx --yes wrangler@4 r2 object put "mesar-tiles/tiles/bdot/lasy/$R.json" --file "out/lasy/$R.json" --content-type application/json --remote
+          python3 -c "import json;m=json.load(open('out/lasy/$R.json'));print(f\"### RDLP {m['rdlp']}: {m['n']} wydzieleń, {len(m['parts'])} plików, {m['minutes']} min\" + (f\", BRAKUJE {m['missing']}\" if m['missing'] else ''))" >> $GITHUB_STEP_SUMMARY
