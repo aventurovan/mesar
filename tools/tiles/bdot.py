@@ -7,6 +7,11 @@ Warstwy w kafelkach (pole k = dwuliterowy kod klasy BDOT10k, np. LZ las, WP woda
   komunikacja OT_SK**_L (drogi, jezdnie, ciągi piesze, tory…)                 od z9
   wody       OT_SW**_L  (rzeki i strumienie, kanały, rowy)                     od z10
   nazwy      OT_ADMS_P  (miejscowości)                                         od z8
+  lasy       wydzielenia leśne Lasów Państwowych z Banku Danych o Lasach (WFS BDL, od 7.12.2026)   od z12
+             pola: oddz (nr oddziału), wydz (litera wydzielenia), typ (rodzaj powierzchni, np. D-STAN drzewostan, HAL hala…),
+             gat (gatunek panujący: SO, ŚW, JD, BK…), wiek (wiek gatunku panującego), nadl (nadleśnictwo)
+             Źródło: https://wfs.bdl.lasy.gov.pl/geoserver/BDL/ows, warstwy BDL:RDLP_<nazwa>_wydzielenia (EPSG:2180).
+             Tylko lasy w zarządzie PGL LP (bez lasów prywatnych). Pobieramy wszystkie RDLP przecinające zasięg województwa.
 Atrybuty skrócone: rodzaj, kat (kategoria), klasa, naw (materiał nawierzchni), nazwa, kond (kondygnacje), fun (funkcja ogólna),
   nr (numer drogi), szer (szerokość nawierzchni, m), pol (położenie: most, tunel), ul (ulica: cecha + nazwa z TERYT ULIC).
 Raport (log i raport.json): pola w paczkach i liczba obiektów dla każdej pary (k, rodzaj) — z niego dopasowujemy styl i „Teren”.
@@ -31,6 +36,10 @@ LAYERS = [  # (wzorzec klasy, warstwa w kafelkach, minzoom)
     (r'OT_OI(OR)_P', 'punkty', 13),        # obiekty orientacyjne punktowe: ambony myśliwskie, krzyże, kapliczki, źródła…
     (r'OT_BU(IN)_P', 'punkty', 13),        # przepusty i inne budowle punktowe
 ]
+BDL_WFS = 'https://wfs.bdl.lasy.gov.pl/geoserver/BDL/ows'
+RDLP = ['Białystok', 'Gdańsk', 'Katowice', 'Kraków', 'Krosno', 'Lublin', 'Olsztyn', 'Piła', 'Poznań', 'Radom', 'Szczecin', 'Szczecinek',
+        'Toruń', 'Warszawa', 'Wrocław', 'Zielona_Góra', 'Łódź']
+LASY = ('lasy', 12)   # warstwa w kafelkach, minzoom
 FIELDS = [  # (wzorzec nazwy pola BDOT, krótka nazwa)
     (r'^rodzaj', 'rodzaj'), (r'^kategoriazarz', 'kat'), (r'^klasa', 'klasa'), (r'^material', 'naw'), (r'^nazwa$', 'nazwa'),
     (r'kondygn', 'kond'), (r'^funogol', 'fun'),
@@ -111,6 +120,46 @@ def collect(woj, pows, tmp, gpkg, report):
         shutil.rmtree(d, ignore_errors=True)
         print(f'  {p}: {n} warstw', flush=True)
 
+def extent(gpkg, layer='pokrycie', bbox=None):
+    if bbox: return bbox
+    m = re.search(r'Extent: \(([-\d.]+), ([-\d.]+)\) - \(([-\d.]+), ([-\d.]+)\)', sh(['ogrinfo', '-so', gpkg, layer], check=False).stdout)
+    return [float(x) for x in m.groups()] if m else None
+
+def forests(gpkg, tmp, report, bbox=None):
+    """wydzielenia leśne z WFS Banku Danych o Lasach w zasięgu województwa → warstwa „lasy”"""
+    bb = extent(gpkg, bbox=bbox)
+    if not bb: print('lasy: brak zasięgu województwa — pomijam', flush=True); return
+    w, s_, e, n = bb; report['lasy'] = {}
+    # adr_for = „02-01-1-06-197 -d -00”: RR-NN-O-LL-oddział-wydzielenie-pododdział (stałe szerokości pierwszych pól)
+    r = "replace(substr(adr_for, 12), ' ', '')"
+    t = f"substr({r}, instr({r}, '-') + 1)"
+    sql_tpl = ("SELECT {g}, substr({r}, 1, instr({r}, '-') - 1) AS oddz, substr({t}, 1, instr({t}, '-') - 1) AS wydz, "
+               "area_type AS typ, species_cd AS gat, CAST(spec_age AS INTEGER) AS wiek, "
+               "replace(substr(nazwa, 11, length(nazwa) - 15), '_', ' ') AS nadl FROM \"{lay}\"")
+    for rd in RDLP:
+        raw = os.path.join(tmp, f'bdl_{rd}.gpkg')
+        if os.path.exists(raw): os.remove(raw)
+        lay = f'BDL:RDLP_{rd}_wydzielenia'
+        for i in range(3):
+            res = sh(['ogr2ogr', '-f', 'GPKG', raw, 'WFS:' + BDL_WFS, lay, '-spat', str(w), str(s_), str(e), str(n), '-spat_srs', 'EPSG:4326',
+                      '-t_srs', 'EPSG:4326', '-nln', 'raw', '-nlt', 'PROMOTE_TO_MULTI', '-skipfailures',
+                      '--config', 'OGR_WFS_PAGING_ALLOWED', 'ON', '--config', 'OGR_WFS_PAGE_SIZE', '10000'], check=False)
+            if not res.returncode: break
+            print(f'  lasy {rd}: {res.stderr.strip()[:200]} ({i + 1}/3)', file=sys.stderr, flush=True); time.sleep(30)
+        else: continue
+        info = layer_info(raw).get('raw')
+        cnt = re.search(r'Feature Count: (\d+)', sh(['ogrinfo', '-so', raw, 'raw'], check=False).stdout)
+        cnt = int(cnt.group(1)) if cnt else 0
+        if not info or not cnt: os.remove(raw); continue
+        if 'adr_for' not in info[0]: print(f'  lasy {rd}: brak pola adr_for, pola: {info[0]}', file=sys.stderr, flush=True); continue
+        sql = sql_tpl.format(g=f'"{info[1]}"', r=r, t=t, lay='raw')
+        res = sh(['ogr2ogr', '-update', '-append', '-addfields', gpkg, raw, '-nln', LASY[0], '-nlt', 'PROMOTE_TO_MULTI', '-skipfailures',
+                  '-dialect', 'SQLite', '-sql', sql], check=False)
+        if res.returncode: print(f'  lasy {rd}: {res.stderr.strip()[:300]}', file=sys.stderr, flush=True)
+        report['lasy'][rd] = cnt
+        print(f'  lasy {rd}: {cnt} wydzieleń', flush=True)
+        os.remove(raw)
+
 def stats(gpkg, report):
     for _, tgt, _ in LAYERS:
         cols = sh(['ogrinfo', '-so', gpkg, tgt], check=False).stdout
@@ -129,6 +178,7 @@ def stats(gpkg, report):
 
 def build(gpkg, out):
     conf = {tgt: {'target_name': tgt, 'minzoom': mz, 'maxzoom': 15} for _, tgt, mz in LAYERS}
+    conf[LASY[0]] = {'target_name': LASY[0], 'minzoom': LASY[1], 'maxzoom': 15}
     if os.path.exists(out): os.remove(out)
     t = time.time()
     sh(['ogr2ogr', '-f', 'PMTiles', out, gpkg, '-dsco', 'MINZOOM=8', '-dsco', 'MAXZOOM=15', '-dsco', 'CONF=' + json.dumps(conf),
@@ -163,20 +213,33 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--woj', required=True); ap.add_argument('--out', default='out'); ap.add_argument('--max-mb', type=int, default=280)
     ap.add_argument('--powiaty', default='', help='tylko te powiaty (test)')
+    ap.add_argument('--bez-lasow', action='store_true', help='bez wydzieleń leśnych z BDL')
+    ap.add_argument('--test-lasow', default='', help='w,s,e,n: tylko pobierz wydzielenia z BDL w tym prostokącie i pokaż próbkę (bez kafelków)')
     a = ap.parse_args()
+    if a.test_lasow:
+        tmp = os.path.join(a.out, 'tmp'); os.makedirs(tmp, exist_ok=True); g = os.path.join(tmp, 'test_lasy.gpkg')
+        if os.path.exists(g): os.remove(g)
+        bb = [float(x) for x in a.test_lasow.split(',')]
+        sh(['ogr2ogr', '-f', 'GPKG', g, '-nln', 'pokrycie', '-dialect', 'SQLite', '-sql', 'SELECT 1 AS k', ':memory:'], check=False)
+        rep = {}; forests(g, tmp, rep, bbox=bb)
+        print('wynik:', rep.get('lasy'), flush=True)
+        print(sh(['ogrinfo', '-q', '-limit', '1', g, LASY[0]], check=False).stdout[:1500])
+        print(sh(['ogrinfo', '-q', '-dialect', 'SQLite', '-sql', f'SELECT typ, COUNT(*) n FROM {LASY[0]} GROUP BY typ ORDER BY n DESC LIMIT 15', g], check=False).stdout[:2000])
+        return
     woj = a.woj.zfill(2); tmp = os.path.join(a.out, 'tmp'); dst = os.path.join(a.out, 'bdot'); os.makedirs(tmp, exist_ok=True); os.makedirs(dst, exist_ok=True)
     t0 = time.time(); report = {'woj': woj, 'nazwa': WOJ.get(woj, ''), 'pola': {}, 'klasy': {}}
     pows = [p.strip() for p in a.powiaty.split(',') if p.strip()] or powiaty(woj)
     gpkg = os.path.join(tmp, f'bdot_{woj}.gpkg')
     if os.path.exists(gpkg): os.remove(gpkg)
     collect(woj, pows, tmp, gpkg, report)
+    if not a.bez_lasow: forests(gpkg, tmp, report)
     print(f'GPKG: {os.path.getsize(gpkg) / 1e6:.0f} MB', flush=True)
     for k, f in sorted(report['pola'].items()): print(f'pola {k}: {" ".join(f)}', flush=True)
     stats(gpkg, report)
     full = os.path.join(tmp, f'{woj}_full.pmtiles'); build(gpkg, full)
     size = os.path.getsize(full)
     parts = split(full, woj, a.max_mb, dst)
-    entry = {'nazwa': WOJ.get(woj, ''), 'powiaty': len(pows), 'parts': parts, 'bytes': size,
+    entry = {'nazwa': WOJ.get(woj, ''), 'powiaty': len(pows), 'lasy': sum(report.get('lasy', {}).values()), 'parts': parts, 'bytes': size,
              'built': time.strftime('%Y-%m-%d'), 'minutes': round((time.time() - t0) / 60)}
     json.dump(entry, open(os.path.join(dst, f'{woj}.entry.json'), 'w'), ensure_ascii=False)
     json.dump(report, open(os.path.join(dst, f'{woj}.raport.json'), 'w'), ensure_ascii=False, indent=1)

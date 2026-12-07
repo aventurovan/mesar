@@ -9,6 +9,7 @@ on:
       woj: { description: 'Województwo (kod TERYT: 02 dolnośląskie … 24 śląskie … 32 zachodniopomorskie)', default: '24', type: choice,
              options: ['02', '04', '06', '08', '10', '12', '14', '16', '18', '20', '22', '24', '26', '28', '30', '32'] }
       max_mb: { description: 'Największy plik do R2 (MB; większe dzielone na części)', default: '280' }
+      test_lasow: { description: 'Tylko test pobierania lasów z BDL (w,s,e,n), bez kafelków i bez wgrywania; puste = pełna mapa', default: '' }
 
 concurrency:
   group: bdot-${{ inputs.woj }}
@@ -33,9 +34,14 @@ jobs:
           ogr2ogr --version
           gh release download -R protomaps/go-pmtiles -p '*Linux_x86_64.tar.gz' -O pm.tgz && tar xzf pm.tgz pmtiles && sudo mv pmtiles /usr/local/bin/
           pmtiles version || true
+      - name: Test lasów BDL
+        if: ${{ inputs.test_lasow != '' }}
+        run: python3 tools/tiles/bdot.py --woj ${{ inputs.woj }} --out out --test-lasow '${{ inputs.test_lasow }}'
       - name: BDOT10k → PMTiles
+        if: ${{ inputs.test_lasow == '' }}
         run: python3 tools/tiles/bdot.py --woj ${{ inputs.woj }} --out out --max-mb ${{ inputs.max_mb }}
       - name: Wgranie do R2 i spis
+        if: ${{ inputs.test_lasow == '' }}
         run: |
           W=${{ inputs.woj }}
           for f in $(python3 -c "import json;print(' '.join(p['file'] for p in json.load(open('out/bdot/$W.entry.json'))['parts']))"); do
