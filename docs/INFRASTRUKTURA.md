@@ -168,4 +168,4 @@ Komputer w sztabie z własnym serwerem, gdy będzie sprzęt:
 
 ## Serwer w bazie i terminale TV — plan (sprzęt jeszcze nie kupiony)
 - Materiały na później w `docs/serwer-bazy/`: `ARCHITEKTURA-SERWERA.md` (ThinkCentre M75q G2, Ubuntu 24.04, Docker: Caddy, PostGIS, Mosquitto, MediaMTX, readsb/ADS-B, FastAPI; sieć 10.10.0.0/24), `RPi-TV-kiosk.md` (Raspberry Pi 4 jako terminal TV w trybie kiosk), `DJI-Cloud-API-MQTT.md` (drony DJI przez MQTT). Oba z Gemini, niezweryfikowane.
-- Planowany adres serwera w sieci wozu wg opracowania: 10.10.0.10 (Caddy, FastAPI, Mosquitto, MediaMTX) — do ustalenia przy zakupie sprzętu.
+- Serwer bazy: **Lenovo ThinkCentre M75q G2** (decyzja 7.12.2026; RPi tylko przy telewizorach). Planowany adres w sieci wozu: 10.10.0.10 (Caddy, FastAPI, Mosquitto, MediaMTX) — do ustalenia przy zakupie sprzętu.

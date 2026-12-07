@@ -749,7 +749,7 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 ## Zastępca dowódcy na telefonie — zrobione 6.12.2026 (makiety zaakceptowane)
 - Ustalenia: na telefonie dowodzi **zastępca**; część rzeczy robi równolegle z dowódcą po jego zgodzie (ustnie przez krótkofalówkę) — dowódca nadaje uprawnienia na komputerze. Rysowanie sektora palcem na telefonie (też w trakcie wyjazdu).
 - Makieta: docs/makiety/zastepca-telefon.png (6 ekranów: Pulpit, Mapa, Sektor palcem, Obsada, Sektor: przydział i zadanie, Uprawnienia).
-- **Ekrany TV także na telefonie** (dowódca/zastępca) — decyzja 6.12.2026; rozbudowa, gdy będzie RPi i serwer lokalny w bazie.
+- **Ekrany TV także na telefonie** (dowódca/zastępca) — decyzja 6.12.2026; rozbudowa, gdy będzie serwer bazy (Lenovo ThinkCentre M75q G2) i RPi przy telewizorach.
 - **Drony DJI (Dock 3 + Matrice 4TD, Matrice 300 RTK, Mavic 3E/3T) przez DJI Cloud API / MQTT na serwerze bazy** — opis tematów, telemetrii z gimbalem (stożek kamery), wideo na żywo do MediaMTX i misji WPML: docs/serwer-bazy/DJI-Cloud-API-MQTT.md (z Gemini, do weryfikacji). Wracamy, gdy będzie sprzęt.
 - **Terminale TV: Raspberry Pi 4 w trybie kiosk (1 TV = 1 RPi)** — cage + Chromium, Full HD, system tylko do odczytu (OverlayFS) odporny na odcięcie prądu, widoki /tv1 /tv2 z serwera bazy sterowane przez WebSocket: docs/serwer-bazy/RPi-TV-kiosk.md (z Gemini, do weryfikacji).
 - **Serwer bazy — architektura** (ThinkCentre M75q G2, offline, Docker, ADS-B, GPS/NTP, drony, NMT): docs/serwer-bazy/ARCHITEKTURA-SERWERA.md (z Gemini, do weryfikacji).

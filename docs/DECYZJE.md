@@ -88,3 +88,4 @@ Wspólne:
 - **ThinkNode M5 (Elecrow) jako companion SAR**: firmware MeSAR companion (jak dla Wio Tracker L1 Pro) na ThinkNode M5 — Paweł kupuje urządzenie (1.12.2026). Sprawdzić wariant MeshCore dla M5, GPS, przycisk SOS, ekran.
 
 - **ThinkNode M1 zamiast M5 (2.12.2026):** Paweł kupił ThinkNode M1 (nRF52840, e-papier). Firmware `MeSAR-Companion-ThinkNodeM1` dodany (ekran `ui-m1`), czeka na test na urządzeniu.
+- Serwer w bazie: **Lenovo ThinkCentre M75q G2** (Ryzen 3 5300GE, 16 GB, NVMe, Ubuntu Server) — decyzja 7.12.2026. Raspberry Pi tylko jako terminale przy telewizorach. Plan: docs/serwer-bazy/.

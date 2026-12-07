@@ -1,6 +1,6 @@
 # Raspberry Pi 4 — Specyfikacja terminala wyświetlającego TV (Tryb Kiosk 1:1)
 
-> Źródło: opracowanie z Gemini, przekazane 7.12.2026. **Niezweryfikowane** — do sprawdzenia przy uruchamianiu sprzętu. Uwagi względem dotychczasowych ustaleń MeSAR: (1) dotąd planowane były 3 RPi (TV2, TV3 na ścianie wozu, zapasowe), a TV1 to rozszerzony ekran laptopa dowódcy — tu jest rpi-tv1/rpi-tv2; (2) tu pojawia się serwer ThinkCentre M75q G2 (10.10.0.10, Caddy + FastAPI) zamiast RPi jako serwera bazy — do potwierdzenia; (3) dzisiejsze ekrany MeSAR działają przez mesar.pl/e/ (szyfrowane, przez internet) — lokalne /tv1, /tv2 po HTTP w sieci wozu to wariant offline. Wracamy, gdy będzie sprzęt.
+> Źródło: opracowanie z Gemini, przekazane 7.12.2026. **Niezweryfikowane** — do sprawdzenia przy uruchamianiu sprzętu. Uwagi względem dotychczasowych ustaleń MeSAR: (1) dotąd planowane były 3 RPi (TV2, TV3 na ścianie wozu, zapasowe), a TV1 to rozszerzony ekran laptopa dowódcy — tu jest rpi-tv1/rpi-tv2; (2) serwer bazy: Lenovo ThinkCentre M75q G2 (10.10.0.10) — wybór Pawła, potwierdzone 7.12.2026; RPi tylko jako terminale TV; (3) dzisiejsze ekrany MeSAR działają przez mesar.pl/e/ (szyfrowane, przez internet) — lokalne /tv1, /tv2 po HTTP w sieci wozu to wariant offline. Wracamy, gdy będzie sprzęt.
 
 Dokument określa wymagania sprzętowe, konfigurację systemu operacyjnego **Raspberry Pi OS Lite (64-bit)** oraz mechanizmy odporności na utratę zasilania dla dedykowanych jednostek wyświetlających w namiocie sztabowym / wozie dowodzenia w architekturze **1 telewizor = 1 Raspberry Pi**.
 
