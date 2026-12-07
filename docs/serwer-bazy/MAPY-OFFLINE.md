@@ -35,5 +35,5 @@ Cofnięcie dostępu: https://myaccount.google.com/permissions → „MeSAR mapy�
 
 ## Kopia na Dysk
 
-Actions → **„Mapy na Dysk Google”** → warstwy np. `bdot,orto,nmt`. Pliki, które już są na Dysku, są pomijane; jedno uruchomienie trwa do ok. 5,5 h — przy ortofoto całej Polski uruchom kilka razy, aż podsumowanie pokaże „nie zdążyłem 0”.
+Kopia uruchamia się sama codziennie o 4:17 (czasu polskiego zimą). Ręcznie: Actions → **„Mapy na Dysk Google”** → warstwy np. `bdot,orto,nmt`. Pliki, które już są na Dysku, są pomijane; jedno uruchomienie trwa do ok. 5,5 h — przy ortofoto całej Polski uruchom kilka razy, aż podsumowanie pokaże „nie zdążyłem 0”.
 Skrypty: `tools/drive/rclone-setup.sh` (logowanie rclone), `tools/drive/r2_to_drive.py` (R2 → Dysk).
