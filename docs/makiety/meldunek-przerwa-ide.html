@@ -1,0 +1,77 @@
+<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><title>Makieta — Przerwa i Idę na pomoc</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap');
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#2b2b2b;font-family:Inter,system-ui,sans-serif;color:#fff;padding:28px;display:flex;flex-direction:column;gap:18px}
+h1{font-size:24px} .lead{color:#bbb;font-size:15px;max-width:1300px;line-height:1.45}
+.row{display:flex;gap:28px;align-items:flex-start}
+.col{display:flex;flex-direction:column;gap:10px;width:390px}
+.cap{font-size:15px;font-weight:700;color:#ffd400} .cap span{display:block;color:#bbb;font-weight:400;font-size:13px;margin-top:3px;line-height:1.35}
+.ph{width:390px;height:844px;background:#000;border-radius:34px;overflow:hidden;position:relative;border:2px solid #444;padding:18px 16px 0}
+.t{font-size:28px;font-weight:800} .s{color:#bbb;font-size:13px;margin-top:2px}
+.sec{color:#bbb;font-size:12px;font-weight:700;letter-spacing:.08em;margin:12px 0 7px;display:flex;justify-content:space-between;align-items:center}
+.st{display:grid;gap:7px} .st4{grid-template-columns:repeat(4,1fr)} .st3{grid-template-columns:repeat(3,1fr)}
+.b{background:#141414;border:1.5px solid #333;border-radius:14px;color:#ddd;font-size:12.5px;font-weight:600;display:flex;align-items:center;justify-content:center;text-align:center;min-height:52px;padding:4px}
+.b.on{background:#2a2300;border-color:#ffd400;color:#ffd400;font-weight:800}
+.b.br{border-color:#5aa9ff;color:#9ccaff}.b.br.on{background:#0d2238;border-color:#5aa9ff;color:#bfe0ff}
+.card{background:#141414;border:1.5px solid #333;border-radius:16px;padding:12px 14px;margin-top:9px}
+.card .k{color:#bbb;font-size:11.5px;font-weight:700;letter-spacing:.06em} .card .h{font-size:16px;font-weight:800;margin-top:4px}
+.big{background:#ffd400;color:#000;border-radius:18px;text-align:center;padding:12px;margin-top:9px}
+.big b{font-size:21px;font-weight:900;letter-spacing:.02em;display:block} .big small{font-size:12px;font-weight:600}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px}
+.g{background:#141414;border:1.5px solid #333;border-radius:14px;min-height:56px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700}
+.sos{background:#3a0707;border:2px solid #ff2e2e;border-radius:16px;padding:11px 12px;margin-top:10px;display:flex;align-items:center;gap:10px}
+.sos .tx{flex:1} .sos .tx b{color:#ff5a5a;font-size:16px;font-weight:900;display:block} .sos .tx span{color:#ffc9c9;font-size:12.5px}
+.ide{background:#ff2e2e;color:#fff;border-radius:12px;padding:11px 12px;font-weight:900;font-size:15px;white-space:nowrap}
+.pill{border:1.5px solid #5aa9ff;color:#9ccaff;border-radius:999px;padding:5px 11px;font-size:12px;font-weight:800;letter-spacing:0}
+.pill.on{background:#0d2238;color:#bfe0ff}
+.brk{background:#0d2238;border:1.5px solid #5aa9ff;border-radius:14px;padding:9px 12px;margin-top:9px;font-size:13px;color:#bfe0ff;display:flex;justify-content:space-between;align-items:center}
+.brk b{color:#fff}
+.tabs{position:absolute;left:0;right:0;bottom:0;height:70px;background:#111;border-top:1px solid #333;display:flex;justify-content:space-around;align-items:center;font-size:11px;color:#bbb}
+.tabs .on{color:#ffd400;font-weight:700}
+.note{background:#1c1c1c;border-radius:10px;padding:10px 12px;font-size:12.5px;color:#ccc;line-height:1.4}
+</style></head><body>
+<h1>MeSAR · ratownik · ekran Meldunek — „Przerwa” i „Idę na pomoc” (makieta do akceptacji)</h1>
+<div class="lead">„Przerwa” to status (ramka 0x24 — radio i dowódca już ją znają, nie liczy się do czasu pracy w terenie). „Idę na pomoc” (0x09) pojawia się <b>tylko</b>, gdy inny ratownik nadał SOS — w dzienniku dowódcy „Idę na pomoc → R5”. Dwa warianty umieszczenia przerwy; czerwona karta SOS z „Idę” w obu taka sama.</div>
+<div class="row">
+
+<div class="col"><div class="cap">A · Przerwa jako piąty status<span>Statusy w dwóch rzędach 3 + 2. Przerwa niebieska — inna niż żółte statusy pracy.</span></div>
+<div class="ph">
+<div class="t">Meldunek</div><div class="s">Do dowódcy · pozycja dołączona ±5 m</div>
+<div class="sos"><div class="tx"><b>SOS · Ryś (R5)</b><span>uraz · 320 m na NE · 2 min temu</span></div><div class="ide">IDĘ NA POMOC</div></div>
+<div class="sec">STATUS · STP-01</div>
+<div class="st st3"><div class="b">W gotowości</div><div class="b on">Sprawdzanie sektora</div><div class="b">Powrót</div></div>
+<div class="st" style="grid-template-columns:1fr 2fr;margin-top:7px"><div class="b br">⏸ Przerwa</div><div class="b">Praca zakończona</div></div>
+<div class="card"><div class="k">ZADANIE · SEKTOR 1</div><div class="h">Szczegółowe — potok i ambony</div></div>
+<div class="big"><b>ODNALEZIONO</b><small>pozycja idzie do dowódcy</small></div>
+<div class="grid"><div class="g">Znalezisko…</div><div class="g">Miejsce niedostępne</div><div class="g">Potrzebuję wsparcia</div><div class="g">Wezwij do mnie</div></div>
+<div class="tabs"><span>Mapa</span><span class="on">Meldunki</span><span>Wiadomości</span><span>Punkty</span><span>Menu</span></div>
+</div></div>
+
+<div class="col"><div class="cap">B · Przerwa jako przełącznik przy „STATUS” (polecam)<span>Cztery statusy pracy zostają jak dziś. Przerwa to osobny przełącznik — po końcu przerwy wraca poprzedni status.</span></div>
+<div class="ph">
+<div class="t">Meldunek</div><div class="s">Do dowódcy · pozycja dołączona ±5 m</div>
+<div class="sos"><div class="tx"><b>SOS · Ryś (R5)</b><span>uraz · 320 m na NE · 2 min temu</span></div><div class="ide">IDĘ NA POMOC</div></div>
+<div class="sec">STATUS · STP-01 <span class="pill">⏸ Przerwa</span></div>
+<div class="st st4"><div class="b">W gotowości</div><div class="b on">Sprawdzanie sektora</div><div class="b">Powrót</div><div class="b">Praca zakończona</div></div>
+<div class="card"><div class="k">ZADANIE · SEKTOR 1</div><div class="h">Szczegółowe — potok i ambony</div></div>
+<div class="big"><b>ODNALEZIONO</b><small>pozycja idzie do dowódcy</small></div>
+<div class="grid"><div class="g">Znalezisko…</div><div class="g">Miejsce niedostępne</div><div class="g">Potrzebuję wsparcia</div><div class="g">Wezwij do mnie</div></div>
+<div class="tabs"><span>Mapa</span><span class="on">Meldunki</span><span>Wiadomości</span><span>Punkty</span><span>Menu</span></div>
+</div></div>
+
+<div class="col"><div class="cap">B · w trakcie przerwy (bez SOS)<span>Niebieski pasek z czasem przerwy i „Koniec przerwy” — wraca „Sprawdzanie sektora”. Karta SOS znika, gdy nikt nie nadaje SOS.</span></div>
+<div class="ph">
+<div class="t">Meldunek</div><div class="s">Do dowódcy · pozycja dołączona ±5 m</div>
+<div class="sec">STATUS · STP-01 <span class="pill on">⏸ Przerwa</span></div>
+<div class="brk"><span><b>Przerwa</b> od 14:05 · 12 min</span><span class="pill on">Koniec przerwy</span></div>
+<div class="st st4" style="margin-top:9px;opacity:.55"><div class="b">W gotowości</div><div class="b">Sprawdzanie sektora</div><div class="b">Powrót</div><div class="b">Praca zakończona</div></div>
+<div class="card"><div class="k">ZADANIE · SEKTOR 1</div><div class="h">Szczegółowe — potok i ambony</div></div>
+<div class="big"><b>ODNALEZIONO</b><small>pozycja idzie do dowódcy</small></div>
+<div class="grid"><div class="g">Znalezisko…</div><div class="g">Miejsce niedostępne</div><div class="g">Potrzebuję wsparcia</div><div class="g">Wezwij do mnie</div></div>
+<div class="tabs"><span>Mapa</span><span class="on">Meldunki</span><span>Wiadomości</span><span>Punkty</span><span>Menu</span></div>
+</div></div>
+
+</div>
+<div class="note" style="max-width:1226px">Każde naciśnięcie jak dziś — okienko POTWIERDŹ znikające po 3 s. „Idę na pomoc” po potwierdzeniu: wpis u dowódcy, karta SOS zmienia się na „Idziesz do Rysia · 320 m” ze strzałką na mapie. Na radiu M1 „Idę” już jest (firmware) — bez zmian.</div>
+</body></html>
