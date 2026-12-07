@@ -475,6 +475,9 @@ export async function saveTeam(t, send = true) {
   A.teams.set(nt.no, nt);
   changed();
   if (send && A.action && (nt.ids.length || (old.ids || []).length)) await sendTeamFrame(nt);
+  // nowa osoba w zespole: sektor zespołu jeszcze raz — samo radio (bez telefonu) bierze obrys tylko z ramki SEKTOR po ramce ZESPÓŁ (7.12.2026)
+  const added = (nt.ids || []).filter((i) => !(old.ids || []).includes(i));
+  if (send && A.action && added.length) for (const sc of A.sectors.values()) if (sc.team === nt.no) await tx({ type: T.SECTOR, no: sc.no, team: sc.team, points: sc.points }).catch(() => {});
 }
 export async function removeTeam(no) {
   const t = A.teams.get(no); if (!t) return;
