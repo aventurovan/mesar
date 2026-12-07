@@ -750,6 +750,7 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - Ustalenia: na telefonie dowodzi **zastępca**; część rzeczy robi równolegle z dowódcą po jego zgodzie (ustnie przez krótkofalówkę) — dowódca nadaje uprawnienia na komputerze. Rysowanie sektora palcem na telefonie (też w trakcie wyjazdu).
 - Makieta: docs/makiety/zastepca-telefon.png (6 ekranów: Pulpit, Mapa, Sektor palcem, Obsada, Sektor: przydział i zadanie, Uprawnienia).
 - **Ekrany TV także na telefonie** (dowódca/zastępca) — decyzja 6.12.2026; rozbudowa, gdy będzie RPi i serwer lokalny w bazie.
+- **Drony DJI (Dock 3 + Matrice 4TD, Matrice 300 RTK, Mavic 3E/3T) przez DJI Cloud API / MQTT na serwerze bazy** — opis tematów, telemetrii z gimbalem (stożek kamery), wideo na żywo do MediaMTX i misji WPML: docs/drony/DJI-Cloud-API-MQTT.md (z Gemini, do weryfikacji). Wracamy, gdy będzie sprzęt.
 - Dowódca na telefonie (zaakceptowane 6.12.2026): ten sam układ co zastępca, znaczek DOWÓDCA, wszystko aktywne, Menu → „Widok komputera”.
 - Zaakceptowane 6.12.2026: domyślne uprawnienia jak w makiecie; sektor z telefonu bez uprawnienia „od razu do zespołów” idzie do dowódcy jako projekt do zatwierdzenia.
 - Komputer dowódcy (Full HD): docs/makiety/zastepca-uprawnienia-komputer.png — Zespoły: osoba z oznaczeniem ZASTĘPCA, karta uprawnień (Wszystkie / Domyślne / Odbierz rolę), karta „Do zatwierdzenia” (projekt sektora: Zatwierdź i wyślij / Popraw / Odrzuć; prośba o uprawnienie: Nadaj / Odmów).
