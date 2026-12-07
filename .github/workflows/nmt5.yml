@@ -1,0 +1,36 @@
+# NMT co 5 m (GeoTIFF COG, EPSG:2180) dla serwera bazy → Dysk Google gdrive:MeSAR-mapy/nmt5/<woj>.tif. Skrypt: tools/tiles/nmt5.py
+# Przygotowane 7.12.2026, uruchamiane ręcznie (nie od razu). Całe województwo to kilka GB i kilka godzin — wznawialne przy ponownym uruchomieniu.
+name: NMT 5 m dla serwera
+run-name: NMT 5 m — ${{ inputs.woj }}
+on:
+  workflow_dispatch:
+    inputs:
+      woj: { description: 'Województwo (TERYT, np. 24 śląskie, 12 małopolskie)', default: '24' }
+      bbox: { description: 'Wycinek lon_min,lat_min,lon_max,lat_max (puste = całe województwo)', default: '' }
+env:
+  GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+  GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+  GDRIVE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+jobs:
+  nmt5:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - name: Miejsce i GDAL
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo apt-get update -qq && sudo apt-get install -y -qq gdal-bin python3-numpy python3-pil && pip install --quiet pmtiles
+      - name: Dysk Google — wcześniejsze kawałki
+        run: |
+          tools/drive/rclone-setup.sh
+          mkdir -p out/nmt5/tmp-${{ inputs.woj }}
+          rclone copy gdrive:MeSAR-mapy/nmt5/tmp-${{ inputs.woj }} out/nmt5/tmp-${{ inputs.woj }} || true
+      - name: NMT 5 m
+        run: python3 tools/tiles/nmt5.py --woj ${{ inputs.woj }} --out out --budget 300 ${{ inputs.bbox != '' && format('--bbox {0}', inputs.bbox) || '' }} || true
+      - name: Na Dysk Google
+        if: always()
+        run: |
+          rclone copy out/nmt5/tmp-${{ inputs.woj }} gdrive:MeSAR-mapy/nmt5/tmp-${{ inputs.woj }} --include '*.tif'
+          [ -f out/nmt5/${{ inputs.woj }}.tif ] && rclone copyto out/nmt5/${{ inputs.woj }}.tif gdrive:MeSAR-mapy/nmt5/${{ inputs.woj }}.tif || true
+          ls -lh out/nmt5/ >> $GITHUB_STEP_SUMMARY || true

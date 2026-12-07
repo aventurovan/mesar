@@ -9,7 +9,8 @@ Stan: 7.12.2026. Mapy buduje GitHub Actions i wgrywa do kosza R2 (`mesar-tiles`)
 | `bdot` — mapa wektorowa BDOT10k + lasy z BDL | 16 województw | 8–12 GB | „Mapa BDOT10k → PMTiles” (po jednym województwie) |
 | `orto` — ortofoto GUGiK | cała Polska do z16 + powiat bielski z Bielskiem-Białą do z18 | 50–70 GB + kilka GB | „Kafelki mapy”: obszar Polski, zmax 16, **„Tylko paczki w granicach Polski”**, podział 120, równolegle 3 |
 | `nmt` — teren (cieniowanie) | województwa | kilka GB | „NMT” |
-| OSM wektorowa, NMT co 5 m | cała Polska | 1,5–2,5 GB / 30–40 GB | skrypty do przygotowania |
+| `osm` — OSM wektorowa (Protomaps basemap, z0–15) | cała Polska | 1,5–2,5 GB | „OSM wektorowa — Polska” (prosto na Dysk) |
+| `nmt5` — NMT co 5 m, GeoTIFF COG EPSG:2180 (stożek kamery drona, misje WPML) | województwami | 30–40 GB cała Polska | „NMT 5 m dla serwera” — przygotowane, uruchamiać ręcznie |
 
 Ortofoto: prostokąt Polski `14.07,48.99,24.16,54.84`; poza obrysem kraju (Natural Earth) paczki są pomijane. Manifest zachowuje strefy o różnej szczegółowości (`zones`), więc z18 dla powiatu bielskiego zostaje.
 
@@ -26,6 +27,11 @@ Konto serwisowe Google nie ma miejsca na prywatnym Dysku, dlatego GitHub loguje 
 7. Próba: Actions → „Mapy na Dysk Google” → pole warstw puste → *Run*. Na Dysku pojawi się folder `MeSAR-mapy`, w logu wolne miejsce.
 
 Cofnięcie dostępu: https://myaccount.google.com/permissions → „MeSAR mapy” → usuń dostęp.
+
+## Uruchomione 7.12.2026
+- BDOT10k + lasy BDL: wszystkie 16 województw naraz (każde ok. 1,5 h).
+- Ortofoto: powiat bielski z18 (dokończenie), potem cała Polska z16 (120 zadań po 3 naraz — kilka dni; przy przerwaniu uruchomić ponownie, gotowe paczki są pomijane).
+- OSM wektorowa Polski → Dysk.
 
 ## Kopia na Dysk
 
