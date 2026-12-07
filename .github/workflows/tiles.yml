@@ -10,7 +10,9 @@ on:
       layer: { description: 'Warstwa (orto / topo)', default: 'orto', type: choice, options: [orto, topo] }
       bbox: { description: 'Obszar lon_min,lat_min,lon_max,lat_max (domyślnie powiat bielski + Bielsko-Biała)', default: '18.82,49.66,19.27,49.96' }
       zmax: { description: 'Najwyższe przybliżenie (orto 18 ≈ 0,4 m; topo 17)', default: '18' }
-      groups: { description: 'Na ile zadań podzielić', default: '12' }
+      groups: { description: 'Na ile zadań podzielić (cała Polska: 120)', default: '12' }
+      polska: { description: 'Tylko paczki w granicach Polski (obrys Natural Earth) — przy obszarze „cała Polska”', type: boolean, default: false }
+      rownolegle: { description: 'Ile zadań naraz (GUGiK: ostrożnie, 3–4)', default: '3' }
 
 concurrency:
   group: tiles-${{ inputs.layer }}
@@ -28,8 +30,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: pip install --quiet pillow pmtiles
+      - name: Obrys Polski
+        if: ${{ inputs.polska }}
+        run: |
+          curl -sfL https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_admin_0_countries.geojson -o ne.geojson
+          python3 -c "import json;d=json.load(open('ne.geojson'));f=[x for x in d['features'] if x['properties'].get('ADM0_A3')=='POL'][0];json.dump(f,open('pl.geojson','w'))"
       - id: p
-        run: echo "groups=$(python3 tools/tiles/harvest.py plan --bbox '${{ inputs.bbox }}' --groups ${{ inputs.groups }})" >> $GITHUB_OUTPUT
+        run: echo "groups=$(python3 tools/tiles/harvest.py plan --bbox '${{ inputs.bbox }}' --groups ${{ inputs.groups }} ${{ inputs.polska && '--poly pl.geojson' || '' }})" >> $GITHUB_OUTPUT
       - name: Kosz R2
         run: npx --yes wrangler@4 r2 bucket create mesar-tiles || true
 
@@ -39,15 +46,20 @@ jobs:
     timeout-minutes: 350
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: ${{ fromJSON(inputs.rownolegle || '3') }}
       matrix:
         shards: ${{ fromJSON(needs.plan.outputs.groups) }}
     steps:
       - uses: actions/checkout@v4
       - run: pip install --quiet pillow pmtiles
+      - name: Obrys Polski
+        if: ${{ inputs.polska }}
+        run: |
+          curl -sfL https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_admin_0_countries.geojson -o ne.geojson
+          python3 -c "import json;d=json.load(open('ne.geojson'));f=[x for x in d['features'] if x['properties'].get('ADM0_A3')=='POL'][0];json.dump(f,open('pl.geojson','w'))"
       - name: Pobieranie z GUGiK, paczki PMTiles i wgranie do R2 (paczka po paczce, z pomijaniem gotowych)
         run: |
-          python3 tools/tiles/harvest.py shard --layer ${{ inputs.layer }} --bbox '${{ inputs.bbox }}' --zmax ${{ inputs.zmax }} --shards '${{ matrix.shards }}' --out out \
+          python3 tools/tiles/harvest.py shard --layer ${{ inputs.layer }} --bbox '${{ inputs.bbox }}' --zmax ${{ inputs.zmax }} --shards '${{ matrix.shards }}' --out out ${{ inputs.polska && '--poly pl.geojson' || '' }} \
             --have "https://api.${{ vars.MESAR_DOMAIN }}/tiles/${{ inputs.layer }}" --budget 300 \
             --upload 'npx --yes wrangler@4 r2 object put "mesar-tiles/tiles/${{ inputs.layer }}/{name}" --file "{file}" --content-type application/octet-stream --remote'
 
@@ -58,8 +70,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: pip install --quiet pillow pmtiles
+      - name: Obrys Polski
+        if: ${{ inputs.polska }}
+        run: |
+          curl -sfL https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_admin_0_countries.geojson -o ne.geojson
+          python3 -c "import json;d=json.load(open('ne.geojson'));f=[x for x in d['features'] if x['properties'].get('ADM0_A3')=='POL'][0];json.dump(f,open('pl.geojson','w'))"
       - name: Niższe przybliżenia i spis
-        run: python3 tools/tiles/harvest.py base --layer ${{ inputs.layer }} --bbox '${{ inputs.bbox }}' --zmax ${{ inputs.zmax }} --out out --have "https://api.${{ vars.MESAR_DOMAIN }}/tiles/${{ inputs.layer }}"
+        run: python3 tools/tiles/harvest.py base --layer ${{ inputs.layer }} --bbox '${{ inputs.bbox }}' --zmax ${{ inputs.zmax }} --out out ${{ inputs.polska && '--poly pl.geojson' || '' }} --have "https://api.${{ vars.MESAR_DOMAIN }}/tiles/${{ inputs.layer }}"
       - name: Wgranie do R2
         run: |
           for f in base.pmtiles manifest.json; do

@@ -1,0 +1,37 @@
+# Kopia map z kosza R2 (mesar-tiles) na Dysk Google: gdrive:MeSAR-mapy/<warstwa>/<plik>. Dla serwera bazy (Lenovo) — pobierze je stamtąd.
+# Wznawialne: pliki, które już są na Dysku (ta sama nazwa i rozmiar), są pomijane. Opis: docs/serwer-bazy/MAPY-OFFLINE.md
+name: Mapy na Dysk Google
+run-name: Kopia na Dysk — ${{ inputs.warstwy }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      warstwy: { description: 'Warstwy z R2 (bdot, orto, topo, mapa, nmt), po przecinku', default: 'bdot,orto,nmt' }
+  workflow_call:
+    inputs:
+      warstwy: { type: string, default: 'bdot,orto,nmt' }
+
+concurrency:
+  group: dysk-mapy
+  cancel-in-progress: false
+
+env:
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+  GDRIVE_SA_JSON: ${{ secrets.GDRIVE_SA_JSON }}
+  GDRIVE_RCLONE_CONF: ${{ secrets.GDRIVE_RCLONE_CONF }}
+  GDRIVE_SHARED_DRIVE_ID: ${{ vars.GDRIVE_SHARED_DRIVE_ID }}
+  GDRIVE_FOLDER_ID: ${{ vars.GDRIVE_FOLDER_ID }}
+
+jobs:
+  kopia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dysk Google (rclone)
+        run: tools/drive/rclone-setup.sh
+      - name: R2 → Dysk Google
+        run: |
+          npm i -g wrangler@4 >/dev/null 2>&1 && pip install --quiet numpy pillow pmtiles
+          python3 tools/drive/r2_to_drive.py --api "https://api.${{ vars.MESAR_DOMAIN }}" --warstwy '${{ inputs.warstwy }}' --budzet 320

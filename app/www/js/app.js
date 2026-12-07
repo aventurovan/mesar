@@ -617,7 +617,7 @@ function refreshLayerUi() { mountLayerUi(); if (layerDraw && $('sheet')) layerDr
 let lySearch = '', lyOpen = new Set(), lyMoreBases = false, lyStyle = false, lyStyleT = 0;
 /* Styl mapy BDOT10k (Makieta 4): gotowe style + suwaki + warstwy; osobno dla trybu jasnego i ciemnego, zapis w przeglądarce */
 const ST_SLIDERS = [['roads', 'Jasność dróg', 10, 100, 5, (v) => v + '%'], ['minorZoom', 'Drobne drogi od przybliżenia', 12, 16, 0.5, (v) => v], ['lineW', 'Grubość linii', 0.6, 1.8, 0.1, (v) => '×' + (+v).toFixed(1)], ['shade', 'Cieniowanie terenu', 0, 100, 5, (v) => v + '%'], ['forest', 'Kolor lasu', 0, 100, 5, (v) => v + '%'], ['bld3dOp', 'Przezroczystość budynków 3D', 0, 90, 5, (v) => v + '%']];
-const ST_TOGGLES = [['sciezki', 'Ścieżki'], ['chodniki', 'Chodniki i aleje'], ['lesne', 'Drogi leśne i gruntowe'], ['budynki', 'Budynki'], ['bud3d', 'Budynki 3D'], ['bagna', 'Bagna'], ['punkty', 'Kapliczki, bunkry, mosty'], ['nazwyUlic', 'Nazwy ulic i numery dróg'], ['mniejNazw', 'Nazwy: mniej']];
+const ST_TOGGLES = [['wydzielenia', 'Wydzielenia leśne (BDL)'], ['sciezki', 'Ścieżki'], ['chodniki', 'Chodniki i aleje'], ['lesne', 'Drogi leśne i gruntowe'], ['budynki', 'Budynki'], ['bud3d', 'Budynki 3D'], ['bagna', 'Bagna'], ['punkty', 'Kapliczki, bunkry, mosty'], ['nazwyUlic', 'Nazwy ulic i numery dróg'], ['mniejNazw', 'Nazwy: mniej']];
 function styleSection() {
   const o = styleOpts(), t = document.documentElement.dataset.theme === 'dzien' ? 'jasnego' : 'ciemnego';
   return `<div class="row between"><button class="stbtn" style="font-size:13px;flex:none;width:auto;padding:8px 14px" id="stBack">‹ Warstwy</button><span class="t12 muted">dla trybu ${t}</span></div>
@@ -1160,7 +1160,24 @@ async function loadSnap() {
   snapBusy = true;
   try { const rd = await loadRoads(box, { localJson, getText }); snapWays = rd.ways.map((w) => { const g = w[2], o = []; for (let i = 0; i + 1 < g.length; i += 2) o.push([g[i + 1] / 1e6, g[i] / 1e6]); return o; }).filter((o) => o.length > 1); snapErr = ''; }
   catch (e) { snapWays = snapWays || []; if (snapErr !== e.message) { snapErr = e.message; toast('Przyciąganie do dróg niedostępne w tym miejscu — działa do narożników sektorów. Przybliż mapę.', 5000); } }
+  snapWays = (snapWays || []).filter((w) => !w.forest).concat(forestRings(box));
   snapKey = key; snapBusy = false; updateMap();
+}
+/* granice wydzieleń leśnych (BDL) z kafelków mapy — przyciąganie sektora do linii oddziałów i wydzieleń (od 7.12.2026) */
+function forestRings(box) {
+  const out = [];
+  try {
+    const gl = map && map.gl; if (!gl || !gl.getSource('bdot') || styleOpts().wydzielenia === false) return out;
+    for (const f of gl.querySourceFeatures('bdot', { sourceLayer: 'lasy' })) {
+      const g = f.geometry, polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+      for (const p of polys) for (const ring of p) {
+        if (!ring.some(([x, y]) => x >= box.w && x <= box.e && y >= box.s && y <= box.n)) continue;
+        const r = ring.map(([x, y]) => [y, x]); r.forest = true; out.push(r);
+        if (out.length > 4000) return out;
+      }
+    }
+  } catch { /* mapa bez kafelków lasów */ }
+  return out;
 }
 /* najbliższy punkt na drodze albo narożnik sektora w promieniu 14 px; inaczej punkt kliknięcia */
 function snapLL(ll) {

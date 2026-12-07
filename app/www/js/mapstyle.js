@@ -61,6 +61,10 @@ export function bdotStyle(v = 'A', { tiles, dem, glyphs, hier = false, o = null 
       { id: 'krzewy', type: 'fill', source: 'bdot', 'source-layer': 'pokrycie', filter: ['==', ['get', 'k'], 'RK'], paint: { 'fill-color': c.scrub } },
       { id: 'las', type: 'fill', source: 'bdot', 'source-layer': 'pokrycie', filter: ['==', ['get', 'k'], 'LZ'], paint: { 'fill-color': ['case', YOUNG, c.young, c.forest] } },
       { id: 'bagna', type: 'fill', source: 'bdot', 'source-layer': 'pokrycie', filter: WET, paint: { 'fill-pattern': 'bagno-' + v } },
+      /* wydzielenia leśne Lasów Państwowych z Banku Danych o Lasach (od 7.12.2026): młodniki (gęste, trudne do przeszukania),
+       * granice wydzieleń i opis „oddział + wydzielenie” (np. 197d) — tak leśnicy, policja i LPR wskazują miejsce w lesie */
+      { id: 'lasy-mlodnik', type: 'fill', source: 'bdot', 'source-layer': 'lasy', minzoom: 12, filter: ['all', ['==', ['get', 'typ'], 'D-STAN'], ['<=', ['coalesce', ['get', 'wiek'], 99], 20]], paint: { 'fill-color': c.young, 'fill-opacity': 0.55 } },
+      { id: 'lasy-granice', type: 'line', source: 'bdot', 'source-layer': 'lasy', minzoom: 13, paint: { 'line-color': c.forestLine || c.label, 'line-opacity': ['interpolate', ['linear'], ['zoom'], 13, 0.15, 16, 0.45], 'line-width': ['interpolate', ['linear'], ['zoom'], 13, 0.4, 17, 1.2] } },
       { id: 'cieniowanie', type: 'hillshade', source: 'dem', paint: { 'hillshade-exaggeration': c.shade, 'hillshade-shadow-color': c.shadeCol, 'hillshade-highlight-color': 'rgba(255,255,255,0.25)', 'hillshade-accent-color': c.shadeCol } },
       { id: 'woda', type: 'fill', source: 'bdot', 'source-layer': 'pokrycie', filter: ['==', ['get', 'k'], 'WP'], paint: { 'fill-color': c.water } },
       { id: 'rowy', type: 'line', source: 'bdot', 'source-layer': 'wody', minzoom: 12, filter: ['==', ['get', 'k'], 'RM'], paint: { 'line-color': c.waterLine, 'line-width': W(0.4, 1.4), 'line-dasharray': [3, 2] } },
@@ -79,6 +83,7 @@ export function bdotStyle(v = 'A', { tiles, dem, glyphs, hier = false, o = null 
       { id: 'punkty', type: 'circle', source: 'bdot', 'source-layer': 'punkty', minzoom: 14, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 14, 2.5, 17, 5], 'circle-color': ['case', ['in', 'ambon', ['downcase', ['coalesce', ['get', 'rodzaj'], '']]], c.dirt, c.label], 'circle-stroke-color': c.halo, 'circle-stroke-width': 1 } },
       { id: 'punkty-opis', type: 'symbol', source: 'bdot', 'source-layer': 'punkty', minzoom: 15, filter: ['has', 'rodzaj'], layout: { 'text-field': ['get', 'rodzaj'], 'text-font': ['Noto Sans Italic'], 'text-size': 10, 'text-offset': [0, 0.9], 'text-anchor': 'top', 'text-max-width': 8 }, paint: { 'text-color': c.label, 'text-halo-color': c.halo, 'text-halo-width': 1.5 } },
       { id: 'nazwy-ciekow', type: 'symbol', source: 'bdot', 'source-layer': 'wody', minzoom: 13, filter: ['has', 'nazwa'], layout: { 'symbol-placement': 'line', 'text-field': ['get', 'nazwa'], 'text-font': ['Noto Sans Italic'], 'text-size': 12 }, paint: { 'text-color': c.waterLine, 'text-halo-color': c.halo, 'text-halo-width': 1.5 } },
+      { id: 'lasy-opis', type: 'symbol', source: 'bdot', 'source-layer': 'lasy', minzoom: 15, layout: { 'text-field': ['concat', ['coalesce', ['get', 'oddz'], ''], ['coalesce', ['get', 'wydz'], '']], 'text-font': ['Noto Sans Italic'], 'text-size': ['interpolate', ['linear'], ['zoom'], 15, 10, 18, 13], 'text-padding': 6 }, paint: { 'text-color': c.label, 'text-opacity': 0.75, 'text-halo-color': c.halo, 'text-halo-width': 1.2 } },
       { id: 'nazwy', type: 'symbol', source: 'bdot', 'source-layer': 'nazwy', layout: { 'text-field': ['get', 'nazwa'], 'text-font': ['Noto Sans Medium'], 'text-size': ['interpolate', ['linear'], ['zoom'], 9, 11, 14, 16] }, paint: { 'text-color': c.label, 'text-halo-color': c.halo, 'text-halo-width': 2 } },
     ],
   };
@@ -192,6 +197,7 @@ export function legendItems(v, o = DEFAULT_OPTS) {
     ['Teren', null], ['Las', 'fill', mix(c.bg, c.forest, f)], ['Młodnik, zagajnik', 'fill', mix(c.bg, c.young, f)], ['Zarośla', 'fill', c.scrub], ['Łąka, trawa', 'fill', c.grass], ['Uprawy', 'fill', c.crop],
     ['Zabudowa, teren pod drogami', 'fill', c.built], ...(o.budynki !== false ? [['Budynek', 'fill', o.bldg || c.bldg, o.bldg ? mix(o.bldg, '#000000', 0.25) : c.bldgLine]] : []),
     ['Woda', null], ['Woda stojąca, rzeka', 'fill', c.water], ['Strumień, rów', 'line', c.waterLine], ...(o.bagna !== false ? [['Bagno, teren podmokły', 'fill', c.wet]] : []),
+    ...(o.wydzielenia !== false ? [['Lasy Państwowe (BDL)', null], ['Młodnik do 20 lat', 'fill', c.young], ['Granica wydzielenia, opis 197d', 'line', c.forestLine || c.label]] : []),
     ...(o.punkty !== false ? [['Obiekty', null], ['Kapliczka, krzyż, bunkier, wieża', 'dot', c.label]] : []),
   ];
 }
@@ -212,7 +218,7 @@ export const PRESETS = {
   tur: { name: 'Turystyczna', dark: 'TURD', light: 'TUR' },
   kontrast: { name: 'Kontrast / druk', dark: 'C', light: 'C' },
 };
-export const DEFAULT_OPTS = { preset: 'mesar', roads: 45, minorZoom: 14, lineW: 1, shade: 55, forest: 75, sciezki: true, chodniki: false, lesne: true, budynki: true, bud3d: true, bagna: true, punkty: true, mniejNazw: true, nazwyUlic: true, bldg: '', bldg3d: '', bld3dOp: 0, pitch3d: 60 };   // bld3dOp: przezroczystość budynków 3D w %, pitch3d: maks. nachylenie kamery 3D
+export const DEFAULT_OPTS = { preset: 'mesar', roads: 45, minorZoom: 14, lineW: 1, shade: 55, forest: 75, sciezki: true, chodniki: false, lesne: true, budynki: true, bud3d: true, bagna: true, punkty: true, wydzielenia: true, mniejNazw: true, nazwyUlic: true, bldg: '', bldg3d: '', bld3dOp: 0, pitch3d: 60 };   // bld3dOp: przezroczystość budynków 3D w %, pitch3d: maks. nachylenie kamery 3D
 /* kolory budynków do wyboru (2D i 3D osobno); '' = kolor stylu */
 export const BLDG_COLORS = [['', 'Styl'], ['#9aa0a6', 'Szary'], ['#5b6068', 'Grafit'], ['#d9c9b0', 'Beż'], ['#c8735a', 'Cegła'], ['#e9e6df', 'Biały'], ['#7d6aa8', 'Fiolet'], ['#3d7fbf', 'Niebieski']];
 export const BLDG3D_DEFAULT = '#b9b2a8';
@@ -243,7 +249,7 @@ const mix = (a, b, f) => '#' + hex(a).map((x, i) => Math.round(x + (hex(b)[i] - 
 function applyOpts(st, c, o) {
   const f = Math.max(0, Math.min(1, (o.forest ?? 60) / 100));
   const st2 = hierRoads(st, c, o);
-  const off = new Set([...(o.budynki === false ? ['budynki', 'budynki-obrys'] : []), ...(o.bagna === false ? ['bagna'] : []), ...(o.punkty === false ? ['punkty', 'punkty-opis'] : [])]);
+  const off = new Set([...(o.budynki === false ? ['budynki', 'budynki-obrys'] : []), ...(o.bagna === false ? ['bagna'] : []), ...(o.punkty === false ? ['punkty', 'punkty-opis'] : []), ...(o.wydzielenia === false ? ['lasy-mlodnik', 'lasy-granice', 'lasy-opis'] : [])]);
   st2.layers = st2.layers.filter((l) => !off.has(l.id)).map((l) => {
     if (o.bldg && l.id === 'budynki') return { ...l, paint: { ...l.paint, 'fill-color': o.bldg } };
     if (o.bldg && l.id === 'budynki-obrys') return { ...l, paint: { ...l.paint, 'line-color': mix(o.bldg, '#000000', 0.25) } };

@@ -65,10 +65,39 @@ def fetch(url, tries=6):
 
 SHARD = 12
 
+POLY = None   # obrys kraju (--poly, GeoJSON): paczki poza nim pomijamy (od 7.12.2026, ortofoto dla całej Polski)
+
+def tile_bounds(x, y, z):
+    n = 2 ** z
+    lon = lambda t: t / n * 360.0 - 180.0
+    lat = lambda t: math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * t / n))))
+    return lon(x), lat(y + 1), lon(x + 1), lat(y)
+
+def load_poly(path, buf=0.02):
+    """pierwszy obiekt GeoJSON (Polygon/MultiPolygon) → lista pierścieni zewnętrznych; bufor w stopniach przez rozszerzenie testu"""
+    d = json.load(open(path)); f = d['features'][0] if 'features' in d else d
+    g = f.get('geometry', f); polys = [g['coordinates']] if g['type'] == 'Polygon' else g['coordinates']
+    return {'rings': [p[0] for p in polys], 'buf': buf}
+
+def _in_ring(x, y, r):
+    c = False
+    for i in range(len(r)):
+        (x1, y1), (x2, y2) = r[i][:2], r[i - 1][:2]
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1: c = not c
+    return c
+
+def touches_poly(x, y, z=SHARD):
+    if not POLY: return True
+    w, s, e, n = tile_bounds(x, y, z); b = POLY['buf']
+    pts = [(w, s), (e, s), (w, n), (e, n), ((w + e) / 2, (s + n) / 2)]
+    if any(_in_ring(px, py, r) for px, py in pts for r in POLY['rings']): return True
+    # wierzchołek obrysu w kafelku (kafelki na granicy kraju) — z buforem
+    return any(w - b <= v[0] <= e + b and s - b <= v[1] <= n + b for r in POLY['rings'] for v in r)
+
 def shard_list(bbox):
     w, s, e, n = bbox
     x0, y0 = lonlat_to_tile(w, n, SHARD); x1, y1 = lonlat_to_tile(e, s, SHARD)
-    return [(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)]
+    return [(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1) if touches_poly(x, y)]
 
 def pm_write(path, rows, zlo, zhi, bbox, fmt, name):
     entries = sorted(((zxy_to_tileid(z, x, y), d) for z, x, y, d in rows), key=lambda r: r[0])
@@ -187,7 +216,16 @@ def cmd_base(a):
         cur = downscale(cur, fmt); rows += [(zz, x, y, d) for (x, y), d in cur.items()]
     n = pm_write(os.path.join(out, 'base.pmtiles'), rows, a.zmin, SHARD - 1, a.bbox, fmt, L['name'])
     files = (['base.pmtiles'] if n else []) + sorted(f'{SHARD}-' + fn.split('.')[0] + '.pmtiles' for fn in (os.listdir(zdir) if os.path.isdir(zdir) else []))
-    json.dump({'layer': a.layer, 'format': fmt, 'zmin': a.zmin, 'zmax': a.zmax, 'shard': SHARD, 'bbox': a.bbox, 'files': files, 'missing': missing, 'updated': time.strftime('%Y-%m-%d')},
+    # obszary o różnej szczegółowości (np. powiat bielski z18, cała Polska z16): zachowujemy poprzednie z manifestu na serwerze
+    zones, bb, zmax = [], list(a.bbox), a.zmax
+    if a.have:
+        try:
+            with urllib.request.urlopen(f'{a.have}/manifest.json?t={int(time.time())}', timeout=30) as r: old = json.load(r)
+            zones = old.get('zones') or [{'bbox': old['bbox'], 'zmax': old['zmax']}]
+            ob = old['bbox']; bb = [min(bb[0], ob[0]), min(bb[1], ob[1]), max(bb[2], ob[2]), max(bb[3], ob[3])]; zmax = max(zmax, old['zmax'])
+        except Exception: pass
+    zones = [z for z in zones if list(z['bbox']) != list(a.bbox)] + [{'bbox': list(a.bbox), 'zmax': a.zmax}]
+    json.dump({'layer': a.layer, 'format': fmt, 'zmin': a.zmin, 'zmax': zmax, 'shard': SHARD, 'bbox': bb, 'zones': zones, 'files': files, 'missing': missing, 'updated': time.strftime('%Y-%m-%d')},
               open(os.path.join(out, 'manifest.json'), 'w'), indent=1)
     print(f'base.pmtiles: {n} kafelków; paczek razem: {len(files)}; brakuje: {len(missing)} z {len(all_sh)}')
 
@@ -204,7 +242,10 @@ def main():
     ap.add_argument('--have', default='', help='adres warstwy na naszym serwerze, np. https://api.mesar.pl/tiles/orto — pomijaj paczki, które już tam są')
     ap.add_argument('--upload', default='', help='polecenie wgrania jednej paczki; {file} = ścieżka, {name} = nazwa pliku')
     ap.add_argument('--budget', type=float, default=0, help='po tylu minutach nie zaczynaj kolejnych paczek')
+    ap.add_argument('--poly', default='', help='GeoJSON z obrysem obszaru (np. Polski) — paczki poza nim pomijane')
     a = ap.parse_args()
+    global POLY
+    if a.poly: POLY = load_poly(a.poly)
     {'plan': cmd_plan, 'shard': cmd_shard, 'base': cmd_base}[a.cmd](a)
 
 if __name__ == '__main__':
