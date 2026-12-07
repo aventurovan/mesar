@@ -165,3 +165,7 @@ Komputer w sztabie z własnym serwerem, gdy będzie sprzęt:
 - radio (USB) i Remote ID podłączone do serwera, nie do przeglądarki — odświeżenie strony nie rozłącza radia;
 - lokalna kopia map (BDOT, NMT, rastry) i danych akcji, synchronizowana z api.mesar.pl, gdy jest internet;
 - lokalny WWW z SSL (aplikacja z tego serwera w sieci sztabu), strumień wideo z drona, odbiornik GPS.
+
+## Serwer w bazie i terminale TV — plan (sprzęt jeszcze nie kupiony)
+- Materiały na później w `docs/serwer-bazy/`: `RPi-TV-kiosk.md` (Raspberry Pi 4 jako terminal TV w trybie kiosk), `DJI-Cloud-API-MQTT.md` (drony DJI przez MQTT). Oba z Gemini, niezweryfikowane.
+- Planowany adres serwera w sieci wozu wg opracowania: 10.10.0.10 (Caddy, FastAPI, Mosquitto, MediaMTX) — do ustalenia przy zakupie sprzętu.
