@@ -752,6 +752,7 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - **Ekrany TV także na telefonie** (dowódca/zastępca) — decyzja 6.12.2026; rozbudowa, gdy będzie RPi i serwer lokalny w bazie.
 - **Drony DJI (Dock 3 + Matrice 4TD, Matrice 300 RTK, Mavic 3E/3T) przez DJI Cloud API / MQTT na serwerze bazy** — opis tematów, telemetrii z gimbalem (stożek kamery), wideo na żywo do MediaMTX i misji WPML: docs/serwer-bazy/DJI-Cloud-API-MQTT.md (z Gemini, do weryfikacji). Wracamy, gdy będzie sprzęt.
 - **Terminale TV: Raspberry Pi 4 w trybie kiosk (1 TV = 1 RPi)** — cage + Chromium, Full HD, system tylko do odczytu (OverlayFS) odporny na odcięcie prądu, widoki /tv1 /tv2 z serwera bazy sterowane przez WebSocket: docs/serwer-bazy/RPi-TV-kiosk.md (z Gemini, do weryfikacji).
+- **Serwer bazy — architektura** (ThinkCentre M75q G2, offline, Docker, ADS-B, GPS/NTP, drony, NMT): docs/serwer-bazy/ARCHITEKTURA-SERWERA.md (z Gemini, do weryfikacji).
 - Dowódca na telefonie (zaakceptowane 6.12.2026): ten sam układ co zastępca, znaczek DOWÓDCA, wszystko aktywne, Menu → „Widok komputera”.
 - Zaakceptowane 6.12.2026: domyślne uprawnienia jak w makiecie; sektor z telefonu bez uprawnienia „od razu do zespołów” idzie do dowódcy jako projekt do zatwierdzenia.
 - Komputer dowódcy (Full HD): docs/makiety/zastepca-uprawnienia-komputer.png — Zespoły: osoba z oznaczeniem ZASTĘPCA, karta uprawnień (Wszystkie / Domyślne / Odbierz rolę), karta „Do zatwierdzenia” (projekt sektora: Zatwierdź i wyślij / Popraw / Odrzuć; prośba o uprawnienie: Nadaj / Odmów).
