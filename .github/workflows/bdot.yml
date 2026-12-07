@@ -48,8 +48,11 @@ jobs:
             npx --yes wrangler@4 r2 object put "mesar-tiles/tiles/bdot/$f" --file "out/bdot/$f" --content-type application/octet-stream --remote
           done
           npx --yes wrangler@4 r2 object put "mesar-tiles/tiles/bdot/raport-$W.json" --file "out/bdot/$W.raport.json" --content-type application/json --remote
-          curl -sf "https://api.${{ vars.MESAR_DOMAIN }}/tiles/bdot/manifest.json" -o old.json || echo '{}' > old.json
-          python3 - "$W" <<'EOF'
+          # kilka województw naraz (cała Polska): spis zapisujemy, sprawdzamy i powtarzamy, gdy ktoś nadpisał go w tej samej chwili
+          for try in 1 2 3 4 5 6; do
+            sleep $((RANDOM % 30))
+            curl -sf "https://api.${{ vars.MESAR_DOMAIN }}/tiles/bdot/manifest.json?t=$(date +%s%N)" -o old.json || echo '{}' > old.json
+            python3 - "$W" <<'EOF'
           import json, sys
           w = sys.argv[1]
           try: m = json.load(open('old.json'))
@@ -62,6 +65,11 @@ jobs:
           stale = [p['file'] for p in old if p['file'] not in {q['file'] for q in new['parts']}]
           open('stale.txt', 'w').write(' '.join(stale))
           EOF
-          npx --yes wrangler@4 r2 object put "mesar-tiles/tiles/bdot/manifest.json" --file manifest.json --content-type application/json --remote
+            npx --yes wrangler@4 r2 object put "mesar-tiles/tiles/bdot/manifest.json" --file manifest.json --content-type application/json --remote
+            sleep 45
+            curl -sf "https://api.${{ vars.MESAR_DOMAIN }}/tiles/bdot/manifest.json?t=$(date +%s%N)" -o chk.json || true
+            if python3 -c "import json,sys;m=json.load(open('chk.json'));e=json.load(open('out/bdot/$W.entry.json'));sys.exit(0 if m.get('woj',{}).get('$W',{}).get('parts')==e['parts'] and all(k in m['woj'] for k in json.load(open('manifest.json'))['woj']) else 1)"; then echo "spis OK ($try)"; break; fi
+            echo "spis nadpisany — ponawiam ($try)"
+          done
           for f in $(cat stale.txt); do npx --yes wrangler@4 r2 object delete "mesar-tiles/tiles/bdot/$f" --remote || true; done
           python3 -c "import json;e=json.load(open('out/bdot/$W.entry.json'));print(f\"### {e['nazwa']}: {len(e['parts'])} plik(ów), {e['bytes']/1e6:.0f} MB, {e['powiaty']} powiatów, {e['minutes']} min\")" >> $GITHUB_STEP_SUMMARY
