@@ -125,6 +125,33 @@ def extent(gpkg, layer='pokrycie', bbox=None):
     m = re.search(r'Extent: \(([-\d.]+), ([-\d.]+)\) - \(([-\d.]+), ([-\d.]+)\)', sh(['ogrinfo', '-so', gpkg, layer], check=False).stdout)
     return [float(x) for x in m.groups()] if m else None
 
+def wfs_fetch(layer, bb, out, page=5000):
+    """GetFeature WFS 1.1.0 (GeoServer BDL): GeoJSON w EPSG:4326 (dł., szer.), stronicowanie startIndex + sortBy → plik GeoJSONSeq.
+    Sterownik WFS GDAL zwracał 0 obiektów (kolejność osi / polskie nazwy warstw) — dlatego zapytania wprost (7.12.2026)."""
+    from urllib.parse import urlencode
+    base = {'service': 'WFS', 'version': '1.1.0', 'request': 'GetFeature', 'typeName': layer, 'srsName': 'EPSG:4326',
+            'bbox': ','.join(str(v) for v in bb) + ',EPSG:4326'}
+    def get(params, tries=4):
+        for i in range(tries):
+            try:
+                with urllib.request.urlopen(BDL_WFS + '?' + urlencode(params), timeout=300) as r: return r.read()
+            except Exception as ex:
+                print(f'  {layer}: {ex} ({i + 1}/{tries})', file=sys.stderr, flush=True); time.sleep(20 * (i + 1))
+        return None
+    h = get({**base, 'resultType': 'hits'})
+    m = re.search(rb'numberOfFeatures="(\d+)"', h or b'')
+    total = int(m.group(1)) if m else 0
+    if not total: return 0
+    n = 0
+    with open(out, 'w') as f:
+        for start in range(0, total, page):
+            b = get({**base, 'outputFormat': 'application/json', 'maxFeatures': page, 'startIndex': start, 'sortBy': 'a_i_num'})
+            if b is None: print(f'  {layer}: brak strony od {start}', file=sys.stderr, flush=True); continue
+            for ft in json.loads(b).get('features', []):
+                f.write(json.dumps(ft, ensure_ascii=False) + '\n'); n += 1
+    print(f'  {layer}: {n}/{total}', flush=True)
+    return n
+
 def forests(gpkg, tmp, report, bbox=None):
     """wydzielenia leśne z WFS Banku Danych o Lasach w zasięgu województwa → warstwa „lasy”"""
     bb = extent(gpkg, bbox=bbox)
@@ -137,23 +164,19 @@ def forests(gpkg, tmp, report, bbox=None):
                "area_type AS typ, species_cd AS gat, CAST(spec_age AS INTEGER) AS wiek, "
                "replace(substr(nazwa, 11, length(nazwa) - 15), '_', ' ') AS nadl FROM \"{lay}\"")
     for rd in RDLP:
-        raw = os.path.join(tmp, f'bdl_{rd}.gpkg')
+        raw = os.path.join(tmp, f'bdl_{rd}.geojsonl')
+        cnt = wfs_fetch(f'BDL:RDLP_{rd}_wydzielenia', [w, s_, e, n], raw)
+        if not cnt:
+            if os.path.exists(raw): os.remove(raw)
+            continue
+        src = raw; raw = os.path.join(tmp, f'bdl_{rd}.gpkg')
         if os.path.exists(raw): os.remove(raw)
-        lay = f'BDL:RDLP_{rd}_wydzielenia'
-        for i in range(3):
-            res = sh(['ogr2ogr', '-f', 'GPKG', raw, 'WFS:' + BDL_WFS, lay, '-spat', str(w), str(s_), str(e), str(n), '-spat_srs', 'EPSG:4326',
-                      '-t_srs', 'EPSG:4326', '-nln', 'raw', '-nlt', 'PROMOTE_TO_MULTI', '-skipfailures',
-                      '--config', 'OGR_WFS_PAGING_ALLOWED', 'ON', '--config', 'OGR_WFS_PAGE_SIZE', '10000'], check=False)
-            if not res.returncode: break
-            print(f'  lasy {rd}: {res.stderr.strip()[:200]} ({i + 1}/3)', file=sys.stderr, flush=True); time.sleep(30)
-        else: continue
+        sh(['ogr2ogr', '-f', 'GPKG', raw, src, '-nln', 'raw', '-nlt', 'PROMOTE_TO_MULTI', '-skipfailures'], check=False); os.remove(src)
         info = layer_info(raw).get('raw')
-        cnt = re.search(r'Feature Count: (\d+)', sh(['ogrinfo', '-so', raw, 'raw'], check=False).stdout)
-        cnt = int(cnt.group(1)) if cnt else 0
-        if not info or not cnt: os.remove(raw); continue
+        if not info: print(f'  lasy {rd}: brak warstwy po konwersji', file=sys.stderr, flush=True); continue
         if 'adr_for' not in info[0]: print(f'  lasy {rd}: brak pola adr_for, pola: {info[0]}', file=sys.stderr, flush=True); continue
         sql = sql_tpl.format(g=f'"{info[1]}"', r=r, t=t, lay='raw')
-        res = sh(['ogr2ogr', '-update', '-append', '-addfields', gpkg, raw, '-nln', LASY[0], '-nlt', 'PROMOTE_TO_MULTI', '-skipfailures',
+        res = sh(['ogr2ogr', *(['-update', '-append', '-addfields'] if os.path.exists(gpkg) else ['-f', 'GPKG']), gpkg, raw, '-nln', LASY[0], '-nlt', 'PROMOTE_TO_MULTI', '-skipfailures',
                   '-dialect', 'SQLite', '-sql', sql], check=False)
         if res.returncode: print(f'  lasy {rd}: {res.stderr.strip()[:300]}', file=sys.stderr, flush=True)
         report['lasy'][rd] = cnt
@@ -220,7 +243,6 @@ def main():
         tmp = os.path.join(a.out, 'tmp'); os.makedirs(tmp, exist_ok=True); g = os.path.join(tmp, 'test_lasy.gpkg')
         if os.path.exists(g): os.remove(g)
         bb = [float(x) for x in a.test_lasow.split(',')]
-        sh(['ogr2ogr', '-f', 'GPKG', g, '-nln', 'pokrycie', '-dialect', 'SQLite', '-sql', 'SELECT 1 AS k', ':memory:'], check=False)
         rep = {}; forests(g, tmp, rep, bbox=bb)
         print('wynik:', rep.get('lasy'), flush=True)
         print(sh(['ogrinfo', '-q', '-limit', '1', g, LASY[0]], check=False).stdout[:1500])
