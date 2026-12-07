@@ -18,6 +18,10 @@ elif [ -n "${GDRIVE_REFRESH_TOKEN:-}" ]; then
   GDRIVE_CLIENT_SECRET=$(printf '%s' "$GDRIVE_CLIENT_SECRET" | tr -d '[:space:]"')
   chk() { [[ $1 == $2 ]] && echo tak || echo NIE; }
   echo "sprawdzenie sekretów (bez wartości): client_id kończy się .apps.googleusercontent.com: $(chk "$GDRIVE_CLIENT_ID" '*.apps.googleusercontent.com'), secret zaczyna się od GOCSPX-: $(chk "$GDRIVE_CLIENT_SECRET" 'GOCSPX-*'), refresh token zaczyna się od 1//: $(chk "$GDRIVE_REFRESH_TOKEN" '1//*'); w refresh tokenie jest token dostępu (ya29.): $(chk "$GDRIVE_REFRESH_TOKEN" 'ya29.*'); w sekrecie jest refresh token: $(chk "$GDRIVE_CLIENT_SECRET" '1//*'); długości ${#GDRIVE_CLIENT_ID}/${#GDRIVE_CLIENT_SECRET}/${#GDRIVE_REFRESH_TOKEN}"
+  if [[ $GDRIVE_REFRESH_TOKEN == ya29.* ]]; then
+    # 7.12.2026: wklejony był „Access token” (ważny 1 h) — kopia o 13:39 przeszła, późniejsze kończyły się invalid_grant
+    echo "::error::GDRIVE_REFRESH_TOKEN to token dostępu (ya29…, ważny tylko godzinę), a nie refresh token. W OAuth Playground, Step 2, skopiuj pole „Refresh token” (zaczyna się od 1//) i wklej je do sekretu GDRIVE_REFRESH_TOKEN."; exit 1
+  fi
   {
     echo '[gdrive]'; echo 'type = drive'; echo 'scope = drive.file'
     echo "client_id = $GDRIVE_CLIENT_ID"; echo "client_secret = $GDRIVE_CLIENT_SECRET"
