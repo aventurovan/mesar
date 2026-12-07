@@ -662,3 +662,4 @@ body.zc.phfull .dmap { height: calc(100dvh - 64px - 72px - env(safe-area-inset-t
 body.zc.phfull .phstat { display: none !important; }
 .zpt { width: 30px; height: 30px; border-radius: 50%; border: 3px solid #fff; color: #04121f; font: 800 13px/24px Inter, sans-serif; text-align: center; box-shadow: 0 1px 6px rgba(0, 0, 0, .5); }
 @media (min-width: 900px) { .zdrawbar { left: 50%; right: auto; transform: translateX(-50%); width: 560px; bottom: 24px; } }
+.showbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: 18px; z-index: 950; width: min(620px, calc(100vw - 24px)); background: var(--surf); border: 2px solid var(--acc); border-radius: 14px; padding: 10px 14px; display: flex; flex-direction: column; gap: 4px; box-shadow: 0 4px 18px rgba(0, 0, 0, .5); }

@@ -57,6 +57,9 @@ const changed = () => { save(); sar.emit('change'); };
 
 /* ---------- transport ---------- */
 let transport = null;
+/* podgląd wysyłanych ramek (pokaz z radiem: symulowana obsada odpowiada na zadania i apel, a ramki idą normalnie w eter) */
+export const txHooks = [];
+export const hasTransport = () => !!transport;
 export const setTransport = (t) => { transport = t; if (t) flushQueue(); };
 /* ramki, które muszą dojść (meldunki, znaleziska, SOS, raport z sektora): bez radia i internetu czekają w lokalnej bazie */
 const QUEUE_TYPES = new Set([T.REPORT, T.SOS, T.SOS_END, T.DEBRIEF, T.APEL_REPLY]);
@@ -79,6 +82,7 @@ async function tx(frame) {
   if (!transport && !QUEUE_TYPES.has(frame.type)) throw new Error('Brak połączenia z radiem');
   const f = { id: me.id, seq: nextSeq(), ...frame };
   const text = toText(f, base());
+  for (const h of txHooks) { try { h(f, text); } catch { /* pokaz */ } }
   dlog('tx', { ...fd(f), raw: text, act: A.action ? A.action.id : null });
   if (QUEUE_TYPES.has(f.type)) {
     let sent = false;

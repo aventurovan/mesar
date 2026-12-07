@@ -2,7 +2,7 @@
 import { ble, connect, connectSerial, disconnect, startScan, stopScan } from './ble.js';
 import { session, S, sendChannel, battPct, channelCfg, setChannelCfg, pushSarVars, setSarVar, getRegion, setRegion } from './session.js';
 import {
-  sar, A, me, pos, setMyPos, setTransport, onText, startAction, joinOffered, endAction, report, setStatus,
+  sar, A, me, pos, setMyPos, setTransport, hasTransport, onText, startAction, joinOffered, endAction, report, setStatus,
   sos, cancelSos, ack, apel, sendSector, deleteSector, sectorStatus, membersList, silentFor, label, roster, setRoster, setMySector, myAirPct,
   broadcast, teamList, teamOf, teamName, teamSectors, nextTeamNo, saveTeam, removeTeam, setTeamStatus, teamStatus, hello, APEL_WAIT, resetLocal, approve, revoke, isApproved, amApproved, autoApprove, setAutoApprove,
   sendDrone, savePoint, removePoint, nextPointNo, sendTask, removeClue, removeMember, renameAction, inboxUnread, inboxSeen, inboxAck, saveTaskDraft, myTask, myClues, debrief, setClueMeta, clues, watchMin, setWatchMin, ackAlarm, activeAlarms, czuwak, czuwakOk, poke, addLog,
@@ -20,7 +20,7 @@ import { steepest, shouldWarn } from './steep.js';
 import { ext, EXT, extDevs, extName, extAdd, extDel, extPoll, extActive, osmandUrl, setExtCmd } from './ext.js';
 import { outbox, OB, qList, phList as obPhotos, trkPending, count as countOutbox } from './outbox.js';
 import { fmtLL, parseGrid, toUTM, fromUTM, COORD_FMTS, corridorSectors, areaHa as areaHaM, lineLen, bearing, sampleLine, profileStats, distM } from './maptools.js';
-import { demo, startDemo, stopDemo, DEMO_BASE } from './demo.js';
+import { demo, startDemo, stopDemo, DEMO_BASE, show, startShow, stopShow, showStep, SHOW_LEN } from './demo.js';
 import { gps, G, startPhone, setMode as setGpsMode, enableWioGps, openSettings, status as gpsStatus } from './gps.js';
 import { store, esc, ago, distBearing, fmtDist } from './util.js';
 import { exportMyGpx, exportAllGpx, exportReport, exportTaskCard, exportTeamCard, saveFile, gpx } from './export.js';
@@ -108,7 +108,8 @@ async function queueSheet() {
 setSyncDemo(() => demo.on);
 setExtCmd(() => me.isCmd && !demo.on);
 ext.on('change', () => { if (me.isCmd) { if (map) updateMap(); if (extTab === 'trk') render(true); } });
-const updTransport = () => { if (!demo.on) setTransport(S.connected || netOn() ? dualTransport : null); };
+const SHOW_NOOP = { async send() { /* pokaz bez radia i internetu */ } };
+const updTransport = () => { if (demo.on && !demo.show) return; setTransport(S.connected || netOn() ? dualTransport : demo.show ? SHOW_NOOP : null); };
 let bridgeQ = [], bridgeT = null;
 function bridgeToRadio(text) { // kolejka do radia: odstęp 1,5 s, pozycje odrzucane przy zatorze
   if (bridgeQ.length > 8) bridgeQ = bridgeQ.filter((x, i) => i < 4);
@@ -1625,6 +1626,8 @@ function settingsBody() {
       ${S.connected ? '<button class="btn small" id="discBtn">Rozłącz</button>' : `<div class="row">${me.isCmd && ble.serialAvailable() ? '<button class="btn acc grow" id="usbBtn">Połącz przez USB</button>' : ''}<button class="btn ${me.isCmd && ble.serialAvailable() ? '' : 'acc'} grow" id="connBtn">${ble.native ? 'Szukaj radia' : 'Bluetooth'}</button></div>`}
       ${scanList.map((d) => `<button class="item" data-dev="${esc(d.id)}"><b>${esc(d.name || d.id)}</b></button>`).join('')}
       <div class="row"><button class="btn small grow ${demo.full ? '' : 'acc'}" id="fullDemoBtn">${demo.full ? 'Zakończ demo akcji' : 'Demo akcji — ćwiczenie ze wszystkim'}</button>${demo.full ? '' : `<button class="btn small grow" id="demoBtn">${demo.on ? 'Wyłącz demo' : 'Tryb demo (bez radia)'}</button>`}</div>
+      ${me.isCmd ? `<button class="btn small ${show.on ? '' : 'acc'}" id="showBtn" style="width:100%">${show.on ? 'Zakończ pokaz' : 'POKAZ 10 min — symulowani ratownicy + prawdziwe radio'}</button>
+      <div class="t12 muted">Pokaz: akcja idzie normalnie radiem (prawdziwy ratownik z radiem dołącza i dostaje sektor), a obok niej 6 symulowanych ratowników w trzech kierunkach, dron, znaleziska, SOS i odnalezienie — tylko na tym ekranie, bez zajmowania eteru.</div>` : ''}
       <div class="t12 muted">Demo akcji działa tylko w tym urządzeniu: symulowani ratownicy, zespoły, sektory, zgłoszenia do zatwierdzenia, znaleziska, dron, SOS, raport z sektora, goście. Nic nie idzie radiem ani internetem.</div>
     </div>
     ${radioCfgCard()}
@@ -2084,7 +2087,8 @@ function scrWywiad() {
         <div class="t12 muted">Dane osobowe usuwane po zamknięciu akcji. Do radiów idzie tylko punkt bazowy${wyw.lkp ? ' (ostatnie znane miejsce)' : ' (pozycja bazy)'} i numer akcji.</div>
         ${leftoversBox()}
         <button class="btn acc big" id="startBtn" style="font-size:17px">Utwórz akcję i wyślij do zespołów</button>
-        <button class="btn small" id="fullDemoBtn">albo: Demo akcji — przećwicz obsługę bez radia</button>`}
+        <button class="btn small" id="fullDemoBtn">albo: Demo akcji — przećwicz obsługę bez radia</button>
+        <button class="btn small" id="showBtn">albo: POKAZ 10 min — z prawdziwym radiem (dla gości)</button>`}
     </div>${sariaCard()}</div>`;
 }
 /* ---------- plan z SARIA (strefy-okręgi, klin, punkty, zadania) ---------- */
@@ -4146,6 +4150,41 @@ async function startFullDemo() {
     go('start');
   }
 }
+/* ---------- POKAZ 10 min z prawdziwym radiem (demo.js startShow) ---------- */
+async function startShowUI() {
+  if (show.on) return stopShowUI();
+  const u = unitBase();
+  if (!await askConfirm(`POKAZ (10 min)\n\nAkcja „POKAZ — poszukiwania” przy ${u.name} pójdzie radiem jak prawdziwa — radio ratownika dołączy do niej (zatwierdzisz go i przydzielisz do zespołu).\n\nObok: 6 symulowanych ratowników, dron, znaleziska, SOS, odnalezienie — tylko na tym ekranie.${A.action ? '\n\nBieżąca akcja zostanie zakończona.' : ''}\n\nZaczynamy?`)) return;
+  if (demo.full) await stopFullDemo();
+  if (A.action) { await archiveNow({ ended: true, lkp: wyw.lkp, coverage }).catch(() => {}); await endAction().catch(() => {}); }
+  if (!hasTransport()) { setTransport(SHOW_NOOP); toast('Bez radia i internetu — pokaz tylko na tym ekranie', 5000); }
+  const b = { lat: u.lat, lon: u.lon }, ll = (e, n) => ({ lat: b.lat + n / 111320, lon: b.lon + e / (111320 * Math.cos(b.lat * Math.PI / 180)) });
+  const home = ll(-520, 60);
+  Object.assign(wyw, { profile: 'demencja', teren: 'gory', kto: 'Pan Jan (POKAZ)', wiek: '78', ubior: 'czerwona kurtka i czapka, laska', zdrowie: 'demencja, cukrzyca', lkp: home, nazwa: 'POKAZ — poszukiwania' });
+  store.set('wywiad', wyw);
+  await startAction({ name: 'POKAZ — poszukiwania', lat: b.lat, lon: b.lon, interval: 30, clearSectors: true, clearTeams: true });
+  await savePoint({ no: nextPointNo(), kind: 0, lat: b.lat, lon: b.lon, radius: 0, name: 'Sztab' }).catch(() => {});
+  await savePoint({ no: nextPointNo(), kind: 1, lat: home.lat, lon: home.lon, radius: 150, name: 'Dom' }).catch(() => {});
+  const sz = ll(-820, 250); await savePoint({ no: nextPointNo(), kind: 2, lat: sz.lat, lon: sz.lon, radius: 80, name: 'Szałas' }).catch(() => {});
+  startShow(b); showBarTick(); go('mapa');
+  for (const ms of [2000, 10000, 40000]) setTimeout(() => { if (show.on && dtab === 'mapa') { fittedAll = -1; fitAll(); } }, ms);
+}
+async function stopShowUI() {
+  if (!await askConfirm('Zakończyć pokaz? Akcja zostanie zakończona (radio ratownika też ją zamknie).')) return;
+  stopShow();
+  if (A.action) { await archiveNow({ ended: true, isDemo: true, lkp: wyw.lkp, coverage }).catch(() => {}); await endAction().catch(() => {}); }
+  updTransport(); $('showBar')?.remove(); toast('Pokaz zakończony', 2500); render(true);
+}
+/* pasek prowadzącego: czas, co się teraz dzieje, co za chwilę */
+function showBarTick() {
+  if (!show.on) { $('showBar')?.remove(); return; }
+  let el = $('showBar'); if (!el) { el = document.createElement('div'); el.id = 'showBar'; el.className = 'showbar'; document.body.appendChild(el); }
+  const { t, cur, nxt } = showStep(), mm = (v) => `${Math.floor(v / 60)}:${String(Math.floor(v % 60)).padStart(2, '0')}`;
+  el.innerHTML = `<div class="row between"><b>POKAZ ${mm(Math.min(t, SHOW_LEN))} / ${mm(SHOW_LEN)}</b><button class="btn small" id="showStop">Zakończ</button></div>
+    <div class="t13">${esc(cur[2])}</div>${nxt ? `<div class="t12 muted">za ${mm(nxt[0] - t)}: ${esc(nxt[2])}</div>` : ''}`;
+  el.querySelector('#showStop').onclick = stopShowUI;
+  setTimeout(showBarTick, 1000);
+}
 async function stopFullDemo() {
   if (A.action) { await archiveNow({ ended: true, isDemo: true, lkp: wyw.lkp, coverage }).catch(() => {}); await endAction().catch(() => {}); }
   if (guestsOn()) await closeGuests().catch(() => {});
@@ -4809,6 +4848,7 @@ function bind() {
   if ($('rptReboot')) $('rptReboot').onclick = async () => { if (!await askConfirm('Zrestartować przekaźnik bazy? Przez około minutę nie będzie przekazywał ramek.')) return; act(async () => { await rebootRpt(); toast('Przekaźnik się restartuje — zaloguj się ponownie za minutę'); render(true); }); };
   bindPulpit();
   if ($('discBtn')) $('discBtn').onclick = () => act(() => disconnect());
+  if ($('showBtn')) $('showBtn').onclick = () => act(startShowUI);
   if ($('fullDemoBtn')) $('fullDemoBtn').onclick = () => act(() => (demo.full ? stopFullDemo() : startFullDemo()));
   if ($('demoBtn')) $('demoBtn').onclick = () => { if (demo.on) { stopDemo(); updTransport(); } else startDemo(); render(true); };
   if ($('logoutBtn')) $('logoutBtn').onclick = async () => { if (await askConfirm(isDevice() ? 'Odłączyć ten telefon? Ponowne użycie wymaga kodu parowania od admina.' : 'Wylogować?')) logout(); };
