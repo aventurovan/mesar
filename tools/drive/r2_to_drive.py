@@ -14,7 +14,11 @@ def jget(url):
 
 def files_of(api, layer):
     """[(plik, opis)] + surowy spis (wgrywany jako manifest.json)"""
-    m = jget(f'{api}/tiles/{layer}/manifest.json')
+    try: m = jget(f'{api}/tiles/{layer}/manifest.json')
+    except Exception:   # warstwa bez trasy na serwerze (np. ortofoto tylko dla serwera bazy) — spis prosto z R2
+        loc = os.path.join(os.environ.get('RUNNER_TEMP', '/tmp'), f'{layer}-m.json')
+        subprocess.run(['wrangler', 'r2', 'object', 'get', f'mesar-tiles/tiles/{layer}/manifest.json', '--file', loc, '--remote'], capture_output=True)
+        m = json.load(open(loc))
     if layer == 'bdot':
         out = [p['file'] for w in m.get('woj', {}).values() for p in w.get('parts', [])]
         out += [f'raport-{w}.json' for w in m.get('woj', {})]
