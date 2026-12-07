@@ -145,9 +145,19 @@ def wfs_fetch(layer, bb, out, page=5000):
     n = 0
     with open(out, 'w') as f:
         for start in range(0, total, page):
-            b = get({**base, 'outputFormat': 'application/json', 'maxFeatures': page, 'startIndex': start, 'sortBy': 'a_i_num'})
-            if b is None: print(f'  {layer}: brak strony od {start}', file=sys.stderr, flush=True); continue
-            for ft in json.loads(b).get('features', []):
+            # serwer BDL pod obciążeniem (kilka województw naraz) potrafi oddać pustą lub urwaną odpowiedź — ponawiamy, mniejszymi porcjami
+            feats = None
+            for k in range(4):
+                sz = page if k < 2 else page // 5
+                got = []
+                for st in range(start, start + page, sz):
+                    b = get({**base, 'outputFormat': 'application/json', 'maxFeatures': sz, 'startIndex': st, 'sortBy': 'a_i_num'})
+                    try: got += json.loads(b or b'').get('features', [])
+                    except ValueError: got = None; break
+                if got is not None: feats = got; break
+                print(f'  {layer}: zła odpowiedź od {start} ({k + 1}/4)', file=sys.stderr, flush=True); time.sleep(30 * (k + 1))
+            if feats is None: print(f'  {layer}: pomijam {page} obiektów od {start}', file=sys.stderr, flush=True); continue
+            for ft in feats:
                 f.write(json.dumps(ft, ensure_ascii=False) + '\n'); n += 1
     print(f'  {layer}: {n}/{total}', flush=True)
     return n
