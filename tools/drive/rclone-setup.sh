@@ -12,10 +12,15 @@ mkdir -p ~/.config/rclone
 if [ -n "${GDRIVE_RCLONE_CONF:-}" ]; then
   printf '%s\n' "$GDRIVE_RCLONE_CONF" > ~/.config/rclone/rclone.conf
 elif [ -n "${GDRIVE_REFRESH_TOKEN:-}" ]; then
+  # sekrety wklejone z przeglądarki potrafią mieć spację lub nową linię na końcu — psuło to JSON tokena (7.12.2026)
+  GDRIVE_REFRESH_TOKEN=$(printf '%s' "$GDRIVE_REFRESH_TOKEN" | tr -d '[:space:]"')
+  GDRIVE_CLIENT_ID=$(printf '%s' "$GDRIVE_CLIENT_ID" | tr -d '[:space:]"')
+  GDRIVE_CLIENT_SECRET=$(printf '%s' "$GDRIVE_CLIENT_SECRET" | tr -d '[:space:]"')
+  echo "długości: client_id ${#GDRIVE_CLIENT_ID}, secret ${#GDRIVE_CLIENT_SECRET}, refresh ${#GDRIVE_REFRESH_TOKEN} (refresh zaczyna się od 1//: $([[ $GDRIVE_REFRESH_TOKEN == 1//* ]] && echo tak || echo NIE))"
   {
     echo '[gdrive]'; echo 'type = drive'; echo 'scope = drive.file'
     echo "client_id = $GDRIVE_CLIENT_ID"; echo "client_secret = $GDRIVE_CLIENT_SECRET"
-    echo "token = {\"access_token\":\"\",\"token_type\":\"Bearer\",\"refresh_token\":\"$GDRIVE_REFRESH_TOKEN\",\"expiry\":\"2000-01-01T00:00:00Z\"}"
+    echo "token = {\"access_token\":\"x\",\"token_type\":\"Bearer\",\"refresh_token\":\"$GDRIVE_REFRESH_TOKEN\",\"expiry\":\"2000-01-01T00:00:00Z\"}"
   } > ~/.config/rclone/rclone.conf
 elif [ -n "${GDRIVE_SA_JSON:-}" ]; then
   printf '%s' "$GDRIVE_SA_JSON" > "$RUNNER_TEMP/sa.json"
