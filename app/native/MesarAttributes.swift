@@ -17,3 +17,18 @@ struct MesarAttributes: ActivityAttributes {
     var action: String          // nazwa akcji
     var started: Date           // start akcji (licznik czasu)
 }
+
+// Widżety ekranu głównego i ekranu blokady (od 7.12.2026): aplikacja zapisuje stan do wspólnej grupy aplikacji,
+// widżet go czyta. Wymaga App Group „group.pl.meshcoresouth.mesar” w podpisie (Signulous) — bez niej widżet stanu pokazuje
+// „Otwórz MeSAR”, a widżet skrótów działa zawsze.
+let mesarGroup = "group.pl.meshcoresouth.mesar"
+struct MesarWidgetState: Codable {
+    var action: String          // „” = brak akcji
+    var started: Double         // ms od 1970
+    var state: MesarAttributes.ContentState
+    var updated: Double         // ms od 1970 — kiedy aplikacja ostatnio zapisała stan
+    static func load() -> MesarWidgetState? {
+        guard let d = UserDefaults(suiteName: mesarGroup)?.data(forKey: "widget") else { return nil }
+        return try? JSONDecoder().decode(MesarWidgetState.self, from: d)
+    }
+}

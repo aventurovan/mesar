@@ -18,7 +18,7 @@ end
 ext = project.new_target(:app_extension, 'MesarWidget', :ios, '16.2')
 ext.product_reference.path = 'MesarWidget.appex' if ext.product_reference
 ext_group = project.main_group.new_group('MesarWidget')
-%w[widget/MesarWidgetBundle.swift widget/MesarLiveActivity.swift MesarAttributes.swift].each do |rel|
+%w[widget/MesarWidgetBundle.swift widget/MesarLiveActivity.swift widget/MesarHomeWidgets.swift MesarAttributes.swift].each do |rel|
   ref = ext_group.new_file(File.join(native, rel))
   ext.source_build_phase.add_file_reference(ref)
 end
@@ -39,6 +39,7 @@ ext.build_configurations.each do |c|
   c.build_settings['LD_RUNPATH_SEARCH_PATHS'] = '$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks'
   c.build_settings['ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME'] = ''
   c.build_settings['GENERATE_INFOPLIST_FILE'] = 'NO'
+  c.build_settings['CODE_SIGN_ENTITLEMENTS'] = File.join(native, 'widget/MesarWidget.entitlements')   # App Group dla widżetów (7.12.2026)
 end
 %w[SwiftUI WidgetKit ActivityKit].each do |fw|
   ext.add_system_framework(fw)
@@ -55,6 +56,7 @@ bf.settings = { 'ATTRIBUTES' => ['RemoveHeadersOnCopy'] }
 app.build_configurations.each do |c|
   c.build_settings['SWIFT_VERSION'] ||= '5.0'
   c.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '16.2'
+  c.build_settings['CODE_SIGN_ENTITLEMENTS'] = File.join(native, 'App.entitlements')
 end
 project.save
 puts 'OK: MesarWidget dodany'

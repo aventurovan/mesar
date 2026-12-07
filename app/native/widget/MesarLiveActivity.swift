@@ -47,6 +47,7 @@ struct MesarLiveActivity: Widget {
             }
             .padding(14)
             .activityBackgroundTint(Color.black)
+            .widgetURL(URL(string: "mesar://wiad"))
             .activitySystemActionForegroundColor(mYellow)
         } dynamicIsland: { ctx in
             let s = ctx.state

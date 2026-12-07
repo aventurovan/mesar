@@ -5321,6 +5321,37 @@ async function laTick(force = false) {
 sar.on('change', () => laTick()); sar.on('inbox', () => laTick()); net.on('change', () => laTick());
 setInterval(() => laTick(true), 60000);
 
+/* widżety iOS (ekran główny i blokady, od 7.12.2026): ten sam stan co Live Activity, zapis do grupy aplikacji najwyżej co 15 s
+ * (od razu przy SOS i nowej wiadomości). Dowódca: nazwa akcji i liczba spraw „Wymaga uwagi”. */
+let wgLast = '', wgAt = 0, wgTimer = null;
+function wgState() {
+  if (!A.action || (!me.isCmd && !A.action.joined)) return { action: '', started: 0, sector: '', team: '', status: '', due: '', unread: 0, last: '', link: '', sos: '', queued: 0 };
+  if (me.isCmd) { const n = attnItems().length, sosM = [...A.members.values()].find((m) => m.sos); return { action: A.action.name || 'Akcja', started: A.action.startedAt || Date.now(), sector: 'DOW', team: 'Dowódca', status: n ? `wymaga uwagi: ${n}` : 'wszystko w normie', due: '', unread: n, last: '', link: S && S.connected ? 'radio' + (NS.state === 'on' ? ' · internet' : '') : NS.state === 'on' ? 'internet' : 'brak łączności', sos: sosM ? 'SOS — ' + label(sosM.id) : '', queued: qCount() }; }
+  return laState();
+}
+function wgTick() {
+  if (!LA || !LA.setWidget) return;
+  const st = wgState(), key = JSON.stringify({ ...st, started: 0 }), old = wgLast ? JSON.parse(wgLast) : {};
+  if (key === wgLast) return;
+  const urgent = st.sos !== old.sos || st.unread !== old.unread || st.action !== old.action;
+  clearTimeout(wgTimer);
+  if (!urgent && Date.now() - wgAt < 15000) { wgTimer = setTimeout(wgTick, 15000 - (Date.now() - wgAt)); return; }
+  wgLast = key; wgAt = Date.now();
+  LA.setWidget(st).catch(() => {});
+}
+sar.on('change', wgTick); sar.on('inbox', wgTick); net.on('change', wgTick);
+setTimeout(wgTick, 3000);
+/* adresy mesar://… z widżetów i Live Activity: wiad, meldunki, mapa, sos (SOS tylko otwiera mapę z przyciskiem — wysłanie przytrzymaniem) */
+function openMesarUrl(url) {
+  const k = String(url || '').replace(/^mesar:\/\//, '').split(/[/?#]/)[0];
+  if (!k) return;
+  dlog('nav', { url: k });
+  if (me.isCmd) { go(k === 'wiad' ? 'dziennik' : 'mapa'); return; }
+  if (k === 'wiad' || k === 'meldunki' || k === 'mapa') go(k);
+  else if (k === 'sos') { go('mapa'); setTimeout(() => { const b = $('sosBtn'); if (b) { b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 4000); } toast('SOS: przytrzymaj czerwony przycisk 2 sekundy', 5000); }, 400); }
+}
+if (LA && LA.addListener) { try { LA.addListener('openUrl', (e) => openMesarUrl(e && e.url)); LA.takeUrl?.().then((r) => r && r.url && openMesarUrl(r.url)).catch(() => {}); } catch { /* starsza wersja wtyczki */ } }
+
 /* ekran nie gaśnie w czasie akcji; o zgodę na powiadomienia pytamy przy pierwszej akcji */
 let notifAsked = false;
 function actionSide() {

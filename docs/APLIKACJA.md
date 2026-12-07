@@ -253,7 +253,7 @@ Moduł `app/www/js/notify.js`.
   `location` + `bluetooth-central`). Wymaga zgody na lokalizację „Zawsze”.
 - Wtyczki: `@capacitor/local-notifications`, `@capacitor-community/keep-awake`. Android: uprawnienie
   `POST_NOTIFICATIONS`.
-- Jeszcze nie ma: Live Activity / Dynamic Island i widżety ekranu głównego (wymagają kodu natywnego i budowania IPA).
+- Live Activity / Dynamic Island: od 5.12.2026; widżety ekranu głównego i blokady: od 7.12.2026 (niżej).
 - Test: `app/tests/powiadomienia_test.py`.
 
 ## Jedna mapa dowódcy (listwa narzędzi)
@@ -783,3 +783,10 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - Pakiety bez regionu (jak dziś) przekazuje każdy przekaźnik (o ile nie ma zablokowanego „*”).
 - Wniosek: region SAR (np. `sar-osp-sb`) ogranicza ruch akcji do naszych przekaźników (OSP, wóz) i tych punktów sieci, których właściciele dopiszą nasz region. Zasięg = tylko te przekaźniki + companiony ratowników (nasz firmware przekazuje ruch akcji).
 - Starsze firmware (sprzed regionów) może traktować pakiet z regionem inaczej — do sprawdzenia na przekaźnikach w okolicy.
+
+## Widżety iOS i adresy mesar:// — 7.12.2026
+- **„MeSAR — akcja”** (mały, średni; ekran blokady: prostokątny, okrągły, w linii): mój sektor (duży, żółty), zespół, status, licznik akcji, godzina powrotu, nieprzeczytane, ostatnia wiadomość dowódcy, łączność i kolejka; czerwony pasek SOS. Dowódca: nazwa akcji i liczba spraw „Wymaga uwagi”. „stan z HH:MM”, gdy aplikacja nie odświeżała ponad 10 min.
+- **„MeSAR — skróty”** (mały: Meldunek; średni: Wiadomości, Meldunek, Mapa, SOS; okrągły na ekranie blokady: Meldunek). Działa zawsze, bez danych z aplikacji. SOS tylko otwiera mapę z pulsującym przyciskiem — wysłanie przytrzymaniem 2 s jak zwykle.
+- Dotknięcie Live Activity i widżetu stanu otwiera Wiadomości.
+- Technicznie: `app/native/widget/MesarHomeWidgets.swift`, stan `MesarWidgetState` w grupie aplikacji `group.pl.meshcoresouth.mesar` (UserDefaults), zapis z JS `LiveActivity.setWidget` najwyżej co 15 s (od razu przy SOS / nowej wiadomości). Adresy `mesar://wiad|meldunki|mapa|sos` (CFBundleURLTypes w Info.plist) → zdarzenie `openUrl` wtyczki, przy zimnym starcie `takeUrl`.
+- **App Group a podpis:** IPA jest niepodpisane (Signulous). Jeśli podpis nie przeniesie grupy aplikacji, widżet stanu pokaże „Otwórz MeSAR, aby pokazać stan akcji”, a skróty i Live Activity działają normalnie. Uprawnienia: `app/native/App.entitlements`, `app/native/widget/MesarWidget.entitlements`.

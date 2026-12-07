@@ -5,5 +5,7 @@ import SwiftUI
 struct MesarWidgetBundle: WidgetBundle {
     var body: some Widget {
         MesarLiveActivity()
+        MesarStatusWidget()
+        MesarShortcutsWidget()
     }
 }

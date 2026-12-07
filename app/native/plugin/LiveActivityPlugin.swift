@@ -1,6 +1,7 @@
 import Foundation
 import Capacitor
 import ActivityKit
+import WidgetKit
 
 // Wtyczka Capacitor: start / update / end Live Activity z JS (window.Capacitor.Plugins.LiveActivity) — js/liveact.js
 @objc(LiveActivityPlugin)
@@ -12,7 +13,32 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "update", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "end", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "isAvailable", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setWidget", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "takeUrl", returnType: CAPPluginReturnPromise),
     ]
+    private var pendingUrl: String? = nil
+
+    // mesar://wiad, mesar://meldunki, mesar://mapa, mesar://sos — z widżetów i Live Activity (od 7.12.2026)
+    override public func load() {
+        NotificationCenter.default.addObserver(self, selector: #selector(openUrl(_:)), name: .capacitorOpenURL, object: nil)
+    }
+    @objc func openUrl(_ n: Notification) {
+        guard let o = n.object as? [String: Any], let u = o["url"] as? URL, u.scheme == "mesar" else { return }
+        pendingUrl = u.absoluteString
+        notifyListeners("openUrl", data: ["url": u.absoluteString], retainUntilConsumed: true)
+    }
+    // przy zimnym starcie aplikacja pyta o adres, którym ją otwarto (listener mógł nie zdążyć)
+    @objc func takeUrl(_ call: CAPPluginCall) { call.resolve(["url": pendingUrl ?? ""]); pendingUrl = nil }
+
+    // stan dla widżetów: zapis do grupy aplikacji + odświeżenie; bez App Group (podpis bez grupy) → ok: false
+    @objc func setWidget(_ call: CAPPluginCall) {
+        guard let ud = UserDefaults(suiteName: mesarGroup) else { call.resolve(["ok": false]); return }
+        let w = MesarWidgetState(action: call.getString("action") ?? "", started: call.getDouble("started") ?? 0, state: state(from: call), updated: Date().timeIntervalSince1970 * 1000)
+        if let d = try? JSONEncoder().encode(w) { ud.set(d, forKey: "widget") }
+        WidgetCenter.shared.reloadAllTimelines()
+        let groupOk = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: mesarGroup) != nil
+        call.resolve(["ok": groupOk])
+    }
 
     private var activity: Activity<MesarAttributes>?
 
