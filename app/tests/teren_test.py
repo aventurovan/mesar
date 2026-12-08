@@ -57,7 +57,7 @@ with sync_playwright() as p:
     c.mouse.click(m['x'] + 500, m['y'] + 450)
     c.wait_for_function("/Jest \\d+%/.test(document.querySelector('#tside').textContent)", timeout=30000)
     t = c.locator('#tside').inner_text()
-    assert re.search(r'Jest \d+% · słabo \d+% · brak \d+%', t) and '+ 3 m' in t, t
+    assert re.search(r'Jest \d+% · słabo \d+% · na granicy \d+% · brak \d+%', t) and '+ 3 m' in t, t
     assert cop and '/tiles/cop/12/' in cop[0], cop[:2]
     assert 'bez modelu Copernicus' not in t, t   # kafelki z naszego serwera
     assert c.locator('.terov').count() >= 3

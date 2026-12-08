@@ -3110,7 +3110,7 @@ async function terPick(ll) {
       TR.busy = 'Liczę zasięg RPT (10 km)…'; terUi();
       const g = await TER.copGrid(p.lat, p.lon, 10000); if (!g) throw new Error('Brak wysokości terenu w tym miejscu (bez internetu i bez zapisanych kafelków).');
       const c = TER.coverage(g, p.lat, p.lon, { hTx: TR.rpt, hRx: 1.5, rM: 10000 }); if (!c) throw new Error('Punkt poza modelem wysokości.');
-      TR.cov = { ...p, h: TR.rpt, pct: c.pct, eTx: c.eTx, cop: g.cop, ov: TER.coverageOverlay(g, c.cls) };
+      TR.cov = { ...p, h: TR.rpt, pct: c.pct, eTx: c.eTx, cop: g.cop, ov: TER.coverageOverlay(c) };
     }
     TR.err = '';
   } catch (e) { TR.err = e.message; }
@@ -3137,9 +3137,9 @@ function terSideHtml() {
     <div class="card" style="padding:10px 12px"><b>Zasięg RPT 869 MHz</b>
       <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><span class="t12 muted">antena RPT</span>${[3, 8, 15].map((v) => `<button class="chipsel ${TR.rpt === v ? 'on' : ''}" data-terrpt="${v}">${v} m</button>`).join('')}</div>
       <div class="row" style="gap:6px;flex-wrap:wrap">${pickBtn('cov', 'Wskaż miejsce RPT')}${car ? `<button class="btn small" data-tercar ${busy}>RPT na wozie</button>` : ''}${cv ? '<button class="btn small" data-terclr="cov">Ukryj</button>' : ''}</div>
-      <div class="t12 muted"><span style="color:#00e676">■</span> jest — widoczność radiowa · <span style="color:#ffc400">■</span> słabo — przez przeszkodę · <span style="color:#ff2d2d">■</span> brak. Promień 10 km, radio ratownika na 1,5 m.</div>
-      ${cv ? `<div class="t13">Jest <b>${cv.pct.jest}%</b> · słabo <b>${cv.pct.slabo}%</b> · brak <b>${cv.pct.brak}%</b> obszaru · RPT ${Math.round(cv.eTx)} m n.p.m. + ${String(cv.h).replace('.', ',')} m</div>${cv.cop < 0.99 ? `<div class="t12 warn">${cv.cop > 0 ? 'Część obszaru' : 'Cały obszar'} bez modelu Copernicus — tam wysokość gruntu bez drzew i budynków, zasięg wyjdzie zbyt optymistyczny.</div>` : ''}` : ''}
-      <div class="t12 muted">Wysokość: Copernicus GLO-30 (z drzewami i budynkami, ok. 30 m), krzywizna Ziemi, strefa Fresnela, dyfrakcja na przeszkodzie, LoRa SF6. Szacunek — sprawdź w terenie.</div></div>
+      <div class="t12 muted"><span style="color:#00c496">■</span> jest (zapas ≥ 10 dB) · <span style="color:#ffc400">■</span> słabo (0–10 dB) · <span style="color:#ff5828">■</span> na granicy · bez koloru — brak. Promień 10 km, radio ratownika na 1,5 m.</div>
+      ${cv ? `<div class="t13">Jest <b>${cv.pct.jest}%</b> · słabo <b>${cv.pct.slabo}%</b> · na granicy <b>${cv.pct.granica}%</b> · brak <b>${cv.pct.brak}%</b> · RPT ${Math.round(cv.eTx)} m n.p.m. + ${String(cv.h).replace('.', ',')} m</div>${cv.cop < 0.99 ? `<div class="t12 warn">${cv.cop > 0 ? 'Część obszaru' : 'Cały obszar'} bez modelu Copernicus — tam wysokość gruntu bez drzew i budynków, zasięg wyjdzie zbyt optymistyczny.</div>` : ''}` : ''}
+      <div class="t12 muted">Model jak na mapie live.meshcoresouth.pl (SF6, 62,5 kHz): 22 dBm, antena RPT 5 dBi, radio 2,15 dBi, straty terenu 33 dB z pomiarów Mappera SF6, zapas 6 dB. Wysokość: Copernicus GLO-30 (z drzewami i budynkami).</div></div>
     <div class="t12 muted">Źródło: ${esc(TR.src || 'paczka „Teren” MeSAR (NMT GUGiK 12 m + BDOT10k) albo EU-DEM 30 m poza obszarem')}. To szacunki dla dowódcy.</div>`;
 }
 function terUi() { const el = $('tside'); if (!el) return; el.innerHTML = terSideHtml(); bindTer(el); }

@@ -319,19 +319,23 @@ export function splitArea(g, area, lines, { people = 6, spacing = 15, target = 6
 }
 
 /* ---------- zasięg radiowy RPT z punktu (8.12.2026; zastąpił „łącze radiowe” między dwoma punktami) ----------
- * Wysokość: Copernicus GLO-30 — model POWIERZCHNI (korony drzew, budynki), ok. 30 m, siatka z12 (≈ 24 m w Polsce) z serwera MeSAR;
- * poza nim Terrarium AWS (teren bez drzew — zasięg wyjdzie optymistyczny, panel to mówi).
- * Model: promienie z RPT co ~1 piksel na brzegu, krzywizna Ziemi z refrakcją (k = 4/3), najwyższa przeszkoda na drodze →
- * dyfrakcja na pojedynczej krawędzi (ITU-R P.526, J(v)), tłumienie wolnej przestrzeni, budżet łącza LoRa 869 MHz.
- * Klasy: 1 jest (widoczność radiowa, strefa Fresnela wolna ≥ 60%), 2 słabo (przez przeszkodę, ale sygnał powyżej czułości), 3 brak. */
-export const RADIO = { fMHz: 869.5, ptx: 22, gtx: 3, grx: 0, loss: 6, sens: -123 };   // dBm / dBi / dB; czułość SF6 BW 62,5 kHz z zapasem; loss = ciało i sprzęt ratownika
+ * Model 1:1 z mapy live.meshcoresouth.pl (repo aventurovan/live-mesh-map-pl, carte-live/src/relief.js: parametres, balayerRayons
+ * z „precis”, couverturePng) — ustawiony dla sieci SF6 Południe i skalibrowany pomiarami Mappera SF6:
+ *   zapas [dB] = Ptx + Gtx + Grx − straty − czułość − zapas na zaniki − straty środowiska − FSPL − dyfrakcja,
+ *   22 dBm, antena RPT 5 dBi, radio ratownika 2,15 dBi, czułość = −174 + 10·log(62,5 kHz) + 6 + SNR(SF6 = −5) ≈ −125 dB,
+ *   zaniki 6 dB, środowisko 33 dB (Mapper SF6: companion w samochodzie / w kieszeni), krzywizna k = 4/3,
+ *   dyfrakcja ITU-R P.526 na przeszkodzie o największym v w całym profilu (nie tylko najwyższej kątowo).
+ * Kolory jak na mapie live: zielony zapas ≥ 10 dB (jest), żółty 0–10 dB (słabo), czerwony −8–0 dB (na granicy), bez koloru — brak.
+ * Wysokość: Copernicus GLO-30 (model powierzchni z drzewami i budynkami) z serwera MeSAR, siatka z12 uśredniona 2×2 (≈ 48 m);
+ * poza nim Terrarium AWS (bez drzew — panel ostrzega). */
+export const RADIO = { fMHz: 869.525, ptx: 22, ga: 5, gb: 2.15, pertes: 0, marge: 6, env: 33, bw: 62.5, snr: -5 };
 const ZC = 12, WC = 256 * 2 ** ZC;
 const llPxC = (lat, lon) => { const r = lat * rad; return [((lon + 180) / 360) * WC, ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * WC]; };
 const pxLlC = (x, y) => { const n = Math.PI - (2 * Math.PI * y) / WC; return { lat: Math.atan(Math.sinh(n)) / rad, lon: (x / WC) * 360 - 180 }; };
-/** siatka wysokości z12 (Copernicus) wokół punktu: { px0, py0, W, H, elev, m, cop (ułamek z Copernicus), z: 12 } */
+/** siatka wysokości z12 (Copernicus) wokół punktu: { px0, py0, W, H, elev, m, cop (ułamek z Copernicus) } */
 export async function copGrid(lat, lon, rM) {
   const { copTile } = await MAPS();
-  const m = (40075016.686 * Math.cos(lat * rad)) / WC, [cx, cy] = llPxC(lat, lon), R = Math.ceil(rM / m) + 2;
+  const m = (40075016.686 * Math.cos(lat * rad)) / WC, [cx, cy] = llPxC(lat, lon), R = Math.ceil(rM / m) + 4;
   const tx0 = Math.floor((cx - R) / 256), ty0 = Math.floor((cy - R) / 256), tx1 = Math.floor((cx + R) / 256), ty1 = Math.floor((cy + R) / 256);
   const nx = tx1 - tx0 + 1, ny = ty1 - ty0 + 1, W = nx * 256, H = ny * 256, elev = new Float32Array(W * H).fill(NaN);
   let cop = 0, got = 0;
@@ -341,45 +345,54 @@ export async function copGrid(lat, lon, rM) {
     for (let r = 0; r < 256; r++) elev.set(t.E.subarray(r * 256, r * 256 + 256), (j * 256 + r) * W + i * 256);
   }));
   if (!got) return null;
-  return { px0: tx0 * 256, py0: ty0 * 256, W, H, elev, m, z: ZC, cop: cop / (nx * ny) };
+  return { px0: tx0 * 256, py0: ty0 * 256, W, H, elev, m, cop: cop / (nx * ny) };
 }
-const knife = (v) => (v <= -0.78 ? 0 : 6.9 + 20 * Math.log10(Math.sqrt((v - 0.1) ** 2 + 1) + v - 0.1));   // ITU-R P.526 — pojedyncza krawędź
-/** zasięg z punktu: { cls Uint8Array (0 poza kołem, 1 jest, 2 słabo, 3 brak), pct: {jest, slabo, brak}, eTx } */
-export function coverage(g, lat, lon, { hTx = 3, hRx = 1.5, rM = 10000, radio = RADIO } = {}) {
-  const W = g.W, H = g.H, cls = new Uint8Array(W * H), [x, y] = llPxC(lat, lon), ci = x - g.px0, cj = y - g.py0;
-  const i0 = Math.floor(ci), j0 = Math.floor(cj); if (i0 < 0 || j0 < 0 || i0 >= W || j0 >= H) return null;
-  const e0 = g.elev[j0 * W + i0]; if (Number.isNaN(e0)) return null;
-  const z0 = e0 + hTx, R = Math.ceil(rM / g.m), Re = 6371000 * 4 / 3, lam = 299.792458 / radio.fMHz;
-  const eirp = radio.ptx + radio.gtx + radio.grx - radio.loss, best = new Float32Array(W * H).fill(-Infinity);
-  const rays = Math.ceil(2 * Math.PI * R * 1.5);
-  for (let a = 0; a < rays; a++) {
-    const th = (a / rays) * 2 * Math.PI, sx = Math.cos(th), sy = Math.sin(th);
-    let maxT = -Infinity, dObs = 0;
-    for (let s = 1; s <= R; s++) {
-      const i = Math.floor(ci + sx * s), j = Math.floor(cj + sy * s); if (i < 0 || j < 0 || i >= W || j >= H) break;
-      const k = j * W + i, e = g.elev[k]; if (Number.isNaN(e)) break;
-      const d = s * g.m, drop = (d * d) / (2 * Re), tg = (e + hRx - drop - z0) / d;
-      let J = 0;
-      if (maxT > -Infinity) {   // najwyższa przeszkoda przed odbiornikiem: wysokość ponad linią RPT → odbiornik (ujemna = prześwit)
-        const d1 = dObs, d2 = d - dObs, hgt = (maxT - tg) * d1, v = hgt * Math.sqrt((2 * d) / (lam * d1 * d2));
-        J = knife(v);
-      }
-      const rx = eirp - (20 * Math.log10(d / 1000) + 20 * Math.log10(radio.fMHz) + 32.44) - J;
-      if (rx > best[k]) { best[k] = rx; cls[k] = J < 0.5 && rx >= radio.sens ? 1 : rx >= radio.sens ? 2 : 3; }   // J ≈ 0 ⇔ v ≤ −0,78 ⇔ Fresnel wolny w ≥ ~55–60%
-      const tGround = (e - drop - z0) / d;
-      if (tGround > maxT) { maxT = tGround; dObs = d; }
+const diffraction = (v) => (v > -0.78 ? 6.9 + 20 * Math.log10(Math.sqrt((v - 0.1) ** 2 + 1) + v - 0.1) : 0);   // ITU-R P.526
+/** zasięg z punktu → { cls (0 brak koloru, 1 jest, 2 słabo, 3 na granicy), g2 (siatka obliczeń), pct, eTx } */
+export function coverage(g, lat, lon, { hTx = 3, hRx = 1.5, rM = 10000, radio = RADIO, f = 2 } = {}) {
+  // siatka obliczeń: uśrednienie f×f (≈ 48 m) — dokładna dyfrakcja w całym profilu jest O(n²) na promień
+  const W = Math.floor(g.W / f), H = Math.floor(g.H / f), z = new Float32Array(W * H).fill(NaN);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    let s = 0, n = 0; for (let b = 0; b < f; b++) for (let a = 0; a < f; a++) { const e = g.elev[(j * f + b) * g.W + i * f + a]; if (!Number.isNaN(e)) { s += e; n++; } }
+    if (n) z[j * W + i] = s / n;
+  }
+  const m = g.m * f, [x, y] = llPxC(lat, lon), ci = (x - g.px0) / f, cj = (y - g.py0) / f, i0 = Math.floor(ci), j0 = Math.floor(cj);
+  if (i0 < 0 || j0 < 0 || i0 >= W || j0 >= H || Number.isNaN(z[j0 * W + i0])) return null;
+  const Re = 6371000 * 4 / 3, lam = 299.792458 / radio.fMHz, fspl = (d) => 20 * Math.log10(d / 1000) + 20 * Math.log10(radio.fMHz) + 32.44;
+  const seuil = -174 + 10 * Math.log10(radio.bw * 1000) + 6 + radio.snr;
+  const budget = radio.ptx + radio.ga + radio.gb - radio.pertes - seuil - radio.marge - radio.env;
+  const hS = z[j0 * W + i0] + hTx, nPas = Math.ceil(rM / m), rays = Math.ceil(2 * Math.PI * nPas * 1.3);
+  const marg = new Float32Array(W * H).fill(-Infinity), prof = new Float64Array(nPas + 1);
+  for (let r = 0; r < rays; r++) {
+    const az = (2 * Math.PI * r) / rays, sx = Math.sin(az), sy = -Math.cos(az);
+    for (let k = 1; k <= nPas; k++) {
+      const i = Math.floor(ci + sx * k), j = Math.floor(cj + sy * k); if (i < 0 || j < 0 || i >= W || j >= H) break;
+      const c = j * W + i, e = z[c]; if (Number.isNaN(e)) break;
+      const d = k * m, ze = e - (d * d) / (2 * Re), tC = (ze + hRx - hS) / d;
+      let vMax = -Infinity;
+      for (let o = 1; o < k; o++) { const dO = o * m, v = (prof[o] - tC) * Math.sqrt((2 * d * dO) / (lam * (d - dO))); if (v > vMax) vMax = v; }
+      const mg = budget - fspl(d) - (k > 1 ? diffraction(vMax) : 0);
+      if (mg > marg[c]) marg[c] = mg;
+      prof[k] = (ze - hS) / d;
     }
   }
-  let n = 0; const c = [0, 0, 0, 0];
-  for (let k = 0; k < cls.length; k++) if (cls[k]) { n++; c[cls[k]]++; }
-  return { cls, eTx: e0, pct: { jest: n ? Math.round((c[1] / n) * 100) : 0, slabo: n ? Math.round((c[2] / n) * 100) : 0, brak: n ? Math.round((c[3] / n) * 100) : 0 } };
+  const cls = new Uint8Array(W * H); const cnt = [0, 0, 0, 0]; let tot = 0;
+  const r2 = nPas * nPas;
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const c = j * W + i, mg = marg[c], inR = (i - ci) ** 2 + (j - cj) ** 2 <= r2;
+    if (inR && !Number.isNaN(z[c])) tot++;
+    cls[c] = mg >= 10 ? 1 : mg >= 0 ? 2 : mg >= -8 ? 3 : 0;
+    if (inR) cnt[cls[c]]++;
+  }
+  const pc = (n) => (tot ? Math.round((n / tot) * 100) : 0);
+  return { cls, g2: { px0: g.px0, py0: g.py0, W, H, f }, eTx: z[j0 * W + i0], budget, pct: { jest: pc(cnt[1]), slabo: pc(cnt[2]), granica: pc(cnt[3]), brak: pc(cnt[0]) } };
 }
-/** obraz zasięgu → { url, bounds } (L.imageOverlay) */
-export function coverageOverlay(g, cls) {
-  const cv = document.createElement('canvas'); cv.width = g.W; cv.height = g.H;
-  const cx = cv.getContext('2d'), im = cx.createImageData(g.W, g.H), C = [null, [0, 230, 118, 110], [255, 196, 0, 120], [255, 45, 45, 70]];
-  for (let k = 0; k < cls.length; k++) { const c = C[cls[k]]; if (!c) continue; im.data.set(c, k * 4); }
+/** obraz zasięgu → { url, bounds } (L.imageOverlay); kolory jak na mapie live.meshcoresouth.pl */
+export function coverageOverlay(c) {
+  const { W, H, px0, py0, f } = c.g2, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const cx = cv.getContext('2d'), im = cx.createImageData(W, H), C = [null, [0, 196, 150, 200], [255, 196, 0, 185], [255, 88, 40, 160]];
+  for (let k = 0; k < c.cls.length; k++) { const col = C[c.cls[k]]; if (col) im.data.set(col, k * 4); }
   cx.putImageData(im, 0, 0);
-  const nw = pxLlC(g.px0, g.py0), se = pxLlC(g.px0 + g.W, g.py0 + g.H);
+  const nw = pxLlC(px0, py0), se = pxLlC(px0 + W * f, py0 + H * f);
   return { url: cv.toDataURL('image/png'), bounds: [[se.lat, nw.lon], [nw.lat, se.lon]] };
 }
