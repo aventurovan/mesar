@@ -51,6 +51,7 @@ import { notify, N as NT, notifCfg, setNotifCfg, initNotify, askNotify, push as 
 import { car, C, setCarRpt, loadRepeaters, pingCar, startCarLink, snrClass, fmtDb, carRptPos } from './carlink.js';
 import { MK, kindCol, headingOf, teamSvg, pointSvg, TEAM_S, spread } from './symbols.js';
 import * as TER from './teren.js';
+import { forestAt, forestFind, parseForestQuery, sectorForest, nrsShort } from './forest.js';
 import { pulpit, CATALOG, COLS as P_COLS, MIN_W as P_MIN_W, MAX_H as P_MAX_H, MAX_PULPITS, catOf as pCatOf, pulpits, current as curPulpit, selectPulpit, addPulpit, renamePulpit, removePulpit, resetPulpit, hasKind as pHasKind, addItem, removeItem, moveItem, shiftItem, resizeItem, setItemText } from './pulpit.js';
 import { rcfg, RC, RP as RPT, RPT_FIELDS, readCompanion, clockDrift, setName as rcSetName, setPosition as rcSetPos, setTxPower as rcSetTx, otherParams, setOther as rcSetOther, setVar as rcSetVar, sendAdvert as rcAdvert, syncClock as rcSyncClock, rebootCompanion, loginRpt, logoutRpt, readRpt, setRptField, rptCmd, rebootRpt, cliBlocked } from './radiocfg.js';
 
@@ -513,6 +514,7 @@ function ensureMap(el) {
     else if (drawPts && drawPts.length >= 3 && map.latLngToContainerPoint([drawPts[0].lat, drawPts[0].lon]).distanceTo(e.containerPoint) < 16) newSecSheet();   // klik w pierwszy narożnik = koniec rysowania
     else if (drawPts && drawPts.length < SEC_MAX) { drawPts.push(snapLL(e.latlng)); updateMap(); renderSide(); if (drawPts.length === SEC_MAX) newSecSheet(); }
     else if (me.isCmd && dtab === 'wywiad') setLkp(e.latlng.lat, e.latlng.lng);
+    else if (!me.isCmd || MAPTABS.includes(dtab)) mapInfo(e.latlng);   // pusta mapa: wydzielenie leśne i strefy PANSA (8.12.2026)
   });
   if (!keepView && !lastView && !me.isCmd && pos.lat != null && !A.action) map.setView([pos.lat, pos.lon], 16);
 }
@@ -1335,6 +1337,7 @@ function scrMapaR() {
       <div class="card row between" style="padding:12px 14px;flex-direction:row;align-items:center">${head}<span class="row" style="gap:8px;align-items:center">${A.action ? chatBtn() : ''}${carChip()}</span></div>
       ${act && !amApproved() ? `<div class="card" style="padding:10px 14px;border-color:var(--warn)">${approvalLine()}</div>` : ''}
       <div class="row"><div class="pill">${esc(radioName())} · <b>${demo.on || S.connected ? batTxt(bat) : 'rozłączone'}</b></div>${qCount() ? `<button class="pill pillq" id="qBtn" aria-label="Kolejka: ${qCount()} czeka na łączność">Kolejka · <b>${qCount()}</b></button>` : `<div class="pill">Szum · <b>${demo.on ? "−112" : S.connected && C.noise != null ? String(C.noise).replace("-", "−") : "—"}</b></div>`}<div class="pill">${pos.src === 'wio' ? 'GPS Wio' : 'GPS'} · <b>${pos.acc != null ? '±' + Math.round(pos.acc) + ' m' : '—'}</b></div></div>
+      <div id="lasBar">${lasBarHtml()}</div>
     </div>
     <div class="ov-right">${themeBtn()}${GL_MAP ? `<button class="ibtn ${orientCourse() ? 'on' : ''}" id="courseBtn" aria-label="${orientCourse() ? 'Kierunek marszu u góry — przełącz na północ' : 'Północ u góry — przełącz na kierunek marszu'}"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${orientCourse() ? '<path d="M12 3l6 16-6-4-6 4z"/>' : '<circle cx="12" cy="12" r="9"/><path d="M12 5l3 8h-6z" fill="currentColor"/><text x="12" y="21" font-size="6" text-anchor="middle" fill="currentColor" stroke="none">N</text>'}</svg></button>` : ''}<button class="ibtn" id="pocketBtn" aria-label="Tryb kieszeniowy (bez mapy)"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 7v6M9.5 10.5L12 13l2.5-2.5"/></svg></button><button class="ibtn" id="meBtn" aria-label="Centruj na mnie">${svg(IC.me)}</button><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button></div>
     <div class="ov-bottom">
@@ -1948,13 +1951,14 @@ function mapSide() {
       [`<path d="M0 -12l13 22h-26z" fill="${MK.rd}"/>`, 'Zagrożenie'], [`<rect x="-10" y="-10" width="20" height="20" rx="3" fill="${MK.bl}"/>`, 'Punkt: PZ zbiórka, H lądowisko, B budynek'], [`<path d="M-14 6L12 -6M12 -6l-7 0M12 -6l-3 6" fill="none" stroke="${MK.bl}" stroke-width="2.4"/>`, 'Wiatr: dokąd niesie zapach'],
       [`<path d="M-16 0h32" stroke="${MK.cy}" stroke-width="14" opacity=".25"/><path d="M-16 0h32" stroke="${MK.cy}" stroke-width="2.5"/>`, 'Ślad i bufor pokrycia'],
     ].map(([g, t]) => `<div class="legrow"><svg width="40" height="36" viewBox="-20 -18 40 36" aria-hidden="true">${g}</svg><span>${t}</span></div>`).join('')}</div>`
-    : sidePop === 'szuk' ? '<div class="mspop"><div class="sec">Szukaj na mapie</div><div class="row"><input id="msQ" placeholder="adres albo współrzędne" aria-label="Adres albo współrzędne"><button class="btn small acc" id="msGo">Pokaż</button></div><div id="msRes" class="t12 muted">Współrzędne (DD, DMS, UTM, MGRS) działają bez internetu.</div></div>' : '';
+    : sidePop === 'szuk' ? '<div class="mspop"><div class="sec">Szukaj na mapie</div><div class="row"><input id="msQ" placeholder="adres, współrzędne albo 197d" aria-label="Adres, współrzędne albo adres leśny"><button class="btn small acc" id="msGo">Pokaż</button></div><div id="msRes" class="t12 muted">Współrzędne (DD, DMS, UTM, MGRS) i adres leśny (np. 197d) działają bez internetu.</div></div>' : '';
   return `<div class="mside"><div class="grp">${ib('szuk', RIC.szuk, 'Szukaj adresu lub współrzędnych')}${ib('vis', RIC.oko, 'Co widać na mapie')}${ib('fit', RIC.fit, 'Dopasuj do całej akcji (F)')}${ib('druk', RIC.druk, 'Drukuj mapę')}${ib('foto', '<rect x="3" y="6" width="18" height="13" rx="2"/><circle cx="12" cy="12.5" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/>', 'Zdjęcia z terenu')}${ib('leg', '<path d="M5 6h2M5 12h2M5 18h2M11 6h8M11 12h8M11 18h8"/>', 'Legenda symboli')}</div>${GL_MAP ? `<div class="grp">${me.isCmd ? ib('d3', '<text x="12" y="16" text-anchor="middle" font-size="11" font-weight="800" fill="currentColor" stroke="none">3D</text>', 'Widok 3D: teren i budynki (pochylenie: prawy przycisk albo dwa palce)').replace('class="', `class="${map && map.is3D && map.is3D() ? 'on ' : ''}`) : ''}${ib('north', '<g id="northIc" style="transform-origin:12px 12px;transform:rotate(${map && map.getBearing ? -map.getBearing() : 0}deg)"><path d="M12 3l4.5 9h-9z" fill="currentColor" stroke="none"/><path d="M12 21l-4.5-9h9z"/></g>', 'Północ u góry (obróć mapę prawym przyciskiem albo dwoma palcami)')}</div>` : ''}<div class="grp">${ib('in', RIC.plus, 'Przybliż')}${ib('out', RIC.minus, 'Oddal')}</div></div>${pop}`;
 }
 async function mapSearch() {
   const q = ($('msQ') || {}).value || '', res = $('msRes'); if (!q.trim() || !map) return;
   const show = (lat, lon, name) => { map.setView([lat, lon], Math.max(map.getZoom(), 16)); map.openPopup(L.popup().setLatLng([lat, lon]).setContent(`<b>${esc(name)}</b><br>${esc(ll(lat, lon))}`)); };
   const c = parseCoords(q); if (c) return show(c.lat, c.lon, 'Współrzędne');
+  if (parseForestQuery(q) && await forestSearch(q, res)) return;   // „197d” — adres leśny (8.12.2026)
   if (res) res.textContent = 'Szukam adresu…';
   try {
     const m = map.getCenter(), r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=pl&accept-language=pl&addressdetails=0&viewbox=${m.lng - 0.6},${m.lat + 0.4},${m.lng + 0.6},${m.lat - 0.4}&q=${encodeURIComponent(q.trim())}`);
@@ -2199,7 +2203,7 @@ function logItem(e) {
   const sosWait = e.kind === 'sos' && e.ack === 'czeka';
   if (LOG_SYS.includes(e.kind)) return `<div class="lg sys">${hhmm(e.ts)} · system · ${e.id ? esc(label(e.id)) + ' · ' : ''}${esc(e.text)}</div>`;
   const need = logNeedsAck(e), cls = e.kind === 'sos' ? 'sos' : e.id ? '' : 'cmd';
-  return `<div class="lg ${cls} ${need ? 'new' : ''}" ${e.id && cls !== 'sos' ? `style="--lc:${LOG_COL[e.id % LOG_COL.length]}"` : ''} ${need ? `data-logack="${logKey(e)}" role="button" tabindex="0" title="Kliknij, aby potwierdzić"` : ''}><div class="t13"><b>${hhmm(e.ts)} ${e.id ? esc(label(e.id)) : 'Dowódca'}</b> · ${esc(e.text)}${e.acks && e.acks.length ? ` <span class="ok" style="font-weight:700">· przyjęli: ${e.acks.map((i) => esc(label(i))).join(', ')}</span>` : ''}</div>${need && !sosWait ? '<span class="lgdot" aria-label="niepotwierdzone"></span>' : ''}${sosWait && me.isCmd ? `<button class="btn sos small" style="margin-left:auto;font-size:12px;letter-spacing:0;min-height:34px" data-ack="${e.id}:${e.seq}">Przyjmij</button>` : ''}</div>`;
+  return `<div class="lg ${cls} ${need ? 'new' : ''}" ${e.id && cls !== 'sos' ? `style="--lc:${LOG_COL[e.id % LOG_COL.length]}"` : ''} ${need ? `data-logack="${logKey(e)}" role="button" tabindex="0" title="Kliknij, aby potwierdzić"` : ''}><div class="t13"><b>${hhmm(e.ts)} ${e.id ? esc(label(e.id)) : 'Dowódca'}</b> · ${esc(e.text)}${e.las ? ` <span class="muted">· ${esc(e.las)}</span>` : ''}${e.acks && e.acks.length ? ` <span class="ok" style="font-weight:700">· przyjęli: ${e.acks.map((i) => esc(label(i))).join(', ')}</span>` : ''}</div>${need && !sosWait ? '<span class="lgdot" aria-label="niepotwierdzone"></span>' : ''}${sosWait && me.isCmd ? `<button class="btn sos small" style="margin-left:auto;font-size:12px;letter-spacing:0;min-height:34px" data-ack="${e.id}:${e.seq}">Przyjmij</button>` : ''}</div>`;
 }
 let logWho = null;   // filtr: numer ratownika albo null
 const logMatch = (e) => (logWho != null ? e.id === logWho && !LOG_SYS.includes(e.kind) : logFilter === 'all' ? true : logFilter === 'sys' ? LOG_SYS.includes(e.kind) : logFilter === 'cmd' ? !LOG_SYS.includes(e.kind) && !e.id : !LOG_SYS.includes(e.kind) && !!e.id);
@@ -2825,12 +2829,132 @@ function secPopup(no, ll, mode = '') {
   const pop = L.popup({ className: 'secpop', maxWidth: 340, minWidth: 280, autoPanPadding: [20, 70] }).setLatLng(ll).setContent(html); map.openPopup(pop);
   const el = pop.getElement(); if (!el) return;
   L.DomEvent.disableClickPropagation(el);
+  if (!mode) { secInfoLine(el, ll); const tg = terrTags(secTerrain(s)); if (tg) { const g = el.querySelector('.spgrid'); if (g) g.insertAdjacentHTML('afterend', tg); } }
   const side = (sel) => () => $('side')?.querySelector(sel)?.click();
   const acts = { team: () => secPopup(no, ll, mode === 'team' ? '' : 'team'), st: () => secPopup(no, ll, mode === 'st' ? '' : 'st'), task: () => jump('zadania'), edit: () => jump('sektory'), merge: () => jump('sektory', () => $('side')?.querySelector('[data-merge]')?.scrollIntoView({ block: 'center' })),
     ns: () => jump('sektory', side('[data-split="ns"]')), pok: () => jump('pokrycie'), more: () => jump('sektory') };
   el.querySelectorAll('[data-sp]').forEach((b) => (b.onclick = () => acts[b.dataset.sp]()));
   el.querySelectorAll('[data-spt]').forEach((b) => (b.onclick = () => act(async () => { const team = +b.dataset.spt; if (team !== (s.team || 0)) await sendSector({ ...s, team }); toast(team ? `${secName(no)} → ${teamName(team)}${A.action ? ' (wysłano)' : ''}` : `${secName(no)} bez zespołu`, 2000); map.closePopup(); render(true); })));
   el.querySelectorAll('[data-sps]').forEach((b) => (b.onclick = () => act(async () => { const st = +b.dataset.sps; if (st !== s.status) await sectorStatus(no, st, s.pct || 0); map.closePopup(); render(true); })));
+}
+/* ---------- „co tu jest”: wydzielenie leśne (BDL) i strefy PANSA — klik w pustą mapę albo linia w karcie sektora (8.12.2026, makieta docs/makiety/wydzielenia-pansa) ----------
+ * Kolejność kliknięć: znacznik → nasz kształt (sektor) → dopiero pusta mapa otwiera tę kartę. Wydzielenie z kafelka mapy (forest.js, działa offline),
+ * strefy z serwera PANSA (GetFeatureInfo, tylko z internetem). Bez POD — tylko opis terenu. */
+const PANSA_OV = ['pansa', 'pansaDss', 'pansaTwr'];
+const pansaActive = () => PANSA_OV.filter((k) => (mapCfg().over || []).includes(k) && OVERLAYS[k] && OVERLAYS[k].url);
+const forestOn = () => styleOpts().wydzielenia !== false;
+async function pansaAt(ll) {
+  const keys = pansaActive(); if (!keys.length) return null;
+  const d = 0.0008, bbox = `${ll.lng - d},${ll.lat - d},${ll.lng + d},${ll.lat + d}`;
+  const nat = window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins?.CapacitorHttp;
+  const get = async (url) => {
+    if (nat) { const r = await nat.get({ url, responseType: 'json' }); return typeof r.data === 'string' ? JSON.parse(r.data) : r.data; }
+    const r = await fetch(url, { mode: 'cors', credentials: 'omit' }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json();
+  };
+  const all = (await Promise.all(keys.map((k) => { const o = OVERLAYS[k], ly = encodeURIComponent(o.opts.layers);
+    return get(`${o.url}?service=WMS&request=GetFeatureInfo&version=1.1.1&layers=${ly}&query_layers=${ly}&styles=&srs=EPSG:4326&bbox=${bbox}&width=101&height=101&x=50&y=50&info_format=application/json&feature_count=30`).then((j) => (j && j.features) || []); }))).flat();
+  const act = new Set(all.filter((f) => f.properties && f.properties.layer === 'active-airspace').map((f) => f.properties.id));
+  const seen = new Map();
+  for (const f of all) {
+    const q = f.properties || {}; if (!q.id || seen.has(q.id)) continue;
+    if (/^(FIR|FIS|UIR)$/.test(q.type) || (q.surface_area || 0) > 5e10) continue;   // informacje dla całego kraju — szum
+    seen.set(q.id, { ...q, active: act.has(q.id) });
+  }
+  return [...seen.values()].sort((a, b) => b.active - a.active || (a.surface_area || 0) - (b.surface_area || 0));
+}
+const PZONE = { 'DRA-P': 'zakaz lotów dronów', 'DRA-R': 'loty dronów z ograniczeniami — zgoda albo uzgodnienie', 'DRA-I': 'strefa informacyjna — zachowaj ostrożność', 'DRA-U': 'loty dronów na warunkach strefy' };
+const pAlt = (m) => m == null ? '?' : m <= 0 ? 'GND' : m > 1e6 ? 'bez limitu' : `${Math.round(m).toLocaleString('pl-PL')} m (${(Math.round(m / 0.3048 / 10) * 10).toLocaleString('pl-PL')} ft)`;
+const pDate = (x) => { const d = new Date(x); return isNaN(d) || d.getFullYear() < 1900 || d.getFullYear() > 3000 ? null : d.toLocaleDateString('pl-PL'); };
+function pansaHtml(z) {
+  const a = pDate(z.start_time), b = pDate(z.end_time);
+  const valid = a && b ? `${a} – ${b}` : a ? `od ${a}, bez daty końca` : b ? `do ${b}` : 'stała';
+  return `<div class="ipz ${z.active ? 'on' : ''}"><div class="row between"><b>${esc(z.designator || z.type || 'strefa')}</b><span class="chip ${z.active ? 'bad' : ''}">${z.active ? 'aktywna teraz' : 'teraz nieaktywna'}</span></div>
+    <div class="spgrid"><span>Rodzaj</span><b>${esc(z.type || '—')}${z.geozone ? ' · ' + esc(z.geozone) : ''}</b><span>Wysokość</span><b>${pAlt(z.lower_limit)} – ${pAlt(z.upper_limit)}</b><span>Ważność</span><b>${valid}${z.is_h24 ? ' · całą dobę' : ''}</b>${PZONE[z.geozone] ? `<span>Drony</span><b>${PZONE[z.geozone]}</b>` : ''}${z.parent ? `<span>Część strefy</span><b>${esc(z.parent)}</b>` : ''}</div></div>`;
+}
+const cap1 = (t) => (t ? t[0].toUpperCase() + t.slice(1) : '');
+function forestHtml(f) {
+  return `<div class="ipf"><div class="ipk">WYDZIELENIE LEŚNE</div><div class="row between"><b style="font-size:20px">${esc(f.nr)}</b>${f.young ? '<span class="chip warn">młodnik</span>' : ''}</div>
+    <div class="t13 muted">${f.nadl ? 'Nadleśnictwo ' + esc(f.nadl) : 'Lasy Państwowe'}${f.les ? ' · leśnictwo nr ' + esc(f.les) : ''}</div>
+    <div class="spgrid"><span>Rodzaj</span><b>${f.young ? 'Młodnik — gęsty, trudny do przeszukania' : esc(cap1(f.rodzaj))}</b>${f.gat ? `<span>Gatunek, wiek</span><b>${esc(f.gat)}${f.wiek ? ', ' + esc(f.wiek) : ''}</b>` : ''}${f.pow != null ? `<span>Powierzchnia</span><b>${f.pow.toLocaleString('pl-PL')} ha</b>` : ''}${f.adr ? `<span>Adres BDL</span><b class="mono" style="font-size:12px">${esc(f.adr)}</b>` : ''}</div></div>`;
+}
+let infoSeq = 0, infoHl = null;
+const infoHlOff = () => { if (infoHl && map) { try { map.removeLayer(infoHl); } catch { /* */ } } infoHl = null; };
+async function mapInfo(ll, force = false) {
+  if (!map) return;
+  const wantF = forestOn() && (force || map.getZoom() >= 13), keys = pansaActive();
+  if (!wantF && !keys.length) return;
+  const seq = ++infoSeq; infoHlOff();
+  const pop = L.popup({ className: 'secpop', maxWidth: 360, minWidth: 280, autoPanPadding: [20, 70] }).setLatLng(ll).setContent('<div class="secpop-in t13 muted">Sprawdzam, co tu jest…</div>');
+  map.openPopup(pop);
+  const [f, z] = await Promise.all([wantF ? forestAt(ll.lat, ll.lng).catch(() => null) : null, keys.length ? pansaAt(ll).catch(() => ({ err: true })) : null]);
+  if (seq !== infoSeq) return;
+  const zl = z && !z.err ? z : [];
+  if (!f && !zl.length && !(z && z.err)) { if (!force) { map.closePopup(); return; } }
+  const parts = [];
+  if (f) parts.push(forestHtml(f) + (me.isCmd ? '<div class="grid2" style="gap:6px;margin-top:8px"><button class="btn small" data-ii="pt">Wyślij jako punkt</button><button class="btn small" data-ii="sec">Nowy sektor z wydzielenia</button></div>' : ''));
+  else if (wantF && force) parts.push('<div class="t13 muted">Poza lasem państwowym (albo mapa tego miejsca nie jest pobrana).</div>');
+  if (keys.length) parts.push(`<div class="ipk a" style="margin-top:${f ? 12 : 0}px">STREFY LOTNICZE · PANSA</div>${z && z.err ? '<div class="t13 muted">Brak połączenia z PANSA — strefy sprawdź w DroneMap.</div>' : zl.length ? zl.slice(0, 6).map(pansaHtml).join('') : '<div class="t13 muted">W tym punkcie nie ma stref dla dronów.</div>'}
+    <div class="row" style="gap:6px;margin-top:6px"><a class="btn small" href="https://dronemap.pansa.pl/" target="_blank" rel="noopener">DroneMap PAŻP ↗</a></div>`);
+  pop.setContent(`<div class="secpop-in ipop">${parts.join('')}</div>`);
+  if (f && f.rings && f.rings[0]) { try { infoHl = L.polygon(f.rings, { color: '#ffd400', weight: 3, fill: false, interactive: false }).addTo(map); setTimeout(() => { if (seq === infoSeq) infoHlOff(); }, 15000); } catch { /* */ } }
+  const el = pop.getElement(); if (!el) return;
+  L.DomEvent.disableClickPropagation(el);
+  el.querySelectorAll('[data-ii]').forEach((b) => (b.onclick = () => {
+    map.closePopup(); infoHlOff();
+    if (b.dataset.ii === 'pt') return pointSheet(null, { lat: ll.lat, lon: ll.lng, name: f.nr });
+    const ring = f.rings[0], pts = simplifyRing({ coordinates: [ring.map(([la, lo]) => [lo, la])] }, SEC_MAX);
+    if (pts.length < 3) return toast('Za mały kształt na sektor', 2000);
+    drawPts = pts; linePts = null; areaPts = null; newSecSheet();
+  }));
+}
+/* linia „W tym miejscu …” w karcie sektora — sektor zasłania las, więc dostęp do karty wydzielenia i stref jest stąd */
+function secInfoLine(el, ll) {
+  const wantF = forestOn(), keys = pansaActive(); if (!wantF && !keys.length) return;
+  const host = el.querySelector('.secpop-in'), grid = host && host.querySelector('.grid2'); if (!host) return;
+  const box = document.createElement('div'); box.className = 'secinfo t13 muted'; box.textContent = 'Sprawdzam, co tu jest…'; host.insertBefore(box, grid || null);
+  Promise.all([wantF ? forestAt(ll.lat, ll.lng).catch(() => null) : null, keys.length ? pansaAt(ll).catch(() => ({ err: true })) : null]).then(([f, z]) => {
+    const zl = z && !z.err ? z : [], rows = [];
+    if (f) rows.push(`<button class="lnk" data-si>W tym miejscu: <b>${esc(f.nr)}</b> · ${esc(f.short)} ›</button>`);
+    if (keys.length) rows.push(z && z.err ? '<span>Strefy PANSA: brak połączenia</span>' : zl.length ? `<button class="lnk" data-si>Strefa PANSA: <b>${esc(zl[0].designator || zl[0].type)}</b>${zl[0].active ? ' (aktywna)' : ''}${zl.length > 1 ? ` +${zl.length - 1}` : ''} ›</button>` : '<span>Strefy PANSA: brak w tym punkcie</span>');
+    if (!rows.length) { box.remove(); return; }
+    box.innerHTML = rows.join('<br>');
+    box.querySelectorAll('[data-si]').forEach((b) => (b.onclick = () => { map.closePopup(); mapInfo(ll, true); }));
+  });
+}
+/* teren w sektorze (lista sektorów i karta): młodniki, poza lasem, gatunki, wiek, numery wydzieleń — liczone w telefonie z mapy */
+const terrCache = new Map();   // klucz kształtu → wynik albo 'busy'
+const terrKey = (s) => s.points.map((p) => p.lat.toFixed(5) + ',' + p.lon.toFixed(5)).join(';');
+function secTerrain(s, onReady) {
+  if (!forestOn() || !s || !s.points || s.points.length < 3) return null;
+  const k = terrKey(s), v = terrCache.get(k);
+  if (v === undefined) {
+    terrCache.set(k, 'busy'); if (terrCache.size > 80) terrCache.delete(terrCache.keys().next().value);
+    sectorForest(s.points, areaHa(s.points)).then((r) => { terrCache.set(k, r || null); if (onReady) onReady(); }).catch(() => terrCache.set(k, null));
+    return null;
+  }
+  return v === 'busy' ? null : v;
+}
+function terrTags(t) {
+  if (!t || t.unknown) return '';
+  const out = [];
+  if (t.out >= 95) return '<div class="ftags"><span class="ftag g">poza lasem</span></div>';
+  if (t.youngPct) out.push(`<span class="ftag ${t.youngPct >= 15 ? 'hi' : ''}">młodniki ${t.youngHa.toLocaleString('pl-PL')} ha (${t.youngPct}%)</span>`);
+  if (t.gat.length) out.push(`<span class="ftag">${esc(t.gat.join(', '))}${t.age ? ` · ${t.age[0] === t.age[1] ? t.age[0] : t.age[0] + '–' + t.age[1]} lat` : ''}</span>`);
+  if (t.out >= 10) out.push(`<span class="ftag g">poza lasem ${t.out}%</span>`);
+  if (t.nrs.length) out.push(`<span class="ftag g">${esc(nrsShort(t.nrs))}</span>`);
+  return out.length ? `<div class="ftags">${out.join('')}</div>` : '';
+}
+/* wyszukiwanie „197d” — wydzielenia w okolicy bazy (albo środka mapy), najbliższe najpierw */
+async function forestSearch(q, res) {
+  const c = A.action ? { lat: A.action.baseLat, lon: A.action.baseLon } : (() => { const m = map.getCenter(); return { lat: m.lat, lon: m.lng }; })();
+  if (res) res.textContent = 'Szukam wydzielenia…';
+  const list = await forestFind(q, c).catch(() => []);
+  if (!list.length) return false;
+  if (res) {
+    res.innerHTML = '<div class="sec" style="margin:6px 0 4px">Adres leśny</div>' + list.map((x, i) => `<button class="lkpitem" data-fsi="${i}"><b>${esc(x.label)}</b><br><span class="muted">${esc(x.short)}${x.pow != null ? ' · ' + x.pow.toLocaleString('pl-PL') + ' ha' : ''} · ${x.km.toLocaleString('pl-PL', { maximumFractionDigits: 1 })} km${A.action ? ' od bazy' : ''}</span></button>`).join('') + '<div>Dane: Bank Danych o Lasach</div>';
+    res.querySelectorAll('[data-fsi]').forEach((b) => (b.onclick = () => { const x = list[+b.dataset.fsi]; map.fitBounds(L.latLngBounds(x.bounds), { padding: 60, maxZoom: 17 }); setTimeout(() => mapInfo(L.latLng(x.lat, x.lon), true), 500); }));
+  }
+  return true;
 }
 /* Makieta 2: okno po narysowaniu sektora — zespół, rodzaj przeszukania, priorytet, powrót i cel zadania w jednym miejscu.
  * „Zapisz i wyślij” = ramka SEKTOR z przydziałem + ramka ZADANIE; „Tylko zapisz” = sektor i karta zadania jako szkic. */
@@ -3264,7 +3388,7 @@ function renderSide() {
   const drawing = !!drawPts, s = selSector ? A.sectors.get(selSector) : null;
   if (drawPts) { const btn = $('drawBtn'); if (btn) btn.textContent = `Rysuję… ${drawPts.length}/${SEC_MAX}`; }
   if (!drawing && !s) {
-    el.innerHTML = `<div class="sec">Sektory</div><div class="list">${[...A.sectors.values()].map((x) => `<button class="item" data-selsec="${x.no}"><span class="row" style="gap:10px"><span class="sq" style="background:${secCol(x.status)}"></span><b>${secName(x.no)}</b></span><span class="s">${fmtArea(areaHa(x.points))} · ${(SECTOR_STATUS[x.status] || '').toLowerCase()} · ${estTxt(sectorEst(x.points, teamSize(x.team)))}</span></button>`).join('') || '<div class="t13 muted">Brak sektorów.</div>'}</div>${A.sectors.size ? `<div class="t13 muted" id="secTotal">Razem ${A.sectors.size} sekt. · ${fmtArea([...A.sectors.values()].reduce((a, x) => a + areaHa(x.points), 0))} · przeszukane ${fmtArea([...A.sectors.values()].filter((x) => x.status === 2).reduce((a, x) => a + areaHa(x.points), 0))}</div>` : ''}${me.isCmd ? `<button class="btn small" id="splitStart">Podziel obszar na sektory…</button>` : ''}<div class="t12 muted">Czas pracy: ${splitOpt.spacing} m odstępu, ludzie z zespołu (bez zespołu ${splitOpt.people} os.), tempo z terenu i stoków.</div><div class="t13 muted">„Rysuj wielokąt” i dotknij mapy 3–5 razy. Istniejący sektor wybierzesz dotykając go na mapie.</div>
+    el.innerHTML = `<div class="sec">Sektory</div><div class="list">${[...A.sectors.values()].map((x) => `<button class="item" data-selsec="${x.no}"><span class="row" style="gap:10px"><span class="sq" style="background:${secCol(x.status)}"></span><b>${secName(x.no)}</b></span><span class="s">${fmtArea(areaHa(x.points))} · ${(SECTOR_STATUS[x.status] || '').toLowerCase()} · ${estTxt(sectorEst(x.points, teamSize(x.team)))}</span>${terrTags(secTerrain(x, () => renderSide()))}</button>`).join('') || '<div class="t13 muted">Brak sektorów.</div>'}</div>${A.sectors.size ? `<div class="t13 muted" id="secTotal">Razem ${A.sectors.size} sekt. · ${fmtArea([...A.sectors.values()].reduce((a, x) => a + areaHa(x.points), 0))} · przeszukane ${fmtArea([...A.sectors.values()].filter((x) => x.status === 2).reduce((a, x) => a + areaHa(x.points), 0))}</div>` : ''}${me.isCmd ? `<button class="btn small" id="splitStart">Podziel obszar na sektory…</button>` : ''}<div class="t12 muted">Czas pracy: ${splitOpt.spacing} m odstępu, ludzie z zespołu (bez zespołu ${splitOpt.people} os.), tempo z terenu i stoków.</div><div class="t13 muted">„Rysuj wielokąt” i dotknij mapy 3–5 razy. Istniejący sektor wybierzesz dotykając go na mapie.</div>
       ${planTasks().length && sariaCfg().actionId ? `<div class="sec">Zadania SARIA</div><div class="list">${planTasks().map((t) => { const n = [...A.sectors.values()].filter((x) => x.sariaTask === t.id).length; return `<div class="item" style="flex-wrap:wrap;gap:6px"><span class="col"><b>${esc(t.id)} · ${t.sensitive ? '<span class="warn">' + esc(t.name) + '</span>' : esc(t.name)}</b><span class="s">${esc(String(t.status || 'nowe').replace('_', ' '))}${t.pod_pct ? ' · POD ' + Math.round(t.pod_pct) + '%' : ''}${n ? ' · sektorów MeSAR: ' + n : ''}</span></span><span class="row" style="gap:4px">${t.kind === 'zone' && !n ? `<button class="btn small" data-srzone="${esc(t.zoneId)}">Podziel</button>` : ''}${t.kind === 'shape' && !n ? `<button class="btn small" data-srtask="${esc(t.id)}">→ sektor</button>` : ''}<select data-srst="${esc(t.id)}" style="max-width:130px"><option value="">meldunek…</option><option value="w_toku">w toku</option><option value="zakonczone">zakończone</option><option value="do_ponowienia">do ponowienia</option></select></span></div>`; }).join('')}</div>
         <div class="t12 muted">Strefę dzielisz na obszary dla zespołów („Podziel”). Raporty zespołów z tych obszarów idą do SARIA zbiorczo jako meldunek z zadania strefy (średnie pokrycie i POD) — do zatwierdzenia przez dowódcę w SARIA. Meldunek można też wysłać ręcznie z listy.</div>` : ''}
       ${planZones().length && sariaCfg().actionId ? `<div class="sec">Obszary dowódcy ze stref SARIA (bez POA)</div><div class="row" style="flex-wrap:wrap;gap:6px">${planZones().map((z) => `<button class="chipsel ${genZone === z.id ? 'on' : ''}" data-genz="${esc(z.id)}">${z.percentile}%</button>`).join('')}</div>
@@ -4972,6 +5096,17 @@ let drSig = '';
 drones.on('change', () => { if (Date.now() - drT > 1000) { drT = Date.now(); if (dtab === 'ustawienia' && me.isCmd) { const sig = DR.state + ':' + activeDrones(5 * 60e3).map((d) => d.id || d.sn || '').join(','); if (sig !== drSig) { drSig = sig; render(setForce()); } } else render(); } });   // w ustawieniach: tylko gdy zmienił się stan odbiornika albo lista dronów
 saria.on('plan', (v) => toast(`SARIA: nowa wersja planu (${v})`, 5000));
 saria.on('change', () => { if (me.isCmd && ['wywiad', 'ustawienia', 'mapa', 'sektory'].includes(dtab)) render(dtab === 'ustawienia' && setForce()); });
+/* adres leśny przy meldunkach, znaleziskach i SOS — dowódca liczy go u siebie z pozycji, radiem nie idzie nic więcej (8.12.2026) */
+sar.on('log', (e) => { if (!me.isCmd || e.lat == null || !forestOn()) return; forestAt(e.lat, e.lon).then((f) => { if (f) { e.las = f.label; render(); } }).catch(() => {}); });
+/* ratownik: pasek „Jesteś w: 197d · Nadl. …” na mapie — sprawdzane co 15 s z kafelka mapy (offline, jeśli kafelek był pobrany) */
+var hereF = null, hereAt = { lat: null, lon: null };   // var/function: używane w szablonie ekranu, który może się narysować wcześniej
+function lasBarHtml() { return hereF ? `<div class="card lasbar"><span class="lk">JESTEŚ W</span><b>${esc(hereF.label)}</b><span class="muted">${esc(hereF.short)}</span></div>` : ''; }
+setInterval(() => {
+  if (me.isCmd || pos.lat == null || !forestOn()) { if (hereF) { hereF = null; const b = $('lasBar'); if (b) b.innerHTML = ''; } return; }
+  if (hereAt.lat != null && distM(hereAt, pos) < 15) return;
+  hereAt = { lat: pos.lat, lon: pos.lon };
+  forestAt(pos.lat, pos.lon).then((f) => { if ((f && f.label + f.short) === (hereF && hereF.label + hereF.short)) return; hereF = f; const b = $('lasBar'); if (b) b.innerHTML = lasBarHtml(); }).catch(() => {});
+}, 15000);
 sar.on('log', (e) => { if (me.isCmd && sariaCfg().auto && (isClue(e.code) || e.code === REPORT.FOUND) && e.lat != null && e.seq != null) sendObservation(e, teamOf(e.id) ? teamName(teamOf(e.id)) : '').catch(() => {}); });
 photos.on('change', () => { if (me.isCmd && dtab === 'znaleziska') render(true); });
 osm.on('change', () => { if (me.isCmd && ['mapa', 'sektory'].includes(dtab)) { updateMap(); const b = $('osmBtn'); if (b) { const n = OS.on ? OS.list.length : 0; b.classList.toggle('on', !!n); b.textContent = 'Obiekty OSM' + (n ? ' · ' + n : ''); } } });

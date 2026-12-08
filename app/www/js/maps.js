@@ -245,6 +245,8 @@ async function glTile(url, signal) {
   if (!netErr) tilePut(k, new Blob([buf]));
   return buf;
 }
+/* surowy kafelek BDOT (MVT) — z pamięci offline albo z serwera; używa forest.js (adres leśny niezależnie od tego, co widać na mapie) */
+export const bdotTileBuf = (z, x, y) => glTile(`${MESAR_TILES}/bdot/${z}/${x}/${y}.pbf`);
 /* dla nowej mapy (glmap.js): rejestracja protokołu i adresy kafelków w postaci szablonów MapLibre */
 export function glSetup() { glProtocol(); }
 function wmsTpl(def) {

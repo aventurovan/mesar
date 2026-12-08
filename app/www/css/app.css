@@ -679,3 +679,22 @@ body.zc.phfull .phstat { display: none !important; }
 :root[data-theme="dzien"] .brkpill { color: #1565c0; border-color: #1565c0; } :root[data-theme="dzien"] .brkpill.on, :root[data-theme="dzien"] .brkbar { background: #e3f0ff; color: #0d3c78; border-color: #1565c0; } :root[data-theme="dzien"] .brkbar b { color: #0d3c78; }
 :root[data-theme="dzien"] .sosbox { background: #ffe9e9; } :root[data-theme="dzien"] .sosbox b { color: #c40000; } :root[data-theme="dzien"] .sosbox span { color: #7a1010; }
 .brkpill .pz { display: inline-block; width: 9px; height: 11px; margin-right: 6px; vertical-align: -1px; border-left: 3px solid currentColor; border-right: 3px solid currentColor; box-sizing: border-box; }
+/* karta „co tu jest” (wydzielenie leśne BDL + strefy PANSA), teren w sektorze, pasek „Jesteś w” — 8.12.2026, makieta docs/makiety/wydzielenia-pansa */
+.ipop { max-height: 60vh; overflow: auto; }
+.ipk { font-size: 11.5px; font-weight: 800; letter-spacing: .08em; color: var(--ok-t); margin-bottom: 2px; }
+.ipk.a { color: var(--red-t); }
+.ipz { border-top: 1px solid var(--bord); padding-top: 8px; margin-top: 8px; }
+.ipz.on > .row b { color: var(--text); }
+.secinfo { margin: 6px 0 8px; line-height: 1.6; }
+.lnk { background: none; border: 0; padding: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: var(--bord2); text-underline-offset: 3px; }
+.ftags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.ftag { font-size: 11.5px; font-weight: 700; border-radius: 999px; padding: 3px 9px; border: 1px solid var(--ok-b); color: var(--ok-t); background: var(--ok-bg); white-space: nowrap; }
+.ftag.hi { border-color: var(--warn); color: var(--warn); background: var(--warn-bg); }
+.ftag.g { border-color: var(--bord2); color: var(--dim); background: transparent; }
+.lasbar { padding: 8px 12px; display: flex; flex-direction: column; gap: 1px; }
+.lasbar .lk { font-size: 11px; font-weight: 800; letter-spacing: .06em; color: var(--ok-t); }
+.lasbar b { font-size: 17px; }
+.lasbar .muted { font-size: 12.5px; }
+.mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+.item:has(> .ftags) { flex-wrap: wrap; }
+.item > .ftags { flex-basis: 100%; margin-top: 4px; }

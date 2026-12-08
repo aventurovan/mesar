@@ -47,7 +47,7 @@ Zakładki: Wywiad · Mapa · Zespoły · Sektory · Zadania · Znaleziska · Pok
    - **Szlaki** piesze, rowerowe i narciarskie (Waymarked Trails, OSM).
    - **Przestrzeń powietrzna openAIP** (CTR, ATZ, strefy R/D/P; wymaga darmowego klucza openAIP w Ustawieniach).
    - **Własne warstwy** z plików KML/GPX/GeoJSON (Ustawienia → Mapy), np. strefy dla dronów, plan z SARIA, granice.
-   - **Strefy dla dronów PAŻP:** PAŻP nie udostępnia otwartych danych stref (DroneMap działa na wewnętrznym API). W aplikacji jest link do DroneMap (karta BSP i ustawienia odbiornika dronów) i warstwa openAIP. Docelowo zapytamy PAŻP (drony@pansa.pl) o dostęp do danych dla OSP.
+   - **Strefy dla dronów PAŻP:** od 8.12.2026 kliknięcie w mapę przy włączonej nakładce PANSA pokazuje kartę strefy (nazwa, rodzaj, wysokości, ważność, czy aktywna teraz) — z usługi WMS PANSA, opis niżej w „Wydzielenia leśne i strefy PANSA”. Wcześniej: PAŻP nie udostępnia otwartych danych stref (DroneMap działa na wewnętrznym API). W aplikacji jest link do DroneMap (karta BSP i ustawienia odbiornika dronów) i warstwa openAIP. Docelowo zapytamy PAŻP (drony@pansa.pl) o dostęp do danych dla OSP.
 9. **Hipotermia (Warunki):** szacunek, kiedy temperatura głęboka może spaść do 35 / 32 / 28 °C. Bierze pod uwagę wiek, masę, wzrost, płeć, ubranie (clo), przemoczenie, alkohol/leki, teren, godziny w ruchu i od zaginięcia oraz pogodę godzinową z Open-Meteo (48 h wstecz i 72 h naprzód). Pokazuje wykres. **Bez „procentu przeżycia”**: wynik mówi o pilności i sprzęcie, nie jest podstawą do zakończenia poszukiwań. Model: `app/www/js/hypo.js`.
 10. **Kontrola czasu:** pasek alarmów pod zakładkami: **brak kontaktu** z ratownikiem po ustalonym progu (Zespoły → 5/10/15/20/30 min) i **spóźniony powrót** zespołu bez raportu. Sygnał dźwiękowy co 30 s do przyjęcia; „Wywołaj” wysyła „<kryptonim> odezwij”.
 8. **Pokrycie i raport:** promień wykrywania 2–100 m, zakres czasu, pokrycie per sektor, **luki na czerwono**, „Luki jako nowy sektor do ponownego”, „Zakończ akcję · raport PDF + GPX”.
@@ -61,6 +61,20 @@ Zakładki: Wywiad · Mapa · Zespoły · Sektory · Zadania · Znaleziska · Pok
 6. Pokrycie: czerwone luki oznacz Do ponownego przeszukania.
 7. Udostępnij służbom link tylko do podglądu.
 8. Koniec: Zakończ akcję, raport PDF i GPX.
+
+## Wydzielenia leśne i strefy PANSA na mapie (8.12.2026, makieta `docs/makiety/wydzielenia-pansa.png`)
+
+Dane wydzieleń: kafelki BDOT, warstwa `lasy` (Bank Danych o Lasach). Moduł `js/forest.js` czyta kafelek wprost — z pamięci offline albo serwera MeSAR (`bdotTileBuf` w `maps.js`), a nie to, co akurat narysowała mapa, więc działa dla dowolnej pozycji i bez internetu, jeśli kafelek był pobrany. Wszystko zależy od przełącznika „Wydzielenia leśne (BDL)” w stylu mapy.
+
+1. **Szukanie po adresie leśnym** — w polu „Szukaj na mapie” dowódcy: „197d”, „197 d”, „Bielsko 197d”, „197”. Szuka w promieniu ok. 15 km od bazy (bez akcji — od środka mapy), najbliższe najpierw, z nadleśnictwem, rodzajem, powierzchnią i odległością. Kliknięcie: mapa na wydzielenie + karta. Bez internetu działa, jeśli kafelki okolicy są w pamięci. (U ratownika na razie bez pola szukania — ratownik ma pasek „Jesteś w”.)
+2. **Adres leśny przy pozycji** — u ratownika na mapie pasek „JESTEŚ W 197d · Nadl. Bielsko / młodnik, buk 14 lat” (sprawdzany co 15 s, po ruchu o 15 m). U dowódcy adres dopisuje się sam do wpisów dziennika z pozycją (meldunki, znaleziska, SOS) jako `e.las`. Radiem nie idzie nic więcej — dowódca liczy adres u siebie.
+3. **Karta po dotknięciu** pustej mapy (od przybliżenia 13): numer, nadleśnictwo, nr leśnictwa, młodnik/drzewostan, gatunek i wiek, powierzchnia, adres BDL, żółty obrys wydzielenia na 15 s. Dowódca: „Wyślij jako punkt”, „Nowy sektor z wydzielenia” (obrys uproszczony do 10 narożników — limit radia; przy granicy kafelka obrys może być ucięty). Nazwy leśnictwa w danych BDL nie ma — jest numer.
+4. **Teren w sektorze** — na liście sektorów i w karcie sektora: młodniki (ha i %; od 15% wyróżnione), przeważające gatunki i wiek (10–90 percentyl), „poza lasem N%”, numery wydzieleń. Próbkowanie siatką 20×20 w telefonie dowódcy. Tylko opis terenu — bez POD.
+5. **Strefy PANSA po kliknięciu** — gdy włączona jest nakładka „Strefy dla dronów”, „DSS/CAA” albo „Drone Tower”: zapytanie `GetFeatureInfo` (JSON) do serwera PANSA (`maps.uav.pansa.pl/utm/wms`, `maps-mp.uav.pansa.pl/utm/wms`). Pola z serwera: `designator`, `type` (ATZ, TRA, …), `geozone` (DRA-R, DRA-P, DRA-I, DRA-U), `lower_limit`/`upper_limit` (metry; 0 = GND), `start_time`/`end_time` (ważność), `is_h24`, `parent`, `layer` (`active-airspace` = aktywna teraz). FIR/FIS i ostrzeżenia dla całego kraju są pomijane. Wymaga internetu; bez niego karta odsyła do DroneMap. W aplikacji natywnej przez CapacitorHttp (bez CORS).
+
+Kolejność kliknięć: znacznik → sektor (karta sektora) → dopiero pusta mapa. W karcie sektora jest linia „W tym miejscu: 197d · młodnik… ›” i „Strefa PANSA: … ›”, bo sektor zasłania las. W trybach rysowania, punktu, pomiaru, tropu i celu karta się nie otwiera.
+
+Kafelki od 8.12.2026 mają dodatkowe pola `pow` (ha), `les` (nr leśnictwa), `adr` (adres BDL) — `tools/tiles/bdot.py`. Starsze kafelki działają, tylko bez powierzchni, leśnictwa i adresu na karcie. Test: `app/tests/wydzielenia_test.py`.
 
 ## Obiekty OpenStreetMap (dowódca)
 

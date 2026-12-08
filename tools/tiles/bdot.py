@@ -9,7 +9,8 @@ Warstwy w kafelkach (pole k = dwuliterowy kod klasy BDOT10k, np. LZ las, WP woda
   nazwy      OT_ADMS_P  (miejscowości)                                         od z8
   lasy       wydzielenia leśne Lasów Państwowych z Banku Danych o Lasach (WFS BDL, od 7.12.2026)   od z12
              pola: oddz (nr oddziału), wydz (litera wydzielenia), typ (rodzaj powierzchni, np. D-STAN drzewostan, HAL hala…),
-             gat (gatunek panujący: SO, ŚW, JD, BK…), wiek (wiek gatunku panującego), nadl (nadleśnictwo)
+             gat (gatunek panujący: SO, ŚW, JD, BK…), wiek (wiek gatunku panującego), nadl (nadleśnictwo),
+             pow (powierzchnia w ha), les (nr leśnictwa), adr (adres leśny BDL, np. „12-06-1-03-197 -d -00”)
              Źródło: https://wfs.bdl.lasy.gov.pl/geoserver/BDL/ows, warstwy BDL:RDLP_<nazwa>_wydzielenia (EPSG:2180).
              Tylko lasy w zarządzie PGL LP (bez lasów prywatnych). Pobieramy wszystkie RDLP przecinające zasięg województwa.
 Atrybuty skrócone: rodzaj, kat (kategoria), klasa, naw (materiał nawierzchni), nazwa, kond (kondygnacje), fun (funkcja ogólna),
@@ -283,6 +284,8 @@ def forests(gpkg, tmp, report, bbox=None):
     t = f"substr({r}, instr({r}, '-') + 1)"
     sql_tpl = ("SELECT {g}, substr({r}, 1, instr({r}, '-') - 1) AS oddz, substr({t}, 1, instr({t}, '-') - 1) AS wydz, "
                "area_type AS typ, species_cd AS gat, CAST(spec_age AS INTEGER) AS wiek, "
+               # 8.12.2026: karta wydzielenia w aplikacji — powierzchnia (ha), nr leśnictwa, pełny adres leśny
+               "ROUND(sub_area, 2) AS pow, substr(adr_for, 9, 2) AS les, adr_for AS adr, "
                "replace(substr(nazwa, 11, length(nazwa) - 15), '_', ' ') AS nadl FROM \"{lay}\"")
     for rd in RDLP:
         raw = os.path.join(tmp, f'bdl_{rd}.geojsonl'); spat = []
