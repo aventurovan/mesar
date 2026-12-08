@@ -371,7 +371,15 @@ export class GLMap {
   _image(l) {
     const b = l.getBounds(), id = 'img-' + (l.__glId ||= ++seq); l.__glIds = [id]; l.__glSrc = [id];
     if (this.gl.getSource(id)) return;
-    this.gl.addSource(id, { type: 'image', url: l._url, coordinates: [[b.getWest(), b.getNorth()], [b.getEast(), b.getNorth()], [b.getEast(), b.getSouth()], [b.getWest(), b.getSouth()]] });
+    if (!l.__glUrl) {   // MapLibre rysuje obraz o bokach 2^n jako czarny prostokąt (filtr z mipmapami bez mipmap) — wtedy poszerzamy go o 1 px
+      const im = new Image(); im.crossOrigin = 'anonymous';
+      im.onload = () => { let u = l._url; const p2 = (n) => n > 0 && (n & (n - 1)) === 0;
+        if (p2(im.naturalWidth) && p2(im.naturalHeight)) try { const cv = document.createElement('canvas'); cv.width = im.naturalWidth + 1; cv.height = im.naturalHeight; const cx = cv.getContext('2d'); cx.imageSmoothingEnabled = false; cx.drawImage(im, 0, 0, cv.width, cv.height); u = cv.toDataURL('image/png'); } catch { /* obraz z innej domeny bez CORS */ }
+        l.__glUrl = u; if (this._layers.has(l)) this._image(l); };
+      im.onerror = () => { l.__glUrl = l._url; if (this._layers.has(l)) this._image(l); };
+      im.src = l._url; l.__glIds = []; l.__glSrc = []; return;
+    }
+    this.gl.addSource(id, { type: 'image', url: l.__glUrl, coordinates: [[b.getWest(), b.getNorth()], [b.getEast(), b.getNorth()], [b.getEast(), b.getSouth()], [b.getWest(), b.getSouth()]] });
     this.gl.addLayer({ id, type: 'raster', source: id, paint: { 'raster-opacity': l.options.opacity ?? 1, 'raster-fade-duration': 0, 'raster-resampling': 'nearest' } }, this._baseBefore());
   }
 }
