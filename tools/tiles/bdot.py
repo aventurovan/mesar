@@ -188,12 +188,58 @@ def coords_bb(g, bb):
     elif isinstance(g, (list, tuple)):
         for x in g: coords_bb(x, bb)
 
+def wfs_fetch_ids(layer, out, chunk=1000):
+    """całe RDLP bez stronicowania przez startIndex (8.12.2026: przy startIndex > 0 serwer BDL urywał odpowiedź — z 205 tys. wydzieleń
+    Katowic przychodziło 5 tys.). Najpierw lista a_i_num (same numery, małe odpowiedzi, kolejne strony przez a_i_num > ostatni),
+    potem pełne wydzielenia zakresami numerów; zły zakres dzielony na pół aż do pojedynczego wydzielenia."""
+    from urllib.parse import urlencode
+    def get(params, tries=4):
+        for i in range(tries):
+            try:
+                with urllib.request.urlopen(BDL_WFS + '?' + urlencode(params), timeout=300) as r: b = r.read()
+                return json.loads(b).get('features', [])
+            except Exception as ex:
+                print(f'  {layer}: {str(ex)[:150]} ({i + 1}/{tries})', file=sys.stderr, flush=True); time.sleep(15 * (i + 1))
+        return None
+    base = {'service': 'WFS', 'version': '1.1.0', 'request': 'GetFeature', 'typeName': layer, 'srsName': 'EPSG:4326',
+            'outputFormat': 'application/json', 'sortBy': 'a_i_num'}
+    ids = []; last = -1; size = 20000
+    while True:
+        fs = get({**base, 'propertyName': 'a_i_num', 'maxFeatures': size, 'CQL_FILTER': f'a_i_num>{last}'})
+        if fs is None:
+            if size > 500: size //= 4; continue
+            print(f'::warning::{layer}: lista numerów urwana po {len(ids)}', flush=True); break
+        got = [ft['properties']['a_i_num'] for ft in fs if ft.get('properties', {}).get('a_i_num') is not None]
+        if not got: break
+        ids += got; last = max(got)
+        if len(fs) < size: break
+    ids = sorted(set(ids)); total = len(ids); print(f'  {layer}: {total} numerów wydzieleń', flush=True)
+    n = 0; bad = []
+    def fetch(a, b, f):   # indeksy w ids, [a, b)
+        fs = get({**base, 'maxFeatures': b - a + 10, 'CQL_FILTER': f'a_i_num>={ids[a]} AND a_i_num<={ids[b - 1]}'}, tries=2)
+        if fs is not None:
+            for ft in fs: f.write(json.dumps(ft, ensure_ascii=False) + '\n')
+            return len(fs)
+        if b - a == 1 or len(bad) > 500: bad.append(ids[a]); return 0
+        h = (a + b) // 2
+        return fetch(a, h, f) + fetch(h, b, f)
+    t = time.time()
+    with open(out, 'w') as f:
+        for a in range(0, total, chunk):
+            n += fetch(a, min(a + chunk, total), f)
+            if a and a % (chunk * 20) == 0: print(f'  {layer}: {n}/{total} ({(time.time() - t) / 60:.0f} min)', flush=True)
+    if bad: print(f'  {layer}: pominięte a_i_num: {bad[:30]}{" …" if len(bad) > 30 else ""}', file=sys.stderr, flush=True)
+    missing[layer] = max(0, total - n)
+    if missing[layer]: print(f'::warning::{layer}: brakuje {missing[layer]} z {total} wydzieleń', flush=True)
+    print(f'  {layer}: {n}/{total}', flush=True)
+    return n
+
 def rdlp_dump(rd, out, per_part=40000):
     """całe RDLP z BDL → <out>/lasy/<rd>-<n>.geojsonl.gz (po 40 tys. wydzieleń) + <rd>.json (liczby, braki, zasięg)"""
     import gzip
     d = os.path.join(out, 'lasy'); os.makedirs(d, exist_ok=True)
     lay = f'BDL:RDLP_{rd}_wydzielenia'; raw = os.path.join(d, f'{rd}.geojsonl')
-    t0 = time.time(); n = wfs_fetch(lay, PL_BB, raw)
+    t0 = time.time(); n = wfs_fetch_ids(lay, raw)
     bb = [180.0, 90.0, -180.0, -90.0]; parts = []; f = None; k = 0
     if n:
         for line in open(raw):
