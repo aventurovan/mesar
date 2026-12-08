@@ -1,0 +1,45 @@
+# Wysokość Copernicus GLO-30 (model powierzchni z drzewami i budynkami, ok. 30 m) dla całej Polski → R2 tiles/cop/8-x-y.pmtiles.
+# Do zasięgu radiowego RPT w trybie „Teren” (8.12.2026). Skrypt: tools/tiles/cop.py. Wznawialne (pomija paczki, które serwer już ma).
+name: Wysokość Copernicus na serwer
+run-name: Copernicus ${{ inputs.shards || 'cała Polska' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      shards: { description: 'Tylko te paczki (np. 8-141-88), puste = cała Polska', default: '' }
+      groups: { description: 'Na ile zadań podzielić', default: '4' }
+
+concurrency: { group: cop, cancel-in-progress: false }
+
+env:
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs: { groups: '${{ steps.p.outputs.groups }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet numpy pillow pmtiles
+      - id: p
+        run: |
+          if [ -n "${{ inputs.shards }}" ]; then echo 'groups=["${{ inputs.shards }}"]' >> $GITHUB_OUTPUT
+          else echo "groups=$(python3 tools/tiles/cop.py plan --groups ${{ inputs.groups }})" >> $GITHUB_OUTPUT; fi
+
+  shard:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: { shards: '${{ fromJSON(needs.plan.outputs.groups) }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq gdal-bin && pip install --quiet numpy pillow pmtiles
+      - name: Copernicus → Terrarium → PMTiles → R2
+        run: |
+          python3 tools/tiles/cop.py shard --shards '${{ matrix.shards }}' --out out \
+            --have "https://api.${{ vars.MESAR_DOMAIN }}/tiles/cop" \
+            --upload 'npx --yes wrangler@4 r2 object put "mesar-tiles/tiles/cop/{name}" --file "{file}" --content-type application/octet-stream --remote'

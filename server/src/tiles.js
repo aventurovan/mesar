@@ -1,6 +1,6 @@
 /* MeSAR — własne podkłady (ortofotomapa i mapa topograficzna GUGiK dla obszaru działania grupy), z paczek PMTiles w R2.
  *   GET /tiles/<warstwa>/<z>/<x>/<y>.jpg   → kafelek (404 poza obszarem)
- *   warstwy: nmt (wysokość Terrarium z NMT GUGiK, png — „Wysokość NMT na serwer”), orto, topo (GUGiK, jpg) i mapa (standardowa mapa OpenStreetMap, png — workflow „Mapa OSM na serwer”), doly (zagłębienia terenu z NMT, png — „Zagłębienia terenu na serwer”)
+ *   warstwy: cop (wysokość Copernicus GLO-30 DSM dla całej Polski, png, paczki z8 — „Wysokość Copernicus na serwer”), nmt (wysokość Terrarium z NMT GUGiK, png — „Wysokość NMT na serwer”), orto, topo (GUGiK, jpg) i mapa (standardowa mapa OpenStreetMap, png — workflow „Mapa OSM na serwer”), doly (zagłębienia terenu z NMT, png — „Zagłębienia terenu na serwer”)
  *   GET /tiles/<warstwa>/manifest.json     → obszar, przybliżenia, lista paczek
  * Paczki tworzy tools/tiles/harvest.py w workflow „Podkłady na serwer” (z12 → paczka 12-x-y.pmtiles, niżej → base.pmtiles).
  * Dane GUGiK są otwarte („dowolne wykorzystanie”); kafelki są publiczne, z długim cache. */
@@ -9,7 +9,7 @@ import { R2Source } from './r2src.js';
 import { bdotRoute } from './bdot.js';
 
 const SHARD = 12;
-const LAYER_RE = /^\/tiles\/(orto|topo|mapa|doly|nmt)\/(?:(manifest\.json)|(\d{1,2})\/(\d{1,7})\/(\d{1,7})\.(jpg|jpeg|png))$/;
+const LAYER_RE = /^\/tiles\/(orto|topo|mapa|doly|nmt|cop)\/(?:(manifest\.json)|(\d{1,2})\/(\d{1,7})\/(\d{1,7})\.(jpg|jpeg|png))$/;
 const cors = { 'Access-Control-Allow-Origin': '*' };
 const files = new Map();   // klucz R2 → PMTiles (nagłówek i katalog w pamięci Workera)
 
@@ -41,7 +41,8 @@ export async function tilesRoute(req, env, url, ctx) {
   const cache = caches.default;
   const hit = await cache.match(req); if (hit) return hit;
   const z = +m[3], x = +m[4], y = +m[5];
-  const key = z < SHARD ? `tiles/${layer}/base.pmtiles` : `tiles/${layer}/${SHARD}-${x >> (z - SHARD)}-${y >> (z - SHARD)}.pmtiles`;
+  const sh = layer === 'cop' ? 8 : SHARD;   // cop: wysokość Copernicus dla całej Polski w paczkach z8 (przybliżenia 8…12) — tools/tiles/cop.py
+  const key = z < sh ? `tiles/${layer}/base.pmtiles` : `tiles/${layer}/${sh}-${x >> (z - sh)}-${y >> (z - sh)}.pmtiles`;
   let p = files.get(key);
   if (!p) { p = new PMTiles(new R2Source(env.TILES, key)); files.set(key, p); if (files.size > 200) files.delete(files.keys().next().value); }
   let t;
