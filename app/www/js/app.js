@@ -44,7 +44,7 @@ import { exportState, importState } from './handover.js';
 import { voiceSupported, voiceStart, voiceStop, classify as voiceClassify } from './voice.js';
 import { replay, RP, rpOpen, rpClose, rpSet, rpStart, posAt, trackTo, restoreTracks, saveTracks } from './replay.js';
 import { worktime, teamWork, tiredTeams, wtCfg, setWtCfg, WT_DEF, hm as wtHm } from './worktime.js';
-import { chat, messages as chatMsgs, unread as chatUnread, markSeen as chatSeen, sendChat, convOf as chatConvOf, pendingOut as chatPending, clearChat } from './chat.js';
+import { chat, messages as chatMsgs, unread as chatUnread, markSeen as chatSeen, sendChat, convOf as chatConvOf, pendingOut as chatPending, clearChat, chatPhotoKey } from './chat.js';
 import { screens, SCR, initScreens, addLink, removeLink, screenUrl, pairScreen, endScreens, OUR_LINK } from './screens.js';
 import { osm, OS, OSM_CATS, OSM_PRESETS, presetFor, catOf, setOsmCats, setOsmOn, clearOsm, loadOsm, localJson, osmTitle, TAG_PL, osmUrl, osmEditUrl } from './osm.js';
 import { notify, N as NT, notifCfg, setNotifCfg, initNotify, askNotify, push as pushNote, keepScreen, refreshKeep } from './notify.js';
@@ -5388,8 +5388,18 @@ function chatHtml() {
     <div class="t12 muted">Tylko przez internet — nie zajmuje radia. Pilne (SOS, apel, wiadomość do wszystkich na radiach) zostają w radiu.</div>
     <div class="chips" role="tablist" aria-label="Rozmowy">${convs.map((c) => { const n = chatUnread(c); return `<button class="chipsel ${c === chatConv ? 'on' : ''}" role="tab" aria-selected="${c === chatConv}" data-conv="${c}">${esc(convName(c))}${n ? ` <span class="badge">${n}</span>` : ''}</button>`; }).join('')}
       ${others.length ? `<select id="chatNew" aria-label="Napisz do ratownika" style="min-height:36px;max-width:170px;padding:4px 8px;font-size:14px"><option value="">+ do ratownika…</option>${others.map((m) => `<option value="r${m.id}">${esc(label(m.id))}${teamOf(m.id) ? ' · ' + esc(teamName(teamOf(m.id))) : ''}</option>`).join('')}</select>` : ''}</div>
-    <div id="chatList" class="chatlist" aria-live="polite">${msgs.length ? msgs.map((m) => { const mine = m.f === me.id; return `<div class="cmsg ${mine ? 'mine' : ''}"><div class="t12 muted">${mine ? 'Ty' : esc(label(m.f))}${chatConv === 'all' && m.to !== 'all' ? '' : ''} · ${hhmm(m.ts)}${mine ? ' · ' + readTxt(m) : ''}</div><div class="cbody">${esc(m.x).replace(/\n/g, '<br>')}</div></div>`; }).join('') : `<div class="t13 muted" style="padding:12px 0">Brak wiadomości w rozmowie „${esc(convName(chatConv))}”.</div>`}</div>
-    ${chatConv === 'all' && !canAll ? '<div class="t13 muted">Do wszystkich pisze dowódca. Ty piszesz do dowódcy albo do swojego zespołu.</div>' : `<div class="row" style="gap:8px;align-items:flex-end"><textarea id="chatIn" rows="2" maxlength="500" placeholder="Wiadomość do: ${esc(convName(chatConv))}" style="flex:1;min-height:48px;resize:vertical"></textarea><button class="btn acc" id="chatSend">Wyślij</button></div>`}`;
+    <div id="chatList" class="chatlist" aria-live="polite">${msgs.length ? msgs.map((m) => { const mine = m.f === me.id; return `<div class="cmsg ${mine ? 'mine' : ''}"><div class="t12 muted">${mine ? 'Ty' : esc(label(m.f))}${chatConv === 'all' && m.to !== 'all' ? '' : ''} · ${hhmm(m.ts)}${mine ? ' · ' + readTxt(m) : ''}</div>${m.p ? chatImg(m) : ''}${m.x ? `<div class="cbody">${esc(m.x).replace(/\n/g, '<br>')}</div>` : ''}</div>`; }).join('') : `<div class="t13 muted" style="padding:12px 0">Brak wiadomości w rozmowie „${esc(convName(chatConv))}”.</div>`}</div>
+    ${chatConv === 'all' && !canAll ? '<div class="t13 muted">Do wszystkich pisze dowódca. Ty piszesz do dowódcy albo do swojego zespołu.</div>' : `<div class="row" style="gap:8px;align-items:flex-end">${me.isCmd ? `<label class="ibtn chphb" for="chatPh" title="Dołącz zdjęcie" aria-label="Dołącz zdjęcie"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></label><input type="file" id="chatPh" accept="image/*" hidden>` : ''}<textarea id="chatIn" rows="2" maxlength="500" placeholder="Wiadomość do: ${esc(convName(chatConv))}" style="flex:1;min-height:48px;resize:vertical"></textarea><button class="btn acc" id="chatSend">Wyślij</button></div>`}`;
+}
+/* zdjęcie w czacie (dowódca → rozmowa): miniatura; dotknięcie = pełny ekran. Obraz przychodzi osobno (photos.js) — do tego czasu napis */
+function chatImg(m) {
+  const k = chatPhotoKey(m), d = photoSync(k);
+  if (!d) { warmPhotos([k]).then(() => { if (photoSync(k) && chatOpen) renderChat(); }); return '<div class="cbody t13 muted">Zdjęcie — wczytuję…</div>'; }
+  return `<button class="chimg" data-chimg="${esc(k)}" aria-label="Powiększ zdjęcie"><img src="${d}" alt="Zdjęcie od ${esc(label(m.f))}"></button>`;
+}
+function chatImgFull(k) {
+  const d = photoSync(k); if (!d) return;
+  openSheet(`<div class="row between"><b>Zdjęcie z czatu</b><button class="ibtn" data-x aria-label="Zamknij">✕</button></div><img src="${d}" alt="Zdjęcie" style="width:100%;max-height:78vh;object-fit:contain;border-radius:10px;margin-top:8px">`, (el, close) => { el.querySelector('[data-x]').onclick = close; });
 }
 function renderChat(keepInput = true) {
   let el = $('chatPanel');
@@ -5405,6 +5415,22 @@ function renderChat(keepInput = true) {
   el.querySelector('[data-chatx]').onclick = () => { chatOpen = false; renderChat(); render(); };
   el.querySelectorAll('[data-conv]').forEach((b) => (b.onclick = () => { chatConv = b.dataset.conv; renderChat(false); }));
   const nw = el.querySelector('#chatNew'); if (nw) nw.onchange = () => { if (nw.value) { chatConv = nw.value; renderChat(false); setTimeout(() => $('chatIn')?.focus(), 30); } };
+  el.querySelectorAll('[data-chimg]').forEach((b) => (b.onclick = () => chatImgFull(b.dataset.chimg)));
+  const ph = el.querySelector('#chatPh');
+  if (ph) ph.onchange = async () => {
+    const f = ph.files && ph.files[0]; ph.value = ''; if (!f) return;
+    try {
+      const d = await shrink(f, 1024, 68000), conv = chatConv, who = conv === 'all' ? 'wszystkich' : convName(conv);
+      openSheet(`<div class="row between"><b class="t17">Zdjęcie do: ${esc(who)}</b><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+        <img src="${d}" alt="Podgląd zdjęcia" style="width:100%;max-height:52vh;object-fit:contain;border-radius:10px;margin:8px 0">
+        <div class="field"><label for="chPhTxt">Opis (nieobowiązkowo)</label><input id="chPhTxt" maxlength="500" value="${esc(($('chatIn') || {}).value || '')}" placeholder="np. zdjęcie osoby, której szukamy"></div>
+        <div class="t12 muted">Idzie tylko internetem, szyfrowane kluczem akcji, na telefony odbiorców. Goście i ekrany sztabowe go nie dostają.</div>
+        <div class="row" style="gap:8px;margin-top:8px"><button class="btn acc grow" id="chPhGo">Wyślij</button><button class="btn grow" data-no>Anuluj</button></div>`, (sh, close) => {
+        sh.querySelector('[data-no]').onclick = close;
+        sh.querySelector('#chPhGo').onclick = () => { const t = sh.querySelector('#chPhTxt').value; if (sendChat(conv, t, d)) { close(); if ($('chatIn')) $('chatIn').value = ''; renderChat(false); toast(`Zdjęcie wysłane do: ${who}`, 2000); } };
+      });
+    } catch (e) { toast(e.message || 'Nie udało się odczytać zdjęcia', 2500); }
+  };
   const inp = el.querySelector('#chatIn');
   if (inp) {
     inp.value = prev; if (focused) { inp.focus(); inp.setSelectionRange(prev.length, prev.length); }
@@ -5418,10 +5444,11 @@ document.addEventListener('click', (e) => { const b = e.target.closest('[data-ch
 const chatBadges = () => document.querySelectorAll('#app [data-chat]').forEach((b) => { if (b.classList.contains('menuitem')) return; const t = document.createElement('div'); t.innerHTML = chatBtn(); b.replaceWith(t.firstElementChild); });
 worktime.on('change', () => { if (me.isCmd && $('alarmBar')) { $('alarmBar').innerHTML = alarmBar(); bindAlarm(); } });
 setInterval(() => { if (me.isCmd && A.action && $('alarmBar')) { $('alarmBar').innerHTML = alarmBar(); bindAlarm(); } }, 60000);
+photos.on('change', (k) => { if (chatOpen && typeof k === 'string' && k.startsWith('ch:')) renderChat(); });
 chat.on('change', () => { if (chatOpen) renderChat(); chatBadges(); if (!me.isCmd && screen === 'start') render(); });
 chat.on('msg', (m) => {
   const c = chatConvOf(m);
-  pushNote({ title: `${label(m.f)}${m.to === 'all' ? ' · do wszystkich' : ''}`, body: m.x, group: 'czat', extra: { go: 'chat', conv: c } });
+  pushNote({ title: `${label(m.f)}${m.to === 'all' ? ' · do wszystkich' : ''}`, body: m.x || (m.p ? 'Zdjęcie' : ''), group: 'czat', extra: { go: 'chat', conv: c } });
   if (chatOpen && chatConv === c) return;
   toast(`Czat · ${label(m.f)}${m.to === 'all' ? ' (do wszystkich)' : ''}: ${m.x.slice(0, 80)}`, 5000);
   try { navigator.vibrate?.(120); } catch { /* nic */ }

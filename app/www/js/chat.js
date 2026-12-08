@@ -2,10 +2,13 @@
  * Szyfrowany kluczem kanału akcji (ten sam pokój co ramki SAR), serwer trzyma 12 h i oddaje urządzeniom, które wróciły do sieci.
  * Rozmowy: „all” (wszyscy), „cmd” (z dowódcą — ratownik pisze do dowódcy), „t<nr>” (zespół), „r<id>” (dowódca ↔ jeden ratownik).
  * Wiadomość: {k:'ch', id, a: id akcji, f: nadawca (nr w sieci), to, x: tekst ≤ 500, ts}; odczyt: {k:'cr', id, a, by}.
- * Bez internetu wiadomość czeka w kolejce i idzie sama po powrocie sieci. Na ekrany sztabowe czat nie trafia. */
+ * Bez internetu wiadomość czeka w kolejce i idzie sama po powrocie sieci. Na ekrany sztabowe czat nie trafia.
+ * Zdjęcie (8.12.2026, tylko dowódca): pole p: 1, obraz osobno jak zdjęcia znalezisk (photos.js, klucz „ch:<id>”, kawałki szyfrowane kluczem kanału).
+ * Goście kanału akcji nie mają, więc zdjęcia nie dostają. */
 import { store, Emitter } from './util.js';
 import { net, netOn, netSendObj } from './net.js';
 import { A, me, teamOf } from './sar.js';
+import { putPhoto, sendPhoto } from './photos.js';
 
 export const chat = new Emitter(); // change, msg (nowa przychodząca)
 const MAX = 400;
@@ -44,11 +47,14 @@ export function markSeen(conv) {
 }
 export const pendingOut = () => store.get('chatOut', []).length;
 
-export function sendChat(to, text) {
+export const chatPhotoKey = (m) => 'ch:' + m.id;
+export function sendChat(to, text, photo = null) {
   load();
   text = String(text || '').trim().slice(0, 500);
-  if (!text || !A.action) return false;
-  const m = { k: 'ch', id: uid(), a: A.action.id, f: me.id, to, x: text, ts: Date.now(), out: true };
+  if ((!text && !photo) || !A.action) return false;
+  if (photo && !me.isCmd) return false;   // zdjęcia w czacie wysyła dowódca
+  const m = { k: 'ch', id: uid(), a: A.action.id, f: me.id, to, x: text, ts: Date.now(), out: true, ...(photo ? { p: 1 } : {}) };
+  if (photo) { putPhoto(chatPhotoKey(m), photo); sendPhoto(chatPhotoKey(m), photo); }
   list.push(m); save(); chat.emit('change');
   queueOut({ ...m, out: undefined });
   return m;
@@ -77,9 +83,10 @@ net.on('chat', (o) => {
     if (!(m.rd || []).includes(o.by)) { m.rd = [...(m.rd || []), o.by]; save(); chat.emit('change'); }
     return;
   }
-  if (typeof o.id !== 'string' || typeof o.x !== 'string' || typeof o.f !== 'number' || typeof o.to !== 'string' || !/^(all|cmd|t\d{1,3}|r\d{1,3})$/.test(o.to)) return;
+  if (typeof o.id !== 'string' || !/^[a-z0-9]{4,24}$/.test(o.id) || typeof o.x !== 'string' || typeof o.f !== 'number' || typeof o.to !== 'string' || !/^(all|cmd|t\d{1,3}|r\d{1,3})$/.test(o.to)) return;
   if (list.some((x) => x.id === o.id)) return;
-  const m = { k: 'ch', id: o.id, a: o.a, f: o.f, to: o.to, x: o.x.slice(0, 500), ts: Math.min(Number(o.ts) || Date.now(), Date.now() + 60000), sent: Date.now() };
+  if (!o.x && !o.p) return;
+  const m = { k: 'ch', id: o.id, a: o.a, f: o.f, to: o.to, x: o.x.slice(0, 500), ts: Math.min(Number(o.ts) || Date.now(), Date.now() + 60000), sent: Date.now(), ...(o.p ? { p: 1 } : {}) };
   list.push(m); list.sort((a, b) => a.ts - b.ts); save();
   chat.emit('change');
   if (m.f !== me.id && visibleToMe(m)) chat.emit('msg', m);

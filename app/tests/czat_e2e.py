@@ -1,5 +1,7 @@
-"""Czat akcji tylko przez internet (wrangler dev :8788): dowódca → wszyscy, ratownik → dowódca, odczyt, kolejka bez internetu."""
-import http.server, threading, functools, os
+"""Czat akcji tylko przez internet (wrangler dev :8788): dowódca → wszyscy, ratownik → dowódca, odczyt, kolejka bez internetu,
+zdjęcie od dowódcy do wszystkich (8.12.2026)."""
+import http.server, threading, functools, os, io
+from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
 class Q(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -41,6 +43,17 @@ with sync_playwright() as p:
     assert 'czeka na internet' in r.inner_text('#chatPanel'), r.inner_text('#chatPanel')
     rctx.set_offline(False); r.wait_for_function("!document.querySelector('#chatPanel').innerText.includes('czeka na internet')", timeout=40000)
     cmd.wait_for_function("document.querySelector('#chatPanel').innerText.includes('Wiadomość bez sieci') || document.querySelector('[data-conv=\"r2\"] .badge')", timeout=15000)
+    # zdjęcie od dowódcy do wszystkich
+    im = Image.new('RGB', (1600, 1200), (40, 90, 160)); ImageDraw.Draw(im).ellipse((500, 300, 1100, 900), fill=(230, 200, 60))
+    buf = io.BytesIO(); im.save(buf, 'JPEG', quality=92); open('/tmp/osoba.jpg', 'wb').write(buf.getvalue())
+    cmd.click('[data-conv="all"]'); cmd.set_input_files('#chatPh', '/tmp/osoba.jpg'); cmd.wait_for_selector('#chPhGo')
+    cmd.fill('#chPhTxt', 'zdjęcie osoby, której szukamy'); cmd.screenshot(path=f'{OUT}/czat_zdjecie_podglad.png'); cmd.click('#chPhGo')
+    cmd.wait_for_selector('#chatPanel .cmsg.mine .chimg img', timeout=10000)
+    assert r.locator('[data-chph]').count() == 0 and r.locator('#chatPh').count() == 0   # ratownik nie wysyła zdjęć
+    r.click('[data-conv="all"]'); r.wait_for_selector('#chatPanel .chimg img', timeout=30000)
+    assert 'zdjęcie osoby' in r.inner_text('#chatPanel')
+    w = r.evaluate("document.querySelector('#chatPanel .chimg img').naturalWidth"); assert 600 <= w <= 1024, w
+    r.click('#chatPanel .chimg'); r.wait_for_selector('#sheet img'); r.screenshot(path=f'{OUT}/czat_zdjecie_ratownik.png'); r.click('#sheet [data-x]')
     # skrót C zamyka czat
     cmd.click('#chatList'); cmd.keyboard.press('c'); cmd.wait_for_timeout(300); assert cmd.locator('#chatPanel').count() == 0
     assert not errs, errs

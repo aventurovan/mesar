@@ -698,3 +698,8 @@ body.zc.phfull .phstat { display: none !important; }
 .mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
 .item:has(> .ftags) { flex-wrap: wrap; }
 .item > .ftags { flex-basis: 100%; margin-top: 4px; }
+/* zdjęcie w czacie (dowódca → rozmowa), 8.12.2026 */
+.chimg { display: block; padding: 0; border: 1px solid var(--bord); border-radius: 12px; overflow: hidden; background: var(--surf2); cursor: zoom-in; max-width: 260px; }
+.chimg img { display: block; width: 100%; height: auto; max-height: 320px; object-fit: cover; }
+.cmsg.mine .chimg { margin-left: auto; }
+.chphb { flex: none; cursor: pointer; }
