@@ -1,0 +1,30 @@
+<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><title>Mapy — proponowany zestaw podkładów</title><link rel="stylesheet" href="wspolne.css"><style>
+body{background:#0a0a0a;padding:34px 44px}h1{font-size:28px;font-weight:800}.sub{color:#9a9a9a;font-size:15px;margin-top:6px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:24px}.c{background:#121212;border:1px solid #242424;border-radius:16px;overflow:hidden}
+.c .m{height:232px;position:relative}.c .m .lbl{position:absolute;left:12px;top:12px;display:flex;gap:6px}.c .tx{padding:12px 16px 14px}.c h3{font-size:18px;font-weight:800;display:flex;align-items:center;gap:10px}.c .num{width:24px;height:24px;border-radius:7px;background:#ffd400;color:#000;font-size:13px;display:grid;place-items:center}
+.c p{font-size:13.5px;color:#c8c8c8;margin-top:6px;line-height:1.4}.c .src{font-size:12px;color:#7d7d7d;margin-top:6px}
+.more{margin-top:18px;display:grid;grid-template-columns:1.25fr 1fr;gap:18px}.box{background:#121212;border:1px solid #242424;border-radius:16px;padding:16px 18px}.box h4{font-size:15px;font-weight:800;margin-bottom:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap}.chip{font-size:12.5px;border:1px solid #2c2c2c;border-radius:8px;padding:5px 9px;color:#cfcfcf}.chip s{color:#777}
+.g{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.gi{display:flex;gap:9px;align-items:flex-start;font-size:12.5px;color:#bdbdbd;line-height:1.35}.gi b{display:block;color:#fff;font-size:13.5px}.gi .i{width:30px;height:30px;border-radius:8px;background:#1c1c1c;display:grid;place-items:center;color:#ffd400;flex:none}
+</style></head><body>
+<h1>Mapy podkładowe — proponowany zestaw</h1><div class="sub">Zamiast 15 równorzędnych podkładów: 6 podstawowych, każdy z podglądem i jednym zdaniem „kiedy”. Ten sam fragment terenu na każdej karcie. Reszta schowana w „Inne źródła”.</div>
+<div class="grid">
+ <div class="c"><div class="m" data-map="bdot"><div class="lbl"><span class="badge b-off">offline</span><span class="badge b-dn">noc / dzień sam</span><span class="badge b-dn">3D</span></div></div><div class="tx"><h3><span class="num">1</span>Mapa MeSAR</h3><p>Domyślna. Czytelna w nocy i w dzień (przełącza się z motywem), działa bez internetu, lasy, drogi gruntowe, cieki, budynki.</p><div class="src">BDOT10k GUGiK · łączy dzisiejsze „BDOT” i „BDOT dzień”</div></div></div>
+ <div class="c"><div class="m" data-map="topo"><div class="lbl"><span class="badge b-off">offline</span></div></div><div class="tx"><h3><span class="num">2</span>Topograficzna</h3><p>Poziomice, nazwy terenowe, rzeźba — do planowania w górach i rozmów z innymi służbami (ta sama mapa co papierowa).</p><div class="src">GUGiK · szybka z serwera MeSAR, Geoportal gdy brak</div></div></div>
+ <div class="c"><div class="m" data-map="photo"><div class="lbl"><span class="badge b-net">internet</span><span class="badge b-dn">GUGiK / Esri</span></div></div><div class="tx"><h3><span class="num">3</span>Zdjęcie lotnicze</h3><p>Prawdziwy wygląd terenu: polany, zręby, ścieżki niewidoczne na mapach, zabudowania. Źródło przełączane w środku karty.</p><div class="src">łączy „Ortofotomapa”, „Orto HR” i „Esri satelita”</div></div></div>
+ <div class="c"><div class="m" data-map="osm"><div class="lbl"><span class="badge b-off">offline</span></div></div><div class="tx"><h3><span class="num">4</span>Miasto i adresy</h3><p>Ulice z nazwami, numery domów, sklepy, przystanki — poszukiwania w terenie zabudowanym.</p><div class="src">OpenStreetMap z serwera MeSAR · „HOT” i „OSM online” w Inne źródła</div></div></div>
+ <div class="c"><div class="m" data-map="tur"><div class="lbl"><span class="badge b-net">internet</span></div></div><div class="tx"><h3><span class="num">5</span>Turystyczna</h3><p>Szlaki z kolorami, schroniska, wiaty, ścieżki leśne — tam, gdzie zaginiony mógł iść jak turysta.</p><div class="src">Mapy.com (klucz) · zastępczo OpenTopoMap</div></div></div>
+ <div class="c"><div class="m" data-map="none"><div class="lbl"><span class="badge b-off">offline</span></div></div><div class="tx"><h3><span class="num">6</span>Bez podkładu</h3><p>Tylko sektory, ślady i ludzie — na ekran sztabowy, do wydruku schematu albo gdy mapa przeszkadza.</p><div class="src">bez zmian</div></div></div>
+</div>
+<div class="more">
+ <div class="box"><h4>Inne źródła (zwinięte pod listą, 8)</h4><div class="row"><span class="chip">OSM online</span><span class="chip">Topo GUGiK online</span><span class="chip">OpenTopoMap</span><span class="chip">Mapy.com zimowa</span><span class="chip">Esri Topo</span><span class="chip">CyclOSM</span><span class="chip">OSM Humanitarian</span><span class="chip">Orto wysoka rozdz.</span></div>
+ <div class="sub" style="font-size:13px;margin-top:10px">Nazwy bez „(test)”, „(szybka)”, „(offline)” — status pokazuje znaczek: zielony <span class="badge b-off">offline</span> = działa bez sieci, niebieski <span class="badge b-net">internet</span> = tylko z siecią.</div></div>
+ <div class="box"><h4>Nakładki — 6 grup zamiast 8, każda z ikoną</h4><div class="g">
+  <div class="gi"><span class="i" data-ic="mount"></span><span><b>Teren</b>stoki, poziomice, cieniowanie, doły</span></div>
+  <div class="gi"><span class="i" data-ic="tree"></span><span><b>Las</b>wydzielenia, drogi leśne, zakazy</span></div>
+  <div class="gi"><span class="i" data-ic="drop"></span><span><b>Woda i ogień</b>hydranty, powódź, dojazdy pożarowe</span></div>
+  <div class="gi"><span class="i" data-ic="road"></span><span><b>Drogi i adresy</b>numery domów, działki, kolej, szlaki</span></div>
+  <div class="gi"><span class="i" data-ic="drone"></span><span><b>Dron i lotnictwo</b>strefy PANSA, przeszkody</span></div>
+  <div class="gi"><span class="i" data-ic="cloud"></span><span><b>Pogoda i łączność</b>radar, repeatery SF6, siatka</span></div></div></div>
+</div>
+<script src="wspolne.js"></script></body></html>

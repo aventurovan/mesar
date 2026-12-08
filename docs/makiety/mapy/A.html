@@ -1,0 +1,37 @@
+<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><title>Wariant A — panel „Mapa” z podglądami</title><link rel="stylesheet" href="wspolne.css"><style>
+.pan{position:absolute;right:0;top:48px;bottom:0;width:440px;background:#0b0b0b;border-left:1px solid #1f1f1f;z-index:6;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.ph1{display:flex;justify-content:space-between;align-items:center}.ph1 b{font-size:20px;font-weight:800}.x{width:34px;height:34px;border:1px solid #2a2a2a;border-radius:9px;display:grid;place-items:center}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);background:#151515;border:1px solid #262626;border-radius:10px;padding:3px}.seg span{text-align:center;font-size:13.5px;font-weight:700;padding:8px 0;border-radius:8px;color:#b5b5b5}.seg span.on{background:#262626;color:#fff}.seg i{font-style:normal;background:#ffd400;color:#000;border-radius:6px;font-size:11px;padding:0 5px;margin-left:4px}
+.zs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.z{display:flex;align-items:center;gap:7px;border:1px solid #2a2a2a;border-radius:9px;padding:7px 9px;font-size:13px;font-weight:700;color:#ddd}.z svg{color:#ffd400}.z.on{border-color:#ffd400;background:rgba(255,212,0,.08)}
+.bs{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.b{border:2px solid #262626;border-radius:12px;overflow:hidden;background:#121212}.b.on{border-color:#ffd400}.b .m{height:92px;position:relative}.b .m .badge{position:absolute;right:6px;top:6px}.b .n{padding:7px 10px 8px;font-size:13.5px;font-weight:700;display:flex;justify-content:space-between;align-items:center}.b .n span{font-size:11px;color:#8a8a8a;font-weight:600}
+.oth{font-size:13px;color:#bdbdbd;display:flex;justify-content:space-between;border:1px dashed #2c2c2c;border-radius:9px;padding:9px 11px}
+.on2 .r{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #1d1d1d;font-size:13.5px}.on2 .r .nm2{flex:1}.on2 .r .nm2 small{display:block;font-size:11.5px;color:#8a8a8a}.sl{width:90px;height:4px;background:#333;border-radius:2px;position:relative}.sl i{position:absolute;left:0;top:0;bottom:0;background:#ffd400;border-radius:2px}.sl i::after{content:'';position:absolute;right:-7px;top:-5px;width:14px;height:14px;border-radius:50%;background:#ffd400}
+.qs{position:absolute;right:456px;top:62px;display:flex;gap:8px;z-index:3;align-items:flex-start}.q{width:72px;border:2px solid #2a2a2a;border-radius:10px;overflow:hidden;background:#111}.q .m{height:46px}.q div.n{font-size:11px;font-weight:700;text-align:center;padding:3px 0}.q.on{border-color:#ffd400}
+.zp{background:#111;border:1px solid #ffd400;border-radius:10px;padding:8px 11px;font-size:12.5px;font-weight:700;color:#ffd400;display:flex;gap:6px;align-items:center;height:40px}
+</style></head><body><div id="hdr"></div>
+<div class="mapbg" data-map="bdot" data-ov="lasy sektory ludzie"></div><div data-mtools></div>
+<div class="qs"><div class="zp"><span data-ic="tree" data-s="16"></span>Zestaw: Las</div><div class="q on"><div class="m" data-map="bdot"></div><div class="n">MeSAR</div></div><div class="q"><div class="m" data-map="photo"></div><div class="n">Zdjęcie</div></div><div class="q"><div class="m" data-map="topo"></div><div class="n">Topo</div></div><div class="q" style="display:grid;place-items:center;height:70px;color:#ffd400" data-ic="layers" data-s="22"></div></div>
+<div class="pan">
+ <div class="ph1"><b>Mapa</b><span class="x" data-ic="x"></span></div>
+ <div class="seg"><span class="on">Podkład i zestawy</span><span>Nakładki<i>3</i></span><span>Akcja</span></div>
+ <div class="ph">Zestaw — do czego</div>
+ <div class="zs"><span class="z on" data-ic="tree" data-s="16">Las</span><span class="z" data-ic="mount" data-s="16">Góry</span><span class="z" data-ic="drop" data-s="16">Woda</span><span class="z" data-ic="city" data-s="16">Miasto</span><span class="z" data-ic="drone" data-s="16">Dron</span><span class="z" data-ic="moon" data-s="16">Noc</span></div>
+ <div class="ph">Podkład</div>
+ <div class="bs">
+  <div class="b on"><div class="m" data-map="bdot"><span class="badge b-off">offline</span></div><div class="n">Mapa MeSAR<span>domyślna</span></div></div>
+  <div class="b"><div class="m" data-map="topo"><span class="badge b-off">offline</span></div><div class="n">Topograficzna<span>góry</span></div></div>
+  <div class="b"><div class="m" data-map="photo"><span class="badge b-net">internet</span></div><div class="n">Zdjęcie lotnicze<span>teren</span></div></div>
+  <div class="b"><div class="m" data-map="osm"><span class="badge b-off">offline</span></div><div class="n">Miasto i adresy<span>ulice</span></div></div>
+  <div class="b"><div class="m" data-map="tur"><span class="badge b-net">internet</span></div><div class="n">Turystyczna<span>szlaki</span></div></div>
+  <div class="b"><div class="m" data-map="none"></div><div class="n">Bez podkładu<span>ekran</span></div></div>
+ </div>
+ <div class="oth"><span>Inne źródła (8)</span><span data-ic="chev" data-s="16"></span></div>
+ <div class="ph">Włączone nakładki · góra = wierzch</div>
+ <div class="on2"><div class="r"><span data-ic="grip" data-s="16" style="color:#666"></span><span data-ic="tree" data-s="16" style="color:#ffd400"></span><span class="nm2">Wydzielenia leśne<small>Las · offline</small></span><span class="sl"><i style="width:85%"></i></span><span data-ic="x" data-s="15" style="color:#999"></span></div>
+ <div class="r"><span data-ic="grip" data-s="16" style="color:#666"></span><span data-ic="road" data-s="16" style="color:#ffd400"></span><span class="nm2">Szlaki piesze<small>Drogi i adresy · internet</small></span><span class="sl"><i style="width:100%"></i></span><span data-ic="x" data-s="15" style="color:#999"></span></div>
+ <div class="r"><span data-ic="grip" data-s="16" style="color:#666"></span><span data-ic="mount" data-s="16" style="color:#ffd400"></span><span class="nm2">Cieniowanie terenu<small>Teren · internet</small></span><span class="sl"><i style="width:35%"></i></span><span data-ic="x" data-s="15" style="color:#999"></span></div></div>
+</div>
+<div class="note" style="left:1080px;top:132px;max-width:330px"><b>Na mapie:</b> 3 ulubione podkłady jako miniatury + nazwa zestawu. Klik w zestaw lub ikonę warstw otwiera panel.</div>
+<div class="note" style="left:1100px;top:420px"><b>Jeden panel, 3 karty.</b> Podkład wybierasz po wyglądzie, nie po nazwie. Zestaw = gotowy podkład + nakładki.</div>
+<div class="note" style="left:1100px;top:800px"><b>„Akcja”</b> (ratownicy, ślady, sektory) ma własną kartę — nie miesza się z mapami.</div>
+<script src="wspolne.js"></script></body></html>

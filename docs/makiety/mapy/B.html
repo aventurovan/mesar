@@ -1,0 +1,36 @@
+<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><title>Wariant B — zestawy najpierw, panel od dołu</title><link rel="stylesheet" href="wspolne.css"><style>
+.dock{position:absolute;left:80px;right:16px;bottom:16px;height:392px;background:rgba(11,11,11,.97);border:1px solid #262626;border-radius:18px;z-index:6;padding:16px 18px;display:grid;grid-template-columns:600px 1fr 420px;gap:22px}
+.col h5{font-size:15px;font-weight:800;margin-bottom:4px;display:flex;justify-content:space-between;align-items:center}.col .hint{font-size:12.5px;color:#8a8a8a;margin-bottom:12px}
+.zs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.z{border:1.5px solid #2a2a2a;border-radius:14px;padding:12px 12px 11px;background:#121212}.z .i{width:36px;height:36px;border-radius:10px;background:#1d1d1d;display:grid;place-items:center;color:#ffd400;margin-bottom:8px}.z b{font-size:15px;font-weight:800;display:block}.z span{font-size:11.5px;color:#9a9a9a;line-height:1.35;display:block;margin-top:3px}.z.on{border-color:#ffd400;background:rgba(255,212,0,.07)}
+.bs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.b{border:2px solid #262626;border-radius:12px;overflow:hidden;background:#121212}.b.on{border-color:#ffd400}.b .m{height:104px;position:relative}.b .m .badge{position:absolute;right:6px;top:6px}.b .n{padding:7px 10px;font-size:13px;font-weight:700}
+.ov .r{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid #1c1c1c;font-size:13.5px}.ov .r .t{flex:1;display:block}.ov .r .t small{display:block;font-size:11.5px;color:#8a8a8a}.add{margin-top:10px;display:flex;gap:8px;align-items:center;border:1px solid #2a2a2a;border-radius:10px;padding:9px 11px;color:#9a9a9a;font-size:13px}
+.lb{position:absolute;left:80px;bottom:424px;z-index:6;display:flex;gap:8px;align-items:flex-end}.lbq{width:84px;border:2px solid #ffd400;border-radius:12px;overflow:hidden;background:#111}.lbq .m{height:62px}.lbq div.n{font-size:11.5px;font-weight:800;text-align:center;padding:4px}
+.x{position:absolute;right:16px;top:14px;width:32px;height:32px;border:1px solid #2a2a2a;border-radius:9px;display:grid;place-items:center}
+</style></head><body><div id="hdr"></div>
+<div class="mapbg" data-map="photo" data-ov="lasy szlak sektory ludzie"></div><div data-mtools></div><div data-rtools></div>
+<div class="lb"><div class="lbq"><div class="m" data-map="photo"></div><div class="n">Warstwy</div></div></div>
+<div class="dock"><span class="x" data-ic="x" data-s="16"></span>
+ <div class="col"><h5>1. Do czego?</h5><div class="hint">Zestaw ustawia podkład i nakładki za jednym kliknięciem.</div><div class="zs">
+  <div class="z on"><div class="i" data-ic="tree" data-s="20"></div><b>Las</b><span>zdjęcie · wydzielenia, młodniki · szlaki</span></div>
+  <div class="z"><div class="i" data-ic="mount" data-s="20"></div><b>Góry</b><span>topo · szlaki · strome stoki</span></div>
+  <div class="z"><div class="i" data-ic="drop" data-s="20"></div><b>Woda</b><span>MeSAR · koryta, doły · powódź · hydranty</span></div>
+  <div class="z"><div class="i" data-ic="city" data-s="20"></div><b>Miasto</b><span>adresy · hydranty · kolej</span></div>
+  <div class="z"><div class="i" data-ic="drone" data-s="20"></div><b>Dron</b><span>MeSAR · strefy PANSA · przeszkody</span></div>
+  <div class="z"><div class="i" data-ic="moon" data-s="20"></div><b>Noc</b><span>ciemna MeSAR · cieniowanie · repeatery</span></div></div></div>
+ <div class="col"><h5>2. Podkład</h5><div class="hint">Zmiana podkładu zostawia nakładki zestawu.</div><div class="bs">
+  <div class="b"><div class="m" data-map="bdot"><span class="badge b-off">offline</span></div><div class="n">Mapa MeSAR</div></div>
+  <div class="b"><div class="m" data-map="topo"><span class="badge b-off">offline</span></div><div class="n">Topograficzna</div></div>
+  <div class="b on"><div class="m" data-map="photo"><span class="badge b-net">internet</span></div><div class="n">Zdjęcie lotnicze</div></div>
+  <div class="b"><div class="m" data-map="osm"><span class="badge b-off">offline</span></div><div class="n">Miasto i adresy</div></div>
+  <div class="b"><div class="m" data-map="tur"><span class="badge b-net">internet</span></div><div class="n">Turystyczna</div></div>
+  <div class="b"><div class="m" data-map="none"></div><div class="n">Bez podkładu</div></div></div></div>
+ <div class="col ov"><h5 style="padding-right:44px">3. Nakładki w zestawie <span class="ph" style="font-size:11px">3 włączone</span></h5><div class="hint">Przełącznik, przezroczystość po kliknięciu nazwy.</div>
+  <div class="r"><span data-ic="tree" data-s="17" style="color:#ffd400"></span><span class="t">Wydzielenia leśne, młodniki<small>numer oddziału po kliknięciu w las · offline</small></span><span class="sw on"></span></div>
+  <div class="r"><span data-ic="road" data-s="17" style="color:#ffd400"></span><span class="t">Szlaki piesze<small>kolory szlaków PTTK · internet</small></span><span class="sw on"></span></div>
+  <div class="r"><span data-ic="mount" data-s="17" style="color:#ffd400"></span><span class="t">Strome stoki ≥ 30°<small>z modelu terenu · offline</small></span><span class="sw on"></span></div>
+  <div class="r"><span data-ic="drop" data-s="17" style="color:#777"></span><span class="t" style="color:#aaa">Dojazdy pożarowe w lasach<small>internet</small></span><span class="sw"></span></div>
+  <div class="add"><span data-ic="search" data-s="16"></span>Dodaj nakładkę: kolej, PANSA, adresy…</div></div>
+</div>
+<div class="note" style="left:200px;top:470px;max-width:330px"><b>Jak w Google Maps:</b> jeden kwadrat „Warstwy” z podglądem obecnej mapy w rogu. Klik otwiera pasek od dołu — mapa dalej widoczna nad nim.</div>
+<div class="note" style="left:760px;top:470px;max-width:360px"><b>Kolejność myślenia dowódcy:</b> najpierw „do czego”, potem ewentualnie inny podkład, na końcu pojedyncze nakładki.</div>
+<script src="wspolne.js"></script></body></html>

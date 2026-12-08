@@ -1,0 +1,36 @@
+<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><title>Wariant C — lista warstw jak w GIS</title><link rel="stylesheet" href="wspolne.css"><style>
+.pan{position:absolute;left:64px;top:48px;bottom:0;width:440px;background:#0b0b0b;border-right:1px solid #1f1f1f;z-index:6;padding:14px 16px;overflow:hidden}
+.ph1{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.ph1 b{font-size:20px;font-weight:800}.x{width:32px;height:32px;border:1px solid #2a2a2a;border-radius:9px;display:grid;place-items:center}
+.srch{display:flex;gap:8px;align-items:center;border:1px solid #2a2a2a;border-radius:10px;padding:9px 11px;color:#8a8a8a;font-size:13px;margin-bottom:12px}
+.sec{border-top:1px solid #1d1d1d;padding:9px 0}.sh{display:flex;align-items:center;gap:9px;font-size:14px;font-weight:800}.sh .c{margin-left:auto;font-size:11px;font-weight:700;color:#000;background:#ffd400;border-radius:6px;padding:1px 6px}.sh .c0{margin-left:auto;font-size:11px;color:#777}
+.it{display:flex;align-items:center;gap:9px;padding:6px 0 6px 26px;font-size:13px;color:#ddd}.it .t{flex:1}.it .ck{width:17px;height:17px;border-radius:4px;border:1.5px solid #555}.it .ck.on{background:#ffd400;border-color:#ffd400;position:relative}.it .ck.on::after{content:'';position:absolute;left:5px;top:1px;width:4px;height:9px;border:solid #000;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.op{padding:2px 0 8px 52px;display:flex;align-items:center;gap:10px;font-size:11.5px;color:#9a9a9a}.sl{width:150px;height:4px;background:#333;border-radius:2px;position:relative}.sl i{position:absolute;left:0;top:0;bottom:0;background:#ffd400}.sl i::after{content:'';position:absolute;right:-6px;top:-4px;width:12px;height:12px;border-radius:50%;background:#ffd400}
+.bl{display:flex;align-items:center;gap:10px;padding:5px 0 5px 26px;font-size:13px}.bl .m{width:62px;height:36px;border-radius:6px;overflow:hidden;border:2px solid #2a2a2a}.bl.on .m{border-color:#ffd400}.bl .rd{width:16px;height:16px;border-radius:50%;border:1.5px solid #555}.bl.on .rd{border:5px solid #ffd400}.bl .t{flex:1}
+.leg{position:absolute;left:520px;bottom:16px;z-index:5;display:flex;gap:6px}.leg span{background:#111;border:1px solid #2a2a2a;border-radius:20px;padding:6px 10px 6px 12px;font-size:12px;font-weight:700;display:flex;gap:6px;align-items:center}.leg span i{font-style:normal;color:#888}
+</style></head><body><div id="hdr"></div>
+<div class="mapbg" data-map="topo" data-ov="slope szlak sektory ludzie"></div><div data-rtools></div>
+<div class="pan">
+ <div class="ph1"><b>Warstwy</b><span class="x" data-ic="x" data-s="16"></span></div>
+ <div class="srch"><span data-ic="search" data-s="16"></span>Szukaj warstwy: kolej, PANSA, adresy…</div>
+ <div class="sec"><div class="sh"><span data-ic="chevd" data-s="14"></span><span data-ic="team" data-s="16" style="color:#00e5ff"></span>Akcja<span class="c0">7 z 9</span></div>
+  <div class="it"><span class="ck on"></span><span class="t">Ratownicy i zespoły</span></div><div class="it"><span class="ck on"></span><span class="t">Sektory i pokrycie śladem</span></div><div class="it"><span class="ck on"></span><span class="t">Ślady · ostatnia 1 h</span></div><div class="it"><span class="ck"></span><span class="t" style="color:#999">Dokładność GPS, utrata łączności</span></div></div>
+ <div class="sec"><div class="sh"><span data-ic="chevd" data-s="14"></span><span data-ic="mount" data-s="16" style="color:#ffd400"></span>Teren<span class="c">2</span></div>
+  <div class="it"><span class="ck on"></span><span class="t">Strome stoki ≥ 30°</span><span class="badge b-off">offline</span></div><div class="op">krycie<span class="sl"><i style="width:70%"></i></span>70%</div>
+  <div class="it"><span class="ck on"></span><span class="t">Cieniowanie terenu</span><span class="badge b-net">internet</span></div><div class="op">krycie<span class="sl"><i style="width:35%"></i></span>35%</div>
+  <div class="it"><span class="ck"></span><span class="t" style="color:#999">Poziomice · Doły i koryta · Siatka</span><span class="badge b-z">+5</span></div></div>
+ <div class="sec"><div class="sh"><span data-ic="chev" data-s="14"></span><span data-ic="tree" data-s="16" style="color:#ffd400"></span>Las<span class="c0">0 z 5</span></div></div>
+ <div class="sec"><div class="sh"><span data-ic="chevd" data-s="14"></span><span data-ic="road" data-s="16" style="color:#ffd400"></span>Drogi, adresy, szlaki<span class="c">1</span></div>
+  <div class="it"><span class="ck on"></span><span class="t">Szlaki piesze</span><span class="badge b-net">od z12</span></div></div>
+ <div class="sec"><div class="sh"><span data-ic="chev" data-s="14"></span><span data-ic="drop" data-s="16" style="color:#ffd400"></span>Woda i ogień<span class="c0">0 z 4</span></div></div>
+ <div class="sec"><div class="sh"><span data-ic="chev" data-s="14"></span><span data-ic="drone" data-s="16" style="color:#ffd400"></span>Dron i lotnictwo<span class="c0">0 z 5</span></div></div>
+ <div class="sec"><div class="sh"><span data-ic="chev" data-s="14"></span><span data-ic="cloud" data-s="16" style="color:#ffd400"></span>Pogoda i łączność<span class="c0">0 z 3</span></div></div>
+ <div class="sec"><div class="sh"><span data-ic="chevd" data-s="14"></span><span data-ic="layers" data-s="16" style="color:#ffd400"></span>Podkład</div>
+  <div class="bl"><span class="rd"></span><span class="m" data-map="bdot"></span><span class="t">Mapa MeSAR</span><span class="badge b-off">offline</span></div>
+  <div class="bl on"><span class="rd"></span><span class="m" data-map="topo"></span><span class="t">Topograficzna</span><span class="badge b-off">offline</span></div>
+  <div class="bl"><span class="rd"></span><span class="m" data-map="photo"></span><span class="t">Zdjęcie lotnicze</span><span class="badge b-net">internet</span></div>
+  <div class="bl"><span class="rd"></span><span class="m" data-map="osm"></span><span class="t">Miasto i adresy · Turystyczna · …</span></div></div>
+</div>
+<div class="leg"><span>Topograficzna</span><span>Strome stoki <i>✕</i></span><span>Cieniowanie <i>✕</i></span><span>Szlaki piesze <i>✕</i></span><span style="color:#ffd400;border-color:#ffd400">Zestawy ▾</span></div>
+<div class="note" style="left:530px;top:130px;max-width:360px"><b>Jak w QGIS / ATAK:</b> wszystko w jednym drzewie — akcja, nakładki w 6 grupach, podkład na dole. Licznik pokazuje, co jest włączone w zwiniętej grupie.</div>
+<div class="note" style="left:530px;top:960px;max-width:340px"><b>Na mapie:</b> „pigułki” z włączonymi warstwami — wyłączasz jednym ✕ bez otwierania panelu.</div>
+<script src="wspolne.js"></script></body></html>
