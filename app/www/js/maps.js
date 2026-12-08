@@ -52,6 +52,7 @@ export const OVERLAYS = {
   szczyty: { grp: 'Teren', name: 'Szczyty (Geoportal)', ...wms3(`${GUGIK}/img/guest/WMS/Szczyty`, 'szczyty'), cmd: true },
   grid250: { grp: 'Teren', name: 'Siatka 250 m', kind: 'grid', step: 250 },
   grid1k: { grp: 'Teren', name: 'Siatka 1 km', kind: 'grid', step: 1000 },
+  lasy: { grp: 'Las', name: 'Wydzielenia leśne, młodniki — offline (mapa MeSAR)', kind: 'maplibre', only: 'lasy', variant: 'B', offline: true },   // z naszych kafelków BDOT — nad każdym podkładem, bez internetu (8.12.2026)
   bdl: { grp: 'Las', name: 'Las: oddziały, drogi (BDL)', kind: 'wmsauto', url: `${BDL}/WMS_BDL/MapServer/WMSServer`, minZoom: 12, opacity: 0.85 },
   bdlTur: { grp: 'Las', name: 'Las: parkingi, szlaki, wiaty (BDL)', kind: 'wmsauto', url: `${BDL}/WMS_BDL_Mapa_turystyczna/MapServer/WMSServer`, minZoom: 12, opacity: 0.9 },
   bdlZakaz: { grp: 'Las', name: 'Zakazy wstępu do lasu (BDL)', kind: 'wmsauto', url: `${BDL}/WMS_zakazy_wstepu_do_lasu/MapServer/WMSServer`, minZoom: 9, opacity: 0.6 },
@@ -524,6 +525,7 @@ export function applyLayers(map, holder) {
     if (k.startsWith('user:')) { const u = userLayers().find((x) => 'user:' + x.id === k); if (u) { const l = userLayer(u); l.addTo(map); holder.list.push(l); } continue; }
     const d = OVERLAYS[k]; if (!d) continue;
     if (k === 'relief' && base.kind === 'maplibre') continue;   // podkład wektorowy ma własne cieniowanie z kafelków wysokości
+    if (d.only && base.kind === 'maplibre') continue;   // podkład BDOT już ma te warstwy (np. lasy)
     if (d.needsKey && !store.get(d.needsKey, '')) continue;
     if (d.cmd && simpleMaps) continue;
     const op = overlayOpacity(k), zi = 20 + holder.list.length; // kolejność na liście = kolejność rysowania (późniejsze wyżej)

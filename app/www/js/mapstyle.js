@@ -242,7 +242,13 @@ export function variantFor(def = {}, t = themeNow(), o = styleOpts(t)) {
 /** styl podkładu BDOT wg motywu i ustawień użytkownika (maps.js glBase, glmap.js) */
 export function bdotStyleFor(def, urls, t = themeNow()) {
   const o = styleOpts(t), v = variantFor(def, t, o);
-  return { style: bdotStyle(v, { ...urls, o }), v, o };
+  let style = bdotStyle(v, { ...urls, o });
+  if (def.only) {   // nakładka z jednej grupy warstw (np. „lasy” nad zdjęciem Esri, 8.12.2026): bez tła, rzeźby i reszty mapy
+    const layers = style.layers.filter((l) => l.id.startsWith(def.only + '-')), used = new Set(layers.map((l) => l.source));
+    style = { ...style, layers, sources: Object.fromEntries(Object.entries(style.sources).filter(([k]) => used.has(k))) };
+    delete style.terrain; delete style.sky;
+  }
+  return { style, v, o };
 }
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 const mix = (a, b, f) => '#' + hex(a).map((x, i) => Math.round(x + (hex(b)[i] - x) * f).toString(16).padStart(2, '0')).join('');

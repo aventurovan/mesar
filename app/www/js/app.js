@@ -525,11 +525,12 @@ const favBases = () => { const f = (mapCfg().fav || ['orto', 'osmm', 'topom']).f
 /* zestawy: podkład + nakładki pod typ działań; własne zestawy dowódcy w store 'mapPresets' */
 const MAP_PRESETS = [
   { name: 'Topo + rzeźba terenu', sub: 'topo · cieniowanie 35%', base: 'topom', over: ['relief'], op: { relief: 0.35 } },
-  { id: 'las', name: 'Las', base: 'orto', over: ['bdl', 'hike', 'doly'], sub: 'zdjęcie · oddziały leśne · szlaki · zagłębienia' },
-  { id: 'miasto', name: 'Miasto', base: 'osmm', over: ['adresy', 'plkPrzej'], sub: 'mapa OSM · adresy · przejazdy kolejowe' },
-  { id: 'woda', name: 'Woda', base: 'orto', over: ['powodz', 'doly', 'water'], sub: 'zdjęcie · powódź · zagłębienia · hydranty' },
-  { id: 'dron', name: 'Dron', base: 'orto', over: ['pansa', 'pansaObst'], sub: 'zdjęcie · strefy PANSA · przeszkody' },
-  { id: 'gory', name: 'Góry', base: 'topom', over: ['slope', 'contour', 'hike'], sub: 'topo · nachylenie · poziomice · szlaki' },
+  /* 8.12.2026: zestawy na naszych mapach offline (BDOT, topo, OSM MeSAR, wydzielenia) + nakładki pod typ działań */
+  { id: 'woda', name: 'Woda', base: 'bdot', over: ['doly', 'powodz', 'water'], sub: 'BDOT · koryta i zagłębienia · powódź · hydranty' },
+  { id: 'las', name: 'Lasy', base: 'esri', over: ['lasy', 'hike'], sub: 'zdjęcie Esri · wydzielenia i młodniki · szlaki' },
+  { id: 'miasto', name: 'Miasto', base: 'osmm', over: ['adresy', 'water', 'plkPrzej', 'plkPkt'], sub: 'OSM · numery domów · hydranty · przejazdy i stacje' },
+  { id: 'dron', name: 'Dron', base: 'bdot', over: ['pansa', 'pansaDss', 'pansaTwr', 'pansaObst'], sub: 'BDOT · strefy PANSA · DSS · Drone Tower · przeszkody' },
+  { id: 'gory', name: 'Góry', base: 'topom', over: ['hike', 'mtb'], sub: 'topo · szlaki piesze · szlaki MTB' },
 ];
 const userPresets = () => store.get('mapPresets', []);
 if (store.get('mapcfg', null) == null && store.get('roleChosen', false) && store.get('myId', null) === 0) setMapCfg({ base: 'topom', over: ['relief'], op: { relief: 0.35 } });   // dowódca bez własnych ustawień: topo z cieniowaniem rzeźby

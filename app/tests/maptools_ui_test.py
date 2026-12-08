@@ -1,5 +1,5 @@
 """Narzędzia mapy dowódcy: nakładki (grupy, przezroczystość, kolejność), format współrzędnych, pas wzdłuż linii, pomiar z profilem; ratownik ma krótką listę."""
-import http.server, threading, functools, os, io, json
+import http.server, threading, functools, os, io, json, re
 from playwright.sync_api import sync_playwright
 from PIL import Image
 WWW = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'www'); OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'out'); os.makedirs(OUT, exist_ok=True)
@@ -51,8 +51,18 @@ with sync_playwright() as p:
     c.click('[data-qbase="topom"]'); c.wait_for_timeout(300); assert c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg')).base") == 'topom'
     c.click('#lyPresetBtn'); c.wait_for_timeout(200); assert c.locator('.lypreset').count() == 6
     c.screenshot(path=f'{OUT}/narzedzia_zestawy.png')
-    c.locator('.lypreset', has_text='Las').click(); c.wait_for_timeout(400)
-    cfg = c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg'))"); assert cfg['base'] == 'orto' and cfg['over'] == ['bdl', 'hike', 'doly'], cfg
+    assert [x.split('\n')[0] for x in c.locator('.lypreset b').all_inner_texts()] == ['Topo + rzeźba terenu', 'Woda', 'Lasy', 'Miasto', 'Dron', 'Góry'], c.locator('.lypreset b').all_inner_texts()
+    # zestawy 8.12.2026 — każdy ustawia podkład i nakładki i rysuje się bez błędu
+    WANT = {'Woda': ('bdot', ['doly', 'powodz', 'water']), 'Lasy': ('esri', ['lasy', 'hike']), 'Miasto': ('osmm', ['adresy', 'water', 'plkPrzej', 'plkPkt']),
+            'Dron': ('bdot', ['pansa', 'pansaDss', 'pansaTwr', 'pansaObst']), 'Góry': ('topom', ['hike', 'mtb'])}
+    for nm, (bs, ov) in WANT.items():
+        if c.locator('.lypreset').count() == 0: c.click('#lyPresetBtn'); c.wait_for_timeout(200)
+        c.locator('.lypreset', has=c.locator('b', has_text=re.compile('^' + nm + '$'))).click(); c.wait_for_timeout(1500)
+        cfg = c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg'))"); assert cfg['base'] == bs and cfg['over'] == ov, (nm, cfg)
+    c.click('#lyPresetBtn'); c.wait_for_timeout(200)
+    c.locator('.lypreset', has=c.locator('b', has_text=re.compile('^Lasy$'))).click(); c.wait_for_timeout(2500)
+    assert c.locator('#map .maplibregl-canvas, #map canvas').count() >= 1, 'Lasy: wydzielenia jako warstwa wektorowa nad zdjęciem'
+    c.screenshot(path=f'{OUT}/zestaw_lasy.png')
     c.click('#lyPresetBtn'); c.click('#lyPresetSave'); c.wait_for_timeout(300); c.click('#lyPresetBtn') if c.locator('.lypreset').count() == 0 else None; c.wait_for_timeout(200)
     assert c.locator('.lypreset').count() == 7, 'własny zestaw zapisany'
     c.click('#lyPresetBtn'); c.wait_for_timeout(200)
