@@ -1,0 +1,173 @@
+<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><title>Makieta — wydzielenia leśne i strefy PANSA</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap');
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#2b2b2b;font-family:Inter,system-ui,sans-serif;color:#fff;width:1920px}
+.scr{width:1920px;height:1080px;background:#000;position:relative;overflow:hidden}
+/* górny pasek */
+.top{height:72px;display:flex;align-items:center;padding:0 24px;border-bottom:1px solid #2c2c2c;gap:12px}
+.top h1{font-size:22px;font-weight:800}.top .sub{color:#aaa;font-size:14px;margin-left:8px}
+.top .sp{flex:1}.tb{background:#141414;border:1.5px solid #333;border-radius:12px;padding:11px 16px;font-size:14px;font-weight:700}
+.tb.y{background:#ffd400;color:#000;border-color:#ffd400}
+.nav{height:62px;display:flex;align-items:center;gap:6px;padding:0 20px;border-bottom:1px solid #2c2c2c}
+.nav span{padding:10px 18px;font-size:15px;font-weight:700;color:#ddd;border-radius:12px}
+.nav span.on{background:#2a2300;border:1.5px solid #ffd400;color:#ffd400}
+/* lewa szyna + panel */
+.rail{position:absolute;left:0;top:134px;bottom:0;width:76px;border-right:1px solid #2c2c2c;display:flex;flex-direction:column;align-items:center;gap:20px;padding-top:18px;font-size:11px;color:#ccc}
+.rail div{text-align:center}.rail .on{color:#ffd400;font-weight:700}
+.panel{position:absolute;left:76px;top:134px;bottom:0;width:430px;border-right:1px solid #2c2c2c;padding:18px 16px}
+.sec{color:#bbb;font-size:12px;font-weight:700;letter-spacing:.08em;margin:6px 0 10px}
+.sk{background:#141414;border:1.5px solid #333;border-radius:14px;padding:12px 14px;margin-bottom:9px}
+.sk .r1{display:flex;align-items:center;gap:10px}.sk .sq{width:13px;height:13px;border-radius:3px;background:#e33}
+.sk b{font-size:17px}.sk .meta{margin-left:auto;color:#bbb;font-size:13px}
+.trud{margin-top:8px;display:flex;gap:6px;flex-wrap:wrap}
+.tag{font-size:12px;font-weight:700;border-radius:999px;padding:4px 10px;border:1.5px solid #3b5d2a;color:#b9e59a;background:#14220d}
+.tag.hi{border-color:#e0a100;color:#ffd36b;background:#2a2000}
+.tag.g{border-color:#444;color:#ccc;background:#1a1a1a}
+.new{outline:2px dashed #ffd400;outline-offset:3px;border-radius:10px}
+/* mapa */
+.map{position:absolute;left:506px;top:134px;right:0;bottom:0;background:#0b0f0b;overflow:hidden}
+.tools{position:absolute;left:20px;top:16px;display:flex;gap:8px;flex-wrap:wrap;width:760px}
+.tl{background:#141414;border:1.5px solid #333;border-radius:12px;padding:10px 14px;font-size:14px;font-weight:700}
+.search{position:absolute;right:96px;top:16px;width:430px}
+.search .in{background:#141414;border:2px solid #ffd400;border-radius:12px;padding:12px 14px;font-size:16px;display:flex;gap:10px;align-items:center}
+.search .in i{color:#888;font-style:normal}
+.dd{background:#141414;border:1.5px solid #333;border-radius:12px;margin-top:6px;overflow:hidden}
+.dd div{padding:10px 14px;border-bottom:1px solid #262626;font-size:14px}.dd div:last-child{border:0}
+.dd b{font-size:15px}.dd span{display:block;color:#aaa;font-size:12.5px;margin-top:2px}
+.dd .h{background:#1f1a00}
+.dd .grp{color:#888;font-size:11px;font-weight:700;letter-spacing:.08em;padding:7px 14px;background:#0f0f0f}
+.rbtn{position:absolute;right:18px;top:16px;display:flex;flex-direction:column;gap:8px}
+.rbtn div{width:50px;height:50px;background:#141414;border:1.5px solid #333;border-radius:12px}
+/* karty-dymki */
+.pop{position:absolute;background:#141414;border:1.5px solid #3a3a3a;border-radius:16px;padding:14px 16px;width:360px;box-shadow:0 10px 30px #000a}
+.pop .k{color:#9ccaff;font-size:11.5px;font-weight:800;letter-spacing:.08em}
+.pop .k.f{color:#8fd16a}.pop .k.a{color:#ff8d8d}
+.pop h3{font-size:24px;font-weight:900;margin:4px 0 2px}.pop .sub{color:#bbb;font-size:13.5px}
+.pop table{width:100%;margin-top:10px;border-collapse:collapse;font-size:14px}
+.pop td{padding:5px 0;border-top:1px solid #262626}.pop td:first-child{color:#aaa;width:42%}
+.pop .bt{display:flex;gap:8px;margin-top:12px}.pop .bt div{flex:1;text-align:center;background:#1e1e1e;border:1.5px solid #3a3a3a;border-radius:10px;padding:9px;font-size:13px;font-weight:700}
+.pop .warn{margin-top:10px;background:#3a0707;border:1.5px solid #ff4d4d;color:#ffc9c9;border-radius:10px;padding:8px 10px;font-size:13px}
+.pop .ok{margin-top:10px;background:#0d2238;border:1.5px solid #5aa9ff;color:#bfe0ff;border-radius:10px;padding:8px 10px;font-size:13px}
+.pin{position:absolute;width:16px;height:16px;border-radius:50%;background:#ffd400;border:3px solid #000;box-shadow:0 0 0 2px #ffd400}
+.lbl{position:absolute;font-size:12px;color:#ddd;font-style:italic;opacity:.8}
+/* opisy pod ekranem */
+.below{padding:28px 40px 40px;display:flex;gap:36px;align-items:flex-start}
+.ph{width:390px;height:844px;background:#000;border-radius:34px;overflow:hidden;position:relative;border:2px solid #444;flex:none}
+.notes{flex:1;display:flex;flex-direction:column;gap:14px}
+.n{background:#1c1c1c;border-radius:12px;padding:14px 16px;font-size:15px;line-height:1.45;color:#ddd}
+.n b.t{color:#ffd400;font-size:16px;display:block;margin-bottom:4px}
+.badge{display:inline-flex;width:24px;height:24px;border-radius:50%;background:#ffd400;color:#000;font-weight:900;font-size:13px;align-items:center;justify-content:center;margin-right:8px}
+.mk{position:absolute;width:30px;height:30px;border-radius:50%;background:#ffd400;color:#000;font-weight:900;display:flex;align-items:center;justify-content:center;font-size:15px;box-shadow:0 0 0 3px #000}
+h2{font-size:26px;padding:28px 40px 0}
+.lead{color:#bbb;font-size:15px;padding:6px 40px 0;max-width:1500px;line-height:1.45}
+</style></head><body>
+<h2>MeSAR — wydzielenia leśne (4 funkcje) i informacje o strefach PANSA · makieta do akceptacji</h2>
+<div class="lead">Żółte kółka z numerami = nowe elementy. Ekran dowódcy w Full HD (1920×1080), poniżej telefon ratownika. Kolory i czcionki bez zmian — tylko nowe karty w istniejącym stylu.</div>
+
+<div class="scr" style="margin-top:18px">
+  <div class="top"><h1>Ćwiczenie Beskidy</h1><span class="sub">czas akcji 01:12:40</span><div class="sp"></div>
+    <span class="tb">Czat</span><span class="tb">Ekran sztabu</span><span class="tb">Tryb awaryjny SF9</span><span class="tb y">Apel</span></div>
+  <div class="nav"><span>Pulpit</span><span>Akcje</span><span>Wywiad</span><span class="on">Mapa</span><span>Dziennik</span><span>Zespoły</span><span>Zadania</span><span>Łączność</span><span>Warunki</span></div>
+  <div class="rail"><div>Zespoły</div><div class="on">Sektory</div><div>Tropy</div><div>Pokrycie</div><div>Cele</div><div>Teren</div></div>
+
+  <div class="panel">
+    <div class="sec">SEKTORY · 3</div>
+    <div class="sk"><div class="r1"><span class="sq"></span><b>S-01</b><span class="meta">38,2 ha · do przeszukania</span></div>
+      <div class="trud new"><span class="tag hi">młodniki 9,4 ha (25%)</span><span class="tag">bór mieszany · 60–110 lat</span><span class="tag g">197a–d, 198b</span></div></div>
+    <div class="sk"><div class="r1"><span class="sq"></span><b>S-02</b><span class="meta">41,0 ha · do przeszukania</span></div>
+      <div class="trud new"><span class="tag">młodniki 1,2 ha (3%)</span><span class="tag">buczyna · 80–140 lat</span><span class="tag g">199, 200a–f</span></div></div>
+    <div class="sk"><div class="r1"><span class="sq" style="background:#2fbf5b"></span><b>S-03</b><span class="meta">36,5 ha · przeszukany</span></div>
+      <div class="trud new"><span class="tag g">poza lasem 70%</span><span class="tag">młodniki 0,8 ha (2%)</span></div></div>
+    <div style="margin-top:14px;font-size:13px;color:#aaa;line-height:1.45"><span class="badge">4</span>Przy każdym sektorze: ile w nim młodników (gęste, trudne do przeszukania), co tam rośnie i które wydzielenia obejmuje. Tylko opis terenu — bez POD.</div>
+  </div>
+
+  <div class="map">
+    <svg width="1414" height="946" style="position:absolute;left:0;top:0">
+      <!-- wydzielenia -->
+      <g stroke="#9a9a9a" stroke-opacity=".45" stroke-width="1" fill="none">
+        <path d="M120 260 L420 210 L520 330 L470 520 L160 560 Z"/><path d="M420 210 L700 180 L760 300 L520 330 Z"/>
+        <path d="M520 330 L760 300 L820 520 L470 520 Z"/><path d="M700 180 L980 170 L1010 330 L760 300 Z"/>
+        <path d="M760 300 L1010 330 L1060 540 L820 520 Z"/><path d="M160 560 L470 520 L520 760 L200 800 Z"/>
+        <path d="M470 520 L820 520 L860 760 L520 760 Z"/><path d="M820 520 L1060 540 L1100 780 L860 760 Z"/>
+      </g>
+      <!-- młodniki -->
+      <path d="M520 330 L760 300 L820 520 L470 520 Z" fill="#6bbf3a" fill-opacity=".38"/>
+      <path d="M160 560 L470 520 L520 760 L200 800 Z" fill="#6bbf3a" fill-opacity=".38"/>
+      <!-- sektory -->
+      <path d="M100 240 L760 170 L840 540 L150 600 Z" fill="none" stroke="#e33" stroke-width="2.5" stroke-dasharray="8 6"/>
+      <path d="M760 170 L1100 160 L1130 560 L840 540 Z" fill="none" stroke="#e33" stroke-width="2.5" stroke-dasharray="8 6"/>
+      <!-- strefa PANSA -->
+      <circle cx="1240" cy="760" r="330" fill="#ff3b3b" fill-opacity=".10" stroke="#ff5a5a" stroke-width="2"/>
+      <!-- zaznaczone wydzielenie -->
+      <path d="M520 330 L760 300 L820 520 L470 520 Z" fill="none" stroke="#ffd400" stroke-width="3"/>
+    </svg>
+    <div class="lbl" style="left:260px;top:390px">197a</div><div class="lbl" style="left:560px;top:250px">197b</div>
+    <div class="lbl" style="left:630px;top:430px;color:#fff;font-weight:700">197d</div><div class="lbl" style="left:850px;top:240px">198b</div>
+    <div class="lbl" style="left:900px;top:430px">199</div><div class="lbl" style="left:320px;top:670px">197c</div>
+    <div class="lbl" style="left:650px;top:640px">200a</div><div class="lbl" style="left:940px;top:660px">200b</div>
+    <div style="position:absolute;left:140px;top:250px;font-weight:900;border:2px solid #fff;border-radius:8px;padding:2px 8px">S-01</div>
+    <div style="position:absolute;left:1000px;top:200px;font-weight:900;border:2px solid #fff;border-radius:8px;padding:2px 8px">S-02</div>
+
+    <div class="tools"><span class="tl">Nowy sektor</span><span class="tl">Pas wzdłuż linii</span><span class="tl">Punkt</span><span class="tl">Trop</span><span class="tl">Cel</span><span class="tl">Pomiar</span><span class="tl">Obiekty OSM</span><span class="tl">Kręgi</span></div>
+
+    <div class="search new"><div class="in"><span class="badge" style="margin:0">1</span><b>197d</b><i>— szukaj adresu leśnego, miejscowości…</i></div>
+      <div class="dd"><div class="grp">ADRES LEŚNY</div>
+        <div class="h"><b>197d · Nadl. Bielsko</b><span>leśn. Straconka · młodnik, buk 14 lat · 4,6 ha · 1,8 km od bazy</span></div>
+        <div><b>197d · Nadl. Węgierska Górka</b><span>leśn. Ostre · drzewostan, świerk 85 lat · 2,1 ha · 21 km</span></div>
+        <div class="grp">MIEJSCOWOŚCI I ADRESY</div><div><b>ul. Leśna 197, Bystra</b><span>szukaj w GUGiK</span></div></div></div>
+    <div class="rbtn"><div></div><div></div><div></div><div></div></div>
+
+    <div class="pin" style="left:637px;top:418px"></div>
+    <div class="pop new" style="left:170px;top:600px;width:370px"><div class="k f"><span class="badge">3</span>WYDZIELENIE LEŚNE</div>
+      <h3>197d</h3><div class="sub">Nadleśnictwo Bielsko · leśnictwo Straconka</div>
+      <table><tr><td>Rodzaj</td><td><b>Młodnik</b> — gęsty, trudny do przeszukania</td></tr>
+        <tr><td>Gatunek, wiek</td><td>buk (BK), 14 lat</td></tr><tr><td>Powierzchnia</td><td>4,6 ha</td></tr>
+        <tr><td>Adres</td><td>12-06-1-03-197 -d -00</td></tr></table>
+      <div class="bt"><div>Wyślij jako punkt</div><div>Nowy sektor z wydzielenia</div></div></div>
+
+    <div class="pop new" style="left:1010px;top:470px;width:380px"><div class="k a"><span class="badge">5</span>STREFA LOTNICZA · PANSA</div>
+      <h3>ATZ EPBA</h3><div class="sub">Bielsko-Biała / Aleksandrowice · strefa ruchu lotniska</div>
+      <table><tr><td>Rodzaj</td><td>ATZ — strefa ruchu lotniska</td></tr>
+        <tr><td>Wysokość</td><td>GND – 1500 ft AMSL (ok. 460 m)</td></tr>
+        <tr><td>Aktywna</td><td><b>teraz</b> · od wschodu do zachodu słońca</td></tr>
+        <tr><td>Ważność</td><td>od 27.11.2026, bez daty końca (AIRAC)</td></tr>
+        <tr><td>Drony</td><td>loty po uzgodnieniu z lotniskiem · zgłoszenie w DroneTower</td></tr></table>
+      <div class="warn">W tym miejscu nakładają się 2 strefy — przewiń: <b>ATZ EPBA</b>, <b>R-DRA EP R165 (dron)</b></div>
+      <div class="bt"><div>Strefy w tym punkcie (2)</div><div>DroneMap PAŻP ↗</div></div></div>
+  </div>
+</div>
+
+<div class="below">
+  <div class="ph">
+    <div style="position:absolute;inset:0;background:#0b0f0b">
+      <svg width="390" height="600"><g stroke="#9a9a9a" stroke-opacity=".45" fill="none"><path d="M0 120 L190 90 L240 260 L0 300 Z"/><path d="M190 90 L390 80 L390 280 L240 260 Z"/><path d="M0 300 L240 260 L260 470 L0 500 Z"/><path d="M240 260 L390 280 L390 480 L260 470 Z"/></g>
+        <path d="M0 300 L240 260 L260 470 L0 500 Z" fill="#6bbf3a" fill-opacity=".38"/><path d="M-10 60 L400 40 L400 560 L-10 560 Z" fill="none" stroke="#e33" stroke-width="2.5" stroke-dasharray="8 6"/></svg>
+      <div class="lbl" style="left:80px;top:190px">197a</div><div class="lbl" style="left:290px;top:170px">197b</div><div class="lbl" style="left:110px;top:390px;color:#fff;font-weight:700">197d</div><div class="lbl" style="left:300px;top:370px">198b</div>
+      <div style="position:absolute;left:135px;top:370px;width:22px;height:22px;border-radius:50%;background:#ffd400;border:4px solid #000;box-shadow:0 0 0 3px #ffd40055"></div>
+    </div>
+    <div style="position:absolute;left:12px;right:12px;top:14px;background:#141414;border:1.5px solid #333;border-radius:14px;padding:10px 12px" class="new">
+      <div style="font-size:11.5px;color:#8fd16a;font-weight:800;letter-spacing:.06em"><span class="badge">2</span>JESTEŚ W</div>
+      <div style="font-size:22px;font-weight:900;margin-top:2px">197d · Nadl. Bielsko</div>
+      <div style="font-size:13px;color:#bbb">młodnik, buk 14 lat · leśn. Straconka · ±5 m</div></div>
+    <div style="position:absolute;left:12px;right:12px;bottom:84px;background:#141414;border:1.5px solid #333;border-radius:18px;padding:12px 14px">
+      <div style="font-size:18px;font-weight:800">STP-01 · W terenie · S-01</div>
+      <div style="font-size:13px;color:#bbb;margin-top:3px">Ty (nawigator), Ryś, Borsuk · pokrycie 41%</div>
+      <div style="margin-top:10px;background:#1f1a00;border:1.5px solid #ffd400;border-radius:12px;padding:9px 11px;font-size:13px" class="new"><b style="color:#ffd400">Znalezisko — but</b><br><span style="color:#ddd">poz. 49.7712 N 19.0644 E · <b>197d Nadl. Bielsko</b></span><br><span style="color:#999;font-size:12px">adres leśny dopisuje się sam do meldunków, znalezisk i SOS</span></div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:10px">
+        <div style="background:#2a2300;border:1.5px solid #ffd400;color:#ffd400;border-radius:12px;padding:12px 2px;font-size:12px;text-align:center;font-weight:700">Znalezisko</div>
+        <div style="background:#2a2300;border:1.5px solid #ffd400;color:#ffd400;border-radius:12px;padding:12px 2px;font-size:12px;text-align:center;font-weight:700">Wsparcie</div>
+        <div style="background:#141414;border:1.5px solid #333;border-radius:12px;padding:12px 2px;font-size:12px;text-align:center;font-weight:700">Meldunek…</div>
+        <div style="background:#ff2e2e;border-radius:12px;padding:12px 2px;font-size:15px;text-align:center;font-weight:900">SOS</div></div></div>
+    <div style="position:absolute;left:0;right:0;bottom:0;height:72px;background:#111;border-top:1px solid #333;display:flex;justify-content:space-around;align-items:center;font-size:11px;color:#bbb"><span style="color:#ffd400;font-weight:700">Mapa</span><span>Meldunki</span><span>Wiadomości</span><span>Punkty</span><span>Menu</span></div>
+  </div>
+
+  <div class="notes">
+    <div class="n"><b class="t"><span class="badge">1</span>Szukanie po adresie leśnym (dowódca i ratownik)</b>Wpisujesz „197d” (albo „197 d”, „Bielsko 197d”) w zwykłym polu szukania. Wyniki z wydzieleń są na górze, z nadleśnictwem, leśnictwem i odległością od bazy — przy dwóch takich samych numerach w okolicy od razu widać, które jest właściwe. Kliknięcie: mapa jedzie na wydzielenie i zaznacza je na żółto. Działa bez internetu (dane są w mapie offline).</div>
+    <div class="n"><b class="t"><span class="badge">2</span>Adres leśny przy pozycji</b>U ratownika na górze mapy pasek „Jesteś w: 197d · Nadl. Bielsko” — do podania przez radio leśnikowi, policji, LPR. Ten sam adres dopisuje się sam do meldunków, znalezisk, SOS i wiadomości „moja pozycja” (u dowódcy w dzienniku i na karcie ratownika). Po radiu nie idzie nic więcej — dowódca liczy adres u siebie z pozycji, więc ramki się nie wydłużają.</div>
+    <div class="n"><b class="t"><span class="badge">3</span>Karta po dotknięciu wydzielenia</b>Dotknięcie lasu (od przybliżenia 13) pokazuje kartę: numer, nadleśnictwo i leśnictwo, młodnik czy drzewostan, gatunek i wiek, powierzchnia, pełny adres BDL. U dowódcy dwa przyciski: „Wyślij jako punkt” i „Nowy sektor z wydzielenia” (obrys sektora = granica wydzielenia). U ratownika tylko karta.</div>
+    <div class="n"><b class="t"><span class="badge">4</span>Teren w sektorze</b>Pod każdym sektorem na liście (i na karcie sektora): młodniki w ha i %, przeważający gatunek i wiek, numery wydzieleń, a gdy sektor wychodzi poza las — ile procent jest poza lasem. Liczone w telefonie dowódcy z mapy offline.</div>
+    <div class="n"><b class="t"><span class="badge">5</span>Strefy PANSA po kliknięciu</b>Gdy włączona jest warstwa stref dla dronów, DSS/CAA albo Drone Tower — kliknięcie w mapę pyta serwer PANSA, co jest w tym punkcie, i pokazuje kartę: nazwa strefy, rodzaj, wysokości od–do, czy jest aktywna teraz, od kiedy do kiedy obowiązuje i warunki dla dronów. Kilka stref w jednym miejscu — lista do przewijania. Wymaga internetu; bez niego karta mówi „brak połączenia z PANSA”. Pola dokładnie takie, jakie poda serwer PANSA — dopasuję nazwy po sprawdzeniu prawdziwych odpowiedzi.</div>
+  </div>
+</div>
+</body></html>
