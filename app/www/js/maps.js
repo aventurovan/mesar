@@ -388,8 +388,11 @@ export const DOLY_LEGEND = [['0,6–1 m', '#e6d71e'], ['1–2 m', '#ff9b14'], ['
 export const ASPECT_LEGEND = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].map((n, i) => [n, `rgb(${ASPECT_COL[i].join(',')})`]);
 /* ---------- wysokość w punkcie (profil pomiaru): ten sam model co nachylenie, kafelki z=13 zapamiętane offline ---------- */
 const demMem = new Map();
-export async function demTile(z, x, y) {
-  const url = DEM.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+/* wysokość Copernicus GLO-30 (model powierzchni, cała Polska, z8–z12) z serwera MeSAR — do zasięgu radiowego (8.12.2026); poza nią Terrarium AWS */
+export const COP_DEM = `${MESAR_TILES}/cop/{z}/{x}/{y}.png`;
+export async function copTile(z, x, y) { const E = await demTile(z, x, y, COP_DEM); if (E) return { E, cop: true }; const F = await demTile(z, x, y); return F ? { E: F, cop: false } : null; }
+export async function demTile(z, x, y, tpl = DEM) {
+  const url = tpl.replace('{z}', z).replace('{x}', x).replace('{y}', y);
   if (demMem.has(url)) return demMem.get(url);
   const p = (async () => {
     let b = await tileGet(url);

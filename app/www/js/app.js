@@ -3058,7 +3058,7 @@ function drawCele() {
 
 /* ---------- Teren: zagrożenia, czas dojścia, widoczność, łączność radiowa (model w teren.js) ---------- */
 const fmtMin = (m) => (m == null ? '—' : m < 60 ? `${Math.max(1, Math.round(m))} min` : `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, '0')}`);
-const TR = { haz: store.get('terHaz', false), hazOv: null, hazKey: '', iso: null, vs: null, link: null, pick: '', eye: store.get('terEye', 1.7), mast: store.get('terMast', 8), busy: '', err: '', src: '' };
+const TR = { haz: store.get('terHaz', false), hazOv: null, hazKey: '', iso: null, vs: null, cov: null, pick: '', eye: store.get('terEye', 1.7), rpt: store.get('terRpt', 3), busy: '', err: '', src: '' };
 const EYES = [[1.7, 'człowiek 1,7 m'], [8, 'maszt 8 m'], [120, 'dron 120 m']];
 /* obszar akcji do liczenia: sektory, baza, ludzie, LKP + zapas */
 function actionBox(padM = 1500) {
@@ -3079,16 +3079,7 @@ function terDraw() {
   if (TR.haz && TR.hazOv) add(TR.hazOv);
   if (TR.iso) { add(TR.iso.ov); L.circleMarker([TR.iso.lat, TR.iso.lon], { radius: 6, color: '#fff', weight: 3, fillColor: MK.cy, fillOpacity: 1, interactive: false }).addTo(terLayer); }
   if (TR.vs) { add(TR.vs.ov); L.circleMarker([TR.vs.lat, TR.vs.lon], { radius: 7, color: '#fff', weight: 3, fillColor: MK.gr, fillOpacity: 1, interactive: false }).addTo(terLayer); }
-  if (TR.link && TR.link.a) {
-    const { a, b, res } = TR.link;
-    L.circleMarker([a.lat, a.lon], { radius: 6, color: '#fff', weight: 3, fillColor: cssv('--acc'), fillOpacity: 1, interactive: false }).addTo(terLayer);
-    if (b) {
-      const col = !res ? '#999' : res.clear ? MK.gr : res.blocked ? MK.rd : MK.am;
-      L.polyline([[a.lat, a.lon], [b.lat, b.lon]], { color: col, weight: 3, dashArray: res && res.clear ? null : '8 5', interactive: false }).addTo(terLayer);
-      L.circleMarker([b.lat, b.lon], { radius: 6, color: '#fff', weight: 3, fillColor: col, fillOpacity: 1, interactive: false }).addTo(terLayer);
-      if (res && res.worst && !res.clear) { const t = res.worst.d / res.D; L.circleMarker([a.lat + (b.lat - a.lat) * t, a.lon + (b.lon - a.lon) * t], { radius: 8, color: MK.rd, weight: 3, fill: false, interactive: false }).addTo(terLayer).bindTooltip('przeszkoda', { permanent: true, direction: 'top', className: 'ml bad' }); }
-    }
-  }
+  if (TR.cov) { add(TR.cov.ov); L.circleMarker([TR.cov.lat, TR.cov.lon], { radius: 7, color: '#fff', weight: 3, fillColor: cssv('--acc'), fillOpacity: 1, interactive: false }).addTo(terLayer).bindTooltip(`RPT ${String(TR.cov.h).replace('.', ',')} m`, { permanent: true, direction: 'top', className: 'ml' }); }
 }
 async function terHazLoad(force) {
   const b = actionBox(1500); if (!b) return;
@@ -3105,7 +3096,6 @@ async function terHazLoad(force) {
 }
 async function terPick(ll) {
   const p = { lat: ll.lat, lon: ll.lng }, what = TR.pick;
-  if (what === 'linkA') { TR.link = { a: p, b: null, res: null }; TR.pick = 'linkB'; terDraw(); terUi(); return; }
   TR.pick = ''; TR.busy = 'Liczę…'; terUi();
   try {
     if (what === 'iso') {
@@ -3116,27 +3106,20 @@ async function terPick(ll) {
       const g = await TER.grid(TER.boxAround(p.lat, p.lon, 3200)); if (!g) throw new Error('Brak modelu terenu w tym miejscu.');
       const v = TER.viewshed(g, p.lat, p.lon, TR.eye, 1.7, 3000); if (!v) throw new Error('Punkt poza modelem terenu.');
       TR.vs = { ...p, pct: v.pct, eye: TR.eye, ov: TER.overlay(g, (k) => (v.mask[k] === 1 ? [0, 230, 118, 85] : v.mask[k] === 2 ? [0, 0, 0, 75] : null)), src: g.src };
-    } else if (what === 'linkB' && TR.link) {
-      const a = TR.link.a, b = p, la = [a.lat, b.lat], lo = [a.lon, b.lon];
-      const g = await TER.grid({ w: Math.min(...lo) - 0.003, e: Math.max(...lo) + 0.003, s: Math.min(...la) - 0.002, n: Math.max(...la) + 0.002 }); if (!g) throw new Error('Brak modelu terenu w tym miejscu.');
-      TR.link = { a, b, res: TER.linkProfile(g, a, b, TR.mast, 2), src: g.src };
+    } else if (what === 'cov') {
+      TR.busy = 'Liczę zasięg RPT (10 km)…'; terUi();
+      const g = await TER.copGrid(p.lat, p.lon, 10000); if (!g) throw new Error('Brak wysokości terenu w tym miejscu (bez internetu i bez zapisanych kafelków).');
+      const c = TER.coverage(g, p.lat, p.lon, { hTx: TR.rpt, hRx: 1.5, rM: 10000 }); if (!c) throw new Error('Punkt poza modelem wysokości.');
+      TR.cov = { ...p, h: TR.rpt, pct: c.pct, eTx: c.eTx, cop: g.cop, ov: TER.coverageOverlay(g, c.cls) };
     }
     TR.err = '';
   } catch (e) { TR.err = e.message; }
   TR.busy = ''; terDraw(); terUi();
 }
-function profileSvg(res) {
-  if (!res) return '';
-  const w = 300, h = 110, pts = res.pts, zs = pts.flatMap((q) => [q.ground, q.line - q.f1 * 0.6, q.line + q.f1]), lo = Math.min(...zs), hi = Math.max(...zs), Y = (z) => h - 6 - ((z - lo) / Math.max(1, hi - lo)) * (h - 16), X = (d) => (d / res.D) * w;
-  const ground = `M0 ${h} ` + pts.map((q) => `L${X(q.d).toFixed(1)} ${Y(q.ground).toFixed(1)}`).join(' ') + ` L${w} ${h} Z`;
-  const fr = pts.map((q) => `${X(q.d).toFixed(1)},${Y(q.line + q.f1).toFixed(1)}`).join(' ') + ' ' + pts.slice().reverse().map((q) => `${X(q.d).toFixed(1)},${Y(q.line - q.f1).toFixed(1)}`).join(' ');
-  return `<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:${h}px;background:var(--bg);border:1px solid var(--bord);border-radius:8px" aria-label="Profil terenu"><path d="${ground}" fill="#3b4a3e"/><polygon points="${fr}" fill="${MK.cy}" fill-opacity=".12" stroke="${MK.cy}" stroke-width=".7"/><path d="M${X(0)} ${Y(pts[0].line)} L${w} ${Y(pts[pts.length - 1].line)}" stroke="${res.clear ? MK.gr : MK.rd}" stroke-width="2" stroke-dasharray="${res.clear ? '' : '6 4'}"/></svg>`;
-}
 function terSideHtml() {
   const busy = TR.busy ? 'disabled' : '', R = rules();
-  const pickBtn = (k, txt) => `<button class="btn small ${TR.pick === k || (k === 'linkA' && TR.pick === 'linkB') ? 'acc' : ''}" data-terpick="${k}" ${busy}>${TR.pick === k ? 'Dotknij mapy…' : k === 'linkA' && TR.pick === 'linkB' ? 'Dotknij drugiego punktu…' : txt}</button>`;
-  const lk = TR.link && TR.link.res, lkTxt = !lk ? '' : lk.clear ? `<div class="note-ok">Łączność bezpośrednia: czysto · ${fmtDist(lk.D)} · strefa Fresnela wolna w ${Math.min(100, Math.round(lk.worst ? lk.worst.ratio * 100 : 100))}%</div>`
-    : `<div class="attn" style="border-left-color:var(--sos)"><b>${lk.blocked ? 'Brak widoczności radiowej' : 'Łączność słaba — teren w strefie Fresnela'}</b><span>${fmtDist(lk.D)} · przeszkoda ${lk.worst ? Math.round(lk.worst.ground) + ' m n.p.m., ' + fmtDist(lk.worst.d) + ' od pierwszego punktu' : ''}. Przekaźnik na wzniesieniu między punktami pomoże.</span></div>`;
+  const pickBtn = (k, txt) => `<button class="btn small ${TR.pick === k ? 'acc' : ''}" data-terpick="${k}" ${busy}>${TR.pick === k ? 'Dotknij mapy…' : txt}</button>`;
+  const cv = TR.cov, car = carRptPos && carRptPos();
   return `<div class="sec">Teren</div>
     ${TR.busy ? `<div class="t13 muted">${esc(TR.busy)}</div>` : ''}${TR.err ? `<div class="t13 bad">${esc(TR.err)}</div>` : ''}
     <div class="card" style="padding:10px 12px"><div class="row between"><b>Zagrożenia terenu</b><label class="vischk"><input type="checkbox" id="terHaz" ${TR.haz ? 'checked' : ''}> na mapie</label></div>
@@ -3151,18 +3134,21 @@ function terSideHtml() {
       <div class="t12 muted">Zielone = widać z tego miejsca człowieka (promień 3 km). Pilot drona: skąd widzi BSP; obserwator: co widać z punktu.</div>
       <div class="row" style="gap:6px;flex-wrap:wrap">${pickBtn('vs', 'Wskaż punkt')}${TR.vs ? '<button class="btn small" data-terclr="vs">Ukryj</button>' : ''}</div>
       ${TR.vs ? `<div class="t13">Widać <b>${TR.vs.pct}%</b> terenu w promieniu 3 km (wysokość ${String(TR.vs.eye).replace('.', ',')} m).</div>` : ''}</div>
-    <div class="card" style="padding:10px 12px"><b>Łączność radiowa 869 MHz</b>
-      <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><span class="t12 muted">antena w pierwszym punkcie</span>${[2, 8, 15].map((v) => `<button class="chipsel ${TR.mast === v ? 'on' : ''}" data-termast="${v}">${v} m</button>`).join('')}</div>
-      <div class="row" style="gap:6px;flex-wrap:wrap">${pickBtn('linkA', 'Wskaż dwa punkty')}${TR.link ? '<button class="btn small" data-terclr="link">Ukryj</button>' : ''}</div>
-      ${lk ? profileSvg(lk) + lkTxt : '<div class="t12 muted">Profil terenu, krzywizna Ziemi i strefa Fresnela (60% wolnej = dobre łącze). Drugi punkt na 2 m.</div>'}</div>
+    <div class="card" style="padding:10px 12px"><b>Zasięg RPT 869 MHz</b>
+      <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><span class="t12 muted">antena RPT</span>${[3, 8, 15].map((v) => `<button class="chipsel ${TR.rpt === v ? 'on' : ''}" data-terrpt="${v}">${v} m</button>`).join('')}</div>
+      <div class="row" style="gap:6px;flex-wrap:wrap">${pickBtn('cov', 'Wskaż miejsce RPT')}${car ? `<button class="btn small" data-tercar ${busy}>RPT na wozie</button>` : ''}${cv ? '<button class="btn small" data-terclr="cov">Ukryj</button>' : ''}</div>
+      <div class="t12 muted"><span style="color:#00e676">■</span> jest — widoczność radiowa · <span style="color:#ffc400">■</span> słabo — przez przeszkodę · <span style="color:#ff2d2d">■</span> brak. Promień 10 km, radio ratownika na 1,5 m.</div>
+      ${cv ? `<div class="t13">Jest <b>${cv.pct.jest}%</b> · słabo <b>${cv.pct.slabo}%</b> · brak <b>${cv.pct.brak}%</b> obszaru · RPT ${Math.round(cv.eTx)} m n.p.m. + ${String(cv.h).replace('.', ',')} m</div>${cv.cop < 0.99 ? `<div class="t12 warn">${cv.cop > 0 ? 'Część obszaru' : 'Cały obszar'} bez modelu Copernicus — tam wysokość gruntu bez drzew i budynków, zasięg wyjdzie zbyt optymistyczny.</div>` : ''}` : ''}
+      <div class="t12 muted">Wysokość: Copernicus GLO-30 (z drzewami i budynkami, ok. 30 m), krzywizna Ziemi, strefa Fresnela, dyfrakcja na przeszkodzie, LoRa SF6. Szacunek — sprawdź w terenie.</div></div>
     <div class="t12 muted">Źródło: ${esc(TR.src || 'paczka „Teren” MeSAR (NMT GUGiK 12 m + BDOT10k) albo EU-DEM 30 m poza obszarem')}. To szacunki dla dowódcy.</div>`;
 }
 function terUi() { const el = $('tside'); if (!el) return; el.innerHTML = terSideHtml(); bindTer(el); }
 function bindTer(el) {
-  el.querySelectorAll('[data-terpick]').forEach((b) => (b.onclick = () => { const k = b.dataset.terpick; TR.pick = TR.pick === k || (k === 'linkA' && TR.pick === 'linkB') ? '' : k; terUi(); }));
+  el.querySelectorAll('[data-terpick]').forEach((b) => (b.onclick = () => { const k = b.dataset.terpick; TR.pick = TR.pick === k ? '' : k; terUi(); }));
   el.querySelectorAll('[data-terclr]').forEach((b) => (b.onclick = () => { TR[b.dataset.terclr] = null; terDraw(); terUi(); }));
   el.querySelectorAll('[data-tereye]').forEach((b) => (b.onclick = () => { TR.eye = +b.dataset.tereye; store.set('terEye', TR.eye); if (TR.vs) { TR.pick = 'vs'; terPick({ lat: TR.vs.lat, lng: TR.vs.lon }); } else terUi(); }));
-  el.querySelectorAll('[data-termast]').forEach((b) => (b.onclick = () => { TR.mast = +b.dataset.termast; store.set('terMast', TR.mast); if (TR.link && TR.link.b) { const bb = TR.link.b; TR.pick = 'linkB'; terPick({ lat: bb.lat, lng: bb.lon }); } else terUi(); }));
+  el.querySelectorAll('[data-terrpt]').forEach((b) => (b.onclick = () => { TR.rpt = +b.dataset.terrpt; store.set('terRpt', TR.rpt); if (TR.cov) { TR.pick = 'cov'; terPick({ lat: TR.cov.lat, lng: TR.cov.lon }); } else terUi(); }));
+  el.querySelectorAll('[data-tercar]').forEach((b) => (b.onclick = () => { const c = carRptPos(); if (!c) return; TR.pick = 'cov'; terPick({ lat: c.lat, lng: c.lon }); }));
   el.querySelectorAll('[data-teriso]').forEach((b) => (b.onclick = () => { TR.pick = 'iso'; terPick({ lat: A.action.baseLat, lng: A.action.baseLon }); }));
   const hz = el.querySelector('#terHaz'); if (hz) hz.onchange = () => { TR.haz = hz.checked; store.set('terHaz', TR.haz); if (TR.haz) terHazLoad(); else terDraw(); terUi(); };
 }

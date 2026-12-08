@@ -1,5 +1,5 @@
 """Teren (etapy 2–4): szacunek czasu pracy w panelu sektorów, „Podziel obszar na sektory”, panel „Teren” — zagrożenia,
-czas dojścia od wozu, widoczność z punktu, łącze radiowe z profilem. Model wysokości: podstawiony kafelek Terrarium (stok),
+czas dojścia od wozu, widoczność z punktu, zasięg RPT z punktu (Copernicus, 8.12.2026). Model wysokości: podstawiony kafelek Terrarium (stok),
 paczki MeSAR brak (manifest 404) — liczy się z samej wysokości. Na koniec lista „Wymaga uwagi” i brak błędów strony."""
 import http.server, threading, functools, os, io, re
 from PIL import Image
@@ -22,6 +22,8 @@ with sync_playwright() as p:
     c = b.new_page(viewport={'width': 1600, 'height': 900}); c.on('pageerror', lambda e: errs.append(str(e))); c.on('dialog', lambda d: d.accept())
     c.route('**/terrarium/**', lambda r: r.fulfill(status=200, body=PNG, headers={'content-type': 'image/png', 'access-control-allow-origin': '*'}))
     c.route('**/tiles/teren/**', lambda r: r.fulfill(status=404, body='nie'))
+    cop = []
+    c.route('**/tiles/cop/**', lambda r: (cop.append(r.request.url), r.fulfill(status=200, body=PNG, headers={'content-type': 'image/png', 'access-control-allow-origin': '*'})))
     c.add_init_script(INIT)
     c.goto('http://127.0.0.1:8823/index.html'); c.wait_for_timeout(600)
     c.click('#fullDemoBtn'); c.wait_for_timeout(9000)
@@ -49,11 +51,16 @@ with sync_playwright() as p:
     c.click('[data-terpick=vs]'); c.wait_for_timeout(200)
     m = c.locator('#map').bounding_box(); c.mouse.click(m['x'] + 500, m['y'] + 400)
     c.wait_for_function("/Widać/.test(document.querySelector('#tside').textContent)", timeout=30000)
-    c.click('[data-terpick=linkA]'); c.wait_for_timeout(200)
-    c.mouse.click(m['x'] + 300, m['y'] + 450); c.wait_for_timeout(300); c.mouse.click(m['x'] + 800, m['y'] + 350)
-    c.wait_for_function("document.querySelector('#tside svg[aria-label=\"Profil terenu\"]')", timeout=30000)
+    assert c.locator('[data-terpick=linkA]').count() == 0 and 'Łączność radiowa' not in c.locator('#tside').inner_text()   # stare łącze usunięte
+    c.click('[data-terrpt="3"]'); c.wait_for_timeout(200)
+    c.click('[data-terpick=cov]'); c.wait_for_timeout(200)
+    c.mouse.click(m['x'] + 500, m['y'] + 450)
+    c.wait_for_function("/Jest \\d+%/.test(document.querySelector('#tside').textContent)", timeout=30000)
     t = c.locator('#tside').inner_text()
-    assert ('czysto' in t) or ('Brak widoczności' in t) or ('słaba' in t), t
+    assert re.search(r'Jest \d+% · słabo \d+% · brak \d+%', t) and '+ 3 m' in t, t
+    assert cop and '/tiles/cop/12/' in cop[0], cop[:2]
+    assert 'bez modelu Copernicus' not in t, t   # kafelki z naszego serwera
+    assert c.locator('.terov').count() >= 3
     assert c.locator('#tside .bad').count() == 0, c.locator('#tside .bad').inner_text()
     c.screenshot(path=os.path.join(OUT, 'teren_panel.png'))
     # 1. Wymaga uwagi — na mapie zespołów

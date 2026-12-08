@@ -154,6 +154,13 @@ Kontrola po wdrożeniu: `https://api.mesar.pl/health`, `https://app.mesar.pl`, w
 - Aplikacja (mapa wektorowa i nowa mapa): źródło wysokości `mesar://…/tiles/nmt/{z}/{x}/{y}.png#fb=<Terrarium AWS>` — poza zbudowanymi województwami i na niskich przybliżeniach bierze Terrarium z AWS. Ustawienia → „Mapy na serwerze”: „Zbuduj” uruchamia razem BDOT10k i NMT; „Usuń” kasuje paczki wysokości województwa poza wspólnymi z innym zbudowanym województwem.
 
 
+## Wysokość Copernicus GLO-30 do zasięgu radiowego (od 8.12.2026)
+
+- Workflow **„Wysokość Copernicus na serwer”** (`.github/workflows/cop.yml`, ręcznie; pole „shards” = tylko wybrane paczki) → `tools/tiles/cop.py`: dla każdej paczki z8 nad Polską (56 paczek, prostokąt 14,07–24,15° E, 48,99–54,84° N) `gdalwarp` z plików COG na AWS (`https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N49_00_E019_00_DEM/…tif`, otwarte, bez klucza) do siatki z12 (≈ 24 m), kodowanie Terrarium PNG (0,1 m), paczka `tiles/cop/8-x-y.pmtiles` (z8–z12, ok. 30 MB, ok. 1 min) w R2 `mesar-tiles`. Wznawialne (pomija paczki, które serwer już ma).
+- Worker: warstwa `cop` w `server/src/tiles.js` (`/tiles/cop/{z}/{x}/{y}.png`, paczki z8 — inaczej niż reszta warstw, które mają paczki z12).
+- Copernicus GLO-30 to model **powierzchni** (DSM: korony drzew, budynki) — do zasięgu radiowego lepszy niż NMT GUGiK (goły grunt). Licencja Copernicus: dowolne użycie z podaniem źródła (© DLR e.V. 2010–2014, © Airbus Defence and Space GmbH 2014–2018, Copernicus).
+- Pierwsza paczka testowa 8.12.2026: `8-141-87` (Bielsko i Beskidy), 341 kafelków, 31 MB.
+
 ## Pełne zdjęcia znalezisk (od 4.12.2026)
 - Worker `mesar-api`: `POST/GET /ph?room=<64 hex>&id=<nr:seq>` — zaszyfrowane w telefonie (AES-GCM, klucz z klucza kanału), przechowywane w Durable Object pokoju akcji (`Room`, tabela SQLite `ph`), 48 h, maks. 300 na akcję, maks. 420 kB na zdjęcie. Bez R2. Klucz kanału nigdy nie trafia na serwer.
 
