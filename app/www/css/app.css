@@ -706,14 +706,17 @@ body.zc.phfull .phstat { display: none !important; }
 /* ---------- wygląd lekki (8.12.2026, wariant A — docs/makiety/lekki/A.png): dowódca na ekranie od 1440 px ----------
  * Jedna listwa 48 px (nazwa akcji · menu z podkreśleniem · stan i przyciski-ikony), węższa listwa z boku (64 px),
  * cieńsze linie (1 px), lżejsze karty i przyciski narzędzi. Kolory bez zmian. */
-.dhead.lk { height: 48px; padding: 0 14px; gap: 18px; border-bottom: 1px solid var(--bord); flex-wrap: nowrap; }
-.dhead.lk .lkl { gap: 10px; min-width: 0; flex: 0 1 auto; align-items: baseline; }
+.dhead.lk { height: 48px; padding: 0 14px; gap: 16px; border-bottom: 1px solid var(--bord); display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr); align-items: center; }
+.dhead.lk .lkl { gap: 10px; min-width: 0; overflow: hidden; flex-wrap: nowrap; align-items: baseline; }
+.dhead.lk .lkl > :not(.ppick) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dhead.lk .stbar > span[hidden] { display: none; }
+.dhead.lk > #alarmBar { grid-column: 1 / -1; }
 .dhead.lk h1 { font-size: 16px; font-weight: 700; }
 .dhead.lk .actname { font-size: 16px; }
 .dhead.lk .dtabs { border: 0; padding: 0; gap: 0; height: 48px; align-self: stretch; overflow: visible; flex: none; }
 .dhead.lk .dtabs button { min-height: 0; height: 48px; padding: 0 11px; border: 0; border-radius: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font-weight: 600; font-size: 14px; }
 .dhead.lk .dtabs button.on { background: none; color: var(--text); border-bottom-color: var(--acc); }
-.dhead.lk .lkr { margin-left: auto; gap: 6px; flex-wrap: nowrap; align-items: center; }
+.dhead.lk .lkr { justify-self: end; gap: 6px; flex-wrap: nowrap; align-items: center; }
 .dhead.lk .stbar { margin-left: 0; gap: 4px; }
 .dhead.lk .stbar > span { padding: 4px 8px; font-size: 11.5px; background: none; }
 .dhead.lk .chip { padding: 4px 8px; font-size: 11px; }
@@ -724,7 +727,6 @@ body.zc.phfull .phstat { display: none !important; }
 .dhead.lk .btn.small { min-height: 32px !important; padding: 0 11px; border-radius: 8px; font-size: 12.5px; }
 .dhead.lk #apelBtn { padding: 0 16px; font-weight: 800; }
 .dhead.lk .lkb { position: absolute; top: 0; right: -2px; margin: 0; min-width: 16px; padding: 0 4px; line-height: 16px; font-size: 10px; }
-@media (max-width: 1760px) { .dhead.lk .stbar { display: none; } }
 body.lekki .rail { width: 64px; padding: 10px 6px; border-right: 1px solid var(--bord); background: transparent; gap: 6px; }
 body.lekki .rail button { min-height: 52px; font-size: 10px; font-weight: 600; border-radius: 10px; }
 body.lekki .rail button svg { width: 20px; height: 20px; }
@@ -738,3 +740,4 @@ body.lekki .mtools .btn { min-height: 32px; padding: 0 11px; border-radius: 8px;
 .dhead.lk .btn { white-space: nowrap; }
 .dhead.lk .ppick { margin-left: 4px; flex: 0 1 auto; }
 .dhead.lk .ppick .btn { min-height: 30px !important; padding: 0 10px; font-size: 12.5px; }
+@media (max-width: 1700px) { .dhead.lk .dtabs button { padding: 0 8px; font-size: 13.5px; } .dhead.lk { gap: 10px; } }

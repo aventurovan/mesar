@@ -158,7 +158,8 @@ Zakładki dowódcy mieszczą się bez przewijania strony na laptopie 1920×1080 
 
 ## Lekki układ dowódcy — wariant A (≥ 1440 px, 8.12.2026, makieta `docs/makiety/lekki/A.png`)
 - Na ekranach od 1440 px szerokości nagłówek to jeden pasek 48 px: nazwa akcji (lub wybór pulpitu na Pulpicie) · zakładki z podkreśleniem · ikony (czat z licznikiem, motyw, skróty, ekran sztabu) · „Edytuj układ” · zębatka · SF9/SF6 · Apel.
-- Kafelki stanu (czas akcji, zachód, w terenie) są w pasku tylko poza Pulpitem — na Pulpicie mają własne okna.
+- Zakładki stoją zawsze na środku ekranu (siatka 1fr · auto · 1fr), więc nie przesuwają się przy zmianie zakładki ani długości nazwy akcji; długa nazwa skraca się wielokropkiem.
+- Kafelki stanu (czas akcji, zachód, pogoda, w terenie) są w pasku tylko poza Pulpitem i tylko te, które się mieszczą — chowane od lewej (`lkFit()`). Poniżej 1700 px zakładki są ciaśniejsze, a „Edytuj układ” ma napis „Układ”.
 - Lewa listwa mapy węższa (64 px), cieńsze ramki, przyciski narzędzi 32 px; pasek stanu mapy ukryty poniżej 1760 px.
 - Poniżej 1440 px zostaje dotychczasowy układ dwuwierszowy, poniżej 900 px — dowódca na telefonie. Klasa `body.lekki`, nagłówek `.dhead.lk`; nazwy klas i `data-` bez zmian, więc testy i skróty działają jak wcześniej. Zmiana szerokości okna przełącza układ od razu (bez przeładowania).
 

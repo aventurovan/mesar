@@ -1882,7 +1882,15 @@ const mapTools = () => `<button id="railHide" class="phandle" aria-label="${pane
 const PH = () => me.isCmd && innerWidth < 900;
 /* wygląd „lekki” (8.12.2026, makieta docs/makiety/lekki/A): jedna listwa 48 px z nazwą akcji, menu i przyciskami — dowódca na szerokim ekranie */
 const LK = () => me.isCmd && innerWidth >= 1440;
-let lkWas = null; addEventListener('resize', () => { if (!PH() && LK() !== lkWas && typeof render === 'function') render(true); });
+let lkWas = null; addEventListener('resize', () => { if (!PH() && LK() !== lkWas && typeof render === 'function') render(true); else if (lkWas) lkFit(); });
+// Lekki pasek: zakładki na środku ekranu; gdy prawa strona się nie mieści, chowamy kafelki stanu.
+function lkFit() {
+  const h = document.querySelector('.dhead.lk'); if (!h) return;
+  const t = h.querySelector('.dtabs'), r = h.querySelector('.lkr'); if (!t || !r) return;
+  const pills = [...h.querySelectorAll('.stbar > span')]; pills.forEach((x) => { x.hidden = false; });
+  const half = (h.clientWidth - t.offsetWidth) / 2 - 32;
+  for (const x of pills) { if (r.scrollWidth <= half) break; x.hidden = true; }   // od lewej: czas akcji (jest też obok nazwy na mapie), zachód, pogoda, w terenie
+}
 let phFull = false;
 const mtActive = () => !!(drawPts || linePts || measPts || pointMode || tropMode || celAdd || areaPts);
 function phStatHtml() {
@@ -2032,7 +2040,7 @@ function dHeader() {
   const name = `<h1>${act ? `<button class="actname" id="actRename" title="Zmień nazwę akcji" aria-label="Zmień nazwę akcji: ${esc(act.name)}">${esc(act.name)} <span aria-hidden="true">✎</span></button>` : '[Nazwa akcji]'}</h1>`;
   const tabs = DTABS.map(([k, n]) => `<button data-go="${k}" class="${dtab === k || (k === '@mapa' && MAPTABS.includes(dtab)) ? 'on' : ''}">${n}${k === 'dziennik' ? ` <span class="badge ${logUnacked() ? '' : 'hidden'}" data-railb="dziennik">${logUnacked()}</span>` : ''}</button>`).join('');
   const keys = innerWidth >= 900 && keysOn() ? '<button class="ibtn" id="keysBtn" aria-label="Skróty klawiszowe" title="Skróty klawiszowe (?)" style="font-weight:800;font-size:18px">?</button>' : '';
-  const tail = `${pHead() ? `<button class="btn small ${pEdit ? 'acc' : ''}" id="pEditBtn" style="min-height:44px">${pEdit ? 'Gotowe' : 'Edytuj układ'}</button>` : ''}${PH() && deskView() ? '<button class="btn small acc" id="phViewBtn" style="min-height:44px">Widok telefonu</button>' : ''}`;
+  const tail = `${pHead() ? `<button class="btn small ${pEdit ? 'acc' : ''}" id="pEditBtn" style="min-height:44px">${pEdit ? 'Gotowe' : LK() && innerWidth < 1700 ? 'Układ' : 'Edytuj układ'}</button>` : ''}${PH() && deskView() ? '<button class="btn small acc" id="phViewBtn" style="min-height:44px">Widok telefonu</button>' : ''}`;
   if (LK()) {   // jedna listwa: nazwa · menu · stan i przyciski
     return `<div class="dhead lk"><div class="row lkl">${name}${pHead() ? pChips() : `<span class="t12 muted" style="white-space:nowrap">${sub}</span>`}</div>
       <div class="dtabs">${tabs}</div>
@@ -4680,7 +4688,7 @@ function render(force) {
   if (zDraw && (me.isCmd ? dtab : screen) !== 'mapa') zDrawStop();
   document.body.classList.toggle('zc', ZC()); document.body.classList.toggle('zr', ZR());
   document.body.classList.toggle('cmdph', PH()); document.body.classList.toggle('phfull', PH() && phFull);
-  lkWas = LK(); document.body.classList.toggle('lekki', lkWas);
+  lkWas = LK(); document.body.classList.toggle('lekki', lkWas); if (lkWas) requestAnimationFrame(lkFit);
   applyTheme(); renderTabs();
   if (chatOpen && !A.action) { chatOpen = false; renderChat(); }
   if (!!A.mySos !== sosShown || A.mySos) { sosShown = !!A.mySos; renderSos(); }
