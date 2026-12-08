@@ -143,38 +143,32 @@ def wfs_fetch(layer, bb, out, page=5000):
     m = re.search(rb'numberOfFeatures="(\d+)"', h or b'')
     total = int(m.group(1)) if m else 0
     if not total: return 0
-    n = 0; skipped = []
+    # 8.12.2026: porcja, w której jest choć jedno „psujące” wydzielenie, zawsze daje urwany JSON (RDLP Kraków: 25 tys. z 36 tys.
+    # odpadało niezależnie od obciążenia). Zła porcja jest dzielona na pół aż do pojedynczych obiektów — pomijamy tylko te, które psują.
+    n = 0; bad = []; shown = [0]
+    def page_at(st, cnt):
+        b = get({**base, 'outputFormat': 'application/json', 'maxFeatures': cnt, 'startIndex': st, 'sortBy': 'a_i_num'})
+        try: return json.loads(b or b'').get('features', [])
+        except ValueError:
+            if shown[0] < 3:
+                shown[0] += 1; print(f'  {layer}: zła odpowiedź od {st} (×{cnt}): …{(b or b"")[-300:]!r}', file=sys.stderr, flush=True)
+            return None
+    def fetch(st, cnt, f):
+        feats = page_at(st, cnt)
+        if feats is None and cnt == page:   # cała porcja: może chwilowe przeciążenie — jedna powtórka po przerwie
+            time.sleep(60); feats = page_at(st, cnt)
+        if feats is not None:
+            for ft in feats: f.write(json.dumps(ft, ensure_ascii=False) + '\n')
+            return len(feats)
+        if cnt == 1 or len(bad) > 300:   # pojedynczy zły obiekt (albo serwer w ogóle nie działa — nie dzielimy w nieskończoność)
+            bad.append((st, cnt)); return 0
+        h = cnt // 2
+        return fetch(st, h, f) + fetch(st + h, cnt - h, f)
     with open(out, 'w') as f:
         for start in range(0, total, page):
-            # serwer BDL pod obciążeniem (kilka województw naraz) potrafi oddać pustą lub urwaną odpowiedź — ponawiamy, mniejszymi porcjami
-            feats = None
-            for k in range(4):
-                sz = page if k < 2 else page // 5
-                got = []
-                for st in range(start, start + page, sz):
-                    b = get({**base, 'outputFormat': 'application/json', 'maxFeatures': sz, 'startIndex': st, 'sortBy': 'a_i_num'})
-                    try: got += json.loads(b or b'').get('features', [])
-                    except ValueError: got = None; break
-                if got is not None: feats = got; break
-                print(f'  {layer}: zła odpowiedź od {start} ({k + 1}/4)', file=sys.stderr, flush=True); time.sleep(30 * (k + 1))
-            if feats is None: print(f'  {layer}: odkładam {page} obiektów od {start}', file=sys.stderr, flush=True); skipped.append(start); continue
-            for ft in feats:
-                f.write(json.dumps(ft, ensure_ascii=False) + '\n'); n += 1
-        # druga runda dla odłożonych porcji: serwer BDL bywa przeciążony, gdy kilka województw pobiera naraz — czekamy dłużej (7.12.2026)
-        for rnd, wait in enumerate((180, 420, 900), 1):
-            if not skipped: break
-            print(f'  {layer}: {len(skipped)} porcji odłożonych — czekam {wait} s (runda {rnd}/3)', file=sys.stderr, flush=True); time.sleep(wait)
-            left = []
-            for start in skipped:
-                got = []
-                for st in range(start, start + page, page // 5):
-                    b = get({**base, 'outputFormat': 'application/json', 'maxFeatures': page // 5, 'startIndex': st, 'sortBy': 'a_i_num'})
-                    try: got += json.loads(b or b'').get('features', [])
-                    except ValueError: got = None; break
-                if got is None: left.append(start); continue
-                for ft in got:
-                    f.write(json.dumps(ft, ensure_ascii=False) + '\n'); n += 1
-            skipped = left
+            got = fetch(start, min(page, total - start), f); n += got
+            if got < min(page, total - start): print(f'  {layer}: od {start}: {got} z {min(page, total - start)}', file=sys.stderr, flush=True)
+    if bad: print(f'  {layer}: pominięte (początek, ile): {bad[:30]}{" …" if len(bad) > 30 else ""}', file=sys.stderr, flush=True)
     missing[layer] = max(0, total - n)
     if missing[layer]: print(f'::warning::{layer}: brakuje {missing[layer]} z {total} wydzieleń (serwer BDL nie oddał danych)', flush=True)
     print(f'  {layer}: {n}/{total}', flush=True)
