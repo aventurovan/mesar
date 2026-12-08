@@ -166,6 +166,9 @@ Zakładki dowódcy mieszczą się bez przewijania strony na laptopie 1920×1080 
 ## Nakładki terenu na mapie MapLibre — poprawka czarnego kwadratu (8.12.2026)
 - Zasięg RPT, czas dojścia i widoczność rysują się jako obraz na mapie. MapLibre rysuje obraz o bokach 2ⁿ (np. 512×512) filtrem z mipmapami, których dla obrazu nie tworzy — tekstura jest „niekompletna” i wychodzi czarny prostokąt zasłaniający podkład. `glmap.js` `_image` poszerza taki obraz o 1 px przed dodaniem. Test: `app/tests/nakladka_gl_test.py`.
 
+## Czas dojścia — legenda (8.12.2026)
+- Pod przyciskami: trzy kwadraty z powierzchnią pasm (do 15 / 30 / 60 min, km²) i krótkie objaśnienie. Pasma mają jaśniejsze krawędzie (granica 15/30/60 min), wypełnienie mocniejsze niż wcześniej (ten sam kolor cyjan).
+
 ## Meldunek głosem (ratownik, 3.12.2026)
 
 Meldunek → **🎤 MELDUNEK GŁOSEM**: dotknij i mów, tekst pojawia się na żywo i można go poprawić. Rodzaj rozpoznawany po słowach (ślad/przedmiot, wsparcie, niedostępne, sektor zakończony, wezwij, bateria, wiadomość; „odnaleźliśmy…” → ODNALEZIONO z mocnym potwierdzeniem), można go zmienić ręcznie. Wysyłka: radiem zwykły MELDUNEK z rodzajem, pozycją i pierwszymi 12 znakami (tyle mieści ramka), a pełny tekst z pozycją internetem do dowódcy w czacie (bez sieci — kolejka). Rozpoznawanie: w aplikacji Android/iOS wtyczka `@capacitor-community/speech-recognition` (działa bez internetu, gdy telefon ma polski pakiet mowy offline — Android: Ustawienia → Google → Mowa → pakiety offline; iOS: dyktowanie na urządzeniu), w przeglądarce Web Speech API (Chrome zwykle potrzebuje internetu). Uprawnienia: `RECORD_AUDIO` + `<queries>` usługi rozpoznawania (Android), `NSSpeechRecognitionUsageDescription` i `NSMicrophoneUsageDescription` (iOS) — **wymaga nowej wersji APK/IPA**. Kod: `app/www/js/voice.js`. Test: `app/tests/glos_e2e.py` (atrapa rozpoznawania).

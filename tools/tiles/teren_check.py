@@ -10,8 +10,8 @@ man = json.loads(get(a.url + '/manifest.json')); T = {}
 for k in man['tiles']:
     b = get(f'{a.url}/{k}.bin')
     if b[:4] != b'MST1': print(k, 'ZŁY NAGŁÓWEK', b[:8]); continue
-    e = np.frombuffer(b[16:16 + N * N * 2], '<i2').reshape(N, N).astype(np.float32); e[e == -32768] = np.nan; T[k] = e / 10
-    print(f'{k}: {np.nanmin(T[k]):.1f}–{np.nanmax(T[k]):.1f} m, braki {np.isnan(T[k]).mean() * 100:.1f}%', flush=True)
+    e = np.frombuffer(b[16:16 + N * N * 2], '<i2').reshape(N, N).astype(np.float32); e[(e == -32768) | (e <= 0)] = np.nan; T[k] = e / 10
+    print(f'{k}: {np.nanmin(T[k]) if not np.isnan(T[k]).all() else 0:.1f}–{np.nanmax(T[k]) if not np.isnan(T[k]).all() else 0:.1f} m, braki (w tym 0 m) {np.isnan(T[k]).mean() * 100:.1f}%', flush=True)
 for k, e in T.items():
     x, y = map(int, k.split('_'))
     for nk, a_, b_ in ((f'{x + 1}_{y}', e[:, -1], None), (f'{x}_{y + 1}', e[-1, :], None)):

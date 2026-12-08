@@ -49,12 +49,12 @@ with sync_playwright() as p:
     c.check('#terHaz'); c.wait_for_function("document.querySelectorAll('.terov').length >= 1", timeout=30000)
     c.click('[data-teriso=base]'); c.wait_for_function("document.querySelectorAll('.terov').length >= 2", timeout=30000)
     c.click('[data-terpick=vs]'); c.wait_for_timeout(200)
-    m = c.locator('#map').bounding_box(); c.mouse.click(m['x'] + 500, m['y'] + 400)
+    m = c.locator('#map').bounding_box(); c.mouse.click(m['x'] + 90, m['y'] + m['height'] - 120)   # lewy dół mapy — z dala od znaczników i paska alarmów
     c.wait_for_function("/Widać/.test(document.querySelector('#tside').textContent)", timeout=30000)
     assert c.locator('[data-terpick=linkA]').count() == 0 and 'Łączność radiowa' not in c.locator('#tside').inner_text()   # stare łącze usunięte
     c.click('[data-terrpt="3"]'); c.wait_for_timeout(200)
     c.click('[data-terpick=cov]'); c.wait_for_timeout(200)
-    c.mouse.click(m['x'] + 500, m['y'] + 450)
+    c.mouse.click(m['x'] + 120, m['y'] + m['height'] - 90)
     c.wait_for_function("/Jest \\d+%/.test(document.querySelector('#tside').textContent)", timeout=30000)
     t = c.locator('#tside').inner_text()
     assert re.search(r'Jest \d+% · słabo \d+% · na granicy \d+% · brak \d+%', t) and '+ 3 m' in t, t

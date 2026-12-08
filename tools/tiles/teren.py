@@ -119,13 +119,32 @@ def rasterize(gpkg, order, cls, ext, w, h, tmp):
     Image.MAX_IMAGE_PIXELS = None
     return np.array(Image.open(ras), dtype=np.uint8)
 
-def dem(ext, w, h, cov, tmp):
-    out = os.path.join(tmp, 'dem.tif'); svc = os.path.join(tmp, 'nmt-wcs.xml')
+def dem_part(ext, w, h, cov, tmp, tag):
+    out = os.path.join(tmp, f'dem-{tag}.tif'); svc = os.path.join(tmp, 'nmt-wcs.xml')
     open(svc, 'w').write(f'<WCS_GDAL><ServiceURL>{WCS}?</ServiceURL><CoverageName>{cov}</CoverageName><Timeout>600</Timeout><BlockXSize>1024</BlockXSize><BlockYSize>1024</BlockYSize></WCS_GDAL>')
-    run(['gdalwarp', '-q', '-overwrite', '-t_srs', 'EPSG:3857', '-te', *map(str, ext), '-ts', str(w), str(h), '-r', 'average', '-ot', 'Float32', '-of', 'GTiff', '-co', 'COMPRESS=NONE', '-dstnodata', '-9999',
+    # -srcnodata 0: usługa GUGiK oddaje 0 tam, gdzie blok nie dotarł — bez tego dziury szły do paczki jako teren na 0 m
+    run(['gdalwarp', '-q', '-overwrite', '-t_srs', 'EPSG:3857', '-te', *map(str, ext), '-ts', str(w), str(h), '-r', 'average', '-ot', 'Float32', '-of', 'GTiff', '-co', 'COMPRESS=NONE', '-srcnodata', '0', '-dstnodata', '-9999',
          '--config', 'GDAL_HTTP_TIMEOUT', '600', '-wm', '1024', '--config', 'GDAL_HTTP_MAX_RETRY', '5', '--config', 'GDAL_HTTP_RETRY_DELAY', '10', svc, out], tries=3)
     Image.MAX_IMAGE_PIXELS = None
-    return np.array(Image.open(out), dtype=np.float32)
+    a = np.array(Image.open(out), dtype=np.float32); os.remove(out)
+    a[(a <= 0) | (a > 3000)] = np.nan
+    return a
+
+def dem(shards, x0, y0, W, Hh, cov, tmp):
+    """wysokość kafelek po kafelku (512 × 512), z powtórką, gdy usługa odda dziury; zostałe dziury → −32768 (aplikacja łata je EU-DEM)"""
+    E = np.full((Hh, W), np.nan, np.float32); bad = []
+    for sx, sy in shards:
+        minx, miny, maxx, maxy = H.tile_bounds_3857(sx, sy, H.SHARD)
+        for t in range(4):
+            a = dem_part((minx, miny, maxx, maxy), N, N, cov, tmp, f'{sx}_{sy}'); miss = float(np.isnan(a).mean())
+            if miss < 0.001: break
+            print(f'  {sx}_{sy}: braki {miss * 100:.1f}% — ponawiam ({t + 1}/4)', file=sys.stderr, flush=True); time.sleep(20)
+        j, i = (sy - y0) * N, (sx - x0) * N
+        E[j:j + N, i:i + N] = np.where(np.isnan(a), E[j:j + N, i:i + N], a)
+        print(f'NMT {sx}_{sy}: {np.nanmin(a) if not np.isnan(a).all() else 0:.0f}–{np.nanmax(a) if not np.isnan(a).all() else 0:.0f} m, braki {miss * 100:.1f}%', flush=True)
+        if miss >= 0.001: bad.append(f'{sx}_{sy} ({miss * 100:.1f}%)')
+    if bad: print('UWAGA: dziury w NMT po powtórkach: ' + ', '.join(bad), flush=True)
+    return E
 
 def barriers(gpkg, tmp):
     gj = os.path.join(tmp, 'lin.geojson')
@@ -157,7 +176,7 @@ def main():
         cover = rasterize(gpkg, order, cls, ext, W, Hh, tmp)
         lines = barriers(gpkg, tmp)
     print('pokrycie (udział klas):', {int(k): round(float(v) / cover.size * 100, 1) for k, v in zip(*np.unique(cover, return_counts=True))}, flush=True)
-    E = dem(ext, W, Hh, a.coverage, tmp)
+    E = dem(shards, x0, y0, W, Hh, a.coverage, tmp)
     elev = np.where(np.isfinite(E) & (E > -100) & (E < 3000), np.round(E * 10), -32768).astype('<i2')
     print(f'wysokość: {np.nanmin(np.where(elev > -32768, elev, np.nan)) / 10:.0f}–{np.nanmax(np.where(elev > -32768, elev, np.nan)) / 10:.0f} m', flush=True)
     def put(name, path):

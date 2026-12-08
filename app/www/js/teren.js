@@ -53,7 +53,7 @@ async function fromServer(x, y) {
   const dv = new DataView(buf);
   if (String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3)) !== 'MST1') return null;
   const e16 = new Int16Array(buf.slice(16, 16 + N * N * 2)), elev = new Float32Array(N * N);
-  for (let i = 0; i < elev.length; i++) elev[i] = e16[i] === -32768 ? NaN : e16[i] / 10;
+  for (let i = 0; i < elev.length; i++) elev[i] = e16[i] === -32768 || e16[i] <= 0 ? NaN : e16[i] / 10;   // 0 m = dziura po usłudze WCS GUGiK (w obszarze grupy nie ma terenu na 0 m)
   return { elev, cover: new Uint8Array(buf.slice(16 + N * N * 2, 16 + N * N * 3)), src: 'MeSAR (NMT GUGiK + BDOT10k)' };
 }
 async function fromTerrarium(x, y) {
@@ -63,7 +63,7 @@ async function fromTerrarium(x, y) {
     const E = await demTile(Z, x * 2 + i, y * 2 + j); if (!E) continue; any = true;
     for (let r = 0; r < 256; r++) elev.set(E.subarray(r * 256, r * 256 + 256), (j * 256 + r) * N + i * 256);
   }
-  return any ? { elev, cover: new Uint8Array(N * N).fill(UNKNOWN), src: 'EU-DEM ok. 30 m (bez pokrycia terenu)' } : null;
+  return any ? { elev, patch: new Uint8Array(N * N).fill(1), cover: new Uint8Array(N * N).fill(UNKNOWN), src: 'EU-DEM ok. 30 m (bez pokrycia terenu)' } : null;
 }
 export function shard(x, y) {
   const k = x + '_' + y;
@@ -71,7 +71,13 @@ export function shard(x, y) {
     shards.set(k, (async () => {
       const man = await manifest();
       const s = man && man.tiles && man.tiles.includes(k) ? await fromServer(x, y) : null;
-      return s || (await fromTerrarium(x, y));
+      if (!s) return await fromTerrarium(x, y);
+      let holes = 0; for (let i = 0; i < s.elev.length; i++) if (Number.isNaN(s.elev[i])) holes++;
+      if (holes) {   // dziury w paczce MeSAR łatane wysokością EU-DEM — inaczej widoczność i zasięg urywają się na krawędzi dziury
+        const t = await fromTerrarium(x, y);
+        if (t) { s.patch = new Uint8Array(s.elev.length); for (let i = 0; i < s.elev.length; i++) if (Number.isNaN(s.elev[i])) { s.elev[i] = t.elev[i]; s.patch[i] = 1; } if (holes > s.elev.length * 0.02) s.src += ' + EU-DEM (łaty)'; }
+      }
+      return s;
     })().catch(() => null));
     if (shards.size > 60) shards.delete(shards.keys().next().value);
   }
@@ -86,15 +92,15 @@ export async function grid(b, maxShards = 30) {
   if (nx * ny > maxShards) throw new Error('Za duży obszar — przybliż albo zmniejsz zasięg.');
   const parts = await Promise.all([...Array(nx * ny)].map((_, k) => shard(sx0 + (k % nx), sy0 + Math.floor(k / nx))));
   if (!parts.some(Boolean)) return null;
-  const W = nx * N, H = ny * N, elev = new Float32Array(W * H).fill(NaN), cover = new Uint8Array(W * H).fill(UNKNOWN);
+  const W = nx * N, H = ny * N, elev = new Float32Array(W * H).fill(NaN), cover = new Uint8Array(W * H).fill(UNKNOWN), patch = new Uint8Array(W * H);
   const srcs = new Set();
   parts.forEach((p, k) => {
     if (!p) return; srcs.add(p.src);
     const ox = (k % nx) * N, oy = Math.floor(k / nx) * N;
-    for (let r = 0; r < N; r++) { elev.set(p.elev.subarray(r * N, r * N + N), (oy + r) * W + ox); cover.set(p.cover.subarray(r * N, r * N + N), (oy + r) * W + ox); }
+    for (let r = 0; r < N; r++) { elev.set(p.elev.subarray(r * N, r * N + N), (oy + r) * W + ox); cover.set(p.cover.subarray(r * N, r * N + N), (oy + r) * W + ox); if (p.patch) patch.set(p.patch.subarray(r * N, r * N + N), (oy + r) * W + ox); }
   });
   const lat = (b.n + b.s) / 2;
-  return { px0: sx0 * N, py0: sy0 * N, W, H, elev, cover, m: mpp(lat), src: [...srcs].join(' + '), hasCover: cover.some((c) => c !== UNKNOWN) };
+  return { px0: sx0 * N, py0: sy0 * N, W, H, elev, cover, patch, m: mpp(lat), src: [...srcs].join(' + '), hasCover: cover.some((c) => c !== UNKNOWN) };
 }
 export const boxAround = (lat, lon, rM) => { const dLat = rM / 111320, dLon = rM / (111320 * Math.cos(lat * rad)); return { w: lon - dLon, e: lon + dLon, s: lat - dLat, n: lat + dLat }; };
 export const idxOf = (g, lat, lon) => { const [x, y] = llToPx(lat, lon), i = Math.floor(x - g.px0), j = Math.floor(y - g.py0); return i < 0 || j < 0 || i >= g.W || j >= g.H ? -1 : j * g.W + i; };
@@ -103,6 +109,7 @@ export const idxOf = (g, lat, lon) => { const [x, y] = llToPx(lat, lon), i = Mat
 export function slopeAt(g, i, j) {
   const W = g.W, E = g.elev, c = E[j * W + i];
   if (Number.isNaN(c) || i < 1 || j < 1 || i >= W - 1 || j >= g.H - 1) return 0;
+  const P = g.patch, pk = j * W + i; if (P && (P[pk] !== P[pk - 1] || P[pk] !== P[pk + 1] || P[pk] !== P[pk - W] || P[pk] !== P[pk + W])) return 0;   // styk NMT z łatą EU-DEM — nie fałszywy uskok
   const dx = (E[j * W + i + 1] - E[j * W + i - 1]) / (2 * g.m), dy = (E[(j + 1) * W + i] - E[(j - 1) * W + i]) / (2 * g.m);
   const s = Math.atan(Math.hypot(dx || 0, dy || 0)) / rad;
   return Number.isFinite(s) ? s : 0;

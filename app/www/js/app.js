@@ -3122,7 +3122,10 @@ async function terPick(ll) {
     if (what === 'iso') {
       const g = await TER.grid(TER.boxAround(p.lat, p.lon, 4500)); if (!g) throw new Error('Brak modelu terenu w tym miejscu.');
       const T = TER.travelTime(g, p.lat, p.lon, 60); if (!T) throw new Error('Punkt poza modelem terenu.');
-      TR.iso = { ...p, ov: TER.overlay(g, (k) => (T[k] <= 15 ? [0, 229, 255, 95] : T[k] <= 30 ? [0, 229, 255, 55] : T[k] <= 60 ? [0, 229, 255, 26] : null)), src: g.src, cover: g.hasCover };
+      const band = (k) => (T[k] <= 15 ? 1 : T[k] <= 30 ? 2 : T[k] <= 60 ? 3 : 0), ISO = [null, [0, 229, 255, 120], [0, 229, 255, 60], [0, 229, 255, 22]];
+      const edge = (k) => { const b = band(k), i = k % g.W; return b && ((i + 1 < g.W && band(k + 1) !== b) || (i > 0 && band(k - 1) !== b) || band(k + g.W) !== b || band(k - g.W) !== b); };
+      const km2 = [0, 0, 0, 0]; for (let k = 0; k < T.length; k++) km2[band(k)] += (g.m * g.m) / 1e6;
+      TR.iso = { ...p, ov: TER.overlay(g, (k) => (edge(k) ? [0, 229, 255, 235] : ISO[band(k)])), src: g.src, cover: g.hasCover, km2: [km2[1], km2[1] + km2[2], km2[1] + km2[2] + km2[3]] };
     } else if (what === 'vs') {
       const g = await TER.grid(TER.boxAround(p.lat, p.lon, 3200)); if (!g) throw new Error('Brak modelu terenu w tym miejscu.');
       const v = TER.viewshed(g, p.lat, p.lon, TR.eye, 1.7, 3000); if (!v) throw new Error('Punkt poza modelem terenu.');
@@ -3149,6 +3152,8 @@ function terSideHtml() {
     <div class="card" style="padding:10px 12px"><b>Czas dojścia ratowników</b>
       <div class="t12 muted">Pieszo z wybranego punktu: 15 / 30 / 60 min. Prędkość z nachylenia (funkcja Toblera) i rodzaju terenu. To czas ratownika, nie model zaginionego.</div>
       <div class="row" style="gap:6px;flex-wrap:wrap">${pickBtn('iso', 'Wskaż punkt startu')}${A.action ? `<button class="btn small" data-teriso="base" ${busy}>Od bazy</button>` : ''}${TR.iso ? '<button class="btn small" data-terclr="iso">Ukryj</button>' : ''}</div>
+      ${TR.iso ? `<div class="t12 row" style="gap:10px;flex-wrap:wrap;align-items:center">${[['15', 0.47], ['30', 0.24], ['60', 0.09]].map(([m, a], i) => `<span class="row" style="gap:5px;align-items:center"><span style="width:14px;height:14px;border-radius:3px;border:1.5px solid rgb(0,229,255);background:rgba(0,229,255,${a})"></span>do ${m} min${TR.iso.km2 ? ` · ${TR.iso.km2[i].toFixed(1).replace('.', ',')} km²` : ''}</span>`).join('')}</div>
+      <div class="t12 muted">Najjaśniej — dokąd ratownik dojdzie pieszo w 15 min od punktu; ciemniej — w 30 i 60 min. Jasna linia to granica pasma. Ciemne plamy wewnątrz = woda, strome stoki lub gęsty teren (wolniej).</div>` : ''}
       ${TR.iso && !TR.iso.cover ? '<div class="t12 warn">Bez pokrycia terenu (poza obszarem paczki MeSAR) — czas liczony tylko ze stoków.</div>' : ''}</div>
     <div class="card" style="padding:10px 12px"><b>Widoczność z punktu</b>
       <div class="row" style="gap:6px;flex-wrap:wrap">${EYES.map(([v, n]) => `<button class="chipsel ${TR.eye === v ? 'on' : ''}" data-tereye="${v}">${n}</button>`).join('')}</div>
