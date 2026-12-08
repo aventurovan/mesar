@@ -1880,6 +1880,9 @@ const mapTools = () => `<button id="railHide" class="phandle" aria-label="${pane
 /* ---------- telefon dowódcy (< 900 px, makieta K1): na mapie tylko „Narzędzia”, warstwy, kompas i przybliżanie; reszta w menu od dołu;
  * „Pełna mapa” chowa listy pod mapą. Przyciski z menu klikają te same (ukryte) przyciski paska narzędzi — jedna logika dla obu układów. */
 const PH = () => me.isCmd && innerWidth < 900;
+/* wygląd „lekki” (8.12.2026, makieta docs/makiety/lekki/A): jedna listwa 48 px z nazwą akcji, menu i przyciskami — dowódca na szerokim ekranie */
+const LK = () => me.isCmd && innerWidth >= 1440;
+let lkWas = null; addEventListener('resize', () => { if (!PH() && LK() !== lkWas && typeof render === 'function') render(true); });
 let phFull = false;
 const mtActive = () => !!(drawPts || linePts || measPts || pointMode || tropMode || celAdd || areaPts);
 function phStatHtml() {
@@ -2026,6 +2029,16 @@ const layersBtn = () => `<div style="position:absolute;right:12px;top:12px;z-ind
 function dHeader() {
   const act = A.action;
   const sub = dtab === 'mapa' && act ? `<span data-clock="${act.startedAt}">${fmtClock(Date.now() - act.startedAt)}</span> · ${S.self?.sf ? 'SF' + S.self.sf : 'SF6'} · ${esc(channelCfg().name)} · tryb akcji` : act && dtab !== 'wywiad' ? DSUB[dtab] || '' : DSUB[dtab] || 'brak akcji';
+  const name = `<h1>${act ? `<button class="actname" id="actRename" title="Zmień nazwę akcji" aria-label="Zmień nazwę akcji: ${esc(act.name)}">${esc(act.name)} <span aria-hidden="true">✎</span></button>` : '[Nazwa akcji]'}</h1>`;
+  const tabs = DTABS.map(([k, n]) => `<button data-go="${k}" class="${dtab === k || (k === '@mapa' && MAPTABS.includes(dtab)) ? 'on' : ''}">${n}${k === 'dziennik' ? ` <span class="badge ${logUnacked() ? '' : 'hidden'}" data-railb="dziennik">${logUnacked()}</span>` : ''}</button>`).join('');
+  const keys = innerWidth >= 900 && keysOn() ? '<button class="ibtn" id="keysBtn" aria-label="Skróty klawiszowe" title="Skróty klawiszowe (?)" style="font-weight:800;font-size:18px">?</button>' : '';
+  const tail = `${pHead() ? `<button class="btn small ${pEdit ? 'acc' : ''}" id="pEditBtn" style="min-height:44px">${pEdit ? 'Gotowe' : 'Edytuj układ'}</button>` : ''}${PH() && deskView() ? '<button class="btn small acc" id="phViewBtn" style="min-height:44px">Widok telefonu</button>' : ''}`;
+  if (LK()) {   // jedna listwa: nazwa · menu · stan i przyciski
+    return `<div class="dhead lk"><div class="row lkl">${name}${pHead() ? pChips() : `<span class="t12 muted" style="white-space:nowrap">${sub}</span>`}</div>
+      <div class="dtabs">${tabs}</div>
+      <div class="row lkr">${pHead() ? '' : statusPills()}<span id="hdrChips" class="row">${hdrChips()}</span>${A.action ? chatBtn() : ''}${themeBtn()}${keys}<button class="ibtn" data-scrwin="mapa" title="Ekran sztabu — otwórz w drugim oknie (na telewizor)" aria-label="Ekran sztabu">${svg('<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>')}</button>${tail}<button class="ibtn" data-go="ustawienia" aria-label="Ustawienia" title="Ustawienia">${svg(IC.gear)}</button><button class="btn small" id="sf9Btn" title="${A.preset ? 'Wróć na SF6' : 'Tryb awaryjny SF9'}">${A.preset ? 'SF6' : 'SF9'}</button><button class="btn acc small" id="apelBtn">Apel</button></div></div>
+      <div id="alarmBar">${alarmBar()}</div>`;
+  }
   return `<div class="dhead"><div class="row" style="gap:14px;min-width:0"><h1>${act ? `<button class="actname" id="actRename" title="Zmień nazwę akcji" aria-label="Zmień nazwę akcji: ${esc(act.name)}">${esc(act.name)} <span aria-hidden="true">✎</span></button>` : '[Nazwa akcji]'}</h1><span class="t13 muted" style="white-space:nowrap">${sub}</span>${pHead() ? pChips() : ''}</div>
     <div class="row"><span id="hdrChips" class="row">${hdrChips()}</span>${A.action ? chatBtn() : ''}${themeBtn()}${innerWidth >= 900 && keysOn() ? '<button class="ibtn" id="keysBtn" aria-label="Skróty klawiszowe" title="Skróty klawiszowe (?)" style="font-weight:800;font-size:18px">?</button>' : ''}${innerWidth >= 900 ? '<button class="btn small" data-scrwin="mapa" style="min-height:44px" title="Otwórz ekran sztabu w drugim oknie (na telewizor)">Ekran sztabu</button>' : ''}${pHead() ? `<button class="btn small ${pEdit ? 'acc' : ''}" id="pEditBtn" style="min-height:44px">${pEdit ? 'Gotowe' : 'Edytuj układ'}</button>` : ''}${PH() && deskView() ? '<button class="btn small acc" id="phViewBtn" style="min-height:44px">Widok telefonu</button>' : ''}<button class="ibtn" data-go="ustawienia" aria-label="Ustawienia">${svg(IC.gear)}</button><button class="btn small" id="sf9Btn" style="min-height:44px">${A.preset ? 'Wróć na SF6' : 'Tryb awaryjny SF9'}</button><button class="ibtn phonly" id="phMoreBtn" aria-label="Więcej: czat, ustawienia, tryb awaryjny" style="font-weight:800;font-size:20px">⋯</button><button class="btn acc small" id="apelBtn" style="min-height:44px;min-width:80px">Apel</button></div></div>
     <div class="dtabs">${DTABS.map(([k, n]) => `<button data-go="${k}" class="${dtab === k || (k === '@mapa' && MAPTABS.includes(dtab)) ? 'on' : ''}">${n}${k === 'dziennik' ? ` <span class="badge ${logUnacked() ? '' : 'hidden'}" data-railb="dziennik">${logUnacked()}</span>` : ''}</button>`).join('')}${statusPills()}</div>
@@ -4667,6 +4680,7 @@ function render(force) {
   if (zDraw && (me.isCmd ? dtab : screen) !== 'mapa') zDrawStop();
   document.body.classList.toggle('zc', ZC()); document.body.classList.toggle('zr', ZR());
   document.body.classList.toggle('cmdph', PH()); document.body.classList.toggle('phfull', PH() && phFull);
+  lkWas = LK(); document.body.classList.toggle('lekki', lkWas);
   applyTheme(); renderTabs();
   if (chatOpen && !A.action) { chatOpen = false; renderChat(); }
   if (!!A.mySos !== sosShown || A.mySos) { sosShown = !!A.mySos; renderSos(); }
@@ -5364,6 +5378,7 @@ function voiceSheet() {
 /* ---------- czat akcji (tylko internet) ---------- */
 function chatBtn() {
   const n = chatUnread();
+  if (LK()) return `<button class="ibtn ${chatOpen ? 'on' : ''}" data-chat aria-label="Czat${n ? ', nieprzeczytane: ' + n : ''}" title="Czat" style="position:relative">${svg('<path d="M4 5h16v11H9l-5 4z"/>')}${n ? `<span class="badge lkb">${n}</span>` : ''}</button>`;
   return `<button class="btn small ${chatOpen ? 'on' : ''}" data-chat aria-label="Czat${n ? ', nieprzeczytane: ' + n : ''}" style="min-height:40px;${n ? 'border-color:var(--acc)' : ''}">Czat${n ? ` <span class="badge">${n}</span>` : ''}</button>`;
 }
 const convName = (c) => c === 'all' ? 'Wszyscy' : c === 'cmd' ? 'Dowódca' : c[0] === 't' ? teamName(+c.slice(1)) : label(+c.slice(1)) + (teamOf(+c.slice(1)) ? ' · ' + teamName(teamOf(+c.slice(1))) : '');

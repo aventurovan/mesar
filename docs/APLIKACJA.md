@@ -156,6 +156,12 @@ Panel „Warstwy” na Mapie, w Sektorach i Celach ma na górze sekcję **Na map
 
 Zakładki dowódcy mieszczą się bez przewijania strony na laptopie 1920×1080 (obszar ok. 1920×945 w Chrome). W Zespołach zamiast kart Lokalizatora, Gości i Ekranów jest jeden wąski pasek: „Zgłoszenia” (z licznikiem, „auto”), „Lokalizator SMS”, „Goście QR”, „Ekrany” — panel otwiera się po kliknięciu, a karta zgłoszeń pokazuje się sama tylko, gdy ktoś czeka (w dwóch kolumnach). Długie listy (obsada, dziennik) przewijają się w swoich kolumnach. Sprawdzenie: skrypt w teście mierzy `scrollHeight` każdej zakładki w demo.
 
+## Lekki układ dowódcy — wariant A (≥ 1440 px, 8.12.2026, makieta `docs/makiety/lekki/A.png`)
+- Na ekranach od 1440 px szerokości nagłówek to jeden pasek 48 px: nazwa akcji (lub wybór pulpitu na Pulpicie) · zakładki z podkreśleniem · ikony (czat z licznikiem, motyw, skróty, ekran sztabu) · „Edytuj układ” · zębatka · SF9/SF6 · Apel.
+- Kafelki stanu (czas akcji, zachód, w terenie) są w pasku tylko poza Pulpitem — na Pulpicie mają własne okna.
+- Lewa listwa mapy węższa (64 px), cieńsze ramki, przyciski narzędzi 32 px; pasek stanu mapy ukryty poniżej 1760 px.
+- Poniżej 1440 px zostaje dotychczasowy układ dwuwierszowy, poniżej 900 px — dowódca na telefonie. Klasa `body.lekki`, nagłówek `.dhead.lk`; nazwy klas i `data-` bez zmian, więc testy i skróty działają jak wcześniej. Zmiana szerokości okna przełącza układ od razu (bez przeładowania).
+
 ## Meldunek głosem (ratownik, 3.12.2026)
 
 Meldunek → **🎤 MELDUNEK GŁOSEM**: dotknij i mów, tekst pojawia się na żywo i można go poprawić. Rodzaj rozpoznawany po słowach (ślad/przedmiot, wsparcie, niedostępne, sektor zakończony, wezwij, bateria, wiadomość; „odnaleźliśmy…” → ODNALEZIONO z mocnym potwierdzeniem), można go zmienić ręcznie. Wysyłka: radiem zwykły MELDUNEK z rodzajem, pozycją i pierwszymi 12 znakami (tyle mieści ramka), a pełny tekst z pozycją internetem do dowódcy w czacie (bez sieci — kolejka). Rozpoznawanie: w aplikacji Android/iOS wtyczka `@capacitor-community/speech-recognition` (działa bez internetu, gdy telefon ma polski pakiet mowy offline — Android: Ustawienia → Google → Mowa → pakiety offline; iOS: dyktowanie na urządzeniu), w przeglądarce Web Speech API (Chrome zwykle potrzebuje internetu). Uprawnienia: `RECORD_AUDIO` + `<queries>` usługi rozpoznawania (Android), `NSSpeechRecognitionUsageDescription` i `NSMicrophoneUsageDescription` (iOS) — **wymaga nowej wersji APK/IPA**. Kod: `app/www/js/voice.js`. Test: `app/tests/glos_e2e.py` (atrapa rozpoznawania).
