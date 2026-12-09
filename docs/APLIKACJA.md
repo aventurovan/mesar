@@ -127,8 +127,8 @@ punktu z podpowiedzianą nazwą, rodzajem (zagrożenie / inny) i notatką — po
 ## Wybór warstw mapy (dowódca)
 
 - **Panel „Mapa”** (9.12.2026, makieta `docs/makiety/mapy/A.png`, katalog `0-katalog.png`): przycisk warstw otwiera panel z trzema kartami:
-  - **Podkład** — 6 zestawów „do czego” (Las, Góry, Woda, Miasto, Dron, Noc), **6 podstawowych podkładów z podglądem** (`MAIN_BASES` w `app.js`, miniatury `app/www/img/mapy/*.jpg` — prawdziwe kafelki okolic Wapienicy z14 (Esri, OSM MeSAR, topo MeSAR, OpenTopoMap; wektorowa ze zrzutu aplikacji)) ze znaczkiem offline / internet i gwiazdką „na mapie”:
-    Mapa wektorowa (z BDOT10k, sama noc/dzień wg motywu), Lotnicza (zdjęcia: Esri domyślnie / GUGiK / GUGiK HR — przyciski pod kafelkami), Miasto (z OpenStreetMap, serwer MeSAR), Topograficzna (z GUGiK), Turystyczna (z Mapy.com z kluczem, bez klucza OpenTopoMap), Bez podkładu. W opisie kafelka — z czego jest mapa.
+  - **Podkład** — 6 zestawów „do czego” (Las, Góry, Woda, Miasto, Dron, Noc), **4 podstawowe podkłady z podglądem** (`MAIN_BASES` w `app.js`, miniatury `app/www/img/mapy/*.jpg` — prawdziwe kafelki okolic Wapienicy z14 (Esri, OSM MeSAR, topo MeSAR, OpenTopoMap; wektorowa ze zrzutu aplikacji)) ze znaczkiem offline / internet i gwiazdką „na mapie”:
+    Mapa wektorowa (z BDOT10k, sama noc/dzień wg motywu), Lotnicza (zdjęcia: Esri domyślnie / GUGiK / GUGiK HR — przyciski pod kafelkami), Miasto (z OpenStreetMap, serwer MeSAR), Topograficzna (z GUGiK). W opisie kafelka — z czego jest mapa. Turystyczna (Mapy.com / OpenTopoMap) i Bez podkładu od 9.12.2026 tylko w „Inne źródła”.
     „Inne źródła” (zwinięte): OSM online, Topo GUGiK online, Mapy.com zimowa, Esri Topo, CyclOSM, HOT. Pod spodem włączone nakładki (suwak, kolejność, wyłącz) i „Styl Mapy MeSAR…”.
   - **Nakładki** — szukanie, włączone nakładki, 6 grup z ikonami: Teren, Las, Drogi/adresy/szlaki (z koleją), Woda i ogień, Dron i lotnictwo, Pogoda i łączność.
   - **Akcja** — co widać z akcji (ratownicy, ślady, sektory…, tylko na Mapie, w Sektorach i Celach); licznik ukrytych w nazwie karty.

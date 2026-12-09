@@ -31,10 +31,10 @@ with sync_playwright() as p:
     c.click('.dtabs [data-go="@mapa"]'); c.click('.rail [data-go=mapa]'); c.wait_for_timeout(800); c.click('[data-layers]'); c.wait_for_selector('#sheet')
     # 9.12.2026: panel „Mapa” z kartami Podkład / Nakładki / Akcja (makieta docs/makiety/mapy/A)
     DAY = c.evaluate("document.documentElement.dataset.theme === 'dzien'"); SIX = 'Noc' if DAY else 'Dzień'
-    assert c.locator('#sheet.side').count() == 1 and c.locator('#sheet .lyb').count() == 6 and c.locator('#sheet .lyz').count() == 6, 'karta Podkład: 6 podkładów z podglądem i 6 zestawów'
+    assert c.locator('#sheet.side').count() == 1 and c.locator('#sheet .lyb').count() == 4 and c.locator('#sheet .lyz').count() == 6, 'karta Podkład: 4 podkłady z podglądem i 6 zestawów'
     assert [x.strip() for x in c.locator('#sheet .lyz').all_inner_texts()] == ['Las', 'Góry', 'Woda', 'Miasto', 'Dron', SIX], c.locator('#sheet .lyz').all_inner_texts()   # motyw nocny → 6. zestaw „Dzień”, dzienny → „Noc”
-    assert c.locator('#sheet .lyb img').count() == 6 and c.evaluate("[...document.querySelectorAll('#sheet .lyb img')].every(i => i.complete && i.naturalWidth > 0)"), 'miniatury map wczytane'
-    c.click('#lyMore'); c.wait_for_timeout(200); assert c.locator('#sheet [data-base="cyclosm"]').count() == 1, 'Inne źródła'
+    assert c.locator('#sheet .lyb img').count() == 4 and c.evaluate("[...document.querySelectorAll('#sheet .lyb img')].every(i => i.complete && i.naturalWidth > 0)"), 'miniatury map wczytane'
+    c.click('#lyMore'); c.wait_for_timeout(200); assert c.locator('#sheet [data-base="cyclosm"]').count() == 1 and c.locator('#sheet [data-base="otm"]').count() == 1 and c.locator('#sheet [data-base="none"]').count() == 1, 'Inne źródła: też Turystyczna i Bez podkładu'
     c.click('#sheet [data-lytab=nak]'); c.wait_for_timeout(200)
     tx = c.inner_text('#sheet')
     for g in ['TEREN', 'LAS', 'DROGI, ADRESY, SZLAKI', 'DRON I LOTNICTWO', 'WODA I OGIEŃ', 'POGODA I ŁĄCZNOŚĆ']: assert g in tx.upper(), g

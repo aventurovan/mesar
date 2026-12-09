@@ -522,20 +522,18 @@ function ensureMap(el) {
 const PRINT_LIGHT = { className: 'baselight', dark: false };
 const BASE_SHORT = { bdot: 'Mapa', bdotd: 'Mapa', osmm: 'Miasto', topom: 'Topo', osm: 'OSM', topo: 'Topo GUGiK', orto: 'Lotnicza', ortohr: 'Lotnicza HR', otm: 'Turyst.', mapycz: 'Turyst.', mapyzima: 'Zima', esri: 'Lotnicza', esritopo: 'Esri Topo', cyclosm: 'CyclOSM', hot: 'HOT', none: 'Brak' };
 /* 9.12.2026 (makieta docs/makiety/mapy/A): 6 podstawowych podkładów z podglądem; reszta w „Inne źródła” */
-const MAIN_BASES = [   // 9.12.2026: nazwy „Mapa / Lotnicza / Miasto”, w opisie źródło
+const MAIN_BASES = [   // 9.12.2026: 4 podkłady z podglądem (Turystyczna i Bez podkładu przeniesione do „Inne źródła”); w opisie źródło
   { id: 'mesar', name: 'Mapa wektorowa', sub: 'z BDOT10k GUGiK · noc i dzień', keys: ['bdot', 'bdotd'], thumb: 'bdot' },
   { id: 'zdj', name: 'Lotnicza', sub: 'zdjęcia Esri / GUGiK', keys: ['esri', 'orto', 'ortohr'], thumb: 'photo', src: [['esri', 'Esri'], ['orto', 'GUGiK'], ['ortohr', 'GUGiK HR']] },
   { id: 'miasto', name: 'Miasto', sub: 'z OpenStreetMap · ulice, numery', keys: ['osmm', 'osmmL', 'osmmD'], thumb: 'osm' },
   { id: 'topo', name: 'Topograficzna', sub: 'z GUGiK · poziomice', keys: ['topom'], thumb: 'topo' },
-  { id: 'tur', name: 'Turystyczna', sub: 'z Mapy.com · szlaki', keys: ['mapycz', 'otm'], thumb: 'tur' },
-  { id: 'brak', name: 'Bez podkładu', sub: 'ekran · wydruk', keys: ['none'], thumb: 'none' },
 ];
 const isDayTheme = () => document.documentElement.dataset.theme === 'dzien';
 const mainOf = (k) => MAIN_BASES.find((m) => m.keys.includes(k));
 const mainPick = (m) => (m.id === 'mesar' ? (isDayTheme() ? 'bdotd' : 'bdot') : m.id === 'tur' ? (mapyKey() ? 'mapycz' : 'otm') : m.keys[0]);
 const sameMain = (a, b) => a === b || (!!mainOf(a) && mainOf(a) === mainOf(b));
 const otherBases = () => Object.keys(BASES).filter((k) => !mainOf(k) && !BASES[k].hidden);
-const thumbImg = (k) => { const t = (mainOf(k) || {}).thumb || { mapyzima: 'tur', esritopo: 'topo', topo: 'topo', cyclosm: 'osm', hot: 'osm', osm: 'osm' }[k] || 'osm'; return `<img src="img/mapy/${t}.${t === 'none' ? 'svg' : 'jpg'}" alt="" draggable="false">`; };   // 9.12.2026: prawdziwe kafelki okolic Wapienicy (z14), wektorowa — zrzut z aplikacji
+const thumbImg = (k) => { const t = (mainOf(k) || {}).thumb || { mapycz: 'tur', otm: 'tur', none: 'none', mapyzima: 'tur', esritopo: 'topo', topo: 'topo', cyclosm: 'osm', hot: 'osm', osm: 'osm' }[k] || 'osm'; return `<img src="img/mapy/${t}.${t === 'none' ? 'svg' : 'jpg'}" alt="" draggable="false">`; };   // 9.12.2026: prawdziwe kafelki okolic Wapienicy (z14), wektorowa — zrzut z aplikacji
 const baseBadge = (k) => { const b = BASES[k] || {}; return b.kind === 'none' ? '' : b.offline || (b.url || '').includes('/tiles/') ? '<span class="lybadge off">offline</span>' : '<span class="lybadge net">internet</span>'; };
 const LYIC = { tree: '<path d="M12 3 6 12h4l-4 6h12l-4-6h4z"/><path d="M12 18v3"/>', mount: '<path d="M3 20 9 9l4 6 3-4 5 9z"/>', drop: '<path d="M12 3s7 7 7 12a7 7 0 0 1-14 0c0-5 7-12 7-12z"/>',
   city: '<path d="M3 21V9l6-3v15M9 21V4l8 4v13M17 21v-9l4 2v7M3 21h18"/>', drone: '<circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8 8l8 8M16 8l-8 8"/>',
