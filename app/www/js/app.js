@@ -520,14 +520,14 @@ function ensureMap(el) {
 }
 /* ---------- wybór warstw: szybki przełącznik podkładu i zestawy na mapie, pełna lista w panelu z boku (telefon: arkusz od dołu) ---------- */
 const PRINT_LIGHT = { className: 'baselight', dark: false };
-const BASE_SHORT = { bdot: 'MeSAR', bdotd: 'MeSAR', osmm: 'Miasto', topom: 'Topo', osm: 'OSM', topo: 'Topo GUGiK', orto: 'Zdjęcie', ortohr: 'Orto HR', otm: 'Turyst.', mapycz: 'Turyst.', mapyzima: 'Zima', esri: 'Esri', esritopo: 'Esri Topo', cyclosm: 'CyclOSM', hot: 'HOT', none: 'Brak' };
+const BASE_SHORT = { bdot: 'Mapa', bdotd: 'Mapa', osmm: 'Miasto', topom: 'Topo', osm: 'OSM', topo: 'Topo GUGiK', orto: 'Lotnicza', ortohr: 'Lotnicza HR', otm: 'Turyst.', mapycz: 'Turyst.', mapyzima: 'Zima', esri: 'Lotnicza', esritopo: 'Esri Topo', cyclosm: 'CyclOSM', hot: 'HOT', none: 'Brak' };
 /* 9.12.2026 (makieta docs/makiety/mapy/A): 6 podstawowych podkładów z podglądem; reszta w „Inne źródła” */
-const MAIN_BASES = [
-  { id: 'mesar', name: 'Mapa MeSAR', sub: 'domyślna · noc i dzień', keys: ['bdot', 'bdotd'], thumb: 'bdot' },
-  { id: 'topo', name: 'Topograficzna', sub: 'góry · poziomice', keys: ['topom'], thumb: 'topo' },
-  { id: 'zdj', name: 'Zdjęcie lotnicze', sub: 'prawdziwy teren', keys: ['orto', 'ortohr', 'esri'], thumb: 'photo', src: [['orto', 'GUGiK'], ['ortohr', 'GUGiK HR'], ['esri', 'Esri']] },
-  { id: 'miasto', name: 'Miasto i adresy', sub: 'ulice · numery', keys: ['osmm', 'osmmL', 'osmmD'], thumb: 'osm' },
-  { id: 'tur', name: 'Turystyczna', sub: 'szlaki · schroniska', keys: ['mapycz', 'otm'], thumb: 'tur' },
+const MAIN_BASES = [   // 9.12.2026: nazwy „Mapa / Lotnicza / Miasto”, w opisie źródło
+  { id: 'mesar', name: 'Mapa wektorowa', sub: 'z BDOT10k GUGiK · noc i dzień', keys: ['bdot', 'bdotd'], thumb: 'bdot' },
+  { id: 'zdj', name: 'Lotnicza', sub: 'zdjęcia Esri / GUGiK', keys: ['esri', 'orto', 'ortohr'], thumb: 'photo', src: [['esri', 'Esri'], ['orto', 'GUGiK'], ['ortohr', 'GUGiK HR']] },
+  { id: 'miasto', name: 'Miasto', sub: 'z OpenStreetMap · ulice, numery', keys: ['osmm', 'osmmL', 'osmmD'], thumb: 'osm' },
+  { id: 'topo', name: 'Topograficzna', sub: 'z GUGiK · poziomice', keys: ['topom'], thumb: 'topo' },
+  { id: 'tur', name: 'Turystyczna', sub: 'z Mapy.com · szlaki', keys: ['mapycz', 'otm'], thumb: 'tur' },
   { id: 'brak', name: 'Bez podkładu', sub: 'ekran · wydruk', keys: ['none'], thumb: 'none' },
 ];
 const isDayTheme = () => document.documentElement.dataset.theme === 'dzien';
@@ -542,21 +542,21 @@ const LYIC = { tree: '<path d="M12 3 6 12h4l-4 6h12l-4-6h4z"/><path d="M12 18v3"
   moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>', sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>', road: '<path d="M8 3 4 21M16 3l4 18M12 5v2M12 11v2M12 17v2"/>', cloud: '<path d="M7 18a5 5 0 0 1 0-10 6 6 0 0 1 11 2 4 4 0 0 1 0 8z"/>', star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>' };
 const lyi = (k, sz = 16) => `<svg class="lyi" viewBox="0 0 24 24" width="${sz}" height="${sz}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${LYIC[k] || ''}</svg>`;
 const GRP_IC = { Teren: 'mount', Las: 'tree', 'Drogi, adresy, szlaki': 'road', 'Woda i ogień': 'drop', 'Dron i lotnictwo': 'drone', 'Pogoda i łączność': 'cloud' };
-const FAV0 = ['bdot', 'orto', 'topom'];
+const FAV0 = ['bdot', 'esri', 'osmm'];   // Mapa, Lotnicza, Miasto
 const favBases = () => { const f = (mapCfg().fav || FAV0).filter((k) => BASES[k]); return f.length ? f.slice(0, 3) : FAV0; };
 /* zestawy: podkład + nakładki pod typ działań; własne zestawy dowódcy w store 'mapPresets' */
 const MAP_PRESETS = [   // 9.12.2026: 6 zestawów „do czego” (makieta A), na naszych mapach offline tam, gdzie się da
-  { id: 'las', ic: 'tree', name: 'Las', base: 'esri', over: ['lasy', 'hike'], sub: 'zdjęcie Esri · wydzielenia i młodniki · szlaki' },
-  { id: 'gory', ic: 'mount', name: 'Góry', base: 'topom', over: ['hike', 'mtb'], sub: 'topo · szlaki piesze i MTB' },
-  { id: 'woda', ic: 'drop', name: 'Woda', base: 'bdot', over: ['doly', 'powodz', 'water'], sub: 'Mapa MeSAR · koryta i zagłębienia · powódź · hydranty' },
-  { id: 'miasto', ic: 'city', name: 'Miasto', base: 'osmm', over: ['adresy', 'water', 'plkPrzej', 'plkPkt'], sub: 'Miasto i adresy · numery domów · hydranty · przejazdy i stacje' },
-  { id: 'dron', ic: 'drone', name: 'Dron', base: 'bdot', over: ['pansa', 'pansaDss', 'pansaTwr', 'pansaObst'], sub: 'Mapa MeSAR · strefy PANSA · DSS · Drone Tower · przeszkody' },
+  { id: 'las', ic: 'tree', name: 'Las', base: 'bdot', over: ['hike'], sub: 'Mapa wektorowa (BDOT) z granicami wydzieleń i młodnikami · szlaki' },
+  { id: 'gory', ic: 'mount', name: 'Góry', base: 'topom', over: ['hike', 'mtb'], sub: 'topograficzna GUGiK · szlaki piesze i MTB' },
+  { id: 'woda', ic: 'drop', name: 'Woda', base: 'bdot', over: ['doly', 'powodz', 'water'], sub: 'Mapa wektorowa (BDOT) · koryta i zagłębienia · powódź · hydranty' },
+  { id: 'miasto', ic: 'city', name: 'Miasto', base: 'osmm', over: ['adresy', 'water', 'plkPrzej', 'plkPkt'], sub: 'Miasto (OSM) · numery domów · hydranty · przejazdy i stacje' },
+  { id: 'dron', ic: 'drone', name: 'Dron', base: 'bdot', over: ['pansa', 'pansaDss', 'pansaTwr', 'pansaObst'], sub: 'Mapa wektorowa (BDOT) · strefy PANSA · DSS · Drone Tower · przeszkody' },
 ];
 const userPresets = () => store.get('mapPresets', []);
 if (store.get('mapcfg', null) == null && store.get('roleChosen', false) && store.get('myId', null) === 0) setMapCfg({ base: 'topom', over: ['relief'], op: { relief: 0.35 } });   // dowódca bez własnych ustawień: topo z cieniowaniem rzeźby
 /* 6. zestaw zależy od motywu (9.12.2026): w ciemnym „Dzień” = jasna OSM MeSAR, w jasnym „Noc” = ciemna OSM MeSAR + repeatery */
-const themePreset = () => (isDayTheme() ? { id: 'noc', ic: 'moon', name: 'Noc', base: 'osmmD', over: ['rpt'], sub: 'ciemna OSM MeSAR · repeatery SF6', exact: true }
-  : { id: 'dzien', ic: 'sun', name: 'Dzień', base: 'osmmL', over: [], sub: 'jasna OSM MeSAR', exact: true });
+const themePreset = () => (isDayTheme() ? { id: 'noc', ic: 'moon', name: 'Noc', base: 'osmmD', over: ['rpt'], sub: 'Miasto (OSM) ciemna · repeatery SF6', exact: true }
+  : { id: 'dzien', ic: 'sun', name: 'Dzień', base: 'osmmL', over: [], sub: 'Miasto (OSM) jasna', exact: true });
 const allPresets = () => [...MAP_PRESETS, themePreset(), ...userPresets()];
 const presetSub = (p) => p.sub || [BASE_SHORT[p.base] || '', ...p.over.map((k) => ((OVERLAYS[k] || {}).name || '').replace(/\s*\(.*\)$/, '').split(/[,:—]/)[0].trim().toLowerCase()).filter(Boolean)].join(' · ');
 const samePreset = (p, c) => (p.base === c.base || (!p.exact && sameMain(p.base, c.base))) && p.over.length === (c.over || []).length && p.over.every((k) => (c.over || []).includes(k));
@@ -714,13 +714,13 @@ function layerSheet() {
       const tab = q ? 'nak' : lyTab;
       const onList = act.length ? `<div class="sec">Włączone nakładki · na górze = na wierzchu</div><div class="col" style="gap:6px">${act.map((k, i) => `<div class="row lyonr" style="gap:6px;align-items:center">${lyi(GRP_IC[OVERLAYS[k].grp] || 'mount', 15)}<span class="t13" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(OVERLAYS[k].name)}">${OVERLAYS[k].name}</span>${overlayHasOpacity(k) ? `<input type="range" min="10" max="100" step="5" value="${Math.round(overlayOpacity(k) * 100)}" data-op="${k}" style="width:70px;min-height:0" aria-label="Przezroczystość: ${OVERLAYS[k].name}"><span class="t12 muted" style="width:34px;text-align:right" data-opv="${k}">${Math.round(overlayOpacity(k) * 100)}%</span>` : '<span style="width:110px"></span>'}<button class="btn small lymini" data-ovup="${k}" ${i === act.length - 1 ? 'disabled' : ''} aria-label="Wyżej">↑</button><button class="btn small lymini" data-ovdn="${k}" ${i === 0 ? 'disabled' : ''} aria-label="Niżej">↓</button><button class="btn small lymini" data-ovoff="${k}" aria-label="Wyłącz: ${OVERLAYS[k].name}">✕</button></div>`).reverse().join('')}</div>` : '';
       const card = (m) => { const on = m.keys.includes(c.base), k = on ? c.base : mainPick(m), nokey = BASES[k].needsKey && !key, fk = m.id === 'mesar' ? 'bdot' : k;
-        return `<div class="lybw"><button class="lyb ${on ? 'on' : ''}" data-base="${k}" aria-pressed="${on}" ${nokey ? 'disabled' : ''}><span class="lybm">${thumbImg(k)}${baseBadge(k)}</span><span class="lybn"><b>${m.name}</b><span>${m.id === 'tur' && !key ? 'OpenTopoMap · Mapy.com z kluczem' : m.sub}</span></span></button><button class="lyfav ${fav.some((f) => sameMain(f, fk)) ? 'on' : ''}" data-fav="${fk}" title="${fav.some((f) => sameMain(f, fk)) ? 'Zdejmij z mapy' : 'Pokaż na mapie (3 ulubione)'}" aria-label="Ulubiony podkład: ${m.name}">${lyi('star', 14)}</button></div>`; };
+        return `<div class="lybw"><button class="lyb ${on ? 'on' : ''}" data-base="${k}" aria-pressed="${on}" ${nokey ? 'disabled' : ''}><span class="lybm">${thumbImg(k)}${baseBadge(k)}</span><span class="lybn"><b>${m.name}</b><span>${m.id === 'tur' && !key ? 'z OpenTopoMap · Mapy.com z kluczem' : m.sub}</span></span></button><button class="lyfav ${fav.some((f) => sameMain(f, fk)) ? 'on' : ''}" data-fav="${fk}" title="${fav.some((f) => sameMain(f, fk)) ? 'Zdejmij z mapy' : 'Pokaż na mapie (3 ulubione)'}" aria-label="Ulubiony podkład: ${m.name}">${lyi('star', 14)}</button></div>`; };
       const zm = mainOf(c.base);
       const baza = `<div class="sec">Zestaw — do czego</div><div class="lyzs">${allPresets().map((p, i) => `<button class="lyz ${samePreset(p, c) ? 'on' : ''}" data-preset="${i}" title="${esc(presetSub(p))}">${p.ic ? lyi(p.ic, 16) : lyi('star', 16)}<span>${esc(p.name)}</span></button>`).join('')}</div>
         <div class="row" style="gap:6px"><button class="btn small" id="lyPresetSave2" style="border-style:dashed">+ Zapisz obecny układ</button>${userPresets().length ? '<button class="btn small" id="lyPresetDel2">Usuń własny…</button>' : ''}</div>
         <div class="sec">Podkład · ★ = na mapie</div><div class="lybs">${MAIN_BASES.map(card).join('')}</div>
         ${zm && zm.src ? `<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><span class="t12 muted">Źródło zdjęcia:</span>${zm.src.map(([k, n]) => `<button class="chipsel ${c.base === k ? 'on' : ''}" data-base="${k}">${n}</button>`).join('')}</div>` : ''}
-        ${BASES[c.base] && BASES[c.base].kind === 'maplibre' ? `<button class="stbtn" style="font-size:13px;width:100%" id="lyStyle">🎨 Styl Mapy MeSAR… <span class="muted">${(PRESETS[styleOpts().preset] || PRESETS.mesar).name}</span></button>` : ''}
+        ${BASES[c.base] && BASES[c.base].kind === 'maplibre' ? `<button class="stbtn" style="font-size:13px;width:100%" id="lyStyle">🎨 Styl mapy wektorowej… <span class="muted">${(PRESETS[styleOpts().preset] || PRESETS.mesar).name}</span></button>` : ''}
         <button class="lyoth" id="${lyMoreBases ? 'lyLess' : 'lyMore'}" aria-expanded="${lyMoreBases}"><span>Inne źródła (${otherBases().length})${otherBases().includes(c.base) ? ` · teraz: ${esc(BASES[c.base].name)}` : ''}</span><span>${lyMoreBases ? '▾' : '▸'}</span></button>
         ${lyMoreBases ? `<div class="grid2" style="gap:8px">${otherBases().map((k) => baseBtn([k, BASES[k]])).join('')}</div>` : ''}
         ${onList}`;

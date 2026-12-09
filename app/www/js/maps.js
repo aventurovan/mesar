@@ -22,10 +22,10 @@ export const MESAR_TILES = `https://api.${DOM}/tiles`;
 const wms = (url, layers, extra = {}) => ({ kind: 'wms', url, opts: { layers, format: 'image/png', transparent: !!extra.transparent, version: '1.3.0', crs: extra.crs || L.CRS.EPSG4326, ...extra } });
 export const BASES = {
   osm: { name: 'OpenStreetMap (online)', kind: 'xyz', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', max: 19, dark: true, themed: true, attr: '© OpenStreetMap' },
-  osmm: { name: 'Miasto i adresy (OSM MeSAR)', kind: 'xyz', url: `${MESAR_TILES}/mapa/{z}/{x}/{y}.png`, max: 17, dark: true, themed: true, offline: true, fallback: 'osm', attr: '© OpenStreetMap' },
+  osmm: { name: 'Miasto (OSM MeSAR)', kind: 'xyz', url: `${MESAR_TILES}/mapa/{z}/{x}/{y}.png`, max: 17, dark: true, themed: true, offline: true, fallback: 'osm', attr: '© OpenStreetMap' },
   // 9.12.2026: zestawy Dzień / Noc — OSM MeSAR na stałe jasna albo ciemna, niezależnie od motywu (poza listami podkładów)
-  osmmL: { name: 'OSM MeSAR — jasna', kind: 'xyz', url: `${MESAR_TILES}/mapa/{z}/{x}/{y}.png`, max: 17, light: true, offline: true, fallback: 'osm', hidden: true, attr: '© OpenStreetMap' },
-  osmmD: { name: 'OSM MeSAR — ciemna', kind: 'xyz', url: `${MESAR_TILES}/mapa/{z}/{x}/{y}.png`, max: 17, dark: true, offline: true, fallback: 'osm', hidden: true, attr: '© OpenStreetMap' },
+  osmmL: { name: 'Miasto (OSM) — jasna', kind: 'xyz', url: `${MESAR_TILES}/mapa/{z}/{x}/{y}.png`, max: 17, light: true, offline: true, fallback: 'osm', hidden: true, attr: '© OpenStreetMap' },
+  osmmD: { name: 'Miasto (OSM) — ciemna', kind: 'xyz', url: `${MESAR_TILES}/mapa/{z}/{x}/{y}.png`, max: 17, dark: true, offline: true, fallback: 'osm', hidden: true, attr: '© OpenStreetMap' },
   topo: { name: 'Topograficzna GUGiK (online)', ...wms(`${GUGIK}/img/guest/TOPO/MapServer/WMSServer`, 'Raster'), max: 18, dark: false, gugik: true, attr: 'GUGiK' },
   topom: { name: 'Topograficzna MeSAR', kind: 'xyz', url: `${MESAR_TILES}/topo/{z}/{x}/{y}.jpg`, max: 17, dark: false, gugik: true, fallback: 'topo', attr: 'GUGiK' },
   orto: { name: 'Ortofotomapa', ...wms(`${GUGIK}/PZGIK/ORTO/WMS/StandardResolution`, 'Raster', { crs: L.CRS.EPSG3857 }), max: 19, dark: false, photo: true, gugik: true, attr: 'GUGiK' },
@@ -37,9 +37,9 @@ export const BASES = {
   esritopo: { name: 'Esri Topo', kind: 'xyz', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', max: 19, dark: true, attr: 'Esri' },
   cyclosm: { name: 'CyclOSM (ścieżki, drogi leśne)', kind: 'xyz', url: 'https://a.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', max: 20, dark: true, attr: '© CyclOSM, OpenStreetMap' },
   hot: { name: 'OSM Humanitarian (miasto)', kind: 'xyz', url: 'https://a.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', max: 19, dark: true, attr: '© OpenStreetMap, HOT' },
-  bdot: { name: 'Mapa MeSAR (noc)', kind: 'maplibre', variant: 'B', max: 20, offline: true, dark: true, attr: 'BDOT10k © GUGiK, wysokość © Mapzen' },
+  bdot: { name: 'Mapa wektorowa BDOT (noc)', kind: 'maplibre', variant: 'B', max: 20, offline: true, dark: true, attr: 'BDOT10k © GUGiK, wysokość © Mapzen' },
   /* jedyny jasny podkład (od 5.12.2026): mapa dzienna BDOT — u ratownika sama w motywie dziennym, u dowódcy do wyboru */
-  bdotd: { name: 'Mapa MeSAR (dzień)', kind: 'maplibre', variant: 'A', max: 20, offline: true, dark: false, light: true, attr: 'BDOT10k © GUGiK, wysokość © Mapzen' },
+  bdotd: { name: 'Mapa wektorowa BDOT (dzień)', kind: 'maplibre', variant: 'A', max: 20, offline: true, dark: false, light: true, attr: 'BDOT10k © GUGiK, wysokość © Mapzen' },
   none: { name: 'Bez podkładu', kind: 'none' },
 };
 const wms3 = (url, layers, extra = {}) => ({ kind: 'wms', url, opts: { layers, format: 'image/png', transparent: true, version: '1.1.1', crs: L.CRS.EPSG3857, ...extra } });
@@ -67,7 +67,7 @@ export const OVERLAYS = {
   hike: { grp: 'Drogi, adresy, szlaki', name: 'Szlaki piesze', kind: 'xyz', url: 'https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png', max: 18, overlay: true },
   mtb: { grp: 'Drogi, adresy, szlaki', name: 'Szlaki rowerowe / MTB', kind: 'xyz', url: 'https://tile.waymarkedtrails.org/mtb/{z}/{x}/{y}.png', max: 18, overlay: true },
   ski: { grp: 'Drogi, adresy, szlaki', name: 'Trasy narciarskie', kind: 'xyz', url: 'https://tile.waymarkedtrails.org/slopes/{z}/{x}/{y}.png', max: 18, overlay: true },
-  water: { grp: 'Woda i ogień', name: 'Hydranty, punkty czerpania wody', kind: 'water' },
+  water: { grp: 'Woda i ogień', name: 'Hydranty, punkty czerpania wody', kind: 'water', minZoom: 12 },
   powodz: { grp: 'Woda i ogień', name: 'Obszary zagrożenia powodzią (ISOK)', kind: 'wmsauto', url: 'https://wody.isok.gov.pl/gpservices/KZGW/MZP20_ObszarySzczegolnegoZagrozeniaPowodzia/MapServer/WMSServer', minZoom: 10, opacity: 0.6, cmd: true },
   bdlPoz: { grp: 'Woda i ogień', name: 'Dojazdy pożarowe w lasach (BDL)', kind: 'xyz', url: 'https://mapserver.bdl.lasy.gov.pl/arcgis/rest/services/Mobile/Mapa_dojazdy_pozarowe_mBDL/MapServer/tile/{z}/{y}/{x}', max: 16, overlay: true, cmd: true },
   bdlZagr: { grp: 'Woda i ogień', name: 'Zagrożenie pożarowe lasów (BDL)', kind: 'wmsauto', url: `${BDL}/WMS_zagrozenie_pozarowe_w_lasach/MapServer/WMSServer`, minZoom: 6, opacity: 0.6, cmd: true },
@@ -346,36 +346,46 @@ function wmsAutoLayer(def) {
   }).catch(() => add('0'));
   return g;
 }
-/* ---------- hydranty i punkty czerpania wody z OpenStreetMap (Overpass), od zbliżenia 13 ---------- */
+/* ---------- hydranty i punkty czerpania wody z OpenStreetMap (Overpass), od zbliżenia 12 ----------
+ * 9.12.2026: znikały przy przybliżaniu — każde przesunięcie najpierw czyściło warstwę, a potem pytało Overpass osobno o każde
+ * pole siatki (przy wielu polach serwer odmawiał i pola były pomijane). Teraz: jedno zapytanie o wszystkie brakujące pola,
+ * stare punkty zostają do czasu, aż nowe są gotowe, a spóźniona odpowiedź z poprzedniego widoku jest pomijana. */
 const waterCache = new Map(); // klucz siatki 0,05° → lista punktów
+export const WATER_MINZ = 12;
 function waterLayer(map) {
   const g = L.layerGroup();
   const KIND = { fire_hydrant: 'Hydrant', water_tank: 'Zbiornik wody', suction_point: 'Punkt czerpania wody', fire_water_pond: 'Staw ppoż.' };
+  let gen = 0, shown = '';
   const draw = async () => {
-    g.clearLayers();
-    if (map.getZoom() < 13) return;
-    const b = map.getBounds(), S = 0.05, out = [];
+    const my = ++gen;
+    if (map.getZoom() < WATER_MINZ) { g.clearLayers(); shown = ''; return; }
+    const b = map.getBounds(), S = 0.05, cells = [], miss = [];
     for (let la = Math.floor(b.getSouth() / S) * S; la < b.getNorth(); la += S) for (let lo = Math.floor(b.getWest() / S) * S; lo < b.getEast(); lo += S) {
-      const k = la.toFixed(2) + ',' + lo.toFixed(2);
-      if (!waterCache.has(k)) {
-        const saved = store.get('water:' + k, null);
-        if (saved) waterCache.set(k, saved);
-        else {
-          try {
-            const q = `[out:json][timeout:20];node["emergency"~"^(fire_hydrant|water_tank|suction_point|fire_water_pond)$"](${la.toFixed(4)},${lo.toFixed(4)},${(la + S).toFixed(4)},${(lo + S).toFixed(4)});out;`;
-            const j = JSON.parse(await getText('https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(q)));
-            const pts = (j.elements || []).map((e) => ({ lat: e.lat, lon: e.lon, k: e.tags?.emergency, d: e.tags?.['fire_hydrant:diameter'] || e.tags?.diameter || '', t: e.tags?.['fire_hydrant:type'] || '' }));
-            waterCache.set(k, pts); store.set('water:' + k, pts);
-          } catch { continue; }
-        }
-      }
-      out.push(...waterCache.get(k));
+      const k = la.toFixed(2) + ',' + lo.toFixed(2); cells.push(k);
+      if (!waterCache.has(k)) { const saved = store.get('water:' + k, null); if (saved) waterCache.set(k, saved); else miss.push([la, lo, k]); }
     }
+    if (miss.length) {
+      const s0 = Math.min(...miss.map((m) => m[0])), w0 = Math.min(...miss.map((m) => m[1])), n0 = Math.max(...miss.map((m) => m[0])) + S, e0 = Math.max(...miss.map((m) => m[1])) + S;
+      try {
+        const q = `[out:json][timeout:25];node["emergency"~"^(fire_hydrant|water_tank|suction_point|fire_water_pond)$"](${s0.toFixed(4)},${w0.toFixed(4)},${n0.toFixed(4)},${e0.toFixed(4)});out;`;
+        const j = JSON.parse(await getText('https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(q)));
+        const by = new Map(miss.map((m) => [m[2], []]));
+        for (const e of j.elements || []) {
+          const k = (Math.floor(e.lat / S) * S).toFixed(2) + ',' + (Math.floor(e.lon / S) * S).toFixed(2);
+          if (by.has(k)) by.get(k).push({ lat: e.lat, lon: e.lon, k: e.tags?.emergency, d: e.tags?.['fire_hydrant:diameter'] || e.tags?.diameter || '', t: e.tags?.['fire_hydrant:type'] || '' });
+        }
+        for (const [k, pts] of by) { waterCache.set(k, pts); store.set('water:' + k, pts); }
+      } catch { /* brak sieci albo Overpass zajęty — zostają punkty, które już są; spróbujemy przy następnym ruchu mapy */ }
+    }
+    if (my !== gen) return;   // w międzyczasie mapa się przesunęła — ten widok jest nieaktualny
+    const out = cells.flatMap((k) => waterCache.get(k) || []), sig = out.length + ':' + cells.join('|');
+    if (sig === shown || (!out.length && miss.length && g.getLayers().length)) return;
     const c = getComputedStyle(document.documentElement).getPropertyValue('--blue').trim();
+    g.clearLayers(); shown = sig;
     for (const p of out) L.circleMarker([p.lat, p.lon], { radius: p.k === 'fire_hydrant' ? 4 : 6, color: c, weight: 2, fillColor: '#fff', fillOpacity: 1 }).bindTooltip(`${KIND[p.k] || p.k}${p.t ? ' · ' + p.t : ''}${p.d ? ' · DN' + p.d : ''}`, { className: 'mlbox' }).addTo(g);
   };
   g.onAdd = function (m) { L.LayerGroup.prototype.onAdd.call(this, m); m.on('moveend', draw); draw(); };
-  g.onRemove = function (m) { m.off('moveend', draw); L.LayerGroup.prototype.onRemove.call(this, m); };
+  g.onRemove = function (m) { m.off('moveend', draw); gen++; L.LayerGroup.prototype.onRemove.call(this, m); };
   return g;
 }
 

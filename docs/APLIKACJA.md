@@ -128,21 +128,22 @@ punktu z podpowiedzianą nazwą, rodzajem (zagrożenie / inny) i notatką — po
 
 - **Panel „Mapa”** (9.12.2026, makieta `docs/makiety/mapy/A.png`, katalog `0-katalog.png`): przycisk warstw otwiera panel z trzema kartami:
   - **Podkład** — 6 zestawów „do czego” (Las, Góry, Woda, Miasto, Dron, Noc), **6 podstawowych podkładów z podglądem** (`MAIN_BASES` w `app.js`, miniatury `app/www/img/mapy/*.svg`, ten sam fragment terenu w każdym stylu) ze znaczkiem offline / internet i gwiazdką „na mapie”:
-    Mapa MeSAR (BDOT10k, sama noc/dzień wg motywu), Topograficzna (topo MeSAR), Zdjęcie lotnicze (źródło: GUGiK / GUGiK HR / Esri — przyciski pod kafelkami), Miasto i adresy (OSM MeSAR), Turystyczna (Mapy.com z kluczem, bez klucza OpenTopoMap), Bez podkładu.
+    Mapa wektorowa (z BDOT10k, sama noc/dzień wg motywu), Lotnicza (zdjęcia: Esri domyślnie / GUGiK / GUGiK HR — przyciski pod kafelkami), Miasto (z OpenStreetMap, serwer MeSAR), Topograficzna (z GUGiK), Turystyczna (z Mapy.com z kluczem, bez klucza OpenTopoMap), Bez podkładu. W opisie kafelka — z czego jest mapa.
     „Inne źródła” (zwinięte): OSM online, Topo GUGiK online, Mapy.com zimowa, Esri Topo, CyclOSM, HOT. Pod spodem włączone nakładki (suwak, kolejność, wyłącz) i „Styl Mapy MeSAR…”.
   - **Nakładki** — szukanie, włączone nakładki, 6 grup z ikonami: Teren, Las, Drogi/adresy/szlaki (z koleją), Woda i ogień, Dron i lotnictwo, Pogoda i łączność.
   - **Akcja** — co widać z akcji (ratownicy, ślady, sektory…, tylko na Mapie, w Sektorach i Celach); licznik ukrytych w nazwie karty.
-- **Szybki przełącznik na mapie**: „Zestaw: nazwa” (albo „Zestawy”) + trzy ulubione podkłady jako przyciski z samym tekstem (od 9.12.2026 bez podglądu; podgląd tylko w panelu) (`mapcfg.fav`, domyślnie Mapa MeSAR / Zdjęcie / Topo). Podświetlenie obejmuje całą kartę (np. Esri = Zdjęcie). „Ukryte: n · pokaż” stoi w tym samym wierszu.
+- **Szybki przełącznik na mapie**: „Zestaw: nazwa” (albo „Zestawy”) + trzy ulubione podkłady jako przyciski z samym tekstem — domyślnie **Mapa** (BDOT), **Lotnicza** (Esri), **Miasto** (OSM); podgląd tylko w panelu (`mapcfg.fav`). Podświetlenie obejmuje całą kartę (np. GUGiK = Lotnicza). „Ukryte: n · pokaż” stoi w tym samym wierszu.
 - **Zestawy** (`MAP_PRESETS` + `themePreset`): „Zapisz obecny układ” dodaje własny zestaw (`store 'mapPresets'`, do 8). Od 9.12.2026:
-  - **Las** — zdjęcie Esri + wydzielenia i młodniki (nakładka `lasy`, offline) + szlaki piesze;
+  - **Las** — Mapa wektorowa (BDOT, ma granice wydzieleń i młodniki) + szlaki piesze (od 9.12.2026; na zdjęciu Esri granic wydzieleń nie było widać);
   - **Góry** — topo MeSAR + szlaki piesze + szlaki MTB;
-  - **Woda** — Mapa MeSAR + zagłębienia/koryta potoków (nasz serwer) + obszary powodzi ISOK + hydranty;
+  - **Woda** — Mapa wektorowa + zagłębienia/koryta potoków (nasz serwer) + obszary powodzi ISOK + hydranty;
   - **Miasto** — OSM MeSAR + numery domów (Geoportal) + hydranty + przejazdy i stacje PLK;
-  - **Dron** — Mapa MeSAR + strefy PANSA, DSS/CAA, Drone Tower, przeszkody lotnicze;
+  - **Dron** — Mapa wektorowa + strefy PANSA, DSS/CAA, Drone Tower, przeszkody lotnicze;
   - **Dzień / Noc** (zależnie od motywu, `themePreset`): w motywie ciemnym „Dzień” = OSM MeSAR na stałe jasna (`osmmL`); w motywie jasnym „Noc” = OSM MeSAR na stałe ciemna (`osmmD`) + repeatery SF6. Te dwa podkłady są ukryte na listach (`hidden`), w panelu podświetlają kartę „Miasto i adresy”.
-  W motywie dziennym zestawy z Mapą MeSAR biorą jej jasną odmianę. Zestaw „Topo + rzeźba terenu” usunięty (zostaje domyślnym układem nowego dowódcy).
+  W motywie dziennym zestawy z Mapą wektorową biorą jej jasną odmianę. Zestaw „Topo + rzeźba terenu” usunięty (zostaje domyślnym układem nowego dowódcy).
   Offline działają Mapa MeSAR, topo MeSAR i OSM MeSAR oraz nakładki zagłębień i wydzieleń; reszta wymaga internetu, a obejrzane kafelki zostają w pamięci.
 - **Nakładka „Wydzielenia leśne, młodniki — offline”** (`OVERLAYS.lasy`, 8.12.2026): warstwy `lasy-*` z naszych kafelków BDOT nad dowolnym podkładem (np. zdjęciem). Definicja z polem `only: 'lasy'` — `bdotStyleFor` w `mapstyle.js` zostawia tylko te warstwy, bez tła i rzeźby. Nad podkładem BDOT jest pomijana (podkład już je ma).
+- **Hydranty i punkty czerpania wody** (Overpass/OSM, od zbliżenia 12): od 9.12.2026 jedno zapytanie o wszystkie brakujące pola siatki 0,05°, punkty zostają na mapie aż nowe są gotowe, spóźnione odpowiedzi są pomijane (wcześniej znikały przy przybliżaniu). Pola zapamiętane w urządzeniu (`water:<pole>`). Test: `app/tests/hydranty_test.py`.
 - **Paski włączonych nakładek** na dole mapy, z krzyżykiem do wyłączenia.
 - Panel otwiera się z prawej (ekran ≥ 900 px; mapa zwęża się), na telefonie dowódcy jako arkusz od dołu. Ratownik ma krótką listę nakładek bez wyboru podkładu.
 - W trybie dziennym kolor wiodący aplikacji jest czerwony (`--acc` w `app.css`), w nocnym żółty — tak jest ustawione w stylach.

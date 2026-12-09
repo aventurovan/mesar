@@ -30,8 +30,9 @@ with sync_playwright() as p:
     # nakładki
     c.click('.dtabs [data-go="@mapa"]'); c.click('.rail [data-go=mapa]'); c.wait_for_timeout(800); c.click('[data-layers]'); c.wait_for_selector('#sheet')
     # 9.12.2026: panel „Mapa” z kartami Podkład / Nakładki / Akcja (makieta docs/makiety/mapy/A)
+    DAY = c.evaluate("document.documentElement.dataset.theme === 'dzien'"); SIX = 'Noc' if DAY else 'Dzień'
     assert c.locator('#sheet.side').count() == 1 and c.locator('#sheet .lyb').count() == 6 and c.locator('#sheet .lyz').count() == 6, 'karta Podkład: 6 podkładów z podglądem i 6 zestawów'
-    assert [x.strip() for x in c.locator('#sheet .lyz').all_inner_texts()] == ['Las', 'Góry', 'Woda', 'Miasto', 'Dron', 'Dzień']   # motyw nocny → 6. zestaw „Dzień”, c.locator('#sheet .lyz').all_inner_texts()
+    assert [x.strip() for x in c.locator('#sheet .lyz').all_inner_texts()] == ['Las', 'Góry', 'Woda', 'Miasto', 'Dron', SIX], c.locator('#sheet .lyz').all_inner_texts()   # motyw nocny → 6. zestaw „Dzień”, dzienny → „Noc”
     assert c.locator('#sheet .lyb img').count() == 6 and c.evaluate("[...document.querySelectorAll('#sheet .lyb img')].every(i => i.complete && i.naturalWidth > 0)"), 'miniatury map wczytane'
     c.click('#lyMore'); c.wait_for_timeout(200); assert c.locator('#sheet [data-base="cyclosm"]').count() == 1, 'Inne źródła'
     c.click('#sheet [data-lytab=nak]'); c.wait_for_timeout(200)
@@ -50,26 +51,26 @@ with sync_playwright() as p:
     c.click('#sheet [data-lytab=akcja]'); c.wait_for_timeout(200); assert c.locator('#sheet [data-vis]').count() >= 10, 'karta Akcja'
     # gwiazdka: Turystyczna (OpenTopoMap bez klucza) na szybki przełącznik zamiast najstarszego
     c.click('#sheet [data-lytab=baza]'); c.wait_for_timeout(200); c.click('#sheet [data-fav="otm"]'); c.wait_for_timeout(300)
-    assert c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg')).fav") == ['orto', 'topom', 'otm']
-    c.click('#sheet [data-base="orto"]'); c.wait_for_timeout(300); c.click('#sheet [data-base="esri"]'); c.wait_for_timeout(300)
-    assert c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg')).base") == 'esri' and c.locator('#sheet .lyb.on b').inner_text() == 'Zdjęcie lotnicze', 'źródło zdjęcia w karcie'
+    assert c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg')).fav") == ['esri', 'osmm', 'otm']
+    c.click('#sheet .lyb[data-base="esri"]'); c.wait_for_timeout(300); c.click('#sheet .chipsel[data-base="orto"]'); c.wait_for_timeout(300); c.click('#sheet .chipsel[data-base="esri"]'); c.wait_for_timeout(300)
+    assert c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg')).base") == 'esri' and c.locator('#sheet .lyb.on b').inner_text() == 'Lotnicza', 'źródło zdjęcia w karcie'
     c.screenshot(path=f'{OUT}/narzedzia_warstwy.png'); c.click('#sheet [data-x]')
     # szybki przełącznik (miniatury), paski włączonych i zestawy na mapie
     assert c.locator('#lyChips .lychip').count() == 3 and c.locator('#lyQuick .lyq').count() == 3 and c.locator('#lyQuick img').count() == 0, 'na mapie sam tekst'
-    assert c.locator('#lyQuick .lyq.on').count() == 1, 'Esri = karta Zdjęcie = ulubione „orto” podświetlone'
+    assert c.locator('#lyQuick .lyq.on').count() == 1, 'Esri = karta Lotnicza podświetlona'
     c.click('#lyChips [data-choff="plkPrzej"]'); c.wait_for_timeout(300); assert c.locator('#lyChips .lychip').count() == 2
-    c.click('[data-qbase="topom"]'); c.wait_for_timeout(300); assert c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg')).base") == 'topom'
+    c.click('[data-qbase="osmm"]'); c.wait_for_timeout(300); assert c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg')).base") == 'osmm'
     c.click('#lyPresetBtn'); c.wait_for_timeout(200); assert c.locator('.lypreset').count() == 6
     c.screenshot(path=f'{OUT}/narzedzia_zestawy.png')
-    assert [x.split('\n')[0] for x in c.locator('.lypreset b').all_inner_texts()] == ['Las', 'Góry', 'Woda', 'Miasto', 'Dron', 'Dzień'], c.locator('.lypreset b').all_inner_texts()
-    WANT = {'Woda': ('bdot', ['doly', 'powodz', 'water']), 'Las': ('esri', ['lasy', 'hike']), 'Miasto': ('osmm', ['adresy', 'water', 'plkPrzej', 'plkPkt']),
-            'Dron': ('bdot', ['pansa', 'pansaDss', 'pansaTwr', 'pansaObst']), 'Góry': ('topom', ['hike', 'mtb']), 'Dzień': ('osmmL', [])}
+    assert [x.split('\n')[0] for x in c.locator('.lypreset b').all_inner_texts()] == ['Las', 'Góry', 'Woda', 'Miasto', 'Dron', SIX], c.locator('.lypreset b').all_inner_texts()
+    WANT = {'Woda': ('bdot', ['doly', 'powodz', 'water']), 'Las': ('bdot', ['hike']), 'Miasto': ('osmm', ['adresy', 'water', 'plkPrzej', 'plkPkt']),
+            'Dron': ('bdot', ['pansa', 'pansaDss', 'pansaTwr', 'pansaObst']), 'Góry': ('topom', ['hike', 'mtb']), SIX: ('osmmD', ['rpt']) if DAY else ('osmmL', [])}
     for nm, (bs, ov) in WANT.items():
         if c.locator('.lypreset').count() == 0: c.click('#lyPresetBtn'); c.wait_for_timeout(200)
         c.locator('.lypreset', has=c.locator('b', has_text=re.compile('^' + nm + '$'))).click(); c.wait_for_timeout(1500)
-        cfg = c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg'))"); assert cfg['base'] == bs and cfg['over'] == ov, (nm, cfg)
+        cfg = c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg'))"); assert cfg['base'] == ('bdotd' if DAY and bs == 'bdot' else bs) and cfg['over'] == ov, (nm, cfg)
         assert c.inner_text('#lyPresetBtn').strip() == 'Zestaw: ' + nm, c.inner_text('#lyPresetBtn')
-    assert c.evaluate("document.documentElement.dataset.basemap") == 'photo' and c.locator('.basedark').count() == 0, 'Dzień: jasna OSM w motywie nocnym'
+    if not DAY: assert c.evaluate("document.documentElement.dataset.basemap") == 'photo' and c.locator('.basedark').count() == 0, 'Dzień: jasna OSM w motywie nocnym'
     c.evaluate("document.documentElement.dataset.theme = 'dzien'"); c.click('#lyPresetBtn'); c.wait_for_timeout(200)
     c.locator('.lypreset', has=c.locator('b', has_text=re.compile('^Noc$'))).click(); c.wait_for_timeout(1200)
     cfg = c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg'))"); assert cfg['base'] == 'osmmD' and cfg['over'] == ['rpt'], cfg
