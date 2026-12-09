@@ -1,4 +1,4 @@
-"""Podkłady mapy tylko ciemne: każdy podkład poza zdjęciami (orto, Esri) jest ściemniony — na starej mapie (Leaflet, klasa
+"""Podkłady mapy: w motywie ciemnym każdy podkład poza zdjęciami (w jasnym — jasne, od 9.12.2026) (orto, Esri) jest ściemniony — na starej mapie (Leaflet, klasa
 .basedark) i na nowej (MapLibre, jasność odwrócona w farbie warstwy rastrowej); nakładki (cieniowanie) nie są odwracane;
 zdjęcia lotnicze zostają bez odwrócenia; stare warianty BDOT (dzień, kontrast) przechodzą na ciemny."""
 import http.server, threading, functools, os, io, re, json
@@ -54,9 +54,9 @@ with sync_playwright() as p:
     c.click('[data-themetg]'); c.wait_for_timeout(800)
     assert c.evaluate("import('./js/maps.js').then((m) => m.mapCfg().base)") == 'bdotd'
     assert not errs, errs; c.close()
-    # OSM: w trybie jasnym jasny (bez odwrócenia), w ciemnym ciemny
-    for gl in (False, True):
-        c, errs = page(br, gl, {'base': 'osmm', 'over': []})
+    # wszystkie mapy rastrowe (od 9.12.2026, nie tylko OSM): w trybie jasnym jasne (bez odwrócenia), w ciemnym ciemne
+    for gl, bk in ((False, 'osmm'), (True, 'osmm'), (False, 'topom'), (False, 'otm')):
+        c, errs = page(br, gl, {'base': bk, 'over': []})
         if c.evaluate("document.documentElement.dataset.theme") != 'dzien': c.click('[data-themetg]'); c.wait_for_timeout(900)
         assert c.evaluate("document.documentElement.dataset.basemap") == 'photo'
         if gl: assert c.evaluate("(() => { const g = window.mesarMap.gl; const l = g.getStyle().layers.find((x) => x.type === 'raster'); return g.getPaintProperty(l.id, 'raster-brightness-max'); })()") in (None, 1)

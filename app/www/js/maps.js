@@ -25,7 +25,7 @@ export const BASES = {
   osmm: { name: 'Miasto (OSM MeSAR)', kind: 'xyz', url: `${MESAR_TILES}/mapa/{z}/{x}/{y}.png`, max: 17, dark: true, themed: true, offline: true, fallback: 'osm', attr: '© OpenStreetMap' },
   // 9.12.2026: zestawy Dzień / Noc — OSM MeSAR na stałe jasna albo ciemna, niezależnie od motywu (poza listami podkładów)
   osmmL: { name: 'Miasto (OSM) — jasna', kind: 'xyz', url: `${MESAR_TILES}/mapa/{z}/{x}/{y}.png`, max: 17, light: true, offline: true, fallback: 'osm', hidden: true, attr: '© OpenStreetMap' },
-  osmmD: { name: 'Miasto (OSM) — ciemna', kind: 'xyz', url: `${MESAR_TILES}/mapa/{z}/{x}/{y}.png`, max: 17, dark: true, offline: true, fallback: 'osm', hidden: true, attr: '© OpenStreetMap' },
+  osmmD: { name: 'Miasto (OSM) — ciemna', kind: 'xyz', url: `${MESAR_TILES}/mapa/{z}/{x}/{y}.png`, max: 17, dark: true, forceDark: true, offline: true, fallback: 'osm', hidden: true, attr: '© OpenStreetMap' },
   topo: { name: 'Topograficzna GUGiK (online)', ...wms(`${GUGIK}/img/guest/TOPO/MapServer/WMSServer`, 'Raster'), max: 18, dark: false, gugik: true, attr: 'GUGiK' },
   topom: { name: 'Topograficzna MeSAR', kind: 'xyz', url: `${MESAR_TILES}/topo/{z}/{x}/{y}.jpg`, max: 17, dark: false, gugik: true, fallback: 'topo', attr: 'GUGiK' },
   orto: { name: 'Ortofotomapa', ...wms(`${GUGIK}/PZGIK/ORTO/WMS/StandardResolution`, 'Raster', { crs: L.CRS.EPSG3857 }), max: 19, dark: false, photo: true, gugik: true, attr: 'GUGiK' },
@@ -189,7 +189,8 @@ const CachedWMS = L.TileLayer.WMS.extend({ createTile: cachedCreateTile });
  * (Leaflet: klasa .basedark w app.css, nowa mapa: DARK_RASTER w glmap.js). Wydruk bierze makeTileLayer — jasny. */
 /* OSM (themed): ciemny tylko w motywie nocnym, w dziennym jasny jak w oryginale (od 5.12.2026) */
 const isDay = () => typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dzien';
-export const baseTileLayer = (def, extra = {}) => makeTileLayer(def, def.photo || def.light || def.kind === 'maplibre' || (def.themed && isDay()) ? extra : { className: 'basedark', dark: true, ...extra });
+export const baseDark = (def) => !(def.photo || def.light || def.kind === 'maplibre' || (isDay() && !def.forceDark));   // 9.12.2026: wszystkie mapy rastrowe jasne w dzień, ciemne w nocy (poza „Noc” = osmmD)
+export const baseTileLayer = (def, extra = {}) => makeTileLayer(def, baseDark(def) ? { className: 'basedark', dark: true, ...extra } : extra);
 export function makeTileLayer(def, extra = {}) {
   if (def.kind === 'xyz') return new CachedXYZ(def.url.replace('{key}', mapyKey()).replace('{aip}', aipKey()), { maxZoom: 20, maxNativeZoom: def.max, fallback: def.fallback, ...extra });
   if (def.kind === 'wms') return new CachedWMS(def.url, { ...def.opts, maxZoom: 20, maxNativeZoom: def.max || 19, minZoom: def.minZoom || 0, ...extra });
@@ -535,7 +536,7 @@ export function applyLayers(map, holder) {
   if (base.needsKey && !mapyKey()) base = BASES.osm;
   const bl = baseTileLayer(base);
   if (bl) { bl.addTo(map); holder.list.push(bl); }
-  document.documentElement.dataset.basemap = base.light || (base.photo && base.kind !== 'maplibre') || (base.themed && isDay()) ? 'photo' : 'dark';
+  document.documentElement.dataset.basemap = base.light || (base.kind !== 'maplibre' && !baseDark(base)) ? 'photo' : 'dark';
   for (const k of cfg.over || []) {
     if (k.startsWith('user:')) { const u = userLayers().find((x) => 'user:' + x.id === k); if (u) { const l = userLayer(u); l.addTo(map); holder.list.push(l); } continue; }
     const d = OVERLAYS[k]; if (!d) continue;

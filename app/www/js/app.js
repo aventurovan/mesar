@@ -25,7 +25,7 @@ import { gps, G, startPhone, setMode as setGpsMode, enableWioGps, openSettings, 
 import { store, esc, ago, distBearing, fmtDist } from './util.js';
 import { exportMyGpx, exportAllGpx, exportReport, exportTaskCard, exportTeamCard, saveFile, gpx } from './export.js';
 import { glMap } from './glmap.js';
-import { baseTileLayer, setRescVec, rescVecOn, bdotCovers, baseForTheme, BASES, makeTileLayer, OVERLAYS, mapCfg, setMapCfg, mapyKey, applyLayers, setSimpleMaps, overlaysFor, overlayOpacity, overlayHasOpacity, OVERLAY_GROUPS, ASPECT_LEGEND, DOLY_LEGEND, elevAt, tileCount, tileClear, downloadArea, estimateTiles, OFFLINE_KEYS, SLOPE_LEGEND, userLayers, addUserLayer, removeUserLayer, parseGeoFile , getText } from './maps.js';
+import { baseDark, baseTileLayer, setRescVec, rescVecOn, bdotCovers, baseForTheme, BASES, makeTileLayer, OVERLAYS, mapCfg, setMapCfg, mapyKey, applyLayers, setSimpleMaps, overlaysFor, overlayOpacity, overlayHasOpacity, OVERLAY_GROUPS, ASPECT_LEGEND, DOLY_LEGEND, elevAt, tileCount, tileClear, downloadArea, estimateTiles, OFFLINE_KEYS, SLOPE_LEGEND, userLayers, addUserLayer, removeUserLayer, parseGeoFile , getText } from './maps.js';
 import { askConfirm, askPrompt } from './dialog.js';
 import { PRESETS, styleOpts, setStyleOpts, legendItems, variantFor, BLDG_COLORS, BLDG3D_DEFAULT } from './mapstyle.js';
 import { archiveNow, listArchive, getArchive, delArchive, withArchived, snapshot as akSnap, kpis as akKpis } from './archive.js';
@@ -537,7 +537,7 @@ const thumbImg = (k) => {   // 9.12.2026: prawdziwe kafelki okolic Wapienicy (z1
   const t = (mainOf(k) || {}).thumb || { mapycz: 'tur', otm: 'tur', none: 'none', mapyzima: 'tur', esritopo: 'topo', topo: 'topo', cyclosm: 'osm', hot: 'osm', osm: 'osm' }[k] || 'osm', b = BASES[k] || {}, day = isDayTheme();
   if (t === 'none') return '<img src="img/mapy/none.svg" alt="" draggable="false">';
   if (t === 'bdot') return `<img src="img/mapy/bdot.jpg" class="${day ? 'thlight' : ''}" alt="" draggable="false">`;   // jasna wektorowa: na razie odwrócony zrzut nocnej — do podmiany na zrzut z motywu dziennego
-  const dark = !(b.photo || b.light || b.kind === 'maplibre' || (b.themed && day));   // ten sam warunek co baseTileLayer (maps.js)
+  const dark = BASES[k] ? baseDark(b) : !day;   // ten sam warunek co podkład na mapie (maps.js baseDark)
   return `<img src="img/mapy/${t}.jpg" class="${dark ? 'thdark' : ''}" alt="" draggable="false">`;
 };
 const baseBadge = (k) => { const b = BASES[k] || {}; return b.kind === 'none' ? '' : b.offline || (b.url || '').includes('/tiles/') ? '<span class="lybadge off">offline</span>' : '<span class="lybadge net">internet</span>'; };
