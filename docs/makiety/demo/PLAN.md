@@ -3,7 +3,7 @@
 Makiety Full HD: `1-saria.png`, `2-mapa3d.png`, `3-ekran.png`, `4-odnaleziony.png` (mapa: prawdziwe kafelki OSM MeSAR z14 okolic zapory w Wapienicy, przyciemnione jak w aplikacji).
 
 ## Ustalenia
-- Wejście: link „Zobacz demo” na stronie logowania mesar.pl → jeden wspólny PIN sprawdzany na serwerze (sekret w Cloudflare) → app.mesar.pl/demo. PIN nie daje dostępu do aplikacji.
+- Wejście: link „Zobacz demo” na stronie logowania mesar.pl → jeden wspólny PIN sprawdzany na serwerze (sekret w Cloudflare) → demo.mesar.pl (osobny projekt Pages `mesar-demo`). PIN nie daje dostępu do aplikacji.
 - Bez sterowania (klik i klawiatura zablokowane), sztuczny kursor, podświetlenie, okienko samouczka z paskiem 11 rozdziałów, podgląd telefonu ratownika.
 - Po 5:00 plansza końcowa z „Obejrzyj jeszcze raz”. Na telefonie napis „Obejrzyj na komputerze”.
 - Zdjęcie osoby z SARIA: rysowana postać, podpis „zdjęcie poglądowe”. Dane wymyślone (Jan Testowy, 78 lat).

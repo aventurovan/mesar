@@ -20,6 +20,17 @@
 <script src="vendor/bluetooth-le.js"></script>
 <script src="vendor/leaflet.js"></script>
 <script>
+  // DEMO z samouczkiem (demo.<domena>, lokalnie ?tour): zawsze od zera — czyste dane przeglądarki, dowódca, motyw Noc, nowa mapa (3D)
+  window.MESAR_TOUR = /^demo\./.test(location.hostname) || /[?&]tour\b/.test(location.search);
+  if (window.MESAR_TOUR) try {
+    localStorage.clear();
+    const s = (k, v) => localStorage.setItem('mesar.' + k, JSON.stringify(v));
+    s('roleChosen', true); s('myId', 0); s('theme', 'noc'); s('glMap', true); s('gl3d', false); s('dtab', 'pulpit'); s('mapMode', 'mapa');
+    s('mapcfg', { base: 'bdot', over: [], op: {} });
+    for (const n of ['mesar-archive', 'mesar-outbox', 'mesar-photos', 'mesar-replay']) indexedDB.deleteDatabase(n);
+  } catch (e) {}
+</script>
+<script>
   // „Nowa mapa (test)” w Ustawieniach → Mapy: MapLibre GL (obrót, pochylenie, wektor) zamiast silnika Leaflet na mapie głównej
   try { const g = (k, d) => { const v = localStorage.getItem('mesar.' + k); return v == null ? d : JSON.parse(v); }; if (g('glMap', false) || (g('roleChosen', false) && g('myId', 0) !== 0 && g('rescVec', true))) document.write('<link rel="stylesheet" href="vendor/maplibre-gl.css"><script src="vendor/maplibre-gl.js"><\/script>'); } catch (e) {}
 </script>

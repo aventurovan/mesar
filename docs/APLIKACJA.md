@@ -238,6 +238,15 @@ Przełączenie roli na **Dowódca (wóz)** wymaga PIN-u (Ustawienia → Kim jest
 
 PIN chroni przed przypadkowym przełączeniem telefonu ratownika na dowódcę. Jest zapisany w telefonie (jako skrót SHA-256), więc nie zastępuje podpisu ramek sterujących Ed25519, który dojdzie w firmware MeSAR RPT.
 
+## Demo z samouczkiem — demo.mesar.pl (9.12.2026, plan `docs/makiety/demo/PLAN.md`)
+
+Pięciominutowa akcja w prawdziwej aplikacji dowódcy, bez sterowania: kursor klika sam, okienko samouczka na dole (11 rozdziałów: Start, Akcja, SARIA, Wywiad, Mapa, Łączność, Zespoły, Zadania, Ekran, Szukanie, Koniec), obok podgląd telefonu ratownika. Klik, kółko myszy i klawiatura widza są zablokowane. Dane zmyślone (Jan Testowy, 78 lat; zdjęcie rysowane „zdjęcie poglądowe”), miejsce: zapora w Wapienicy.
+- Wejście: „Zobacz demo” na stronie logowania → PIN → demo. Lokalnie: `index.html?tour` (`&x=6` — sześć razy szybciej, do testów).
+- Przebieg: Pulpit → Akcje → zgłoszenie z SARIA (okno pokazowe) wpisuje się do Wywiadu, punkt przy zaporze, kręgi ISRID, czas dojazdu z remizy → utworzenie akcji → Mapa: Mapa wektorowa, Lotnicza, Topograficzna, zestaw Woda, przelot 3D, Teren, rysowanie 4 sektorów → Łączność: ratownicy dołączają (telefon „Dołącz”) → Zespoły: zatwierdzenia, ALFA/BRAVO/K9, gość przez kod QR (policja) → Zadania (dron nad jeziorem, pies wzdłuż potoku) → Ekran sztabu: link z kodem QR i podgląd telewizora (drugie okno) → poszukiwanie ×10: ślady, pokrycie, znalezisko „czapka” ze zdjęciem, Cele → „Odnaleziony”, BRAVO idzie na pomoc → Pulpit → Dziennik → zakończenie akcji → Akcje (raport, GPX) → plansza „Obejrzyj jeszcze raz”.
+- Ekran węższy niż 1100 px albo dotykowy telefon: tylko napis „Obejrzyj na komputerze”.
+- Pliki: `app/www/js/tour.js` (scenariusz, kursor, telefon), `index.html` (czyszczenie danych przy starcie), `app.js` (`window.MESAR_TOUR` → `window.__mesar`), `demo.js` (wspólne `inject`, `m2ll`, `lawn`), `img/demo/senior.svg`. Test: `app/tests/demo_tour_test.py`.
+- Aplikacja nie ma osobnego „alarmu odnalezienia” ani podpowiedzi najbliższego zespołu — demo pokazuje sygnał, gwiazdę na mapie, wpis w dzienniku i zespół wysłany na pomoc (meldunek „Idę na pomoc”).
+
 ## Demo akcji (ćwiczenie w jednym urządzeniu)
 
 Ustawienia → **Demo akcji — ćwiczenie ze wszystkim** (u dowódcy także w Wywiadzie, u ratownika na ekranie startowym). Nic nie idzie radiem ani internetem; łącze internetowe jest wyłączone na czas demo. „Zakończ demo akcji” czyści stan demo w urządzeniu.

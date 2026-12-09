@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['server/**', 'app/www/**', 'app/functions/**', 'site/**', '.github/workflows/deploy-cloudflare.yml']
+    paths: ['server/**', 'app/www/**', 'app/functions/**', 'site/**', 'demo/**', '.github/workflows/deploy-cloudflare.yml']
 
 concurrency: { group: cloudflare, cancel-in-progress: false }
 
@@ -19,6 +19,7 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       DOMAIN: ${{ vars.MESAR_DOMAIN }}
       SARIA_KEY: ${{ secrets.SARIA_KEY }}
+      DEMO_PIN: ${{ secrets.DEMO_PIN }}
       SARIA_PROXY_TOKEN: ${{ secrets.SARIA_PROXY_TOKEN }}
       SARIA_URL: ${{ vars.SARIA_URL }}
       # konta: pierwszy admin (domyślnie kontakt@<domena>) i poczta do wysyłki linków (hasło skrzynki jako sekret SMTP_PASS)
@@ -101,6 +102,31 @@ jobs:
             curl -s -X POST "$API/zones/$ZONE/dns_records" -H "$H" -H 'Content-Type: application/json' --data '{"type":"CNAME","name":"app","content":"mesar.pages.dev","proxied":true}' | head -c 300; echo
           fi
           echo "Wersja web: https://app.$DOMAIN   ·   Serwer: wss://api.$DOMAIN" >> $GITHUB_STEP_SUMMARY
+
+      - name: Demo (Pages mesar-demo → demo.<domena>)
+        if: steps.cfg.outputs.go == '1'
+        run: |
+          # osobny adres = osobne dane przeglądarki (localStorage, IndexedDB), więc demo nie rusza prawdziwej aplikacji
+          # bez łącza (NET_URL pusty) i bez service workera; bramka PIN w demo/functions/_middleware.js (sekret repozytorium DEMO_PIN)
+          if [ -z "$DEMO_PIN" ]; then echo "::notice::Brak sekretu DEMO_PIN — demo pominięte"; exit 0; fi
+          mkdir -p out && rm -rf out/demo && cp -r app/www out/demo
+          sed -i "s/const VERSION = 'mesar-dev';/const VERSION = 'mesar-demo-${GITHUB_RUN_NUMBER}';/" out/demo/sw.js
+          sed -i "s#export const APP_VERSION = 'dev';#export const APP_VERSION = 'demo-${GITHUB_RUN_NUMBER}';#" out/demo/js/config.js
+          sed -i "s#navigator.serviceWorker.register('sw.js'#Promise.reject(0)#" out/demo/index.html
+          cd demo
+          ../server/node_modules/.bin/wrangler pages project create mesar-demo --production-branch main 2>/dev/null || true
+          printf '%s' "$DEMO_PIN" | ../server/node_modules/.bin/wrangler pages secret put DEMO_PIN --project-name mesar-demo
+          ../server/node_modules/.bin/wrangler pages deploy ../out/demo --project-name mesar-demo --branch main --commit-dirty=true
+          [ -z "$DOMAIN" ] && exit 0
+          API=https://api.cloudflare.com/client/v4; H="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
+          curl -s -X POST "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/mesar-demo/domains" -H "$H" -H 'Content-Type: application/json' --data "{\"name\":\"demo.$DOMAIN\"}" | head -c 300; echo
+          ZONE=$(curl -s "$API/zones?name=$DOMAIN" -H "$H" | python3 -c 'import json,sys; r=json.load(sys.stdin)["result"]; print(r[0]["id"] if r else "")')
+          [ -z "$ZONE" ] && exit 0
+          EXIST=$(curl -s "$API/zones/$ZONE/dns_records?name=demo.$DOMAIN" -H "$H" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["result"]))')
+          if [ "$EXIST" = "0" ]; then
+            curl -s -X POST "$API/zones/$ZONE/dns_records" -H "$H" -H 'Content-Type: application/json' --data '{"type":"CNAME","name":"demo","content":"mesar-demo.pages.dev","proxied":true}' | head -c 300; echo
+          fi
+          echo "Demo: https://demo.$DOMAIN" >> $GITHUB_STEP_SUMMARY
 
       - name: Strona startowa (Pages mesar-www → <domena> i www.<domena>)
         if: steps.cfg.outputs.go == '1'

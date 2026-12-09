@@ -15,7 +15,7 @@ let timer = null, t0 = 0, seqs = {};
 const sims = [];
 const nseq = (id) => (seqs[id] = ((seqs[id] || 100) + 1) & 0xffff);
 const base = () => (A.action ? { lat: A.action.baseLat, lon: A.action.baseLon } : BASE);
-const inject = (f) => onText('demo', toText({ seq: nseq(f.id), ...f }, base()), { hops: 1 + (f.id % 3), snr: 4 - f.id });
+export const inject = (f) => onText('demo', toText({ seq: nseq(f.id), ...f }, base()), { hops: 1 + (f.id % 3), snr: 4 - f.id });
 
 export const demo = { on: false, full: false };
 const done = new Set();
@@ -152,9 +152,9 @@ const SHOW_PLAN = [   // [s, krok, opis dla prowadzącego]
   [545, 'return', 'Wszystkie zespoły: powrót do bazy.'],
   [600, 'end', 'Koniec scenariusza. Raport akcji, GPX, ekran sztabu.'],
 ];
-const m2ll = (b, e, n) => ({ lat: b.lat + n / 111320, lon: b.lon + e / (111320 * Math.cos(b.lat * Math.PI / 180)) });
+export const m2ll = (b, e, n) => ({ lat: b.lat + n / 111320, lon: b.lon + e / (111320 * Math.cos(b.lat * Math.PI / 180)) });
 /* trasa przeszukania w sektorze: pasy co `gap` m w kierunku `dir` (N/E/W) — zygzak */
-function lawn(rect, dir, gap, off = 0) {
+export function lawn(rect, dir, gap, off = 0) {
   const [[x0, y0], , [x1, y1]] = rect, pts = [];
   if (dir === 'N') { for (let x = x0 + 40 + off, k = 0; x < x1 - 20; x += gap, k++) pts.push(k % 2 ? [x, y1 - 30] : [x, y0 + 30], k % 2 ? [x, y0 + 30] : [x, y1 - 30]); }
   else { const toE = dir === 'E'; for (let y = y0 + 40 + off, k = 0; y < y1 - 20; y += gap, k++) { const a = toE ? x0 + 30 : x1 - 30, b2 = toE ? x1 - 30 : x0 + 30; pts.push(k % 2 ? [b2, y] : [a, y], k % 2 ? [a, y] : [b2, y]); } }

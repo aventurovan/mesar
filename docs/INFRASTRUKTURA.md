@@ -27,6 +27,7 @@ Nie ruszać rekordów pocztowych. Nowe usługi MeSAR dostają własne subdomeny:
 | `mesar.pl`, `www.mesar.pl` | Cloudflare Pages, projekt `mesar-www` (strona startowa z katalogu `site/`) | workflow „Wdróż na Cloudflare” (rekordy A na Kylos zastąpione CNAME) |
 | `app.mesar.pl` | Cloudflare Pages, projekt `mesar` (aplikacja web/PWA) | workflow „Wdróż na Cloudflare” |
 | `api.mesar.pl` | Cloudflare Worker `mesar` (sesje, relay, pośrednik `/saria/*`) | workflow „Wdróż na Cloudflare” |
+| `demo.mesar.pl` | Cloudflare Pages, projekt `mesar-demo` (demo z samouczkiem, bramka PIN) | workflow „Wdróż na Cloudflare” (CNAME `demo` → `mesar-demo.pages.dev`), tylko gdy jest sekret `DEMO_PIN` |
 
 ## GitHub Actions (repo aventurovan/mesar)
 
@@ -39,6 +40,7 @@ Settings → Secrets and variables → Actions:
 | `CLOUDFLARE_API_TOKEN` | sekret | ustawiony (token „MeSAR GitHub deploy”, bez wygasania) |
 | `SARIA_KEY`, `SARIA_PROXY_TOKEN` | sekrety | później, gdy SARIA udostępni API |
 | `SARIA_URL` | zmienna (opcjonalna) | później |
+| `DEMO_PIN` | sekret | do ustawienia — wspólny PIN do demo (bez niego demo się nie wdraża) |
 
 Uprawnienia tokenu Cloudflare (My Profile → API Tokens → Create Custom Token):
 - Account → Workers Scripts: Edit
@@ -53,7 +55,8 @@ Uprawnienia tokenu Cloudflare (My Profile → API Tokens → Create Custom Token
 Actions → „Wdróż na Cloudflare” → Run workflow. Workflow:
 1. wdraża Worker z `server/` i podpina `api.mesar.pl` (custom domain),
 2. wdraża `app/www` do Pages `mesar` i dodaje domenę `app.mesar.pl`,
-3. ustawia sekrety SARIA w Workerze, jeśli są w repo.
+3. ustawia sekrety SARIA w Workerze, jeśli są w repo,
+4. wdraża demo (kopia `app/www` bez łącza i bez service workera) do Pages `mesar-demo` z bramką `demo/functions/_middleware.js`, wpisuje sekret `DEMO_PIN` projektu Pages i dodaje domenę `demo.mesar.pl`.
 
 Kontrola po wdrożeniu: `https://api.mesar.pl/health`, `https://app.mesar.pl`, wysłanie i odebranie maila na `@mesar.pl`.
 
@@ -178,3 +181,11 @@ Komputer w sztabie z własnym serwerem, gdy będzie sprzęt:
 - Mapy offline (budowa na GitHubie, kopia na prywatny Dysk Google 2 TB): `docs/serwer-bazy/MAPY-OFFLINE.md`.
 - Materiały na później w `docs/serwer-bazy/`: `ARCHITEKTURA-SERWERA.md` (ThinkCentre M75q G2, Ubuntu 24.04, Docker: Caddy, PostGIS, Mosquitto, MediaMTX, readsb/ADS-B, FastAPI; sieć 10.10.0.0/24), `RPi-TV-kiosk.md` (Raspberry Pi 4 jako terminal TV w trybie kiosk), `DJI-Cloud-API-MQTT.md` (drony DJI przez MQTT). Oba z Gemini, niezweryfikowane.
 - Serwer bazy: **Lenovo ThinkCentre M75q G2** (decyzja 7.12.2026; RPi tylko przy telewizorach), obsługuje aplikację MeSAR lokalnie, zasilanie 230 V przez UPS. Planowany adres w sieci wozu: 10.10.0.10 (Caddy, FastAPI, Mosquitto, MediaMTX) — do ustalenia przy zakupie sprzętu.
+
+## Demo z samouczkiem — demo.mesar.pl (od 9.12.2026)
+
+- Link „Zobacz demo” na stronie logowania mesar.pl → `https://demo.mesar.pl` → strona z polem PIN (bramka `demo/functions/_middleware.js`, Pages Functions projektu `mesar-demo`).
+- PIN: sekret repozytorium `DEMO_PIN` (ustawia właściciel repo, nie trafia do kodu). Workflow przekazuje go jako sekret projektu Pages (`wrangler pages secret put DEMO_PIN`). Zmiana PIN-u = nowy sekret w repo + uruchomienie workflow; stare wejścia przestają działać (podpis ciasteczka liczony z PIN-u).
+- Po poprawnym PIN-ie ciasteczko `mesar_demo` (ważność 8 h, HttpOnly, Secure, podpis HMAC-SHA256). Błędny PIN: odpowiedź po 0,4 s (spowalnia zgadywanie).
+- Osobny adres = osobne dane przeglądarki: demo czyści swoje localStorage i IndexedDB przy każdym starcie i nie rusza danych z `app.mesar.pl`. Demo nie łączy się z serwerem MeSAR (pusty `NET_URL`), nie ma kont ani SARIA; pobiera tylko kafelki map (`api.mesar.pl/tiles`, CORS `*`) i pliki aplikacji.
+- Bez sekretu `DEMO_PIN` krok demo w workflow jest pomijany; bez sekretu w projekcie Pages bramka odpowiada „Demo jest chwilowo wyłączone”.

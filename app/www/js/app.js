@@ -5224,6 +5224,23 @@ sar.on('pending', (id) => { if (!me.isCmd) return; toast(`Zgłoszenie do akcji: 
 render(true);
 if (needLogin()) loginScreen(); else { if (ACC.web && ACC.user && !canCommand()) store.set('roleChosen', true); roleChooser(); }
 setTimeout(() => packFromHash(), 900);
+/* DEMO z samouczkiem (demo.<domena>): bez radia i internetu, sterowanie przejmuje tour.js (index.html czyści dane przy starcie) */
+if (window.MESAR_TOUR) {
+  demo.on = true; demo.show = true; setTransport(SHOW_NOOP); stopNet();
+  window.__mesar = {
+    go, render, wyw, dtab: () => dtab, map: () => map, unitBase,
+    fit() { fittedAll = -1; fitAll(); },
+    ext(k) { extTab = k; render(true); },
+    async end() {
+      await archiveNow({ ended: true, isDemo: true, lkp: wyw.lkp, coverage }).catch(() => {});
+      await endAction().catch(() => {});
+      if (guestsOn()) await closeGuests().catch(() => {});
+      for (const k of Object.keys(wyw)) if (k !== 'profile') delete wyw[k]; store.set('wywiad', wyw);
+      akList = null; render(true);
+    },
+  };
+  import('./tour.js').then((m) => m.startTour(window.__mesar)).catch((e) => console.error('[MeSAR] demo', e));
+}
 onAccount(() => {
   applyGroupChannel();
   applyAccountIdentity();
