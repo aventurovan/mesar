@@ -189,3 +189,5 @@ Komputer w sztabie z własnym serwerem, gdy będzie sprzęt:
 - Po poprawnym PIN-ie ciasteczko `mesar_demo` (ważność 8 h, HttpOnly, Secure, podpis HMAC-SHA256). Błędny PIN: odpowiedź po 0,4 s (spowalnia zgadywanie).
 - Osobny adres = osobne dane przeglądarki: demo czyści swoje localStorage i IndexedDB przy każdym starcie i nie rusza danych z `app.mesar.pl`. Demo nie łączy się z serwerem MeSAR (pusty `NET_URL`), nie ma kont ani SARIA; pobiera tylko kafelki map (`api.mesar.pl/tiles`, CORS `*`) i pliki aplikacji.
 - Bez sekretu `DEMO_PIN` krok demo w workflow jest pomijany; bez sekretu w projekcie Pages bramka odpowiada „Demo jest chwilowo wyłączone”.
+
+- 9.12.2026: wdrożenie padało na `wrangler secret put SMTP_PASS` (API Cloudflare: „unknown error”, code 1001, dwa razy pod rząd). Odświeżenie sekretu SMTP_PASS nie zatrzymuje już wdrożenia (ostrzeżenie w logu, w Workerze zostaje poprzednia wartość).

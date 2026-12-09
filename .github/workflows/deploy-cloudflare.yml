@@ -74,7 +74,8 @@ jobs:
           # mapa BDOT10k z ustawień aplikacji (opcjonalnie): sekret repozytorium GH_ACTIONS_TOKEN (Actions: read/write)
           if [ -n "$GH_ACTIONS_TOKEN" ]; then printf '%s' "$GH_ACTIONS_TOKEN" | npx wrangler secret put GH_ACTIONS_TOKEN; printf '%s' "${{ github.repository }}" | npx wrangler secret put GH_REPO
           else echo "::notice::Budowa map BDOT10k z ustawień wyłączona (brak sekretu GH_ACTIONS_TOKEN)"; fi
-          if [ -n "$SMTP_PASS" ]; then printf '%s' "$SMTP_PASS" | npx wrangler secret put SMTP_PASS
+          # sekret już jest w Workerze z poprzednich wdrożeń — chwilowy błąd API Cloudflare (code 1001) nie zatrzymuje wdrożenia aplikacji i demo
+          if [ -n "$SMTP_PASS" ]; then printf '%s' "$SMTP_PASS" | npx wrangler secret put SMTP_PASS || echo "::warning::Nie udało się odświeżyć sekretu SMTP_PASS w Workerze (błąd API Cloudflare) — zostaje poprzednia wartość"
           else echo "::warning::Brak sekretu SMTP_PASS — linki do ustawienia hasła nie pójdą e-mailem (admin zobaczy je w panelu)."; fi
 
       - name: Wersja web (Pages)
