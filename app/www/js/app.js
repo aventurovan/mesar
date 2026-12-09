@@ -554,8 +554,8 @@ const MAP_PRESETS = [   // 9.12.2026: 6 zestawów „do czego” (makieta A), na
 ];
 const userPresets = () => store.get('mapPresets', []);
 if (store.get('mapcfg', null) == null && store.get('roleChosen', false) && store.get('myId', null) === 0) setMapCfg({ base: 'topom', over: ['relief'], op: { relief: 0.35 } });   // dowódca bez własnych ustawień: topo z cieniowaniem rzeźby
-/* 6. zestaw zależy od motywu (9.12.2026): w ciemnym „Dzień” = jasna OSM MeSAR, w jasnym „Noc” = ciemna OSM MeSAR + repeatery */
-const themePreset = () => (isDayTheme() ? { id: 'noc', ic: 'moon', name: 'Noc', base: 'osmmD', over: ['rpt'], sub: 'Miasto (OSM) ciemna · repeatery SF6', exact: true }
+/* 6. zestaw zależy od motywu (9.12.2026): w ciemnym „Dzień” = jasna OSM MeSAR, w jasnym „Noc” = ciemna OSM MeSAR */
+const themePreset = () => (isDayTheme() ? { id: 'noc', ic: 'moon', name: 'Noc', base: 'osmmD', over: [], sub: 'Miasto (OSM) ciemna', exact: true }
   : { id: 'dzien', ic: 'sun', name: 'Dzień', base: 'osmmL', over: [], sub: 'Miasto (OSM) jasna', exact: true });
 const allPresets = () => [...MAP_PRESETS, themePreset(), ...userPresets()];
 const presetSub = (p) => p.sub || [BASE_SHORT[p.base] || '', ...p.over.map((k) => ((OVERLAYS[k] || {}).name || '').replace(/\s*\(.*\)$/, '').split(/[,:—]/)[0].trim().toLowerCase()).filter(Boolean)].join(' · ');

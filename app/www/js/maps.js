@@ -80,7 +80,6 @@ export const OVERLAYS = {
   pansaTwr: { grp: 'Dron i lotnictwo', name: 'Drone Tower (PANSA)', ...wms3(PANSA, 'drone-tower', { opacity: 0.6 }), cmd: true },
   pansaObst: { grp: 'Dron i lotnictwo', name: 'Przeszkody lotnicze (PANSA)', ...wms3(PANSA, 'obstacles-dtms'), minZoom: 10, cmd: true },
   radar: { grp: 'Pogoda i łączność', name: 'Radar opadów', kind: 'radar' },
-  rpt: { grp: 'Pogoda i łączność', name: 'Repeatery SF6', kind: 'rpt' },
 };
 /** czy nakładce da się ustawić przezroczystość, i jaka jest teraz (0–1) */
 export const overlayHasOpacity = (k) => { const d = OVERLAYS[k]; return !!d && !['grid', 'water', 'rpt', 'radar'].includes(d.kind); };
@@ -104,7 +103,7 @@ export async function bdotCovers(lat, lon) {
 }
 /* ortofotomapa MeSAR (ortom) usunięta z serwera 4.12.2026 — zapisane ustawienia przenosimy na ortofotomapę Geoportalu */
 const OLD_BASE = { ortom: 'orto', bdotn: 'bdot', bdotc: 'bdot' };   // bdotn/bdotc: od 12.2026 ciemny wariant wektorowy; jasny = bdotd
-export const mapCfg = () => { const c = store.get('mapcfg', { base: 'osm', over: [] }); if (OLD_BASE[c.base]) c.base = OLD_BASE[c.base]; if (c.fav) c.fav = c.fav.map((k) => OLD_BASE[k] || k); return c; };
+export const mapCfg = () => { const c = store.get('mapcfg', { base: 'osm', over: [] }); if (OLD_BASE[c.base]) c.base = OLD_BASE[c.base]; if (c.fav) c.fav = c.fav.map((k) => OLD_BASE[k] || k); if (c.over) c.over = c.over.filter((k) => OVERLAYS[k] || String(k).startsWith('user:')); return c; };   // usunięte nakładki (np. „Repeatery SF6”, 9.12.2026) znikają z zapisanych ustawień
 /* podkład pamiętany osobno dla motywu dziennego i nocnego (od 5.12.2026): wybór w dzień nie przechodzi na noc */
 const themeKey = () => (typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dzien' ? 'dzien' : 'noc');
 export const setMapCfg = (c) => {

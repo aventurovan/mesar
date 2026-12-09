@@ -139,10 +139,11 @@ punktu z podpowiedzianą nazwą, rodzajem (zagrożenie / inny) i notatką — po
   - **Woda** — Mapa wektorowa + zagłębienia/koryta potoków (nasz serwer) + obszary powodzi ISOK + hydranty;
   - **Miasto** — OSM MeSAR + numery domów (Geoportal) + hydranty + przejazdy i stacje PLK;
   - **Dron** — Mapa wektorowa + strefy PANSA, DSS/CAA, Drone Tower, przeszkody lotnicze;
-  - **Dzień / Noc** (zależnie od motywu, `themePreset`): w motywie ciemnym „Dzień” = OSM MeSAR na stałe jasna (`osmmL`); w motywie jasnym „Noc” = OSM MeSAR na stałe ciemna (`osmmD`) + repeatery SF6. Te dwa podkłady są ukryte na listach (`hidden`), w panelu podświetlają kartę „Miasto i adresy”.
+  - **Dzień / Noc** (zależnie od motywu, `themePreset`): w motywie ciemnym „Dzień” = OSM MeSAR na stałe jasna (`osmmL`); w motywie jasnym „Noc” = OSM MeSAR na stałe ciemna (`osmmD`). Te dwa podkłady są ukryte na listach (`hidden`), w panelu podświetlają kartę „Miasto i adresy”.
   W motywie dziennym zestawy z Mapą wektorową biorą jej jasną odmianę. Zestaw „Topo + rzeźba terenu” usunięty (zostaje domyślnym układem nowego dowódcy).
   Offline działają Mapa MeSAR, topo MeSAR i OSM MeSAR oraz nakładki zagłębień i wydzieleń; reszta wymaga internetu, a obejrzane kafelki zostają w pamięci.
 - **Nakładka „Wydzielenia leśne, młodniki — offline”** (`OVERLAYS.lasy`, 8.12.2026): warstwy `lasy-*` z naszych kafelków BDOT nad dowolnym podkładem (np. zdjęciem). Definicja z polem `only: 'lasy'` — `bdotStyleFor` w `mapstyle.js` zostawia tylko te warstwy, bez tła i rzeźby. Nad podkładem BDOT jest pomijana (podkład już je ma).
+- **Nakładka „Repeatery SF6” usunięta** (9.12.2026) — zapisane ustawienia z nią są czyszczone przy odczycie (`mapCfg`).
 - **Hydranty i punkty czerpania wody** (Overpass/OSM, od zbliżenia 12): od 9.12.2026 jedno zapytanie o wszystkie brakujące pola siatki 0,05°, punkty zostają na mapie aż nowe są gotowe, spóźnione odpowiedzi są pomijane (wcześniej znikały przy przybliżaniu). Pola zapamiętane w urządzeniu (`water:<pole>`). Test: `app/tests/hydranty_test.py`.
 - **Paski włączonych nakładek** na dole mapy, z krzyżykiem do wyłączenia.
 - Panel otwiera się z prawej (ekran ≥ 900 px; mapa zwęża się), na telefonie dowódcy jako arkusz od dołu. Ratownik ma krótką listę nakładek bez wyboru podkładu.
