@@ -35,3 +35,11 @@ Makiety Full HD: `1-saria.png`, `2-mapa3d.png`, `3-ekran.png`, `4-odnaleziony.pn
 | 4:12–4:22 | Mapa | wiadomość do wszystkich (radio), odpowiedź „przyjąłem” |
 | 4:22–5:10 | Mapa | apel, brak kontaktu, SOS z „Idę na pomoc”, raport z sektora |
 | 5:56–6:26 | Akcje | odtwarzanie, Raport i GPX |
+
+## Uzupełnienie 2 (9.12.2026, 7:30)
+- SARIA: plan z miejscem ostatniego widzenia (PLS) i 3 celami; PLS → wywiad jednym kliknięciem; cele na mapie i w zakładce Cele.
+- Po zestawie Las: klik w las i okienko wydzielenia leśnego.
+- Sektory wielokątami 6–8 narożników wokół jeziora i potoku.
+- Czat przez internet (do zespołu ALFA, odpowiedź, wiadomość od Wilka) — obok wiadomości radiem.
+- Przed odnalezieniem: S-01 przybliżony, przekazany BRAVO, status „do ponownego”, nowe zadanie (sektor ma jeden zespół — decyzja z 9.12).
+- Na końcu: tylko końcówka odtwarzania i podgląd raportu.

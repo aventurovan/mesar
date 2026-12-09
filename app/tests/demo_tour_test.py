@@ -1,4 +1,4 @@
-"""DEMO z samouczkiem (demo.<domena>, lokalnie ?tour): cały scenariusz 6:30 przyspieszony ×6 (ok. 1,5 min).
+"""DEMO z samouczkiem (demo.<domena>, lokalnie ?tour): cały scenariusz 7:30 przyspieszony ×6 (ok. 1,5 min).
 Sprawdza: brak błędów, każdy element, który klika kursor, istnieje, akcja/sektory/zespoły/gość/archiwum, plansza końcowa,
 zablokowane kliknięcia widza i komunikat na telefonie. Zrzuty: out/demo_*.png"""
 import http.server, threading, functools, os
@@ -24,12 +24,14 @@ with sync_playwright() as p:
     assert c.evaluate("document.querySelector('[data-go=\"pulpit\"]').classList.contains('on')"), 'klik widza przeszedł'
     q = lambda js: c.evaluate("import('./js/sar.js').then((M) => { const { A } = M; return " + js + "; })")
     # po tytułach okienka samouczka (czas zależy od szybkości komputera)
-    shots = {'saria': 'Dane z SARIA', 'pogoda': 'Warunki pogodowe', 'mapa': 'Zestaw „Woda”', 'las': 'Zestaw „Las”', 'teren': 'Teren i sektory', 'zespoly': 'Goście przez kod QR', 'ekran': 'Ekran sztabu',
-             'status': 'Status ratownika', 'jasny': 'Styl jasny', 'szukanie': 'Pokrycie', 'wiadomosc': 'Wiadomość do wszystkich', 'apel': 'Apel', 'kontakt': 'Brak kontaktu', 'sos': 'SOS',
-             'raport': 'Raport z sektora', 'odnaleziony': 'ODNALEZIONY', 'odtwarzanie': 'Odtwarzanie akcji'}
+    shots = {'saria': 'Dane z SARIA', 'pogoda': 'Warunki pogodowe', 'mapa': 'Zestaw „Woda”', 'las': 'Zestaw „Las”', 'odczyt': 'Odczyt wydzielenia leśnego',
+             'teren': 'Teren i sektory', 'zespoly': 'Goście przez kod QR', 'ekran': 'Ekran sztabu', 'status': 'Status ratownika', 'jasny': 'Styl jasny',
+             'szukanie': 'Pokrycie', 'cele': 'Cele z SARIA', 'wiadomosc': 'Wiadomość do wszystkich — radiem', 'czat': 'Czat — przez internet', 'apel': 'Apel',
+             'kontakt': 'Brak kontaktu', 'sos': 'SOS', 'raport': 'Raport z sektora', 'ponowne': 'S-01 do ponownego przeszukania', 'odnaleziony': 'ODNALEZIONY',
+             'odtwarzanie': 'Odtwarzanie akcji', 'raporthtml': 'Raport z akcji'}
     lake = []
     for name, title in shots.items():
-        try: c.wait_for_function("(t) => (document.querySelector('#tourCap b.t') || {}).textContent === t", arg=title, timeout=60000)
+        try: c.wait_for_function("(t) => window.__tour && __tour.caps.includes(t)", arg=title, timeout=60000)
         except Exception: c.screenshot(path=f'{OUT}/demo_blad.png'); raise AssertionError((title, c.evaluate("(document.querySelector('#tourCap b.t') || {}).textContent"), errs, miss))
         c.wait_for_timeout(700)
         c.screenshot(path=f'{OUT}/demo_{name}.png')
@@ -43,7 +45,16 @@ with sync_playwright() as p:
             assert c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg')).over.length") == 0, c.evaluate("localStorage.getItem('mesar.mapcfg')")
         if name == 'jasny':
             assert c.evaluate('__tour.pops') >= 2, ('okienka ratowników', c.evaluate('__tour.pops'), miss)
+        if name == 'cele':
+            assert c.evaluate("import('./js/saria.js').then((S) => S.planCele().length)") == 3
+            assert q("!!(A.action && A.action.baseLat)")
+        if name == 'raport':
+            pass
         if name == 'odnaleziony':
+            chat = c.evaluate("import('./js/chat.js').then((C) => C.messages().map((m) => m.f + '>' + m.to))")
+            assert len(chat) >= 3 and '0>t1' in chat and '14>cmd' in chat, chat
+            s1 = q("JSON.stringify({ team: A.sectors.get(1).team, st: A.sectors.get(1).status, goal: (A.tasks.get(1) || {}).goal })")
+            assert '"team":2' in s1 and '"st":1' in s1 and 'ponownie' in s1, s1
             assert q("!!(A.tasks.get(2) || {}).debrief")
         if name == 'raport':   # po zdarzeniach (przy wolnym komputerze kroki się skracają, więc sprawdzamy dziennik)
             log = q("A.log.map((e) => e.text || '').join('\\n')")

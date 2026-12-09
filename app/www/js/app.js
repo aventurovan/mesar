@@ -110,7 +110,7 @@ setSyncDemo(() => demo.on);
 setExtCmd(() => me.isCmd && !demo.on);
 ext.on('change', () => { if (me.isCmd) { if (map) updateMap(); if (extTab === 'trk') render(true); } });
 const SHOW_NOOP = { async send() { /* pokaz bez radia i internetu */ } };
-const updTransport = () => { if (demo.on && !demo.show) return; setTransport(S.connected || netOn() ? dualTransport : demo.show ? SHOW_NOOP : null); };
+const updTransport = () => { if (window.MESAR_TOUR) return setTransport(SHOW_NOOP); if (demo.on && !demo.show) return; setTransport(S.connected || netOn() ? dualTransport : demo.show ? SHOW_NOOP : null); };
 let bridgeQ = [], bridgeT = null;
 function bridgeToRadio(text) { // kolejka do radia: odstęp 1,5 s, pozycje odrzucane przy zatorze
   if (bridgeQ.length > 8) bridgeQ = bridgeQ.filter((x, i) => i < 4);
@@ -5231,6 +5231,9 @@ if (window.MESAR_TOUR) {
     go, render, wyw, dtab: () => dtab, map: () => map, unitBase,
     fit() { fittedAll = -1; fitAll(); },
     ext(k) { extTab = k; render(true); },
+    info(lat, lon) { if (map) mapInfo(L.latLng(lat, lon), true); },
+    secPop(no) { const s = A.sectors.get(no); if (!s || !map) return; const c = s.points.reduce((a, p) => [a[0] + p.lat / s.points.length, a[1] + p.lon / s.points.length], [0, 0]); secPopup(no, L.latLng(c[0], c[1])); },
+    report() { return exportReport({ html: true, wywiad: { ...wyw, profileName: (PROFILES.find((x) => x[0] === wyw.profile) || [])[1], rings: wyw.lkp ? myRings().map((r, i) => RING_PCT[i] + '% ' + kmTxt(r)).join(' · ') : '' }, coverage, secName, clueNo: (e) => clues().indexOf(e) + 1 }); },
     async end() {
       await archiveNow({ ended: true, isDemo: demo.full, lkp: wyw.lkp, coverage }).catch(() => {});   // ten sam klucz co zapis co 2 min (jedna pozycja w archiwum)
       await endAction().catch(() => {});

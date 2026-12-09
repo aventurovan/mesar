@@ -223,6 +223,8 @@ export class GLMap {
       .setLngLat(coord(p.getLatLng())).setHTML(typeof html === 'string' ? html : '').addTo(this.gl);
     if (html && typeof html !== 'string') this._popup.setDOMContent(html);
     const el = this._popup.getElement(); p._container = el; p._map = this;
+    // treść podmieniana później (np. „co tu jest” po odczycie kafelka) — bez tego Leaflet sięgał do nieistniejącego węzła
+    const gp = this._popup; p.setContent = (h) => { p._content = h; if (this._popup === gp) { if (typeof h === 'string') gp.setHTML(h); else if (h) gp.setDOMContent(h); } return p; };
     if (o.minWidth) { const ct = el.querySelector('.maplibregl-popup-content'); if (ct) ct.style.minWidth = o.minWidth + 'px'; }
     return this;
   }

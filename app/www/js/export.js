@@ -128,7 +128,7 @@ ${corners ? `<table style="margin-top:6px"><tr><th style="width:14%">Sektor</th>
   await saveFile(`MeSAR-karta-zespolu-${String(team.name).replace(/[^\p{L}\p{N}_-]+/gu, '_')}-${stamp()}.html`, html, 'text/html');
 }
 
-export async function exportReport({ wywiad = {}, coverage = () => 0, secName = (n) => 'S-' + n, clueNo = () => 0 } = {}) {
+export async function exportReport({ wywiad = {}, coverage = () => 0, secName = (n) => 'S-' + n, clueNo = () => 0, html: asHtml = false } = {}) {
   const a = A.action || {};
   const start = a.startedAt ? new Date(a.startedAt) : null;
   const rows = (pairs) => pairs.filter(([, v]) => v).map(([k, v]) => `<tr><th>${k}</th><td>${esc(v)}</td></tr>`).join('');
@@ -154,6 +154,7 @@ export async function exportReport({ wywiad = {}, coverage = () => 0, secName = 
 <h2>Dziennik</h2><table><tr><th>Czas</th><th>Kto</th><th>Zdarzenie</th></tr>${log || '<tr><td colspan="3">pusty</td></tr>'}</table>
 <p class="m">Pokrycie liczone z punktów pozycji, które doszły przez radio. Ślady wszystkich osób w osobnym pliku GPX.</p>
 </body></html>`;
+  if (asHtml) return html;   // podgląd (demo z samouczkiem) zamiast zapisu pliku
   await saveFile(`MeSAR-${slug(a.name)}-raport-${stamp()}.html`, html, 'text/html');
 }
 export { REPORT_LABEL };
