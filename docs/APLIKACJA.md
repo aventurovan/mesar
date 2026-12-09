@@ -143,6 +143,7 @@ punktu z podpowiedzianą nazwą, rodzajem (zagrożenie / inny) i notatką — po
   W motywie dziennym zestawy z Mapą wektorową biorą jej jasną odmianę. Zestaw „Topo + rzeźba terenu” usunięty (zostaje domyślnym układem nowego dowódcy).
   Offline działają Mapa MeSAR, topo MeSAR i OSM MeSAR oraz nakładki zagłębień i wydzieleń; reszta wymaga internetu, a obejrzane kafelki zostają w pamięci.
 - **Nakładka „Wydzielenia leśne, młodniki — offline”** (`OVERLAYS.lasy`, 8.12.2026): warstwy `lasy-*` z naszych kafelków BDOT nad dowolnym podkładem (np. zdjęciem). Definicja z polem `only: 'lasy'` — `bdotStyleFor` w `mapstyle.js` zostawia tylko te warstwy, bez tła i rzeźby. Nad podkładem BDOT jest pomijana (podkład już je ma).
+- **Remiza zawsze na mapie** (9.12.2026, 🚒, `drawUnit` w `app.js`, punkt z Ustawienia → Remiza) u dowódcy i ratowników. Nie liczy się do „Dopasuj do całej akcji” (`fitAll` bierze tylko sektory i ludzi), więc nie oddala widoku.
 - **Nakładka „Repeatery SF6” usunięta** (9.12.2026) — zapisane ustawienia z nią są czyszczone przy odczycie (`mapCfg`).
 - **Hydranty i punkty czerpania wody** (Overpass/OSM, od zbliżenia 12): od 9.12.2026 jedno zapytanie o wszystkie brakujące pola siatki 0,05°, punkty zostają na mapie aż nowe są gotowe, spóźnione odpowiedzi są pomijane (wcześniej znikały przy przybliżaniu). Pola zapamiętane w urządzeniu (`water:<pole>`). Test: `app/tests/hydranty_test.py`.
 - **Paski włączonych nakładek** na dole mapy, z krzyżykiem do wyłączenia.

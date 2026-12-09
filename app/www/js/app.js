@@ -1313,6 +1313,7 @@ function updateMap() {
   if (me.isCmd && dtab === 'znaleziska') fitClues();
   if (visOn('drony')) drawDrones();
   drawExt();
+  drawUnit();
   if (me.isCmd && visOn('goscie')) drawGuests();
   if (!me.isCmd) { drawMe(); fitMySector(); } else fitAll();
 }
@@ -2109,6 +2110,13 @@ function alarmBar() {
 
 /* ---------- dowódca: Wywiad ---------- */
 const wyw = store.get('wywiad', { profile: 'demencja' });
+/* remiza zawsze na mapie (9.12.2026) — nie liczy się do „Dopasuj do całej akcji” (fitAll bierze tylko sektory i ludzi), żeby nie oddalała widoku */
+function drawUnit() {
+  if (!layers || layers.getLayers().some((l) => l.options && l.options.unit)) return;
+  const u = unitBase();
+  L.marker([u.lat, u.lon], { unit: true, zIndexOffset: -100, icon: L.divIcon({ className: '', iconSize: [28, 28], iconAnchor: [14, 14], html: '<div style="width:28px;height:28px;border-radius:8px;background:var(--surf);border:2px solid var(--acc);display:grid;place-items:center;font-size:16px">🚒</div>' }) })
+    .addTo(layers).bindTooltip('Remiza · ' + esc(u.name), { className: 'mlbox' });
+}
 /* ---------- remiza: punkt wyjazdu do planowania (dojazd do miejsca zdarzenia, start mapy, „powrót do bazy”) ----------
  * Domyślnie OSP Stare Bielsko (jak w danych jednostki SAR TRACK); dowódca może zmienić w Ustawieniach. Adres jednostki, nie dane osobowe. */
 const UNIT_DEF = { name: 'OSP Stare Bielsko', addr: 'ul. Jana III Sobieskiego 307a, Bielsko-Biała', lat: 49.820372, lon: 18.995509 };
@@ -2232,7 +2240,7 @@ function drawLkp(light, rings = true) {   // LKP zawsze na mapie (od 5.12.2026);
   });
   if (light) L.marker(p, { zIndexOffset: 200, icon: L.divIcon({ className: 'mklkp', iconSize: [44, 44], iconAnchor: [22, 22], html: `<svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><circle class="mkradar" cx="22" cy="22" r="13" fill="none" stroke="${MK.mg}" stroke-width="2"/><circle cx="22" cy="22" r="13" fill="rgba(5,7,10,.35)" stroke="${MK.mg}" stroke-width="2.5"/><circle cx="22" cy="22" r="6" fill="none" stroke="${MK.mg}" stroke-width="2.5"/><path d="M2 22h40M22 2v40" stroke="${MK.mg}" stroke-width="1.5"/></svg>` }) }).addTo(layers).bindTooltip('Ostatnie znane miejsce', { className: 'mlbox' });
   else L.circleMarker(p, { radius: 10, color: '#fff', weight: 3, fillColor: cssv('--red'), fillOpacity: 1 }).addTo(layers).bindTooltip('Ostatnie znane miejsce', { className: 'mlbox' });
-  if (!light) { const u = unitBase(); L.polyline([[u.lat, u.lon], p], { color: acc, weight: 2, dashArray: '4 8', opacity: 0.8, interactive: false }).addTo(layers); L.marker([u.lat, u.lon], { icon: L.divIcon({ className: '', iconSize: [28, 28], iconAnchor: [14, 14], html: '<div style="width:28px;height:28px;border-radius:8px;background:var(--surf);border:2px solid var(--acc);display:grid;place-items:center;font-size:16px">🚒</div>' }) }).addTo(layers).bindTooltip('Remiza · ' + esc(u.name), { className: 'mlbox' }); }
+  if (!light) { const u = unitBase(); L.polyline([[u.lat, u.lon], p], { color: acc, weight: 2, dashArray: '4 8', opacity: 0.8, interactive: false }).addTo(layers); drawUnit(); }
   if (!light && drawLkp.fit !== R.join()) { drawLkp.fit = R.join(); map.fitBounds(L.latLng(p).toBounds(R[2] * 2), { padding: [10, 10] }); }
 }
 
