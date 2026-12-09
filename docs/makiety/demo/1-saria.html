@@ -1,0 +1,25 @@
+<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><title>Demo · kadr 1 · dane z SARIA</title><link rel="stylesheet" href="demo.css"><style>
+.form{position:absolute;left:64px;top:48px;width:620px;bottom:0;background:#000;border-right:1px solid #1f1f1f;padding:18px 20px;z-index:3}
+.form h2{font-size:20px;font-weight:800}.form .sec{font-size:11px;font-weight:800;letter-spacing:.08em;color:#8a8a8a;margin:16px 0 8px;text-transform:uppercase}
+.fld{border:1px solid #262626;border-radius:10px;padding:9px 12px;font-size:14px;color:#666;margin-bottom:8px;background:#0d0d0d}
+.map{left:684px}
+.modal{position:absolute;left:120px;top:110px;width:760px;z-index:25;background:#0f0f0f;border:1px solid #333;border-radius:18px;padding:20px 22px;box-shadow:0 20px 60px rgba(0,0,0,.7)}
+.modal h3{font-size:20px;font-weight:800;display:flex;align-items:center;gap:10px}.modal h3 .s{font-size:11px;background:#16213d;color:#a9c1ff;border-radius:6px;padding:3px 8px;font-weight:800}
+.mg{display:grid;grid-template-columns:200px 1fr;gap:20px;margin-top:14px}.ph{border-radius:12px;overflow:hidden;border:1px solid #333;position:relative}.ph span{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.7);font-size:11px;text-align:center;padding:4px;color:#ccc}
+.kv{display:grid;grid-template-columns:150px 1fr;row-gap:8px;font-size:14px}.kv .k{color:#8a8a8a}.kv .v{font-weight:600}
+.warn{margin-top:14px;font-size:13px;color:#ffd400;background:rgba(255,212,0,.08);border:1px solid rgba(255,212,0,.35);border-radius:10px;padding:9px 12px}
+</style></head><body><div id="hdr"></div>
+<div class="form"><h2>Wywiad</h2><div class="sec">Osoba zaginiona</div><div class="fld">Imię i nazwisko</div><div class="fld">Wiek</div><div class="fld">Rysopis i ubiór</div><div class="sec">Ostatnie znane miejsce</div><div class="fld">kliknij na mapie albo wpisz adres</div><div class="sec">Zachowanie</div><div class="fld">kategoria (ISRID)</div><div class="fld">leki, choroby, nawyki</div></div>
+<div class="map" id="m"><div class="w"><img src="wapienica.png"><svg width="1536" height="768"><g fill="none" stroke="#ffd400" stroke-width="2.5"><circle cx="616" cy="406" r="60" stroke-dasharray="8 6"/><circle cx="616" cy="406" r="130" stroke-dasharray="8 6" opacity=".7"/><circle cx="616" cy="406" r="230" stroke-dasharray="8 6" opacity=".45"/></g><circle cx="616" cy="406" r="9" fill="#ef4444" stroke="#fff" stroke-width="3"/></svg></div></div>
+<div class="modal"><h3>Zgłoszenie z SARIA <span class="s">SARIA · 14:20</span></h3>
+ <div class="mg"><div class="ph"><img src="senior.svg" width="200" height="240" style="display:block"><span>zdjęcie poglądowe</span></div>
+ <div><div class="kv"><span class="k">Osoba</span><span class="v">Jan Testowy, 78 lat</span><span class="k">Rysopis</span><span class="v">ok. 170 cm, siwe włosy, okulary</span><span class="k">Ubiór</span><span class="v">brązowa kurtka, beżowa czapka, laska</span><span class="k">Ostatnio widziany</span><span class="v">parking przy zaporze w Wapienicy, 12:30</span><span class="k">Choroby</span><span class="v">otępienie (demencja), leki na serce</span><span class="k">Zgłaszający</span><span class="v">córka · 600 000 000</span></div>
+ <div class="warn">Dane osobowe i zdjęcie zostają u dowódcy — ratownicy dostają tylko rysopis.</div>
+ <div style="display:flex;gap:10px;margin-top:14px"><span class="btnp">Wczytaj do wywiadu</span><span class="btns">Pokaż miejsce na mapie</span></div></div></div></div>
+<script src="../mapy/wspolne.js"></script><script src="demo.js"></script><script>
+window.CLOCK='00:00:40 · SF6';
+document.querySelectorAll('.t').forEach(t=>t.classList.toggle('on',t.textContent==='Wywiad'));
+mapAt(document.getElementById('m'),616,406,1.35);
+{const r=document.querySelector('.modal').getBoundingClientRect(); spot(r.left-6,r.top-6,r.width+12,r.height+12);} cursor(470,420);
+tut(2,'Dane z SARIA','Zgłoszenie z systemu SARIA trafia do MeSAR jednym kliknięciem: osoba, zdjęcie, rysopis i miejsce, gdzie ją ostatnio widziano. Na mapie od razu pojawia się punkt przy zaporze i kręgi prawdopodobieństwa.','0:40');
+</script></body></html>

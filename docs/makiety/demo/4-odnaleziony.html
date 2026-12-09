@@ -1,0 +1,35 @@
+<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><title>Demo · kadr 4 · odnalezienie</title><link rel="stylesheet" href="demo.css"><style>
+.alarm{position:absolute;left:64px;right:0;top:48px;height:54px;z-index:8;background:#b91c1c;display:flex;align-items:center;gap:16px;padding:0 18px;font-weight:800;font-size:17px}
+.alarm .b{margin-left:auto;background:#fff;color:#b91c1c;border-radius:9px;padding:8px 14px;font-size:14px}
+.lab{position:absolute;z-index:6;font-size:12px;font-weight:800;background:rgba(0,0,0,.8);border:1px solid #333;border-radius:7px;padding:3px 7px}
+.ph-top{height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;font-size:12px;font-weight:800;color:#ccc}
+.ph-map{height:250px;position:relative;overflow:hidden}.ph-map .w{transform-origin:0 0}.ph-map img{filter:invert(1) hue-rotate(180deg) brightness(.6) contrast(1.15) saturate(.35)}
+.ph-ok{margin:12px;background:#14532d;border:1px solid #22c55e;border-radius:14px;padding:14px;font-weight:800;font-size:16px;color:#dcfce7}
+.ph-ok small{display:block;font-size:12px;font-weight:600;color:#bbf7d0;margin-top:4px}
+.ph-row{margin:0 12px 8px;font-size:13px;color:#ddd;display:flex;justify-content:space-between;border:1px solid #262626;border-radius:10px;padding:9px 11px}
+</style></head><body><div id="hdr"></div>
+<div class="map" id="m"><div class="w"><img src="wapienica.png"><svg width="1536" height="768">
+ <g fill="rgba(70,195,123,.16)" stroke="#fff" stroke-width="2" stroke-dasharray="10 6"><path d="M560 300L720 280L730 380L640 392L600 360Z"/><path d="M470 390L590 400L596 500L480 500Z"/></g>
+ <g fill="rgba(255,212,0,.06)" stroke="#fff" stroke-width="2" stroke-dasharray="10 6"><path d="M596 500L700 470L740 610L620 640Z"/><path d="M700 380L820 400L830 520L740 610L700 470Z"/></g>
+ <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3"><path d="M612 402L640 360L620 330L660 320L700 300L690 340L710 360" stroke="#00e5ff" opacity=".85"/><path d="M600 410L560 420L520 440L500 470L540 480L580 470L600 500L630 540L650 575" stroke="#46c37b" opacity=".85"/><path d="M640 420L680 440L700 470" stroke="#ffd400" stroke-dasharray="4 6"/></g>
+ <path d="M700 470L670 520L655 568" fill="none" stroke="#ff4d4d" stroke-width="4" stroke-dasharray="8 6"/>
+ <g><circle cx="655" cy="575" r="16" fill="none" stroke="#ef4444" stroke-width="4"/><circle cx="655" cy="575" r="7" fill="#ef4444" stroke="#fff" stroke-width="2"/></g>
+ <g stroke="#000" stroke-width="2"><circle cx="650" cy="575" r="0"/><circle cx="700" cy="470" r="8" fill="#00e5ff"/><circle cx="650" cy="580" r="8" fill="#46c37b"/></g>
+ <g><rect x="604" y="452" width="16" height="16" rx="3" fill="#ffd400" stroke="#000" stroke-width="2"/></g>
+ <circle cx="616" cy="406" r="6" fill="#ef4444" stroke="#fff" stroke-width="2"/></svg></div></div>
+<div class="alarm">⚠ ODNALEZIONY — Bravo-2 · potok poniżej Przykry, 1,3 km od zapory · 15:47<span class="b">Prowadź najbliższy zespół</span></div>
+<div class="phone"><div class="cap">TELEFON RATOWNIKA · BRAVO-2</div><div class="scr"><div class="ph-top"><span>MeSAR · Bravo</span><span style="color:#46c37b">● SF6</span></div>
+ <div class="ph-map" id="pm"><div class="w"><img src="wapienica.png"><svg width="1536" height="768"><path d="M600 410L560 420L520 440L500 470L540 480L580 470L600 500L630 540L650 575" fill="none" stroke="#46c37b" stroke-width="4"/><circle cx="655" cy="575" r="9" fill="#ef4444" stroke="#fff" stroke-width="3"/></svg></div></div>
+ <div class="ph-ok">✓ Wysłano: Odnaleziony<small>osoba przytomna, wychłodzona · pozycja dołączona</small></div>
+ <div class="ph-row"><span>Zespół Alfa idzie do was</span><b>ok. 9 min</b></div><div class="ph-row"><span>Dowódca</span><b style="color:#ffd400">„Zostańcie na miejscu”</b></div></div></div>
+<script src="../mapy/wspolne.js"></script><script>window.PILL='<b style="color:#46c37b">6</b> w terenie · 2 zesp.';</script><script src="demo.js"></script><script>
+window.CLOCK='00:04:10 · SF6';
+mapAt(document.getElementById('m'),640,470,2.1);
+document.querySelector('#pm .w').style.transform='translate(-1306px,-1140px) scale(2.2)';
+const pt=(x,y)=>{const m=document.getElementById('m').getBoundingClientRect(), r=document.querySelector('#m .w').getBoundingClientRect(); return [r.left+x*2.1, r.top+y*2.1];};
+const lab=(t,x,y,c='#fff')=>{const [a,b]=pt(x,y); document.body.insertAdjacentHTML('beforeend',`<div class="lab" style="left:${a+14}px;top:${b-12}px;color:${c}">${t}</div>`);};
+lab('Bravo-2 · ODNALEZIONY',655,575,'#ff8080'); lab('Alfa → 9 min',700,470,'#00e5ff'); lab('czapka · 15:21',612,460,'#ffd400'); lab('S-01 · 64%',640,330); lab('S-02 · 58%',520,445);
+const al=document.querySelector('.alarm').getBoundingClientRect(); spot(al.left,al.top,al.width,al.height);
+cursor(al.right-140,al.top+30);
+tut(9,'Odnalezienie','Ratownik jednym przyciskiem melduje „Odnaleziony” — u dowódcy włącza się alarm z miejscem i godziną. Aplikacja wskazuje najbliższy zespół i czas dojścia, a na telefonie ratownik widzi, kto do niego idzie.','4:10');
+</script></body></html>

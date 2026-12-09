@@ -1,0 +1,30 @@
+<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><title>Demo · kadr 2 · mapa: woda, zagłębienia, 3D</title><link rel="stylesheet" href="demo.css"><style>
+.map{perspective:1100px;perspective-origin:50% 0%}
+.sky{position:absolute;left:0;right:0;top:0;height:230px;background:linear-gradient(#05070a,#0b1218 70%,rgba(11,13,14,0));z-index:2}
+.qs{position:absolute;right:16px;top:62px;display:flex;gap:8px;z-index:6}.qs span{height:40px;display:flex;align-items:center;padding:0 12px;border:1px solid #2a2a2a;border-radius:10px;background:#111;font-size:12.5px;font-weight:700}
+.qs .z{border-color:#ffd400;color:#ffd400}.qs .on{background:#ffd400;color:#000;border-color:#ffd400}
+.chips{position:absolute;left:80px;bottom:200px;display:flex;gap:6px;z-index:6}.chips span{background:#111;border:1px solid #2a2a2a;border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600}
+.leg{position:absolute;left:80px;bottom:150px;z-index:6;display:flex;gap:12px;font-size:12px;background:rgba(0,0,0,.7);border-radius:10px;padding:7px 11px}.leg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.lab3d{position:absolute;z-index:6;font-size:12px;font-weight:800;background:rgba(0,0,0,.75);border:1px solid #333;border-radius:7px;padding:3px 7px}
+</style></head><body><div id="hdr"></div>
+<div class="map" id="m"><div class="sky"></div><div class="w"><img src="wapienica.png"><svg width="1536" height="768">
+ <g fill="#e07a1f" opacity=".75"><path d="M598 520q14-8 22 6t-10 18q-16 0-12-24z"/><path d="M660 600q12-6 20 8t-8 16q-14-2-12-24z"/><path d="M540 300q14-4 18 10t-12 14q-12-6-6-24z"/><path d="M700 330q10-8 20 2t-6 18q-16-2-14-20z"/><path d="M455 430q14-6 20 6t-10 14q-14-2-10-20z"/><path d="M760 470q10-6 18 4t-6 14q-14 0-12-18z"/></g>
+ <g fill="#7b3fe4" opacity=".6"><path d="M626 560q10-4 14 6t-8 10q-10-2-6-16z"/><path d="M560 470q10-4 14 6t-8 10q-10-2-6-16z"/></g>
+ <g fill="none" stroke="#3aa0ff" stroke-linecap="round" stroke-linejoin="round"><path d="M637 376L687 286L722 256L752 200L748 120L760 0" stroke-width="7"/><path d="M612 512L662 642L687 752" stroke-width="6"/><path d="M742 406L682 351L650 370" stroke-width="5"/><path d="M590 476L612 512" stroke-width="5"/><path d="M380 300L430 360L470 420L540 470L590 476" stroke-width="4"/><path d="M820 520L760 470L700 430" stroke-width="4"/><path d="M540 160L560 240L600 300L630 360" stroke-width="4"/></g>
+ <path d="M592 400q12-12 28-4t14 30q-4 30-20 44t-28-6q-10-30 6-64z" fill="#2f7fd6" opacity=".85"/>
+ <g fill="rgba(255,212,0,.06)" stroke="#fff" stroke-width="2.5" stroke-dasharray="10 6"><path d="M560 300L720 280L730 380L640 392L600 360Z"/><path d="M470 390L590 400L596 500L480 500Z"/><path d="M596 500L700 470L740 610L620 640Z"/><path d="M700 380L820 400L830 520L740 610L700 470Z"/></g>
+ <g font-family="Inter" font-weight="800" font-size="15">${''}</g>
+ <circle cx="616" cy="406" r="7" fill="#ef4444" stroke="#fff" stroke-width="3"/></svg></div></div>
+<div class="qs"><span class="z">💧 Zestaw: Woda</span><span class="on">Mapa</span><span>Lotnicza</span><span>Miasto</span></div>
+<div data-rtools></div>
+<div class="chips"><span>Koryta i zagłębienia ✕</span><span>Obszary zalewowe (ISOK) ✕</span><span>Hydranty ✕</span></div>
+<div class="leg"><span><i style="background:#3aa0ff"></i>potoki</span><span><i style="background:#e07a1f"></i>zagłębienie 0,5–2 m</span><span><i style="background:#7b3fe4"></i>&gt; 2 m</span><span><i style="background:#2f7fd6"></i>jezioro Wielka Łąka</span></div>
+<script src="../mapy/wspolne.js"></script><script src="demo.js"></script><script>
+window.CLOCK='00:01:40 · SF6';
+const m=document.getElementById("m"), r=m.getBoundingClientRect(), s=1.75, w=m.querySelector('.w');
+w.style.transformOrigin=`${616}px ${406}px`;
+w.style.transform=`translate(${r.width/2-616}px, ${r.height/2-406+40}px) scale(${s}) rotateX(52deg) rotateZ(-18deg)`;
+const lab=(t,x,y)=>document.body.insertAdjacentHTML('beforeend',`<div class="lab3d" style="left:${x}px;top:${y}px">${t}</div>`);
+const rt=document.querySelector('.rtools'); const b3=[...rt.querySelectorAll('span')].find(e=>e.textContent.trim()==='3D'); const q=b3.getBoundingClientRect(); spot(q.left-4,q.top-4,q.width+8,q.height+8); cursor(q.left+q.width/2+4,q.top+q.height/2+4);
+tut(4,'Mapa — woda, zagłębienia i 3D','Zestaw „Woda” pokazuje potoki, koryta i zagłębienia terenu, w które mógł zejść zaginiony. Widok 3D pokazuje dolinę Wapienicy, zaporę i strome zbocza — od razu widać, gdzie teren jest trudny. Na koniec dowódca rysuje 4 sektory z priorytetami.','1:40');
+</script></body></html>

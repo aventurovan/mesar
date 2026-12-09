@@ -1,0 +1,26 @@
+# Demo MeSAR — „Akcja w 5 minut” (plan, 9.12.2026)
+
+Makiety Full HD: `1-saria.png`, `2-mapa3d.png`, `3-ekran.png`, `4-odnaleziony.png` (mapa: prawdziwe kafelki OSM MeSAR z14 okolic zapory w Wapienicy, przyciemnione jak w aplikacji).
+
+## Ustalenia
+- Wejście: link „Zobacz demo” na stronie logowania mesar.pl → jeden wspólny PIN sprawdzany na serwerze (sekret w Cloudflare) → app.mesar.pl/demo. PIN nie daje dostępu do aplikacji.
+- Bez sterowania (klik i klawiatura zablokowane), sztuczny kursor, podświetlenie, okienko samouczka z paskiem 11 rozdziałów, podgląd telefonu ratownika.
+- Po 5:00 plansza końcowa z „Obejrzyj jeszcze raz”. Na telefonie napis „Obejrzyj na komputerze”.
+- Zdjęcie osoby z SARIA: rysowana postać, podpis „zdjęcie poglądowe”. Dane wymyślone (Jan Testowy, 78 lat).
+- Miejsce: zapora w Wapienicy (jezioro Wielka Łąka), ~49,773 N 18,971 E.
+
+## Scenariusz
+| Czas | Gdzie | Co |
+|---|---|---|
+| 0:00–0:15 | Pulpit | plansza startowa |
+| 0:15–0:30 | Akcje | nowa akcja, kod |
+| 0:30–0:50 | SARIA | zgłoszenie ze zdjęciem → wywiad, punkt przy zaporze, kręgi |
+| 0:50–1:10 | Wywiad | uzupełnienie, dojazd z remizy |
+| 1:10–2:00 | Mapa | Mapa wektorowa → Lotnicza → Topograficzna, zestaw Woda (potoki, zagłębienia, zalewy, hydranty), przelot 3D doliną, Teren, 4 sektory |
+| 2:00–2:20 | Łączność | ogłoszenie, ratownicy dołączają (telefon) |
+| 2:20–2:40 | Zespoły | Alfa, Bravo, **goście przez kod QR** (np. policja, sąsiednia OSP) |
+| 2:40–2:50 | Zadania | dron nad jeziorem, pies wzdłuż potoku |
+| 2:50–3:05 | Ekran sztabu | **połączenie drugiego ekranu kodem QR**, widok TV bez danych osobowych |
+| 3:05–3:55 | Mapa | poszukiwanie ×10: ślady, pokrycie, czapka ze zdjęciem, Cele |
+| 3:55–4:25 | Mapa, Pulpit | „Odnaleziony”, alarm, najbliższy zespół, czas dojścia |
+| 4:25–5:00 | Dziennik | wpisy, zakończenie, raport i GPX, plansza końcowa |
