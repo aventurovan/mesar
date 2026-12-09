@@ -31,7 +31,7 @@ with sync_playwright() as p:
     c.click('.dtabs [data-go="@mapa"]'); c.click('.rail [data-go=mapa]'); c.wait_for_timeout(800); c.click('[data-layers]'); c.wait_for_selector('#sheet')
     # 9.12.2026: panel „Mapa” z kartami Podkład / Nakładki / Akcja (makieta docs/makiety/mapy/A)
     assert c.locator('#sheet.side').count() == 1 and c.locator('#sheet .lyb').count() == 6 and c.locator('#sheet .lyz').count() == 6, 'karta Podkład: 6 podkładów z podglądem i 6 zestawów'
-    assert [x.strip() for x in c.locator('#sheet .lyz').all_inner_texts()] == ['Las', 'Góry', 'Woda', 'Miasto', 'Dron', 'Noc'], c.locator('#sheet .lyz').all_inner_texts()
+    assert [x.strip() for x in c.locator('#sheet .lyz').all_inner_texts()] == ['Las', 'Góry', 'Woda', 'Miasto', 'Dron', 'Dzień']   # motyw nocny → 6. zestaw „Dzień”, c.locator('#sheet .lyz').all_inner_texts()
     assert c.locator('#sheet .lyb img').count() == 6 and c.evaluate("[...document.querySelectorAll('#sheet .lyb img')].every(i => i.complete && i.naturalWidth > 0)"), 'miniatury map wczytane'
     c.click('#lyMore'); c.wait_for_timeout(200); assert c.locator('#sheet [data-base="cyclosm"]').count() == 1, 'Inne źródła'
     c.click('#sheet [data-lytab=nak]'); c.wait_for_timeout(200)
@@ -55,20 +55,26 @@ with sync_playwright() as p:
     assert c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg')).base") == 'esri' and c.locator('#sheet .lyb.on b').inner_text() == 'Zdjęcie lotnicze', 'źródło zdjęcia w karcie'
     c.screenshot(path=f'{OUT}/narzedzia_warstwy.png'); c.click('#sheet [data-x]')
     # szybki przełącznik (miniatury), paski włączonych i zestawy na mapie
-    assert c.locator('#lyChips .lychip').count() == 3 and c.locator('#lyQuick .lyq').count() == 3
+    assert c.locator('#lyChips .lychip').count() == 3 and c.locator('#lyQuick .lyq').count() == 3 and c.locator('#lyQuick img').count() == 0, 'na mapie sam tekst'
     assert c.locator('#lyQuick .lyq.on').count() == 1, 'Esri = karta Zdjęcie = ulubione „orto” podświetlone'
     c.click('#lyChips [data-choff="plkPrzej"]'); c.wait_for_timeout(300); assert c.locator('#lyChips .lychip').count() == 2
     c.click('[data-qbase="topom"]'); c.wait_for_timeout(300); assert c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg')).base") == 'topom'
     c.click('#lyPresetBtn'); c.wait_for_timeout(200); assert c.locator('.lypreset').count() == 6
     c.screenshot(path=f'{OUT}/narzedzia_zestawy.png')
-    assert [x.split('\n')[0] for x in c.locator('.lypreset b').all_inner_texts()] == ['Las', 'Góry', 'Woda', 'Miasto', 'Dron', 'Noc'], c.locator('.lypreset b').all_inner_texts()
+    assert [x.split('\n')[0] for x in c.locator('.lypreset b').all_inner_texts()] == ['Las', 'Góry', 'Woda', 'Miasto', 'Dron', 'Dzień'], c.locator('.lypreset b').all_inner_texts()
     WANT = {'Woda': ('bdot', ['doly', 'powodz', 'water']), 'Las': ('esri', ['lasy', 'hike']), 'Miasto': ('osmm', ['adresy', 'water', 'plkPrzej', 'plkPkt']),
-            'Dron': ('bdot', ['pansa', 'pansaDss', 'pansaTwr', 'pansaObst']), 'Góry': ('topom', ['hike', 'mtb']), 'Noc': ('bdot', ['rpt'])}
+            'Dron': ('bdot', ['pansa', 'pansaDss', 'pansaTwr', 'pansaObst']), 'Góry': ('topom', ['hike', 'mtb']), 'Dzień': ('osmmL', [])}
     for nm, (bs, ov) in WANT.items():
         if c.locator('.lypreset').count() == 0: c.click('#lyPresetBtn'); c.wait_for_timeout(200)
         c.locator('.lypreset', has=c.locator('b', has_text=re.compile('^' + nm + '$'))).click(); c.wait_for_timeout(1500)
         cfg = c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg'))"); assert cfg['base'] == bs and cfg['over'] == ov, (nm, cfg)
         assert c.inner_text('#lyPresetBtn').strip() == 'Zestaw: ' + nm, c.inner_text('#lyPresetBtn')
+    assert c.evaluate("document.documentElement.dataset.basemap") == 'photo' and c.locator('.basedark').count() == 0, 'Dzień: jasna OSM w motywie nocnym'
+    c.evaluate("document.documentElement.dataset.theme = 'dzien'"); c.click('#lyPresetBtn'); c.wait_for_timeout(200)
+    c.locator('.lypreset', has=c.locator('b', has_text=re.compile('^Noc$'))).click(); c.wait_for_timeout(1200)
+    cfg = c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg'))"); assert cfg['base'] == 'osmmD' and cfg['over'] == ['rpt'], cfg
+    assert c.locator('.basedark').count() >= 1, 'Noc: ciemna OSM w motywie dziennym'
+    c.evaluate("document.documentElement.dataset.theme = ''")
     c.click('#lyPresetBtn'); c.wait_for_timeout(200)
     c.locator('.lypreset', has=c.locator('b', has_text=re.compile('^Las$'))).click(); c.wait_for_timeout(2500)
     assert c.locator('#map .maplibregl-canvas, #map canvas').count() >= 1, 'Las: wydzielenia jako warstwa wektorowa nad zdjęciem'

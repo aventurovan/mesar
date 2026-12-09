@@ -132,15 +132,15 @@ punktu z podpowiedzianą nazwą, rodzajem (zagrożenie / inny) i notatką — po
     „Inne źródła” (zwinięte): OSM online, Topo GUGiK online, Mapy.com zimowa, Esri Topo, CyclOSM, HOT. Pod spodem włączone nakładki (suwak, kolejność, wyłącz) i „Styl Mapy MeSAR…”.
   - **Nakładki** — szukanie, włączone nakładki, 6 grup z ikonami: Teren, Las, Drogi/adresy/szlaki (z koleją), Woda i ogień, Dron i lotnictwo, Pogoda i łączność.
   - **Akcja** — co widać z akcji (ratownicy, ślady, sektory…, tylko na Mapie, w Sektorach i Celach); licznik ukrytych w nazwie karty.
-- **Szybki przełącznik na mapie**: „Zestaw: nazwa” (albo „Zestawy”) + trzy miniatury ulubionych podkładów (`mapcfg.fav`, domyślnie Mapa MeSAR / Zdjęcie / Topo). Podświetlenie obejmuje całą kartę (np. Esri = Zdjęcie). „Ukryte: n · pokaż” stoi w tym samym wierszu.
-- **Zestawy** (`MAP_PRESETS`): „Zapisz obecny układ” dodaje własny zestaw (`store 'mapPresets'`, do 8). Od 9.12.2026:
+- **Szybki przełącznik na mapie**: „Zestaw: nazwa” (albo „Zestawy”) + trzy ulubione podkłady jako przyciski z samym tekstem (od 9.12.2026 bez podglądu; podgląd tylko w panelu) (`mapcfg.fav`, domyślnie Mapa MeSAR / Zdjęcie / Topo). Podświetlenie obejmuje całą kartę (np. Esri = Zdjęcie). „Ukryte: n · pokaż” stoi w tym samym wierszu.
+- **Zestawy** (`MAP_PRESETS` + `themePreset`): „Zapisz obecny układ” dodaje własny zestaw (`store 'mapPresets'`, do 8). Od 9.12.2026:
   - **Las** — zdjęcie Esri + wydzielenia i młodniki (nakładka `lasy`, offline) + szlaki piesze;
   - **Góry** — topo MeSAR + szlaki piesze + szlaki MTB;
   - **Woda** — Mapa MeSAR + zagłębienia/koryta potoków (nasz serwer) + obszary powodzi ISOK + hydranty;
   - **Miasto** — OSM MeSAR + numery domów (Geoportal) + hydranty + przejazdy i stacje PLK;
   - **Dron** — Mapa MeSAR + strefy PANSA, DSS/CAA, Drone Tower, przeszkody lotnicze;
-  - **Noc** — ciemna Mapa MeSAR (także w motywie dziennym) + repeatery SF6.
-  W motywie dziennym zestawy z Mapą MeSAR (poza Noc) biorą jej jasną odmianę. Zestaw „Topo + rzeźba terenu” usunięty (zostaje domyślnym układem nowego dowódcy).
+  - **Dzień / Noc** (zależnie od motywu, `themePreset`): w motywie ciemnym „Dzień” = OSM MeSAR na stałe jasna (`osmmL`); w motywie jasnym „Noc” = OSM MeSAR na stałe ciemna (`osmmD`) + repeatery SF6. Te dwa podkłady są ukryte na listach (`hidden`), w panelu podświetlają kartę „Miasto i adresy”.
+  W motywie dziennym zestawy z Mapą MeSAR biorą jej jasną odmianę. Zestaw „Topo + rzeźba terenu” usunięty (zostaje domyślnym układem nowego dowódcy).
   Offline działają Mapa MeSAR, topo MeSAR i OSM MeSAR oraz nakładki zagłębień i wydzieleń; reszta wymaga internetu, a obejrzane kafelki zostają w pamięci.
 - **Nakładka „Wydzielenia leśne, młodniki — offline”** (`OVERLAYS.lasy`, 8.12.2026): warstwy `lasy-*` z naszych kafelków BDOT nad dowolnym podkładem (np. zdjęciem). Definicja z polem `only: 'lasy'` — `bdotStyleFor` w `mapstyle.js` zostawia tylko te warstwy, bez tła i rzeźby. Nad podkładem BDOT jest pomijana (podkład już je ma).
 - **Paski włączonych nakładek** na dole mapy, z krzyżykiem do wyłączenia.

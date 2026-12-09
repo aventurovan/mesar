@@ -526,7 +526,7 @@ const MAIN_BASES = [
   { id: 'mesar', name: 'Mapa MeSAR', sub: 'domyślna · noc i dzień', keys: ['bdot', 'bdotd'], thumb: 'bdot' },
   { id: 'topo', name: 'Topograficzna', sub: 'góry · poziomice', keys: ['topom'], thumb: 'topo' },
   { id: 'zdj', name: 'Zdjęcie lotnicze', sub: 'prawdziwy teren', keys: ['orto', 'ortohr', 'esri'], thumb: 'photo', src: [['orto', 'GUGiK'], ['ortohr', 'GUGiK HR'], ['esri', 'Esri']] },
-  { id: 'miasto', name: 'Miasto i adresy', sub: 'ulice · numery', keys: ['osmm'], thumb: 'osm' },
+  { id: 'miasto', name: 'Miasto i adresy', sub: 'ulice · numery', keys: ['osmm', 'osmmL', 'osmmD'], thumb: 'osm' },
   { id: 'tur', name: 'Turystyczna', sub: 'szlaki · schroniska', keys: ['mapycz', 'otm'], thumb: 'tur' },
   { id: 'brak', name: 'Bez podkładu', sub: 'ekran · wydruk', keys: ['none'], thumb: 'none' },
 ];
@@ -534,12 +534,12 @@ const isDayTheme = () => document.documentElement.dataset.theme === 'dzien';
 const mainOf = (k) => MAIN_BASES.find((m) => m.keys.includes(k));
 const mainPick = (m) => (m.id === 'mesar' ? (isDayTheme() ? 'bdotd' : 'bdot') : m.id === 'tur' ? (mapyKey() ? 'mapycz' : 'otm') : m.keys[0]);
 const sameMain = (a, b) => a === b || (!!mainOf(a) && mainOf(a) === mainOf(b));
-const otherBases = () => Object.keys(BASES).filter((k) => !mainOf(k));
+const otherBases = () => Object.keys(BASES).filter((k) => !mainOf(k) && !BASES[k].hidden);
 const thumbImg = (k) => `<img src="img/mapy/${k === 'bdotd' ? 'bdotd' : (mainOf(k) || {}).thumb || { mapyzima: 'tur', esritopo: 'topo', topo: 'topo', cyclosm: 'osm', hot: 'osm', osm: 'osm' }[k] || 'osm'}.svg" alt="" draggable="false">`;
 const baseBadge = (k) => { const b = BASES[k] || {}; return b.kind === 'none' ? '' : b.offline || (b.url || '').includes('/tiles/') ? '<span class="lybadge off">offline</span>' : '<span class="lybadge net">internet</span>'; };
 const LYIC = { tree: '<path d="M12 3 6 12h4l-4 6h12l-4-6h4z"/><path d="M12 18v3"/>', mount: '<path d="M3 20 9 9l4 6 3-4 5 9z"/>', drop: '<path d="M12 3s7 7 7 12a7 7 0 0 1-14 0c0-5 7-12 7-12z"/>',
   city: '<path d="M3 21V9l6-3v15M9 21V4l8 4v13M17 21v-9l4 2v7M3 21h18"/>', drone: '<circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8 8l8 8M16 8l-8 8"/>',
-  moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>', road: '<path d="M8 3 4 21M16 3l4 18M12 5v2M12 11v2M12 17v2"/>', cloud: '<path d="M7 18a5 5 0 0 1 0-10 6 6 0 0 1 11 2 4 4 0 0 1 0 8z"/>', star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>' };
+  moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>', sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>', road: '<path d="M8 3 4 21M16 3l4 18M12 5v2M12 11v2M12 17v2"/>', cloud: '<path d="M7 18a5 5 0 0 1 0-10 6 6 0 0 1 11 2 4 4 0 0 1 0 8z"/>', star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>' };
 const lyi = (k, sz = 16) => `<svg class="lyi" viewBox="0 0 24 24" width="${sz}" height="${sz}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${LYIC[k] || ''}</svg>`;
 const GRP_IC = { Teren: 'mount', Las: 'tree', 'Drogi, adresy, szlaki': 'road', 'Woda i ogień': 'drop', 'Dron i lotnictwo': 'drone', 'Pogoda i łączność': 'cloud' };
 const FAV0 = ['bdot', 'orto', 'topom'];
@@ -551,13 +551,15 @@ const MAP_PRESETS = [   // 9.12.2026: 6 zestawów „do czego” (makieta A), na
   { id: 'woda', ic: 'drop', name: 'Woda', base: 'bdot', over: ['doly', 'powodz', 'water'], sub: 'Mapa MeSAR · koryta i zagłębienia · powódź · hydranty' },
   { id: 'miasto', ic: 'city', name: 'Miasto', base: 'osmm', over: ['adresy', 'water', 'plkPrzej', 'plkPkt'], sub: 'Miasto i adresy · numery domów · hydranty · przejazdy i stacje' },
   { id: 'dron', ic: 'drone', name: 'Dron', base: 'bdot', over: ['pansa', 'pansaDss', 'pansaTwr', 'pansaObst'], sub: 'Mapa MeSAR · strefy PANSA · DSS · Drone Tower · przeszkody' },
-  { id: 'noc', ic: 'moon', name: 'Noc', base: 'bdot', over: ['rpt'], sub: 'ciemna Mapa MeSAR · repeatery SF6', dark: true },
 ];
 const userPresets = () => store.get('mapPresets', []);
 if (store.get('mapcfg', null) == null && store.get('roleChosen', false) && store.get('myId', null) === 0) setMapCfg({ base: 'topom', over: ['relief'], op: { relief: 0.35 } });   // dowódca bez własnych ustawień: topo z cieniowaniem rzeźby
-const allPresets = () => [...MAP_PRESETS, ...userPresets()];
+/* 6. zestaw zależy od motywu (9.12.2026): w ciemnym „Dzień” = jasna OSM MeSAR, w jasnym „Noc” = ciemna OSM MeSAR + repeatery */
+const themePreset = () => (isDayTheme() ? { id: 'noc', ic: 'moon', name: 'Noc', base: 'osmmD', over: ['rpt'], sub: 'ciemna OSM MeSAR · repeatery SF6', exact: true }
+  : { id: 'dzien', ic: 'sun', name: 'Dzień', base: 'osmmL', over: [], sub: 'jasna OSM MeSAR', exact: true });
+const allPresets = () => [...MAP_PRESETS, themePreset(), ...userPresets()];
 const presetSub = (p) => p.sub || [BASE_SHORT[p.base] || '', ...p.over.map((k) => ((OVERLAYS[k] || {}).name || '').replace(/\s*\(.*\)$/, '').split(/[,:—]/)[0].trim().toLowerCase()).filter(Boolean)].join(' · ');
-const samePreset = (p, c) => (p.base === c.base || (!p.dark && sameMain(p.base, c.base))) && p.over.length === (c.over || []).length && p.over.every((k) => (c.over || []).includes(k));
+const samePreset = (p, c) => (p.base === c.base || (!p.exact && sameMain(p.base, c.base))) && p.over.length === (c.over || []).length && p.over.every((k) => (c.over || []).includes(k));
 function setLayers(fn) { const x = mapCfg(); fn(x); setMapCfg(x); if (map) applyMapLayers(); refreshLayerUi(); }
 /* nowa mapa (MapLibre, glmap.js) ma własne podkłady i nakładki; Leaflet — maps.js */
 function hasWebgl() { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; } }
@@ -603,7 +605,7 @@ function drawLegend() {
   el.innerHTML = `<div class="row between"><b>Legenda · BDOT10k</b><button class="ibtn" style="width:32px;height:32px" data-legx aria-label="Zamknij legendę">✕</button></div>${legendHtml()}`;
   el.querySelector('[data-legx]').onclick = () => { store.set('legendOn', false); mountLayerUi(); };
 }
-function applyPreset(p) { setLayers((x) => { x.base = BASES[p.base] && !(BASES[p.base].needsKey && !mapyKey()) ? (p.base === 'bdot' && !p.dark && isDayTheme() ? 'bdotd' : p.base) : x.base; x.over = [...p.over.filter((k) => OVERLAYS[k]), ...(x.over || []).filter((k) => k.startsWith('user:'))]; if (p.op) x.op = { ...(x.op || {}), ...p.op }; }); toast(`Zestaw: ${p.name}`, 1800); }
+function applyPreset(p) { setLayers((x) => { x.base = BASES[p.base] && !(BASES[p.base].needsKey && !mapyKey()) ? (p.base === 'bdot' && isDayTheme() ? 'bdotd' : p.base) : x.base; x.over = [...p.over.filter((k) => OVERLAYS[k]), ...(x.over || []).filter((k) => k.startsWith('user:'))]; if (p.op) x.op = { ...(x.op || {}), ...p.op }; }); toast(`Zestaw: ${p.name}`, 1800); }
 let presetMenu = false, layerDraw = null;
 /* przyciski na mapie dowódcy: dokładane obok przycisku warstw po każdym narysowaniu ekranu */
 function mountLayerUi() {
@@ -614,7 +616,7 @@ function mountLayerUi() {
   let q = host.querySelector('#lyQuick'); if (!q) { q = document.createElement('div'); q.id = 'lyQuick'; q.className = 'lyquick'; lb.insertAdjacentElement('afterend', q); }
   const c = mapCfg(), fav = favBases();
   const curP = allPresets().find((p) => samePreset(p, c));
-  q.innerHTML = `<div class="lyqrow">${visMapTab() && visHidden() ? `<button class="btn small" id="lyVisAll" style="height:40px;background:var(--surf);border-color:var(--warn);color:var(--warn)" title="Część warstw akcji jest ukryta — pokaż wszystko">Ukryte: ${visHidden()} · pokaż</button>` : ''}<button class="lyzp ${presetMenu ? 'on' : ''}" id="lyPresetBtn" aria-expanded="${presetMenu}">${curP && curP.ic ? lyi(curP.ic, 15) : ''}${curP ? 'Zestaw: ' + esc(curP.name) : 'Zestawy'}</button>${fav.map((k) => `<button class="lyq ${sameMain(c.base, k) ? 'on' : ''}" data-qbase="${k}" title="${esc(BASES[k].name)}" aria-label="Podkład: ${esc(BASES[k].name)}">${thumbImg(k)}<span>${BASE_SHORT[k] || BASES[k].name}</span></button>`).join('')}</div>
+  q.innerHTML = `<div class="lyqrow">${visMapTab() && visHidden() ? `<button class="btn small" id="lyVisAll" style="height:40px;background:var(--surf);border-color:var(--warn);color:var(--warn)" title="Część warstw akcji jest ukryta — pokaż wszystko">Ukryte: ${visHidden()} · pokaż</button>` : ''}<button class="lyzp ${presetMenu ? 'on' : ''}" id="lyPresetBtn" aria-expanded="${presetMenu}">${curP && curP.ic ? lyi(curP.ic, 15) : ''}${curP ? 'Zestaw: ' + esc(curP.name) : 'Zestawy'}</button>${fav.map((k) => `<button class="lyq ${sameMain(c.base, k) ? 'on' : ''}" data-qbase="${k}" title="${esc(BASES[k].name)}" aria-label="Podkład: ${esc(BASES[k].name)}">${BASE_SHORT[k] || BASES[k].name}</button>`).join('')}</div>
     <div class="row" style="gap:8px;justify-content:flex-end">${isVecBase() ? `<button class="btn small ${store.get('legendOn', false) ? 'on' : ''}" id="lyLegBtn" style="background:${store.get('legendOn', false) ? '' : 'var(--surf)'}">Legenda</button>` : ''}</div>
     ${presetMenu ? `<div class="lymenu">${allPresets().map((p, i) => `<button class="lypreset ${samePreset(p, c) ? 'on' : ''}" data-preset="${i}"><b>${esc(p.name)}</b><span>${esc(presetSub(p))}</span></button>`).join('')}<button class="btn small" id="lyPresetSave" style="border-style:dashed">+ Zapisz obecny układ</button>${userPresets().length ? '<button class="btn small" id="lyPresetDel">Usuń własny zestaw…</button>' : ''}</div>` : ''}`;
   q.querySelectorAll('[data-qbase]').forEach((b) => (b.onclick = () => setLayers((x) => { const k = b.dataset.qbase, m = mainOf(k); x.base = m && m.id === 'mesar' ? mainPick(m) : k; })));
