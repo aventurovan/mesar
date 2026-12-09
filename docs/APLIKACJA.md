@@ -240,12 +240,18 @@ PIN chroni przed przypadkowym przełączeniem telefonu ratownika na dowódcę. J
 
 ## Demo z samouczkiem — demo.mesar.pl (9.12.2026, plan `docs/makiety/demo/PLAN.md`)
 
-Pięciominutowa akcja w prawdziwej aplikacji dowódcy, bez sterowania: kursor klika sam, okienko samouczka na dole (11 rozdziałów: Start, Akcja, SARIA, Wywiad, Mapa, Łączność, Zespoły, Zadania, Ekran, Szukanie, Koniec), obok podgląd telefonu ratownika. Klik, kółko myszy i klawiatura widza są zablokowane. Dane zmyślone (Jan Testowy, 78 lat; zdjęcie rysowane „zdjęcie poglądowe”), miejsce: zapora w Wapienicy.
+Akcja w 6,5 minuty w prawdziwej aplikacji dowódcy, bez sterowania: kursor klika sam, okienko samouczka na dole (14 rozdziałów: Start, Akcja, SARIA, Wywiad, Pogoda, Mapa, Łączność, Zespoły, Zadania, Ekran, Szukanie, Alarmy, Odnaleziony, Koniec), obok podgląd telefonu ratownika. Klik, kółko myszy i klawiatura widza są zablokowane. Dane zmyślone (Jan Testowy, 78 lat; zdjęcie rysowane „zdjęcie poglądowe”), miejsce: zapora w Wapienicy.
 - Wejście: „Zobacz demo” na stronie logowania → PIN → demo. Lokalnie: `index.html?tour` (`&x=6` — sześć razy szybciej, do testów).
-- Przebieg: Pulpit → Akcje → zgłoszenie z SARIA (okno pokazowe) wpisuje się do Wywiadu, punkt przy zaporze, kręgi ISRID, czas dojazdu z remizy → utworzenie akcji → Mapa: Mapa wektorowa, Lotnicza, Topograficzna, zestaw Woda, przelot 3D, Teren, rysowanie 4 sektorów → Łączność: ratownicy dołączają (telefon „Dołącz”) → Zespoły: zatwierdzenia, ALFA/BRAVO/K9, gość przez kod QR (policja) → Zadania (dron nad jeziorem, pies wzdłuż potoku) → Ekran sztabu: link z kodem QR i podgląd telewizora (drugie okno) → poszukiwanie ×10: ślady, pokrycie, znalezisko „czapka” ze zdjęciem, Cele → „Odnaleziony”, BRAVO idzie na pomoc → Pulpit → Dziennik → zakończenie akcji → Akcje (raport, GPX) → plansza „Obejrzyj jeszcze raz”.
+- Przebieg: Pulpit → Akcje → zgłoszenie z SARIA wpisuje się do Wywiadu, punkt przy zaporze, kręgi ISRID, dojazd z remizy → utworzenie akcji → Warunki (pogoda, wychłodzenie) → Mapa: Mapa wektorowa, Lotnicza, Topograficzna, zestaw Woda, przelot 3D, Woda wyłączona, zestaw Las włączony i wyłączony, Teren, rysowanie 4 sektorów → Łączność: ratownicy dołączają (telefon „Dołącz”) → Zespoły: zatwierdzenia, ALFA/BRAVO/K9, gość przez kod QR → Zadania (radia potwierdzają) → Ekran sztabu: link z kodem QR i podgląd telewizora → Szukanie ×10: przybliżenie na ALFA i okienko statusu ratownika (też K9), czapka ze zdjęciem, 10 s stylu jasnego, Pokrycie, Cele, wiadomość do wszystkich radiem i odpowiedź → Alarmy: apel, brak kontaktu (Sokół), SOS Borsuka (przyjęcie, „Idę na pomoc”, odwołanie), raport z sektora S-02 (92% → przeszukany) → „Odnaleziony”, BRAVO idzie na pomoc, Pulpit → Dziennik → zakończenie → Akcje: odtwarzanie, Raport i GPX → „Obejrzyj jeszcze raz”.
+- Ratownicy nie chodzą po jeziorze: obrys Wielkiej Łąki w `tour.js` (`LAKE`), dojście na północ od zapory i drogą wschodnim brzegiem; test sprawdza każdą pozycję.
+- Demo wyłącza reguły alarmów zagrożenia terenu, bezruchu i czasu pracy (alarmy pokazuje scenariusz).
 - Ekran węższy niż 1100 px albo dotykowy telefon: tylko napis „Obejrzyj na komputerze”.
-- Pliki: `app/www/js/tour.js` (scenariusz, kursor, telefon), `index.html` (czyszczenie danych przy starcie), `app.js` (`window.MESAR_TOUR` → `window.__mesar`), `demo.js` (wspólne `inject`, `m2ll`, `lawn`), `img/demo/senior.svg`. Test: `app/tests/demo_tour_test.py`.
-- Aplikacja nie ma osobnego „alarmu odnalezienia” ani podpowiedzi najbliższego zespołu — demo pokazuje sygnał, gwiazdę na mapie, wpis w dzienniku i zespół wysłany na pomoc (meldunek „Idę na pomoc”).
+- Pliki: `app/www/js/tour.js`, `index.html` (czyszczenie danych przy starcie), `app.js` (`window.MESAR_TOUR` → `window.__mesar`), `demo.js` (`inject`, `m2ll`, `lawn`), `img/demo/senior.svg`. Test: `app/tests/demo_tour_test.py`.
+- Aplikacja nie ma osobnego „alarmu odnalezienia” ani podpowiedzi najbliższego zespołu — demo pokazuje sygnał, gwiazdę na mapie, wpis w dzienniku i zespół wysłany na pomoc.
+
+## Alarmy — poprawka opisu (9.12.2026)
+
+Alarmy „Zagrożenie terenu”, „Bez ruchu” i „Czas pracy przekroczony” pokazywały się na pasku alarmów z błędnym tekstem „Sektor S-<nr ratownika>: po czasie powrotu <godzina>”. Teraz pasek i powiadomienie pokazują właściwy opis alarmu (zapisywany przy zgłoszeniu alarmu).
 
 ## Demo akcji (ćwiczenie w jednym urządzeniu)
 

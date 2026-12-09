@@ -1,4 +1,4 @@
-# Demo MeSAR — „Akcja w 5 minut” (plan, 9.12.2026)
+# Demo MeSAR — „Akcja w 6,5 minuty” (plan, 9.12.2026; wydłużone z 5:00 tego samego dnia)
 
 Makiety Full HD: `1-saria.png`, `2-mapa3d.png`, `3-ekran.png`, `4-odnaleziony.png` (mapa: prawdziwe kafelki OSM MeSAR z14 okolic zapory w Wapienicy, przyciemnione jak w aplikacji).
 
@@ -24,3 +24,14 @@ Makiety Full HD: `1-saria.png`, `2-mapa3d.png`, `3-ekran.png`, `4-odnaleziony.pn
 | 3:05–3:55 | Mapa | poszukiwanie ×10: ślady, pokrycie, czapka ze zdjęciem, Cele |
 | 3:55–4:25 | Mapa, Pulpit | „Odnaleziony”, alarm, najbliższy zespół, czas dojścia |
 | 4:25–5:00 | Dziennik | wpisy, zakończenie, raport i GPX, plansza końcowa |
+
+## Uzupełnienie (9.12.2026, 6:30)
+| Czas | Gdzie | Co |
+|---|---|---|
+| 0:58–1:10 | Warunki | pogoda i wychłodzenie dla punktu |
+| 1:42–1:52 | Mapa | po 3D: Woda wyłączona, zestaw Las włączony i wyłączony |
+| 3:26–3:39 | Mapa | przybliżenie na ALFA, okienko statusu ratownika, K9 |
+| 3:48–3:58 | cała aplikacja | 10 s stylu jasnego |
+| 4:12–4:22 | Mapa | wiadomość do wszystkich (radio), odpowiedź „przyjąłem” |
+| 4:22–5:10 | Mapa | apel, brak kontaktu, SOS z „Idę na pomoc”, raport z sektora |
+| 5:56–6:26 | Akcje | odtwarzanie, Raport i GPX |

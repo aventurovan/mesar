@@ -683,7 +683,7 @@ export function clearAlarm(kind, id, text) { if (!alarmOf(kind, id)) return; cle
 export function addLog(e) { logEntry(e); changed(); }
 function raise(kind, id, text, extra = {}) {
   if (alarmOf(kind, id)) return;
-  A.alarms.push({ kind, id, at: now(), acked: false, ...extra });
+  A.alarms.push({ kind, id, at: now(), acked: false, text, ...extra });
   logEntry({ id: kind === 'kontakt' ? id : 0, kind: 'alarm', text });
   sar.emit('alarm', { kind, id });
 }

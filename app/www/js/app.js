@@ -304,7 +304,7 @@ function beep(n = 3, f = 880) {
     }
   } catch { /* brak dźwięku */ }
 }
-const alarmText = (a) => (a.kind === 'loc' ? `Lokalizator: ${locName(a.id)} wysłał(a) pozycję` : a.kind === 'gsos' ? `SOS — gość ${guestName(a.id)}` : a.kind === 'bat' ? `Słaba bateria: ${label(a.id)} · ${Math.min(A.members.get(a.id)?.bat || 101, A.members.get(a.id)?.pbat ?? 101)}%` : a.kind === 'geo' ? `Poza sektorem: ${label(a.id)}` : a.kind === 'kontakt' ? `Brak kontaktu: ${label(a.id)} · ${shortAgo(Date.now() - (A.members.get(a.id)?.heard || a.at))}` : `Sektor ${secName(a.id)}: po czasie powrotu ${hhmm(A.tasks.get(a.id)?.due || a.at)}`);
+const alarmText = (a) => (a.kind === 'loc' ? `Lokalizator: ${locName(a.id)} wysłał(a) pozycję` : a.kind === 'gsos' ? `SOS — gość ${guestName(a.id)}` : a.kind === 'bat' ? `Słaba bateria: ${label(a.id)} · ${Math.min(A.members.get(a.id)?.bat || 101, A.members.get(a.id)?.pbat ?? 101)}%` : a.kind === 'geo' ? `Poza sektorem: ${label(a.id)}` : a.kind === 'kontakt' ? `Brak kontaktu: ${label(a.id)} · ${shortAgo(Date.now() - (A.members.get(a.id)?.heard || a.at))}` : a.kind !== 'powrot' && a.text ? a.text : `Sektor ${secName(a.id)}: po czasie powrotu ${hhmm(A.tasks.get(a.id)?.due || a.at)}`);
 sar.on('alarm', (a) => { const x = A.alarms.find((y) => y.kind === a.kind && y.id === a.id); if (x) { toast(alarmText(x), 8000); pushNote({ title: 'Alarm', body: alarmText(x), alarm: true, group: 'alarm', extra: { go: 'alarm' } }); } beep(4); navigator.vibrate?.([400, 150, 400, 150, 400]); });
 setInterval(() => { if (me.isCmd && activeAlarms().length) { beep(2); navigator.vibrate?.([300, 150, 300]); } }, 30000);
 document.addEventListener('pointerdown', () => { if (!me.isCmd) poke(); }, { passive: true });
@@ -5232,7 +5232,7 @@ if (window.MESAR_TOUR) {
     fit() { fittedAll = -1; fitAll(); },
     ext(k) { extTab = k; render(true); },
     async end() {
-      await archiveNow({ ended: true, isDemo: true, lkp: wyw.lkp, coverage }).catch(() => {});
+      await archiveNow({ ended: true, isDemo: demo.full, lkp: wyw.lkp, coverage }).catch(() => {});   // ten sam klucz co zapis co 2 min (jedna pozycja w archiwum)
       await endAction().catch(() => {});
       if (guestsOn()) await closeGuests().catch(() => {});
       for (const k of Object.keys(wyw)) if (k !== 'profile') delete wyw[k]; store.set('wywiad', wyw);

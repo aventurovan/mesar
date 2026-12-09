@@ -1,10 +1,10 @@
-/* MeSAR — DEMO z samouczkiem (demo.<domena>): pięciominutowa akcja bez sterowania.
+/* MeSAR — DEMO z samouczkiem (demo.<domena>): akcja w 6,5 minuty bez sterowania.
  * Prawdziwa aplikacja dowódcy; scenariusz klika ją sam (sztuczny kursor), a symulowani ratownicy nadają ramki
  * tą samą drogą co radio (demo.js inject). Klik i klawiatura widza są zablokowane, dane są zmyślone.
  * Miejsce: zapora w Wapienicy (jezioro Wielka Łąka). Plan: docs/makiety/demo/PLAN.md.
- * Testy: ?tour&x=10 — dziesięć razy szybciej. */
+ * Testy: ?tour&x=6 — sześć razy szybciej. */
 import { T, REPORT } from './sarproto.js';
-import { A, sendSector, saveTeam, sendTask, savePoint, nextPointNo } from './sar.js';
+import { A, sendSector, saveTeam, sendTask, savePoint, nextPointNo, txHooks, raiseAlarm } from './sar.js';
 import { inject, m2ll, lawn } from './demo.js';
 import { GS, guests } from './guests.js';
 import { SCR } from './screens.js';
@@ -14,19 +14,22 @@ import { store } from './util.js';
 
 const Q = new URLSearchParams(location.search);
 const X = Math.max(1, +(Q.get('x') || 1));      // przyspieszenie (testy)
-const LEN = 300;                                  // 5:00
+const LEN = 390;                                  // 6:30
 const DAM = { lat: 49.77295, lon: 18.97133 };    // zapora (korona), punkt ostatnio widziany: parking przy zaporze
 const LKP = m2ll(DAM, 40, 45);
 const ll = (e, n) => m2ll(LKP, e, n);
-const CHAP = ['Start', 'Akcja', 'SARIA', 'Wywiad', 'Mapa', 'Łączność', 'Zespoły', 'Zadania', 'Ekran', 'Szukanie', 'Koniec'];
+const CHAP = ['Start', 'Akcja', 'SARIA', 'Wywiad', 'Pogoda', 'Mapa', 'Łączność', 'Zespoły', 'Zadania', 'Ekran', 'Szukanie', 'Alarmy', 'Odnaleziony', 'Koniec'];
 const NAME = 'Ćwiczenie — zaginiony senior, zapora w Wapienicy';
 
-/* sektory (metry od punktu ostatnio widziany: wschód, północ) */
+/* wszystko w metrach od punktu ostatnio widziany (wschód, północ) */
+/* jezioro Wielka Łąka — obrys z mapy OSM (ratownicy nie chodzą po wodzie; sprawdza test) */
+export const LAKE = [[-130, 15], [-60, -40], [20, -110], [70, -160], [60, -215], [30, -265], [5, -320], [-40, -370], [-110, -420], [-180, -470], [-200, -530], [-185, -585],
+  [-275, -590], [-300, -530], [-320, -470], [-365, -410], [-340, -350], [-342, -260], [-325, -190], [-290, -140], [-245, -90], [-195, -40], [-150, 10]];
 const SEC = {
-  1: [[-1000, 80], [-180, 80], [-180, 720], [-1000, 720]],          // S-01 Alfa — las pod Palenicą
-  2: [[-1150, -1250], [-560, -1250], [-560, 40], [-1150, 40]],      // S-02 Bravo — stoki Jaworzyny
-  3: [[-520, -1350], [120, -1350], [120, -620], [-520, -620]],      // S-03 K9 — potok powyżej jeziora
-  4: [[-460, -600], [160, -600], [160, 60], [-460, 60]],            // S-04 dron — jezioro i brzegi
+  1: [[-1000, 90], [-180, 90], [-180, 720], [-1000, 720]],          // S-01 ALFA — las pod Palenicą
+  2: [[-1150, -1250], [-560, -1250], [-560, 40], [-1150, 40]],      // S-02 BRAVO — stoki Jaworzyny
+  3: [[-520, -1350], [120, -1350], [120, -650], [-520, -650]],      // S-03 K9 — potok powyżej jeziora
+  4: [[-420, -630], [130, -630], [130, 50], [-420, 50]],            // S-04 dron — jezioro i brzegi
 };
 const TEAMS = [
   { no: 1, name: 'ALFA', kind: 8, ids: [11, 12, 13], sec: 1 },
@@ -34,10 +37,14 @@ const TEAMS = [
   { no: 3, name: 'K9', kind: 9, ids: [16], sec: 3 },
 ];
 const PEOPLE = [[11, 'Żbik', 1], [12, 'Ryś', 1], [13, 'Borsuk', 1], [14, 'Wilk', 2], [15, 'Sokół', 2], [16, 'Kuna', 3]];
-const DOG = [[0, -40], [70, -260], [-60, -520], [-190, -640], [-230, -800], [-260, -960], [-300, -1120]];   // pies wzdłuż potoku
-const CAP = [-205, -705], FOUND = [-290, -1100];
+/* dojście do sektorów: ALFA i BRAVO na północ od zapory (nie przez wodę), K9 drogą wzdłuż wschodniego brzegu, potem potokiem */
+const NORTH = [[-40, 80], [-200, 95]];
+const SHORE = [[60, -60], [115, -160], [105, -230], [70, -320], [25, -385], [-55, -445], [-135, -505], [-150, -565], [-175, -640]];
+const DOG = [...SHORE, [-215, -800], [-255, -960], [-295, -1120]];   // pies wzdłuż potoku
+const CAP = [-210, -780], FOUND = [-290, -1100];
+export const inLake = (e, n) => { let c = false; for (let i = 0, j = LAKE.length - 1; i < LAKE.length; j = i++) { const [xi, yi] = LAKE[i], [xj, yj] = LAKE[j]; if ((yi > n) !== (yj > n) && e < ((xj - xi) * (n - yi)) / (yj - yi) + xi) c = !c; } return c; };
 
-let api, T0 = 0, sims = [], simSpeed = 1, running = false, lastSim = 0, phoneMap = null, phoneOwner = 11, clockT = null;
+let pops = 0, api, T0 = 0, sims = [], simSpeed = 1, running = false, lastSim = 0, phoneMap = null, phoneOwner = 11, clockT = null, hook = null;
 const now = () => ((performance.now() - T0) * X) / 1000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms / X));
 const until = (s) => sleep(Math.max(0, (s - now()) * 1000));
@@ -58,8 +65,8 @@ const CSS = `
 #tourCap .h{display:flex;align-items:center;gap:12px}#tourCap .n{background:#ffd400;color:#000;font-weight:800;font-size:13px;border-radius:7px;padding:3px 8px}
 #tourCap b.t{font-size:19px;font-weight:800}#tourCap .tm{margin-left:auto;font-size:12px;color:#8a8a8a;font-weight:700;font-variant-numeric:tabular-nums}
 #tourCap p{font-size:15px;line-height:1.45;color:#dcdcdc;margin:8px 0 0}
-#tourCap .bar{display:grid;grid-template-columns:repeat(11,1fr);gap:4px;margin-top:12px}#tourCap .bar i{height:5px;border-radius:3px;background:#2a2a2a}#tourCap .bar i.d{background:#ffd400}
-#tourCap .chap{display:grid;grid-template-columns:repeat(11,1fr);gap:4px;margin-top:5px;font-size:10px;color:#777;font-weight:700;text-align:center}#tourCap .chap span.on{color:#ffd400}
+#tourCap .bar{display:grid;grid-template-columns:repeat(14,1fr);gap:4px;margin-top:12px}#tourCap .bar i{height:5px;border-radius:3px;background:#2a2a2a}#tourCap .bar i.d{background:#ffd400}
+#tourCap .chap{display:grid;grid-template-columns:repeat(14,1fr);gap:4px;margin-top:5px;font-size:10px;color:#777;font-weight:700;text-align:center}#tourCap .chap span.on{color:#ffd400}
 #tourBadge{position:fixed;top:54px;left:50%;transform:translateX(-50%);z-index:100000;background:#ffd400;color:#000;font-weight:800;font-size:12px;border-radius:20px;padding:4px 12px;letter-spacing:.04em;pointer-events:none}
 #tourPhone{position:fixed;right:26px;bottom:22px;width:300px;height:600px;z-index:100001;background:#000;border:3px solid #3a3a3a;border-radius:38px;padding:11px;box-shadow:0 18px 50px rgba(0,0,0,.7);transition:transform .45s ease,opacity .45s;transform:translateX(380px);opacity:0;pointer-events:none;color:#eee}
 #tourPhone.on{transform:none;opacity:1}
@@ -160,12 +167,12 @@ function spotAt(p, r) { Object.assign(spotEl.style, { left: p.x - r + 'px', top:
 function cap(ch, title, text, top = false) {
   capState = { ch, title, text };
   capEl.classList.toggle('top', top);
-  capEl.innerHTML = `<div class="h"><span class="n">${ch + 1} / 11</span><b class="t">${title}</b><span class="tm"></span></div><p>${text}</p>
+  capEl.innerHTML = `<div class="h"><span class="n">${ch + 1} / ${CHAP.length}</span><b class="t">${title}</b><span class="tm"></span></div><p>${text}</p>
     <div class="bar">${CHAP.map((_, i) => `<i class="${i <= ch ? 'd' : ''}"></i>`).join('')}</div>
     <div class="chap">${CHAP.map((n, i) => `<span class="${i === ch ? 'on' : ''}">${n}</span>`).join('')}</div>`;
   tickClock();
 }
-function tickClock() { const t = capEl.querySelector('.tm'); if (t) t.textContent = `${mmss(Math.min(LEN, now()))} / 5:00`; }
+function tickClock() { const t = capEl.querySelector('.tm'); if (t) t.textContent = `${mmss(Math.min(LEN, now()))} / ${mmss(LEN)}`; }
 const nav = (k) => click(`.dtabs [data-go="${k}"], header [data-go="${k}"], [data-go="${k}"]`, 600);
 
 /* ---------- telefon ratownika (podgląd) ---------- */
@@ -229,8 +236,10 @@ function simsInit() {
   sims = PEOPLE.map(([id, name, team], k) => {
     const t = TEAMS.find((x) => x.no === team), i = t.ids.indexOf(id);
     const rect = SEC[t.sec];
-    const route = team === 3 ? DOG.slice(1) : team === 1 ? lawn(rect, 'N', 230, i * 70) : lawn(rect, 'W', 260, i * 110);
-    const st = { e: 10 + k * 6, n: -6 - k * 4 }, p = ll(st.e, st.n);
+    // tyraliera i szybka trójka zaczynają od strony zapory (pasy w odwrotnej kolejności), każdy na swoim pasie
+    const north = NORTH.map(([e, n]) => [e, n + i * 25]);
+    const route = team === 3 ? DOG.slice() : team === 1 ? [...north, ...lawn(rect, 'N', 230, i * 70).reverse()] : [...north, [-540, 60 + i * 25], ...lawn(rect, 'W', 260, i * 110).reverse()];
+    const st = { e: 25 + k * 8, n: 12 + k * 5 }, p = ll(st.e, st.n);
     return { id, name, team, sec: t.sec, route, leg: 0, e: st.e, n: st.n, lat: p.lat, lon: p.lon, speed: team === 3 ? 1.6 : 1.25, bat: 97 - k * 4, trail: [], go: false };
   });
 }
@@ -242,7 +251,10 @@ function walk(x, dt) {
     if (d <= left) { x.e = te; x.n = tn; x.leg++; left -= d; } else { x.e += (de / d) * left; x.n += (dn / d) * left; left = 0; }
   }
   if (x.leg >= x.route.length) { x.leg = 0; x.route = x.route.slice().reverse(); }
-  const p = ll(x.e, x.n); x.lat = p.lat; x.lon = p.lon; x.bat = Math.max(20, x.bat - 0.01 * dt);
+  place(x);
+}
+function place(x) {
+  const p = ll(x.e, x.n); x.lat = p.lat; x.lon = p.lon; x.bat = Math.max(20, x.bat - 0.002);
   const l = x.trail[x.trail.length - 1];
   if (!l || Math.hypot((l[0] - x.lat) * 111320, (l[1] - x.lon) * 72000) > 12) x.trail.push([x.lat, x.lon]);
 }
@@ -252,16 +264,28 @@ function simTick() {
   for (const x of sims) {
     if (!A.approved.has(x.id)) continue;
     walk(x, dt);
+    if (x.silent) continue;
     inject({ type: T.POS, id: x.id, lat: x.lat, lon: x.lon, alt: 460 + Math.max(0, x.n) / 6, acc: 4 + (x.id % 3), bat: Math.round(x.bat), flags: 1, sector: x.go ? x.sec : 0 });
   }
-  if (t > 168 && t < 262) {   // dron (Remote ID) zygzakiem nad jeziorem
-    const r = lawn(SEC[4], 'E', 150), L2 = r.length, ph = ((t - 168) * simSpeed / 14) % L2, i = Math.floor(ph), f = ph - i;
+  if (t > 182 && t < 340) {   // dron (Remote ID) zygzakiem nad jeziorem
+    const r = lawn(SEC[4], 'E', 150), L2 = r.length, ph = ((t - 182) * simSpeed / 14) % L2, i = Math.floor(ph), f = ph - i;
     const [e1, n1] = r[i], [e2, n2] = r[(i + 1) % L2], p = ll(e1 + (e2 - e1) * f, n1 + (n2 - n1) * f);
     droneLine(JSON.stringify({ t: 'rid', mac: '60601F00D3M0', id: '1581F5FKD23A0012', lat: p.lat, lon: p.lon, h: 70, alt: 520, spd: 8, dir: e2 > e1 ? 90 : 270, rssi: -66, src: 'wifi', plat: LKP.lat, plon: LKP.lon }));
   }
   phoneDraw();
 }
+function advance(sec) {
+  for (let t = 0; t < sec; t += 20) for (const x of sims) {
+    if (x.team === 3 && x.leg >= SHORE.length) continue;   // pies czeka na potoku (czapka)
+    walk(x, 20); if (!x.silent && A.approved.has(x.id)) inject({ type: T.POS, id: x.id, lat: x.lat, lon: x.lon, alt: 460, acc: 5, bat: Math.round(x.bat), flags: 1, sector: x.sec });
+  }
+}
 const say = (id, code, text = '', ref = null) => { const x = sims.find((y) => y.id === id); if (x) inject({ type: T.REPORT, id, lat: x.lat, lon: x.lon, code, ref: ref ?? x.sec, text }); };
+/* symulowane radia odpowiadają na ramki dowódcy: potwierdzenie zadania, apel */
+function radioHook(f) {
+  if (f.type === T.TASK) { const tm = TEAMS.find((t) => t.sec === f.no); for (const id of tm ? tm.ids : []) setTimeout(() => inject({ type: T.ACK, id, ackId: 0, ackSeq: f.seq }), (1200 + (id % 10) * 400) / X); }
+  if (f.type === T.APEL) for (const x of sims) if (!x.silent && A.approved.has(x.id)) setTimeout(() => inject({ type: T.APEL_REPLY, id: x.id, apel: f.apel, lat: x.lat, lon: x.lon, bat: Math.round(x.bat) }), (900 + (x.id % 10) * 600) / X);
+}
 
 /* ---------- okna pokazowe (SARIA, telewizor) ---------- */
 function modal(html) {
@@ -298,182 +322,259 @@ async function drawSector(no, team) {
 
 async function run() {
   running = true; T0 = performance.now(); simsInit();
+  hook = radioHook; txHooks.push(hook);
   clockT = setInterval(() => { tickClock(); simTick(); }, 1000 / Math.min(X, 4));
 
   // 0:00 Start — Pulpit
-  cap(0, 'Witaj w MeSAR', 'MeSAR to łączność i mapa dla grupy poszukiwawczej OSP — działa przez radio LoRa (MeshCore), bez zasięgu GSM. Za chwilę przeprowadzimy całą akcję w 5 minut. Patrz na kursor — demo klika samo.');
+  cap(0, 'Witaj w MeSAR', 'MeSAR to łączność i mapa dla grupy poszukiwawczej OSP — działa przez radio LoRa (MeshCore), bez zasięgu GSM. Za chwilę przeprowadzimy całą akcję w 6,5 minuty. Patrz na kursor — demo klika samo.');
   await sleep(2500); await moveTo('.dtabs', 900); spot('.dtabs', 4);
-  await until(8); spot(null);
+  await until(7); spot(null);
   cap(0, 'Pulpit dowódcy', 'Pulpit zbiera wszystko na jednym ekranie: liczniki akcji, mini-mapę, zespoły, sprawy wymagające uwagi, dziennik, sektory i łączność. Teraz jest pusto — akcji jeszcze nie ma.');
-  await moveTo('.pwrap, .pw, .card', 900); await until(15);
+  await moveTo('.card', 900); await until(12);
 
-  // 0:15 Akcje
+  // 0:12 Akcje
   await nav('akcje');
   cap(1, 'Akcje i ćwiczenia', 'Archiwum: każda akcja i każde ćwiczenie zapisuje się samo — przebieg na osi czasu, ślady, raport i GPX. Nową akcję zaczynamy od wywiadu.');
-  await sleep(1200); spot('.card'); await until(27); spot(null);
-  await nav('wywiad'); await until(30);
+  await sleep(1000); spot('.card'); await until(20); spot(null);
+  await nav('wywiad'); await until(22);
 
-  // 0:30 SARIA
+  // 0:22 SARIA
   cap(2, 'Dane z SARIA', 'Zgłoszenie z systemu SARIA trafia do MeSAR jednym kliknięciem: osoba, zdjęcie, rysopis i miejsce, w którym ostatnio ją widziano. Zdjęcie i dane osobowe zostają tylko u dowódcy.', true);
   modal(SARIA); await sleep(1200);
-  await moveTo('#sariaGo', 900); await until(40); ripple(); await sleep(300); modal(null); await sleep(400);
+  await moveTo('#sariaGo', 900); await until(31); ripple(); await sleep(300); modal(null); await sleep(400);
   const F = [['kto', 'Jan Testowy'], ['wiek', '78'], ['ubior', 'brązowa kurtka, beżowa czapka, laska; ok. 170 cm, siwe włosy, okulary'], ['zdrowie', 'demencja, leki na serce'], ['kiedy', 'dziś 12:30'], ['ktoWidzial', 'córka (parking przy zaporze)'], ['kierunek', 'spacer wokół jeziora'], ['zglaszajacy', 'córka · 600 000 000'], ['swd', 'SWD 2026/12/0457']];
   for (const [k, v] of F) await type(`[data-w="${k}"]`, v, 14);
-  await until(47);
+  await until(37);
   await type('#lkpQ', `${LKP.lat.toFixed(5)}, ${LKP.lon.toFixed(5)}`, 18); await click('#lkpGo', 400);
-  await until(50);
+  await until(40);
 
-  // 0:50 Wywiad
+  // 0:40 Wywiad
   cap(3, 'Wywiad i kręgi prawdopodobieństwa', 'Profil „Senior / demencja” i teren górzysty dają kręgi ISRID: w jakiej odległości odnajduje się 25, 50, 75 i 95% takich osób. Pod spodem: gdzie szukać i czas dojazdu z remizy.', true);
-  await click('[data-prof="demencja"]', 600); await sleep(600); await click('[data-teren="gory"]', 600);
+  await click('[data-prof="demencja"]', 600); await sleep(500); await click('[data-teren="gory"]', 600);
   await moveTo('#lkpBox', 600); spot('#lkpBox');
-  await until(60); spot(null);
-  await type('#acName', NAME, 18);
-  await until(64); await moveTo('#startBtn', 700); spot('#startBtn'); await until(67); spot(null);
+  await until(50); spot(null);
+  await type('#acName', NAME, 16);
+  await until(54); await moveTo('#startBtn', 700); spot('#startBtn'); await until(56); spot(null);
   await click('#startBtn', 300);
   await sleep(900);
   await savePoint({ no: nextPointNo(), kind: 0, lat: LKP.lat + 0.0003, lon: LKP.lon + 0.0006, radius: 0, name: 'Sztab' }).catch(() => {});
-  await until(70);
+  await until(58);
 
-  // 1:10 Mapa: podkłady, zestaw Woda, 3D, Teren, sektory
-  if (api.dtab() !== 'mapa') await nav('@mapa');
+  // 0:58 Pogoda
+  await nav('warunki');
+  cap(4, 'Warunki pogodowe', 'Pogoda dla miejsca akcji: temperatura, wiatr, opady i zachód słońca. Senior z demencją w grudniu, po zmroku — to wyznacza tempo akcji i to, czego ratownicy potrzebują w terenie.');
+  await sleep(800); await click('#wxBtn', 700); await sleep(2500);
+  spot('#app .card'); await until(70); spot(null);
+
+  // 1:10 Mapa: podkłady, zestaw Woda, 3D, Las, Teren, sektory
+  await nav('@mapa');
   await sleep(800); await setPlace();
-  cap(4, 'Mapa: podkłady', 'Mapa wektorowa z BDOT10k działa bez internetu i pokazuje granice lasu, młodniki, cieki i budynki. Obok zdjęcia lotnicze i mapa topograficzna — każda w motywie nocnym i dziennym.');
+  cap(5, 'Mapa: podkłady', 'Mapa wektorowa z BDOT10k działa bez internetu i pokazuje granice lasu, młodniki, cieki i budynki. Obok zdjęcia lotnicze i mapa topograficzna — każda w motywie nocnym i dziennym.');
   await until(73); await click('.dmap [data-layers], [data-layers]', 700); await sleep(900);
-  await click('#sheet [data-base="esri"]', 600); await until(80);
-  cap(4, 'Mapa: Lotnicza i Topograficzna', 'Lotnicza pokazuje, jak teren wygląda naprawdę (polany, drogi leśne). Topograficzna GUGiK — poziomice i nazwy szczytów do rozmowy z ratownikami.');
-  await click('#sheet [data-base="topom"]', 600); await until(86);
-  cap(4, 'Zestaw „Woda”', 'Zestawy włączają warstwy jednym przyciskiem. „Woda”: koryta potoków i zagłębienia terenu z NMT, strefy powodziowe i hydranty — tam szukamy osób z demencją, które idą „przed siebie”.');
-  await click('#sheet .lyzs [data-preset="2"]', 600); await until(92);
+  await click('#sheet [data-base="esri"]', 600); await until(79);
+  cap(5, 'Mapa: Lotnicza i Topograficzna', 'Lotnicza pokazuje, jak teren wygląda naprawdę (polany, drogi leśne). Topograficzna GUGiK — poziomice i nazwy szczytów do rozmowy z ratownikami.');
+  await click('#sheet [data-base="topom"]', 600); await until(85);
+  cap(5, 'Zestaw „Woda”', 'Zestawy włączają warstwy jednym przyciskiem. „Woda”: koryta potoków i zagłębienia terenu z NMT, strefy powodziowe i hydranty — tam szukamy osób z demencją, które idą „przed siebie”.');
+  await click('#sheet .lyzs [data-preset="2"]', 600); await until(91);
   await click('.dmap [data-layers], [data-layers]', 500);
-  await until(93);
-  cap(4, 'Teren w 3D', 'Przelot doliną Wapienicy w 3D: zapora, jezioro Wielka Łąka i stoki, którymi może zejść zaginiony. Ratownicy w telefonach mają zwykłą, płaską mapę.');
+  cap(5, 'Teren w 3D', 'Przelot doliną Wapienicy w 3D: zapora, jezioro Wielka Łąka i stoki, którymi może zejść zaginiony. Ratownicy w telefonach mają zwykłą, płaską mapę.');
   const m = api.map();
   if (m && m.set3D) { store.set('gl3d', true); m.set3D(true); }
   camera({ center: [LKP.lon - 0.004, LKP.lat - 0.004], zoom: 14.6, pitch: 62, bearing: -150 }, 3500);
   await sleep(3800); camera({ center: [LKP.lon - 0.006, LKP.lat - 0.008], bearing: -205, pitch: 66 }, 5000);
-  await until(104);
+  await until(102);
   if (m && m.set3D) { m.set3D(false); store.set('gl3d', false); }
   camera({ pitch: 0, bearing: 0 }, 1200); await sleep(1300);
-  cap(4, 'Teren i sektory', 'Zakładka Teren pokazuje stromizny i zasięg radia z punktu. Dowódca rysuje sektory — granice po drogach, potokach i grzbietach, ok. 40 ha na zespół.');
-  await click('.rail [data-go="teren"]', 600); await until(109);
-  await click('.rail [data-go="mapa"], .rail [data-go="sektory"]', 600); await sleep(700);
-  api.fit(); await setPlace(); await sleep(600);
+  cap(5, 'Zestaw „Las”', 'Wodę wyłączamy jednym kliknięciem. Zestaw „Las”: granice wydzieleń leśnych, młodniki i szlaki — po nich prowadzi się granice sektorów i drogi dojścia zespołów.');
+  await click('.dmap [data-layers], [data-layers]', 600); await sleep(700);
+  for (let i = 0; i < 4 && $('#sheet [data-ovoff]'); i++) await click('#sheet [data-ovoff]', 350);
+  await click('#sheet .lyzs [data-preset="0"]', 600); await until(112);
+  for (let i = 0; i < 3 && $('#sheet [data-ovoff]'); i++) await click('#sheet [data-ovoff]', 350);
+  await click('.dmap [data-layers], [data-layers]', 500);
+  cap(5, 'Teren i sektory', 'Zakładka Teren pokazuje stromizny i zasięg radia z punktu. Dowódca rysuje sektory — granice po drogach, potokach i grzbietach, ok. 40 ha na zespół.');
+  await click('.rail [data-go="teren"]', 600); await until(118);
+  await click('.rail [data-go="mapa"], .rail [data-go="sektory"]', 600); await sleep(600);
+  api.fit(); await setPlace(); await sleep(500);
   await drawSector(1, 0); await drawSector(2, 0); await drawSector(3, 0); await drawSector(4, 0);
   api.fit();
-  await until(120);
+  await until(135);
 
-  // 2:00 Łączność
+  // 2:15 Łączność
   await nav('lacznosc');
   phoneOwner = 11;
-  cap(5, 'Łączność: ratownicy dołączają', 'Akcja poszła radiem do wszystkich w zasięgu. Ratownik w telefonie widzi ogłoszenie z rysopisem (bez nazwiska i zdjęcia) i jednym przyciskiem dołącza. Dowódca widzi, kogo słychać i jak dobrze.');
+  cap(6, 'Łączność: ratownicy dołączają', 'Akcja poszła radiem do wszystkich w zasięgu. Ratownik w telefonie widzi ogłoszenie z rysopisem (bez nazwiska i zdjęcia) i jednym przyciskiem dołącza. Dowódca widzi, kogo słychać i jak dobrze.');
   phone('join'); await sleep(2200);
   await click('#phJoin', 800); phone('join', { wait: true });
-  for (const [id, name, team] of PEOPLE) { inject({ type: T.HELLO, id, team: 0, flags: 0, tag: 2000 + id, name }); await sleep(900); }
-  await until(140);
+  for (const [id, name] of PEOPLE) { inject({ type: T.HELLO, id, team: 0, flags: 0, tag: 2000 + id, name }); await sleep(900); }
+  await until(152);
 
-  // 2:20 Zespoły + goście QR
+  // 2:32 Zespoły + goście QR
   await nav('zespoly');
-  cap(6, 'Zespoły', 'Zgłoszenia zatwierdza dowódca — dopiero wtedy ratownik dostaje dane akcji. Zespoły: ALFA (tyraliera), BRAVO (szybka trójka) i K9 z psem tropiącym, każdy z sektorem.');
+  cap(7, 'Zespoły', 'Zgłoszenia zatwierdza dowódca — dopiero wtedy ratownik dostaje dane akcji. Zespoły: ALFA (tyraliera), BRAVO (szybka trójka) i K9 z psem tropiącym, każdy z sektorem.');
   api.ext('zgl'); await sleep(700);
   for (let i = 0; i < 3; i++) { await click('[data-appr]', 450); await sleep(250); }
   for (const [id] of PEOPLE) A.approved.set(id, { tag: 2000 + id, code: 0, ts: Date.now() }), A.pending.delete(id);
   for (const t of TEAMS) await saveTeam({ no: t.no, name: t.name, kind: t.kind, unit: 'GPR', ids: t.ids, nav: t.ids[0] }).catch(() => {});
   for (const t of TEAMS) await sendSector({ no: t.sec, team: t.no, points: SEC[t.sec].map(([e, n]) => ll(e, n)) }).catch(() => {});
   api.ext(''); phone('map'); await sleep(400); await moveTo('table, .tbl', 700);
-  await until(149);
-  cap(6, 'Goście przez kod QR', 'Policja czy sąsiednia OSP nie muszą mieć aplikacji: skanują kod QR, podają imię, telefon i jednostkę, a dowódca zatwierdza. Widzą tylko swój sektor i zadanie, mają SOS i meldunki.');
+  await until(162);
+  cap(7, 'Goście przez kod QR', 'Policja czy sąsiednia OSP nie muszą mieć aplikacji: skanują kod QR, podają imię, telefon i jednostkę, a dowódca zatwierdza. Widzą tylko swój sektor i zadanie, mają SOS i meldunki.');
   GS.act = { code: 'DEMO2026', url: 'https://mesar.pl/g/?k=DEMO2026', expires: Date.now() + 864e5, name: NAME, demo: true }; GS.list = []; GS.events = []; guests.emit('change');
   await click('[data-ext="gos"]', 600); await sleep(500);
-  await click('#gQr', 600); await until(155);
+  await click('#gQr', 600); await until(168);
   document.querySelectorAll('#sheet [data-x], .sheet [data-x]').forEach((b) => b.click());
   GS.list.push({ gid: 901, name: 'st. sierż. Adam Las', phone: '600 100 200', unit: 'Policja KMP Bielsko-Biała', status: 'pending', team: '', sector: null, task: '', lat: null, lon: null, posAt: 0, sos: false });
   guests.emit('change'); guests.emit('pending', 901); await sleep(1200);
   await click('[data-gok="901"]', 700);
-  await until(160);
+  await until(174);
 
-  // 2:40 Zadania
+  // 2:54 Zadania
   await nav('zadania');
-  cap(7, 'Zadania', 'Każdy sektor dostaje zadanie z godziną powrotu: ALFA przeczesuje las pod Palenicą, pies tropiący idzie wzdłuż potoku powyżej jeziora, a dron oblatuje jezioro i brzegi.');
+  cap(8, 'Zadania', 'Każdy sektor dostaje zadanie z godziną powrotu: ALFA przeczesuje las pod Palenicą, pies tropiący idzie wzdłuż potoku powyżej jeziora, a dron oblatuje jezioro (sektor S-04). Zespoły potwierdzają odbiór radiem.');
   const due = new Date(Date.now() + 90 * 60e3);
-  const goals = { 1: 'tyraliera: las pod Palenicą do grzbietu', 2: 'stoki Jaworzyny, ścieżki i ambony', 3: 'pies tropiący wzdłuż potoku Wapienica', 4: 'dron: jezioro i brzegi, kamera termowizyjna' };
-  for (const no of [1, 2, 3, 4]) { await sendTask({ no, kind: no === 3 ? 2 : no === 1 ? 1 : 0, prio: no === 3 ? 2 : 1, due: +due, dueH: due.getHours(), dueM: due.getMinutes(), goal: goals[no] }).catch(() => {}); await sleep(500); }
-  for (const x of sims) { x.go = true; }
+  const goals = { 1: 'las pod Palenicą', 2: 'stoki Jaworzyny', 3: 'wzdłuż potoku' };   // cel idzie radiem: do 18 bajtów
+  for (const no of [1, 2, 3]) { await sendTask({ no, kind: no === 3 ? 2 : no === 1 ? 1 : 0, prio: no === 3 ? 1 : 2, due: +due, goal: goals[no] }).catch((e) => console.warn('[demo] zadanie', e)); await sleep(500); }
+  for (const x of sims) x.go = true;
   for (const x of sims) say(x.id, REPORT.ST_SEARCHING);
-  phone('map', { task: '<b>ALFA · S-01</b> — tyraliera: las pod Palenicą do grzbietu · powrót ' + String(due.getHours()).padStart(2, '0') + ':' + String(due.getMinutes()).padStart(2, '0') });
-  await moveTo('.card', 700); await until(170);
+  phone('map', { task: `<b>ALFA · S-01</b> — tyraliera: las pod Palenicą · powrót ${String(due.getHours()).padStart(2, '0')}:${String(due.getMinutes()).padStart(2, '0')}` });
+  await moveTo('.card', 700); await until(184);
 
-  // 2:50 Ekran sztabu
-  cap(8, 'Ekran sztabu', 'Drugi ekran — telewizor w wozie albo laptop policji — łączy się kodem QR. Pokazuje mapę i tablicę zespołów, ale bez danych osobowych zaginionego.');
+  // 3:04 Ekran sztabu
+  cap(9, 'Ekran sztabu', 'Drugi ekran — telewizor w wozie albo laptop policji — łączy się kodem QR. Pokazuje mapę i tablicę zespołów, ale bez danych osobowych zaginionego.');
   phone(null);
   await nav('zespoly');
   if (!SCR.links.some((l) => l.id === 'demo')) SCR.links.push({ id: 'demo', name: 'Policja KMP — sztab', k: 'DEMO', w: 0, at: Date.now() });
   SCR.conn.demo = { state: 'on', n: 1 };
   api.ext('ekr'); await sleep(600);
-  await click('[data-scrqr="demo"]', 700); await until(177);
+  await click('[data-scrqr="demo"]', 700); await until(190);
   document.querySelectorAll('#sheet [data-x], .sheet [data-x]').forEach((b) => b.click());
   api.ext('');
   modal(`<div class="tv"><div class="tvl">TELEWIZOR W SZTABIE POLICJI · po zeskanowaniu kodu</div><iframe src="ekran.html?okno=1#r=mapa"></iframe></div>`);
-  await until(185); modal(null);
+  await until(200); modal(null);
 
-  // 3:05 Szukanie ×10
-  await nav('@mapa'); await sleep(600); api.fit();
+  // 3:20 Szukanie ×10
+  await nav('@mapa'); await sleep(600);
+  advance(420); api.fit();   // dojście do sektorów w przyspieszeniu (pozycje po drodze, więc ślady idą drogą, nie przez jezioro)
   simSpeed = 10;
-  cap(9, 'Poszukiwanie — czas przyspieszony ×10', 'Pozycje ratowników przychodzą radiem co kilkadziesiąt sekund. Za nimi zostają ślady, a sektory wypełniają się pokryciem. Dron nadaje Remote ID — widać go na mapie.');
+  cap(10, 'Poszukiwanie — czas przyspieszony ×10', 'Pozycje ratowników przychodzą radiem co kilkadziesiąt sekund. Za nimi zostają ślady, a sektory wypełniają się pokryciem. Dron nadaje Remote ID — widać go na mapie.');
   await moveTo({ x: innerWidth * 0.45, y: innerHeight * 0.45 }, 1200);
-  await until(196);
+  await until(206);
+  cap(10, 'Status ratownika', 'Przybliżamy mapę na zespół ALFA. Kliknięcie w ratownika pokazuje jego zespół, sektor, baterię, ostatni kontakt i drogę ramki — radiem (ile przeskoków) albo internetem.');
+  await zoomTo([11, 12, 13], 17); await sleep(1500);
+  await clickMember(11); await until(214);
+  await clickMember(16, 16); await until(219);
+  closePopups(); api.fit(); await sleep(600);
   phoneOwner = 16; const dog = sims.find((x) => x.id === 16);
-  Object.assign(dog, { e: CAP[0], n: CAP[1], leg: 4 }); walk(dog, 0);
+  Object.assign(dog, { e: CAP[0], n: CAP[1], leg: SHORE.length + 1 }); place(dog);
   phone('photo');
-  cap(9, 'Znalezisko ze zdjęciem', 'Przewodnik psa znajduje beżową czapkę przy potoku. Robi zdjęcie i wysyła znalezisko — dowódca dostaje je z miejscem i godziną; zdjęcie idzie internetem, gdy jest zasięg.');
+  cap(10, 'Znalezisko ze zdjęciem', 'Przewodnik psa znajduje beżową czapkę przy potoku. Robi zdjęcie i wysyła znalezisko — dowódca dostaje je z miejscem i godziną; zdjęcie idzie internetem, gdy jest zasięg.');
   await sleep(1500); await click('#phSend', 700);
   say(16, REPORT.CL_CLOTH, 'beżowa czapka przy potoku'); phone('photo', { sent: true });
-  await until(206);
+  await until(228);
+  cap(10, 'Styl jasny', 'W dzień w terenie lepiej widać jasny styl — jednym przyciskiem przełącza się cała aplikacja razem z mapami. Za chwilę wracamy do nocnego.');
+  await click('header [data-themetg], [data-themetg]', 700); await until(238);
+  await click('header [data-themetg], [data-themetg]', 700); await sleep(600);
+  phone('map');
   await click('.rail [data-go="pokrycie"]', 600);
-  cap(9, 'Pokrycie', 'Pokrycie liczy się samo ze śladów: które sektory są przeszukane i w jakim stopniu. Raport z sektora po powrocie zespołu uzupełnia ocenę.');
-  phone('map'); await until(216);
+  cap(10, 'Pokrycie', 'Pokrycie liczy się samo ze śladów: które sektory są przeszukane i w jakim stopniu. Raport z sektora po powrocie zespołu uzupełnia ocenę.');
+  await until(246);
   await click('.rail [data-go="cele"]', 600);
-  cap(9, 'Cele', 'Cele to miejsca do sprawdzenia w pierwszej kolejności: szałasy, ambony, przepusty, brzegi. Zespół w pobliżu dostaje je na telefon.');
-  await until(226);
-  await click('.rail [data-go="mapa"]', 600); api.fit(); await until(235);
+  cap(10, 'Cele', 'Cele to miejsca do sprawdzenia w pierwszej kolejności: szałasy, ambony, przepusty, brzegi. Zespół w pobliżu dostaje je na telefon.');
+  await until(252);
+  await click('.rail [data-go="mapa"]', 600); api.fit(); await sleep(500);
+  phoneOwner = 11; phone('map');
+  cap(10, 'Wiadomość do wszystkich', 'Krótka wiadomość idzie radiem do wszystkich ratowników naraz — także tam, gdzie nie ma zasięgu GSM. Czat z długimi wiadomościami działa, gdy jest internet.');
+  await type('#bcText', 'Zbiórka 19:30 zapora', 30); await click('#bcBtn', 500);
+  phone('map', { task: '<b>Dowódca:</b> „Zbiórka 19:30 zapora”' });
+  await sleep(2000); say(12, REPORT.TEXT, 'przyjąłem'); await until(262);
 
-  // 3:55 Odnaleziony
-  Object.assign(dog, { e: FOUND[0], n: FOUND[1], hold: true, found: true }); walk(dog, 0); dog.hold = true;
-  const p = ll(FOUND[0], FOUND[1]); dog.lat = p.lat; dog.lon = p.lon;
+  // 4:22 Alarmy: apel, brak kontaktu, SOS, raport z sektora
+  cap(11, 'Apel', 'Apel jednym przyciskiem: każde radio samo odsyła pozycję i stan baterii. Dowódca od razu widzi, kto odpowiedział, a kogo brakuje.');
+  const sok = sims.find((x) => x.id === 15); sok.silent = true;
+  await click('#apelBtn', 700); await sleep(3000); await moveTo('#app .card', 800);
+  await until(272);
+  cap(11, 'Brak kontaktu', 'Sokół nie odpowiedział na apel — od dłuższego czasu nie dochodzą od niego ramki. Aplikacja włącza alarm i pokazuje ostatnią znaną pozycję, żeby wiedzieć, gdzie szukać ratownika.');
+  { const mm = A.members.get(15); if (mm) { mm.heard = Date.now() - 11 * 60e3; raiseAlarm('kontakt', 15, 'Brak kontaktu: Sokół od 11 min', { since: mm.heard }); } }
+  await sleep(2500); await moveTo('.alarms, #app .alarm', 800); spot('.alarms');
+  await until(284); spot(null);
+  cap(11, 'SOS', 'Borsuk wciska SOS na radiu — skręcona kostka. U dowódcy alarm z miejscem, dowódca przyjmuje zgłoszenie, a Ryś z tego samego zespołu melduje „Idę na pomoc”.');
+  const bor = sims.find((x) => x.id === 13); bor.hold = true;
+  inject({ type: T.SOS, id: 13, lat: bor.lat, lon: bor.lon, reason: 1 });
+  await sleep(2500);
+  if (!await click('[data-ack^="13:"]', 800)) await moveTo('.alarms', 600);
+  await sleep(1500); say(12, REPORT.GOING, '', 13);
+  const rys = sims.find((x) => x.id === 12); rys.route = [[bor.e + 8, bor.n + 6]]; rys.leg = 0;
+  await until(296);
+  inject({ type: T.SOS_END, id: 13 }); say(13, REPORT.TEXT, 'kostka, schodzę z Rysiem');
+  sok.silent = false; { const mm = A.members.get(15); if (mm) mm.heard = Date.now() - 20e3; }
+  bor.hold = false; bor.route = [[-40, 80], [0, 0]]; bor.leg = 0; bor.speed = 0.6; rys.route = [[-40, 80], [0, 0]]; rys.leg = 0; rys.speed = 0.6;
+  cap(11, 'Raport z sektora', 'SOS odwołane, Sokół znów w zasięgu. Wilk z BRAVO wysyła raport z sektora: przeszukany w 92%, dobre warunki — sektor sam zmienia status na „przeszukany”.');
+  inject({ type: T.DEBRIEF, id: 14, no: 2, pct: 92, cond: 0, clues: 0, text: 'stoki OK' });
+  await sleep(1200); await click('.rail [data-go="sektory"]', 600);
+  await until(310);
+
+  // 5:10 Odnaleziony
+  await click('.rail [data-go="mapa"]', 600); api.fit(); await sleep(500);
+  phoneOwner = 16;
+  Object.assign(dog, { e: FOUND[0], n: FOUND[1], hold: true, found: true }); place(dog);
   say(16, REPORT.FOUND, 'przy potoku, wychłodzony', (1 << 6) | 3);
   phone('found');
-  cap(9, 'ODNALEZIONY', 'Ratownik jednym przyciskiem melduje „Odnaleziony” ze stanem osoby. U dowódcy: sygnał, wpis w dzienniku i gwiazda na mapie w miejscu odnalezienia. Dowódca kieruje tam najbliższy zespół — BRAVO — a ratownik widzi na telefonie, kto do niego idzie.');
+  cap(12, 'ODNALEZIONY', 'Ratownik jednym przyciskiem melduje „Odnaleziony” ze stanem osoby. U dowódcy: sygnał, wpis w dzienniku i gwiazda na mapie w miejscu odnalezienia. Dowódca kieruje tam najbliższy zespół — BRAVO — a ratownik widzi na telefonie, kto do niego idzie.');
   await sleep(1200); { const fp = project(FOUND[0], FOUND[1]); if (fp) { await moveTo(fp, 900); spotAt(fp, 70); } }
-  for (const x of sims) if (x.team === 2) { x.route = [[FOUND[0] + 20, FOUND[1] + 30]]; x.leg = 0; x.speed = 1.6; }
+  for (const x of sims) if (x.team === 2) { x.route = [[-560, -1000], [FOUND[0] + 20, FOUND[1] + 30]]; x.leg = 0; x.speed = 1.6; }
   say(14, REPORT.GOING, '', 16);
   await sleep(3500); spot(null);
-  await until(247);
+  await until(322);
   await nav('pulpit');
-  cap(9, 'Pulpit w czasie akcji', 'Na pulpicie: kto jest w terenie, zespoły, pokrycie sektorów, znaleziska do potwierdzenia i dziennik — z odnalezieniem na górze.');
-  await until(256); await nav('@mapa'); api.fit(); await until(265);
+  cap(12, 'Pulpit w czasie akcji', 'Na pulpicie: kto jest w terenie, zespoły, pokrycie sektorów, znaleziska do potwierdzenia i dziennik — z odnalezieniem na górze.');
+  await until(332); await nav('@mapa'); api.fit(); await until(336);
 
-  // 4:25 Koniec
+  // 5:36 Koniec
   simSpeed = 4;
-  for (const x of sims) if (x.id !== 16) { x.hold = false; x.route = [[0, 0]]; x.leg = 0; say(x.id, REPORT.ST_RETURN); }
+  for (const x of sims) if (x.id !== 16 && x.team !== 2) { x.hold = false; x.route = [[-40, 80], [0, 0]]; x.leg = 0; say(x.id, REPORT.ST_RETURN); }
   await nav('dziennik');
-  cap(10, 'Dziennik', 'Dziennik zapisuje wszystko z godziną: zgłoszenia, przydziały, znaleziska, alarmy i decyzje dowódcy. Z niego powstaje raport.');
+  cap(13, 'Dziennik', 'Dziennik zapisuje wszystko z godziną: zgłoszenia, przydziały, znaleziska, alarmy i decyzje dowódcy. Z niego powstaje raport.');
   await sleep(1500); await moveTo('[data-report]', 800); spot('[data-report]');
-  await until(276); spot(null);
-  cap(10, 'Zakończenie akcji', 'Po powrocie zespołów dowódca kończy akcję. Dane osobowe zaginionego znikają z urządzeń, a akcja trafia do archiwum: raport PDF, ślady GPX i odtwarzanie przebiegu.');
+  await until(346); spot(null);
+  cap(13, 'Zakończenie akcji', 'Po powrocie zespołów dowódca kończy akcję. Dane osobowe zaginionego znikają z urządzeń, a akcja trafia do archiwum: raport PDF, ślady GPX i odtwarzanie przebiegu.');
   await moveTo('#endBtn', 700); ripple();
   running = false; phone(null);
   await api.end();
   await sleep(800); await nav('akcje'); await sleep(1200);
-  await moveTo('[data-ak]', 800); spot('[data-ak]'); await sleep(2500);
+  await moveTo('[data-ak]', 800); spot('[data-ak]'); await sleep(2000); spot(null);
+  cap(13, 'Odtwarzanie akcji', 'Każdą akcję można odtworzyć: suwak czasu pokazuje, jak zespoły szły i kiedy co się wydarzyło — do omówienia po akcji i do szkoleń.');
+  await click('#akPlay', 700); await until(374);
+  if ($('#akPlay') && /Pauza/.test($('#akPlay').textContent)) await click('#akPlay', 400);
   const rb = [...document.querySelectorAll('#app button')].find((b) => /^Raport$/.test(b.textContent.trim()));
   if (rb) { await moveTo(rb, 800); spot(rb.parentElement); }
-  await until(295); spot(null);
+  cap(13, 'Raport i GPX', 'Raport PDF z przebiegiem, sektorami i znaleziskami oraz ślady GPX wszystkich zespołów — jednym kliknięciem z archiwum.');
+  await until(386); spot(null);
   end();
 }
+/* mapa: przybliżenie na ratowników i kliknięcie w znacznik (okienko statusu otwiera się przy naciśnięciu) */
+async function zoomTo(ids, z) {
+  const m = api.map(), xs = sims.filter((s) => ids.includes(s.id)); if (!m || !xs.length) return;
+  const lat = xs.reduce((a, s) => a + s.lat, 0) / xs.length, lon = xs.reduce((a, s) => a + s.lon, 0) / xs.length;
+  if (m.gl) m.gl.easeTo({ center: [lon, lat], zoom: z - 1, duration: 1200 / X }); else m.setView([lat, lon], z);
+  await sleep(1400);
+}
+async function clickMember(id, z) {
+  if (z) { await zoomTo([id], z); await sleep(800); }
+  let e = document.querySelector(`#map [data-mid="${id}"]`);
+  if (!e) { const ids = TEAMS.find((t) => t.ids.includes(id)).ids; e = ids.map((k) => document.querySelector(`#map [data-mid="${k}"]`)).find(Boolean); }
+  if (!e) { console.warn('[demo] brak znacznika', id); return; }
+  id = +e.dataset.mid;
+  await moveTo(e, 700); ripple(); await sleep(150);
+  const el2 = document.querySelector(`#map [data-mid="${id}"]`) || e;
+  el2.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }));
+  await sleep(400); if ($('.maplibregl-popup, .leaflet-popup')) pops++; spot('.maplibregl-popup, .leaflet-popup');
+  await sleep(3000); spot(null);
+}
+function closePopups() { const m = api.map(); try { m && m.closePopup && m.closePopup(); } catch { /* bez okienka */ } }
 
 function end() {
-  clearInterval(clockT); running = false; phone(null); modal(null); spot(null);
-  const e = el('div', '', `<div><h1>To wszystko — 5 minut akcji</h1>
+  clearInterval(clockT); running = false; { const i = txHooks.indexOf(hook); if (i >= 0) txHooks.splice(i, 1); } phone(null); modal(null); spot(null);
+  const e = el('div', '', `<div><h1>To wszystko — akcja w 6,5 minuty</h1>
     <p>MeSAR działa przez radio LoRa bez zasięgu GSM, a gdy jest internet — także przez sieć. Wersja dla dowódcy, telefony ratowników, goście przez QR i ekran sztabu.</p>
     <button id="tourAgain">Obejrzyj jeszcze raz</button><a href="https://mesar.pl/">mesar.pl</a></div>`);
   e.id = 'tourEnd'; document.body.appendChild(e);
@@ -490,6 +591,6 @@ export function startTour(a) {
   api = a;
   if (innerWidth < 1100 || matchMedia('(pointer: coarse)').matches && innerWidth < 1400) { mobile(); return; }
   overlay();
-  window.__tour = { now, get running() { return running; }, sims };
+  window.__tour = { now, get running() { return running; }, get sims() { return sims; }, get pops() { return pops; }, LAKE, inLake, LKP };
   setTimeout(() => run().catch((e) => { console.error('[demo]', e); end(); }), 900 / X);
 }

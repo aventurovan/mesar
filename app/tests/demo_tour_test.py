@@ -1,4 +1,4 @@
-"""DEMO z samouczkiem (demo.<domena>, lokalnie ?tour): cały 5-minutowy scenariusz przyspieszony ×6 (ok. 1 min).
+"""DEMO z samouczkiem (demo.<domena>, lokalnie ?tour): cały scenariusz 6:30 przyspieszony ×6 (ok. 1,5 min).
 Sprawdza: brak błędów, każdy element, który klika kursor, istnieje, akcja/sektory/zespoły/gość/archiwum, plansza końcowa,
 zablokowane kliknięcia widza i komunikat na telefonie. Zrzuty: out/demo_*.png"""
 import http.server, threading, functools, os
@@ -24,7 +24,10 @@ with sync_playwright() as p:
     assert c.evaluate("document.querySelector('[data-go=\"pulpit\"]').classList.contains('on')"), 'klik widza przeszedł'
     q = lambda js: c.evaluate("import('./js/sar.js').then((M) => { const { A } = M; return " + js + "; })")
     # po tytułach okienka samouczka (czas zależy od szybkości komputera)
-    shots = {'saria': 'Dane z SARIA', 'mapa': 'Zestaw „Woda”', 'zespoly': 'Goście przez kod QR', 'ekran': 'Ekran sztabu', 'szukanie': 'Pokrycie', 'odnaleziony': 'ODNALEZIONY'}
+    shots = {'saria': 'Dane z SARIA', 'pogoda': 'Warunki pogodowe', 'mapa': 'Zestaw „Woda”', 'las': 'Zestaw „Las”', 'teren': 'Teren i sektory', 'zespoly': 'Goście przez kod QR', 'ekran': 'Ekran sztabu',
+             'status': 'Status ratownika', 'jasny': 'Styl jasny', 'szukanie': 'Pokrycie', 'wiadomosc': 'Wiadomość do wszystkich', 'apel': 'Apel', 'kontakt': 'Brak kontaktu', 'sos': 'SOS',
+             'raport': 'Raport z sektora', 'odnaleziony': 'ODNALEZIONY', 'odtwarzanie': 'Odtwarzanie akcji'}
+    lake = []
     for name, title in shots.items():
         try: c.wait_for_function("(t) => (document.querySelector('#tourCap b.t') || {}).textContent === t", arg=title, timeout=60000)
         except Exception: c.screenshot(path=f'{OUT}/demo_blad.png'); raise AssertionError((title, c.evaluate("(document.querySelector('#tourCap b.t') || {}).textContent"), errs, miss))
@@ -35,9 +38,22 @@ with sync_playwright() as p:
             assert q("A.sectors.size") == 4 and q("A.teams.size") == 3 and q("A.approved.size") == 6, (q("A.sectors.size"), q("A.teams.size"), q("A.approved.size"))
         if name == 'ekran':
             assert c.evaluate("import('./js/guests.js').then((G) => G.GS.list.filter((g) => g.status === 'approved').length)") == 1
+        lake += c.evaluate("__tour.sims.filter((x) => __tour.inLake(x.e, x.n)).map((x) => x.name + ' ' + Math.round(x.e) + ',' + Math.round(x.n))")
+        if name == 'teren':
+            assert c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg')).over.length") == 0, c.evaluate("localStorage.getItem('mesar.mapcfg')")
+        if name == 'jasny':
+            assert c.evaluate('__tour.pops') >= 2, ('okienka ratowników', c.evaluate('__tour.pops'), miss)
+        if name == 'odnaleziony':
+            assert q("!!(A.tasks.get(2) || {}).debrief")
+        if name == 'raport':   # po zdarzeniach (przy wolnym komputerze kroki się skracają, więc sprawdzamy dziennik)
+            log = q("A.log.map((e) => e.text || '').join('\\n')")
+            for w in ['Brak kontaktu: Sokół', 'SOS', 'Apel nr 1', 'Idę na pomoc']: assert w in log, (w, log[-1500:])
         if name == 'szukanie':
-            assert q("A.tasks.size") == 4 and q("A.members.get(11).track.length") > 3
-    c.wait_for_selector('#tourEnd', timeout=15000)
+            assert q("A.tasks.size") == 3 and q("A.members.get(11).track.length") > 3
+    assert not lake, ('ratownik w jeziorze', lake)
+    # tylko alarmy ze scenariusza (bez fałszywych „po czasie powrotu” dla numerów ratowników)
+    assert q("A.alarms.every((a) => a.kind === 'kontakt' ? a.id === 15 : false)") or q("A.alarms.length === 0"), q("JSON.stringify(A.alarms)")
+    c.wait_for_selector('#tourEnd', timeout=30000)
     c.screenshot(path=f'{OUT}/demo_koniec.png')
     assert q("!A.action"), 'akcja nie zakończona'
     assert c.evaluate("import('./js/archive.js').then((R) => R.listArchive()).then((l) => l.length)") == 1

@@ -27,6 +27,7 @@
     const s = (k, v) => localStorage.setItem('mesar.' + k, JSON.stringify(v));
     s('roleChosen', true); s('myId', 0); s('theme', 'noc'); s('glMap', true); s('gl3d', false); s('dtab', 'pulpit'); s('mapMode', 'mapa');
     s('mapcfg', { base: 'bdot', over: [], op: {} });
+    s('rules', { hazOn: false, stillOn: false, workOn: false });   // alarmy pokazuje scenariusz (ratownicy chodzą przy jeziorze)
     for (const n of ['mesar-archive', 'mesar-outbox', 'mesar-photos', 'mesar-replay']) indexedDB.deleteDatabase(n);
   } catch (e) {}
 </script>
