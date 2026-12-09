@@ -211,7 +211,7 @@ document.addEventListener('click', (e) => { if (e.target.closest('[data-themetg]
   // mapa zostaje tam, gdzie była (środek, przybliżenie, bez ponownego dopasowania do sektora)
   const keep = map ? { c: map.getCenter(), z: map.getZoom(), fs: fittedSector, fa: fittedAll } : null;
   destroyMap(); if (keep) { fittedSector = keep.fs; fittedAll = keep.fa; keepView = keep; }
-  render(true); keepView = null; } });
+  render(true); keepView = null; refreshLayerUi(); } });   // otwarty panel Mapa: miniatury w nowym motywie
 function applyTheme() {
   const mode = store.get('theme', 'auto');
   let t = mode;
@@ -533,7 +533,13 @@ const mainOf = (k) => MAIN_BASES.find((m) => m.keys.includes(k));
 const mainPick = (m) => (m.id === 'mesar' ? (isDayTheme() ? 'bdotd' : 'bdot') : m.id === 'tur' ? (mapyKey() ? 'mapycz' : 'otm') : m.keys[0]);
 const sameMain = (a, b) => a === b || (!!mainOf(a) && mainOf(a) === mainOf(b));
 const otherBases = () => Object.keys(BASES).filter((k) => !mainOf(k) && !BASES[k].hidden);
-const thumbImg = (k) => { const t = (mainOf(k) || {}).thumb || { mapycz: 'tur', otm: 'tur', none: 'none', mapyzima: 'tur', esritopo: 'topo', topo: 'topo', cyclosm: 'osm', hot: 'osm', osm: 'osm' }[k] || 'osm'; return `<img src="img/mapy/${t}.${t === 'none' ? 'svg' : 'jpg'}" alt="" draggable="false">`; };   // 9.12.2026: prawdziwe kafelki okolic Wapienicy (z14), wektorowa — zrzut z aplikacji
+const thumbImg = (k) => {   // 9.12.2026: prawdziwe kafelki okolic Wapienicy (z14) z tym samym przyciemnieniem co podkład na mapie (.basedark) — miniatura wygląda jak mapa w danym motywie
+  const t = (mainOf(k) || {}).thumb || { mapycz: 'tur', otm: 'tur', none: 'none', mapyzima: 'tur', esritopo: 'topo', topo: 'topo', cyclosm: 'osm', hot: 'osm', osm: 'osm' }[k] || 'osm', b = BASES[k] || {}, day = isDayTheme();
+  if (t === 'none') return '<img src="img/mapy/none.svg" alt="" draggable="false">';
+  if (t === 'bdot') return `<img src="img/mapy/bdot.jpg" class="${day ? 'thlight' : ''}" alt="" draggable="false">`;   // jasna wektorowa: na razie odwrócony zrzut nocnej — do podmiany na zrzut z motywu dziennego
+  const dark = !(b.photo || b.light || b.kind === 'maplibre' || (b.themed && day));   // ten sam warunek co baseTileLayer (maps.js)
+  return `<img src="img/mapy/${t}.jpg" class="${dark ? 'thdark' : ''}" alt="" draggable="false">`;
+};
 const baseBadge = (k) => { const b = BASES[k] || {}; return b.kind === 'none' ? '' : b.offline || (b.url || '').includes('/tiles/') ? '<span class="lybadge off">offline</span>' : '<span class="lybadge net">internet</span>'; };
 const LYIC = { tree: '<path d="M12 3 6 12h4l-4 6h12l-4-6h4z"/><path d="M12 18v3"/>', mount: '<path d="M3 20 9 9l4 6 3-4 5 9z"/>', drop: '<path d="M12 3s7 7 7 12a7 7 0 0 1-14 0c0-5 7-12 7-12z"/>',
   city: '<path d="M3 21V9l6-3v15M9 21V4l8 4v13M17 21v-9l4 2v7M3 21h18"/>', drone: '<circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8 8l8 8M16 8l-8 8"/>',

@@ -776,3 +776,5 @@ body.lekki .mtools .btn { min-height: 32px; padding: 0 11px; border-radius: 8px;
 .lygrp .lyi { color: var(--acc); }
 div.rt:has(> [data-layers]) { pointer-events: none; } div.rt:has(> [data-layers]) > * { pointer-events: auto; }   /* szeroki szybki przełącznik nie zasłania przycisków narzędzi pod spodem */
 .lyqrow, .lyquick > .row { pointer-events: none; } .lyqrow > *, .lyquick > .row > *, .lymenu { pointer-events: auto; }
+.lybm img.thdark { filter: invert(1) hue-rotate(180deg) brightness(.6) contrast(1.15) saturate(.35); }   /* miniatura jak podkład z .basedark */
+.lybm img.thlight { filter: invert(1) hue-rotate(180deg) brightness(1.15) saturate(.8); }   /* jasna wektorowa (tymczasowo z nocnego zrzutu) */
