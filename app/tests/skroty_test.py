@@ -17,7 +17,8 @@ with sync_playwright() as p:
     assert c.locator('#sheet').count() == 0
     c.keyboard.press('1'); c.wait_for_timeout(800); assert dtab() == 'mapa', dtab()
     z1 = c.evaluate("1"); 
-    c.keyboard.press('w'); c.wait_for_selector('[data-vis]'); c.keyboard.press('Escape'); c.wait_for_timeout(200)
+    c.keyboard.press('w'); c.wait_for_selector('#sheet [data-lytab]'); c.click('#sheet [data-lytab=akcja]')   # 9.12.2026: warstwy akcji na karcie „Akcja”
+    c.wait_for_selector('[data-vis]'); c.keyboard.press('Escape'); c.wait_for_timeout(200)
     c.keyboard.press('h'); c.wait_for_timeout(300); assert c.evaluate("JSON.parse(localStorage.getItem('mesar.mapVis')).podpisy") is False
     c.keyboard.press('h'); c.keyboard.press('t'); c.wait_for_timeout(200); assert c.evaluate("JSON.parse(localStorage.getItem('mesar.trackMin'))") == 15
     c.keyboard.press('p'); c.wait_for_timeout(300); assert c.locator('#measBox:not(.hidden)').count() == 1

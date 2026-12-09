@@ -22,7 +22,8 @@ with sync_playwright() as p:
     c.click('#rpLive'); c.wait_for_timeout(400); assert c.locator('#rpBar').count() == 0
     # luki w łączności: wstrzyknięta przerwa → widać ✕ po włączeniu warstwy
     c.evaluate("window.__gap = true")
-    c.click('[data-layers]'); c.wait_for_selector('[data-vis="luki"]'); c.click('[data-vis="luki"]'); c.keyboard.press('Escape')
+    c.click('[data-layers]'); c.wait_for_selector('#sheet [data-lytab]'); c.click('#sheet [data-lytab=akcja]')   # 9.12.2026: warstwy akcji na karcie „Akcja”
+    c.wait_for_selector('[data-vis="luki"]'); c.click('[data-vis="luki"]'); c.keyboard.press('Escape')
     # ślady zapisane w IndexedDB
     has = c.evaluate("""async () => { await new Promise(r => setTimeout(r, 200)); return await new Promise((res) => { const q = indexedDB.open('mesar-replay', 1); q.onsuccess = () => { const t = q.result.transaction('kv').objectStore('kv').getAllKeys(); t.onsuccess = () => res(t.result.length); }; q.onerror = () => res(-1); }); }""")
     assert has >= 1, has

@@ -12,7 +12,8 @@ with sync_playwright() as p:
     c.goto('http://127.0.0.1:8786/index.html'); c.wait_for_timeout(600); c.click('#fullDemoBtn'); c.wait_for_timeout(15000)
     c.click('[data-go$=mapa]'); c.wait_for_timeout(1200)
     n0 = c.locator('.leaflet-overlay-pane path').count(); t0 = c.locator('.leaflet-tooltip').count()
-    c.click('[data-layers]'); c.wait_for_selector('[data-vis="sektory"]')
+    c.click('[data-layers]'); c.wait_for_selector('#sheet [data-lytab]'); c.click('#sheet [data-lytab=akcja]')   # 9.12.2026: warstwy akcji na karcie „Akcja”
+    c.wait_for_selector('[data-vis="sektory"]')
     c.click('[data-vis="sektory"]'); c.click('[data-vis="slady"]'); c.wait_for_timeout(500)
     n1 = c.locator('.leaflet-overlay-pane path').count(); assert n1 < n0, (n0, n1)
     c.click('[data-vis="podpisy"]'); c.wait_for_timeout(500)

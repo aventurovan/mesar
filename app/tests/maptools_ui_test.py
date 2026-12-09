@@ -29,39 +29,49 @@ with sync_playwright() as p:
     lk = c.evaluate("JSON.parse(localStorage.getItem('mesar.wywiad')).lkp"); assert 49.7 < lk['lat'] < 49.85 and 18.9 < lk['lon'] < 19.05, lk
     # nakładki
     c.click('.dtabs [data-go="@mapa"]'); c.click('.rail [data-go=mapa]'); c.wait_for_timeout(800); c.click('[data-layers]'); c.wait_for_selector('#sheet')
+    # 9.12.2026: panel „Mapa” z kartami Podkład / Nakładki / Akcja (makieta docs/makiety/mapy/A)
+    assert c.locator('#sheet.side').count() == 1 and c.locator('#sheet .lyb').count() == 6 and c.locator('#sheet .lyz').count() == 6, 'karta Podkład: 6 podkładów z podglądem i 6 zestawów'
+    assert [x.strip() for x in c.locator('#sheet .lyz').all_inner_texts()] == ['Las', 'Góry', 'Woda', 'Miasto', 'Dron', 'Noc'], c.locator('#sheet .lyz').all_inner_texts()
+    assert c.locator('#sheet .lyb img').count() == 6 and c.evaluate("[...document.querySelectorAll('#sheet .lyb img')].every(i => i.complete && i.naturalWidth > 0)"), 'miniatury map wczytane'
+    c.click('#lyMore'); c.wait_for_timeout(200); assert c.locator('#sheet [data-base="cyclosm"]').count() == 1, 'Inne źródła'
+    c.click('#sheet [data-lytab=nak]'); c.wait_for_timeout(200)
     tx = c.inner_text('#sheet')
-    for g in ['TEREN', 'LAS', 'KOLEJ', 'LOTNICTWO', 'WODA I POŻAR']: assert g in tx.upper(), g
-    assert c.locator('#sheet.side').count() == 1 and c.locator('#sheet [data-grp]').count() == 8 and c.locator('#sheet [data-over]').count() == 0, 'panel z boku, grupy zwinięte'
+    for g in ['TEREN', 'LAS', 'DROGI, ADRESY, SZLAKI', 'DRON I LOTNICTWO', 'WODA I OGIEŃ', 'POGODA I ŁĄCZNOŚĆ']: assert g in tx.upper(), g
+    assert c.locator('#sheet [data-grp]').count() == 6 and c.locator('#sheet [data-over]').count() == 0, 'grupy zwinięte'
     c.fill('#lyQ', 'pansa'); c.wait_for_timeout(300); assert c.locator('#sheet [data-over]').count() >= 3, 'szukanie'
     c.fill('#lyQ', ''); c.wait_for_timeout(300)
-    c.click('#sheet [data-grp="Teren"]'); c.click('#sheet [data-over="slope"]'); c.click('#sheet [data-over="aspect"]'); c.click('#sheet [data-grp="Kolej"]'); c.click('#sheet [data-over="plkPrzej"]'); c.wait_for_timeout(300)
+    c.click('#sheet [data-grp="Teren"]'); c.click('#sheet [data-over="slope"]'); c.click('#sheet [data-over="aspect"]'); c.click('#sheet [data-grp="Drogi, adresy, szlaki"]'); c.click('#sheet [data-over="plkPrzej"]'); c.wait_for_timeout(300)
     assert c.locator('#sheet [data-op]').count() == 3 and 'Stok opada na' in c.inner_text('#sheet')
     assert c.locator('#lyChips:not(.hidden) .lychip').count() == 0, 'paski włączonych chowają się, gdy panel jest otwarty'
     c.locator('#sheet [data-op="aspect"]').evaluate("e => { e.value = 35; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); }"); c.wait_for_timeout(300)
     cfg = c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg'))"); assert cfg['op']['aspect'] == 0.35 and cfg['over'] == ['slope', 'aspect', 'plkPrzej'], cfg
     c.click('#sheet [data-ovup="slope"]'); c.wait_for_timeout(300)
     cfg = c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg'))"); assert cfg['over'] == ['aspect', 'slope', 'plkPrzej'], cfg
-    # gwiazdka: OpenTopoMap na szybki przełącznik zamiast najstarszego
-    c.click('#lyMore'); c.click('#sheet [data-fav="otm"]'); c.wait_for_timeout(300)
-    assert c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg')).fav") == ['osmm', 'topom', 'otm']
+    c.click('#sheet [data-lytab=akcja]'); c.wait_for_timeout(200); assert c.locator('#sheet [data-vis]').count() >= 10, 'karta Akcja'
+    # gwiazdka: Turystyczna (OpenTopoMap bez klucza) na szybki przełącznik zamiast najstarszego
+    c.click('#sheet [data-lytab=baza]'); c.wait_for_timeout(200); c.click('#sheet [data-fav="otm"]'); c.wait_for_timeout(300)
+    assert c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg')).fav") == ['orto', 'topom', 'otm']
+    c.click('#sheet [data-base="orto"]'); c.wait_for_timeout(300); c.click('#sheet [data-base="esri"]'); c.wait_for_timeout(300)
+    assert c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg')).base") == 'esri' and c.locator('#sheet .lyb.on b').inner_text() == 'Zdjęcie lotnicze', 'źródło zdjęcia w karcie'
     c.screenshot(path=f'{OUT}/narzedzia_warstwy.png'); c.click('#sheet [data-x]')
-    # szybki przełącznik, paski włączonych i zestawy na mapie
-    assert c.locator('#lyChips .lychip').count() == 3
+    # szybki przełącznik (miniatury), paski włączonych i zestawy na mapie
+    assert c.locator('#lyChips .lychip').count() == 3 and c.locator('#lyQuick .lyq').count() == 3
+    assert c.locator('#lyQuick .lyq.on').count() == 1, 'Esri = karta Zdjęcie = ulubione „orto” podświetlone'
     c.click('#lyChips [data-choff="plkPrzej"]'); c.wait_for_timeout(300); assert c.locator('#lyChips .lychip').count() == 2
     c.click('[data-qbase="topom"]'); c.wait_for_timeout(300); assert c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg')).base") == 'topom'
     c.click('#lyPresetBtn'); c.wait_for_timeout(200); assert c.locator('.lypreset').count() == 6
     c.screenshot(path=f'{OUT}/narzedzia_zestawy.png')
-    assert [x.split('\n')[0] for x in c.locator('.lypreset b').all_inner_texts()] == ['Topo + rzeźba terenu', 'Woda', 'Lasy', 'Miasto', 'Dron', 'Góry'], c.locator('.lypreset b').all_inner_texts()
-    # zestawy 8.12.2026 — każdy ustawia podkład i nakładki i rysuje się bez błędu
-    WANT = {'Woda': ('bdot', ['doly', 'powodz', 'water']), 'Lasy': ('esri', ['lasy', 'hike']), 'Miasto': ('osmm', ['adresy', 'water', 'plkPrzej', 'plkPkt']),
-            'Dron': ('bdot', ['pansa', 'pansaDss', 'pansaTwr', 'pansaObst']), 'Góry': ('topom', ['hike', 'mtb'])}
+    assert [x.split('\n')[0] for x in c.locator('.lypreset b').all_inner_texts()] == ['Las', 'Góry', 'Woda', 'Miasto', 'Dron', 'Noc'], c.locator('.lypreset b').all_inner_texts()
+    WANT = {'Woda': ('bdot', ['doly', 'powodz', 'water']), 'Las': ('esri', ['lasy', 'hike']), 'Miasto': ('osmm', ['adresy', 'water', 'plkPrzej', 'plkPkt']),
+            'Dron': ('bdot', ['pansa', 'pansaDss', 'pansaTwr', 'pansaObst']), 'Góry': ('topom', ['hike', 'mtb']), 'Noc': ('bdot', ['rpt'])}
     for nm, (bs, ov) in WANT.items():
         if c.locator('.lypreset').count() == 0: c.click('#lyPresetBtn'); c.wait_for_timeout(200)
         c.locator('.lypreset', has=c.locator('b', has_text=re.compile('^' + nm + '$'))).click(); c.wait_for_timeout(1500)
         cfg = c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg'))"); assert cfg['base'] == bs and cfg['over'] == ov, (nm, cfg)
+        assert c.inner_text('#lyPresetBtn').strip() == 'Zestaw: ' + nm, c.inner_text('#lyPresetBtn')
     c.click('#lyPresetBtn'); c.wait_for_timeout(200)
-    c.locator('.lypreset', has=c.locator('b', has_text=re.compile('^Lasy$'))).click(); c.wait_for_timeout(2500)
-    assert c.locator('#map .maplibregl-canvas, #map canvas').count() >= 1, 'Lasy: wydzielenia jako warstwa wektorowa nad zdjęciem'
+    c.locator('.lypreset', has=c.locator('b', has_text=re.compile('^Las$'))).click(); c.wait_for_timeout(2500)
+    assert c.locator('#map .maplibregl-canvas, #map canvas').count() >= 1, 'Las: wydzielenia jako warstwa wektorowa nad zdjęciem'
     c.screenshot(path=f'{OUT}/zestaw_lasy.png')
     c.click('#lyPresetBtn'); c.click('#lyPresetSave'); c.wait_for_timeout(300); c.click('#lyPresetBtn') if c.locator('.lypreset').count() == 0 else None; c.wait_for_timeout(200)
     assert c.locator('.lypreset').count() == 7, 'własny zestaw zapisany'

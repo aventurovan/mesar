@@ -21,10 +21,10 @@ const DOM = /^app\./.test(location.hostname) ? location.hostname.replace(/^app\.
 export const MESAR_TILES = `https://api.${DOM}/tiles`;
 const wms = (url, layers, extra = {}) => ({ kind: 'wms', url, opts: { layers, format: 'image/png', transparent: !!extra.transparent, version: '1.3.0', crs: extra.crs || L.CRS.EPSG4326, ...extra } });
 export const BASES = {
-  osm: { name: 'OpenStreetMap', kind: 'xyz', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', max: 19, dark: true, themed: true, attr: '© OpenStreetMap' },
-  osmm: { name: 'OpenStreetMap MeSAR (offline)', kind: 'xyz', url: `${MESAR_TILES}/mapa/{z}/{x}/{y}.png`, max: 17, dark: true, themed: true, offline: true, fallback: 'osm', attr: '© OpenStreetMap' },
-  topo: { name: 'Topograficzna GUGiK', ...wms(`${GUGIK}/img/guest/TOPO/MapServer/WMSServer`, 'Raster'), max: 18, dark: false, gugik: true, attr: 'GUGiK' },
-  topom: { name: 'Topograficzna MeSAR (szybka)', kind: 'xyz', url: `${MESAR_TILES}/topo/{z}/{x}/{y}.jpg`, max: 17, dark: false, gugik: true, fallback: 'topo', attr: 'GUGiK' },
+  osm: { name: 'OpenStreetMap (online)', kind: 'xyz', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', max: 19, dark: true, themed: true, attr: '© OpenStreetMap' },
+  osmm: { name: 'Miasto i adresy (OSM MeSAR)', kind: 'xyz', url: `${MESAR_TILES}/mapa/{z}/{x}/{y}.png`, max: 17, dark: true, themed: true, offline: true, fallback: 'osm', attr: '© OpenStreetMap' },
+  topo: { name: 'Topograficzna GUGiK (online)', ...wms(`${GUGIK}/img/guest/TOPO/MapServer/WMSServer`, 'Raster'), max: 18, dark: false, gugik: true, attr: 'GUGiK' },
+  topom: { name: 'Topograficzna MeSAR', kind: 'xyz', url: `${MESAR_TILES}/topo/{z}/{x}/{y}.jpg`, max: 17, dark: false, gugik: true, fallback: 'topo', attr: 'GUGiK' },
   orto: { name: 'Ortofotomapa', ...wms(`${GUGIK}/PZGIK/ORTO/WMS/StandardResolution`, 'Raster', { crs: L.CRS.EPSG3857 }), max: 19, dark: false, photo: true, gugik: true, attr: 'GUGiK' },
   ortohr: { name: 'Orto – wysoka rozdz.', ...wms(`${GUGIK}/PZGIK/ORTO/WMS/HighResolution`, 'Raster', { crs: L.CRS.EPSG3857 }), max: 20, dark: false, photo: true, gugik: true, attr: 'GUGiK' },
   otm: { name: 'OpenTopoMap', kind: 'xyz', url: 'https://tile.opentopomap.org/{z}/{x}/{y}.png', max: 17, dark: true, attr: '© OpenTopoMap (CC-BY-SA)' },
@@ -34,15 +34,15 @@ export const BASES = {
   esritopo: { name: 'Esri Topo', kind: 'xyz', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', max: 19, dark: true, attr: 'Esri' },
   cyclosm: { name: 'CyclOSM (ścieżki, drogi leśne)', kind: 'xyz', url: 'https://a.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', max: 20, dark: true, attr: '© CyclOSM, OpenStreetMap' },
   hot: { name: 'OSM Humanitarian (miasto)', kind: 'xyz', url: 'https://a.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', max: 19, dark: true, attr: '© OpenStreetMap, HOT' },
-  bdot: { name: 'BDOT10k wektor (test)', kind: 'maplibre', variant: 'B', max: 20, offline: true, dark: true, attr: 'BDOT10k © GUGiK, wysokość © Mapzen' },
+  bdot: { name: 'Mapa MeSAR (noc)', kind: 'maplibre', variant: 'B', max: 20, offline: true, dark: true, attr: 'BDOT10k © GUGiK, wysokość © Mapzen' },
   /* jedyny jasny podkład (od 5.12.2026): mapa dzienna BDOT — u ratownika sama w motywie dziennym, u dowódcy do wyboru */
-  bdotd: { name: 'BDOT10k dzień (jasna)', kind: 'maplibre', variant: 'A', max: 20, offline: true, dark: false, light: true, attr: 'BDOT10k © GUGiK, wysokość © Mapzen' },
+  bdotd: { name: 'Mapa MeSAR (dzień)', kind: 'maplibre', variant: 'A', max: 20, offline: true, dark: false, light: true, attr: 'BDOT10k © GUGiK, wysokość © Mapzen' },
   none: { name: 'Bez podkładu', kind: 'none' },
 };
 const wms3 = (url, layers, extra = {}) => ({ kind: 'wms', url, opts: { layers, format: 'image/png', transparent: true, version: '1.1.1', crs: L.CRS.EPSG3857, ...extra } });
 const GEXT = 'https://mapy.geoportal.gov.pl/wss/ext', PLK = 'https://mapa.plk-sa.pl/geoserver/wektory/ows', PANSA = 'https://maps-mp.uav.pansa.pl/utm/wms';
 /* grp = sekcja w arkuszu warstw; cmd = tylko dla dowódcy (ratownik ma krótką listę) */
-export const OVERLAY_GROUPS = ['Teren', 'Las', 'Adresy i drogi', 'Szlaki', 'Woda i pożar', 'Kolej', 'Lotnictwo', 'Pogoda i sieć'];
+export const OVERLAY_GROUPS = ['Teren', 'Las', 'Drogi, adresy, szlaki', 'Woda i ogień', 'Dron i lotnictwo', 'Pogoda i łączność'];   // 9.12.2026: 6 grup z ikonami (makieta mapy/A)
 export const OVERLAYS = {
   relief: { grp: 'Teren', name: 'Cieniowanie terenu', ...wms(`${GUGIK}/PZGIK/NMT/GRID1/WMS/ShadedRelief`, 'Raster', { transparent: true, opacity: 0.45 }), gugik: true, blend: true },
   slope: { grp: 'Teren', name: 'Nachylenie terenu (strome stoki)', kind: 'dem', mode: 'slope' },
@@ -57,27 +57,27 @@ export const OVERLAYS = {
   bdlTur: { grp: 'Las', name: 'Las: parkingi, szlaki, wiaty (BDL)', kind: 'wmsauto', url: `${BDL}/WMS_BDL_Mapa_turystyczna/MapServer/WMSServer`, minZoom: 12, opacity: 0.9 },
   bdlZakaz: { grp: 'Las', name: 'Zakazy wstępu do lasu (BDL)', kind: 'wmsauto', url: `${BDL}/WMS_zakazy_wstepu_do_lasu/MapServer/WMSServer`, minZoom: 9, opacity: 0.6 },
   bdlLow: { grp: 'Las', name: 'Obwody łowieckie (BDL)', kind: 'wmsauto', url: `${BDL}/WMS_Obwody_lowieckie/MapServer/WMSServer`, minZoom: 9, opacity: 0.7, cmd: true },
-  parcels: { grp: 'Adresy i drogi', name: 'Działki ewidencyjne', ...wms('https://integracja.gugik.gov.pl/cgi-bin/KrajowaIntegracjaEwidencjiGruntow', 'dzialki,numery_dzialek', { transparent: true, crs: L.CRS.EPSG3857, version: '1.1.1' }), minZoom: 15 },
-  adresy: { grp: 'Adresy i drogi', name: 'Adresy — numery domów (Geoportal)', kind: 'wmsauto', url: `${GEXT}/KrajowaIntegracjaNumeracjiAdresowej`, minZoom: 16, opacity: 1, cmd: true },
-  esrinames: { grp: 'Adresy i drogi', name: 'Nazwy miejscowości na zdjęciu (Esri)', kind: 'xyz', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', max: 19, overlay: true, cmd: true },
-  esriroads: { grp: 'Adresy i drogi', name: 'Drogi na zdjęciu (Esri)', kind: 'xyz', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', max: 19, overlay: true, cmd: true },
-  hike: { grp: 'Szlaki', name: 'Szlaki piesze', kind: 'xyz', url: 'https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png', max: 18, overlay: true },
-  mtb: { grp: 'Szlaki', name: 'Szlaki rowerowe / MTB', kind: 'xyz', url: 'https://tile.waymarkedtrails.org/mtb/{z}/{x}/{y}.png', max: 18, overlay: true },
-  ski: { grp: 'Szlaki', name: 'Trasy narciarskie', kind: 'xyz', url: 'https://tile.waymarkedtrails.org/slopes/{z}/{x}/{y}.png', max: 18, overlay: true },
-  water: { grp: 'Woda i pożar', name: 'Hydranty, punkty czerpania wody', kind: 'water' },
-  powodz: { grp: 'Woda i pożar', name: 'Obszary zagrożenia powodzią (ISOK)', kind: 'wmsauto', url: 'https://wody.isok.gov.pl/gpservices/KZGW/MZP20_ObszarySzczegolnegoZagrozeniaPowodzia/MapServer/WMSServer', minZoom: 10, opacity: 0.6, cmd: true },
-  bdlPoz: { grp: 'Woda i pożar', name: 'Dojazdy pożarowe w lasach (BDL)', kind: 'xyz', url: 'https://mapserver.bdl.lasy.gov.pl/arcgis/rest/services/Mobile/Mapa_dojazdy_pozarowe_mBDL/MapServer/tile/{z}/{y}/{x}', max: 16, overlay: true, cmd: true },
-  bdlZagr: { grp: 'Woda i pożar', name: 'Zagrożenie pożarowe lasów (BDL)', kind: 'wmsauto', url: `${BDL}/WMS_zagrozenie_pozarowe_w_lasach/MapServer/WMSServer`, minZoom: 6, opacity: 0.6, cmd: true },
-  plkLinie: { grp: 'Kolej', name: 'Linie kolejowe (PLK)', ...wms3(PLK, 'LINIE_UZYTKOWANE'), cmd: true },
-  plkPrzej: { grp: 'Kolej', name: 'Przejazdy kolejowe z numerem (PLK)', ...wms3(PLK, 'PRZEJAZDY112_WSZYSTKIE'), minZoom: 11, cmd: true },
-  plkPkt: { grp: 'Kolej', name: 'Stacje i przystanki (PLK)', ...wms3(PLK, 'PUNKTY_EKSPLOATACYJNE_WSZYSTKIE'), minZoom: 10, cmd: true },
-  air: { grp: 'Lotnictwo', name: 'Przestrzeń powietrzna (openAIP)', kind: 'xyz', url: 'https://api.tiles.openaip.net/api/data/openaip/{z}/{x}/{y}.png?apiKey={aip}', max: 14, overlay: true, needsKey: 'openaipKey' },
-  pansa: { grp: 'Lotnictwo', name: 'Strefy dla dronów (PANSA)', ...wms3('https://maps.uav.pansa.pl/utm/wms', 'dats-airspace', { opacity: 0.6 }), cmd: true },
-  pansaDss: { grp: 'Lotnictwo', name: 'Strefy DSS / CAA (PANSA)', ...wms3(PANSA, 'dss,caa', { opacity: 0.6 }), cmd: true },
-  pansaTwr: { grp: 'Lotnictwo', name: 'Drone Tower (PANSA)', ...wms3(PANSA, 'drone-tower', { opacity: 0.6 }), cmd: true },
-  pansaObst: { grp: 'Lotnictwo', name: 'Przeszkody lotnicze (PANSA)', ...wms3(PANSA, 'obstacles-dtms'), minZoom: 10, cmd: true },
-  radar: { grp: 'Pogoda i sieć', name: 'Radar opadów', kind: 'radar' },
-  rpt: { grp: 'Pogoda i sieć', name: 'Repeatery SF6', kind: 'rpt' },
+  parcels: { grp: 'Drogi, adresy, szlaki', name: 'Działki ewidencyjne', ...wms('https://integracja.gugik.gov.pl/cgi-bin/KrajowaIntegracjaEwidencjiGruntow', 'dzialki,numery_dzialek', { transparent: true, crs: L.CRS.EPSG3857, version: '1.1.1' }), minZoom: 15 },
+  adresy: { grp: 'Drogi, adresy, szlaki', name: 'Adresy — numery domów (Geoportal)', kind: 'wmsauto', url: `${GEXT}/KrajowaIntegracjaNumeracjiAdresowej`, minZoom: 16, opacity: 1, cmd: true },
+  esrinames: { grp: 'Drogi, adresy, szlaki', name: 'Nazwy miejscowości na zdjęciu (Esri)', kind: 'xyz', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', max: 19, overlay: true, cmd: true },
+  esriroads: { grp: 'Drogi, adresy, szlaki', name: 'Drogi na zdjęciu (Esri)', kind: 'xyz', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', max: 19, overlay: true, cmd: true },
+  hike: { grp: 'Drogi, adresy, szlaki', name: 'Szlaki piesze', kind: 'xyz', url: 'https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png', max: 18, overlay: true },
+  mtb: { grp: 'Drogi, adresy, szlaki', name: 'Szlaki rowerowe / MTB', kind: 'xyz', url: 'https://tile.waymarkedtrails.org/mtb/{z}/{x}/{y}.png', max: 18, overlay: true },
+  ski: { grp: 'Drogi, adresy, szlaki', name: 'Trasy narciarskie', kind: 'xyz', url: 'https://tile.waymarkedtrails.org/slopes/{z}/{x}/{y}.png', max: 18, overlay: true },
+  water: { grp: 'Woda i ogień', name: 'Hydranty, punkty czerpania wody', kind: 'water' },
+  powodz: { grp: 'Woda i ogień', name: 'Obszary zagrożenia powodzią (ISOK)', kind: 'wmsauto', url: 'https://wody.isok.gov.pl/gpservices/KZGW/MZP20_ObszarySzczegolnegoZagrozeniaPowodzia/MapServer/WMSServer', minZoom: 10, opacity: 0.6, cmd: true },
+  bdlPoz: { grp: 'Woda i ogień', name: 'Dojazdy pożarowe w lasach (BDL)', kind: 'xyz', url: 'https://mapserver.bdl.lasy.gov.pl/arcgis/rest/services/Mobile/Mapa_dojazdy_pozarowe_mBDL/MapServer/tile/{z}/{y}/{x}', max: 16, overlay: true, cmd: true },
+  bdlZagr: { grp: 'Woda i ogień', name: 'Zagrożenie pożarowe lasów (BDL)', kind: 'wmsauto', url: `${BDL}/WMS_zagrozenie_pozarowe_w_lasach/MapServer/WMSServer`, minZoom: 6, opacity: 0.6, cmd: true },
+  plkLinie: { grp: 'Drogi, adresy, szlaki', name: 'Linie kolejowe (PLK)', ...wms3(PLK, 'LINIE_UZYTKOWANE'), cmd: true },
+  plkPrzej: { grp: 'Drogi, adresy, szlaki', name: 'Przejazdy kolejowe z numerem (PLK)', ...wms3(PLK, 'PRZEJAZDY112_WSZYSTKIE'), minZoom: 11, cmd: true },
+  plkPkt: { grp: 'Drogi, adresy, szlaki', name: 'Stacje i przystanki (PLK)', ...wms3(PLK, 'PUNKTY_EKSPLOATACYJNE_WSZYSTKIE'), minZoom: 10, cmd: true },
+  air: { grp: 'Dron i lotnictwo', name: 'Przestrzeń powietrzna (openAIP)', kind: 'xyz', url: 'https://api.tiles.openaip.net/api/data/openaip/{z}/{x}/{y}.png?apiKey={aip}', max: 14, overlay: true, needsKey: 'openaipKey' },
+  pansa: { grp: 'Dron i lotnictwo', name: 'Strefy dla dronów (PANSA)', ...wms3('https://maps.uav.pansa.pl/utm/wms', 'dats-airspace', { opacity: 0.6 }), cmd: true },
+  pansaDss: { grp: 'Dron i lotnictwo', name: 'Strefy DSS / CAA (PANSA)', ...wms3(PANSA, 'dss,caa', { opacity: 0.6 }), cmd: true },
+  pansaTwr: { grp: 'Dron i lotnictwo', name: 'Drone Tower (PANSA)', ...wms3(PANSA, 'drone-tower', { opacity: 0.6 }), cmd: true },
+  pansaObst: { grp: 'Dron i lotnictwo', name: 'Przeszkody lotnicze (PANSA)', ...wms3(PANSA, 'obstacles-dtms'), minZoom: 10, cmd: true },
+  radar: { grp: 'Pogoda i łączność', name: 'Radar opadów', kind: 'radar' },
+  rpt: { grp: 'Pogoda i łączność', name: 'Repeatery SF6', kind: 'rpt' },
 };
 /** czy nakładce da się ustawić przezroczystość, i jaka jest teraz (0–1) */
 export const overlayHasOpacity = (k) => { const d = OVERLAYS[k]; return !!d && !['grid', 'water', 'rpt', 'radar'].includes(d.kind); };
