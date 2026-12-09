@@ -80,9 +80,11 @@ export const OVERLAYS = {
   pansaTwr: { grp: 'Dron i lotnictwo', name: 'Drone Tower (PANSA)', ...wms3(PANSA, 'drone-tower', { opacity: 0.6 }), cmd: true },
   pansaObst: { grp: 'Dron i lotnictwo', name: 'Przeszkody lotnicze (PANSA)', ...wms3(PANSA, 'obstacles-dtms'), minZoom: 10, cmd: true },
   radar: { grp: 'Pogoda i łączność', name: 'Radar opadów', kind: 'radar' },
+  wiatr: { grp: 'Pogoda i łączność', name: 'Wiatr (Open-Meteo)', kind: 'meteo', mode: 'wiatr' },
+  temp: { grp: 'Pogoda i łączność', name: 'Temperatura (Open-Meteo)', kind: 'meteo', mode: 'temp' },
 };
 /** czy nakładce da się ustawić przezroczystość, i jaka jest teraz (0–1) */
-export const overlayHasOpacity = (k) => { const d = OVERLAYS[k]; return !!d && !['grid', 'water', 'rpt', 'radar'].includes(d.kind); };
+export const overlayHasOpacity = (k) => { const d = OVERLAYS[k]; return !!d && !['grid', 'water', 'rpt', 'radar', 'meteo'].includes(d.kind); };
 export const overlayOpacity = (k) => { const d = OVERLAYS[k] || {}, o = (mapCfg().op || {})[k]; return o != null ? o : d.opacity ?? d.opts?.opacity ?? (d.mode === 'slope' ? 0.85 : d.mode === 'aspect' ? 0.6 : d.kind === 'dem' ? 1 : 0.9); };
 export const overlaysFor = (isCmd) => Object.entries(OVERLAYS).filter(([, d]) => isCmd || !d.cmd);
 
@@ -388,6 +390,71 @@ function waterLayer(map) {
   return g;
 }
 
+/* ---------- wiatr i temperatura z Open-Meteo (9.12.2026) ----------
+ * Siatka punktów w widoku (gęstsza przy przybliżeniu), jedno zapytanie o brakujące punkty, prognoza godzinowa na 8 h.
+ * Dane ważne 60 min, zapamiętane w urządzeniu (ostatnie działają bez zasięgu). Wybór godziny: store 'meteoH' (0, 1, 3, 6). */
+const METEO_STEPS = [[14, 0.01], [13, 0.02], [12, 0.04], [11, 0.08], [10, 0.15], [9, 0.3], [8, 0.5], [0, 1]];   // ok. co 120–250 px na ekranie
+let meteoMem = null;
+const meteoCache = () => (meteoMem = meteoMem || new Map(Object.entries(store.get('meteoCache', {}))));
+const meteoSave = () => { const e = [...meteoCache().entries()].sort((a, b) => b[1].at - a[1].at).slice(0, 300); meteoMem = new Map(e); store.set('meteoCache', Object.fromEntries(e)); };
+export const meteoHour = () => store.get('meteoH', 0);
+export function setMeteoHour(h) { store.set('meteoH', h); window.dispatchEvent(new Event('meteo-hour')); }
+export const meteoStamp = () => { let t = 0; for (const v of meteoCache().values()) t = Math.max(t, v.at); return t; };
+export const windCol = (v) => (v < 10 ? '#7fe0a8' : v < 20 ? '#ffd400' : v < 40 ? '#ff9b14' : '#ff3d3d');
+export const tempCol = (t) => (t <= -10 ? '#7b5cff' : t <= -3 ? '#3d8bff' : t < 3 ? '#4fc3f7' : t < 10 ? '#7fe0a8' : t < 18 ? '#ffd400' : t < 26 ? '#ff9b14' : '#ff3d3d');
+export function meteoAt(v, h = meteoHour()) {   // wartość dla „teraz + h godzin” z prognozy godzinowej (czasy w UTC)
+  if (!v || !v.time) return null;
+  const want = new Date(Math.floor(Date.now() / 3600000) * 3600000 + h * 3600000).toISOString().slice(0, 13);
+  let i = v.time.findIndex((t) => t.slice(0, 13) === want); if (i < 0) i = h ? -1 : 0; if (i < 0) return null;
+  return { t: v.T[i], w: v.W[i], d: v.D[i], g: v.G[i] };
+}
+const pendingMeteo = new Map();   // klucz punktu → obietnica trwającego zapytania (wiatr i temperatura czekają na to samo)
+async function meteoFetch(keys) {
+  const wait = keys.filter((k) => pendingMeteo.has(k)).map((k) => pendingMeteo.get(k)), need = keys.filter((k) => !pendingMeteo.has(k));
+  const run = need.length ? (async () => {
+    try {
+      for (let i = 0; i < need.length; i += 80) {
+        const part = need.slice(i, i + 80), la = part.map((k) => k.split(',')[0]).join(','), lo = part.map((k) => k.split(',')[1]).join(',');
+        const j = JSON.parse(await getText(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&hourly=temperature_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=kmh&timezone=GMT&past_hours=1&forecast_hours=8`));
+        const arr = Array.isArray(j) ? j : [j];
+        arr.forEach((r, n) => { const h = r && r.hourly; if (h) meteoCache().set(part[n], { at: Date.now(), time: h.time, T: h.temperature_2m, W: h.wind_speed_10m, D: h.wind_direction_10m, G: h.wind_gusts_10m }); });
+      }
+      meteoSave(); window.dispatchEvent(new Event('meteo-data')); return true;
+    } catch { return false; } finally { need.forEach((k) => pendingMeteo.delete(k)); }
+  })() : null;
+  if (run) need.forEach((k) => pendingMeteo.set(k, run));
+  const r = await Promise.all([...(run ? [run] : []), ...new Set(wait)]);
+  return r.some(Boolean);
+}
+function meteoLayer(map, mode) {
+  const g = L.layerGroup(); let gen = 0;
+  const icon = (v) => {
+    if (mode === 'wiatr') {
+      const c = windCol(v.w), rot = (v.d + 180) % 360;   // strzałka w stronę, w którą wieje
+      return L.divIcon({ className: 'meteo', iconSize: [46, 46], iconAnchor: [23, 23], html: `<div class="mw" title="Wiatr ${Math.round(v.w)} km/h, porywy ${Math.round(v.g)} km/h, z ${Math.round(v.d)}°"><svg width="30" height="30" viewBox="0 0 24 24" style="transform:rotate(${rot}deg)"><path d="M12 3 18 15h-4v6h-4v-6H6z" fill="${c}" stroke="#000" stroke-width="1.2" stroke-linejoin="round"/></svg><b>${Math.round(v.w)}<i>${v.g > v.w + 4 ? '·' + Math.round(v.g) : ''}</i></b></div>` });
+    }
+    const t = Math.round(v.t);
+    return L.divIcon({ className: 'meteo', iconSize: [40, 22], iconAnchor: [20, 42], html: `<div class="mt" style="background:${tempCol(v.t)}" title="Temperatura ${v.t.toFixed(1).replace('.', ',')} °C">${t > 0 ? '' : t < 0 ? '−' : ''}${Math.abs(t)}°</div>` });
+  };
+  const draw = async () => {
+    const my = ++gen, z = map.getZoom(), b = map.getBounds();
+    let st = (METEO_STEPS.find(([mz]) => z >= mz) || [0, 1])[1], cells;
+    for (;;) {
+      cells = [];
+      for (let la = Math.ceil(b.getSouth() / st) * st; la < b.getNorth(); la += st) for (let lo = Math.ceil(b.getWest() / st) * st; lo < b.getEast(); lo += st) cells.push(la.toFixed(3) + ',' + lo.toFixed(3));
+      if (cells.length <= 140) break; st *= 2;
+    }
+    const stale = cells.filter((k) => { const v = meteoCache().get(k); return !v || Date.now() - v.at > 3600000; });
+    const paint = () => { if (my !== gen) return; g.clearLayers(); for (const k of cells) { const v = meteoAt(meteoCache().get(k)); if (v && v.w != null && v.t != null) L.marker(k.split(',').map(Number), { icon: icon(v), interactive: true, keyboard: false, zIndexOffset: -200 }).addTo(g); } };
+    paint();   // od razu to, co jest w pamięci (także stare dane bez zasięgu)
+    if (stale.length && navigator.onLine !== false && (await meteoFetch(stale))) paint();
+  };
+  const hourChg = () => draw();
+  g.onAdd = function (m) { L.LayerGroup.prototype.onAdd.call(this, m); m.on('moveend', draw); window.addEventListener('meteo-hour', hourChg); draw(); };
+  g.onRemove = function (m) { m.off('moveend', draw); window.removeEventListener('meteo-hour', hourChg); gen++; L.LayerGroup.prototype.onRemove.call(this, m); };
+  return g;
+}
+
 /* ---------- nachylenie i poziomice z modelu wysokości (tile Terrarium: AWS Open Data, w Polsce EU-DEM ok. 25–30 m) ----------
  * Liczone w telefonie z kafelka wysokości (zapamiętanego offline jak inne kafelki). Rozdzielczość ok. 30 m wygładza
  * skarpy i urwiska — strome miejsca mogą być bardziej strome niż na mapie. */
@@ -544,7 +611,7 @@ export function applyLayers(map, holder) {
     if (d.needsKey && !store.get(d.needsKey, '')) continue;
     if (d.cmd && simpleMaps) continue;
     const op = overlayOpacity(k), zi = 20 + holder.list.length; // kolejność na liście = kolejność rysowania (późniejsze wyżej)
-    const l = d.kind === 'grid' ? gridLayer(map, d.step) : d.kind === 'radar' ? radarLayer() : d.kind === 'rpt' ? rptLayer() : d.kind === 'wmsauto' ? wmsAutoLayer({ ...d, opacity: op, zIndex: zi }) : d.kind === 'water' ? waterLayer(map) : d.kind === 'dem' ? demLayer(d) : makeTileLayer(d, { opacity: op, className: d.blend ? 'ovl ovlblend' : 'ovl', blend: d.blend, minZoom: d.minZoom || 0 });
+    const l = d.kind === 'grid' ? gridLayer(map, d.step) : d.kind === 'radar' ? radarLayer() : d.kind === 'rpt' ? rptLayer() : d.kind === 'wmsauto' ? wmsAutoLayer({ ...d, opacity: op, zIndex: zi }) : d.kind === 'water' ? waterLayer(map) : d.kind === 'meteo' ? meteoLayer(map, d.mode) : d.kind === 'dem' ? demLayer(d) : makeTileLayer(d, { opacity: op, className: d.blend ? 'ovl ovlblend' : 'ovl', blend: d.blend, minZoom: d.minZoom || 0 });
     if (l) { if (l.setOpacity && overlayHasOpacity(k)) l.setOpacity(op); if (l.setZIndex) l.setZIndex(zi); l.addTo(map); holder.list.push(l); }
   }
 }

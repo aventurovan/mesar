@@ -25,7 +25,7 @@ import { gps, G, startPhone, setMode as setGpsMode, enableWioGps, openSettings, 
 import { store, esc, ago, distBearing, fmtDist } from './util.js';
 import { exportMyGpx, exportAllGpx, exportReport, exportTaskCard, exportTeamCard, saveFile, gpx } from './export.js';
 import { glMap } from './glmap.js';
-import { baseTileLayer, setRescVec, rescVecOn, bdotCovers, baseForTheme, BASES, makeTileLayer, OVERLAYS, mapCfg, setMapCfg, mapyKey, applyLayers, setSimpleMaps, overlaysFor, overlayOpacity, overlayHasOpacity, OVERLAY_GROUPS, ASPECT_LEGEND, DOLY_LEGEND, elevAt, tileCount, tileClear, downloadArea, estimateTiles, OFFLINE_KEYS, SLOPE_LEGEND, userLayers, addUserLayer, removeUserLayer, parseGeoFile , getText } from './maps.js';
+import { meteoHour, setMeteoHour, meteoStamp, baseTileLayer, setRescVec, rescVecOn, bdotCovers, baseForTheme, BASES, makeTileLayer, OVERLAYS, mapCfg, setMapCfg, mapyKey, applyLayers, setSimpleMaps, overlaysFor, overlayOpacity, overlayHasOpacity, OVERLAY_GROUPS, ASPECT_LEGEND, DOLY_LEGEND, elevAt, tileCount, tileClear, downloadArea, estimateTiles, OFFLINE_KEYS, SLOPE_LEGEND, userLayers, addUserLayer, removeUserLayer, parseGeoFile , getText } from './maps.js';
 import { askConfirm, askPrompt } from './dialog.js';
 import { PRESETS, styleOpts, setStyleOpts, legendItems, variantFor, BLDG_COLORS, BLDG3D_DEFAULT } from './mapstyle.js';
 import { archiveNow, listArchive, getArchive, delArchive, withArchived, snapshot as akSnap, kpis as akKpis } from './archive.js';
@@ -641,7 +641,13 @@ function mountLayerUi() {
   ch.classList.toggle('hidden', !act.length || !!measPts || !!$('sheet'));
   ch.innerHTML = act.map((k) => `<span class="lychip">${OVERLAYS[k].name.replace(/\s*\(.*\)$/, '')}<button data-choff="${k}" aria-label="Wyłącz: ${OVERLAYS[k].name}">✕</button></span>`).join('');
   ch.querySelectorAll('[data-choff]').forEach((b) => (b.onclick = () => setLayers((x) => { x.over = (x.over || []).filter((k) => k !== b.dataset.choff); })));
+  if (act.some((k) => OVERLAYS[k].kind === 'meteo')) {   // wiatr / temperatura: wybór godziny prognozy
+    const st = meteoStamp(), h = meteoHour();
+    ch.insertAdjacentHTML('beforeend', `<span class="lychip meteoh"><span class="t12 muted">Prognoza</span>${[[0, 'teraz'], [1, '+1 h'], [3, '+3 h'], [6, '+6 h']].map(([v, n]) => `<button class="${h === v ? 'on' : ''}" data-mh="${v}" aria-pressed="${h === v}">${n}</button>`).join('')}<span class="t12 muted" title="Open-Meteo, odświeżane co godzinę">${st ? 'z ' + new Date(st).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) : 'Open-Meteo'}</span></span>`);
+    ch.querySelectorAll('[data-mh]').forEach((b) => (b.onclick = () => { setMeteoHour(+b.dataset.mh); mountLayerUi(); }));
+  }
 }
+addEventListener('meteo-data', () => { if (document.querySelector('#lyChips .meteoh')) mountLayerUi(); });   // godzina pobrania prognozy w pasku
 function refreshLayerUi() { mountLayerUi(); if (layerDraw && $('sheet')) layerDraw(); }
 let lySearch = '', lyOpen = new Set(), lyMoreBases = false, lyStyle = false, lyStyleT = 0, lyTab = 'baza';
 /* Styl mapy BDOT10k (Makieta 4): gotowe style + suwaki + warstwy; osobno dla trybu jasnego i ciemnego, zapis w przeglądarce */
