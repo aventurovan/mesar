@@ -778,3 +778,4 @@ div.rt:has(> [data-layers]) { pointer-events: none; } div.rt:has(> [data-layers]
 .lyqrow, .lyquick > .row { pointer-events: none; } .lyqrow > *, .lyquick > .row > *, .lymenu { pointer-events: auto; }
 .lybm img.thdark { filter: invert(1) hue-rotate(180deg) brightness(.6) contrast(1.15) saturate(.35); }   /* miniatura jak podkład z .basedark */
 .lybm img.thlight { filter: invert(1) hue-rotate(180deg) brightness(1.15) saturate(.8); }   /* jasna wektorowa (tymczasowo z nocnego zrzutu) */
+:root[data-theme="dzien"] .lyfav.on { color: #ffd400; } :root[data-theme="dzien"] .lyfav.on .lyi { fill: #ffd400; }   /* ulubione: żółta gwiazdka także w motywie jasnym (9.12.2026) */
