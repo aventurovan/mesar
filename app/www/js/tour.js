@@ -1,4 +1,4 @@
-/* MeSAR — DEMO z samouczkiem (demo.<domena>): akcja w 7,5 minuty bez sterowania.
+/* MeSAR — DEMO z samouczkiem (demo.<domena>): akcja w ok. 8 minut bez sterowania.
  * Prawdziwa aplikacja dowódcy; scenariusz klika ją sam (sztuczny kursor), a symulowani ratownicy nadają ramki
  * tą samą drogą co radio (demo.js inject). Klik i klawiatura widza są zablokowane, dane są zmyślone.
  * Miejsce: zapora w Wapienicy (jezioro Wielka Łąka). Plan: docs/makiety/demo/PLAN.md.
@@ -8,7 +8,8 @@ import { A, sendSector, saveTeam, sendTask, savePoint, nextPointNo, txHooks, rai
 import { inject, m2ll } from './demo.js';
 import { GS, guests } from './guests.js';
 import { SCR } from './screens.js';
-import { onLine as droneLine } from './drones.js';
+import { onLine as droneLine, DR } from './drones.js';
+import { camState } from './dronview.js';
 import { MESAR_TILES } from './maps.js';
 import { store } from './util.js';
 import { net, NS } from './net.js';
@@ -17,11 +18,11 @@ import { saria, SP } from './saria.js';
 
 const Q = new URLSearchParams(location.search);
 const X = Math.max(1, +(Q.get('x') || 1));      // przyspieszenie (testy)
-const LEN = 450;                                  // 7:30
+const LEN = 490;                                  // 8:10 (od 10.12.2026 z rozdziałem „Dron”)
 const DAM = { lat: 49.77295, lon: 18.97133 };    // zapora (korona), punkt ostatnio widziany: parking przy zaporze
 const LKP = m2ll(DAM, 40, 45);
 const ll = (e, n) => m2ll(LKP, e, n);
-const CHAP = ['Start', 'Akcja', 'SARIA', 'Wywiad', 'Pogoda', 'Mapa', 'Łączność', 'Zespoły', 'Zadania', 'Ekran', 'Szukanie', 'Alarmy', 'Odnaleziony', 'Koniec'];
+const CHAP = ['Start', 'Akcja', 'SARIA', 'Wywiad', 'Pogoda', 'Mapa', 'Łączność', 'Zespoły', 'Zadania', 'Ekran', 'Szukanie', 'Dron', 'Alarmy', 'Odnaleziony', 'Koniec'];
 const NAME = 'Ćwiczenie — zaginiony senior, zapora w Wapienicy';
 
 /* wszystko w metrach od punktu ostatnio widziany (wschód, północ) */
@@ -70,7 +71,8 @@ export const inLake = (e, n) => { let c = false; for (let i = 0, j = LAKE.length
 let caps = [], pops = 0, api, T0 = 0, sims = [], simSpeed = 1, running = false, lastSim = 0, phoneMap = null, phoneOwner = 11, clockT = null, hook = null;
 const now = () => ((performance.now() - T0) * X) / 1000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms / X));
-const until = (s) => sleep(Math.max(0, (s - now()) * 1000));
+let SHIFT = 0;   // po rozdziale „Dron” (40 s) dalsze czasy scenariusza przesuwają się o tyle
+const until = (s) => sleep(Math.max(0, (s + SHIFT - now()) * 1000));
 const $ = (sel) => (typeof sel === 'string' ? document.querySelector(sel) : sel);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -85,11 +87,12 @@ const CSS = `
 #tourSpot{position:fixed;z-index:99995;pointer-events:none;border:2px solid #ffd400;border-radius:12px;box-shadow:0 0 0 9999px rgba(0,0,0,.36),0 0 24px rgba(255,212,0,.5);transition:all .45s ease;opacity:0}
 #tourCap{position:fixed;left:50%;transform:translateX(-50%);bottom:22px;width:min(880px,calc(100vw - 420px));z-index:100000;background:rgba(10,10,10,.96);border:1px solid #333;border-radius:16px;padding:16px 20px 14px;box-shadow:0 12px 40px rgba(0,0,0,.6);color:#eee;font-family:inherit;pointer-events:none;transition:bottom .3s}
 #tourCap.top{bottom:auto;top:62px}
+#drCam{right:346px!important;bottom:auto!important;top:120px}
 #tourCap .h{display:flex;align-items:center;gap:12px}#tourCap .n{background:#ffd400;color:#000;font-weight:800;font-size:13px;border-radius:7px;padding:3px 8px}
 #tourCap b.t{font-size:19px;font-weight:800}#tourCap .tm{margin-left:auto;font-size:12px;color:#8a8a8a;font-weight:700;font-variant-numeric:tabular-nums}
 #tourCap p{font-size:15px;line-height:1.45;color:#dcdcdc;margin:8px 0 0}
-#tourCap .bar{display:grid;grid-template-columns:repeat(14,1fr);gap:4px;margin-top:12px}#tourCap .bar i{height:5px;border-radius:3px;background:#2a2a2a}#tourCap .bar i.d{background:#ffd400}
-#tourCap .chap{display:grid;grid-template-columns:repeat(14,1fr);gap:4px;margin-top:5px;font-size:10px;color:#777;font-weight:700;text-align:center}#tourCap .chap span.on{color:#ffd400}
+#tourCap .bar{display:grid;grid-template-columns:repeat(15,1fr);gap:4px;margin-top:12px}#tourCap .bar i{height:5px;border-radius:3px;background:#2a2a2a}#tourCap .bar i.d{background:#ffd400}
+#tourCap .chap{display:grid;grid-template-columns:repeat(15,1fr);gap:4px;margin-top:5px;font-size:10px;color:#777;font-weight:700;text-align:center}#tourCap .chap span.on{color:#ffd400}
 #tourBadge{position:fixed;top:54px;left:50%;transform:translateX(-50%);z-index:100000;background:#ffd400;color:#000;font-weight:800;font-size:12px;border-radius:20px;padding:4px 12px;letter-spacing:.04em;pointer-events:none}
 #tourPhone{position:fixed;right:26px;bottom:22px;width:300px;height:600px;z-index:100001;background:#000;border:3px solid #3a3a3a;border-radius:38px;padding:11px;box-shadow:0 18px 50px rgba(0,0,0,.7);transition:transform .45s ease,opacity .45s;transform:translateX(380px);opacity:0;pointer-events:none;color:#eee}
 #tourPhone.on{transform:none;opacity:1}
@@ -282,16 +285,31 @@ function place(x) {
   const l = x.trail[x.trail.length - 1];
   if (!l || Math.hypot((l[0] - x.lat) * 111320, (l[1] - x.lon) * 72000) > 12) x.trail.push([x.lat, x.lon]);
 }
+/* dron DJI (Dock 3 + Matrice 4TD) przez serwer bazy — w demo pełna telemetria: kamera, gimbal, bateria */
+const DOCK = [30, 50], HEAT = [-360, -250];   // dok przy bazie; punkt ciepła na zachodnim brzegu jeziora (S-04)
+let dji = null;
+function djiTick(dt) {
+  if (!dji.hold && dji.leg < dji.path.length) {
+    const [te, tn] = dji.path[dji.leg], dx = te - dji.e, dy = tn - dji.n, d = Math.hypot(dx, dy), st = dji.v * dt;
+    if (d > 0.5) dji.hd = (Math.atan2(dx, dy) * 180) / Math.PI;
+    if (d <= st) { dji.e = te; dji.n = tn; dji.leg++; } else { dji.e += (dx / d) * st; dji.n += (dy / d) * st; }
+  }
+  dji.bat = Math.max(35, dji.bat - dt * 0.06);
+  const p = ll(dji.e, dji.n);
+  droneLine(JSON.stringify({ t: 'rid', mac: 'D1D0C3M4TD01', id: 'BSP-1', model: 'M4TD', dock: 'Dock 3', src: 'dji', lat: p.lat, lon: p.lon, h: 120, agl: 120, alt: 545, spd: dji.hold ? 0 : 8, dir: dji.hd,
+    bat: Math.round(dji.bat), gp: -50, gy: dji.hd, hfov: 61, vfov: 48, cam: 'ir' }));
+}
 function simTick() {
   if (!running || !A.action) return;
-  const t = now(), dt = Math.min(30, (t - lastSim)) * simSpeed; lastSim = t;
+  const t = now(), dtr = Math.min(30, t - lastSim), dt = dtr * simSpeed; lastSim = t;
   for (const x of sims) {
     if (!A.approved.has(x.id)) continue;
     walk(x, dt);
     if (x.silent) continue;
     inject({ type: T.POS, id: x.id, lat: x.lat, lon: x.lon, alt: 460 + Math.max(0, x.n) / 6, acc: 4 + (x.id % 3), bat: Math.round(x.bat), flags: 1, sector: x.go ? x.sec : 0 });
   }
-  if (t > 182 && t < 340) {   // dron (Remote ID) zygzakiem nad jeziorem
+  if (dji) djiTick(dtr);
+  else if (t > 182 && t < 380) {   // dron (Remote ID) zygzakiem nad jeziorem
     const r = lawnPoly(SEC[4], 'W', 140), L2 = r.length, ph = ((t - 182) * simSpeed / 14) % L2, i = Math.floor(ph), f = ph - i;
     const [e1, n1] = r[i], [e2, n2] = r[(i + 1) % L2], p = ll(e1 + (e2 - e1) * f, n1 + (n2 - n1) * f);
     droneLine(JSON.stringify({ t: 'rid', mac: '60601F00D3M0', id: '1581F5FKD23A0012', lat: p.lat, lon: p.lon, h: 70, alt: 520, spd: 8, dir: e2 > e1 ? 90 : 270, rssi: -66, src: 'wifi', plat: LKP.lat, plon: LKP.lon }));
@@ -547,16 +565,57 @@ async function run() {
   await sleep(900); await click('#chatPanel [data-conv="r14"]', 500); await sleep(1800); await click('#chatPanel [data-chatx]', 500);
   await until(290);
 
+  // 4:50 Dron: Remote ID, potem DJI przez serwer bazy — kadr kamery, punkt ciepła z obrazu, lot w 3D
+  { const r = DR.list.get('60601F00D3M0'); const m4 = api.map();
+    if (r && m4 && m4.gl) m4.gl.easeTo({ center: [r.lon, r.lat], zoom: 15.2, duration: 1000 / X }); }
+  cap(11, 'Dron z Remote ID', 'Odbiornik Remote ID przy laptopie pokazuje każdego drona w okolicy: numer, wysokość nad startem, prędkość, ślad i pilota. Remote ID nie nadaje obrazu ani baterii — to tylko pozycja.');
+  await sleep(1500); spot('.leaflet-tooltip.drlbl, .drlbl'); await until(295); spot(null);
+  DR.list.delete('60601F00D3M0');
+  dji = { e: 60, n: -250, hd: 270, bat: 72, v: 28, path: [[-470, -250], [-470, -390], [80, -390], [80, -520], [-330, -560], DOCK], leg: 0, hold: false };
+  camState.heat = [ll(HEAT[0], HEAT[1])]; camState.closed = false; camState.hot = null;
+  { const p = ll(-180, -300), m5 = api.map(); if (m5 && m5.gl) m5.gl.easeTo({ center: [p.lon, p.lat], zoom: 15.4, duration: 1000 / X }); }
+  cap(11, 'Dron DJI przez serwer bazy', 'Z dokiem DJI i serwerem bazy dron podaje pełną telemetrię: wysokość nad terenem, baterię i kąty kamery. Turkusowy trapez to kadr kamery na ziemi, a jaśniejszy pas — teren już obejrzany. Pokrycie sektora z kamery liczy się samo.');
+  await sleep(1800); spot('#drCam');
+  for (let i = 0; i < 40 && !camState.hot; i++) await sleep(250);
+  spot(null);
+  if (camState.hot) {
+    dji.hold = true;
+    cap(11, 'Punkt ciepła w obrazie z kamery', 'W termowizji widać jasny punkt na brzegu jeziora. Kliknięcie w obraz wyznacza to miejsce na mapie (promień kamery przecięty z terenem) — powstaje punkt, który idzie radiem do zespołów.');
+    await sleep(1500);
+    const cv = $('#drCam canvas'), h = camState.hot;
+    if (cv && h) {
+      const r = cv.getBoundingClientRect(), k = r.width / cv.width, pt = { x: r.left + h.x * k, y: r.top + h.y * k };
+      await moveTo(pt, 800); ripple(); await sleep(150);
+      cv.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: pt.x, clientY: pt.y }));
+      await sleep(1200);
+      if ($('#ptName')) { const n = $('#ptName'); n.value = 'Ciepło brzeg'; n.dispatchEvent(new Event('input', { bubbles: true })); }
+      await click('#ptSave', 700);
+    }
+  }
+  await until(316);
+  dji.hold = false;
+  cap(11, 'Lot drona w 3D', 'Ten sam lot w widoku 3D: dron na wysokości 120 m nad terenem, pod nim kadr kamery na stoku i obszar już obejrzany. Tak dowódca planuje lot nad doliną i sprawdza, czego kamera nie widzi.');
+  { const m6 = api.map(); if (m6 && m6.set3D) { store.set('gl3d', true); m6.set3D(true); } }
+  for (let i = 0; i < 16; i++) {
+    const p = ll(dji.e, dji.n);
+    camera({ center: [p.lon, p.lat], zoom: 15.3, pitch: 66, bearing: -120 + i * 6 }, 850); await sleep(820);
+  }
+  await until(329);
+  { const m7 = api.map(); if (m7 && m7.set3D) { m7.set3D(false); store.set('gl3d', false); } }
+  camera({ pitch: 0, bearing: 0 }, 900); camState.closed = true; dji.path = [DOCK]; dji.leg = 0; api.fit();
+  await until(330);
+  SHIFT = 40;
+
   // 4:50 Alarmy: apel, brak kontaktu, SOS, raport z sektora, S-01 do ponownego
-  cap(11, 'Apel', 'Apel jednym przyciskiem: każde radio samo odsyła pozycję i stan baterii. Dowódca od razu widzi, kto odpowiedział, a kogo brakuje.');
+  cap(12, 'Apel', 'Apel jednym przyciskiem: każde radio samo odsyła pozycję i stan baterii. Dowódca od razu widzi, kto odpowiedział, a kogo brakuje.');
   const sok = sims.find((x) => x.id === 15); sok.silent = true;
   await click('#apelBtn', 700); await sleep(3000); await moveTo('#app .card', 800);
   await until(300);
-  cap(11, 'Brak kontaktu', 'Sokół nie odpowiedział na apel — od dłuższego czasu nie dochodzą od niego ramki. Aplikacja włącza alarm i pokazuje ostatnią znaną pozycję, żeby wiedzieć, gdzie szukać ratownika.');
+  cap(12, 'Brak kontaktu', 'Sokół nie odpowiedział na apel — od dłuższego czasu nie dochodzą od niego ramki. Aplikacja włącza alarm i pokazuje ostatnią znaną pozycję, żeby wiedzieć, gdzie szukać ratownika.');
   { const mm = A.members.get(15); if (mm) { mm.heard = Date.now() - 11 * 60e3; raiseAlarm('kontakt', 15, 'Brak kontaktu: Sokół od 11 min', { since: mm.heard }); } }
   await sleep(2500); await moveTo('.alarms, #app .alarm', 800); spot('.alarms');
   await until(310); spot(null);
-  cap(11, 'SOS', 'Borsuk wciska SOS na radiu — skręcona kostka. U dowódcy alarm z miejscem, dowódca przyjmuje zgłoszenie, a Ryś z tego samego zespołu melduje „Idę na pomoc”.');
+  cap(12, 'SOS', 'Borsuk wciska SOS na radiu — skręcona kostka. U dowódcy alarm z miejscem, dowódca przyjmuje zgłoszenie, a Ryś z tego samego zespołu melduje „Idę na pomoc”.');
   const bor = sims.find((x) => x.id === 13); bor.hold = true;
   inject({ type: T.SOS, id: 13, lat: bor.lat, lon: bor.lon, reason: 1 });
   await sleep(2500);
@@ -567,13 +626,13 @@ async function run() {
   inject({ type: T.SOS_END, id: 13 }); say(13, REPORT.TEXT, 'kostka, schodzę z Rysiem');
   sok.silent = false; { const mm = A.members.get(15); if (mm) mm.heard = Date.now() - 20e3; }
   bor.hold = false; bor.route = [[-40, 80], [0, 0]]; bor.leg = 0; bor.speed = 0.6; rys.route = [[-40, 80], [0, 0]]; rys.leg = 0; rys.speed = 0.6;
-  cap(11, 'Raport z sektora', 'SOS odwołane, Sokół znów w zasięgu. Wilk z BRAVO wysyła raport z sektora: przeszukany w 92%, dobre warunki — sektor sam zmienia status na „przeszukany”.');
+  cap(12, 'Raport z sektora', 'SOS odwołane, Sokół znów w zasięgu. Wilk z BRAVO wysyła raport z sektora: przeszukany w 92%, dobre warunki — sektor sam zmienia status na „przeszukany”.');
   inject({ type: T.DEBRIEF, id: 14, no: 2, pct: 92, cond: 0, clues: 0, text: 'stoki OK' });
   await sleep(1200); await click('.rail [data-go="sektory"]', 600);
   await until(329);
   // S-01: ALFA osłabiona (Borsuk i Ryś schodzą) — sektor do ponownego przeszukania przejmuje BRAVO
   await click('.rail [data-go="mapa"]', 600); await sleep(400);
-  cap(11, 'S-01 do ponownego przeszukania', 'ALFA straciła dwie osoby (Borsuk i Ryś schodzą), a pokrycie S-01 jest słabe. Dowódca przekazuje S-01 zespołowi BRAVO, który skończył S-02, ustawia „do ponownego” i wysyła nowe zadanie: gęściej, wzdłuż ścieżek.');
+  cap(12, 'S-01 do ponownego przeszukania', 'ALFA straciła dwie osoby (Borsuk i Ryś schodzą), a pokrycie S-01 jest słabe. Dowódca przekazuje S-01 zespołowi BRAVO, który skończył S-02, ustawia „do ponownego” i wysyła nowe zadanie: gęściej, wzdłuż ścieżek.');
   { const c = SEC[1].reduce((a, [e, n]) => [a[0] + e / SEC[1].length, a[1] + n / SEC[1].length], [0, 0]), p = ll(c[0], c[1]); const m3 = api.map();
     if (m3) { if (m3.gl) m3.gl.easeTo({ center: [p.lon, p.lat], zoom: 14.3, duration: 1000 / X }); else m3.setView([p.lat, p.lon], 15); }
     await sleep(1300); const sp = project(c[0], c[1]); if (sp) { await moveTo(sp, 700); ripple(); } }
@@ -594,37 +653,37 @@ async function run() {
   Object.assign(dog, { e: FOUND[0], n: FOUND[1], hold: true, found: true }); place(dog);
   say(16, REPORT.FOUND, 'przy potoku, wychłodzony', (1 << 6) | 3);
   phone('found');
-  cap(12, 'ODNALEZIONY', 'Przewodnik psa jednym przyciskiem melduje „Odnaleziony” ze stanem osoby. U dowódcy: sygnał, wpis w dzienniku i gwiazda na mapie w miejscu odnalezienia — niedaleko celu SARIA „dawna działka nad potokiem”. Najbliżej jest Żbik z ALFA, który schodzi brzegiem — idzie na pomoc.');
+  cap(13, 'ODNALEZIONY', 'Przewodnik psa jednym przyciskiem melduje „Odnaleziony” ze stanem osoby. U dowódcy: sygnał, wpis w dzienniku i gwiazda na mapie w miejscu odnalezienia — niedaleko celu SARIA „dawna działka nad potokiem”. Najbliżej jest Żbik z ALFA, który schodzi brzegiem — idzie na pomoc.');
   await sleep(1200); { const fp = project(FOUND[0], FOUND[1]); if (fp) { await moveTo(fp, 900); spotAt(fp, 70); } }
   { const z = sims.find((x) => x.id === 11); z.route = [...SHORE, [FOUND[0] + 20, FOUND[1] + 30]]; z.leg = 0; z.speed = 1.8; }
   say(11, REPORT.GOING, '', 16);
   await sleep(3500); spot(null);
   await until(357);
   await nav('pulpit');
-  cap(12, 'Pulpit w czasie akcji', 'Na pulpicie: kto jest w terenie, zespoły, pokrycie sektorów, znaleziska do potwierdzenia i dziennik — z odnalezieniem na górze.');
+  cap(13, 'Pulpit w czasie akcji', 'Na pulpicie: kto jest w terenie, zespoły, pokrycie sektorów, znaleziska do potwierdzenia i dziennik — z odnalezieniem na górze.');
   await until(366); await nav('@mapa'); api.fit(); await until(370);
 
   // 6:10 Koniec
   simSpeed = 4;
   for (const x of sims) if (x.id !== 16 && x.id !== 11) { x.hold = false; x.route = [[-40, 80], [0, 0]]; x.leg = 0; say(x.id, REPORT.ST_RETURN); }
   await nav('dziennik');
-  cap(13, 'Dziennik', 'Dziennik zapisuje wszystko z godziną: zgłoszenia, przydziały, znaleziska, alarmy i decyzje dowódcy. Z niego powstaje raport.');
+  cap(14, 'Dziennik', 'Dziennik zapisuje wszystko z godziną: zgłoszenia, przydziały, znaleziska, alarmy i decyzje dowódcy. Z niego powstaje raport.');
   await sleep(1500); await moveTo('[data-report]', 800); spot('[data-report]');
   const reportHtml = await api.report().catch(() => '');
   await until(378); spot(null);
-  cap(13, 'Zakończenie akcji', 'Po powrocie zespołów dowódca kończy akcję. Dane osobowe zaginionego znikają z urządzeń, a akcja trafia do archiwum: raport, ślady GPX i odtwarzanie przebiegu.');
+  cap(14, 'Zakończenie akcji', 'Po powrocie zespołów dowódca kończy akcję. Dane osobowe zaginionego znikają z urządzeń, a akcja trafia do archiwum: raport, ślady GPX i odtwarzanie przebiegu.');
   await moveTo('#endBtn', 700); ripple();
   running = false; phone(null);
   await api.end();
   await sleep(800); await nav('akcje'); await sleep(1200);
   await moveTo('[data-ak]', 700); spot('[data-ak]'); await sleep(1200); spot(null);
-  cap(13, 'Odtwarzanie akcji', 'Każdą akcję można odtworzyć: suwak czasu pokazuje, jak zespoły szły i kiedy co się wydarzyło — do omówienia po akcji i do szkoleń. Tu ostatnie minuty: ślady dorysowują się aż do odnalezienia.');
+  cap(14, 'Odtwarzanie akcji', 'Każdą akcję można odtworzyć: suwak czasu pokazuje, jak zespoły szły i kiedy co się wydarzyło — do omówienia po akcji i do szkoleń. Tu ostatnie minuty: ślady dorysowują się aż do odnalezienia.');
   { const r = $('#akT'); if (r) { r.value = +r.min + (+r.max - +r.min) * 0.6; r.dispatchEvent(new Event('input', { bubbles: true })); } }
   await click('#akPlay', 700); await until(402);
   if ($('#akPlay') && /Pauza/.test($('#akPlay').textContent)) await click('#akPlay', 400);
   const rb = $('#akRep');
   if (rb) { await moveTo(rb, 700); ripple(); }
-  cap(13, 'Raport z akcji', 'Raport powstaje jednym kliknięciem: przebieg, osoba (w archiwum bez danych osobowych), zespoły, sektory z pokryciem, zadania z raportami po powrocie, znaleziska i cały dziennik. Obok ślady GPX.');
+  cap(14, 'Raport z akcji', 'Raport powstaje jednym kliknięciem: przebieg, osoba (w archiwum bez danych osobowych), zespoły, sektory z pokryciem, zadania z raportami po powrocie, znaleziska i cały dziennik. Obok ślady GPX.');
   if (reportHtml) { modal(`<div class="tv" style="background:#fff;border-color:#2a2a2a;height:min(660px,62vh);margin-bottom:170px"><div class="tvl">PRZYKŁADOWY RAPORT (HTML / PDF)</div><iframe id="tourRep" style="background:#fff"></iframe></div>`); const fr = $('#tourRep'); if (fr) fr.srcdoc = reportHtml; await scrollReport(); }
   await until(442); modal(null);
   end();
@@ -633,7 +692,7 @@ async function run() {
 async function scrollReport() {
   await sleep(1500);
   const fr = $('#tourRep'); if (!fr) return;
-  for (let i = 0; i < 60; i++) { try { fr.contentWindow.scrollBy(0, 28); } catch { return; } await sleep(500); if (now() > 438) return; }
+  for (let i = 0; i < 60; i++) { try { fr.contentWindow.scrollBy(0, 28); } catch { return; } await sleep(500); if (now() > 438 + SHIFT) return; }
 }
 function markChatSent() {
   for (const msg of chatMsgs()) if (msg.out && !msg.sent) msg.sent = Date.now();
@@ -662,7 +721,7 @@ function closePopups() { const m = api.map(); try { m && m.closePopup && m.close
 
 function end() {
   clearInterval(clockT); running = false; { const i = txHooks.indexOf(hook); if (i >= 0) txHooks.splice(i, 1); } phone(null); modal(null); spot(null);
-  const e = el('div', '', `<div><h1>To wszystko — akcja w 7,5 minuty</h1>
+  const e = el('div', '', `<div><h1>To wszystko — akcja w 8 minut</h1>
     <p>MeSAR działa przez radio LoRa bez zasięgu GSM, a gdy jest internet — także przez sieć. Wersja dla dowódcy, telefony ratowników, goście przez QR i ekran sztabu.</p>
     <button id="tourAgain">Obejrzyj jeszcze raz</button><a href="https://mesar.pl/">mesar.pl</a></div>`);
   e.id = 'tourEnd'; document.body.appendChild(e);

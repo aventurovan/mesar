@@ -5,6 +5,7 @@ import { sar, A, me, onText, setTransport, setMyPos, sendSector, saveTeam, appro
 import { guestDemoTick } from './guests.js';
 import { store } from './util.js';
 import { onLine as droneLine } from './drones.js';
+import { camState } from './dronview.js';
 
 /* Miejsce demo można przenieść (zrzuty do instrukcji, pokaz w terenie jednostki): store 'demoBase' = { lat, lon, sy, name }.
  * sy = -1 odwraca układ: sektory na południe od wozu. */
@@ -67,6 +68,13 @@ function tick() {
   if (me.isCmd) { // symulowany dron z odbiornika Remote ID: krąży nad sektorami
     const a = t / 40;
     droneLine(JSON.stringify({ t: 'rid', mac: '60601F00D3M0', id: '1581F5FKD23A0012', lat: BASE.lat + SY * (0.0045 + 0.003 * Math.sin(a)), lon: BASE.lon - 0.002 + 0.004 * Math.cos(a), h: 85, alt: 610, spd: 6.5, dir: 90, rssi: -71, src: 'wifi', plat: A.action.baseLat, plon: A.action.baseLon }));
+  }
+  if (me.isCmd && t > 6) { // dron DJI z doku (pełna telemetria jak przez serwer bazy): zygzak nad S-02 z kamerą termowizyjną, punkt ciepła do znalezienia
+    const L = 0.005, gap = 0.0012, v = 8 / 72000, k = (t - 6) * v / L, leg = Math.floor(k) % 4, f = k - Math.floor(k), dirE = leg % 2 === 0;
+    const lat = BASE.lat + SY * (0.0032 + leg * gap), lon = BASE.lon + 0.0008 + (dirE ? f : 1 - f) * L;
+    if (!tick.heat) { tick.heat = true; camState.heat = [{ lat: BASE.lat + SY * (0.0032 + 2 * gap + 0.0004), lon: BASE.lon + 0.0008 + 0.6 * L }]; camState.closed = false; }
+    droneLine(JSON.stringify({ t: 'rid', mac: 'D1D0C3M4TD01', id: 'BSP-2', model: 'M4TD', dock: 'Dock 3', src: 'dji', lat, lon, h: 120, agl: 120, alt: 640, spd: 8, dir: dirE ? 90 : 270,
+      bat: Math.max(30, Math.round(85 - (t - 6) / 20)), gp: -50, gy: dirE ? 90 : 270, hfov: 61, vfov: 48, cam: 'ir' }));
   }
   if (t > 4 && !tick.secs) { // sektory od dowódcy: S-01 dla Z1, S-02 dla Z2
     tick.secs = true;

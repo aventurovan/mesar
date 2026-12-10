@@ -43,3 +43,11 @@ Makiety Full HD: `1-saria.png`, `2-mapa3d.png`, `3-ekran.png`, `4-odnaleziony.pn
 - Czat przez internet (do zespołu ALFA, odpowiedź, wiadomość od Wilka) — obok wiadomości radiem.
 - Przed odnalezieniem: S-01 przybliżony, przekazany BRAVO, status „do ponownego”, nowe zadanie (sektor ma jeden zespół — decyzja z 9.12).
 - Na końcu: tylko końcówka odtwarzania i podgląd raportu.
+
+## Uzupełnienie 3 (10.12.2026, 8:10)
+| Czas | Gdzie | Co |
+|---|---|---|
+| 4:50–4:55 | Mapa | dron z Remote ID: etykieta, ślad, pilot |
+| 4:55–5:16 | Mapa | dron DJI przez serwer bazy: kadr kamery, obszar obejrzany, pokrycie, okno obrazu z kamery; punkt ciepła na brzegu → klik w obraz → punkt dla zespołów |
+| 5:16–5:29 | Mapa 3D | lot drona w 3D z kadrem na stoku |
+Dalsze rozdziały przesunięte o 40 s (`SHIFT` w tour.js).

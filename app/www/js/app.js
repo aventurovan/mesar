@@ -12,6 +12,7 @@ import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TA
 import { FOUND_STATE, FOUND_LETTER, SEC_MAX, T as FT, toText as frameText } from './sarproto.js';
 import { rules, setRules, RULES_DEF } from './sar.js';
 import { PROFILES, HINTS, rings, parseOwn, normProfile, RING_PCT } from './isrid.js';
+import { footprint, hasCam, glDrones, coverPct, drawCam, groundAt, camState } from './dronview.js';
 import { drones, DR, connectUsb as droneUsb, connectBle as droneBle, disconnectDrones, droneName, setDroneName, activeDrones, usbAvailable as droneUsbOk, bleAvailable as droneBleOk, tooHigh } from './drones.js';
 import { photos, shrink, putPhoto, sendPhoto, hasPhoto, photoSync, warmPhotos, pendingPhotos, getPhoto } from './photos.js';
 import { queueFull, setSyncDemo, fetchFull, syncTick } from './sync.js';
@@ -1162,16 +1163,26 @@ function drawGuests() {
     tip(mk, `${esc(g.name)} (gość)${g.sos ? ' · SOS' : ''}${g.posAt ? ' · ' + shortAgo(Date.now() - g.posAt) : ''}`, `ml ${g.sos ? 'bad' : ''}`);
   }
 }
+const hms = (ts) => new Date(ts).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+/* etykieta drona jak na zrzutach z SAR: nazwa, wysokość, bateria albo prędkość i godzina ostatniej pozycji */
+const droneLabel = (d, age) => `<b>${esc(droneName(d))}${d.model ? ' · ' + esc(d.model) : ''}</b><br>▽ ${isFinite(d.agl) ? Math.round(d.agl) + ' m' : isFinite(d.h) ? Math.round(d.h) + ' m nad startem' : '—'}${isFinite(d.alt) && hasCam(d) ? ' | ▲ ' + Math.round(d.alt) + ' m' : ''}<br>${isFinite(d.bat) ? Math.round(d.bat) + '%' : isFinite(d.spd) ? d.spd.toFixed(1).replace('.', ',') + ' m/s' : ''} | ${hms(d.seen)}${age > 30e3 ? ' · ' + shortAgo(age) : ''}`;
 function drawDrones() {
   const blue = cssv('--blue') || '#3b82f6';
   if (me.isCmd) {
+    const live = [];
     for (const d of DR.list.values()) {
       const age = Date.now() - d.seen; if (age > 5 * 60e3) continue;
-      if (d.track.length > 1) L.polyline(d.track.map((x) => [x[0], x[1]]), { color: blue, weight: 2.5, opacity: 0.8, dashArray: '4 6' }).addTo(layers);
-      if (isFinite(d.plat)) { L.circleMarker([d.plat, d.plon], { radius: 5, color: blue, weight: 2, fillColor: cssv('--bg'), fillOpacity: 1 }).addTo(layers).bindTooltip(`Pilot · ${esc(droneName(d))}`, { className: 'mlbox' }); }
+      const cam = hasCam(d); live.push(d);
+      if (d.track.length > 1) L.polyline(d.track.map((x) => [x[0], x[1]]), { color: blue, weight: cam ? 3 : 2.5, opacity: 0.85, ...(cam ? {} : { dashArray: '4 6' }), interactive: false }).addTo(layers);
+      if (cam && !map.gl && age < 60e3) {   // stara mapa (Leaflet): kadr kamery i obszar obejrzany jako zwykłe wielokąty
+        for (const c of (d.cov || []).slice(-150)) L.polygon(c.fp, { stroke: false, fillColor: '#22d3ee', fillOpacity: 0.07, interactive: false }).addTo(layers);
+        const fp = footprint(d); if (fp) L.polygon(fp, { color: '#22d3ee', weight: 2.5, fillColor: '#22d3ee', fillOpacity: 0.3, interactive: false }).addTo(layers);
+      }
+      if (isFinite(d.plat) && !d.dock) { L.circleMarker([d.plat, d.plon], { radius: 5, color: blue, weight: 2, fillColor: cssv('--bg'), fillOpacity: 1 }).addTo(layers).bindTooltip(`Pilot · ${esc(droneName(d))}`, { className: 'mlbox' }); }
       const mk = L.marker([d.lat, d.lon], { icon: droneIcon(age > 30e3 ? cssv('--muted') : tooHigh(d) ? cssv('--warn') : blue), zIndexOffset: 500 }).addTo(layers);
-      tip(mk, `${esc(droneName(d))}${isFinite(d.h) ? ' · ' + Math.round(d.h) + ' m' : ''}${age > 30e3 ? ' · ' + shortAgo(age) : ''}`, 'ml', 'right', [14, 0]);
+      mk.bindTooltip(droneLabel(d, age), { permanent: true, direction: 'right', offset: [16, 0], className: 'drlbl' + (cam ? ' dji' : '') });
     }
+    if (map && map.gl) glDrones(map, live, map.is3D && map.is3D());
   } else {
     for (const d of A.drones.values()) {
       const age = Date.now() - d.at; if (age > 3 * 60e3) continue;
@@ -1180,10 +1191,52 @@ function drawDrones() {
     }
   }
 }
+/* sektor, nad którym jest dron (do pokrycia z kamery) */
+const droneSector = (d) => [...A.sectors.values()].find((s) => s.points && s.points.length > 2 && ptInPoly(d.lat, d.lon, s.points));
+function ptInPoly(lat, lon, pts) { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const a = pts[i], b = pts[j]; if ((a.lat > lat) !== (b.lat > lat) && lon < ((b.lon - a.lon) * (lat - a.lat)) / (b.lat - a.lat) + a.lon) c = !c; } return c; }
+const covMemo = new Map();
 function droneItem(d) {
   const age = Date.now() - d.seen, warnH = tooHigh(d);
-  return `<div class="ditem ${age > 30e3 ? 'warn' : ''}"><div class="col"><b>${esc(droneName(d))}</b><span class="s">${isFinite(d.h) ? Math.round(d.h) + ' m nad startem' : 'wys. —'}${isFinite(d.spd) ? ' · ' + d.spd.toFixed(1).replace('.', ',') + ' m/s' : ''} · ${shortAgo(age)}${d.rssi != null ? ' · ' + d.rssi + ' dBm' : ''}${warnH ? ' · <b class="warn">> 120 m</b>' : ''}</span></div><span class="dot" style="background:var(--blue)"></span></div>`;
+  if (hasCam(d)) {
+    const sec = droneSector(d); let pct = null;
+    if (sec) { const k = d.mac + ':' + sec.no, m = covMemo.get(k); if (m && Date.now() - m.t < 3000 && m.n === (d.cov || []).length) pct = m.p; else { pct = coverPct(d, sec.points); covMemo.set(k, { t: Date.now(), n: (d.cov || []).length, p: pct }); } }
+    return `<div class="ditem ${age > 30e3 ? 'warn' : ''}"><div class="col"><b>${esc(droneName(d))}${d.model ? ' · ' + esc(d.model) : ''}</b><span class="s">▽ ${Math.round(d.agl)} m nad terenem${isFinite(d.alt) ? ' · ▲ ' + Math.round(d.alt) + ' m n.p.m.' : ''} · ${isFinite(d.spd) ? d.spd.toFixed(1).replace('.', ',') + ' m/s' : ''}</span>`
+      + `<span class="s">bateria ${isFinite(d.bat) ? Math.round(d.bat) + '%' : '—'} · kamera ${d.cam === 'ir' ? 'termowizja' : 'dzienna'} ${Math.round(d.gp)}° / ${Math.round((d.gy + 360) % 360)}°${d.dock ? ' · ' + esc(d.dock) : ''}</span>`
+      + (sec ? `<span class="s">pokrycie kamerą ${esc(secName(sec.no))}: <b style="color:#22d3ee">${pct}%</b></span>` : '') + `</div><span class="dot" style="background:#22d3ee"></span></div>`;
+  }
+  return `<div class="ditem ${age > 30e3 ? 'warn' : ''}"><div class="col"><b>${esc(droneName(d))}</b><span class="s">${isFinite(d.h) ? Math.round(d.h) + ' m nad startem' : 'wys. —'}${isFinite(d.spd) ? ' · ' + d.spd.toFixed(1).replace('.', ',') + ' m/s' : ''} · ${shortAgo(age)}${d.rssi != null ? ' · ' + d.rssi + ' dBm' : ''}${warnH ? ' · <b class="warn">> 120 m</b>' : ''}</span><span class="s" style="color:var(--muted)">Remote ID — bez kamery i baterii</span></div><span class="dot" style="background:var(--blue)"></span></div>`;
 }
+/* ---------- okno obrazu z kamery drona (dowódca): klik w obraz → punkt na mapie ----------
+ * Obraz prawdziwy przyjdzie z serwera bazy (wideo DJI → MediaMTX); w demo i bez serwera jest poglądowy (dronview.drawCam). */
+let camT = null;
+function camDrone() { return [...DR.list.values()].find((d) => hasCam(d) && Date.now() - d.seen < 15e3 && (!camState.mac || d.mac === camState.mac)); }
+function camTick() {
+  const d = camDrone(), mapEl = document.querySelector('.dmap #map, #map');
+  let box = document.getElementById('drCam');
+  if (!me.isCmd || !d || camState.closed || !mapEl || !mapEl.parentElement || innerWidth < 900) { if (box) box.remove(); return; }
+  if (!box || box.parentElement !== mapEl.parentElement) {
+    if (box) box.remove();
+    box = document.createElement('div'); box.id = 'drCam';
+    box.innerHTML = '<div class="h"><span class="live">NA ŻYWO</span><span class="tt"></span><button aria-label="Zamknij obraz z kamery">✕</button></div><canvas width="340" height="191"></canvas><div class="box"></div><div class="hint">Punkt ciepła — kliknij, żeby oznaczyć na mapie</div><div class="ft"></div>';
+    mapEl.parentElement.appendChild(box);
+    box.querySelector('button').onclick = () => { camState.closed = true; box.remove(); };
+    box.querySelector('canvas').onclick = (e) => {
+      const c = e.currentTarget, r = c.getBoundingClientRect(), dd = camDrone(); if (!dd) return;
+      const x = ((e.clientX - r.left) / r.width) * c.width, y = ((e.clientY - r.top) / r.height) * c.height;
+      const near = camState.hot && Math.hypot(camState.hot.x - x, camState.hot.y - y) < 28;
+      const g = near ? [camState.hot.lat, camState.hot.lon] : groundAt(dd, (x / c.width) * 2 - 1, 1 - (y / c.height) * 2); if (!g) return;
+      pointSheet(null, { lat: g[0], lon: g[1], kind: 7, name: near ? 'Ciepło' : 'Z kamery', note: `z kamery ${droneName(dd)} ${hms(Date.now())}` });
+    };
+  }
+  const cv = box.querySelector('canvas');
+  camState.hot = drawCam(cv, d, camState.heat, A.action ? { lat: A.action.baseLat, lon: A.action.baseLon } : null);
+  box.querySelector('.tt').textContent = `${droneName(d)} · ${d.cam === 'ir' ? 'termowizja' : 'kamera'} · ${Math.round(d.gp)}°`;
+  box.querySelector('.ft').textContent = 'Obraz poglądowy — wideo z drona przyjdzie przez serwer bazy';
+  const hb = box.querySelector('.box'), hi = box.querySelector('.hint'), h = camState.hot;
+  hb.style.display = hi.style.display = h ? 'block' : 'none';
+  if (h) { const k = cv.clientWidth / cv.width; hb.style.left = (h.x * k - 17) + 'px'; hb.style.top = (cv.offsetTop + h.y * k - 17) + 'px'; }
+}
+function camLoop() { if (camT) return; camT = setInterval(() => { try { camTick(); } catch (e) { console.warn('[kamera]', e); } }, 500); }
 /* przekazywanie pozycji drona do ratowników (radio + internet), co minutę */
 setInterval(() => { if (!me.isCmd || !A.action || !store.get('droneRelay', false)) return; activeDrones(30e3).forEach((d, i) => setTimeout(() => sendDrone(d).catch(() => {}), i * 2000)); }, 60e3);
 function trackArrows(ll, col) {
@@ -5178,6 +5231,7 @@ rcfg.on('change', () => { if (me.isCmd ? dtab === 'ustawienia' : screen === 'ust
 let drT = 0;
 let drSig = '';
 drones.on('change', () => { if (Date.now() - drT > 1000) { drT = Date.now(); if (dtab === 'ustawienia' && me.isCmd) { const sig = DR.state + ':' + activeDrones(5 * 60e3).map((d) => d.id || d.sn || '').join(','); if (sig !== drSig) { drSig = sig; render(setForce()); } } else render(); } });   // w ustawieniach: tylko gdy zmienił się stan odbiornika albo lista dronów
+camLoop();   // okno obrazu z kamery drona (gdy dron ma kamerę)
 saria.on('plan', (v) => toast(`SARIA: nowa wersja planu (${v})`, 5000));
 saria.on('change', () => { if (me.isCmd && ['wywiad', 'ustawienia', 'mapa', 'sektory'].includes(dtab)) render(dtab === 'ustawienia' && setForce()); });
 /* adres leśny przy meldunkach, znaleziskach i SOS — dowódca liczy go u siebie z pozycji, radiem nie idzie nic więcej (8.12.2026) */

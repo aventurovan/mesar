@@ -1,4 +1,4 @@
-"""DEMO z samouczkiem (demo.<domena>, lokalnie ?tour): cały scenariusz 7:30 przyspieszony ×6 (ok. 1,5 min).
+"""DEMO z samouczkiem (demo.<domena>, lokalnie ?tour): cały scenariusz 8:10 przyspieszony ×6 (ok. 1,5 min).
 Sprawdza: brak błędów, każdy element, który klika kursor, istnieje, akcja/sektory/zespoły/gość/archiwum, plansza końcowa,
 zablokowane kliknięcia widza i komunikat na telefonie. Zrzuty: out/demo_*.png"""
 import http.server, threading, functools, os
@@ -26,7 +26,8 @@ with sync_playwright() as p:
     # po tytułach okienka samouczka (czas zależy od szybkości komputera)
     shots = {'saria': 'Dane z SARIA', 'pogoda': 'Warunki pogodowe', 'mapa': 'Zestaw „Woda”', 'las': 'Zestaw „Las”', 'odczyt': 'Odczyt wydzielenia leśnego',
              'teren': 'Teren i sektory', 'zespoly': 'Goście przez kod QR', 'ekran': 'Ekran sztabu', 'status': 'Status ratownika', 'jasny': 'Styl jasny',
-             'szukanie': 'Pokrycie', 'cele': 'Cele z SARIA', 'wiadomosc': 'Wiadomość do wszystkich — radiem', 'czat': 'Czat — przez internet', 'apel': 'Apel',
+             'szukanie': 'Pokrycie', 'cele': 'Cele z SARIA', 'wiadomosc': 'Wiadomość do wszystkich — radiem', 'czat': 'Czat — przez internet', 'dron_rid': 'Dron z Remote ID', 'dron_dji': 'Dron DJI przez serwer bazy',
+             'dron_cieplo': 'Punkt ciepła w obrazie z kamery', 'dron_3d': 'Lot drona w 3D', 'apel': 'Apel',
              'kontakt': 'Brak kontaktu', 'sos': 'SOS', 'raport': 'Raport z sektora', 'ponowne': 'S-01 do ponownego przeszukania', 'odnaleziony': 'ODNALEZIONY',
              'odtwarzanie': 'Odtwarzanie akcji', 'raporthtml': 'Raport z akcji'}
     lake = []
@@ -50,6 +51,8 @@ with sync_playwright() as p:
             assert q("!!(A.action && A.action.baseLat)")
         if name == 'raport':
             pass
+        if name == 'apel':   # po rozdziale „Dron”: punkt z obrazu kamery zapisany i wysłany
+            assert q("[...A.points.values()].some((p) => p.kind === 7)"), 'brak punktu z kamery drona'
         if name == 'odnaleziony':
             chat = c.evaluate("import('./js/chat.js').then((C) => C.messages().map((m) => m.f + '>' + m.to))")
             assert len(chat) >= 3 and '0>t1' in chat and '14>cmd' in chat, chat

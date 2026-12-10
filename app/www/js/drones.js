@@ -1,8 +1,11 @@
 /* MeSAR — drony (BSP) z odbiornika Remote ID na ESP32 (firmware/rid_esp32).
  * Laptop (Chrome): ESP przez USB (Web Serial). Tablet/telefon: ESP przez Bluetooth (Nordic UART, nazwa „MeSAR-RID”).
  * Odbiornik wysyła linie JSON: {"t":"rid","mac":…,"id":…,"lat":…,"lon":…,"alt":…,"h":…,"spd":…,"dir":…,"plat":…,"plon":…,"rssi":…,"src":…}
- * Dowódca może co minutę przekazywać pozycję drona ratownikom (ramka DRON przez radio i internet — sar.js). */
+ * Dowódca może co minutę przekazywać pozycję drona ratownikom (ramka DRON przez radio i internet — sar.js).
+ * Pełna telemetria (DJI Cloud API przez serwer bazy; dziś tylko w demo) przychodzi tą samą linią z "src":"dji" i polami:
+ *   bat (%), agl (m nad terenem), gp / gy (gimbal: pochylenie i obrót, °), hfov / vfov (pole widzenia, °), cam ("ir" | "wide"), model, dock. */
 import { Emitter, store } from './util.js';
+import { addCover } from './dronview.js';
 
 export const drones = new Emitter(); // zdarzenia: change
 export const DR = { state: 'off', via: null, err: null, list: new Map(), hb: null, name: '' }; // list: mac → dron
@@ -28,6 +31,9 @@ export function onLine(line) {
   let d = DR.list.get(m.mac);
   if (!d) { d = { mac: m.mac, no: nextNo++, track: [] }; DR.list.set(m.mac, d); }
   Object.assign(d, { id: m.id || d.id, op: m.op || d.op, lat: m.lat, lon: m.lon, alt: m.alt, h: m.h, spd: m.spd, vs: m.vs, dir: m.dir, rssi: m.rssi, src: m.src, seen: Date.now() });
+  for (const k of ['bat', 'agl', 'gp', 'gy', 'hfov', 'vfov']) d[k] = isFinite(m[k]) ? +m[k] : undefined;
+  for (const k of ['cam', 'model', 'dock']) d[k] = typeof m[k] === 'string' ? m[k].slice(0, 40) : undefined;
+  addCover(d);
   if (isFinite(m.plat) && isFinite(m.plon)) { d.plat = m.plat; d.plon = m.plon; }
   const last = d.track[d.track.length - 1];
   if (!last || Math.abs(last[0] - m.lat) + Math.abs(last[1] - m.lon) > 0.00004) d.track.push([m.lat, m.lon, Date.now()]);
