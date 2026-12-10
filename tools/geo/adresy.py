@@ -2,7 +2,8 @@
 """MeSAR — punkty adresowe PRG (GUGiK) całej Polski do wyszukiwarki bez internetu (10.12.2026).
 
 Czyta pliki SHP/GML z paczki PRG (np. PRG_PunktyAdresowe_POLSKA.shp, układ PUWG 1992) przez ogr2ogr (przeliczenie na WGS84),
-rozpoznaje pola miejscowości, ulicy i numeru po nazwach (GUGiK zmieniał strukturę — nazwy pól wypisuje do logu) i tnie na kafle:
+rozpoznaje pola miejscowości, ulicy i numeru po nazwach (GUGiK zmieniał strukturę — nazwy pól wypisuje do logu;
+stan 12.2026: ID_IIP, NUMER_PORZ, KOD_POCZT, DATA_NAD, NAZWA_ULC, ID_ULIC, NAZWA_GMI, TERYT_GMI, NAZWA_MSC, ID_SIMC) i tnie na kafle:
   out/adr/adr_<x>_<y>.json.gz = {"v":1,"m":[miejscowości],"u":[ulice],"a":[[i_miejsc, i_ulicy|-1, "numer", lon·1e5, lat·1e5], …]}
   out/adr/adr.json.gz         = {"v":1,"grid":10,"cells":[…],"count":…,"date":…,"source":"PRG (GUGiK)"}
 Pliki trafiają do R2 pod osm/ (ta sama trasa serwera co obiekty OSM: /tiles/osm/<nazwa>.json) i na Dysk Google.
@@ -40,8 +41,8 @@ def main():
     for path in sorted(files):
         names, info = fields(path)
         print('plik', path, '\n  pola:', ', '.join(names), flush=True)
-        f_m = pick(names, [r'^MIEJSCOWOSC$', r'MIEJSC.*NAZW', r'^MIEJSC', r'MIEJSC'], avoid=[r'ID', r'IIP', r'SIMC', r'TERYT'])
-        f_u = pick(names, [r'^ULICA$', r'ULIC.*NAZW', r'^ULIC', r'ULIC'], avoid=[r'ID', r'IIP', r'ULIC_TERYT', r'SYM'])
+        f_m = pick(names, [r'^NAZWA_MSC', r'^MIEJSCOWOSC$', r'MIEJSC.*NAZW', r'^MIEJSC', r'MIEJSC', r'MSC'], avoid=[r'ID', r'IIP', r'SIMC', r'TERYT'])
+        f_u = pick(names, [r'^NAZWA_UL', r'^ULICA$', r'ULIC.*NAZW', r'^ULIC', r'ULIC', r'ULC'], avoid=[r'ID', r'IIP', r'ULIC_TERYT', r'SYM'])
         f_n = pick(names, [r'^NUMER$', r'NUMER_?PORZ', r'NR_?PORZ', r'^NUMER', r'NUMER'], avoid=[r'ID', r'KOD'])
         print(f'  miejscowość={f_m} ulica={f_u} numer={f_n}', flush=True)
         if not f_m or not f_n:
