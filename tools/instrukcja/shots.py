@@ -57,60 +57,78 @@ def close_sheet(page):
     if page.locator('#sheet [data-x]').count(): page.locator('#sheet [data-x]').first.click(); page.wait_for_timeout(300)
 
 
+def go(c, tab):
+    """Zakładka górnego menu albo panel z lewej szyny mapy (mapa, sektory, znaleziska, pokrycie, cele, teren)."""
+    c.evaluate("t => { const e = [...document.querySelectorAll('[data-go]')].find(x => (x.dataset.go === t || x.dataset.go === '@' + t) && x.offsetParent); if (e) e.click(); }", tab)
+    c.wait_for_timeout(700)
+
+
+def tool(c, mt):
+    c.locator(f'[data-mt="{mt}"]').first.click(); c.wait_for_timeout(300)
+
+
+def tap(c, fx, fy):
+    box = c.locator('#map').bounding_box(); c.mouse.click(box['x'] + box['width'] * fx, box['y'] + box['height'] * fy)
+
+
 def dowodca(b):
-    ctx = b.new_context(viewport={'width': 1180, 'height': 820}, device_scale_factor=1.5, locale='pl-PL', timezone_id='Europe/Warsaw')
+    ctx = b.new_context(viewport={'width': 1920, 'height': 1080}, device_scale_factor=1, locale='pl-PL', timezone_id='Europe/Warsaw')
     c = ctx.new_page(); c.add_init_script(init(0, 'ustawienia'))
     c.on('dialog', lambda d: d.accept('Pan Jan') if d.type == 'prompt' else d.accept())
-    c.goto(f'http://127.0.0.1:{PORT}/index.html'); c.wait_for_timeout(800)
-    t0 = time.time(); c.click('#fullDemoBtn'); c.wait_for_timeout(9000)
+    c.goto(f'http://127.0.0.1:{PORT}/index.html'); c.wait_for_timeout(1500)
+    t0 = time.time()
+    c.evaluate("(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()")
+    c.wait_for_timeout(9000)
     at = lambda s: c.wait_for_timeout(max(0, int((t0 + s - time.time()) * 1000)))
 
-    shot(c, 'd-mapa')
-    c.click('[data-go=wywiad]'); shot(c, 'd-wywiad')
-    at(26); c.click('[data-go=zespoly]'); c.wait_for_timeout(600); shot(c, 'd-zespoly')
-    step('lokalizator', lambda: (c.click('[data-ext=lok]'), c.click('#locNew'), c.wait_for_selector('#sheet', timeout=5000)))
+    shot(c, 'd-mapa', wait=4000)
+    go(c, 'wywiad'); shot(c, 'd-wywiad', wait=2500)
+    at(26); go(c, 'zespoly'); shot(c, 'd-zespoly')
+    step('lokalizator', lambda: (c.click('[data-ext=lok]'), c.wait_for_timeout(400), c.click('#locNew'), c.wait_for_selector('#sheet', timeout=5000)))
     shot(c, 'd-lokalizator-link', '#sheet .sheetbox', wait=600); close_sheet(c)
-    step('goscie', lambda: c.get_by_text('Pokaż QR', exact=True).click()); shot(c, 'd-goscie-qr', '#sheet .sheetbox', wait=700); close_sheet(c)
-    c.click('.dtabs [data-go=sektory]'); shot(c, 'd-sektory')
+    step('goscie', lambda: (c.click('[data-ext=gos]'), c.wait_for_timeout(400), c.click('#gQr'))); shot(c, 'd-goscie-qr', '#sheet .sheetbox', wait=700); close_sheet(c)
+    go(c, 'mapa'); go(c, 'sektory'); shot(c, 'd-sektory', wait=2500)
     def zad():
-        c.click('.dtabs [data-go=zadania]'); c.wait_for_timeout(500)
+        go(c, 'zadania'); c.wait_for_timeout(500)
         c.click('[data-tdue="120"]'); c.fill('#tGoal', 'brzegi jeziora i ścieżka'); c.click('#tSend'); c.wait_for_timeout(3500)
     step('zadania', zad); shot(c, 'd-zadania')
     at(60)
     def trop():
-        c.click('.dtabs [data-go=znaleziska]'); c.wait_for_timeout(800)
-        c.click('#tropBtn'); c.wait_for_timeout(300)
-        box = c.locator('#map').bounding_box(); c.mouse.click(box['x'] + box['width'] * 0.62, box['y'] + box['height'] * 0.38)
+        go(c, 'mapa'); go(c, 'znaleziska'); tool(c, 'znaleziska:tropBtn'); tap(c, 0.62, 0.38)
         c.wait_for_selector('#sheet', timeout=5000)
     step('trop', trop); shot(c, 'd-trop-nowy', '#sheet .sheetbox', wait=500)
     def trop2():
         if c.locator('#sheet textarea, #sheet input[type=text]').count(): c.locator('#sheet textarea, #sheet input[type=text]').first.fill('Starszy pan w czerwonej kurtce szedł w górę doliny')
         c.click('#trSave'); c.wait_for_timeout(800); c.locator('[data-csel]').first.click(); c.wait_for_timeout(400)
-    step('trop zapis', trop2); shot(c, 'd-tropy')
-    at(82); c.click('.dtabs [data-go=mapa]'); c.wait_for_timeout(500); shot(c, 'd-alarm-sos')
-    step('lokalizator2', lambda: (c.click('.dtabs [data-go=zespoly]'), c.wait_for_timeout(500), c.locator('[data-loc]').first.click(), c.wait_for_selector('#sheet', timeout=5000)))
+    step('trop zapis', trop2); shot(c, 'd-tropy', wait=2000)
+    at(82); go(c, 'mapa'); shot(c, 'd-alarm-sos', wait=2000)
+    step('lokalizator2', lambda: (go(c, 'zespoly'), c.click('[data-ext=lok]'), c.wait_for_timeout(400), c.locator('[data-loc]').first.click(), c.wait_for_selector('#sheet', timeout=5000)))
     shot(c, 'd-lokalizator', '#sheet .sheetbox', wait=600); close_sheet(c)
     at(100)
-    c.click('.dtabs [data-go=pokrycie]'); shot(c, 'd-pokrycie')
-    c.click('.dtabs [data-go=warunki]'); shot(c, 'd-warunki', wait=3500)
-    c.click('.dtabs [data-go=mapa]'); c.wait_for_timeout(600)
-    step('warstwy', lambda: (c.click('[data-layers]'), c.wait_for_selector('#sheet', timeout=5000)))
-    shot(c, 'd-warstwy', '#sheet .sheetbox', wait=500); close_sheet(c)
+    go(c, 'mapa'); go(c, 'pokrycie'); shot(c, 'd-pokrycie', wait=2500)
+    go(c, 'teren'); shot(c, 'd-teren', wait=4000)
+    go(c, 'warunki'); shot(c, 'd-warunki', wait=3500)
+    go(c, 'dziennik'); shot(c, 'd-dziennik', wait=1200)
+    go(c, 'lacznosc'); shot(c, 'd-lacznosc', wait=1200)
+    go(c, 'pulpit'); shot(c, 'd-pulpit', wait=2500)
+    go(c, 'akcje'); shot(c, 'd-akcje', wait=1200)
+    go(c, 'mapa'); go(c, 'mapa')
+    step('czat', lambda: (c.locator('[data-chat]').first.click(), c.wait_for_timeout(800)))
+    shot(c, 'd-czat', wait=600)
+    step('czat zamknij', lambda: c.keyboard.press('Escape')); c.wait_for_timeout(400); go(c, 'mapa')
+    step('warstwy', lambda: (c.locator('[data-layers]').first.click(), c.wait_for_timeout(900)))
+    shot(c, 'd-warstwy', wait=800)
+    step('warstwy zamknij', lambda: (c.keyboard.press('Escape'), close_sheet(c), c.locator('[data-layers]').first.click() if c.locator('.lypanel, .lyp').count() else None)); go(c, 'mapa')
+    step('legenda', lambda: (c.locator('[data-ms="leg"]').first.click(), c.wait_for_timeout(700))); shot(c, 'd-legenda', wait=500)
+    step('legenda zamknij', lambda: c.locator('[data-ms="leg"]').first.click())
     def punkt():
-        c.click('#ptBtn'); c.wait_for_timeout(300)
-        box = c.locator('#map').bounding_box(); c.mouse.click(box['x'] + box['width'] * 0.45, box['y'] + box['height'] * 0.6)
-        c.wait_for_selector('#sheet', timeout=5000)
+        tool(c, 'mapa:ptBtn'); tap(c, 0.72, 0.78); c.wait_for_selector('#sheet', timeout=5000)
     step('punkt', punkt); shot(c, 'd-punkt', '#sheet .sheetbox', wait=500); close_sheet(c)
     def osm():
-        c.click('#osmBtn'); c.wait_for_selector('#sheet', timeout=5000); c.wait_for_timeout(400)
+        tool(c, 'mapa:osmBtn'); c.wait_for_selector('#sheet', timeout=5000); c.wait_for_timeout(400)
     step('osm', osm); shot(c, 'd-osm', '#sheet .sheetbox', wait=500)
-    def osm2():
-        c.click('#osmGet'); c.wait_for_timeout(6000); close_sheet(c)
-    step('osm pobierz', osm2); shot(c, 'd-osm-mapa', wait=2500)
-    def osmbase():
-        c.click('[data-layers]'); c.wait_for_selector('#sheet', timeout=5000); c.click('#sheet [data-base="osmm"]'); c.wait_for_timeout(500); close_sheet(c)
-    step('podkład OSM', osmbase); shot(c, 'd-mapa-osm-noc', wait=3000)
-    step('dzień', lambda: c.locator('[data-themetg]').first.click()); shot(c, 'd-mapa-osm-dzien', wait=3000)
+    step('osm pobierz', lambda: (c.click('#osmGet'), c.wait_for_timeout(6000), close_sheet(c))); shot(c, 'd-osm-mapa', wait=2500)
+    go(c, 'ustawienia'); shot(c, 'd-ustawienia', wait=1000)
     ctx.close()
 
 
@@ -137,6 +155,9 @@ def ratownik(b):
     step('raport', lambda: (r.locator('[data-debrief]').first.click(), r.wait_for_selector('#sheet', timeout=5000)))
     shot(r, 'r-raport-sektor', wait=400); close_sheet(r)
     step('prowadz', lambda: r.click('[data-go=punkt]')); shot(r, 'r-prowadz', wait=600)
+    step('wiadomosci', lambda: r.click('[data-go=wiad]')); shot(r, 'r-wiadomosci', wait=600)
+    step('czat', lambda: (r.click('[data-go=mapa]'), r.wait_for_timeout(500), r.locator('[data-chat]').first.click(), r.wait_for_timeout(800))); shot(r, 'r-czat', wait=500)
+    step('czat zamknij', lambda: (r.keyboard.press('Escape'), close_sheet(r)))
     step('ustawienia', lambda: (r.locator('.tabbar [data-go], nav [data-go]').last.click(), r.wait_for_timeout(400), r.get_by_text('USTAWIENIA', exact=True).click())); shot(r, 'r-ustawienia', wait=500)
     at(64); step('mapa2', lambda: r.click('[data-go=mapa]')); shot(r, 'r-apel', wait=800)
     def sos():
@@ -184,11 +205,11 @@ def kontrola_cele(b):
 
 
 with sync_playwright() as p:
-    b = p.chromium.launch()
+    b = p.chromium.launch(args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
     if ONLY in ('', 'dowodca'): dowodca(b)
     if ONLY in ('', 'ratownik'): ratownik(b)
-    if ONLY in ('', 'kontrola'): kontrola(b)
-    if ONLY in ('', 'kontrola', 'cele'): kontrola_cele(b)
+    if ONLY == 'kontrola': kontrola(b)
+    if ONLY in ('kontrola', 'cele'): kontrola_cele(b)
     b.close()
 srv.shutdown()
 print('zrzuty:', len(made), ' '.join(made))
