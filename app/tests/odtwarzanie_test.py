@@ -9,7 +9,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(); errs = []
     c = b.new_page(viewport={'width': 1920, 'height': 945}); c.on('pageerror', lambda e: errs.append(str(e)))
     c.add_init_script("if(!sessionStorage.getItem('x')){sessionStorage.setItem('x','1');localStorage.clear(); localStorage.setItem('mesar.roleChosen','true'); localStorage.setItem('mesar.myId','0'); localStorage.setItem('mesar.dtab','\"ustawienia\"');}")
-    c.goto('http://127.0.0.1:8773/index.html'); c.wait_for_timeout(600); c.click('#fullDemoBtn'); c.wait_for_timeout(40000)
+    c.goto('http://127.0.0.1:8773/index.html'); c.wait_for_timeout(600); c.evaluate("(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()"); c.wait_for_timeout(40000)
     c.click('[data-go$=mapa]'); c.wait_for_timeout(800)
     c.click('#tlBtn'); c.click('.tlplay'); c.wait_for_selector('#rpBar')
     t0 = c.inner_text('#rpTime')

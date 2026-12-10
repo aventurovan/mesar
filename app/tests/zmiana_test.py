@@ -9,7 +9,7 @@ INIT = "if(!sessionStorage.getItem('x')){sessionStorage.setItem('x','1');localSt
 with sync_playwright() as p:
     b = p.chromium.launch(); errs = []
     c = b.new_context(viewport={'width': 1920, 'height': 945}, accept_downloads=True).new_page(); c.on('pageerror', lambda e: errs.append(str(e)))
-    c.add_init_script(INIT); c.goto('http://127.0.0.1:8774/index.html'); c.wait_for_timeout(600); c.click('#fullDemoBtn'); c.wait_for_timeout(20000)
+    c.add_init_script(INIT); c.goto('http://127.0.0.1:8774/index.html'); c.wait_for_timeout(600); c.evaluate("(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()"); c.wait_for_timeout(20000)
     c.click('[data-go$=mapa]'); c.wait_for_timeout(600); c.click('[data-handover]'); c.wait_for_selector('#hoText')
     c.fill('#hoNote', 'Rodzina dzwoni o 18:00'); c.wait_for_timeout(200)
     t = c.inner_text('#hoText'); assert 'ZESPOŁY' in t and 'STP-01' in t and 'Rodzina dzwoni' in t, t[:300]

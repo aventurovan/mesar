@@ -21,7 +21,7 @@ with sync_playwright() as p:
     warn = []; c.on('console', lambda m: warn.append(m.text) if 'mapa wektorowa' in m.text or 'Error' in m.text else None)
     c.route('**/tiles/bdot/**', bdot); c.route('**/terrarium/**', dem); c.route('**/font/**', lambda r: r.fulfill(status=404, body=''))
     c.add_init_script(INIT); c.goto('http://127.0.0.1:8831/index.html'); c.wait_for_timeout(600)
-    c.click('#fullDemoBtn'); c.wait_for_timeout(8000)
+    c.evaluate("(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()"); c.wait_for_timeout(8000)
     c.evaluate("import('./js/maps.js').then((m) => { m.setMapCfg({ ...m.mapCfg(), base: 'bdot' }); })"); c.wait_for_timeout(300)
     c.click('.dhead [data-go=ustawienia]'); c.wait_for_timeout(500); c.click('[data-go="@mapa"]')
     c.wait_for_function('!!window.maplibregl && !!document.querySelector(".leaflet-gl-layer, .maplibregl-canvas")', timeout=20000)

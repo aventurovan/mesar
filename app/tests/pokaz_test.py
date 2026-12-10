@@ -13,7 +13,7 @@ with sync_playwright() as p:
     c.on('dialog', lambda d: d.accept())
     c.add_init_script("if(!sessionStorage.getItem('x')){sessionStorage.setItem('x','1');localStorage.clear(); localStorage.setItem('mesar.roleChosen','true'); localStorage.setItem('mesar.myId','0'); localStorage.setItem('mesar.dtab','\"ustawienia\"');}")
     c.goto('http://127.0.0.1:8861/index.html'); c.wait_for_timeout(700)
-    c.click('#showBtn'); c.wait_for_timeout(1500)
+    c.evaluate("(document.querySelector('#showBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#showBtn'))).click()"); c.wait_for_timeout(1500)
     for btn in c.locator('#confirm button, .confbox button').all():
         if 'Tak' in btn.inner_text() or 'Dalej' in btn.inner_text() or 'OK' in btn.inner_text(): btn.click(); break
     c.wait_for_timeout(12000)

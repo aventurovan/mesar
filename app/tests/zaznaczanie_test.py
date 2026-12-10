@@ -15,7 +15,7 @@ with sync_playwright() as p:
     c.on('pageerror', lambda e: errs.append(str(e))); c.on('dialog', lambda d: (sysdlg.append(d.message), d.accept()))
     c.route(re.compile(r'.*(tile|WMS|wms|terrarium|MapServer|tiles/).*'), lambda r: r.fulfill(status=204))
     c.add_init_script((INIT.replace("localStorage.clear();", "localStorage.clear(); localStorage.setItem('mesar.glMap','true');") if os.environ.get('GL') else INIT) + "; window.__mesarRealDialog = true;"); c.goto('http://127.0.0.1:8844/index.html'); c.wait_for_timeout(800)
-    c.click('#fullDemoBtn'); c.wait_for_timeout(9000)
+    c.evaluate("(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()"); c.wait_for_timeout(9000)
     c.click('[data-go="@mapa"]'); c.wait_for_timeout(1200)
     nos = c.evaluate("import('./js/sar.js').then(({ A }) => [...A.sectors.keys()].sort((a,b)=>a-b))")
     assert len(nos) >= 2, nos

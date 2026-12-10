@@ -22,7 +22,7 @@ with sync_playwright() as p:
     # format współrzędnych
     c.click('[data-setcat=mapy]'); c.wait_for_timeout(200); c.click('[data-cfmt="mgrs"]'); c.wait_for_timeout(300)
     assert c.evaluate("localStorage.getItem('mesar.coordFmt')") == '"mgrs"'
-    c.click('[data-setcat=radio]'); c.click('#fullDemoBtn'); c.wait_for_timeout(8000)
+    c.evaluate("(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()"); c.wait_for_timeout(8000)
     c.click('.dtabs [data-go=wywiad]'); c.wait_for_timeout(600)
     assert c.inner_text('#lkpHint').startswith('34U '), c.inner_text('#lkpHint')
     c.fill('#lkpQ', '34U CA 54000 16000'); c.click('#lkpGo'); c.wait_for_timeout(400)

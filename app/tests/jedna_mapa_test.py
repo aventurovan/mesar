@@ -13,7 +13,7 @@ with sync_playwright() as p:
     c.on('dialog', lambda d: d.accept())
     c.add_init_script(INIT)
     c.goto('http://127.0.0.1:8791/index.html'); c.wait_for_timeout(600)
-    c.click('#fullDemoBtn'); c.wait_for_timeout(9000)
+    c.evaluate("(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()"); c.wait_for_timeout(9000)
     tabs = c.evaluate("[...document.querySelectorAll('.dtabs [data-go]')].map((b) => b.dataset.go)")
     assert '@mapa' in tabs and not {'sektory', 'znaleziska', 'pokrycie'} & set(tabs), tabs
     c.click('.dtabs [data-go="@mapa"]'); c.wait_for_timeout(800)

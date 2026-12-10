@@ -14,7 +14,7 @@ with sync_playwright() as p:
     c.on('pageerror', lambda e: errs.append(str(e))); c.on('dialog', lambda d: d.accept())
     c.route(re.compile(r'.*(tile|WMS|wms|terrarium|MapServer|tiles/).*'), lambda r: r.fulfill(status=204))
     c.add_init_script(INIT); c.goto('http://127.0.0.1:8843/index.html'); c.wait_for_timeout(800)
-    c.click('#fullDemoBtn'); c.wait_for_timeout(9000)
+    c.evaluate("(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()"); c.wait_for_timeout(9000)
     # --- szybkie menu sektora ---
     c.click('[data-go="@mapa"]'); c.wait_for_timeout(1200)
     ok = c.evaluate("""import('./js/sar.js').then(({ A }) => { const s = [...A.sectors.values()][0]; return s ? [s.no, s.points.reduce((a,p)=>a+p.lat,0)/s.points.length, s.points.reduce((a,p)=>a+p.lon,0)/s.points.length] : null; })""")

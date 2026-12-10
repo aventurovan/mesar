@@ -26,7 +26,7 @@ with sync_playwright() as p:
     c.route('**/tiles/cop/**', lambda r: (cop.append(r.request.url), r.fulfill(status=200, body=PNG, headers={'content-type': 'image/png', 'access-control-allow-origin': '*'})))
     c.add_init_script(INIT)
     c.goto('http://127.0.0.1:8823/index.html'); c.wait_for_timeout(600)
-    c.click('#fullDemoBtn'); c.wait_for_timeout(9000)
+    c.evaluate("(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()"); c.wait_for_timeout(9000)
     # 2. szacunek czasu pracy przy sektorach
     c.click('.rail [data-go=sektory]'); c.wait_for_timeout(4000)
     txt = c.locator('#side').inner_text()

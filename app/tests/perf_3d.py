@@ -14,7 +14,7 @@ with sync_playwright() as p:
     c.on('pageerror', lambda e: errs.append(str(e) + ' ' + (e.stack or '')[:600]))
     c.route(re.compile(r'.*(tile|WMS|wms|terrarium|MapServer|tiles/).*'), lambda r: r.fulfill(status=204))
     c.add_init_script(INIT); c.goto('http://127.0.0.1:8845/index.html'); c.wait_for_timeout(800)
-    c.click('#fullDemoBtn'); c.wait_for_timeout(9000)
+    c.evaluate("(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()"); c.wait_for_timeout(9000)
     c.click('[data-go="@mapa"]'); c.wait_for_timeout(1500)
     c.evaluate("window.mesarMap.set3D(true)"); c.wait_for_timeout(2500)
     cdp = c.context.new_cdp_session(c); cdp.send('Performance.enable')

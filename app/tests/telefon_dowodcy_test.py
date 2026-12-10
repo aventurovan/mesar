@@ -11,7 +11,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(); errs = []
     c = b.new_page(viewport={'width': 390, 'height': 844}); c.on('pageerror', lambda e: errs.append(str(e))); c.on('dialog', lambda d: d.accept())
     c.add_init_script(INIT + ";localStorage.setItem('mesar.deskView','true');"); c.goto('http://127.0.0.1:8835/index.html'); c.wait_for_timeout(800)
-    c.click('#fullDemoBtn'); c.wait_for_timeout(8000)
+    c.evaluate("(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()"); c.wait_for_timeout(8000)
     c.locator('[data-go="@mapa"]').first.click(); c.wait_for_timeout(1200)
     c.add_style_tag(content='#toast{display:none!important}')
     vis = lambda sel: c.locator(sel).first.is_visible() if c.locator(sel).count() else False

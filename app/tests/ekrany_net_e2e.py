@@ -20,7 +20,7 @@ with sync_playwright() as p:
         f"localStorage.setItem('mesar.authApi', JSON.stringify('{API}/auth')); localStorage.setItem('mesar.authToken', JSON.stringify('{TK}')); localStorage.setItem('mesar.netUrl', JSON.stringify('ws://127.0.0.1:8788'));" +
         f"localStorage.setItem('mesar.account', JSON.stringify({json.dumps(user)})); localStorage.setItem('mesar.roleChosen','true'); localStorage.setItem('mesar.myId','0'); localStorage.setItem('mesar.dtab','\"ustawienia\"');}}")
     cmd.goto('http://127.0.0.1:8783/index.html'); cmd.wait_for_timeout(1500)
-    cmd.click('#fullDemoBtn'); cmd.wait_for_timeout(8000)
+    cmd.evaluate("(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()"); cmd.wait_for_timeout(8000)
     cmd.click('[data-go=zespoly]'); cmd.wait_for_timeout(800)
     # ekran w wozie: parowanie kodem
     sctx = b.new_context(viewport={'width': 1920, 'height': 1080}); scr = sctx.new_page(); scr.on('pageerror', lambda e: errs.append('ekran ' + str(e)))

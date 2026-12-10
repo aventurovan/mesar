@@ -17,7 +17,7 @@ def page(br, gl, cfg):
     c.on('pageerror', lambda e: errs.append(str(e))); c.on('dialog', lambda d: d.accept())
     c.route(re.compile(r'.*(tile|WMS|wms|terrarium|MapServer|tiles/).*'), lambda r: r.fulfill(status=200, body=PNG, headers={'content-type': 'image/png', 'access-control-allow-origin': '*'}))
     c.add_init_script(init); c.goto('http://127.0.0.1:8841/index.html'); c.wait_for_timeout(800)
-    c.click('#fullDemoBtn'); c.wait_for_timeout(7000)
+    c.evaluate("(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()"); c.wait_for_timeout(7000)
     return c, errs
 
 with sync_playwright() as p:

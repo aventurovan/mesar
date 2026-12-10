@@ -22,7 +22,7 @@ with sync_playwright() as p:
     c.screenshot(path=f'{OUT}/pomiar_pow.png')
     c.click('#measX')
     c.click('[data-go=ustawienia]') if c.locator('.dhead [data-go=ustawienia]').count() == 0 else c.click('.dhead [data-go=ustawienia]')
-    c.wait_for_timeout(500); c.click('#fullDemoBtn'); c.wait_for_timeout(9000)
+    c.wait_for_timeout(500); c.evaluate("(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()"); c.wait_for_timeout(9000)
     # zespoły → karta ekranów
     c.click('[data-go=zespoly]'); c.wait_for_timeout(16000)
     assert c.locator('[data-ext=ekr]').count() == 1
@@ -55,7 +55,7 @@ with sync_playwright() as p:
     e.keyboard.press('1'); e.wait_for_selector('.tile.sos', timeout=5000); e.screenshot(path=f'{OUT}/ekran_tablica_sos.png')
     # koniec demo → ekran pokazuje koniec
     c.click('[data-go=ustawienia]') if c.locator('.dhead [data-go=ustawienia]').count() == 0 else c.click('.dhead [data-go=ustawienia]')
-    c.wait_for_timeout(400); c.click('#fullDemoBtn'); c.wait_for_timeout(3000)
+    c.wait_for_timeout(400); c.evaluate("(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()"); c.wait_for_timeout(3000)
     assert ('zakończona' in e.inner_text('#root').lower()) or ('brak aktywnej akcji' in e.inner_text('#root').lower()), e.inner_text('#root')[:200]
     assert not [x for x in errs if 'leaflet_pos' not in x], errs
     b.close()

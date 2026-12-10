@@ -27,7 +27,7 @@ with sync_playwright() as p:
     c = br.new_page(viewport={'width': 1440, 'height': 880}); c.on('pageerror', lambda e: errs.append('cmd ' + str(e))); c.on('dialog', lambda d: d.accept())
     c.route(re.compile(r'.*(tile|WMS|wms|terrarium|MapServer|tiles/).*'), route)
     c.add_init_script(INIT.replace("localStorage.clear();", "localStorage.clear(); localStorage.setItem('mesar.channel', JSON.stringify({name:'MeSAR-x', secret:'" + KEY + "'}));"))
-    c.goto('http://127.0.0.1:8843/index.html'); c.wait_for_timeout(600); c.click('#fullDemoBtn'); c.wait_for_timeout(7000)
+    c.goto('http://127.0.0.1:8843/index.html'); c.wait_for_timeout(600); c.evaluate("(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()"); c.wait_for_timeout(7000)
     c.click('[data-go=zespoly]'); c.wait_for_timeout(800); c.click('[data-ext=pak]'); c.wait_for_timeout(600)
     t = c.inner_text('body').lower(); assert 'paczka misji — przed wyjściem' in t and 'nie ma klucza kanału' in t, t[:400]
     assert c.locator('.card:has-text("Paczka misji — przed") svg').count() >= 1

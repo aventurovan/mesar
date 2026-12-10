@@ -9,7 +9,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(); errs = []
     c = b.new_page(viewport={'width': 1920, 'height': 945}); c.on('pageerror', lambda e: errs.append(str(e)))
     c.add_init_script("if(!sessionStorage.getItem('x')){sessionStorage.setItem('x','1');localStorage.clear(); localStorage.setItem('mesar.roleChosen','true'); localStorage.setItem('mesar.myId','0'); localStorage.setItem('mesar.dtab','\"ustawienia\"');}")
-    c.goto('http://127.0.0.1:8787/index.html'); c.wait_for_timeout(600); c.click('#fullDemoBtn'); c.wait_for_timeout(12000)
+    c.goto('http://127.0.0.1:8787/index.html'); c.wait_for_timeout(600); c.evaluate("(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()"); c.wait_for_timeout(12000)
     dtab = lambda: c.evaluate("JSON.parse(localStorage.getItem('mesar.dtab'))")
     c.keyboard.press('g'); c.keyboard.press('z'); c.wait_for_timeout(400); assert dtab() == 'zespoly', dtab()
     c.keyboard.press('g'); c.keyboard.press('l'); c.wait_for_timeout(400); assert dtab() == 'lacznosc', dtab()

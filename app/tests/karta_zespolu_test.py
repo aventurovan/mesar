@@ -11,7 +11,7 @@ with sync_playwright() as p:
     c = b.new_page(viewport={'width': 1440, 'height': 860}); c.on('pageerror', lambda e: errs.append(str(e)))
     c.add_init_script(INIT)
     c.goto('http://127.0.0.1:8793/index.html'); c.wait_for_timeout(600)
-    c.click('#fullDemoBtn'); c.wait_for_timeout(9000)
+    c.evaluate("(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()"); c.wait_for_timeout(9000)
     html = c.evaluate("""async () => { const s = await import('./js/sar.js'); const e = await import('./js/export.js');
       const t = [...s.A.teams.values()].find((x) => s.teamSectors(x.no).length) || [...s.A.teams.values()][0]; let out = '';
       const orig = URL.createObjectURL; URL.createObjectURL = (b) => { b.text().then((x) => { window.__card = x; }); return orig(b); };

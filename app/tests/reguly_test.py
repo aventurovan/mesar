@@ -12,7 +12,7 @@ with sync_playwright() as p:
     c = b.new_page(viewport={'width': 1440, 'height': 860}); c.on('pageerror', lambda e: errs.append(str(e))); c.on('dialog', lambda d: d.accept())
     c.add_init_script(INIT)
     c.goto('http://127.0.0.1:8801/index.html'); c.wait_for_timeout(600)
-    c.click('#fullDemoBtn'); c.wait_for_timeout(9000)
+    c.evaluate("(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()"); c.wait_for_timeout(9000)
     c.click('.dhead [data-go=ustawienia]'); c.wait_for_timeout(900)
     c.click('[data-setcat=akcja]'); c.wait_for_timeout(300)
     assert c.locator('.setpane:not([hidden])').count() == 1 and not c.locator('#rcCard').is_visible()   # zakładki: widać tylko wybraną kategorię

@@ -11,7 +11,7 @@ with sync_playwright() as p:
     r.route('**/*tile*', lambda x: x.fulfill(status=204))
     r.add_init_script("if(!sessionStorage.getItem('x')){sessionStorage.setItem('x','1');localStorage.clear(); localStorage.setItem('mesar.roleChosen','true'); localStorage.setItem('mesar.myId','37'); localStorage.setItem('mesar.screen','\"start\"');}")
     r.goto('http://127.0.0.1:8873/index.html'); r.wait_for_timeout(600)
-    r.click('#fullDemoBtn'); r.wait_for_selector('#joinBtn',timeout=8000); r.click('#joinBtn')
+    r.evaluate("(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()"); r.wait_for_selector('#joinBtn',timeout=8000); r.click('#joinBtn')
     r.wait_for_function("(localStorage.getItem('mesar.myApproval') || '').includes('4821')", timeout=25000); r.wait_for_timeout(3000)
     r.add_style_tag(content='#toast{display:none!important}')
     q = lambda js: r.evaluate("import('./js/sar.js').then((M) => { const { A, me } = M; return " + js + "; })")

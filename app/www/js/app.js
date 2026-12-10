@@ -1703,10 +1703,12 @@ function settingsBody() {
       ${S.connected ? regionBox() : ''}
       ${S.connected ? '<button class="btn small" id="discBtn">Rozłącz</button>' : `<div class="row">${me.isCmd && ble.serialAvailable() ? '<button class="btn acc grow" id="usbBtn">Połącz przez USB</button>' : ''}<button class="btn ${me.isCmd && ble.serialAvailable() ? '' : 'acc'} grow" id="connBtn">${ble.native ? 'Szukaj radia' : 'Bluetooth'}</button></div>`}
       ${scanList.map((d) => `<button class="item" data-dev="${esc(d.id)}"><b>${esc(d.name || d.id)}</b></button>`).join('')}
+    </div>
+    <div class="card"><div class="sec">Demo i pokaz</div>
       <div class="row"><button class="btn small grow ${demo.full ? '' : 'acc'}" id="fullDemoBtn">${demo.full ? 'Zakończ demo akcji' : 'Demo akcji — ćwiczenie ze wszystkim'}</button>${demo.full ? '' : `<button class="btn small grow" id="demoBtn">${demo.on ? 'Wyłącz demo' : 'Tryb demo (bez radia)'}</button>`}</div>
+      <div class="t12 muted">Demo akcji działa tylko w tym urządzeniu: symulowani ratownicy, zespoły, sektory, zgłoszenia do zatwierdzenia, znaleziska, dron, SOS, raport z sektora, goście. Nic nie idzie radiem ani internetem.</div>
       ${me.isCmd ? `<button class="btn small ${show.on ? '' : 'acc'}" id="showBtn" style="width:100%">${show.on ? 'Zakończ pokaz' : 'POKAZ 10 min — symulowani ratownicy + prawdziwe radio'}</button>
       <div class="t12 muted">Pokaz: akcja idzie normalnie radiem (prawdziwy ratownik z radiem dołącza i dostaje sektor), a obok niej 6 symulowanych ratowników w trzech kierunkach, dron, znaleziska, SOS i odnalezienie — tylko na tym ekranie, bez zajmowania eteru.</div>` : ''}
-      <div class="t12 muted">Demo akcji działa tylko w tym urządzeniu: symulowani ratownicy, zespoły, sektory, zgłoszenia do zatwierdzenia, znaleziska, dron, SOS, raport z sektora, goście. Nic nie idzie radiem ani internetem.</div>
     </div>
     ${radioCfgCard()}
     <div class="card"><div class="sec">Aplikacja</div><div class="t13">Wersja <b>${esc(APP_VERSION)}</b>${APP_BUILT ? ` <span class="muted">· ${esc(APP_BUILT)}</span>` : ''}${S.dev?.version ? ` · radio fw <b>${esc(S.dev.version)}</b>` : ''}</div></div>
@@ -1836,7 +1838,7 @@ setTimeout(() => dlog('snap', { start: 1, ...diagHeader() }), 3000);
 const SET_CATS = [
   ['radio', 'Radio i łączność', ['Radio', 'Ustawienia radia', 'Przekaźnik bazy', 'Łącze internetowe', 'Kanał akcji', 'Odbiornik dronów']],
   ['jedn', 'Jednostka i konto', ['Konto', 'Kim jestem', 'Remiza']],
-  ['akcja', 'Akcja i alarmy', ['Reguły akcji', 'Powiadomienia i ekran', 'Czuwak', 'Pozycja', 'Przekazanie zmiany']],
+  ['akcja', 'Akcja i alarmy', ['Reguły akcji', 'Demo i pokaz', 'Powiadomienia i ekran', 'Czuwak', 'Pozycja', 'Przekazanie zmiany']],
   ['mapy', 'Mapy', ['Mapy', 'Własne warstwy', 'Format współrzędnych']],
   ['integ', 'SARIA i integracje', ['SARIA']],
   ['app', 'Aplikacja i wygląd', ['Wygląd', 'Dziennik diagnostyczny']],
@@ -2191,8 +2193,7 @@ function scrWywiad() {
         <div class="t12 muted">Dane osobowe usuwane po zamknięciu akcji. Do radiów idzie tylko punkt bazowy${wyw.lkp ? ' (ostatnie znane miejsce)' : ' (pozycja bazy)'} i numer akcji.</div>
         ${leftoversBox()}
         <button class="btn acc big" id="startBtn" style="font-size:17px">Utwórz akcję i wyślij do zespołów</button>
-        <button class="btn small" id="fullDemoBtn">albo: Demo akcji — przećwicz obsługę bez radia</button>
-        <button class="btn small" id="showBtn">albo: POKAZ 10 min — z prawdziwym radiem (dla gości)</button>`}
+        <div class="t12 muted">Demo akcji i pokaz: Ustawienia → Akcja i alarmy.</div>`}
     </div>${sariaCard()}</div>`;
 }
 /* ---------- plan z SARIA (strefy-okręgi, klin, punkty, zadania) ---------- */

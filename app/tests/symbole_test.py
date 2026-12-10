@@ -17,7 +17,7 @@ with sync_playwright() as p:
       const f = { type: P.T.REPORT, id: 5, seq: 7, lat: 49.81, lon: 19.01, code: P.REPORT.FOUND, ref: (2 << 6) | 3, text: '' };
       const d = P.decode(P.encode(f, base), base); return [d.ref >> 6, d.ref & 63, P.TEAM_TYPE.length, P.TEAM_TYPE[8], P.FOUND_LETTER.join('')]; }""")
     assert r == [2, 3, 11, 'Tyraliera', '!PNZ'], r
-    c.click('#fullDemoBtn'); c.wait_for_timeout(9000)
+    c.evaluate("(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()"); c.wait_for_timeout(9000)
     c.click('.dtabs [data-go="@mapa"]'); c.wait_for_timeout(1200)
     assert c.locator('.mkteam svg').count() >= 3, 'brak znaczników zespołów'
     assert c.locator('.mkpill').count() >= 3 and '%' in c.locator('.mkpill').first.inner_text()

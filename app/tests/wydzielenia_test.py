@@ -44,7 +44,7 @@ with sync_playwright() as p:
     c.route('**/bdot/*/*/*.pbf', tiles); c.route('**/utm/wms**', pansa); c.route('**/*tile*', lambda x: x.fulfill(status=204))
     c.add_init_script(INIT)
     c.goto('http://127.0.0.1:8811/index.html'); c.wait_for_timeout(600)
-    c.click('#fullDemoBtn'); c.wait_for_timeout(9000)
+    c.evaluate("(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()"); c.wait_for_timeout(9000)
     c.click('.dtabs [data-go="@mapa"]'); c.click('.rail [data-go=mapa]'); c.wait_for_timeout(1200)
     c.add_style_tag(content='#toast{display:none!important}')
     # 1. moduł: punkt w młodniku
@@ -88,7 +88,7 @@ with sync_playwright() as p:
     r.route('**/bdot/*/*/*.pbf', tiles); r.route('**/*tile*', lambda x: x.fulfill(status=204))
     r.add_init_script("if(!sessionStorage.getItem('x')){sessionStorage.setItem('x','1');localStorage.clear(); localStorage.setItem('mesar.roleChosen','true'); localStorage.setItem('mesar.myId','37'); localStorage.setItem('mesar.screen','\"start\"');}")
     r.goto('http://127.0.0.1:8811/index.html'); r.wait_for_timeout(600)
-    r.click('#fullDemoBtn'); r.wait_for_selector('#joinBtn', timeout=8000); r.click('#joinBtn'); r.wait_for_timeout(2500)
+    r.evaluate("(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()"); r.wait_for_selector('#joinBtn', timeout=8000); r.click('#joinBtn'); r.wait_for_timeout(2500)
     r.evaluate(f"import('./js/sar.js').then((M) => {{ setInterval(() => {{ M.pos.lat = {YOUNG[0]}; M.pos.lon = {YOUNG[1]}; M.pos.acc = 5; }}, 200); }})")
     r.wait_for_timeout(16500)
     bar = r.locator('#lasBar').inner_text(); assert 'JESTEŚ W' in bar and '197d · Nadl. Bielsko' in bar and 'młodnik, buk 14 lat' in bar, bar

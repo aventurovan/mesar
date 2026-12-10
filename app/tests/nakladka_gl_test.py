@@ -18,7 +18,7 @@ with sync_playwright() as p:
     c.route(re.compile(r'.*(tile|WMS|wms|terrarium|MapServer|tiles/).*'), lambda r: r.fulfill(status=200, body=DEMPNG if re.search(r'terrarium|/tiles/nmt/', r.request.url) else PNG, headers={'content-type': 'image/png', 'access-control-allow-origin': '*'}))
     c.add_init_script(INIT); c.goto('http://127.0.0.1:8833/index.html'); c.wait_for_timeout(800)
     assert c.evaluate('!!window.maplibregl'), 'MapLibre nie wczytany'
-    c.click('#fullDemoBtn'); c.wait_for_timeout(9000)
+    c.evaluate("(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()"); c.wait_for_timeout(9000)
     c.on('console', lambda m: errs.append('console '+m.type+' '+m.text[:300]) if m.type in ('error','warning') else None)
     c.click('.dhead [data-go="@mapa"]'); c.wait_for_timeout(800)
     c.click('.rail [data-go=teren]'); c.wait_for_timeout(1500)

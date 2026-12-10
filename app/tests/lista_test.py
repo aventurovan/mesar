@@ -10,7 +10,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(); errs = []
     c = b.new_page(viewport={'width': 1600, 'height': 900}); c.on('pageerror', lambda e: errs.append(str(e)))
     c.add_init_script(INIT); c.goto('http://127.0.0.1:8812/index.html'); c.wait_for_timeout(600)
-    c.click('#fullDemoBtn'); c.wait_for_timeout(9000); c.click('.dtabs [data-go=zespoly]'); c.wait_for_timeout(800)
+    c.evaluate("(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()"); c.wait_for_timeout(9000); c.click('.dtabs [data-go=zespoly]'); c.wait_for_timeout(800)
     r = c.evaluate("() => { const s = [...document.querySelectorAll('#app select')].filter((x) => x.offsetParent)[0]; if (!s) return 'brak'; s.focus(); return new Promise((res) => setTimeout(() => res(s.isConnected ? 'ok' : 'zniknęła'), 7000)); }")
     assert r == 'ok', r
     # ustawienia w trakcie demo nie migają: strona nie jest przebudowywana przy każdym pakiecie

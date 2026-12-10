@@ -264,7 +264,7 @@ Alarmy „Zagrożenie terenu”, „Bez ruchu” i „Czas pracy przekroczony”
 
 ## Demo akcji (ćwiczenie w jednym urządzeniu)
 
-Ustawienia → **Demo akcji — ćwiczenie ze wszystkim** (u dowódcy także w Wywiadzie, u ratownika na ekranie startowym). Nic nie idzie radiem ani internetem; łącze internetowe jest wyłączone na czas demo. „Zakończ demo akcji” czyści stan demo w urządzeniu.
+Ustawienia → **Akcja i alarmy** → karta „Demo i pokaz” → **Demo akcji — ćwiczenie ze wszystkim** (od 10.12.2026 tylko tam u dowódcy — przyciski demo i pokazu zniknęły z Wywiadu; u ratownika także na ekranie startowym). Tam też „Tryb demo (bez radia)” i „POKAZ 10 min”. Nic nie idzie radiem ani internetem; łącze internetowe jest wyłączone na czas demo. „Zakończ demo akcji” czyści stan demo w urządzeniu.
 
 - **Dowódca:** akcja „DEMO — ćwiczenie Beskidy” z wywiadem (demencja, kręgi ISRID), punkty Sztab/Dom/Szałas, 6 ratowników w dwóch zespołach i sektorach, dron. Po ok. 7 s trzech ratowników jest zatwierdzonych, reszta czeka w Zespołach; po ok. 20 s zgłaszają się dwaj nowi bez zespołu. Dalej: znaleziska (ok. 10–55 s), dwóch gości (jeden czeka na zatwierdzenie, drugi wysyła znalezisko ok. 50 s), SOS od Jeża (ok. 75 s, odwołanie ok. 140 s), raport z sektora S-01 (ok. 95 s), brak kontaktu z Wilkiem (po 2 min).
 - **Ratownik:** dowódca ogłasza akcję → „Dołącz” → zatwierdzenie z kodem 4821 (ok. 12 s), zespół, sektor, karta zadania, punkty, wiadomość do wszystkich (ok. 35 s), apel (ok. 60 s).

@@ -14,7 +14,7 @@ with sync_playwright() as p:
     c = b.new_page(viewport={'width': 1600, 'height': 950}); c.on('pageerror', lambda e: errs.append(str(e))); c.on('dialog', lambda d: d.accept())
     c.add_init_script(INIT)
     c.goto('http://127.0.0.1:8804/index.html'); c.wait_for_timeout(600)
-    c.click('#fullDemoBtn'); c.wait_for_timeout(9000)
+    c.evaluate("(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()"); c.wait_for_timeout(9000)
     c.click('.dtabs [data-go=pulpit]'); c.wait_for_timeout(1200)
     assert c.locator('.dtabs [data-go=pulpit].on').count() == 1
     k0 = kinds(c); assert k0[:3] == ['liczniki', 'minimapa', 'zespoly'] and len(k0) == 8, k0

@@ -15,7 +15,7 @@ with sync_playwright() as p:
     c.on('pageerror', lambda e: errs.append(str(e) + ' ' + (e.stack or '')[:600]))
     c.route(re.compile(r'.*(tile|WMS|wms|terrarium|MapServer|tiles/).*'), lambda r: r.fulfill(status=204))
     c.add_init_script(INIT); c.goto('http://127.0.0.1:8851/index.html'); c.wait_for_timeout(800)
-    c.click('#fullDemoBtn'); c.wait_for_timeout(9000)
+    c.evaluate("(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()"); c.wait_for_timeout(9000)
     c.click('[data-go="@mapa"]'); c.wait_for_timeout(1500)
     c.click('[data-go="lacznosc"]'); c.wait_for_timeout(800)
     assert c.query_selector('#pingAll') and c.query_selector('[data-ping]') and c.query_selector('[data-beat="2"].acc'), 'brak przycisków'
