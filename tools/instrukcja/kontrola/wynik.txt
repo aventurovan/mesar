@@ -1,3 +1,1 @@
 zrzuty: 40 d-mapa d-dron d-wywiad d-zespoly d-lokalizator-link d-goscie-qr d-sektory d-zadania d-trop-nowy d-tropy d-alarm-sos d-lokalizator d-pokrycie d-teren d-warunki d-dziennik d-lacznosc d-pulpit d-akcje d-czat d-warstwy d-legenda d-punkt d-osm d-osm-mapa d-ustawienia r-start r-czeka r-mapa r-znalezisko r-meldunki r-potwierdz r-meldunek-ack r-raport-sektor r-prowadz r-wiadomosci r-czat r-ustawienia r-apel r-sos
-PROBLEMY I UWAGI:
-  sos: 'NoneType' object is not subscriptable
