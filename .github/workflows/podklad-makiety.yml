@@ -7,6 +7,7 @@ on:
       size: { description: 'szerokość x wysokość w px', default: '1920x1080' }
       wms: { description: 'adres WMS', default: 'https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/StandardResolution' }
       layers: { description: 'warstwy', default: 'Raster' }
+permissions: { contents: write }
 jobs:
   pobierz:
     runs-on: ubuntu-latest
@@ -20,3 +21,7 @@ jobs:
           file out/*; ls -la out
       - uses: actions/upload-artifact@v4
         with: { name: podklad, path: out }
+      - name: Na gałąź podklady (do pobrania przez git)
+        run: |
+          cd out && git init -q -b podklady && git add . && git -c user.name=mesar-bot -c user.email=bot@mesar.pl commit -qm "podkład ${{ inputs.bbox }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" podklady
