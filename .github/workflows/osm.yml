@@ -38,10 +38,8 @@ jobs:
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
-      - name: Wyciąg OSM Polski z Geofabrik
-        run: |
-          curl -fsSL --retry 6 --retry-all-errors --retry-delay 15 -C - -o poland.osm.pbf https://download.geofabrik.de/europe/poland-latest.osm.pbf
-          ls -la poland.osm.pbf
+      - name: Wyciąg OSM Polski (Geofabrik, zapasowo openstreetmap.fr)
+        run: tools/osm/pobierz_polske.sh poland.osm.pbf
       - run: pip install --quiet osmium
       - name: Budowa (${{ matrix.zestaw }})
         run: |

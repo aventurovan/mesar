@@ -24,9 +24,7 @@ jobs:
       - name: Miejsce na dysku zadania
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
       - name: Wyciąg OSM Polski
-        run: |
-          mkdir -p v && curl -fsSL --retry 6 --retry-all-errors --retry-delay 15 -o v/poland.osm.pbf https://download.geofabrik.de/europe/poland-latest.osm.pbf
-          ls -la v
+        run: mkdir -p v && tools/osm/pobierz_polske.sh v/poland.osm.pbf
       - name: Budowa grafu Valhalla
         run: |
           docker run --rm -v "$PWD/v:/data" ghcr.io/valhalla/valhalla:latest bash -c '
