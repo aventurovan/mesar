@@ -4389,8 +4389,11 @@ async function stopShowUI() {
   if (!await askConfirm('Zakończyć pokaz? Akcja zostanie zakończona (radio ratownika też ją zamknie).')) return;
   stopShow();
   if (A.action) { await archiveNow({ ended: true, isDemo: true, lkp: wyw.lkp, coverage }).catch(() => {}); await endAction().catch(() => {}); }
+  clearWyw();   // dane „Pana Jana” z pokazu nie zostają w Wywiadzie (10.12.2026)
   updTransport(); $('showBar')?.remove(); toast('Pokaz zakończony', 2500); render(true);
 }
+/* wywiad po zakończeniu akcji: dane osoby i nazwa akcji usunięte, profil zostaje */
+function clearWyw() { for (const k of Object.keys(wyw)) if (k !== 'profile') delete wyw[k]; store.set('wywiad', wyw); }
 /* pasek prowadzącego: czas, co się teraz dzieje, co za chwilę */
 function showBarTick() {
   if (!show.on) { $('showBar')?.remove(); return; }
@@ -4406,7 +4409,7 @@ async function stopFullDemo() {
   if (guestsOn()) await closeGuests().catch(() => {});
   await endScreens().catch(() => {});
   clearChat();
-  resetLocal(); stopDemo(); updTransport(); startNet(channelCfg().secret);
+  resetLocal(); stopDemo(); clearWyw(); updTransport(); startNet(channelCfg().secret);
   toast('Demo zakończone', 2500); render(true);
 }
 let lastPin = '';
@@ -5028,7 +5031,7 @@ function bind() {
       if (me.isCmd && guestsOn()) await closeGuests().catch(() => {});
       if (me.isCmd) await endScreens().catch(() => {});
       clearChat();
-      if (me.isCmd) { for (const k of Object.keys(wyw)) if (k !== 'profile') delete wyw[k]; store.set('wywiad', wyw); render(true); }
+      if (me.isCmd) { clearWyw(); render(true); }
     });
   };
   if ($('actRename')) $('actRename').onclick = () => act(async () => {
@@ -5233,6 +5236,8 @@ sar.on('pending', (id) => { if (!me.isCmd) return; toast(`Zgłoszenie do akcji: 
 render(true);
 if (needLogin()) loginScreen(); else { if (ACC.web && ACC.user && !canCommand()) store.set('roleChosen', true); roleChooser(); }
 setTimeout(() => packFromHash(), 900);
+/* pozostałość po pokazie zakończonym przed 10.12.2026 (wywiad nie był czyszczony) */
+if (!A.action && !show.on && !demo.full && /\((POKAZ|DEMO)\)/.test(wyw.kto || "")) clearWyw();
 /* dowódca: adresy PRG i nazwy okolicy remizy i bieżącej akcji zapisują się z wyprzedzeniem (wyszukiwarka bez internetu) */
 if (me.isCmd && !window.MESAR_TOUR) setTimeout(() => { prefetchGeo(unitBase()); if (A.action) prefetchGeo({ lat: A.action.baseLat, lon: A.action.baseLon }); }, 8000);
 /* DEMO z samouczkiem (demo.<domena>): bez radia i internetu, sterowanie przejmuje tour.js (index.html czyści dane przy starcie) */

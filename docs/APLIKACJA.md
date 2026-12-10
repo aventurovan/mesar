@@ -262,6 +262,9 @@ W nowej mapie kliknięcie w pustą mapę (wydzielenie leśne, strefy PANSA) koń
 
 Alarmy „Zagrożenie terenu”, „Bez ruchu” i „Czas pracy przekroczony” pokazywały się na pasku alarmów z błędnym tekstem „Sektor S-<nr ratownika>: po czasie powrotu <godzina>”. Teraz pasek i powiadomienie pokazują właściwy opis alarmu (zapisywany przy zgłoszeniu alarmu).
 
+## Wywiad po pokazie i demo (10.12.2026)
+Zakończenie pokazu („Zakończ” na pasku pokazu) i demo akcji czyści Wywiad tak samo jak zwykłe zakończenie akcji: dane osoby („Pan Jan (POKAZ)” / „(DEMO)”), rysopis i nazwa akcji znikają, profil zostaje. Pozostałość po pokazie sprzed poprawki czyści się przy starcie aplikacji. Test: `wywiad_po_pokazie_test.py`.
+
 ## Demo akcji (ćwiczenie w jednym urządzeniu)
 
 Ustawienia → **Akcja i alarmy** → karta „Demo i pokaz” → **Demo akcji — ćwiczenie ze wszystkim** (od 10.12.2026 tylko tam u dowódcy — przyciski demo i pokazu zniknęły z Wywiadu; u ratownika także na ekranie startowym). Tam też „Tryb demo (bez radia)” i „POKAZ 10 min”. Nic nie idzie radiem ani internetem; łącze internetowe jest wyłączone na czas demo. „Zakończ demo akcji” czyści stan demo w urządzeniu.
