@@ -54,7 +54,7 @@ jobs:
       - name: Wgranie do R2 (spis na końcu)
         run: |
           case "${{ matrix.zestaw }}" in obiekty) L=manifest.json.gz ;; drogi) L=drogi.json.gz ;; nazwy) L=nazwy.json.gz ;; esac
-          tools/r2/put_many.sh out/osm osm $L 12
+          tools/r2/put_many.sh out/osm osm $L 8
       - name: Dysk Google (jedno archiwum na zestaw — dla serwera bazy)
         if: env.GDRIVE_REFRESH_TOKEN != ''
         run: |

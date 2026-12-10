@@ -33,7 +33,7 @@ jobs:
       - name: Kafle adresów
         run: python3 tools/geo/adresy.py --src prg --out out/adr && rm -rf prg && du -sh out/adr
       - name: Wgranie do R2 (spis na końcu)
-        run: tools/r2/put_many.sh out/adr osm adr.json.gz 12
+        run: tools/r2/put_many.sh out/adr osm adr.json.gz 8
       - name: Dysk Google
         if: env.GDRIVE_REFRESH_TOKEN != ''
         run: |
