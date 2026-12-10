@@ -81,11 +81,11 @@ def dowodca(b):
     c.wait_for_timeout(9000)
     at = lambda s: c.wait_for_timeout(max(0, int((t0 + s - time.time()) * 1000)))
 
-    shot(c, 'd-mapa', wait=4000)
+    shot(c, 'd-mapa', wait=10000)
     def dron():
         go(c, 'mapa'); c.wait_for_selector('#drCam canvas', timeout=20000)
-        c.evaluate("import('./js/drones.js').then((M) => { const d = M.DR.list.get('D1D0C3M4TD01'), m = window.mesarMap; if (d && m) m.setView([d.lat, d.lon], 16); })")
-    step('dron', dron); shot(c, 'd-dron', wait=3500)
+        c.evaluate("import('./js/drones.js').then((M) => { const d = M.DR.list.get('D1D0C3M4TD01'), m = window.mesarMap; if (d && m) m.setView([d.lat, d.lon], 17); })"); c.wait_for_timeout(1500)
+    step('dron', dron); shot(c, 'd-dron', wait=7000)
     step('dron zamknij', lambda: c.click('#drCam button'))
     go(c, 'wywiad'); shot(c, 'd-wywiad', wait=2500)
     at(26); go(c, 'zespoly'); shot(c, 'd-zespoly')
