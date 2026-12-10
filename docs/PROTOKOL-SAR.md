@@ -48,17 +48,32 @@ Filtr działa na kodzie regionu i hashu kanału w nagłówku, bez odszyfrowywani
 
 ## 2. Założenia warstwy SAR
 
-- Ramki są binarne, w treści wiadomości kanałowej MeshCore (preferowany typ GRP_DATA; jeśli companion go nie wystawia przez BLE, dopisujemy w firmware).
-- MeshCore dodaje własny znacznik czasu (4 B) i szyfruje blokami 16 B. Zwykłe ramki trzymamy **≤ 27 B** (dwa bloki).
+- Ramki są binarne. **Od 10.12.2026 (firmware 0.13.0) idą w eterze jako GRP_DATA kanału akcji** — bez base64 i bez nazwy nadawcy (rozdz. 2.1). Wcześniej jechały jako tekst kanału „Nadawca: §” + base64url.
+- GRP_DATA: MeshCore dodaje typ danych (2 B) i długość (1 B), **bez znacznika czasu**, i szyfruje blokami 16 B. Ramki do 29 B mieszczą się w dwóch blokach.
 - Współrzędne: **przesunięcie od punktu bazowego akcji**, 3 B na oś, rozdzielczość 0,00001° (~1 m), zakres ±0,83° (~90 km).
 - ID w sieci akcji: **0 = dowódca/wóz, 1–250 = ratownicy, 255 = wszyscy** (protokół 0.2). Ratownik losuje numer sam i go pamięta. Gdy usłyszy PRZEDSTAWIENIE ze swoim numerem i innym znacznikiem urządzenia, losuje nowy.
 - Zespoły: dowolna liczba (1–250), skład wysyła dowódca ramką ZESPÓŁ. Sektor przydziela się **zespołowi**.
+
+### 2.1 Transport GRP_DATA (10.12.2026)
+
+- **Typ danych MeshCore: FF50–FF5F** (zakres testowy FF00–FFFF; kanał akcji jest prywatny, więc zbieżność numeru z inną aplikacją niczego nie psuje). Odbiorca przyjmuje cały zakres.
+- **Numer próby 0–63:** GRP_DATA nie ma znacznika czasu, a szyfr MeshCore nie ma losowego elementu — ponowienie tej samej ramki (meldunek 3×, SOS co 2 min do odwołania, zadanie) byłoby bajt w bajt takie samo, a repeatery pamiętają 160 ostatnich pakietów bez limitu czasu i odrzuciłyby je jako duplikat. Dlatego nadawca liczy, ile razy wysłał tę samą ramkę (10 min od ostatniego nadania), i wpisuje numer próby: **bity 0–3 → dolne 4 bity typu danych, bity 4–5 → bity 6–7 bajtu typu ramki** (typy ramek kończą się na 0x3F). Odbiorca zeruje oba miejsca — kolejne próby to dla niego ta sama ramka (deduplikacja po nadawcy i seq). Ta sama ramka powtórzy się w eterze bajt w bajt dopiero po 64 próbach (SOS co 2 min: po ok. 2 h).
+- **Wewnątrz aplikacji ramka dalej jest tekstem „§” + base64url** (internet, most wozu, dziennik, zmienna radia `sar_frame`). Zamiana tylko na styku z radiem: `session.js` (CMD 62 `CMD_SEND_CHANNEL_DATA` / RESP 27 `CHANNEL_DATA_RECV`), w firmware `SarCore::send` / `SarCore::onChannelData`.
+- Firmware i aplikacja nadal **odbierają** dawny tekst „§…” (np. z telefonu ze starą aplikacją), ale wysyłają już tylko GRP_DATA. Przełącznika nie ma (decyzja 10.12.2026) — wszystkie radia muszą mieć firmware 0.13.0+, a telefony nową aplikację.
+- Repeatery sieci Południe (zwykły firmware MeshCore) przekazują GRP_DATA tak samo jak tekst: przekazywanie floodu nie zależy od rodzaju pakietu, działają te same limity (`flood.max`, region/scope). Repeater MeSAR (RAK) rozpoznaje kanał akcji po hashu kanału dla GRP_TXT i GRP_DATA.
+
+| Ramka | Bajty w eterze: tekst → GRP_DATA (nazwa radia ok. 10 znaków) |
+|---|---|
+| POZYCJA (17 B) | 55 → 39 (ok. −22% czasu nadawania) |
+| MELDUNEK (27 B) | 71 → 39 (ok. −32%) |
+| SEKTOR, 10 rogów (47 B) | 87 → 71 (ok. −15%) |
+| ACK / PONG | 39 → 23 (ok. −25%) |
 
 ### Nagłówek (4 B, każda ramka)
 
 | Bajt | Pole | Opis |
 |---|---|---|
-| 0 | typ | kod ramki |
+| 0 | typ | kod ramki (bity 0–5); w eterze bity 6–7 = część numeru próby (rozdz. 2.1) |
 | 1 | id | nadawca 0–6 |
 | 2–3 | seq | licznik ramek nadawcy (uint16) |
 

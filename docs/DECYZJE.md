@@ -84,6 +84,12 @@ Wspólne:
 - **Tropy** — u dowódcy zbiorcza oś czasu: znaleziska ratowników + świadkowie, kamery, pies wpisane przez dowódcę.
 - „Ślady stóp” zostają jako rodzaj znaleziska.
 
+## Transport ramek: GRP_DATA (10.12.2026)
+- Ramki SAR idą przez radio jako **GRP_DATA** kanału akcji (typ danych FF50–FF5F, zakres testowy MeshCore) zamiast tekstu „§” + base64url. Powód: krótsze pakiety (POZYCJA −22%, MELDUNEK −32% czasu nadawania), mniejsza zajętość kanału SF6/SF9. Pomysł z cotygodniowego przeglądu nowości SAR.
+- **Bez przełącznika** — od razu wszystko na nowo (Paweł, 10.12.2026): aplikacja i firmware companion 0.13.0 wysyłają tylko GRP_DATA; odbiór dawnego tekstu zostaje jako zabezpieczenie.
+- Numer próby ponowienia w typie danych + bitach 6–7 bajtu typu (inaczej sieć odrzuca ponowienia jako duplikaty).
+- Rejestracja własnego numeru typu danych w MeshCore — nie teraz (zostajemy w zakresie testowym).
+
 ## Do zrobienia później
 - **ThinkNode M5 (Elecrow) jako companion SAR**: firmware MeSAR companion (jak dla Wio Tracker L1 Pro) na ThinkNode M5 — Paweł kupuje urządzenie (1.12.2026). Sprawdzić wariant MeshCore dla M5, GPS, przycisk SOS, ekran.
 
