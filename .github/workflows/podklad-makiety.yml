@@ -1,0 +1,22 @@
+# Podkład do makiet: jeden obraz z usługi WMS GUGiK (np. ortofotomapa) dla podanego obszaru. Wynik jako artefakt. Nic nie publikuje.
+name: Podkład do makiety
+on:
+  workflow_dispatch:
+    inputs:
+      bbox: { description: 'lon_min,lat_min,lon_max,lat_max (EPSG:4326)', default: '18.9555,49.7668,18.9845,49.7768' }
+      size: { description: 'szerokość x wysokość w px', default: '1920x1080' }
+      wms: { description: 'adres WMS', default: 'https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/StandardResolution' }
+      layers: { description: 'warstwy', default: 'Raster' }
+jobs:
+  pobierz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          mkdir out; W=${{ inputs.size }}; WI=${W%x*}; HE=${W#*x}
+          for s in 1 2; do
+            curl -sS --retry 3 -o out/podklad_x$s.jpg "${{ inputs.wms }}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=${{ inputs.layers }}&STYLES=&SRS=EPSG:4326&BBOX=${{ inputs.bbox }}&WIDTH=$((WI*s))&HEIGHT=$((HE*s))&FORMAT=image/jpeg"
+          done
+          file out/*; ls -la out
+      - uses: actions/upload-artifact@v4
+        with: { name: podklad, path: out }
