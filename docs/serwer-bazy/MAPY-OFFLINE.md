@@ -10,6 +10,11 @@ Stan: 7.12.2026. Mapy buduje GitHub Actions i wgrywa do kosza R2 (`mesar-tiles`)
 | `orto` — ortofoto GUGiK | cała Polska do z16 + powiat bielski z Bielskiem-Białą do z18 | 50–70 GB + kilka GB | „Kafelki mapy”: obszar Polski, zmax 16, **„Tylko paczki w granicach Polski”**, podział 120, równolegle 3 |
 | `nmt` — teren (cieniowanie) | województwa | kilka GB | „NMT” |
 | `osm` — OSM wektorowa (Protomaps basemap, z0–15) | cała Polska | 1,5–2,5 GB | „OSM wektorowa — Polska” (prosto na Dysk) |
+| `osm-dane/obiekty.tar` — obiekty OSM (ławki, ruiny, bunkry, maszty, przejazdy PLK…) w kaflach z9 | cała Polska | kilkaset MB | „Obiekty OSM na serwer” (co tydzień; też R2 `osm/`) |
+| `osm-dane/drogi.tar` — sieć dróg i ścieżek do tras pieszych w aplikacji (kafle z12) | cała Polska | 1–2 GB | „Obiekty OSM na serwer” (co tydzień; też R2 `osm/`) |
+| `osm-dane/nazwy.tar` — nazwy: miejscowości, przysiółki, szczyty, przełęcze, potoki, lasy | cała Polska | kilka MB | „Obiekty OSM na serwer” (co tydzień; też R2 `osm/nazwy`) |
+| `osm-dane/adresy.tar` — punkty adresowe PRG (GUGiK), kafle z10 | cała Polska (ok. 8 mln adresów) | kilkaset MB | „Adresy PRG na serwer” (co miesiąc; też R2 `osm/adr_*`) |
+| `trasy/valhalla_tiles.tar` — graf Valhalla (samochód, pieszo, rower, izochrony) | cała Polska | 1,5–3 GB | „Trasy na serwer bazy (Valhalla)” (co miesiąc; tylko Dysk) |
 | `nmt5` — NMT co 5 m, GeoTIFF COG EPSG:2180 (stożek kamery drona, misje WPML) | województwami | 30–40 GB cała Polska | „NMT 5 m dla serwera” — przygotowane, uruchamiać ręcznie |
 
 Ortofoto: prostokąt Polski `14.07,48.99,24.16,54.84`; poza obrysem kraju (Natural Earth) paczki są pomijane. Manifest zachowuje strefy o różnej szczegółowości (`zones`), więc z18 dla powiatu bielskiego zostaje.
@@ -42,3 +47,10 @@ Cofnięcie dostępu: https://myaccount.google.com/permissions → „MeSAR mapy�
 
 Kopia uruchamia się sama codziennie o 4:17 (czasu polskiego zimą). Ręcznie: Actions → **„Mapy na Dysk Google”** → warstwy np. `bdot,orto,nmt`. Pliki, które już są na Dysku, są pomijane; jedno uruchomienie trwa do ok. 5,5 h — przy ortofoto całej Polski uruchom kilka razy, aż podsumowanie pokaże „nie zdążyłem 0”.
 Skrypty: `tools/drive/rclone-setup.sh` (logowanie rclone), `tools/drive/r2_to_drive.py` (R2 → Dysk).
+
+## Adresy, nazwy, obiekty i trasy bez internetu (10.12.2026)
+- **Wyszukiwarka adresów bez internetu** (Wywiad → „Ostatnie znane miejsce”, Mapa → „Szukaj na mapie”): najpierw szuka w pobranych adresach PRG i nazwach OSM, potem — gdy jest internet i wyników jest mało — w Nominatim. Dowódca zapisuje z wyprzedzeniem adresy wokół remizy i bieżącej akcji (3 × 3 kafle z10, ok. 75 × 75 km) oraz nazwy całej Polski (`app/www/js/geosearch.js`, `prefetchGeo`); dzieje się to po starcie aplikacji i przy ustawieniu ostatniego znanego miejsca.
+- Pliki w R2 leżą pod `osm/` i idą tą samą trasą serwera co obiekty OSM (`api.<domena>/tiles/osm/<nazwa>.json`): `adr.json` (spis), `adr_<x>_<y>.json` (adresy), `nazwy.json`, `manifest.json` (obiekty, `grid: 9`), `<kategoria>_<x>_<y>.json`, `drogi.json` (spis), `drogi_<x>_<y>.json`. Wgrywanie: `tools/r2/put_many.sh` (równolegle, spis na końcu).
+- Źródła: PRG — paczka zbiorcza `https://opendata.geoportal.gov.pl/prg/adresy/PunktyAdresowe/POLSKA.zip` (SHP, PUWG 1992, pliki spakowane Deflate64 — rozpakowuje 7-Zip); OSM — `https://download.geofabrik.de/europe/poland-latest.osm.pbf`. Pola adresu rozpoznaje `tools/geo/adresy.py` po nazwach (wypisuje je do logu).
+- Nazwy geograficzne pochodzą z OSM (PRNG z GUGiK nie ma stałego adresu pliku do pobrania przez automat).
+- **Trasy**: w aplikacji trasy piesze do celów liczy przeglądarka z sieci dróg (`drogi_*`) — teraz dla całej Polski, także bez zasięgu. Dla serwera bazy graf Valhalla (`trasy/valhalla_tiles.tar` + `valhalla.json`): na serwerze kontener `ghcr.io/valhalla/valhalla` z tym plikiem w `/custom_files` (ścieżki w `valhalla.json` już na `/custom_files/`); da dojazd samochodem z remizy i izochrony bez internetu.

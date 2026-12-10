@@ -104,7 +104,7 @@ punktu z podpowiedzianą nazwą, rodzajem (zagrożenie / inny) i notatką — po
 
 ## Podkłady mapy
 
-- **Ratownik** ma jeden podkład: „OpenStreetMap MeSAR (offline)” — standardowa mapa OSM z naszego serwera (`tiles/mapa`, workflow „Mapa OSM na serwer”), zawsze ciemna (filtr w aplikacji, w obu motywach). „Pobierz obszar” u ratownika zapisuje tylko ją.
+- **Ratownik** ma jedną mapę: **wektorową BDOT10k** (MapLibre, płaska, bez 3D; ciemna w motywie nocnym, jasna w dziennym — przełącza się sama). Gdy punkt akcji leży poza zbudowanym województwem albo telefon nie ma WebGL — zapasowo **OSM MeSAR** (ciemna). Źródło: nasz serwer (`api.<domena>/tiles`, Cloudflare R2; BDOT10k + lasy BDL + wysokości z NMT budowane przez GitHub Actions). Na telefon mapa zapisuje się z wyprzedzeniem: przy „Dołącz” albo z paczki misji (kod QR) — rejon akcji, BDOT z8–15 i wysokości z8–13 — oraz ręcznie przez „Pobierz obszar”. Bez zasięgu mapa czyta się z pamięci telefonu; niepobrany kafelek jest pusty i dociąga się po powrocie zasięgu. Później dodatkowo z serwera bazy w wozie przez Wi-Fi (etap „Wi-Fi sztabowe”).
 - **Dowódca** wybiera: ortofotomapa i topo MeSAR/GUGiK, OSM (nasz i publiczny), OpenTopoMap, CyclOSM, OSM Humanitarian, Esri (zdjęcia, topo; nakładki „nazwy” i „drogi” na zdjęcie), Mapy.com turystyczna i zimowa (klucz). Esri i publiczne serwery OSM działają tylko z internetem i nie są zapisywane „Pobierz obszar”. Map Google nie dodajemy — ich licencja nie pozwala na kafelki poza własnym API Google.
 - Przełączenie dzień/noc nie zmienia położenia mapy.
 
@@ -247,6 +247,12 @@ Akcja w 7,5 minuty w prawdziwej aplikacji dowódcy, bez sterowania: kursor klika
 - Demo wyłącza reguły alarmów zagrożenia terenu, bezruchu i czasu pracy (alarmy pokazuje scenariusz).
 - Ekran węższy niż 1100 px albo dotykowy telefon: tylko napis „Obejrzyj na komputerze”.
 - Pliki: `app/www/js/tour.js`, `index.html` (czyszczenie danych przy starcie), `app.js` (`window.MESAR_TOUR` → `window.__mesar`: info, secPop, report), `export.js` (`exportReport({ html: true })` zwraca HTML zamiast zapisu), `demo.js`, `img/demo/senior.svg`. Test: `app/tests/demo_tour_test.py`.
+
+## Adresy i nazwy bez internetu, obiekty OSM i trasy dla całej Polski (10.12.2026)
+- „Szukaj na mapie” i pole „Ostatnie znane miejsce” w Wywiadzie szukają najpierw w pamięci: punkty adresowe PRG (GUGiK) i nazwy (miejscowości, przysiółki, szczyty, przełęcze, potoki, lasy) z OSM — działa bez internetu; potem Nominatim, gdy jest internet. Wyniki z odległością od środka mapy; „ulica 12 miejscowość”, „miejscowość 123”, sama nazwa.
+- Dowódca zapisuje z wyprzedzeniem adresy okolicy remizy i akcji (ok. 75 × 75 km) i nazwy całej Polski: po starcie aplikacji i przy ustawieniu ostatniego znanego miejsca (`geosearch.js`).
+- Obiekty OSM („Obiekty OSM” na mapie) i sieć dróg do tras pieszych („Cele i trasy”) są teraz z serwera MeSAR dla całej Polski (wcześniej tylko powiat bielski; poza nim Overpass).
+- Workflow: „Obiekty OSM na serwer” (obiekty, drogi, nazwy — co tydzień), „Adresy PRG na serwer” (co miesiąc), „Trasy na serwer bazy (Valhalla)” (co miesiąc, tylko Dysk). Opis: `docs/serwer-bazy/MAPY-OFFLINE.md`. Test: `adresy_offline_test.py`.
 
 ## Nowa mapa (MapLibre) — okienko „co tu jest” (9.12.2026)
 

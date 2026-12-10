@@ -40,6 +40,7 @@ import { routeBetween, simplify as simplifyLine, loadRoads } from './routes.js';
 import { ACC, apiCall, apiReady, canCommand, refreshAccount, logout, onAccount, hasAccountPin, verifyAccountPin, setAccountPin, groupChannel, needLogin, isDevice, accountLabel, loginPassword, pairDevice, forgotPassword, updateMe, whoIs } from './account.js';
 import { guests, GS, startGuestDemo, guestsOn, guestsAvailable, openGuests, closeGuests, decide as guestDecide, pushPoints as guestPoints, photoUrl as guestPhoto, guestName, startPolling as guestPoll, newLocator, locSay, locStop, locName, LOC_STATE } from './guests.js';
 import QR from '../vendor/qrcode.js';
+import { offlineSearch, prefetchGeo, distTxt } from './geosearch.js';
 import { exportState, importState } from './handover.js';
 import { voiceSupported, voiceStart, voiceStop, classify as voiceClassify } from './voice.js';
 import { replay, RP, rpOpen, rpClose, rpSet, rpStart, posAt, trackTo, restoreTracks, saveTracks } from './replay.js';
@@ -396,6 +397,7 @@ function lkpCenter() {
   const u = unitBase(); return [u.lat, u.lon];
 }
 function setLkp(lat, lon, zoom) {
+  if (me.isCmd) prefetchGeo({ lat, lon });   // adresy i nazwy okolicy na później (bez zasięgu)
   wyw.lkp = { lat, lon }; store.set('wywiad', wyw); updateMap();
   if (map && zoom) map.setView([lat, lon], Math.max(map.getZoom(), zoom));
   if ($('lkpHint')) $('lkpHint').textContent = lkpHint();
@@ -428,16 +430,25 @@ async function lkpSearch() {
   const c = parseCoords(q);
   if (c) { res.classList.add('hidden'); setLkp(c.lat, c.lon, 15); toast(`Ustawiono ${ll(c.lat, c.lon)}`, 2500); return; }
   res.classList.remove('hidden'); res.innerHTML = '<div class="t13 muted" style="padding:8px 10px">Szukam adresu…</div>';
-  try {
-    const m = map ? map.getCenter() : { lat: 49.8, lng: 19.05 };
-    const u = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=pl&accept-language=pl&addressdetails=0&viewbox=${m.lng - 0.6},${m.lat + 0.4},${m.lng + 0.6},${m.lat - 0.4}&q=${encodeURIComponent(q.trim())}`;
-    const r = await fetch(u); if (!r.ok) throw new Error('http ' + r.status);
-    const list = await r.json();
-    if (!list.length) { res.innerHTML = '<div class="t13 muted" style="padding:8px 10px">Nie znalazłem takiego adresu. Spróbuj z nazwą miejscowości albo wpisz współrzędne.</div>'; return; }
-    res.innerHTML = list.map((x, i) => `<button class="lkpitem" data-i="${i}">${esc(x.display_name)}</button>`).join('') + '<div class="t12 muted" style="padding:4px 10px">Adresy: © OpenStreetMap (Nominatim)</div>';
-    res.querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => { const x = list[+b.dataset.i]; res.classList.add('hidden'); setLkp(+x.lat, +x.lon, 16); }));
-  } catch { res.innerHTML = '<div class="t13 muted" style="padding:8px 10px">Wyszukiwanie adresu wymaga internetu. Współrzędne działają zawsze.</div>'; }
+  const m = map ? map.getCenter() : { lat: 49.8, lng: 19.05 };
+  const list = await addrSearch(q, { lat: m.lat, lon: m.lng });
+  if (!list.length) { res.innerHTML = `<div class="t13 muted" style="padding:8px 10px">${navigator.onLine === false ? 'Bez internetu szukam w adresach pobranych dla okolicy remizy i akcji — tu nic nie znalazłem. Współrzędne działają zawsze.' : 'Nie znalazłem takiego adresu. Spróbuj z nazwą miejscowości albo wpisz współrzędne.'}</div>`; return; }
+  res.innerHTML = addrList(list, 'i');
+  res.querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => { const x = list[+b.dataset.i]; res.classList.add('hidden'); setLkp(x.lat, x.lon, 16); }));
 }
+/* adresy i nazwy: najpierw z pamięci (PRG, OSM — działa bez internetu), potem Nominatim, gdy jest internet (10.12.2026) */
+async function addrSearch(q, c) {
+  const loc = await offlineSearch(q.trim(), c).catch(() => []);
+  if (loc.length >= 5 || navigator.onLine === false) return loc;
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=pl&accept-language=pl&addressdetails=0&viewbox=${c.lon - 0.6},${c.lat + 0.4},${c.lon + 0.6},${c.lat - 0.4}&q=${encodeURIComponent(q.trim())}`);
+    const web = r.ok ? (await r.json()).map((x) => ({ label: x.display_name, sub: 'Nominatim (internet)', lat: +x.lat, lon: +x.lon, src: 'Nominatim' })) : [];
+    const near = (p) => loc.some((x) => Math.abs(x.lat - p.lat) < 0.0005 && Math.abs(x.lon - p.lon) < 0.0008);
+    return [...loc, ...web.filter((p) => !near(p))].slice(0, 8);
+  } catch { return loc; }
+}
+const addrList = (list, key) => list.map((x, i) => `<button class="lkpitem" data-${key}="${i}"><b>${esc(x.label)}</b><br><span class="t12 muted">${esc(x.sub || '')}${x.d != null ? ' · ' + distTxt(x.d) : ''}</span></button>`).join('')
+  + `<div class="t12 muted" style="padding:4px 10px">${[list.some((x) => x.src === 'PRG') && 'Adresy: PRG (GUGiK)', list.some((x) => x.src !== 'PRG') && 'Nazwy: © OpenStreetMap'].filter(Boolean).join(' · ')}</div>`;
 function go(s) { dlog('nav', { to: s, from: me.isCmd ? dtab : screen }); if (s === '@mapa') { const mm = store.get('mapMode', 'mapa'); s = MAPTABS.includes(dtab) || !MAPTABS.includes(mm) ? 'mapa' : mm; } if (me.isCmd && MAPTABS.includes(s)) store.set('mapMode', s); if (RP.on && s !== 'mapa') rpClose(); celFit = false; lkpFull = false; linePts = null; areaPts = null; splitPrev = null; TR.pick = ''; measPts = null; celAdd = false; presetMenu = false; if (layerDraw && $('sheet')) { $('sheet').remove(); layerDraw = null; } document.body.classList.remove('lyopen'); if (me.isCmd) { dtab = s; store.set('dtab', s); } else { screen = s; store.set('screen', s); } if (!(me.isCmd && map && MAPTABS.includes(render.key) && MAPTABS.includes(s))) destroyMap(); else { fitClues.k = clueSel; celFit = true; } render(true); }
 function renderTabs() {
   // pasek dolny tylko na mapie ratownika (podstrony mają przycisk „wstecz”, jak na makiecie)
@@ -2023,12 +2034,9 @@ async function mapSearch() {
   const c = parseCoords(q); if (c) return show(c.lat, c.lon, 'Współrzędne');
   if (parseForestQuery(q) && await forestSearch(q, res)) return;   // „197d” — adres leśny (8.12.2026)
   if (res) res.textContent = 'Szukam adresu…';
-  try {
-    const m = map.getCenter(), r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=pl&accept-language=pl&addressdetails=0&viewbox=${m.lng - 0.6},${m.lat + 0.4},${m.lng + 0.6},${m.lat - 0.4}&q=${encodeURIComponent(q.trim())}`);
-    const list = r.ok ? await r.json() : [];
-    if (!list.length) { if (res) res.textContent = 'Nie znalazłem takiego adresu.'; return; }
-    if (res) { res.innerHTML = list.map((x, i) => `<button class="lkpitem" data-msi="${i}">${esc(x.display_name)}</button>`).join('') + '<div>Adresy: © OpenStreetMap (Nominatim)</div>'; res.querySelectorAll('[data-msi]').forEach((b) => (b.onclick = () => { const x = list[+b.dataset.msi]; show(+x.lat, +x.lon, x.display_name.split(',')[0]); })); }
-  } catch { if (res) res.textContent = 'Wyszukiwanie adresu wymaga internetu. Współrzędne działają zawsze.'; }
+  const m = map.getCenter(), list = await addrSearch(q, { lat: m.lat, lon: m.lng });
+  if (!list.length) { if (res) res.textContent = navigator.onLine === false ? 'Bez internetu szukam w adresach pobranych dla okolicy remizy i akcji — tu nic nie znalazłem.' : 'Nie znalazłem takiego adresu.'; return; }
+  if (res) { res.innerHTML = addrList(list, 'msi'); res.querySelectorAll('[data-msi]').forEach((b) => (b.onclick = () => { const x = list[+b.dataset.msi]; show(x.lat, x.lon, x.label); })); }
 }
 function bindSide() {
   app.querySelectorAll('[data-ms]').forEach((b) => (b.onclick = () => {
@@ -5224,6 +5232,8 @@ sar.on('pending', (id) => { if (!me.isCmd) return; toast(`Zgłoszenie do akcji: 
 render(true);
 if (needLogin()) loginScreen(); else { if (ACC.web && ACC.user && !canCommand()) store.set('roleChosen', true); roleChooser(); }
 setTimeout(() => packFromHash(), 900);
+/* dowódca: adresy PRG i nazwy okolicy remizy i bieżącej akcji zapisują się z wyprzedzeniem (wyszukiwarka bez internetu) */
+if (me.isCmd && !window.MESAR_TOUR) setTimeout(() => { prefetchGeo(unitBase()); if (A.action) prefetchGeo({ lat: A.action.baseLat, lon: A.action.baseLon }); }, 8000);
 /* DEMO z samouczkiem (demo.<domena>): bez radia i internetu, sterowanie przejmuje tour.js (index.html czyści dane przy starcie) */
 if (window.MESAR_TOUR) {
   demo.on = true; demo.show = true; setTransport(SHOW_NOOP); stopNet();

@@ -47,7 +47,7 @@ export const setOsmCats = (c) => { OS.cats = c; store.set('osmCats', c); osm.emi
 export const setOsmOn = (v) => { OS.on = !!v; store.set('osmOn', OS.on); osm.emit('change'); };
 export function clearOsm() { OS.list = []; store.set('osmObjs', []); osm.emit('change'); }
 
-/* Obiekty dla obszaru grupy leżą na naszym serwerze (workflow „Obiekty OSM na serwer”, co tydzień) — szybko i bez Overpass.
+/* Obiekty dla całej Polski (od 10.12.2026; wcześniej obszar grupy) leżą na naszym serwerze (workflow „Obiekty OSM na serwer”, co tydzień) — szybko i bez Overpass.
  * Kopia zostaje w pamięci podręcznej telefonu, więc działa też bez internetu. Poza obszarem — Overpass. */
 const CACHE = 'mesar-osm-v1', mem = new Map();
 let manP = null;
@@ -70,7 +70,15 @@ async function localObjs(b, keys) {
   const man = await manP; if (!man || !man.bbox) return null;
   const [w, s, e, n] = man.bbox; if (b.w < w || b.e > e || b.s < s || b.n > n) return null;
   const out = [];
-  for (const k of keys) {
+  // od 10.12.2026 cała Polska w kaflach (spis: grid + cells) — wczytuję tylko kafle widoku; starszy spis: jeden plik na kategorię
+  const files = man.grid ? (() => {
+    const z = man.grid, n = 2 ** z, tx = (lon) => Math.floor(((lon + 180) / 360) * n), ty = (lat) => { const r = lat * Math.PI / 180; return Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n); };
+    const list = [];
+    for (const k of keys) { const set = new Set((man.cells || {})[k] || []); for (let x = tx(b.w); x <= tx(b.e); x++) for (let y = ty(b.n); y <= ty(b.s); y++) if (set.has(`${k}_${x}_${y}`)) list.push(`${k}_${x}_${y}`); }
+    if (list.length > 60) throw new Error('Za duży obszar — przybliż mapę');
+    return list;
+  })() : keys;
+  for (const k of files) {
     if (!mem.has(k)) mem.set(k, await localJson(k));
     for (const o of mem.get(k)) if (o.lat >= b.s && o.lat <= b.n && o.lon >= b.w && o.lon <= b.e) out.push(o);
   }

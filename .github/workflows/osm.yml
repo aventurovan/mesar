@@ -1,38 +1,66 @@
-# Obiekty OSM na serwer MeSAR (z wyciągów Geofabrik, aktualizowanych codziennie): ławki, wiaty, punkty widokowe, ruiny, bunkry, jaskinie, maszty, przejazdy (PLK) itd. dla obszaru grupy.
-# Aplikacja dowódcy czyta je z api.<domena>/tiles/osm/<kategoria>.json (szybko, też do pracy bez internetu), poza obszarem — z Overpass.
-# Uruchamiane ręcznie i co tydzień w nocy z niedzieli na poniedziałek (dane w OSM się zmieniają).
+# Obiekty OSM, sieć dróg i nazwy geograficzne dla całej Polski (od 10.12.2026; wcześniej tylko powiat bielski) na serwer MeSAR i na Dysk Google.
+#  - obiekty: ławki, wiaty, punkty widokowe, ruiny, bunkry, jaskinie, maszty, przejazdy (PLK) itd. → R2 osm/<kategoria>_<x>_<y>.json.gz (kafle z9) + osm/manifest.json.gz
+#  - drogi: sieć dróg i ścieżek do wyznaczania tras w aplikacji (też bez zasięgu) → osm/drogi_<x>_<y>.json.gz (kafle z12) + osm/drogi.json.gz
+#  - nazwy: miejscowości, przysiółki, szczyty, przełęcze, potoki, lasy… do wyszukiwarki bez internetu → osm/nazwy.json.gz
+# Aplikacja czyta je z api.<domena>/tiles/osm/<nazwa>.json; na Dysku: MeSAR-mapy/osm-dane/<zestaw>.tar (dla serwera bazy).
+# Źródło: wyciąg Polski z Geofabrik (codziennie aktualny). Dane © OpenStreetMap contributors (ODbL).
 name: Obiekty OSM na serwer
+run-name: Dane OSM (Polska) — ${{ inputs.zestawy || 'obiekty,drogi,nazwy' }}
 
 on:
   workflow_dispatch:
     inputs:
-      bbox: { description: 'Obszar lon_min,lat_min,lon_max,lat_max (domyślnie powiat bielski + Bielsko-Biała)', default: '18.82,49.66,19.27,49.96' }
+      zestawy: { description: 'Zestawy: obiekty, drogi, nazwy (po przecinku)', default: 'obiekty,drogi,nazwy' }
   schedule:
-    - cron: '17 2 * * 1'
+    - cron: '17 2 * * 1'   # co tydzień w nocy z niedzieli na poniedziałek
 
 env:
   CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
   CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+  GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+  GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+  GDRIVE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
 
 jobs:
-  osm:
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    outputs: { lista: '${{ steps.p.outputs.lista }}' }
+    steps:
+      - id: p
+        run: echo "lista=$(echo '${{ inputs.zestawy || 'obiekty,drogi,nazwy' }}' | python3 -c "import json,sys;print(json.dumps([x.strip() for x in sys.stdin.read().split(',') if x.strip() in ('obiekty','drogi','nazwy')]))")" >> $GITHUB_OUTPUT
+  osm:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        zestaw: ${{ fromJSON(needs.plan.outputs.lista) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
-      - name: Wyciągi OSM z Geofabrik (śląskie + małopolskie)
+      - name: Wyciąg OSM Polski z Geofabrik
         run: |
-          set -e
-          for r in slaskie malopolskie; do curl -fsSL --retry 6 --retry-all-errors --retry-delay 15 -C - -o $r.osm.pbf https://download.geofabrik.de/europe/poland/$r-latest.osm.pbf; done
-          ls -la *.osm.pbf
+          curl -fsSL --retry 6 --retry-all-errors --retry-delay 15 -C - -o poland.osm.pbf https://download.geofabrik.de/europe/poland-latest.osm.pbf
+          ls -la poland.osm.pbf
       - run: pip install --quiet osmium
-      - name: Wybór obiektów dla obszaru
-        run: python3 tools/osm/export.py --bbox "${{ inputs.bbox || '18.82,49.66,19.27,49.96' }}" --out out/osm --pbf slaskie.osm.pbf malopolskie.osm.pbf
-      - name: Sieć dróg i ścieżek do wyznaczania tras
-        run: python3 tools/osm/roads.py --bbox "${{ inputs.bbox || '18.82,49.66,19.27,49.96' }}" --out out/osm --pbf slaskie.osm.pbf malopolskie.osm.pbf
-      - name: Wgranie do R2
+      - name: Budowa (${{ matrix.zestaw }})
         run: |
-          set -eo pipefail
-          for f in out/osm/*.json.gz; do
-            npx --yes wrangler@4 r2 object put "mesar-tiles/osm/$(basename $f)" --file "$f" --content-type application/json --remote
-          done
+          set -e; B=14.07,48.99,24.16,54.84
+          case "${{ matrix.zestaw }}" in
+            obiekty) python3 tools/osm/export.py --bbox $B --grid 9 --out out/osm --pbf poland.osm.pbf ;;
+            drogi)   python3 tools/osm/roads.py --bbox $B --out out/osm --pbf poland.osm.pbf ;;
+            nazwy)   python3 tools/osm/names.py --bbox $B --out out/osm --pbf poland.osm.pbf ;;
+          esac
+          rm -f poland.osm.pbf
+          echo "### ${{ matrix.zestaw }}: $(ls out/osm | wc -l) plików, $(du -sh out/osm | cut -f1)" >> $GITHUB_STEP_SUMMARY
+      - name: Wgranie do R2 (spis na końcu)
+        run: |
+          case "${{ matrix.zestaw }}" in obiekty) L=manifest.json.gz ;; drogi) L=drogi.json.gz ;; nazwy) L=nazwy.json.gz ;; esac
+          tools/r2/put_many.sh out/osm osm $L 12
+      - name: Dysk Google (jedno archiwum na zestaw — dla serwera bazy)
+        if: env.GDRIVE_REFRESH_TOKEN != ''
+        run: |
+          tools/drive/rclone-setup.sh
+          tar -C out -cf ${{ matrix.zestaw }}.tar osm
+          rclone copyto ${{ matrix.zestaw }}.tar gdrive:MeSAR-mapy/osm-dane/${{ matrix.zestaw }}.tar --retries 5
+          echo "Dysk: MeSAR-mapy/osm-dane/${{ matrix.zestaw }}.tar ($(du -h ${{ matrix.zestaw }}.tar | cut -f1))" >> $GITHUB_STEP_SUMMARY
