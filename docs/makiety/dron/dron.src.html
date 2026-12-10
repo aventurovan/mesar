@@ -1,0 +1,285 @@
+<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><title>MeSAR — dron na mapie: Remote ID i DJI · makieta z demo</title>
+<meta name="claude:search" content="Animowana makieta ekranu dowódcy MeSAR w Full HD z dronem na ortofotomapie. Dwa warianty: pozycja drona z Remote ID oraz pełna telemetria DJI z rzutem kadru kamery na teren, pokryciem sektora i punktem ciepła z obrazu. Pod ekranem telefon ratownika i opis elementów.">
+<meta name="viewport" content="width=device-width">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap');
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#2b2b2b}
+body{font-family:Inter,system-ui,sans-serif;color:#fff;width:1920px}
+h2{font-size:26px;padding:28px 40px 0}
+.lead{color:#bbb;font-size:15px;padding:6px 40px 0;max-width:1600px;line-height:1.45}
+.ctl{display:flex;gap:10px;padding:16px 40px 0;align-items:center}
+.ctl button{font:700 15px Inter,sans-serif;background:#141414;color:#fff;border:1.5px solid #444;border-radius:12px;padding:11px 18px;cursor:pointer}
+.ctl button.on{background:#ffd400;color:#000;border-color:#ffd400}
+.ctl .st{color:#aaa;font-size:14px;margin-left:12px}
+.scr{width:1920px;height:1080px;background:#000;position:relative;overflow:hidden;margin-top:16px}
+.top{height:72px;display:flex;align-items:center;padding:0 24px;border-bottom:1px solid #2c2c2c;gap:12px}
+.top h1{font-size:22px;font-weight:800}.top .sub{color:#aaa;font-size:14px;margin-left:8px}
+.top .sp{flex:1}.tb{background:#141414;border:1.5px solid #333;border-radius:12px;padding:11px 16px;font-size:14px;font-weight:700}
+.tb.y{background:#ffd400;color:#000;border-color:#ffd400}
+.nav{height:62px;display:flex;align-items:center;gap:6px;padding:0 20px;border-bottom:1px solid #2c2c2c}
+.nav span{padding:10px 18px;font-size:15px;font-weight:700;color:#ddd;border-radius:12px}
+.nav span.on{background:#2a2300;border:1.5px solid #ffd400;color:#ffd400}
+.rail{position:absolute;left:0;top:134px;bottom:0;width:76px;border-right:1px solid #2c2c2c;display:flex;flex-direction:column;align-items:center;gap:20px;padding-top:18px;font-size:11px;color:#ccc}
+.rail div{text-align:center}.rail .on{color:#ffd400;font-weight:700}
+.panel{position:absolute;left:76px;top:134px;bottom:0;width:430px;border-right:1px solid #2c2c2c;padding:18px 16px;overflow:hidden}
+.sec{color:#bbb;font-size:12px;font-weight:700;letter-spacing:.08em;margin:6px 0 10px;display:flex;align-items:center}
+.sec .src{margin-left:auto;font-size:11px;padding:3px 8px;border-radius:999px;border:1.5px solid #5aa9ff;color:#9ccaff;letter-spacing:.04em}
+.card{background:#141414;border:1.5px solid #333;border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.card.dr{border-color:#3b82f6}
+.r1{display:flex;align-items:center;gap:10px}.r1 b{font-size:18px}.r1 .m{margin-left:auto;color:#bbb;font-size:13px}
+.kv{width:100%;border-collapse:collapse;margin-top:8px;font-size:14px}
+.kv td{padding:5px 0;border-top:1px solid #262626}.kv td:first-child{color:#aaa;width:46%}
+.kv td.na{color:#666;font-style:italic}
+.bt{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.bt div{text-align:center;background:#1e1e1e;border:1.5px solid #3a3a3a;border-radius:10px;padding:9px 6px;font-size:13px;font-weight:700}
+.bt div.y{border-color:#ffd400;color:#ffd400}.bt div.off{color:#555;border-color:#2a2a2a}
+.chk{display:flex;gap:8px;align-items:center;font-size:13px;color:#ddd;margin-top:10px}
+.chk i{width:18px;height:18px;border-radius:5px;background:#ffd400;display:inline-block;flex:none}
+.vid{position:relative;width:398px;height:224px;border-radius:12px;overflow:hidden;background:#111;border:1.5px solid #333;margin-bottom:10px}
+.vid canvas{display:block}
+.vid .ov{position:absolute;left:8px;top:8px;font:700 12px Inter;color:#fff;text-shadow:0 1px 2px #000}
+.vid .ov2{position:absolute;right:8px;top:8px;font:700 11px Inter;background:#e33;border-radius:6px;padding:2px 6px}
+.vid .cr{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;border:1.5px solid #fff8;border-radius:50%}
+.vid .hit{position:absolute;width:44px;height:44px;border:2.5px solid #ffd400;border-radius:8px;display:none}
+.vid .hl{position:absolute;left:8px;bottom:8px;font:700 12px Inter;background:#ffd400;color:#000;border-radius:6px;padding:3px 8px;display:none}
+.na-box{width:398px;height:120px;border-radius:12px;border:1.5px dashed #444;color:#888;font-size:13px;line-height:1.45;padding:14px;margin-bottom:10px}
+.map{position:absolute;left:506px;top:134px;right:0;bottom:0;overflow:hidden;background:#0b0f0b}
+.map img.bg{position:absolute;left:-330px;top:-67px;width:1920px;height:1080px;filter:saturate(.85) brightness(.9)}
+.map canvas,.map svg{position:absolute;left:0;top:0}
+#cov{opacity:.28}
+.tools{position:absolute;left:20px;top:16px;display:flex;gap:8px}
+.tl{background:#141414e6;border:1.5px solid #333;border-radius:12px;padding:10px 14px;font-size:14px;font-weight:700}
+.rbtn{position:absolute;right:18px;top:16px;display:flex;flex-direction:column;gap:8px}
+.rbtn div{width:50px;height:50px;background:#141414e6;border:1.5px solid #333;border-radius:12px}
+.lbl{position:absolute;background:#f3e9a6;color:#111;border-radius:8px;padding:6px 10px;font:700 15px/1.25 Inter;box-shadow:0 4px 14px #0008;white-space:nowrap;transform-origin:0 50%}
+.lbl.a{background:#dbe9ff}
+.lbl small{font-weight:600;font-size:12px;color:#444;display:block}
+.alert{position:absolute;left:50%;top:70px;transform:translateX(-50%);background:#2a2000;border:2px solid #ffd400;color:#ffe680;border-radius:14px;padding:12px 18px;font-weight:800;font-size:16px;display:none;box-shadow:0 10px 30px #000a}
+.legend{position:absolute;left:20px;bottom:18px;background:#141414e6;border:1.5px solid #333;border-radius:12px;padding:10px 14px;font-size:13px;color:#ddd;display:flex;gap:16px;align-items:center}
+.legend span{display:flex;gap:6px;align-items:center}.legend i{display:inline-block;width:22px;height:10px;border-radius:3px}
+.below{padding:28px 40px 40px;display:flex;gap:36px;align-items:flex-start}
+.ph{width:390px;height:844px;background:#000;border-radius:34px;overflow:hidden;position:relative;border:2px solid #444;flex:none}
+.ph .pm{position:absolute;left:0;top:0;width:390px;height:700px;overflow:hidden}
+.ph .pm img{position:absolute;width:1920px;height:1080px;left:-1180px;top:-260px;filter:grayscale(.6) brightness(.55) contrast(1.1)}
+.ph .hdr{position:absolute;left:12px;right:12px;top:14px;background:#141414ee;border:1.5px solid #333;border-radius:14px;padding:10px 12px;font-size:13px}
+.ph .hdr b{font-size:16px;display:block}
+.ph .bot{position:absolute;left:0;right:0;bottom:0;height:144px;background:#0b0b0b;border-top:1px solid #2c2c2c;padding:12px}
+.ph .msg{background:#141414;border:1.5px solid #3b82f6;border-radius:12px;padding:8px 10px;font-size:13px;line-height:1.4}
+.notes{flex:1;display:flex;flex-direction:column;gap:14px}
+.n{background:#1c1c1c;border-radius:12px;padding:14px 16px;font-size:15px;line-height:1.45;color:#ddd}
+.n b.t{color:#ffd400;font-size:16px;display:block;margin-bottom:4px}
+.badge{display:inline-flex;width:24px;height:24px;border-radius:50%;background:#ffd400;color:#000;font-weight:900;font-size:13px;align-items:center;justify-content:center;margin-right:8px;flex:none}
+.mk{position:absolute;width:26px;height:26px;margin:-13px;border-radius:50%;background:#ffd400;color:#000;font-weight:900;display:flex;align-items:center;justify-content:center;font-size:13px;box-shadow:0 0 0 3px #000;z-index:5}
+.modeB-only{} .modeA-only{}
+</style></head><body>
+<h2>MeSAR — dron na mapie dowódcy: Remote ID (dziś) i pełny system DJI (serwer bazy) · makieta z demo</h2>
+<div class="lead">Ekran dowódcy w Full HD (1920×1080), podkład: ortofotomapa GUGiK okolic zapory w Wapienicy. Demo odtwarza się samo: najpierw wariant A (Remote ID), potem wariant B (DJI Cloud API przez serwer bazy) z odnalezieniem punktu ciepła. Przyciskami można wybrać wariant. Kolory i czcionki bez zmian. Żółte kółka z numerami = nowe elementy, opisane pod ekranem.</div>
+<div class="ctl"><button id="bA">A · Remote ID (dziś)</button><button id="bB">B · DJI przez serwer bazy</button><button id="bP">❚❚ Pauza</button><button id="bR">↺ Od początku</button><span class="st" id="st"></span></div>
+
+<div class="scr">
+  <div class="top"><h1>Ćwiczenie Wapienica</h1><span class="sub" id="clk">czas akcji 01:12:40</span><div class="sp"></div>
+    <span class="tb">Czat</span><span class="tb">Ekran sztabu</span><span class="tb">Tryb awaryjny SF9</span><span class="tb y">Apel</span></div>
+  <div class="nav"><span>Pulpit</span><span>Akcje</span><span>Wywiad</span><span class="on">Mapa</span><span>Dziennik</span><span>Zespoły</span><span>Zadania</span><span>Łączność</span><span>Warunki</span></div>
+  <div class="rail"><div>Zespoły</div><div>Sektory</div><div>Tropy</div><div>Pokrycie</div><div>Cele</div><div class="on">Drony</div><div>Teren</div></div>
+
+  <div class="panel" id="panel"></div>
+
+  <div class="map" id="map">
+    <img class="bg" src="orto-wapienica.jpg" alt="">
+    <canvas id="cov" width="1414" height="946"></canvas>
+    <svg id="svg" width="1414" height="946"></svg>
+    <div class="tools"><span class="tl">Nowy sektor</span><span class="tl">Punkt</span><span class="tl">Cel</span><span class="tl">Pomiar</span><span class="tl" style="border-color:#3b82f6;color:#9ccaff">Drony: 1</span></div>
+    <div class="rbtn"><div></div><div></div><div></div><div></div></div>
+    <div class="lbl" id="dlbl"></div>
+    <div class="alert" id="alert"></div>
+    <div class="legend" id="legend"></div>
+  </div>
+</div>
+
+<div class="below">
+  <div class="ph">
+    <div class="pm"><img src="orto-wapienica.jpg" alt=""><svg id="psvg" width="390" height="700" style="position:absolute;left:0;top:0"></svg></div>
+    <div class="hdr"><b>R3 · ALFA · S-02</b><span style="color:#aaa">Ratownik · mapa (poglądowo)</span></div>
+    <div class="bot"><div class="msg" id="pmsg"></div></div>
+  </div>
+  <div class="notes" id="notes"></div>
+</div>
+
+<script>
+// ===== geometria =====
+const OX=330, OY=67;                       // przesunięcie podkładu względem mapy
+const BB={w:18.9555,s:49.7668,e:18.9845,n:49.7768};
+const MPX=1.06;                            // m na piksel (średnio)
+const PXM=1/MPX;
+function ll(x,y){const ix=x+OX,iy=y+OY;return [BB.n-(iy/1080)*(BB.n-BB.s), BB.w+(ix/1920)*(BB.e-BB.w)];}
+const BASE=[835,173], DOCK=[848,160], PILOT=[880,206];
+const S4=[[930,400],[1300,380],[1340,600],[1290,800],[960,790],[905,600]];
+const S2=[[60,330],[430,300],[450,700],[90,760]];
+const TARGET=[1152,668];
+// trasa: kosiarka w S-04, nogi wschód–zachód co ~110 px
+const legs=[]; {let y=430,dir=1; while(y<=770){const x1=950,x2=1290; legs.push(dir>0?[[x1,y],[x2,y]]:[[x2,y],[x1,y]]); y+=85; dir=-dir;}}
+let route=[DOCK,[940,430]]; legs.forEach(l=>route.push(l[0],l[1])); route.push(DOCK);
+const segs=[]; let tot=0; for(let i=1;i<route.length;i++){const a=route[i-1],b=route[i],d=Math.hypot(b[0]-a[0],b[1]-a[1]);segs.push({a,b,d,o:tot});tot+=d;}
+const SPEED=9*PXM;                          // 9 m/s w px/s (×tempo demo)
+const TEMPO=4;                              // przyspieszenie demo
+function posAt(dist){dist=Math.max(0,Math.min(tot-0.01,dist));for(const s of segs){if(dist<=s.o+s.d){const f=(dist-s.o)/s.d;return {x:s.a[0]+(s.b[0]-s.a[0])*f,y:s.a[1]+(s.b[1]-s.a[1])*f,hd:Math.atan2(s.b[0]-s.a[0],-(s.b[1]-s.a[1]))};}}return {x:DOCK[0],y:DOCK[1],hd:0};}
+// rzut stożka kamery na teren (płaski, w makiecie): pitch −55°, HFOV 61°, VFOV 48°
+const H=120, PITCH=-55*Math.PI/180, TH=Math.tan(30.5*Math.PI/180), TV=Math.tan(24*Math.PI/180);
+function ground(u,v,p,yaw,x,y){
+  const f=[Math.cos(PITCH),0,Math.sin(PITCH)], up=[-Math.sin(PITCH),0,Math.cos(PITCH)];
+  const r=[f[0]+v*up[0], u, f[2]+v*up[2]]; if(r[2]>=-1e-3) return null; const t=H/(-r[2]);
+  const al=t*r[0], rt=t*r[1]; const e=al*Math.sin(yaw)+rt*Math.cos(yaw), n=al*Math.cos(yaw)-rt*Math.sin(yaw);
+  return [x+e*PXM, y-n*PXM];
+}
+function footprint(x,y,yaw){return [[-TH,-TV],[TH,-TV],[TH,TV],[-TH,TV]].map(([u,v])=>ground(u,v,0,yaw,x,y));}
+function inPoly(p,poly){let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if((a[1]>p[1])!=(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])c=!c;}return c;}
+const fmtLL=(p)=>{const[a,b]=ll(p[0],p[1]);return a.toFixed(5)+' N '+b.toFixed(5)+' E';};
+
+// ===== stan =====
+let mode='A', t0=performance.now(), paused=false, pauseAt=0, found=null, hitShown=0, coverPct=0, auto=true;
+const img=document.querySelector('.map img.bg');
+const cov=document.getElementById('cov').getContext('2d');
+const svg=document.getElementById('svg');
+const $=id=>document.getElementById(id);
+function setMode(m,keepAuto){mode=m;found=null;hitShown=0;t0=performance.now();cov.clearRect(0,0,1414,946);if(!keepAuto)auto=false;
+  $('bA').classList.toggle('on',m==='A');$('bB').classList.toggle('on',m==='B');renderStatic();}
+$('bA').onclick=()=>setMode('A');$('bB').onclick=()=>setMode('B');
+$('bR').onclick=()=>{auto=true;setMode('A',true)};
+$('bP').onclick=()=>{paused=!paused;$('bP').textContent=paused?'▶ Dalej':'❚❚ Pauza';if(paused)pauseAt=performance.now();else t0+=performance.now()-pauseAt;};
+
+function pts(a){return a.map(p=>p.join(',')).join(' ');}
+function renderStatic(){
+  const B=mode==='B';
+  $('panel').innerHTML=(B?`<div class="sec">DRONY · 1<span class="src">DJI Cloud API · serwer bazy</span></div>
+    <div class="vid" id="pvid"><canvas id="vc" width="398" height="224"></canvas><div class="cr"></div><div class="hit" id="hit"></div><div class="ov"></div><div class="ov2">NA ŻYWO</div><div class="hl" id="hl">Kliknij w obraz → punkt na mapie</div></div>`
+    :`<div class="sec">DRONY · 1<span class="src">Remote ID · odbiornik w bazie</span></div>`)+'<div id="pinfo"></div>';
+  lastPh=-1;
+  $('legend').innerHTML=B
+    ?'<span><i style="background:#22d3ee80;border:1.5px solid #22d3ee"></i>kadr kamery (rzut na NMT)</span><span><i style="background:#22d3ee55"></i>obszar S-04 obejrzany przez kamerę</span><span><i style="background:#3b82f6"></i>ślad lotu</span><span class="badge" style="margin:0">4</span>'
+    :'<span><i style="background:repeating-linear-gradient(90deg,#3b82f6 0 6px,transparent 6px 10px)"></i>ślad z Remote ID</span><span><i style="background:#93c5fd;height:10px;width:10px;border-radius:50%"></i>pilot</span><span style="color:#888">kamera i bateria — brak w Remote ID</span>';
+  document.querySelectorAll('.mk').forEach(e=>e.remove());
+  const mk=(n,x,y)=>{const d=document.createElement('div');d.className='mk';d.textContent=n;d.style.left=x+'px';d.style.top=y+'px';$('map').appendChild(d);};
+  if(B){mk(2,1290,330);mk(3,1050,250);} else {mk(1,1290,330);}
+  notes();
+}
+function panel(p,now){
+  const B=mode==='B', s=Math.round((now)%60), batt=Math.max(18,Math.round(78-now*0.25));
+  const hdg=((p.hd*180/Math.PI)+360)%360;
+  const clock=`12:${String(58+Math.floor(now/60)%2).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+  const pilotD=Math.round(Math.hypot(p.x-PILOT[0],p.y-PILOT[1])*MPX);
+  let h='';
+  if($('pvid')){const o=document.querySelector('#pvid .ov'); if(o) o.textContent=`BSP-1 · termowizja · −55° · ${String(Math.round(hdg)).padStart(3,'0')}°`;}
+  if(B){
+    h+=`<div class="card dr"><div class="r1"><b>BSP-1 · Matrice 4TD</b><span class="m">Dock 3 · misja S-04</span></div>
+    <table class="kv"><tr><td>Wysokość</td><td>▽ ${H} m nad terenem · ▲ 548 m n.p.m.</td></tr>
+    <tr><td>Bateria</td><td>${batt}% · powrót za ${Math.max(2,Math.round((batt-25)/3))} min</td></tr>
+    <tr><td>Prędkość · kurs</td><td>9 m/s · ${Math.round(hdg)}°</td></tr>
+    <tr><td>Gimbal</td><td>pochylenie −55° · obrót ${Math.round(hdg)}°</td></tr>
+    <tr><td>Kamera</td><td>termowizja · pole widzenia 61°</td></tr>
+    <tr><td>Pokrycie S-04</td><td><b style="color:#22d3ee">${coverPct}%</b> obszaru w kadrze</td></tr></table>
+    <div class="bt"><div class="y">Wideo na TV 2</div><div>Misja WPML nad sektorem</div><div>Wróć do doku</div><div>Punkt z kamery</div></div></div>`;
+  } else {
+    h+=`<div class="card dr"><div class="r1"><b>BSP-1 · UAS-PL…3F2</b><span class="m">${clock}</span></div>
+    <table class="kv"><tr><td>Wysokość</td><td>▽ ${H} m nad startem</td></tr>
+    <tr><td>Prędkość · kurs</td><td>9 m/s · ${Math.round(hdg)}°</td></tr>
+    <tr><td>Pilot</td><td>${pilotD} m od drona · przy bazie</td></tr>
+    <tr><td>Ostatnia pozycja</td><td>1 s temu (nadaje co 1 s)</td></tr>
+    <tr><td>Bateria</td><td class="na">brak w Remote ID</td></tr>
+    <tr><td>Kamera, gimbal</td><td class="na">brak w Remote ID</td></tr></table>
+    <div class="chk"><i></i>Wysyłaj pozycję drona zespołom (radio + internet, co 60 s)</div>
+    <div class="bt"><div class="y">Przydziel do S-04</div><div>Ślad jako trop</div></div></div>
+    <div class="na-box">Obraz z kamery, stożek kadru, bateria i sterowanie misją pojawią się po podłączeniu drona DJI przez serwer bazy (wariant B). Remote ID nadaje tylko pozycję, wysokość, prędkość i pozycję pilota.</div>`;
+  }
+  h+=`<div class="sec" style="margin-top:14px">INNE OBIEKTY W POWIETRZU</div><div class="card"><div class="r1"><b>SP-HXC · LPR</b><span class="m">ADS-B · 14 km · 450 m</span></div></div>`;
+  if(found) h+=`<div class="card" style="border-color:#ffd400"><div class="r1"><b style="color:#ffd400">Cel z kamery C-4</b><span class="m">±8 m</span></div><div style="font-size:13px;color:#ccc;margin-top:6px">${fmtLL(TARGET)} · punkt ciepła, sektor S-04 · wysłany do BRAVO</div></div>`;
+  $('pinfo').innerHTML=h;
+}
+// obraz z kamery: wycinek ortofoto przed dronem, w odcieniach szarości, białe = ciepłe
+const vimg=new Image(); vimg.src=img.src;
+function video(p,fp){
+  const c=document.getElementById('vc'); if(!c) return; const x=c.getContext('2d');
+  // środek kadru na ziemi
+  const cx=(fp[0][0]+fp[1][0]+fp[2][0]+fp[3][0])/4, cy=(fp[0][1]+fp[1][1]+fp[2][1]+fp[3][1])/4;
+  x.save(); x.fillStyle='#222'; x.fillRect(0,0,398,224);
+  x.filter='grayscale(1) contrast(1.6) brightness(1.5)';
+  x.translate(199,112); x.rotate(-p.hd); const sc=1.25; x.scale(sc,sc);
+  x.drawImage(vimg,-(cx+OX),-(cy+OY));
+  x.restore();
+  // szum
+  const d=x.getImageData(0,0,398,224); for(let i=0;i<d.data.length;i+=4*3){const n=(Math.random()-.5)*26;d.data[i]+=n;d.data[i+1]+=n;d.data[i+2]+=n;} x.putImageData(d,0,0);
+  // punkt ciepła
+  const hit=$('hit'), hl=$('hl'); let vis=false;
+  if(inPoly(TARGET,fp)){
+    const dx=TARGET[0]-cx, dy=TARGET[1]-cy, a=-p.hd; const rx=(dx*Math.cos(a)-dy*Math.sin(a))*1.25+199, ry=(dx*Math.sin(a)+dy*Math.cos(a))*1.25+112;
+    if(rx>10&&rx<388&&ry>10&&ry<214){vis=true;const g=x.createRadialGradient(rx,ry,0,rx,ry,11);g.addColorStop(0,'#fff');g.addColorStop(.5,'#eee');g.addColorStop(1,'#fff0');x.fillStyle=g;x.beginPath();x.arc(rx,ry,11,0,7);x.fill();
+      hit.style.display='block';hit.style.left=(rx-22)+'px';hit.style.top=(ry-22)+'px';}
+  }
+  if(!vis) hit.style.display='none';
+  hl.style.display=vis&&!found?'block':'none';
+  return vis;
+}
+function drone(x,y,c){return `<g transform="translate(${x},${y})"><circle r="17" fill="#f5f5f0" stroke="#000" stroke-width="2"/><g stroke="#111" stroke-width="3"><line x1="-8" y1="-8" x2="8" y2="8"/><line x1="8" y1="-8" x2="-8" y2="8"/></g>${[[-8,-8],[8,-8],[8,8],[-8,8]].map(([a,b])=>`<circle cx="${a}" cy="${b}" r="4" fill="${c}" stroke="#111" stroke-width="1.5"/>`).join('')}</g>`;}
+let trail=[], lastPh=-1;
+function frame(now){
+  requestAnimationFrame(frame); if(paused) return;
+  const el=(now-t0)/1000; const B=mode==='B';
+  const dur=B?tot/(SPEED*TEMPO):Math.min(tot,1500)/(SPEED*TEMPO);
+  let dist=el*SPEED*TEMPO;
+  if(el>dur+2){ if(auto){ setMode(B?'A':'B',true);} else {t0=now;cov.clearRect(0,0,1414,946);found=null;} trail=[]; return; }
+  const p=posAt(dist); const fp=B?footprint(p.x,p.y,p.hd):null;
+  // trail
+  trail=[]; for(let d=0; d<=dist; d+=6){const q=posAt(d);trail.push([q.x,q.y]);}
+  // pokrycie
+  if(B&&fp&&dist>40){cov.save();cov.beginPath();S4.forEach((q,i)=>i?cov.lineTo(q[0],q[1]):cov.moveTo(q[0],q[1]));cov.closePath();cov.clip();cov.fillStyle='#22d3ee';cov.beginPath();fp.forEach((q,i)=>i?cov.lineTo(q[0],q[1]):cov.moveTo(q[0],q[1]));cov.fill();cov.restore();
+    const target=Math.min(97,Math.round(Math.max(0,dist-340)/(tot-600)*100)); coverPct=Math.max(coverPct,Math.min(97,target));}
+  else coverPct=0;
+  let s='';
+  s+=`<polygon points="${pts(S2)}" fill="none" stroke="#e33" stroke-width="2.5" stroke-dasharray="8 6"/><text x="80" y="355" fill="#fff" font-weight="900" font-size="15">S-02 · ALFA</text>`;
+  s+=`<polygon points="${pts(S4)}" fill="#7dd3fc18" stroke="#7dd3fc" stroke-width="2.5" stroke-dasharray="8 6"/><text x="945" y="398" fill="#fff" font-weight="900" font-size="15">S-04 · dron</text>`;
+  // baza
+  s+=`<g transform="translate(${BASE[0]},${BASE[1]})"><rect x="-13" y="-13" width="26" height="26" rx="6" fill="#ffd400" stroke="#000" stroke-width="2"/><text y="5" text-anchor="middle" font-size="13" font-weight="900">B</text></g>`;
+  // zespół ALFA
+  [[210,470],[250,500],[290,455]].forEach(([a,b],i)=>{s+=`<circle cx="${a+Math.sin(el/3+i)*6}" cy="${b+el%40}" r="9" fill="#ef4444" stroke="#000" stroke-width="2"/>`;});
+  if(B){ s+=`<g transform="translate(${DOCK[0]},${DOCK[1]})"><rect x="-11" y="-11" width="22" height="22" rx="4" fill="#0b1220" stroke="#3b82f6" stroke-width="2"/><text y="4" text-anchor="middle" font-size="10" fill="#9ccaff" font-weight="800">DOK</text></g>`; }
+  else { s+=`<line x1="${PILOT[0]}" y1="${PILOT[1]}" x2="${p.x}" y2="${p.y}" stroke="#93c5fd" stroke-width="1.5" stroke-dasharray="3 5" opacity=".8"/><circle cx="${PILOT[0]}" cy="${PILOT[1]}" r="7" fill="#93c5fd" stroke="#000" stroke-width="2"/><text x="${PILOT[0]+12}" y="${PILOT[1]+5}" fill="#dbeafe" font-size="13" font-weight="700">pilot</text>`; }
+  if(trail.length>1) s+=`<polyline points="${pts(trail)}" fill="none" stroke="#3b82f6" stroke-width="3" ${B?'':'stroke-dasharray="6 6"'} opacity=".9"/>`;
+  if(B&&fp){ s+=`<polygon points="${pts(fp)}" fill="#22d3ee55" stroke="#22d3ee" stroke-width="2.5"/><line x1="${p.x}" y1="${p.y}" x2="${(fp[0][0]+fp[1][0])/2}" y2="${(fp[0][1]+fp[1][1])/2}" stroke="#22d3ee" stroke-width="1" opacity=".6"/>`;}
+  if(found) s+=`<g transform="translate(${TARGET[0]},${TARGET[1]})"><circle r="22" fill="none" stroke="#ffd400" stroke-width="2.5" stroke-dasharray="5 4"/><path d="M0 -14 L12 6 L-12 6 Z" fill="#ffd400" stroke="#000" stroke-width="2"/><text y="5" fill="#ffe680" font-size="14" font-weight="800" text-anchor="end" x="-28">C-4 · punkt ciepła</text></g>`;
+  s+=drone(p.x,p.y,B?'#22c55e':'#3b82f6');
+  svg.innerHTML=s;
+  // etykieta
+  const L=$('dlbl'); L.className='lbl'+(B?'':' a'); L.style.left=(p.x+26+200>1400?p.x-226:p.x+26)+'px'; L.style.top=(p.y-34)+'px';
+  const ss=String(Math.floor(el)%60).padStart(2,'0');
+  L.innerHTML=B?`BSP-1 · M4TD<br>▽ ${H} m | ▲ 548 m<br>${Math.max(18,Math.round(78-el*0.25))}% | 12:58:${ss}`:`BSP-1 · Remote ID<br>▽ ${H} m nad startem<br>9 m/s | 12:58:${ss}`;
+  // panel (co 250 ms)
+  const ph=Math.floor(el*4); if(ph!==lastPh){lastPh=ph; panel(p,el);}
+  if(B&&fp){const vis=video(p,fp); if(vis&&!found){hitShown+=1/60; if(hitShown>1.6){found=TARGET.slice(); const a=$('alert'); a.style.display='block'; a.innerHTML='Nowy cel z kamery BSP-1: C-4 · punkt ciepła · '+fmtLL(TARGET)+' · wysłany do zespołu BRAVO'; setTimeout(()=>a.style.display='none',5000); lastPh=-1;}}}
+  // telefon
+  phone(p,el,B);
+  $('st').textContent=(B?'Wariant B · DJI przez serwer bazy':'Wariant A · Remote ID')+(auto?' · demo w pętli':'');
+}
+function phone(p,el,B){
+  // mapa telefonu pokazuje wycinek okolicy S-04 (przesunięcie jak w img: left -1040, top -260 względem podkładu)
+  const tx=(x)=>x+OX-1180, ty=(y)=>y+OY-260;
+  // pozycja drona widoczna u ratownika aktualizowana co 60 s (ramka DRON)
+  const age=Math.floor(el%15)*4; const q=posAt(Math.floor(el/15)*15*SPEED*TEMPO);
+  let s=`<polygon points="${S4.map(a=>[tx(a[0]),ty(a[1])].join(',')).join(' ')}" fill="none" stroke="#7dd3fc" stroke-width="2" stroke-dasharray="6 5"/>`;
+  s+=`<g transform="translate(${tx(q.x)},${ty(q.y)}) scale(.8)"><circle r="17" fill="#3b82f6" stroke="#000" stroke-width="2"/><g stroke="#fff" stroke-width="3"><line x1="-7" y1="-7" x2="7" y2="7"/><line x1="7" y1="-7" x2="-7" y2="7"/></g></g><text x="${tx(q.x)+18}" y="${ty(q.y)+5}" fill="#dbeafe" font-size="13" font-weight="700">BSP 1 · ${H} m · ${age} s temu</text>`;
+  if(found) s+=`<path transform="translate(${tx(TARGET[0])},${ty(TARGET[1])})" d="M0 -14 L12 6 L-12 6 Z" fill="#ffd400" stroke="#000" stroke-width="2"/><text x="${tx(TARGET[0])+16}" y="${ty(TARGET[1])+5}" fill="#ffe680" font-size="13" font-weight="800">C-4</text>`;
+  $('psvg').innerHTML=s;
+  $('pmsg').innerHTML=found?'<b style="color:#ffd400">Nowy punkt od dowódcy: C-4 · punkt ciepła</b><br>Prowadź do punktu · 420 m · azymut 112°':`<b style="color:#9ccaff">Dron BSP 1 nad S-04</b> · ${H} m<br><span style="color:#aaa">pozycja przez radio co 60 s (ramka DRON), bez obrazu</span>`;
+}
+function notes(){
+  const B=mode==='B';
+  $('notes').innerHTML=`
+  <div class="n"><b class="t"><span class="badge">1</span>Wariant A — dziś: odbiornik Remote ID w bazie</b>Ikona drona z etykietą jak na zrzucie: numer, wysokość nad startem, prędkość, godzina ostatniej pozycji. Przerywany ślad lotu, pozycja pilota i linia pilot–dron. Remote ID nadaje co sekundę tylko pozycję, wysokość, prędkość, kurs i pozycję pilota — <b>nie ma baterii, kamery ani gimbala</b>, więc nie ma stożka kadru. Działa z każdym dronem z Remote ID, także obcym (wtedy ostrzeżenie w obsadzie).</div>
+  <div class="n"><b class="t"><span class="badge">2</span>Wariant B — DJI Cloud API przez serwer bazy</b>Dock 3, pilot RC Plus/Pilot 2 albo stacja łączą się z serwerem bazy (MQTT w sieci wozu, bez internetu). Z telemetrii (osd) bierzemy: wysokość nad terenem i n.p.m., baterię i czas do powrotu, kąty gimbala, aktywną kamerę. Przyciski: misja WPML nad sektorem (lot z podążaniem za terenem z NMT), powrót do doku, wideo na TV 2.</div>
+  <div class="n"><b class="t"><span class="badge">3</span>Stożek kamery rzutowany na teren</b>Kadr kamery liczony z pozycji drona, wysokości i kątów gimbala oraz pola widzenia obiektywu, przecięty z numerycznym modelem terenu (NMT 5 m na serwerze). W dolinie i na stoku pokazuje rzeczywisty widziany kawałek ziemi, nie płaski trójkąt. W makiecie liczony dla płaskiego terenu.</div>
+  <div class="n"><b class="t"><span class="badge">4</span>Pokrycie z kamery i punkt z obrazu</b>Każdy kadr dokłada się do obszaru „obejrzanego przez kamerę” (turkus) i liczy się procent pokrycia sektora — jak pokrycie ze śladów ratowników. Kliknięcie w obraz z kamery wyznacza punkt na mapie (promień kamery przecięty z NMT) → nowy cel, wysłany ramką PUNKT do zespołu. Obraz w makiecie jest poglądowy (wycinek ortofoto w szarościach).</div>
+  <div class="n"><b class="t"><span class="badge">5</span>Ratownik i inne statki powietrzne</b>Ratownik widzi drona przez radio co 60 s (ramka DRON, bez obrazu) i dostaje nowe punkty z kamery. Śmigłowiec LPR i inne samoloty z odbiornika ADS-B serwera bazy pokazane w tym samym panelu.</div>`;
+}
+function fit(){document.body.style.zoom=Math.min(1,innerWidth/1920);}
+addEventListener('resize',fit);
+setMode('A',true); requestAnimationFrame(frame); setTimeout(fit,50);
+</script></body></html>
