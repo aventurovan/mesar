@@ -10,6 +10,10 @@ Firmware na bazie **MeshCore 1.19** (od 3.12.2026; wcześniej 1.18) z ustawienia
 
 Wgrywanie: dwa razy szybko reset, pojawi się dysk USB, przeciągnij na niego plik `.uf2`.
 
+## Companion SAR 0.13.0 — ramki jako GRP_DATA (10.12.2026)
+
+Wszystkie companiony MeSAR (Wio, M1, XIAO USB) wysyłają ramki SAR jako **GRP_DATA** kanału akcji (typ danych FF50–FF5F), a nie jako tekst „§…”. Pakiet jest krótszy o 15–32% (bez base64 i bez nazwy radia). Numer próby ponowienia idzie w typie danych i w bitach 6–7 bajtu typu ramki, żeby sieć nie odrzucała ponowień meldunku i SOS jako duplikatów (szczegóły: `docs/PROTOKOL-SAR.md`, rozdz. 2.1). Radio dalej odbiera dawny tekst „§…”. **Wgrać na wszystkie radia razem z nową aplikacją** — radio ze starszym firmware nie zrozumie ramek od nowej aplikacji i od dowódcy. Repeater RAK się nie zmienia (przekazywał już GRP_DATA kanału akcji).
+
 ## Companion SAR (Wio Tracker L1 / L1 Pro) — firmware 0.5.0
 
 Od 0.5.0 Wio ma **tylko ekran MeSAR** (`companion_sar/ui-wio/`), ten sam układ co ThinkNode M1, ułożony pod joystick. Dawny ekran „MC SF6” (wiadomości, mapper, zarządzanie repeaterami) został usunięty — do tego służy osobny firmware MC SF6.

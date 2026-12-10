@@ -170,3 +170,24 @@ console.log(`\n${n} testów OK`);
   }
   console.log('ZASTĘPCA (protokół): OK');
 }
+
+/* GRP_DATA w eterze (10.12.2026): tekst wewnętrzny „§…” ↔ bajty, numer próby 0–63 */
+{
+  const { toAir, fromAir, airType, isDataType, withTry, stripTry, toText, encode, T, DATA_TYPE } = await import('../www/js/sarproto.js');
+  const base = { lat: 49.8, lon: 19.05 };
+  const f = { type: T.REPORT, id: 3, seq: 77, code: 0x31, lat: 49.81, lon: 19.04, ref: 2, rseq: 5, text: 'czapka' };
+  const txt = toText(f, base), raw = encode(f, base);
+  const seen = new Set();
+  for (let n = 0; n < 64; n++) {
+    const d = toAir(txt, n), dt = airType(n);
+    if (d.length !== raw.length) throw new Error('długość ' + d.length);
+    if (!isDataType(dt) || dt < 0xff50 || dt > 0xff5f) throw new Error('typ danych ' + dt.toString(16));
+    if (fromAir(d) !== txt) throw new Error('powrót próby ' + n);   // odbiorca widzi zawsze tę samą ramkę
+    seen.add(dt + ':' + Array.from(d).join(','));
+  }
+  if (seen.size !== 64) throw new Error('próby nie są różne: ' + seen.size);   // każda próba inna w eterze — sieć nie odrzuci jej jako duplikatu
+  if (toAir(txt, 0)[0] !== T.REPORT || withTry(raw, 63)[0] !== (T.REPORT | 0xc0) || stripTry(withTry(raw, 63))[0] !== T.REPORT) throw new Error('bajt typu');
+  if (isDataType(0xff60) || isDataType(0x0100) || DATA_TYPE !== 0xff50) throw new Error('rozpoznawanie typu danych');
+  for (const t of Object.values(T)) if (t > 0x3f) throw new Error('typ ramki zajmuje bity próby: ' + t);
+  console.log('GRP_DATA: OK');
+}

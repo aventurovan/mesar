@@ -16,7 +16,9 @@
 #include <Arduino.h>
 #include <Mesh.h>
 
-#define SAR_FW_VERSION "0.12.3"
+#define SAR_FW_VERSION "0.13.0"
+#define MESAR_DATA_TYPE 0xFF50   // 0.13.0: typy GRP_DATA ramek MeSAR: FF50–FF5F (zakres testowy MeshCore FF00–FFFF); dolne 4 bity = część numeru próby
+#define MESAR_IS_DT(t) (((t) & 0xFFF0) == MESAR_DATA_TYPE)
 #define SAR_LOG_N 16   // dziennik radia: tyle ostatnich wiadomości i rozkazów dowódcy (0.12.1: było 10)
 
 namespace sar {
@@ -75,6 +77,7 @@ public:
   void loop();
   // wiadomosc z kanalu; zwraca true, jesli to ramka SAR
   bool onChannelText(int channel_idx, const char* text, float snr);
+  bool onChannelData(int channel_idx, uint16_t data_type, const uint8_t* data, int len, float snr);   // 0.13.0: ramki SAR jako GRP_DATA
   // czy przekazac pakiet dalej (tryb akcji: tylko pakiety kanalu akcji)
   bool shouldForward(const mesh::Packet* packet);
   // radio MeSAR obsługuje tylko kanał akcji: wiadomości z innych kanałów (Public, hashtagi) nie idą ani na ekran, ani do aplikacji
@@ -106,6 +109,7 @@ public:
   void setPreset(uint8_t p, const char* why);
   // 0.11.1: wiadomość wysłana z telefonu przez to radio — meldunki i SOS zapisujemy w dzienniku radia („Wysłano: …”)
   void onPhoneSent(uint8_t ch, const char* text, int len);
+  void onPhoneData(uint8_t ch, uint16_t data_type, const uint8_t* data, int len);   // 0.13.0: telefon wysłał ramkę jako GRP_DATA
   uint8_t preset() const { return _preset; }
   bool discover();                      // zapytanie discover (zero-hop) o przekaźniki w zasięgu
   void onAdvert(const uint8_t* pub_key, int32_t lat_e6, int32_t lon_e6);   // advert z pozycją: przekaźnik wozu
@@ -179,6 +183,8 @@ private:
   bool gps(int32_t& lat_e6, int32_t& lon_e6, int& sats);
   uint8_t battPct();
   bool send(const uint8_t* frame, int len);
+  void onPhoneFrame(uint8_t ch, const uint8_t* f, int m);
+  uint32_t _tx_h[8] = {0}; uint32_t _tx_ms[8] = {0}; uint8_t _tx_n[8] = {0}; uint8_t _tx_i = 0;   // 0.13.0: numer próby ponowienia
   int  header(uint8_t* b, uint8_t type, uint16_t seq);
   int  putPos(uint8_t* b, int i, int32_t lat_e6, int32_t lon_e6);
   bool sendPos();

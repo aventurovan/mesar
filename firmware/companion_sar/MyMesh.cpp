@@ -613,6 +613,10 @@ void MyMesh::onChannelDataRecv(const mesh::GroupChannel &channel, mesh::Packet *
     return;
   }
 
+  uint8_t sar_idx = findChannelIdx(channel);
+  sarCore.onChannelData(sar_idx, data_type, data, (int)data_len, pkt->getSNR());   // MeSAR 0.13.0: ramki SAR (aplikacja i tak dostaje dane)
+  if (sarCore.blocked(sar_idx)) return;                                             // MeSAR: tylko kanał akcji
+
   int i = 0;
   out_frame[i++] = RESP_CODE_CHANNEL_DATA_RECV;
   out_frame[i++] = (int8_t)(pkt->getSNR() * 4);
@@ -1308,6 +1312,7 @@ void MyMesh::handleCmdFrame(size_t len) {
       MESH_DEBUG_PRINTLN("CMD_SEND_CHANNEL_DATA payload too long: %d > %d", payload_len, MAX_GROUP_DATA_LENGTH);
       writeErrFrame(ERR_CODE_ILLEGAL_ARG);
     } else if (sendGroupData(channel.channel, path, path_len, data_type, payload, payload_len)) {
+      sarCore.onPhoneData(channel_idx, data_type, payload, payload_len);   // MeSAR 0.13.0: meldunek z telefonu → dziennik radia
       writeOKFrame();
     } else {
       writeErrFrame(ERR_CODE_TABLE_FULL);
@@ -2814,6 +2819,11 @@ bool MyMesh::uiSendChannelText(int channel_idx, const char* text) {
   ChannelDetails cd;
   if (!getChannel(channel_idx, cd)) return false;
   return sendGroupMessage(getRTCClock()->getCurrentTimeUnique(), cd.channel, _prefs.node_name, text, strlen(text));
+}
+bool MyMesh::uiSendChannelData(int channel_idx, uint16_t data_type, const uint8_t* data, int len) {
+  ChannelDetails cd;
+  if (!getChannel(channel_idx, cd)) return false;
+  return sendGroupData(cd.channel, NULL, OUT_PATH_UNKNOWN, data_type, data, len);
 }
 void MyMesh::mpSetGps(bool on) {
   sensors.setSettingValue("gps", on ? "1" : "0");

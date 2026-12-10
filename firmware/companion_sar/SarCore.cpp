@@ -243,19 +243,22 @@ int SarCore::putPos(uint8_t* b, int i, int32_t lat, int32_t lon) {
   w24(b, i, clamp24((lat - _base_lat) / 10)); w24(b, i, clamp24((lon - _base_lon) / 10));
   return i;
 }
+// 0.13.0: ramka idzie jako GRP_DATA (typ MESAR_DATA_TYPE), bez base64 i bez nazwy nadawcy.
+// GRP_DATA nie ma znacznika czasu, a szyfr nie ma losowego elementu — ponowienie tej samej ramki byłoby bajt w bajt
+// takie samo i sieć odrzuciłaby je jako duplikat (repeatery pamiętają 160 ostatnich pakietów, bez limitu czasu).
+// Dlatego numer próby 0–63 idzie w dolnych 4 bitach typu danych (FF50–FF5F) i w bitach 6–7 bajtu typu ramki;
+// odbiorca je zeruje, kolejne próby to dla niego ta sama ramka. SOS co 2 min powtórzy się bajt w bajt dopiero po 128 min.
 bool SarCore::send(const uint8_t* f, int len) {
-  if (_ch < 0 || _id > SAR_MAX_ID) return false;
-  char t[80]; int o = 0;
-  t[o++] = (char)0xC2; t[o++] = (char)0xA7;   // „§” w UTF-8
-  for (int i = 0; i < len; i += 3) {
-    uint32_t n = ((uint32_t)f[i] << 16) | ((i + 1 < len ? f[i + 1] : 0) << 8) | (i + 2 < len ? f[i + 2] : 0);
-    t[o++] = B64[(n >> 18) & 63]; t[o++] = B64[(n >> 12) & 63];
-    if (i + 1 < len) t[o++] = B64[(n >> 6) & 63];
-    if (i + 2 < len) t[o++] = B64[n & 63];
-    if (o > (int) sizeof(t) - 6) return false;
-  }
-  t[o] = 0;
-  return the_mesh.uiSendChannelText(_ch, t);
+  if (_ch < 0 || _id > SAR_MAX_ID || len < 4 || len > 96) return false;
+  uint8_t b[96]; memcpy(b, f, len); b[0] &= 0x3F;
+  uint32_t h = 2166136261u; for (int i = 0; i < len; i++) { h ^= b[i]; h *= 16777619u; }
+  unsigned long now = millis(); int k = -1;
+  for (int i = 0; i < 8; i++) if (_tx_h[i] == h && now - _tx_ms[i] < 600000UL) { k = i; break; }
+  uint8_t n = 0;
+  if (k >= 0) { n = ++_tx_n[k]; _tx_ms[k] = now; }
+  else { k = _tx_i++ & 7; _tx_h[k] = h; _tx_ms[k] = now; _tx_n[k] = 0; }
+  b[0] |= ((n >> 4) & 3) << 6;
+  return the_mesh.uiSendChannelData(_ch, MESAR_DATA_TYPE | (n & 15), b, len);
 }
 
 // ---------------- ramki wychodzace ----------------
@@ -324,14 +327,22 @@ void SarCore::logSent(uint8_t type, uint16_t seq, uint8_t code, const char* txt)
   else snprintf(t, sizeof(t), "Wysłano: %s", repLabel(code));
   logAdd(4, t);
 }
-void SarCore::onPhoneSent(uint8_t ch, const char* text, int len) {
+void SarCore::onPhoneSent(uint8_t ch, const char* text, int len) {   // dawny format tekstowy („§…”) — zostaje tylko dla starych aplikacji
   if ((int) ch != _ch || len < 6) return;
   const char* q = text; const char* e = text + len;
   while (q + 1 < e && !((uint8_t) q[0] == 0xC2 && (uint8_t) q[1] == 0xA7)) q++;
   if (q + 1 >= e) return; q += 2;
   uint8_t f[64]; int m = 0; uint32_t acc = 0; int bits = 0;
   for (; q < e && *q && m < (int) sizeof(f); q++) { const char* c = strchr(B64, *q); if (!c || !*c) break; acc = (acc << 6) | (uint32_t)(c - B64); bits += 6; if (bits >= 8) { bits -= 8; f[m++] = (acc >> bits) & 255; } }
-  if (m < 4 || f[1] != _id) return;
+  onPhoneFrame(ch, f, m);
+}
+void SarCore::onPhoneData(uint8_t ch, uint16_t dt, const uint8_t* data, int len) {
+  if (!MESAR_IS_DT(dt) || len < 4 || len > 64) return;
+  uint8_t f[64]; memcpy(f, data, len); f[0] &= 0x3F;
+  onPhoneFrame(ch, f, len);
+}
+void SarCore::onPhoneFrame(uint8_t ch, const uint8_t* f, int m) {
+  if ((int) ch != _ch || m < 4 || f[1] != _id) return;
   uint16_t seq = f[2] | (f[3] << 8); const uint8_t* d = f + 4; int dl = m - 4;
   if (f[0] == sar::REPORT && dl >= 8) { char txt[40]; int tl = dl - 8; if (tl > (int) sizeof(txt) - 1) tl = sizeof(txt) - 1; memcpy(txt, d + 8, tl > 0 ? tl : 0); txt[tl > 0 ? tl : 0] = 0; logSent(sar::REPORT, seq, d[6], txt); }
   else if (f[0] == sar::SOS || f[0] == sar::SOS_END) logSent(f[0], seq, 0, NULL);
@@ -450,6 +461,15 @@ bool SarCore::onChannelText(int idx, const char* text, float snr) {
     if (bits >= 8) { bits -= 8; f[n++] = (acc >> bits) & 255; }
   }
   if (n >= 4) onFrame(f, n, snr);
+  return true;
+}
+bool SarCore::onChannelData(int idx, uint16_t dt, const uint8_t* data, int len, float snr) {
+  if (!MESAR_IS_DT(dt)) return false;
+  if (idx != _ch || len < 4 || len > 64) return true;
+  _link_snr = (int8_t)(snr * 4); _link_ms = millis();   // łącze: SNR ostatniego pakietu SAR (ostatni skok)
+  _p_heard = millis();   // cisza na SF9 liczona od ostatniego pakietu akcji
+  uint8_t f[64]; memcpy(f, data, len); f[0] &= 0x3F;   // bez numeru próby
+  onFrame(f, len, snr);
   return true;
 }
 void SarCore::onFrame(const uint8_t* f, int n, float snr, bool local) {

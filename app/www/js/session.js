@@ -4,6 +4,7 @@ import { ble, send } from './ble.js';
 import { cmd, RESP, PUSH, parseSelfInfo, parseDeviceInfo, parseBattery, parseContactMsg } from './protocol.js';
 import { Emitter, store, sleep, hex, s8, cstr } from './util.js';
 import { dlog } from './diag.js';
+import { isSarText, toAir, fromAir, isDataType, airType } from './sarproto.js';
 
 export const session = new Emitter(); // zdarzenia: change, chmsg, log, cli, ready
 export const S = { connected: false, self: null, dev: null, battMv: null, channelIdx: null, channelOk: false, lastRx: 0 };
@@ -158,7 +159,8 @@ export async function syncMessages() {
       const b = await ask(Uint8Array.of(10), [RESP.CONTACT_MSG_V3, RESP.CHANNEL_MSG_V3, RESP.NO_MORE_MESSAGES, RESP.ERR, 7, 8, 27], 6000);
       if (b[0] === RESP.CHANNEL_MSG_V3) onChannelMsg(b);
       else if (b[0] === RESP.CONTACT_MSG_V3) { const m = parseContactMsg(b); if (m && m.type === 1) session.emit('cli', m); } // odpowiedź CLI przekaźnika (Ustawienia → Przekaźnik bazy); zwykłych wiadomości prywatnych MeSAR nie używa
-      else if (b[0] === 27 || b[0] === 7 || b[0] === 8) continue;
+      else if (b[0] === 27) onChannelData(b);
+      else if (b[0] === 7 || b[0] === 8) continue;
       else break;
     }
   } catch (e) { log('Pobieranie wiadomości: ' + e.message); }
@@ -174,14 +176,39 @@ function onChannelMsg(b) {
   S.lastRx = Date.now();
   session.emit('chmsg', { idx, from, text, ts, snr: s8(b[1]) / 4, hops: pathLen === 0xff ? null : pathLen & 63, mine: false });
 }
-/* wysłanie tekstu na kanał akcji */
+/* ramka SAR z radia jako GRP_DATA (od 10.12.2026): [27][snr×4][0][0][kanał][dł. ścieżki][typ danych 2][dł. 1][dane] */
+function onChannelData(b) {
+  if (b.length < 9) return;
+  const idx = b[4], pathLen = b[5], dt = b[6] | (b[7] << 8), n = Math.min(b[8], b.length - 9);
+  if (!isDataType(dt) || n < 4) return;
+  S.lastRx = Date.now();
+  session.emit('chmsg', { idx, from: 'radio', text: fromAir(b.subarray(9, 9 + n)), ts: Math.floor(Date.now() / 1000), snr: s8(b[1]) / 4, hops: pathLen === 0xff ? null : pathLen & 63, mine: false });
+}
+/* numer próby: ta sama ramka wysłana ponownie (meldunek do potwierdzenia, SOS) dostaje kolejny numer, inaczej sieć uzna ją za duplikat */
+const tries = new Map();
+function tryNo(text) {
+  const t = Date.now(), e = tries.get(text);
+  const n = e && t - e.t < 600000 ? e.n + 1 : 0;
+  tries.set(text, { n, t });
+  if (tries.size > 64) tries.delete(tries.keys().next().value);
+  return n;
+}
+/* wysłanie na kanał akcji: ramka SAR („§…”) jako GRP_DATA, inny tekst jako zwykła wiadomość kanału */
 export async function sendChannel(text) {
   if (!S.connected) throw new Error('Radio rozłączone');
   if (S.channelIdx == null) await ensureChannel();
-  const ts = Math.floor(Date.now() / 1000), tsb = new Uint8Array(4);
-  new DataView(tsb.buffer).setUint32(0, ts, true);
-  const r = await ask(Uint8Array.of(3, 0, S.channelIdx, ...tsb, ...enc.encode(text)), [RESP.OK, RESP.ERR], 4000);
-  if (r[0] !== RESP.OK) throw new Error('Radio nie przyjęło wiadomości');
+  let f;
+  if (isSarText(text)) {
+    const n = tryNo(text), d = toAir(text, n), dt = airType(n);
+    f = new Uint8Array(5 + d.length);
+    f[0] = 62; f[1] = S.channelIdx; f[2] = 0xff; f[3] = dt & 255; f[4] = dt >> 8; f.set(d, 5);   // CMD_SEND_CHANNEL_DATA, flood
+  } else {
+    const ts = Math.floor(Date.now() / 1000), tsb = new Uint8Array(4);
+    new DataView(tsb.buffer).setUint32(0, ts, true);
+    f = Uint8Array.of(3, 0, S.channelIdx, ...tsb, ...enc.encode(text));
+  }
+  const r = await ask(f, [RESP.OK, RESP.ERR], 4000);
+  if (r[0] !== RESP.OK) throw new Error(isSarText(text) ? 'Radio nie przyjęło ramki (firmware MeSAR 0.13.0+?)' : 'Radio nie przyjęło wiadomości');
 }
 
 /* ---------- połączenie ---------- */

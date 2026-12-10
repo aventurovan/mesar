@@ -6,7 +6,7 @@ Capacitor (Android + iOS) i wersja przeglądarkowa (Chrome z Web Bluetooth).
 ## Co działa w MVP
 - Połączenie z radiem MeshCore **companion (Bluetooth)** — rdzeń z MeshSpeed (`ble.js`, `protocol.js`, `util.js`).
 - Kanał akcji: dodawany do radia automatycznie (domyślnie `#mesar-test`; prywatny — nazwa + klucz 32 hex).
-- Ramki SAR z `docs/PROTOKOL-SAR.md` (`sarproto.js`), w MVP przesyłane jako tekst kanału (`§` + base64url) — działa z firmware companion bez zmian.
+- Ramki SAR z `docs/PROTOKOL-SAR.md` (`sarproto.js`). Od 10.12.2026 przez radio jako GRP_DATA kanału akcji (typ danych FF50–FF5F, wymaga firmware MeSAR 0.13.0+); wewnątrz aplikacji i przez internet jako tekst `§` + base64url.
 - **Dowódca:** utworzenie akcji (baza = pozycja GPS), mapa z obsadą i listą (status, kiedy słyszany, bateria, hopy), apel z raportem braków, rysowanie sektora (3–5 narożników) i przydział Z1/Z2, statusy sektorów, dziennik, przyjmowanie SOS, automatyczne potwierdzanie meldunków.
 - **Ratownik:** dołączenie do akcji, pozycja z GPS telefonu (co 30–120 s i po ruchu > 20 m), statusy zespołu, meldunki z opisem i stanem potwierdzenia (3 próby co 20 s), prowadzenie do punktu (kompas), SOS przytrzymaniem 2 s (co 30 s do potwierdzenia, potem co 2 min), odwołanie przytrzymaniem 3 s, automatyczna odpowiedź na apel w slocie ID × 3 s.
 - Motyw **noc (A)** i **dzień (B)**, automatycznie wg wschodu/zachodu słońca dla pozycji GPS albo ręcznie. Ekran SOS zawsze ciemny.
@@ -15,7 +15,7 @@ Capacitor (Android + iOS) i wersja przeglądarkowa (Chrome z Web Bluetooth).
 ## Jeszcze nie ma (kolejne etapy)
 - Mapy offline (teraz kafelki OpenStreetMap z internetu), pokrycie terenu i luki, raport PDF/GPX.
 - Śledzenie w tle (wtyczka background-geolocation), powiadomienia systemowe.
-- Ramki sterujące z podpisem dowódcy, tryb akcji i region SAR w firmware, transport GRP_DATA.
+- Ramki sterujące z podpisem dowódcy, tryb akcji i region SAR w firmware.
 - Konfiguracja kanału i roli z kodu QR.
 
 ## Testy

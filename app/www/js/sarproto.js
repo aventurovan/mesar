@@ -1,6 +1,7 @@
 /* MeSAR — kodek ramek SAR (docs/PROTOKOL-SAR.md).
- * Ramka binarna, little-endian. W MVP ramka jedzie jako tekst kanału MeshCore: „§” + base64url (bez dopełnienia),
- * bo działa z firmware companion bez zmian. Docelowo: GRP_DATA (bez narzutu base64).
+ * Ramka binarna, little-endian. W eterze (od 10.12.2026) jedzie jako GRP_DATA kanału akcji, typ DATA_TYPE — bez base64
+ * i bez nazwy nadawcy. Wewnątrz aplikacji (internet, most wozu, dziennik, sar_frame) ramka dalej ma postać tekstu
+ * „§” + base64url — zamiana jest tylko na styku z radiem (session.js: toAir / fromAir).
  * Moduł bez zależności od przeglądarki — testy: node app/tests/sarproto.test.mjs */
 
 export const T = {
@@ -212,7 +213,21 @@ export function decode(bytes, base) {
 export const POS_FLAG = { MOVING: 1, IN_SECTOR: 2, SOS: 4, RADIO_GPS: 8, NET_ONLY: 16 };   // NET_ONLY: częsta pozycja tylko przez internet — dowódca nie przekazuje jej do radia
 export const ACTION_FLAG = { ACTIVE: 1, END: 2, NET_BEAT: 4, SF9: 8 };   // SF9: baza jest w trybie awaryjnym SF9 (telefony ratowników przestawiają swoje radia)   // NET_BEAT: puls dowódcy tylko przez internet (co 30 s) — most nie przekazuje go do radia
 
-/* ---------- transport tekstowy (MVP) ---------- */
+/* ---------- radio: GRP_DATA ---------- */
+/* typy danych MeshCore dla ramek MeSAR: FF50–FF5F (zakres testowy FF00–FFFF; kanał jest prywatny, więc zbieżność z inną aplikacją nic nie psuje) */
+export const DATA_TYPE = 0xff50;
+export const isDataType = (t) => (t & 0xfff0) === DATA_TYPE;
+/* GRP_DATA nie ma znacznika czasu, a szyfr MeshCore nie ma losowego elementu: ponowienie tej samej ramki byłoby bajt w bajt
+ * takie samo i sieć odrzuciłaby je jako duplikat (repeatery pamiętają 160 ostatnich pakietów, bez limitu czasu).
+ * Numer próby 0–63: dolne 4 bity typu danych + bity 6–7 bajtu typu ramki (typy kończą się na 0x3F). */
+export const airType = (n) => DATA_TYPE | (n & 15);
+export const withTry = (bytes, n) => { const b = Uint8Array.from(bytes); b[0] = (b[0] & 0x3f) | (((n >> 4) & 3) << 6); return b; };
+export const stripTry = (bytes) => { const b = Uint8Array.from(bytes); b[0] &= 0x3f; return b; };
+/* tekst wewnętrzny „§…” ↔ bajty w eterze (typ danych do wysyłki: airType(n)) */
+export const toAir = (text, tryNo = 0) => withTry(unb64u(text.slice(PREFIX.length)), tryNo);
+export const fromAir = (bytes) => PREFIX + b64u(stripTry(bytes));
+
+/* ---------- format tekstowy (wewnątrz aplikacji i przez internet) ---------- */
 export const PREFIX = '§';
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 export function b64u(bytes) {
