@@ -1,0 +1,251 @@
+<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><title>MeSAR — pogoda na mapie w stylu Windy · makieta</title>
+<meta name="claude:search" content="Animowana makieta ekranu dowódcy MeSAR w Full HD z warstwą pogody w stylu Windy: kolorowe pole wiatru, opadów, temperatury, chmur i burz, ruchome cząstki wiatru, oś czasu z odtwarzaniem, meteogram w punkcie i ostrzeżenia dla akcji oraz lotu drona.">
+<meta name="viewport" content="width=device-width">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap');
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#2b2b2b}
+body{font-family:Inter,system-ui,sans-serif;color:#fff;width:1920px}
+h2{font-size:26px;padding:28px 40px 0}
+.lead{color:#bbb;font-size:15px;padding:6px 40px 0;max-width:1600px;line-height:1.45}
+.scr{width:1920px;height:1080px;background:#000;position:relative;overflow:hidden;margin-top:16px}
+.top{height:72px;display:flex;align-items:center;padding:0 24px;border-bottom:1px solid #2c2c2c;gap:12px}
+.top h1{font-size:22px;font-weight:800}.top .sub{color:#aaa;font-size:14px;margin-left:8px}
+.top .sp{flex:1}.tb{background:#141414;border:1.5px solid #333;border-radius:12px;padding:11px 16px;font-size:14px;font-weight:700}
+.tb.y{background:#ffd400;color:#000;border-color:#ffd400}
+.nav{height:62px;display:flex;align-items:center;gap:6px;padding:0 20px;border-bottom:1px solid #2c2c2c}
+.nav span{padding:10px 18px;font-size:15px;font-weight:700;color:#ddd;border-radius:12px}
+.nav span.on{background:#2a2300;border:1.5px solid #ffd400;color:#ffd400}
+.rail{position:absolute;left:0;top:134px;bottom:0;width:76px;border-right:1px solid #2c2c2c;display:flex;flex-direction:column;align-items:center;gap:20px;padding-top:18px;font-size:11px;color:#ccc}
+.rail div{text-align:center}.rail .on{color:#ffd400;font-weight:700}
+.panel{position:absolute;left:76px;top:134px;bottom:0;width:430px;border-right:1px solid #2c2c2c;padding:16px;overflow:hidden}
+.sec{color:#bbb;font-size:12px;font-weight:700;letter-spacing:.08em;margin:4px 0 10px;display:flex;align-items:center}
+.sec .src{margin-left:auto;font-size:11px;color:#9ccaff;letter-spacing:.02em;font-weight:600}
+.card{background:#141414;border:1.5px solid #333;border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.now{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center}
+.now div{background:#1b1b1b;border-radius:10px;padding:8px 4px}
+.now b{display:block;font-size:12px;color:#aaa;font-weight:700;margin-bottom:4px}
+.now .v{font-size:20px;font-weight:800}.now .s{font-size:12px;color:#bbb;margin-top:3px;line-height:1.35}
+.al{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-top:1px solid #262626;font-size:14px;line-height:1.4;color:#ddd}
+.al:first-of-type{border-top:0}
+.al i{flex:none;width:10px;height:10px;border-radius:50%;margin-top:5px}
+.al b{color:#fff}
+.mdl{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.mdl span{font-size:13px;font-weight:700;padding:6px 10px;border-radius:9px;border:1.5px solid #3a3a3a;color:#ccc}
+.mdl span.on{border-color:#ffd400;color:#ffd400}
+.map{position:absolute;left:506px;top:134px;right:0;bottom:0;overflow:hidden;background:#161616}
+.map img.bg{position:absolute;left:-99px;top:-50px;width:1920px;height:1080px}
+.map canvas{position:absolute;left:0;top:0}
+.lyr{position:absolute;right:16px;top:16px;display:flex;flex-direction:column;gap:6px;z-index:5}
+.lyr div{display:flex;align-items:center;gap:10px;justify-content:flex-end;background:#141414e6;border:1.5px solid #333;border-radius:12px;padding:9px 14px;font-size:14px;font-weight:700;color:#ddd;cursor:pointer;min-width:150px}
+.lyr div.on{background:#ffd400;color:#000;border-color:#ffd400}
+.lyr div small{font-weight:600;font-size:11px;opacity:.7}
+.leg{position:absolute;left:20px;bottom:104px;z-index:5;background:#141414e6;border:1.5px solid #333;border-radius:12px;padding:8px 12px;font-size:12px;color:#ddd}
+.leg .bar{width:300px;height:10px;border-radius:5px;margin:6px 0 4px}
+.leg .tk{display:flex;justify-content:space-between;width:300px;color:#aaa}
+.tl{position:absolute;left:0;right:0;bottom:0;height:88px;background:#0d0d0de8;border-top:1px solid #2c2c2c;z-index:6;display:flex;align-items:center;gap:14px;padding:0 18px}
+.tl .pl{width:48px;height:48px;border-radius:50%;background:#ffd400;color:#000;font-size:20px;font-weight:900;display:flex;align-items:center;justify-content:center;flex:none;cursor:pointer}
+.tl .track{position:relative;flex:1;height:56px}
+.tl .days{position:absolute;left:0;right:0;top:4px;display:flex;font-size:12px;color:#aaa;font-weight:700}
+.tl .days div{border-left:1px solid #333;padding-left:6px}
+.tl .ln{position:absolute;left:0;right:0;top:34px;height:6px;border-radius:3px;background:#2a2a2a}
+.tl .past{position:absolute;left:0;top:34px;height:6px;border-radius:3px;background:#555}
+.tl .nowm{position:absolute;top:24px;width:2px;height:26px;background:#ffd400}
+.tl .nowl{position:absolute;top:44px;font-size:11px;color:#ffd400;font-weight:800;transform:translateX(-50%)}
+.tl .knob{position:absolute;top:16px;transform:translateX(-50%);background:#fff;color:#000;font-size:13px;font-weight:800;border-radius:8px;padding:3px 8px;white-space:nowrap;box-shadow:0 4px 12px #0008}
+.tl .knob:after{content:'';position:absolute;left:50%;bottom:-6px;margin-left:-6px;border:6px solid transparent;border-top-color:#fff;border-bottom:0}
+.tl .act{position:absolute;top:30px;height:14px;border-radius:4px;background:#ff3b3b33;border:1.5px dashed #ff6b6b}
+.tl .actl{position:absolute;top:2px;font-size:11px;color:#ff9b9b;font-weight:800}
+.tl .mdlbox{font-size:12px;color:#aaa;text-align:right;line-height:1.5;flex:none;width:190px}
+.pin{position:absolute;z-index:4;transform:translate(-50%,-100%)}
+.pin .dot{width:18px;height:18px;border-radius:50%;background:#ff3b3b;border:3px solid #fff;margin:0 auto;box-shadow:0 0 0 3px #0008}
+.pin .lab{background:#ffd400;color:#000;font-weight:900;font-size:12px;border-radius:6px;padding:2px 7px;margin-bottom:4px;white-space:nowrap}
+.town{position:absolute;z-index:3;font-size:13px;font-weight:700;color:#eee;text-shadow:0 1px 3px #000,0 0 6px #000;transform:translate(-50%,-50%);white-space:nowrap}
+.pk{position:absolute;z-index:3;font-size:12px;color:#ddd;text-shadow:0 1px 3px #000;transform:translate(-50%,-50%);white-space:nowrap}
+.pop{position:absolute;z-index:7;width:520px;background:#111;border:1.5px solid #444;border-radius:14px;box-shadow:0 14px 40px #000c;padding:12px 14px}
+.pop .h{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:800}.pop .h span{margin-left:auto;color:#aaa;font-weight:600;font-size:12px}
+.pop canvas{display:block;margin-top:8px;position:static!important}
+.pop .row{display:flex;gap:12px;margin-top:8px;font-size:12px;color:#bbb;flex-wrap:wrap}
+.pop .row b{color:#fff}
+.mk{position:absolute;width:26px;height:26px;margin:-13px;border-radius:50%;background:#ffd400;color:#000;font-weight:900;display:flex;align-items:center;justify-content:center;font-size:13px;box-shadow:0 0 0 3px #000;z-index:9}
+.below{padding:28px 40px 40px;display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.n{background:#1c1c1c;border-radius:12px;padding:14px 16px;font-size:15px;line-height:1.45;color:#ddd}
+.n b.t{color:#ffd400;font-size:16px;display:block;margin-bottom:4px}
+.badge{display:inline-flex;width:24px;height:24px;border-radius:50%;background:#ffd400;color:#000;font-weight:900;font-size:13px;align-items:center;justify-content:center;margin-right:8px}
+</style></head><body>
+<h2>MeSAR — pogoda na mapie dowódcy w stylu Windy · makieta (Full HD)</h2>
+<div class="lead">Kolorowe pole pogody z ruchomymi cząstkami wiatru nad mapą terenu akcji, oś czasu od −6 h do +48 h z odtwarzaniem, warstwy po prawej, meteogram w punkcie akcji i ostrzeżenia liczone dla akcji i lotu drona. Dane w makiecie są zmyślone (przejście frontu z opadami wieczorem). Animacja leci sama; kliknij warstwę, oś czasu albo dowolne miejsce na mapie. Kolory i czcionki aplikacji bez zmian.</div>
+<div class="scr">
+  <div class="top"><h1>Ćwiczenie Wapienica</h1><span class="sub">czas akcji 01:12:40</span><div class="sp"></div>
+    <span class="tb">Czat</span><span class="tb">Ekran sztabu</span><span class="tb">SF9</span><span class="tb y">Apel</span></div>
+  <div class="nav"><span>Pulpit</span><span>Akcje</span><span>Wywiad</span><span class="on">Mapa</span><span>Dziennik</span><span>Zespoły</span><span>Zadania</span><span>Łączność</span><span>Warunki</span></div>
+  <div class="rail"><div>Zespoły</div><div>Sektory</div><div>Tropy</div><div>Pokrycie</div><div>Cele</div><div>Teren</div><div class="on">Pogoda</div></div>
+  <div class="panel">
+    <div class="sec">POGODA W MIEJSCU AKCJI<span class="src">zapora Wapienica · 480 m</span></div>
+    <div class="card"><div class="now" id="now"></div></div>
+    <div class="sec">OSTRZEŻENIA DLA AKCJI</div>
+    <div class="card" id="alerts"></div>
+    <div class="sec">MODEL</div>
+    <div class="card"><div class="mdl"><span class="on">ICON-D2 · 2,2 km</span><span>ECMWF · 9 km</span><span>GFS · 13 km</span><span>Porównaj</span></div>
+      <div style="font-size:12px;color:#999;margin-top:8px;line-height:1.45">Prognoza godzinowa na 48 h, odświeżana co 3 h. Radar opadów i ostrzeżenia z IMGW. Na serwerze bazy siatka zapisana na czas bez internetu.</div></div>
+  </div>
+  <div class="map" id="map">
+    <img class="bg" src="tlo-beskidy.jpg" alt="">
+    <canvas id="fld" width="1414" height="946"></canvas>
+    <canvas id="prt" width="1414" height="946"></canvas>
+    <div class="lyr" id="lyr"></div>
+    <div class="leg" id="leg"></div>
+    <div class="tl"><div class="pl" id="play">❚❚</div><div class="track" id="track"><div class="days" id="days"></div><div class="ln"></div><div class="past" id="past"></div><div class="nowm" id="nowm"></div><div class="nowl" id="nowl">teraz</div><div class="act" id="act"></div><div class="actl" id="actl">front nad akcją</div><div class="knob" id="knob"></div></div>
+      <div class="mdlbox">ICON-D2 · 11.12 12:00<br><span style="color:#ffd400">1 h = 0,6 s</span></div></div>
+  </div>
+</div>
+<div class="below" id="notes"></div>
+<script>
+{
+// ===== geografia podkładu =====
+const BB = { w: 18.55, e: 19.55, s: 49.56, n: 49.92 }, OX = -99, OY = -50, MW = 1414, MH = 946;
+const px = (lat, lon) => [OX + (lon - BB.w) / (BB.e - BB.w) * 1920, OY + (BB.n - lat) / (BB.n - BB.s) * 1080];
+const map = document.getElementById('map');
+const TOWNS = [['Bielsko-Biała', 49.822, 19.045], ['Szczyrk', 49.718, 19.03], ['Wisła', 49.655, 18.86], ['Żywiec', 49.686, 19.19], ['Ustroń', 49.72, 18.81], ['Jaworze', 49.80, 18.94], ['Skoczów', 49.80, 18.79], ['Czechowice-Dziedzice', 49.91, 19.01], ['Kęty', 49.88, 19.22]];
+const PEAKS = [['Skrzyczne 1257', 49.685, 19.03], ['Klimczok 1117', 49.735, 19.01], ['Błatnia 917', 49.75, 18.96], ['Czantoria 995', 49.68, 18.80], ['Barania Góra 1220', 49.61, 19.01]];
+for (const [n, la, lo] of TOWNS) { const [x, y] = px(la, lo); if (x > 0 && x < MW && y > 0 && y < MH - 90) map.insertAdjacentHTML('beforeend', `<div class="town" style="left:${x}px;top:${y}px">${n}</div>`); }
+for (const [n, la, lo] of PEAKS) { const [x, y] = px(la, lo); if (x > 0 && x < MW && y > 0 && y < MH - 90) map.insertAdjacentHTML('beforeend', `<div class="pk" style="left:${x}px;top:${y}px">▲ ${n}</div>`); }
+const ACT = px(49.785, 18.975);
+map.insertAdjacentHTML('beforeend', `<div class="pin" style="left:${ACT[0]}px;top:${ACT[1]}px"><div class="lab">AKCJA · S-01…S-04</div><div class="dot"></div></div>`);
+
+// ===== pola pogody (zmyślone): front zimny z zachodu, wieczorem nad akcją =====
+const T0 = 13;                         // teraz = 13:00
+let tH = -2, layer = 'wind', playing = true;
+const hash = (x, y) => { let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+const sm = (t) => t * t * (3 - 2 * t);
+function vn(x, y) { const xi = Math.floor(x), yi = Math.floor(y), xf = sm(x - xi), yf = sm(y - yi), a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1); return a + (b - a) * xf + (c - a) * yf + (a - b - c + d) * xf * yf; }
+const ridge = (u, v) => Math.max(0, vn(u * 9 + 3, v * 9 + 7) - 0.45) * 2 + Math.max(0, 0.6 - v) * 0.5;   // „góry” na południu
+// u, v: 0..1 w obrębie mapy; t: godziny od teraz
+function wx(u, v, t) {
+  const f = u * 0.85 + v * 0.35 - (-0.25 + 0.075 * (t + 2));  // f>0 przed frontem, f<0 za frontem; front nad akcją ok. +8 h
+  const after = 1 / (1 + Math.exp(f / 0.04)), n1 = vn(u * 6 + t * 0.15, v * 6 - t * 0.1), r = ridge(u, v);
+  const band = Math.exp(-(((f + 0.02) / 0.07) ** 2));
+  const spd = 3 + 3 * n1 + 6 * band + 2 * after + 3 * r;
+  const dir = (215 + 70 * after + 25 * (n1 - 0.5)) * Math.PI / 180;   // skąd wieje
+  const gust = spd * (1.3 + 0.2 * band);
+  const pr = Math.max(0, band * 7 * (0.55 + 0.8 * vn(u * 14 + t * 0.3, v * 14)) - 0.6 + after * 0.9 * Math.max(0, vn(u * 10 - t * 0.2, v * 10 + 5) - 0.55) * 4);
+  const tmp = 6 - 6 * after - 3 * r + 1.5 * Math.sin((T0 + t - 9) / 24 * 2 * Math.PI);
+  const cl = Math.min(100, 30 + 70 * Math.max(band * 1.6, after * 0.7, n1 * 0.6));
+  const st = Math.min(100, 100 * Math.exp(-(((f - 0.05) / 0.05) ** 2)) * vn(u * 8 + 2, v * 8 + t * 0.2) * 1.5);
+  return { spd, dir, gust, pr, tmp, cl, st };
+}
+// ===== kolory jak w Windy =====
+const PAL = {
+  wind: { k: 'spd', u: 'm/s', st: [[0, [98, 113, 183]], [3, [57, 97, 159]], [6, [74, 148, 169]], [9, [77, 141, 123]], [12, [83, 165, 83]], [15, [195, 163, 38]], [18, [205, 99, 43]], [22, [180, 45, 75]], [28, [125, 40, 130]]], tk: [0, 5, 10, 15, 20, 25] },
+  gust: { k: 'gust', u: 'm/s', st: [[0, [98, 113, 183]], [5, [57, 97, 159]], [10, [77, 141, 123]], [15, [83, 165, 83]], [20, [195, 163, 38]], [25, [205, 99, 43]], [30, [180, 45, 75]], [40, [125, 40, 130]]], tk: [0, 10, 20, 30, 40] },
+  rain: { k: 'pr', u: 'mm/h', st: [[0, [40, 40, 50, 0]], [0.3, [60, 110, 200, 0.5]], [1, [50, 150, 210]], [2, [60, 180, 110]], [4, [220, 200, 50]], [7, [230, 110, 40]], [10, [200, 40, 60]]], tk: [0, 1, 2, 4, 7, 10] },
+  temp: { k: 'tmp', u: '°C', st: [[-10, [120, 60, 180]], [-5, [70, 90, 200]], [0, [60, 160, 210]], [3, [70, 180, 140]], [6, [110, 190, 80]], [10, [210, 200, 60]], [15, [230, 140, 50]], [20, [210, 60, 50]]], tk: [-10, -5, 0, 5, 10, 15, 20] },
+  cloud: { k: 'cl', u: '%', st: [[0, [30, 40, 60, 0]], [40, [140, 150, 165, 0.35]], [70, [190, 195, 205, 0.6]], [100, [230, 232, 238, 0.8]]], tk: [0, 25, 50, 75, 100] },
+  storm: { k: 'st', u: '%', st: [[0, [40, 40, 40, 0]], [10, [150, 150, 60, 0.35]], [30, [230, 200, 50]], [55, [235, 110, 40]], [80, [210, 40, 60]], [100, [150, 30, 150]]], tk: [0, 20, 40, 60, 80, 100] },
+};
+const LNAME = { wind: ['Wiatr', '10 m'], gust: ['Porywy', ''], rain: ['Opady', 'deszcz, śnieg'], temp: ['Temperatura', '2 m'], cloud: ['Chmury', 'pokrycie'], storm: ['Burze', 'prawdop.'] };
+function col(p, v) {
+  const s = p.st; if (v <= s[0][0]) return s[0][1]; if (v >= s[s.length - 1][0]) return s[s.length - 1][1];
+  for (let i = 1; i < s.length; i++) if (v <= s[i][0]) { const f = (v - s[i - 1][0]) / (s[i][0] - s[i - 1][0]), a = s[i - 1][1], b = s[i][1]; return [0, 1, 2, 3].map((j) => (a[j] ?? 1) + ((b[j] ?? 1) - (a[j] ?? 1)) * f); }
+}
+// ===== pole =====
+const fld = document.getElementById('fld'), fx = fld.getContext('2d'), GW = 177, GH = 119;
+const small = document.createElement('canvas'); small.width = GW; small.height = GH; const sx = small.getContext('2d'); const id = sx.createImageData(GW, GH);
+let grid = new Float32Array(GW * GH * 2);
+function drawField() {
+  const p = PAL[layer];
+  for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
+    const w = wx(i / GW, j / GH, tH), v = w[p.k], c = col(p, v), o = (j * GW + i) * 4;
+    id.data[o] = c[0]; id.data[o + 1] = c[1]; id.data[o + 2] = c[2]; id.data[o + 3] = 255 * (c[3] ?? 1) * 0.62;
+    const k = (j * GW + i) * 2; grid[k] = -Math.sin(w.dir) * w.spd; grid[k + 1] = Math.cos(w.dir) * w.spd;   // wektor „dokąd” (x w prawo, y w górę)
+  }
+  sx.putImageData(id, 0, 0);
+  fx.clearRect(0, 0, MW, MH); fx.imageSmoothingEnabled = true; fx.imageSmoothingQuality = 'high'; fx.drawImage(small, 0, 0, MW, MH);
+  const g = p.st; document.getElementById('leg').innerHTML = `<b>${LNAME[layer][0]}</b> · ${p.u}<div class="bar" style="background:linear-gradient(90deg,${g.map(([v, c]) => `rgba(${c[0]},${c[1]},${c[2]},${c[3] ?? 1}) ${((v - g[0][0]) / (g[g.length - 1][0] - g[0][0]) * 100).toFixed(0)}%`).join(',')})"></div><div class="tk">${p.tk.map((t) => `<span>${t}</span>`).join('')}</div>`;
+}
+// ===== cząstki wiatru =====
+const prt = document.getElementById('prt'), pc = prt.getContext('2d'), N = 2600;
+let P = Array.from({ length: N }, () => ({ x: Math.random() * MW, y: Math.random() * MH, a: Math.random() * 80 }));
+function stepParticles() {
+  pc.globalCompositeOperation = 'destination-in'; pc.fillStyle = 'rgba(0,0,0,0.90)'; pc.fillRect(0, 0, MW, MH); pc.globalCompositeOperation = 'source-over';
+  pc.strokeStyle = 'rgba(255,255,255,0.78)'; pc.lineWidth = 1.1; pc.beginPath();
+  for (const q of P) {
+    const i = Math.min(GW - 1, Math.max(0, (q.x / MW * GW) | 0)), j = Math.min(GH - 1, Math.max(0, (q.y / MH * GH) | 0)), k = (j * GW + i) * 2;
+    const nx = q.x + grid[k] * 0.55, ny = q.y - grid[k + 1] * 0.55;
+    pc.moveTo(q.x, q.y); pc.lineTo(nx, ny); q.x = nx; q.y = ny; q.a++;
+    if (q.a > 90 || nx < 0 || ny < 0 || nx > MW || ny > MH) { q.x = Math.random() * MW; q.y = Math.random() * MH; q.a = 0; }
+  }
+  pc.stroke();
+}
+// ===== warstwy =====
+const lyr = document.getElementById('lyr');
+function renderLyr() { lyr.innerHTML = Object.keys(PAL).map((k) => `<div data-l="${k}" class="${k === layer ? 'on' : ''}"><small>${LNAME[k][1]}</small>${LNAME[k][0]}</div>`).join('') + `<div data-l="radar"><small>IMGW · na żywo</small>Radar</div>`; }
+lyr.onclick = (e) => { e.stopPropagation(); const d = e.target.closest('[data-l]'); if (!d || d.dataset.l === 'radar') return; layer = d.dataset.l; renderLyr(); drawField(); };
+renderLyr();
+// ===== oś czasu =====
+const H0 = -6, H1 = 48, tr = document.getElementById('track');
+const hx = (h) => (h - H0) / (H1 - H0) * 100;
+document.getElementById('days').innerHTML = [['czw 11.12', -6, 11], ['pt 12.12', 11, 35], ['sob 13.12', 35, 48]].map(([n, a, b]) => `<div style="width:${hx(b) - hx(a)}%">${n}</div>`).join('');
+document.getElementById('nowm').style.left = hx(0) + '%'; document.getElementById('nowl').style.left = hx(0) + '%'; document.getElementById('past').style.width = hx(0) + '%';
+document.getElementById('act').style.left = hx(6) + '%'; document.getElementById('act').style.width = (hx(11) - hx(6)) + '%'; document.getElementById('actl').style.left = hx(6) + '%';
+tr.onclick = (e) => { const r = tr.getBoundingClientRect(); tH = H0 + (e.clientX - r.left) / r.width * (H1 - H0); drawField(); upd(); };
+document.getElementById('play').onclick = () => { playing = !playing; document.getElementById('play').textContent = playing ? '❚❚' : '▶'; };
+const hh = (t) => { const a = T0 + t, d = Math.floor(a / 24), h = ((Math.round(a) % 24) + 24) % 24; return `${['czw', 'pt', 'sob', 'nd'][d] || ''} ${String(h).padStart(2, '0')}:00`; };
+// ===== panel: w miejscu akcji =====
+const au = ACT[0] / MW, av = ACT[1] / MH;
+function upd() {
+  const k = document.getElementById('knob'); k.style.left = hx(tH) + '%'; k.textContent = hh(tH) + (Math.abs(tH) < 0.5 ? ' · teraz' : tH > 0 ? ` · +${Math.round(tH)} h` : ` · ${Math.round(tH)} h`);
+  document.getElementById('now').innerHTML = [0, 3, 6, 12].map((d) => { const w = wx(au, av, Math.max(0, tH) + d); return `<div><b>${d ? '+' + d + ' h' : 'Teraz'}</b><div class="v">${Math.round(w.tmp)}°</div><div class="s">${Math.round(w.spd)} m/s<br>porywy ${Math.round(w.gust)}<br>${w.pr > 0.2 ? w.pr.toFixed(1).replace('.', ',') + ' mm' : 'bez opadów'}</div></div>`; }).join('');
+}
+document.getElementById('alerts').innerHTML = `
+  <div class="al"><i style="background:#3b82f6"></i><div><b>Front z opadami nad akcją 19:00–24:00.</b> Deszcz do 6 mm/h, potem przelotny śnieg. Ślady i tropy mogą zniknąć — priorytet dla sektorów przy potoku.</div></div>
+  <div class="al"><i style="background:#ff6b6b"></i><div><b>Porywy 17–20 m/s na grzbietach</b> (Błatnia, Klimczok) 18:00–23:00. Dron M4TD: lot nad grzbietami wstrzymany — limit 12 m/s.</div></div>
+  <div class="al"><i style="background:#a78bfa"></i><div><b>Po froncie spadek do −3 °C</b> (odczuwalna −9 °C). Model wychłodzenia: pilność <b>wysoka</b> od 22:00.</div></div>
+  <div class="al"><i style="background:#ffd400"></i><div><b>Zmierzch 15:39</b> · wschód jutro 7:28 · księżyc 12%.</div></div>`;
+// ===== meteogram w punkcie =====
+function meteogram(u, v, title, x, y) {
+  document.querySelectorAll('.pop').forEach((e) => e.remove());
+  const W = 492, H = 150, L = 34, hrs = 48;
+  map.insertAdjacentHTML('beforeend', `<div class="pop" style="left:${x + 16 + 540 > MW - 200 ? Math.max(10, x - 556) : x + 16}px;top:${Math.min(MH - 330, Math.max(70, y - 250))}px"><div class="h">${title}<span>48 h · ICON-D2</span></div><canvas id="mg" width="${W}" height="${H}"></canvas><div class="row" id="mgr"></div></div>`);
+  const c = document.getElementById('mg').getContext('2d'), d = Array.from({ length: hrs + 1 }, (_, h) => wx(u, v, h)), X = (h) => L + h / hrs * (W - L - 6);
+  const tmin = Math.min(...d.map((w) => w.tmp)) - 2, tmax = Math.max(...d.map((w) => w.tmp)) + 2, Y = (t) => 10 + (1 - (t - tmin) / (tmax - tmin)) * 80;
+  c.fillStyle = '#151515'; c.fillRect(0, 0, W, H);
+  for (let h = 0; h <= hrs; h += 6) { c.strokeStyle = '#2a2a2a'; c.beginPath(); c.moveTo(X(h), 6); c.lineTo(X(h), 120); c.stroke(); c.fillStyle = '#888'; c.font = '10px Inter'; c.fillText(String((T0 + h) % 24).padStart(2, '0'), X(h) - 6, 146); }
+  d.forEach((w, h) => { if (w.pr > 0.1) { c.fillStyle = '#3b82f6'; const bh = Math.min(30, w.pr * 5); c.fillRect(X(h) - 3, 120 - bh, 6, bh); } });
+  c.strokeStyle = '#ff9b4a'; c.lineWidth = 2; c.beginPath(); d.forEach((w, h) => (h ? c.lineTo(X(h), Y(w.tmp)) : c.moveTo(X(h), Y(w.tmp)))); c.stroke();
+  c.fillStyle = '#ff9b4a'; c.font = 'bold 10px Inter'; c.fillText(Math.round(tmax - 2) + '°', 4, Y(tmax - 2) + 4); c.fillText(Math.round(tmin + 2) + '°', 4, Y(tmin + 2) + 4);
+  d.forEach((w, h) => { if (h % 3) return; const s = w.spd, cc = col(PAL.wind, s); c.save(); c.translate(X(h), 132); c.rotate(w.dir + Math.PI); c.fillStyle = `rgb(${cc[0]},${cc[1]},${cc[2]})`; c.beginPath(); c.moveTo(0, -7); c.lineTo(4, 5); c.lineTo(0, 2); c.lineTo(-4, 5); c.closePath(); c.fill(); c.restore(); });
+  const mx = d.reduce((a, w) => (w.gust > a.gust ? w : a)), tot = d.reduce((a, w) => a + w.pr, 0);
+  document.getElementById('mgr').innerHTML = `<span>temp. <b>${Math.round(Math.min(...d.map((w) => w.tmp)))}…${Math.round(Math.max(...d.map((w) => w.tmp)))} °C</b></span><span>porywy max <b>${Math.round(mx.gust)} m/s</b></span><span>opady 48 h <b>${tot.toFixed(0)} mm</b></span><span>wiatr na 120 m (dron) <b>${Math.round(d[0].spd * 1.4)} m/s</b></span>`;
+}
+map.addEventListener('click', (e) => {
+  if (e.target.closest('.lyr,.tl,.pop,.leg')) return;
+  const r = map.getBoundingClientRect(), z = parseFloat(getComputedStyle(document.body).zoom) || 1, x = (e.clientX - r.left) / z, y = (e.clientY - r.top) / z;
+  const lat = BB.n - (y - OY) / 1080 * (BB.n - BB.s), lon = BB.w + (x - OX) / 1920 * (BB.e - BB.w);
+  meteogram(x / MW, y / MH, `${lat.toFixed(3)} N ${lon.toFixed(3)} E`, x, y);
+});
+meteogram(au, av, 'Akcja · zapora Wapienica', ACT[0], ACT[1]);
+// ===== numery =====
+const MK = [[1, 1215, 40], [2, 760, 900], [3, ACT[0] - 560, ACT[1] - 270], [4, 60, 750]];
+for (const [n, x, y] of MK) map.insertAdjacentHTML('beforeend', `<div class="mk" style="left:${x}px;top:${y}px">${n}</div>`);
+document.querySelector('.panel').insertAdjacentHTML('beforeend', '<div class="mk" style="left:410px;top:250px">5</div>');
+document.getElementById('notes').innerHTML = `
+<div class="n"><b class="t"><span class="badge">1</span>Warstwy po prawej, jak w Windy</b>Wiatr (10 m), porywy, opady, temperatura, chmury, burze — kolorowe pole nad mapą (przezroczyste, teren i sektory widać spod spodu) i białe cząstki płynące z wiatrem. Radar IMGW jako ostatnia warstwa, tylko dla „teraz” i ostatnich 2 godzin.</div>
+<div class="n"><b class="t"><span class="badge">2</span>Oś czasu −6 h … +48 h</b>Przycisk odtwarzania przewija prognozę godzina po godzinie; klik w oś skacze do godziny. Żółta kreska to „teraz”, czerwona przerywana ramka to okno, w którym zjawisko z ostrzeżeń jest nad akcją.</div>
+<div class="n"><b class="t"><span class="badge">3</span>Meteogram w punkcie</b>Klik w mapę: 48 h temperatury, opadów i wiatru (strzałki w kolorze prędkości) w tym miejscu. Na starcie otwarty dla punktu akcji. Dodatkowo szacunek wiatru na 120 m dla drona.</div>
+<div class="n"><b class="t"><span class="badge">4</span>Legenda i model</b>Pasek kolorów bieżącej warstwy. Domyślnie ICON-D2 (2,2 km — najlepszy w górach), do wyboru ECMWF i GFS oraz „Porównaj” (trzy modele obok siebie w meteogramie). Dane godzinowe np. z Open-Meteo; ostrzeżenia i radar z IMGW.</div>
+<div class="n"><b class="t"><span class="badge">5</span>Ostrzeżenia liczone dla akcji</b>Aplikacja sama czyta prognozę dla obszaru sektorów i pisze, co z niej wynika dla akcji: kiedy front i opady (znikające ślady), porywy na grzbietach z limitem drona, spadek temperatury połączony z modelem wychłodzenia, zmierzch. To samo trafia do „Wymaga uwagi”, gdy zjawisko jest bliżej niż 2 h.</div>
+<div class="n"><b class="t">Bez internetu</b>Serwer bazy pobiera siatkę prognozy dla obszaru akcji (ok. 100×100 km, 48 h) przy każdym odświeżeniu, więc warstwa i meteogram działają w wozie bez zasięgu. Ratownik dostaje tylko krótkie ostrzeżenia radiem (np. „Front 19:00, porywy 18 m/s na grzbietach”), bez mapy pogody.</div>`;
+// ===== pętla =====
+drawField(); upd();
+let last = performance.now(), acc = 0;
+function loop(now) {
+  requestAnimationFrame(loop); const dt = (now - last) / 1000; last = now;
+  if (playing) { acc += dt; if (acc > 0.6) { acc = 0; tH += 1; if (tH > H1) tH = H0; drawField(); upd(); } }
+  stepParticles();
+}
+requestAnimationFrame(loop);
+function fit() { document.body.style.zoom = Math.min(1, innerWidth / 1920); }
+addEventListener('resize', fit); fit();
+}
+</script></body></html>
