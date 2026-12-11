@@ -16,7 +16,9 @@ def fake(route):
             'wind_speed_10m': [5 + 8 * band[i] + (a - 49.7) * 10 for i in range(54)], 'wind_direction_10m': [230 + 50 * (f(i) < 0) for i in range(54)],
             'wind_gusts_10m': [8 + 12 * band[i] for i in range(54)], 'precipitation': [round(5 * band[i], 1) for i in range(54)],
             'temperature_2m': [6 - 7 * (f(i) < 0) for i in range(54)], 'cloud_cover': [40 + 60 * band[i] for i in range(54)], 'cape': [200 + 700 * band[i] for i in range(54)]}})
+    NPTS.append(len(la))
     route.fulfill(status=200, content_type='application/json', body=json.dumps(res if len(la) > 1 else res[0]))
+NPTS = []
 with sync_playwright() as p:
     b = p.chromium.launch(args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']); errs = []
     c = b.new_page(viewport={'width': 1920, 'height': 1080}); c.on('pageerror', lambda e: errs.append(str(e)))
@@ -43,6 +45,15 @@ with sync_playwright() as p:
     m = c.locator('#map').bounding_box(); c.mouse.click(m['x'] + m['width'] * 0.3, m['y'] + m['height'] * 0.22); c.wait_for_timeout(1500); c.screenshot(path=f'{OUT}/pogoda_dbg.png'); c.wait_for_selector('.wxpop canvas', timeout=4000)
     assert 'porywy max' in c.inner_text('.wxpop')
     c.wait_for_timeout(1200); c.screenshot(path=f'{OUT}/pogoda.png')
+    # oddalenie mapy: rzadsza siatka na cały widok, pole aż do rogów
+    c.keyboard.press('Escape'); c.mouse.move(m['x'] + m['width'] / 2, m['y'] + m['height'] / 2)
+    for _ in range(10): c.mouse.wheel(0, 500); c.wait_for_timeout(250)
+    c.wait_for_timeout(3000)
+    c.screenshot(path=f'{OUT}/pogoda_region.png'); assert 108 in NPTS, f'brak siatki regionu {NPTS}'
+    corner = c.evaluate("(() => { const cv = document.querySelector('.wxfld canvas.wxf'); return cv.getContext('2d').getImageData(cv.width * 0.06, cv.height * 0.08, 1, 1).data[3]; })()")
+    assert corner > 0, 'pole nie sięga rogów oddalonej mapy'
+    assert 'poza akcją' in c.inner_text('.wxmd'), c.inner_text('.wxmd')
+    c.screenshot(path=f'{OUT}/pogoda_region.png')
     c.click('.rail [data-go="mapa"]'); c.wait_for_timeout(1600)
     assert c.locator('.wxov').count() == 0 and c.locator('.wxfld').count() == 0, 'nakładka pogody została po wyjściu z panelu'
     assert not errs, errs

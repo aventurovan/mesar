@@ -13,26 +13,37 @@ async function getJson(url) {
 export const MODELS = { icon_seamless: 'ICON · 2,2–7 km', ecmwf_ifs025: 'ECMWF · 9 km', gfs_seamless: 'GFS · 13 km' };
 const VARS = ['wind_speed_10m', 'wind_direction_10m', 'wind_gusts_10m', 'precipitation', 'temperature_2m', 'cloud_cover', 'cape'];
 const KEYS = ['spd', 'dir', 'gust', 'pr', 'tmp', 'cl', 'cape'];
-const NX = 9, NY = 7, DLON = 0.14, DLAT = 0.1;
+const NX = 9, NY = 7, DLON = 0.14, DLAT = 0.1;   // siatka akcji: punkt co ok. 10 km
 
 /* ---------- dane ---------- */
 export async function loadGrid(lat, lon, model = 'icon_seamless') {
   const lat0 = +(lat - (DLAT * (NY - 1)) / 2).toFixed(3), lon0 = +(lon - (DLON * (NX - 1)) / 2).toFixed(3);
+  const g = await fetchGrid(lat0, lon0, NX, NY, DLAT, DLON, model);
+  g.c = [lat, lon]; store.set('wxGrid', g);
+  return g;
+}
+/* siatka regionalna — gdy widok wychodzi poza obszar akcji (mapa oddalona); 12×9 punktów na cały widok, rzadsze */
+const RX = 12, RY = 9;
+export async function loadRegion(b, model) {
+  const dlon = +((b.e - b.w) / (RX - 1)).toFixed(4), dlat = +((b.n - b.s) / (RY - 1)).toFixed(4);
+  const g = await fetchGrid(+b.s.toFixed(3), +b.w.toFixed(3), RX, RY, dlat, dlon, model);
+  store.set('wxGridR', g);
+  return g;
+}
+async function fetchGrid(lat0, lon0, nx, ny, dlat, dlon, model) {
   const la = [], lo = [];
-  for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { la.push((lat0 + j * DLAT).toFixed(3)); lo.push((lon0 + i * DLON).toFixed(3)); }
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { la.push((lat0 + j * dlat).toFixed(3)); lo.push((lon0 + i * dlon).toFixed(3)); }
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${la.join(',')}&longitude=${lo.join(',')}&hourly=${VARS.join(',')}&models=${model}&wind_speed_unit=ms&timeformat=unixtime&past_hours=6&forecast_hours=48`;
   const j = await getJson(url), arr = Array.isArray(j) ? j : [j];
   const t = arr[0].hourly.time.map((s) => s * 1000), V = {};
   KEYS.forEach((k, n) => { V[k] = t.map((_, h) => arr.map((p) => { const v = p.hourly[VARS[n]][h]; return v == null ? null : Math.round(v * 10) / 10; })); });
-  const g = { at: Date.now(), model, lat0, lon0, t, V, c: [lat, lon] };
-  store.set('wxGrid', g);
-  return g;
+  return { at: Date.now(), model, lat0, lon0, nx, ny, dlat, dlon, t, V };
 }
 export const cachedGrid = () => store.get('wxGrid', null);
 
 /* wartość w punkcie (dwuliniowo w przestrzeni, liniowo w czasie); h — indeks godziny z ułamkiem */
 export function sample(g, k, lat, lon, h) {
-  const fx = (lon - g.lon0) / DLON, fy = (lat - g.lat0) / DLAT;
+  const NX = g.nx || 9, NY = g.ny || 7, fx = (lon - g.lon0) / (g.dlon || DLON), fy = (lat - g.lat0) / (g.dlat || DLAT);
   if (fx < -0.5 || fy < -0.5 || fx > NX - 0.5 || fy > NY - 0.5) return null;
   const x = Math.max(0, Math.min(NX - 1.001, fx)), y = Math.max(0, Math.min(NY - 1.001, fy)), i = Math.floor(x), j = Math.floor(y), dx = x - i, dy = y - j;
   const h0 = Math.max(0, Math.min(g.t.length - 1, Math.floor(h))), h1 = Math.min(g.t.length - 1, h0 + 1), dh = Math.max(0, Math.min(1, h - h0));
@@ -84,7 +95,7 @@ export function alerts(g, lat, lon) {
 }
 
 /* ---------- nakładka na mapie ---------- */
-export const WX = { layer: store.get('wxLayer', 'wind'), model: ((m) => (m === 'icon_d2' ? 'icon_seamless' : m))(store.get('wxModel', 'icon_seamless')), h: null, play: false, g: cachedGrid(), err: '', loading: false, cmp: false };
+export const WX = { layer: store.get('wxLayer', 'wind'), model: ((m) => (m === 'icon_d2' ? 'icon_seamless' : m))(store.get('wxModel', 'icon_seamless')), h: null, play: false, g: cachedGrid(), gr: store.get('wxGridR', null), err: '', loading: false, cmp: false };
 let host = null, fhost = null, mapRef = null, fld = null, prt = null, small = null, grid = null, GW = 0, GH = 0, P = [], raf = 0, playT = 0, dirty = true, hooks = {};
 const $ = (s) => host && host.querySelector(s);
 
@@ -107,7 +118,7 @@ export function wxAttach(map, el, h = {}) {
   $('.wxtr').onclick = (e) => { if (!WX.g) return; const r = e.currentTarget.getBoundingClientRect(); WX.h = Math.max(0, Math.min(WX.g.t.length - 1, ((e.clientX - r.left) / r.width) * (WX.g.t.length - 1))); dirty = true; tl(); hooks.onHour && hooks.onHour(); };
   $('.wxlyr').onclick = (e) => { e.stopPropagation(); const b = e.target.closest('[data-wxl]'); if (!b) return; const k = b.dataset.wxl; if (k === 'radar') { hooks.radar && hooks.radar(); lyr(); return; } WX.layer = k; store.set('wxLayer', k); lyr(); dirty = true; };
   map.on('move', onMove); map.on('resize', onMove);
-  lyr(); size(); tl(); ensure();
+  lyr(); size(); tl(); ensure().then(region);
   raf = requestAnimationFrame(loop);
 }
 export function wxDetach() {
@@ -117,7 +128,8 @@ export function wxDetach() {
   host.remove(); host = null; if (fhost) fhost.remove(); fhost = null; mapRef = null; P = []; document.body.classList.remove('wxon');
 }
 export const wxActive = () => !!host;
-function onMove() { dirty = true; P = []; if (prt) prt.getContext('2d').clearRect(0, 0, prt.width, prt.height); }
+let regT = 0;
+function onMove() { clearTimeout(regT); regT = setTimeout(region, 900); dirty = true; P = []; if (prt) prt.getContext('2d').clearRect(0, 0, prt.width, prt.height); }
 function place() {   // Leaflet: warstwa przesuwa się z mapą — kanwa zawsze w lewym górnym rogu widoku
   if (fhost && mapRef && !mapRef.gl && window.L) L.DomUtil.setPosition(fhost, mapRef.containerPointToLayerPoint([0, 0]));
 }
@@ -134,7 +146,34 @@ export async function ensure(force) {
   try { WX.g = await loadGrid(c[0], c[1], WX.model); WX.h = null; } catch (e) { WX.err = navigator.onLine === false ? 'bez internetu — ostatnia zapisana prognoza' : 'nie udało się pobrać prognozy (' + e.message + ')'; }
   WX.loading = false; dirty = true; tl(); hooks.onData && hooks.onData();
 }
-export function setModel(m) { WX.model = m; store.set('wxModel', m); ensure(true); }
+export function setModel(m) { WX.model = m; store.set('wxModel', m); WX.gr = null; ensure(true).then(region); }
+
+/* widok mapy w stopniach (cztery rogi — też przy obróconej mapie GL) */
+function viewBox() {
+  if (!mapRef) return null; const ct = mapRef.getContainer(), w = ct.clientWidth, h = ct.clientHeight; if (!w || !h) return null;
+  const pts = [[0, 0], [w, 0], [0, h], [w, h]].map((p) => mapRef.containerPointToLatLng(p)).map((ll) => [ll.lat, ll.lng ?? ll.lon]);
+  const la = pts.map((p) => p[0]), lo = pts.map((p) => p[1]);
+  const c = mapRef.containerPointToLatLng([w / 2, h / 2]);
+  return { s: Math.min(...la), n: Math.max(...la), w: Math.min(...lo), e: Math.max(...lo), cy: c.lat, cx: c.lng ?? c.lon };
+}
+const box = (g) => ({ s: g.lat0, n: g.lat0 + ((g.ny || NY) - 1) * (g.dlat || DLAT), w: g.lon0, e: g.lon0 + ((g.nx || NX) - 1) * (g.dlon || DLON) });
+const inside = (v, b, tol) => v.s >= b.s - tol * (v.n - v.s) && v.n <= b.n + tol * (v.n - v.s) && v.w >= b.w - tol * (v.e - v.w) && v.e <= b.e + tol * (v.e - v.w);
+/* po oddaleniu mapy: pobierz rzadszą siatkę na cały widok (akcja zostaje w gęstej siatce) */
+export async function region() {
+  const v = viewBox(); if (!v || !WX.g || regBusy) return;
+  if (inside(v, box(WX.g), 0.15)) return;                                   // widok mieści się w obszarze akcji
+  const gr = WX.gr, fresh = gr && gr.model === WX.model && Date.now() - gr.at < 3 * 3600e3;
+  if (fresh && inside(v, box(gr), 0) && (box(gr).e - box(gr).w) < 3 * (v.e - v.w)) return;   // obecna siatka regionu wystarcza
+  const mw = (v.e - v.w) * 0.25, mh = (v.n - v.s) * 0.25, cx = v.cx, cy = v.cy;   // środek ekranu (nie środek prostokąta — w Merkatorze przy dużym oddaleniu to nie to samo)
+  const hw = Math.min(16, (v.e - v.w) / 2 + mw), hh = Math.min(10, (v.n - v.s) / 2 + mh);   // najwyżej ok. 32°×20° (Europa Środkowa)
+  regBusy = true;
+  try { WX.gr = await loadRegion({ s: Math.max(-80, cy - hh), n: Math.min(80, cy + hh), w: cx - hw, e: cx + hw }, WX.model); dirty = true; tl(); } catch { /* bez regionu — zostaje siatka akcji */ }
+  regBusy = false;
+}
+let regBusy = false;
+/* godzina siatki regionu odpowiadająca godzinie siatki akcji */
+const rH = (h) => (WX.gr && WX.g ? h + (WX.g.t[0] - WX.gr.t[0]) / 3600e3 : h);
+const smp = (k, lat, lon, h) => { const v = sample(WX.g, k, lat, lon, h); return v != null || !WX.gr ? v : sample(WX.gr, k, lat, lon, rH(h)); };
 const curH = () => (WX.h == null ? hourIdx(WX.g) : WX.h);
 
 function lyr() {
@@ -153,7 +192,8 @@ function tl() {
   $('.wxnow').style.left = x(now) + '%'; $('.wxpast').style.width = x(now) + '%';
   const k = $('.wxknob'), ts = g.t[0] + h * 3600e3, dh = Math.round(h - now);
   k.style.left = x(h) + '%'; k.textContent = new Date(ts).toLocaleString('pl-PL', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) + (dh === 0 ? ' · teraz' : dh > 0 ? ` · +${dh} h` : ` · ${dh} h`);
-  md.innerHTML = `${MODELS[g.model] || g.model}<br><span>${WX.err ? WX.err : 'z ' + new Date(g.at).toLocaleString('pl-PL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>`;
+  const v = viewBox(), reg = WX.gr && v && !inside(v, box(g), 0.15) ? ` · poza akcją co ~${Math.round(WX.gr.dlat * 111)} km` : '';
+  md.innerHTML = `${MODELS[g.model] || g.model}${reg}<br><span>${WX.err ? WX.err : 'z ' + new Date(g.at).toLocaleString('pl-PL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>`;
 }
 function draw() {
   size(); const g = WX.g; const fx = fld.getContext('2d'); fx.clearRect(0, 0, fld.width, fld.height);
@@ -161,10 +201,10 @@ function draw() {
   const p = PAL[WX.layer], sx = small.getContext('2d'), id = sx.createImageData(GW, GH), h = curH();
   for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
     const ll = mapRef.containerPointToLatLng([(i + 0.5) * (fld.width / GW), (j + 0.5) * (fld.height / GH)]);
-    const lat = ll.lat, lon = ll.lng ?? ll.lon, v = sample(g, p.k, lat, lon, h), o = (j * GW + i) * 4, k = (j * GW + i) * 2;
+    const lat = ll.lat, lon = ll.lng ?? ll.lon, v = smp(p.k, lat, lon, h), o = (j * GW + i) * 4, k = (j * GW + i) * 2;
     if (v == null) { id.data[o + 3] = 0; grid[k] = grid[k + 1] = 0; continue; }
     const c = col(p, v); id.data[o] = c[0]; id.data[o + 1] = c[1]; id.data[o + 2] = c[2]; id.data[o + 3] = 255 * (c[3] ?? 1) * 0.6;
-    const s = sample(g, 'spd', lat, lon, h), d = (sample(g, 'dir', lat, lon, h) * Math.PI) / 180;
+    const s = smp('spd', lat, lon, h), d = (smp('dir', lat, lon, h) * Math.PI) / 180;
     grid[k] = -Math.sin(d) * s; grid[k + 1] = Math.cos(d) * s;   // ekran: x w prawo, y w dół (wiatr „skąd” → ruch „dokąd”)
   }
   sx.putImageData(id, 0, 0); fx.imageSmoothingEnabled = true; fx.drawImage(small, 0, 0, fld.width, fld.height);
