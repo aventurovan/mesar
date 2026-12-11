@@ -548,7 +548,7 @@ const otherBases = () => Object.keys(BASES).filter((k) => !mainOf(k) && !BASES[k
 const thumbImg = (k) => {   // 9.12.2026: prawdziwe kafelki okolic Wapienicy (z14) z tym samym przyciemnieniem co podkład na mapie (.basedark) — miniatura wygląda jak mapa w danym motywie
   const t = (mainOf(k) || {}).thumb || { mapycz: 'tur', otm: 'tur', none: 'none', mapyzima: 'tur', esritopo: 'topo', topo: 'topo', cyclosm: 'osm', hot: 'osm', osm: 'osm' }[k] || 'osm', b = BASES[k] || {}, day = isDayTheme();
   if (t === 'none') return '<img src="img/mapy/none.svg" alt="" draggable="false">';
-  if (t === 'bdot') return `<img src="img/mapy/bdot.jpg" class="${day ? 'thlight' : ''}" alt="" draggable="false">`;   // jasna wektorowa: na razie odwrócony zrzut nocnej — do podmiany na zrzut z motywu dziennego
+  if (t === 'bdot') return `<img src="img/mapy/${day ? 'bdotd' : 'bdot'}.jpg" alt="" draggable="false">`;   // 11.12.2026: jasna wektorowa z prawdziwego zrzutu motywu dziennego (workflow „Miniatury map”)
   const dark = BASES[k] ? baseDark(b) : !day;   // ten sam warunek co podkład na mapie (maps.js baseDark)
   return `<img src="img/mapy/${t}.jpg" class="${dark ? 'thdark' : ''}" alt="" draggable="false">`;
 };
