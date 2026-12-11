@@ -35,17 +35,18 @@ def init(my_id, screen, extra=''):
     return "if(!sessionStorage.getItem('x')){sessionStorage.setItem('x','1');localStorage.clear();" + sets + extra + "}"
 
 
-def shot(page, name, sel=None, wait=1800):
+def shot(page, name, sel=None, wait=1800, tiles=False):
     """Zrzut całego ekranu albo jednego elementu; czeka chwilę na kafelki mapy."""
     try:
         try: page.wait_for_load_state('networkidle', timeout=8000)
         except Exception: pass
         page.wait_for_timeout(wait)
-        try:   # kafelki podkładu (Leaflet: klasa leaflet-tile-loaded; MapLibre: areTilesLoaded) — do 30 s, potem zrzut i tak
-            page.wait_for_function("""(() => { const m = window.mesarMap; if (m && m.gl) return m.gl.areTilesLoaded();
-                return ![...document.querySelectorAll('img.leaflet-tile')].some((t) => !t.classList.contains('leaflet-tile-loaded') && t.offsetParent); })()""", timeout=30000, polling=500)
-            page.wait_for_timeout(600)
-        except Exception: pass
+        if tiles:
+          try:   # kafelki podkładu (tylko wskazane zrzuty — dłuższe czekanie przesuwa oś czasu demo dla następnych)
+              page.wait_for_function("""(() => { const m = window.mesarMap; if (m && m.gl) return m.gl.areTilesLoaded();
+                return ![...document.querySelectorAll('img.leaflet-tile')].some((t) => !t.classList.contains('leaflet-tile-loaded') && t.offsetParent); })()""", timeout=20000, polling=500)
+              page.wait_for_timeout(600)
+          except Exception: pass
         path = os.path.join(OUT, name + '.png')
         (page.locator(sel).first if sel else page).screenshot(path=path)
         made.append(name)
@@ -86,7 +87,7 @@ def dowodca(b):
     c.wait_for_timeout(9000)
     at = lambda s: c.wait_for_timeout(max(0, int((t0 + s - time.time()) * 1000)))
 
-    shot(c, 'd-mapa', wait=10000)
+    shot(c, 'd-mapa', wait=6000, tiles=True)
     def dron():
         go(c, 'mapa'); c.wait_for_selector('#drCam canvas', timeout=20000)
         c.evaluate("import('./js/drones.js').then((M) => { const d = M.DR.list.get('D1D0C3M4TD01'), m = window.mesarMap; if (d && m) m.setView([d.lat, d.lon], 17); })"); c.wait_for_timeout(1500)
