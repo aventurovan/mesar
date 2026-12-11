@@ -1,6 +1,6 @@
 # Usunięcie całego folderu warstwy z kubełka R2 mesar-tiles (np. tiles/orto/ — ortofoto Polski; kopia zostaje na Dysku Google).
 # Uruchamiane ręcznie; trzeba wpisać USUN. Odtworzenie: workflow „Podkłady na serwer” z tą samą warstwą.
-# 11.12.2026: zamiast listy paczek dla obszaru powiatu — lista wszystkich plików z prefiksu (REST API) i usuwanie po 8 naraz.
+# 11.12.2026: zamiast listy paczek dla obszaru powiatu — lista wszystkich plików z prefiksu (REST API) i usuwanie po 4 naraz.
 name: Usuń podkład z serwera
 
 on:
@@ -34,7 +34,7 @@ jobs:
                       if e.code == 404 and method == 'DELETE': return {'success': True}
                       err = e
                   except Exception as e: err = e
-                  time.sleep(2 + 3 * k)
+                  time.sleep(5 + 10 * k)   # 429 (limit API Cloudflare ~1200 zapytań / 5 min): dłuższa przerwa
               raise err
           keys, cur = [], ''
           while True:
@@ -47,7 +47,7 @@ jobs:
           print(f'{len(keys)} plików w {pre}')
           def rm(k): call(base + '/' + urllib.parse.quote(k, safe='/'), 'DELETE'); return k
           ok, bad = 0, []
-          with cf.ThreadPoolExecutor(8) as ex:
+          with cf.ThreadPoolExecutor(4) as ex:
               for f in cf.as_completed({ex.submit(rm, k): k for k in keys}):
                   try: f.result(); ok += 1
                   except Exception as e: bad.append(str(e))
