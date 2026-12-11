@@ -41,6 +41,11 @@ def shot(page, name, sel=None, wait=1800):
         try: page.wait_for_load_state('networkidle', timeout=8000)
         except Exception: pass
         page.wait_for_timeout(wait)
+        try:   # kafelki podkładu (Leaflet: klasa leaflet-tile-loaded; MapLibre: areTilesLoaded) — do 30 s, potem zrzut i tak
+            page.wait_for_function("""(() => { const m = window.mesarMap; if (m && m.gl) return m.gl.areTilesLoaded();
+                return ![...document.querySelectorAll('img.leaflet-tile')].some((t) => !t.classList.contains('leaflet-tile-loaded') && t.offsetParent); })()""", timeout=30000, polling=500)
+            page.wait_for_timeout(600)
+        except Exception: pass
         path = os.path.join(OUT, name + '.png')
         (page.locator(sel).first if sel else page).screenshot(path=path)
         made.append(name)

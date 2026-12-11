@@ -2,13 +2,24 @@
  * Siatka prognozy godzinowej (Open-Meteo, bez klucza) 9×7 punktów wokół akcji (ok. 80×65 km), −6 h … +48 h, modele ICON (DWD: D2 2,2 km do ok. 18,5°E, dalej ICON-EU 7 km — sam icon_d2 nie obejmuje Beskidów) / ECMWF / GFS.
  * Kolorowe pole (wiatr, porywy, opady, temperatura, chmury, burze z CAPE) + cząstki wiatru na kanwie nad mapą, oś czasu z odtwarzaniem,
  * meteogram w punkcie (z porównaniem trzech modeli), ostrzeżenia liczone dla miejsca akcji. Ostatnia siatka zostaje w pamięci (bez internetu).
- * Docelowo siatkę dla wozu pobiera serwer bazy. */
+ * Bez internetu w aplikacji serwowanej z serwera bazy: to samo zapytanie idzie do /api/wx/v1/forecast na serwerze bazy
+ * (pośrednik Open-Meteo z pamięcią podręczną przez łącze LTE — docs/serwer-bazy/POGODA.md). */
 import { store } from './util.js';
 
 const nat = () => window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins?.CapacitorHttp;
 async function getJson(url) {
   if (nat()) { const r = await window.Capacitor.Plugins.CapacitorHttp.get({ url, responseType: 'json' }); return typeof r.data === 'string' ? JSON.parse(r.data) : r.data; }
-  const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json();
+  try { return await get(url); }
+  catch (e) {
+    const b = baseUrl(url); if (!b) throw e;
+    return get(b);
+  }
+}
+async function get(url) { const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }
+/* aplikacja z serwera bazy (nie z *.mesar.pl, nie z pliku testów) → ten sam adres Open-Meteo przez pośrednika bazy */
+export function baseUrl(url, loc = location) {
+  if (!/^https?:$/.test(loc.protocol) || /(^|\.)mesar\.pl$/.test(loc.hostname) || !url.startsWith('https://api.open-meteo.com/v1/forecast')) return null;
+  return loc.origin + '/api/wx/v1/forecast' + url.slice(url.indexOf('?'));
 }
 export const MODELS = { icon_seamless: 'ICON · 2,2–7 km', ecmwf_ifs025: 'ECMWF · 9 km', gfs_seamless: 'GFS · 13 km' };
 const VARS = ['wind_speed_10m', 'wind_direction_10m', 'wind_gusts_10m', 'precipitation', 'temperature_2m', 'cloud_cover', 'cape'];
@@ -82,15 +93,15 @@ export function alerts(g, lat, lon) {
   const win = (arr, test) => { const i = arr.findIndex(test); if (i < 0) return null; let e = i; while (e + 1 < arr.length && test(arr[e + 1])) e++; return [g.t[h0 + i], g.t[h0 + e] + 3600e3, Math.max(...arr.slice(i, e + 1))]; };
   const pr = series('pr'), tmp = series('tmp', Math.min), gust = series('gust'), spd = series('spd'), cape = series('cape');
   const w = win(pr, (v) => v >= 1);
-  if (w) { const snow = tmp[Math.round((w[0] - g.t[h0]) / 3600e3)] < 1; out.push({ c: '#3b82f6', b: `${snow ? 'Śnieg' : 'Opady'} nad akcją ${hh(w[0])}–${hh(w[1])}`, t: `do ${w[2].toFixed(1).replace('.', ',')} mm/h. Ślady i tropy mogą zniknąć — priorytet dla sektorów przy wodzie i ścieżkach.` }); }
+  if (w) { const snow = tmp[Math.round((w[0] - g.t[h0]) / 3600e3)] < 1; out.push({ k: 'pr', f: w[0], c: '#3b82f6', b: `${snow ? 'Śnieg' : 'Opady'} nad akcją ${hh(w[0])}–${hh(w[1])}`, t: `do ${w[2].toFixed(1).replace('.', ',')} mm/h. Ślady i tropy mogą zniknąć — priorytet dla sektorów przy wodzie i ścieżkach.` }); }
   const gw = win(gust, (v) => v >= 15);
-  if (gw) out.push({ c: '#ff6b6b', b: `Porywy do ${Math.round(gw[2])} m/s ${hh(gw[0])}–${hh(gw[1])}`, t: 'Na grzbietach silniej. Uwaga na łamiące się gałęzie.' });
+  if (gw) out.push({ k: 'gust', f: gw[0], c: '#ff6b6b', b: `Porywy do ${Math.round(gw[2])} m/s ${hh(gw[0])}–${hh(gw[1])}`, t: 'Na grzbietach silniej. Uwaga na łamiące się gałęzie.' });
   const dw = win(spd, (v) => v * 1.35 >= 12);
-  if (dw) out.push({ c: '#ff6b6b', b: `Dron: wiatr na 120 m powyżej 12 m/s ${hh(dw[0])}–${hh(dw[1])}`, t: 'Szacunek z wiatru przy ziemi; lot wg limitów drona.' });
+  if (dw) out.push({ k: 'dron', f: dw[0], c: '#ff6b6b', b: `Dron: wiatr na 120 m powyżej 12 m/s ${hh(dw[0])}–${hh(dw[1])}`, t: 'Szacunek z wiatru przy ziemi; lot wg limitów drona.' });
   const mn = Math.min(...tmp), mi = tmp.indexOf(mn);
-  if (mn <= 2) out.push({ c: '#a78bfa', b: `Spadek do ${Math.round(mn)} °C ok. ${hh(g.t[h0 + mi])}`, t: 'Rośnie ryzyko wychłodzenia — sprawdź model wychłodzenia w Warunkach.' });
+  if (mn <= 2) out.push({ k: 'tmp', f: g.t[h0 + mi], c: '#a78bfa', b: `Spadek do ${Math.round(mn)} °C ok. ${hh(g.t[h0 + mi])}`, t: 'Rośnie ryzyko wychłodzenia — sprawdź model wychłodzenia w Warunkach.' });
   const sw = win(cape, (v) => v >= 600);
-  if (sw) out.push({ c: '#f59e0b', b: `Możliwe burze ${hh(sw[0])}–${hh(sw[1])}`, t: `CAPE do ${Math.round(sw[2])} J/kg. Wycofaj zespoły z grzbietów i otwartego terenu.` });
+  if (sw) out.push({ k: 'cape', f: sw[0], c: '#f59e0b', b: `Możliwe burze ${hh(sw[0])}–${hh(sw[1])}`, t: `CAPE do ${Math.round(sw[2])} J/kg. Wycofaj zespoły z grzbietów i otwartego terenu.` });
   return out;
 }
 
@@ -138,13 +149,18 @@ function size() {
   for (const c of [fld, prt]) if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
   GW = Math.max(8, Math.ceil(w / 8)); GH = Math.max(8, Math.ceil(h / 8)); small.width = GW; small.height = GH; grid = new Float32Array(GW * GH * 2);
 }
-export async function ensure(force) {
-  const c = hooks.center ? hooks.center() : null; if (!c) return;
+export async function ensure(force, center) {
+  const c = center || (hooks.center ? hooks.center() : null); if (!c) return;
   const g = WX.g, far = !g || Math.abs(g.c[0] - c[0]) > 0.15 || Math.abs(g.c[1] - c[1]) > 0.2;
   if (!force && g && g.model === WX.model && !far && Date.now() - g.at < 3 * 3600e3) return;
   if (WX.loading) return; WX.loading = true; WX.err = ''; hooks.onData && hooks.onData();
   try { WX.g = await loadGrid(c[0], c[1], WX.model); WX.h = null; } catch (e) { WX.err = navigator.onLine === false ? 'bez internetu — ostatnia zapisana prognoza' : 'nie udało się pobrać prognozy (' + e.message + ')'; }
-  WX.loading = false; dirty = true; tl(); hooks.onData && hooks.onData();
+  WX.loading = false; dirty = true; if (host) tl(); hooks.onData && hooks.onData();
+}
+/* ostrzeżenia, które zaczynają się w ciągu `ms` (albo już trwają) — do „Wymaga uwagi” */
+export function soonAlerts(lat, lon, ms = 2 * 3600e3) {
+  const now = Date.now();
+  return alerts(WX.g, lat, lon).filter((a) => a.f != null && a.f <= now + ms).map((a) => ({ ...a, key: a.k + ':' + Math.floor(a.f / 3600e3) }));
 }
 export function setModel(m) { WX.model = m; store.set('wxModel', m); WX.gr = null; ensure(true).then(region); }
 

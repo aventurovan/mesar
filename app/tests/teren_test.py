@@ -32,6 +32,7 @@ with sync_playwright() as p:
     txt = c.locator('#side').inner_text()
     assert re.search(r'≈ \d+ (min|h)', txt), txt[:400]
     # 4. podział obszaru
+    if c.locator('#drCam button').count(): c.click('#drCam button')   # okno kamery drona z demo zasłania róg mapy
     c.click('#splitStart'); c.wait_for_timeout(400)
     m = c.locator('#map').bounding_box()
     for dx, dy in [(250, 200), (900, 220), (880, 700), (260, 680)]: c.mouse.click(m['x'] + dx, m['y'] + dy); c.wait_for_timeout(250)

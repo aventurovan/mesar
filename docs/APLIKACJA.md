@@ -885,5 +885,6 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - Skala: siatka akcji 9×7 (punkt co ok. 10 km). Gdy widok wychodzi poza nią (mapa oddalona), po 0,9 s od ruchu dochodzi siatka regionu 12×9 na cały widok +25% (najwyżej ok. 32°×20°, `wxGridR`); poza obszarem akcji pole i smugi biorą wartości z niej, opis modelu pokazuje „poza akcją co ~N km”.
 - Oś czasu z odtwarzaniem; klik w mapę → meteogram z „porównaj modele”.
 - Panel boczny: Teraz/+3/+6/+12 h w miejscu akcji, ostrzeżenia 24 h (opady, porywy, wiatr dla drona na 120 m, spadek temperatury, burze), zachód słońca.
-- Jeszcze nie: ostrzeżenia w „Wymaga uwagi” (<2 h), pobieranie siatki przez serwer bazy offline.
+- „Wymaga uwagi” (dowódca w akcji): ostrzeżenia pogodowe, które zaczną się w ciągu 2 h albo trwają (`soonAlerts`), z przyciskami „Pogoda” i „Wiem”. Prognozę dla miejsca akcji aplikacja dociąga w tle co 10 min (pobiera, gdy starsza niż 3 h).
+- Bez internetu w aplikacji z serwera bazy: zapytanie idzie do `/api/wx/v1/forecast` na serwerze bazy — opis w `docs/serwer-bazy/POGODA.md` (serwera jeszcze nie ma).
 - Test: `app/tests/pogoda_test.py` (Open-Meteo zamockowane).

@@ -12,7 +12,7 @@ import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TA
 import { FOUND_STATE, FOUND_LETTER, SEC_MAX, T as FT, toText as frameText } from './sarproto.js';
 import { rules, setRules, RULES_DEF } from './sar.js';
 import { PROFILES, HINTS, rings, parseOwn, normProfile, RING_PCT } from './isrid.js';
-import { WX, wxAttach, wxDetach, wxActive, ensure as wxEnsure, setModel as wxSetModel, meteogram as wxMeteo, alerts as wxAlerts, sample as wxSample, hourIdx as wxHour, MODELS as WX_MODELS } from './wxmap.js';
+import { WX, wxAttach, wxDetach, wxActive, ensure as wxEnsure, setModel as wxSetModel, meteogram as wxMeteo, alerts as wxAlerts, sample as wxSample, hourIdx as wxHour, MODELS as WX_MODELS, soonAlerts as wxSoon } from './wxmap.js';
 import { footprint, hasCam, glDrones, coverPct, drawCam, groundAt, camState } from './dronview.js';
 import { drones, DR, connectUsb as droneUsb, connectBle as droneBle, disconnectDrones, droneName, setDroneName, activeDrones, usbAvailable as droneUsbOk, bleAvailable as droneBleOk, tooHigh } from './drones.js';
 import { photos, shrink, putPhoto, sendPhoto, hasPhoto, photoSync, warmPhotos, pendingPhotos, getPhoto } from './photos.js';
@@ -2169,6 +2169,7 @@ function dHeader() {
     <div id="alarmBar">${alarmBar()}</div>`;
 }
 /* pasek alarmów kontroli czasu: brak kontaktu z ratownikiem, spóźniony powrót */
+const wxAcked = new Set(); // odnotowane ostrzeżenia pogodowe („rodzaj:godzina startu”)
 const wtAcked = new Set(); // odnotowane ostrzeżenia zmęczenia („nr:poziom”)
 function alarmBar() {
   const act = activeAlarms();
@@ -2379,7 +2380,7 @@ const droneListHtml = () => {
     + (pts.length ? `<div class="sec" style="margin-top:6px">Punkty · ${pts.length}</div><div class="list">${pts.map((p) => `<button class="ditem" data-ptedit="${p.no}" style="text-align:left"><div class="col"><b>${esc(p.name)}</b><span class="s">${esc(POINT_KIND[p.kind] || '')}${p.radius ? ' · ' + p.radius + ' m' : ''}</span></div><span class="sq" style="background:var(${POINT_COL[p.kind] || '--muted'})"></span></button>`).join('')}</div>` : '');
 };
 /* ---------- „Wymaga uwagi”: tylko to, co odbiega od normy, od najpilniejszego, z akcją jednym kliknięciem ---------- */
-const ATT_PRI = { draft: 2, perm: 3, sos: 0, kontakt: 1, gsos: 1, geo: 2, teren: 3, bezruch: 4, powrot: 5, praca: 6, bat: 7, zmeczenie: 8 };
+const ATT_PRI = { wx: 6, draft: 2, perm: 3, sos: 0, kontakt: 1, gsos: 1, geo: 2, teren: 3, bezruch: 4, powrot: 5, praca: 6, bat: 7, zmeczenie: 8 };
 function attnItems() {
   if (!me.isCmd || !A.action) return [];
   const out = [], n = Date.now(), at = (lat, lon) => (lat != null ? `${(+lat).toFixed(6)},${(+lon).toFixed(6)}` : '');
@@ -2397,6 +2398,8 @@ function attnItems() {
   }
   for (const { t, w } of tiredTeams().filter(({ t, w }) => !wtAcked.has(t.no + ':' + w.level))) out.push({ k: 'zmeczenie', id: t.no, col: 'var(--warn)', t: `${esc(t.name || teamName(t.no))}: długo w terenie`, b: `bez przerwy ${wtHm(w.cont)} · łącznie ${wtHm(w.total)}`, wt: t.no + ':' + w.level });
   for (const d of A.drafts) { const c = d.points.reduce((o, p) => ({ lat: o.lat + p.lat / d.points.length, lon: o.lon + p.lon / d.points.length }), { lat: 0, lon: 0 }); out.push({ k: 'draft', id: d.from, col: 'var(--warn)', t: `Projekt sektora od ${esc(label(d.from))}`, b: `${d.points.length} narożników · ${hhmm(d.at)} · na mapie przerywana pomarańczowa linia`, show: at(c.lat, c.lon), draft: d.key }); }
+  // pogoda: ostrzeżenia, które zaczną się w ciągu 2 h albo już trwają (prognoza dociągana w tle, panel Pogoda — szczegóły)
+  if (A.action) for (const a of wxSoon(A.action.baseLat, A.action.baseLon)) if (!wxAcked.has(a.key)) out.push({ k: 'wx', id: a.key, col: a.k === 'gust' || a.k === 'dron' || a.k === 'cape' ? 'var(--sos)' : 'var(--warn)', t: `Pogoda: ${esc(a.b)}`, b: esc(a.t), wx: a.key });
   for (const q of A.permAsks) out.push({ k: 'perm', id: q.id, col: 'var(--warn)', t: `${esc(label(q.id))} prosi o uprawnienie`, b: esc(PERM_LABEL[q.bit] || ''), perm: q.id + ':' + q.bit });
   return out.sort((a, b) => (ATT_PRI[a.k] ?? 9) - (ATT_PRI[b.k] ?? 9));
 }
@@ -2411,7 +2414,7 @@ function attnHtml(compact = false) {
     x.draft ? btn('Zatwierdź', `data-dfok="${x.draft}"`, true) + btn('Popraw', `data-dfed="${x.draft}"`) + btn('Odrzuć', `data-dfno="${x.draft}"`) : '',
     x.perm ? btn('Nadaj', `data-pmok="${x.perm}"`, true) + btn('Odmów', `data-pmno="${x.perm}"`) : '',
     x.show ? btn('Pokaż', `data-attshow="${x.show}"`, x.call == null && x.back == null && x.warnTo == null && !x.draft) : '',
-    x.wt ? btn('Wiem', `data-wtack="${x.wt}"`) : x.k !== 'sos' && !x.draft && !x.perm ? btn('Wiem', `data-alack="${x.k}:${x.id}"`) : '',
+    x.wx ? btn('Pogoda', 'data-wxgo="1"') + btn('Wiem', `data-wxack="${x.wx}"`) : x.wt ? btn('Wiem', `data-wtack="${x.wt}"`) : x.k !== 'sos' && !x.draft && !x.perm ? btn('Wiem', `data-alack="${x.k}:${x.id}"`) : '',
   ].join('')}</div></div>`).join('');
 }
 const apelTxt = (list) => (A.apel ? `Ostatni apel ${hhmm(A.apel.at)} · ${A.apel.replies.size}/${list.filter((m) => m.heard).length} odpowiedzi` : 'Apel: jeszcze nie było');
@@ -3329,6 +3332,9 @@ function wxSync() {
   } else if (wxActive()) wxDetach();
 }
 setInterval(wxSync, 700);
+/* prognoza w tle dla „Wymaga uwagi” — dowódca w akcji, co 10 min sprawdza (pobiera, gdy starsza niż 3 h albo akcja w innym miejscu) */
+function wxBg() { if (me.isCmd && A.action && !wxActive() && navigator.onLine !== false) wxEnsure(false, [A.action.baseLat, A.action.baseLon]).catch(() => {}); }
+setInterval(wxBg, 10 * 60e3); setTimeout(wxBg, 15e3);
 function scrPogoda() {
   return `${dHeader()}<div class="${onemapCls()}">${rail()}
     <div class="dcol r pl" style="width:340px" id="wside">${wxSideHtml()}</div>
@@ -4927,6 +4933,7 @@ app.addEventListener('click', (ev) => { const x = ev.target.closest('[data-logac
 app.addEventListener('keydown', (ev) => { if (ev.key !== 'Enter' && ev.key !== ' ') return; const x = ev.target.closest?.('[data-logack]'); if (x && ev.target === x) { ev.preventDefault(); ackLog(x.dataset.logack); } });
 /* reguły akcji: zapis przez delegację — ekran ustawień odświeża się co chwilę i pole nie może zgubić wpisanej wartości */
 const ruleVal = (i) => Math.max(+i.min, Math.min(+i.max, +i.value || 0));
+app.addEventListener('click', (ev) => { if (ev.target.closest && ev.target.closest('[data-wxgo]')) go('pogoda'); }); // z „Wymaga uwagi” (lista odświeżana bez bind)
 app.addEventListener('input', (ev) => { const i = ev.target; if (i && i.dataset && i.dataset.rc) rcDraft[i.dataset.rc] = i.value; });
 app.addEventListener('change', (ev) => { const i = ev.target; if (i && i.dataset && i.dataset.rc) rcDraft[i.dataset.rc] = i.value; });
 app.addEventListener('input', (ev) => { const i = ev.target; if (i && i.dataset && i.dataset.rule) setRules({ [i.dataset.rule]: ruleVal(i) }, true); });
@@ -4940,6 +4947,7 @@ setInterval(() => { // zegar akcji i licznik SOS co sekundę, bez przebudowy ekr
 async function act(fn) { try { await fn(); } catch (e) { toast(e.message || String(e)); } }
 function bindPoints() { app.querySelectorAll('[data-ptedit]').forEach((b) => (b.onclick = () => { const p = A.points.get(+b.dataset.ptedit); if (!p) return; pointSheet(p.no); if (map) map.setView([p.lat, p.lon], Math.max(map.getZoom(), 16)); })); }
 function bindAlarm() {
+  app.querySelectorAll('[data-wxack]').forEach((b) => (b.onclick = () => { wxAcked.add(b.dataset.wxack); render(true); }));
   app.querySelectorAll('[data-wtack]').forEach((b) => (b.onclick = () => { wtAcked.add(b.dataset.wtack); if ($('alarmBar')) { $('alarmBar').innerHTML = alarmBar(); bindAlarm(); } }));
   app.querySelectorAll('[data-alack]').forEach((b) => (b.onclick = () => { const [k, id] = b.dataset.alack.split(':'); ackAlarm(k, +id); }));
   app.querySelectorAll('[data-attshow]').forEach((b) => (b.onclick = () => { const [la, lo] = b.dataset.attshow.split(',').map(Number); if (!MAPTABS.includes(dtab)) go('@mapa'); setTimeout(() => map && map.setView([la, lo], Math.max(map.getZoom(), 16)), 80); }));

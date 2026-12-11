@@ -17,15 +17,21 @@ with sync_playwright() as p:
     c.evaluate("(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()"); c.wait_for_timeout(9000)
     # --- szybkie menu sektora ---
     c.click('[data-go="@mapa"]'); c.wait_for_timeout(1200)
-    ok = c.evaluate("""import('./js/sar.js').then(({ A }) => { const s = [...A.sectors.values()][0]; return s ? [s.no, s.points.reduce((a,p)=>a+p.lat,0)/s.points.length, s.points.reduce((a,p)=>a+p.lon,0)/s.points.length] : null; })""")
-    assert ok, 'brak sektora w demo'
-    no, la, lo = ok
-    xy = c.evaluate(f"(() => {{ const p = window.mesarMap.latLngToContainerPoint([{la},{lo}]); const r = document.getElementById('map').getBoundingClientRect(); return [r.left + p.x, r.top + p.y]; }})()")
+    # punkt w sektorze, w którym nie leży żaden znacznik (w środku sektora demo stoi punkt „Szałas”)
+    FIND = """import('./js/sar.js').then(({ A }) => { const s = [...A.sectors.values()][0]; if (!s) return null;
+      const cy = s.points.reduce((a,p)=>a+p.lat,0)/s.points.length, cx = s.points.reduce((a,p)=>a+p.lon,0)/s.points.length, r = document.getElementById('map').getBoundingClientRect();
+      for (const f of [0, 0.3, 0.5, 0.65]) for (const q of s.points) { const p = window.mesarMap.latLngToContainerPoint([cy + (q.lat - cy) * f, cx + (q.lon - cx) * f]), x = r.left + p.x, y = r.top + p.y, el = document.elementFromPoint(x, y);
+        if (el && el.tagName === 'path' && !el.closest('.leaflet-marker-icon')) return [s.no, x, y]; }
+      return null; })"""
+    ok = c.evaluate(FIND)
+    assert ok, 'brak sektora w demo (albo cały zasłonięty znacznikami)'
+    no, *xy = ok
     c.mouse.click(*xy); c.wait_for_timeout(600)
     assert c.query_selector('.secpop [data-sp="team"]'), 'brak szybkiego menu'
     c.click('.secpop [data-sp="st"]'); c.wait_for_timeout(300)
     c.click('.secpop [data-sps="2"]'); c.wait_for_timeout(500)
     assert c.evaluate(f"import('./js/sar.js').then(({{ A }}) => A.sectors.get({no}).status)") == 2
+    c.keyboard.press('Escape'); c.wait_for_timeout(300); _, *xy = c.evaluate(FIND)   # demo się rusza — świeży wolny punkt
     c.mouse.click(*xy); c.wait_for_timeout(500); c.click('.secpop [data-sp="team"]'); c.wait_for_timeout(300)
     c.screenshot(path=os.path.join(T, 'out', 'sektor_menu.png'))
     tb = c.query_selector_all('.secpop [data-spt]')[0].get_attribute('data-spt')

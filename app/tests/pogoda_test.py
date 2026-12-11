@@ -56,5 +56,12 @@ with sync_playwright() as p:
     c.screenshot(path=f'{OUT}/pogoda_region.png')
     c.click('.rail [data-go="mapa"]'); c.wait_for_timeout(1600)
     assert c.locator('.wxov').count() == 0 and c.locator('.wxfld').count() == 0, 'nakładka pogody została po wyjściu z panelu'
+    # „Wymaga uwagi”: front przesunięty na teraz → ostrzeżenie pogodowe z przyciskami Pogoda / Wiem
+    c.evaluate("import('./js/wxmap.js').then(m => { m.WX.g.t = m.WX.g.t.map((t) => t - 23 * 3600e3); })"); c.wait_for_timeout(2500)
+    if c.locator('#attn').count() == 0: c.evaluate("[...document.querySelectorAll('[data-go]')].find(x => x.dataset.go === 'mapa' && x.offsetParent).click()"); c.wait_for_timeout(1500)
+    at = c.inner_text('#attn'); assert 'Pogoda:' in at, at[:400]
+    n0 = c.locator('#attn [data-wxack]').count(); c.locator('#attn [data-wxack]').first.click(); c.wait_for_timeout(800)
+    assert c.locator('#attn [data-wxack]').count() == n0 - 1, 'Wiem nie zdjęło ostrzeżenia'
+    c.locator('#attn [data-wxgo]').first.click(); c.wait_for_timeout(1200); assert c.locator('#wside').count() == 1, 'Pogoda z Wymaga uwagi'
     assert not errs, errs
 srv.shutdown(); print('POGODA OK')
