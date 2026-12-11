@@ -1,0 +1,37 @@
+# Rozkład kubełka R2 po folderach (2 poziomy): liczba plików i rozmiar. Tylko odczyt (REST API listy obiektów).
+name: R2 po folderach
+on:
+  workflow_dispatch:
+    inputs:
+      bucket: { description: 'kubełek', default: 'mesar-tiles' }
+jobs:
+  r2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.parse, collections, time
+          acc = os.environ['CLOUDFLARE_ACCOUNT_ID']; b = '${{ inputs.bucket }}'
+          S = collections.Counter(); N = collections.Counter(); D = {}; cur = ''; tot = 0; n = 0
+          while True:
+              q = {'per_page': 1000}
+              if cur: q['cursor'] = cur
+              u = f'https://api.cloudflare.com/client/v4/accounts/{acc}/r2/buckets/{b}/objects?' + urllib.parse.urlencode(q)
+              for k in range(5):
+                  try: r = json.load(urllib.request.urlopen(urllib.request.Request(u, headers={'Authorization': 'Bearer ' + os.environ['CLOUDFLARE_API_TOKEN']}))); break
+                  except Exception as e: print('ponawiam', e); time.sleep(3)
+              if not r.get('success'): print('BŁĄD', r.get('errors')); break
+              for o in r['result']:
+                  p = o['key'].split('/'); k1 = p[0]; k2 = '/'.join(p[:2]) if len(p) > 2 else p[0] + '/(pliki)'
+                  s = int(o.get('size', 0)); S[k1] += s; N[k1] += 1; S[k2] += s; N[k2] += 1; tot += s; n += 1
+                  lm = o.get('last_modified', ''); D[k2] = max(D.get(k2, ''), lm)
+              cur = (r.get('result_info') or {}).get('cursor')
+              if not (r.get('result_info') or {}).get('is_truncated') or not cur: break
+          print(f'RAZEM {n} plików, {tot/1e9:.2f} GB')
+          for k, s in sorted(S.items(), key=lambda x: -x[1]):
+              print(f"FOLDER {k:40s} {s/1e9:8.3f} GB  {N[k]:7d} plików  {D.get(k, '')[:10]}")
+          PY
