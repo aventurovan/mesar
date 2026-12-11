@@ -1,4 +1,4 @@
-"""DEMO z samouczkiem (demo.<domena>, lokalnie ?tour): cały scenariusz 8:10 przyspieszony ×6 (ok. 1,5 min).
+"""DEMO z samouczkiem (demo.<domena>, lokalnie ?tour): cały scenariusz 7:56 przyspieszony ×6 (ok. 1,5 min).
 Sprawdza: brak błędów, każdy element, który klika kursor, istnieje, akcja/sektory/zespoły/gość/archiwum, plansza końcowa,
 zablokowane kliknięcia widza i komunikat na telefonie. Zrzuty: out/demo_*.png"""
 import http.server, threading, functools, os
@@ -27,7 +27,7 @@ with sync_playwright() as p:
     shots = {'saria': 'Dane z SARIA', 'pogoda': 'Warunki pogodowe', 'mapa': 'Zestaw „Woda”', 'las': 'Zestaw „Las”', 'odczyt': 'Odczyt wydzielenia leśnego',
              'teren': 'Teren i sektory', 'zespoly': 'Goście przez kod QR', 'ekran': 'Ekran sztabu', 'status': 'Status ratownika', 'jasny': 'Styl jasny',
              'szukanie': 'Pokrycie', 'cele': 'Cele z SARIA', 'wiadomosc': 'Wiadomość do wszystkich — radiem', 'czat': 'Czat — przez internet', 'dron_rid': 'Dron z Remote ID', 'dron_dji': 'Dron DJI przez serwer bazy',
-             'dron_cieplo': 'Punkt ciepła w obrazie z kamery', 'dron_3d': 'Lot drona w 3D', 'apel': 'Apel',
+             'dron_cieplo': 'Punkt ciepła w obrazie z kamery', 'apel': 'Apel',
              'kontakt': 'Brak kontaktu', 'sos': 'SOS', 'raport': 'Raport z sektora', 'ponowne': 'S-01 do ponownego przeszukania', 'odnaleziony': 'ODNALEZIONY',
              'odtwarzanie': 'Odtwarzanie akcji', 'raporthtml': 'Raport z akcji'}
     lake = []

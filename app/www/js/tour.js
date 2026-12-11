@@ -18,7 +18,7 @@ import { saria, SP } from './saria.js';
 
 const Q = new URLSearchParams(location.search);
 const X = Math.max(1, +(Q.get('x') || 1));      // przyspieszenie (testy)
-const LEN = 490;                                  // 8:10 (od 10.12.2026 z rozdziałem „Dron”)
+const LEN = 476;                                  // 7:56 (od 10.12.2026 z rozdziałem „Dron”, bez lotu 3D od 11.12)
 const DAM = { lat: 49.77295, lon: 18.97133 };    // zapora (korona), punkt ostatnio widziany: parking przy zaporze
 const LKP = m2ll(DAM, 40, 45);
 const ll = (e, n) => m2ll(LKP, e, n);
@@ -71,7 +71,7 @@ export const inLake = (e, n) => { let c = false; for (let i = 0, j = LAKE.length
 let caps = [], pops = 0, api, T0 = 0, sims = [], simSpeed = 1, running = false, lastSim = 0, phoneMap = null, phoneOwner = 11, clockT = null, hook = null;
 const now = () => ((performance.now() - T0) * X) / 1000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms / X));
-let SHIFT = 0;   // po rozdziale „Dron” (40 s) dalsze czasy scenariusza przesuwają się o tyle
+let SHIFT = 0;   // po rozdziale „Dron” (26 s) dalsze czasy scenariusza przesuwają się o tyle
 const until = (s) => sleep(Math.max(0, (s + SHIFT - now()) * 1000));
 const $ = (sel) => (typeof sel === 'string' ? document.querySelector(sel) : sel);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -565,7 +565,7 @@ async function run() {
   await sleep(900); await click('#chatPanel [data-conv="r14"]', 500); await sleep(1800); await click('#chatPanel [data-chatx]', 500);
   await until(290);
 
-  // 4:50 Dron: Remote ID, potem DJI przez serwer bazy — kadr kamery, punkt ciepła z obrazu, lot w 3D
+  // 4:50 Dron: Remote ID, potem DJI przez serwer bazy — kadr kamery, punkt ciepła z obrazu
   { const r = DR.list.get('60601F00D3M0'); const m4 = api.map();
     if (r && m4 && m4.gl) m4.gl.easeTo({ center: [r.lon, r.lat], zoom: 15.2, duration: 1000 / X }); }
   cap(11, 'Dron z Remote ID', 'Odbiornik Remote ID przy laptopie pokazuje każdego drona w okolicy: numer, wysokość nad startem, prędkość, ślad i pilota. Remote ID nie nadaje obrazu ani baterii — to tylko pozycja.');
@@ -592,19 +592,10 @@ async function run() {
       await click('#ptSave', 700);
     }
   }
+  await until(314);
+  dji.hold = false; camState.closed = true; dji.path = [DOCK]; dji.leg = 0; api.fit();
   await until(316);
-  dji.hold = false;
-  cap(11, 'Lot drona w 3D', 'Ten sam lot w widoku 3D: dron na wysokości 120 m nad terenem, pod nim kadr kamery na stoku i obszar już obejrzany. Tak dowódca planuje lot nad doliną i sprawdza, czego kamera nie widzi.');
-  { const m6 = api.map(); if (m6 && m6.set3D) { store.set('gl3d', true); m6.set3D(true); } }
-  for (let i = 0; i < 16; i++) {
-    const p = ll(dji.e, dji.n);
-    camera({ center: [p.lon, p.lat], zoom: 15.3, pitch: 66, bearing: -120 + i * 6 }, 850); await sleep(820);
-  }
-  await until(329);
-  { const m7 = api.map(); if (m7 && m7.set3D) { m7.set3D(false); store.set('gl3d', false); } }
-  camera({ pitch: 0, bearing: 0 }, 900); camState.closed = true; dji.path = [DOCK]; dji.leg = 0; api.fit();
-  await until(330);
-  SHIFT = 40;
+  SHIFT = 26;
 
   // 4:50 Alarmy: apel, brak kontaktu, SOS, raport z sektora, S-01 do ponownego
   cap(12, 'Apel', 'Apel jednym przyciskiem: każde radio samo odsyła pozycję i stan baterii. Dowódca od razu widzi, kto odpowiedział, a kogo brakuje.');
