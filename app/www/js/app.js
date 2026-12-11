@@ -12,6 +12,7 @@ import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TA
 import { FOUND_STATE, FOUND_LETTER, SEC_MAX, T as FT, toText as frameText } from './sarproto.js';
 import { rules, setRules, RULES_DEF } from './sar.js';
 import { PROFILES, HINTS, rings, parseOwn, normProfile, RING_PCT } from './isrid.js';
+import { WX, wxAttach, wxDetach, wxActive, ensure as wxEnsure, setModel as wxSetModel, meteogram as wxMeteo, alerts as wxAlerts, sample as wxSample, hourIdx as wxHour, MODELS as WX_MODELS } from './wxmap.js';
 import { footprint, hasCam, glDrones, coverPct, drawCam, groundAt, camState } from './dronview.js';
 import { drones, DR, connectUsb as droneUsb, connectBle as droneBle, disconnectDrones, droneName, setDroneName, activeDrones, usbAvailable as droneUsbOk, bleAvailable as droneBleOk, tooHigh } from './drones.js';
 import { photos, shrink, putPhoto, sendPhoto, hasPhoto, photoSync, warmPhotos, pendingPhotos, getPhoto } from './photos.js';
@@ -379,7 +380,7 @@ function holdButton(el, ms, fn) {
 /* ---------- nawigacja ---------- */
 const TABS_R = [['mapa', 'Mapa', IC.map], ['meldunki', 'Meldunki', IC.msg], ['wiad', 'Wiadomości', IC.inbox], ['punkt', 'Punkty', IC.pin], ['start', 'Menu', IC.menu]];
 /* jedna mapa: Ludzie, Sektory, Tropy, Pokrycie i Dziennik to tryby tej samej strony (listwa z lewej), nie osobne zakładki */
-const MAPTABS = ['mapa', 'sektory', 'znaleziska', 'pokrycie', 'cele', 'teren'];
+const MAPTABS = ['mapa', 'sektory', 'znaleziska', 'pokrycie', 'cele', 'teren', 'pogoda'];
 const DTABS = [['pulpit', 'Pulpit'], ['akcje', 'Akcje'], ['wywiad', 'Wywiad'], ['@mapa', 'Mapa'], ['dziennik', 'Dziennik'], ['zespoly', 'Zespoły'], ['zadania', 'Zadania'], ['lacznosc', 'Łączność'], ['warunki', 'Warunki']];
 /** współrzędne w formacie wybranym w Ustawieniach (DD / DMS / UTM / MGRS) */
 const ll = (lat, lon) => fmtLL(lat, lon, store.get('coordFmt', 'dd'));
@@ -521,6 +522,7 @@ function ensureMap(el) {
     else if (measPts && oneMap()) { measPts.push({ lat: e.latlng.lat, lon: e.latlng.lng }); updateMap(); renderMeas(); }
     else if (celAdd && me.isCmd && dtab === 'cele') { const own = store.get('celeOwn', []); const o = { id: 'own' + Date.now().toString(36), name: 'Cel ' + (own.length + 1), lat: e.latlng.lat, lon: e.latlng.lng }; store.set('celeOwn', [...own, o].slice(-20)); celAdd = false; celAddUi(); pickCel({ type: 'own', ...o }); }
     else if (me.isCmd && dtab === 'teren' && TR.pick) terPick(e.latlng);
+    else if (me.isCmd && dtab === 'pogoda') wxMeteo(e.latlng.lat, e.latlng.lng, `${e.latlng.lat.toFixed(3)} N ${e.latlng.lng.toFixed(3)} E`);
     else if (areaPts && areaPts.length < 20) { areaPts.push(snapLL(e.latlng)); splitPrev = null; updateMap(); renderSide(); }
     else if (linePts && linePts.length < 40) { linePts.push(snapLL(e.latlng)); updateMap(); renderSide(); }
     else if (drawPts && drawPts.length >= 3 && map.latLngToContainerPoint([drawPts[0].lat, drawPts[0].lon]).distanceTo(e.containerPoint) < 16) newSecSheet();   // klik w pierwszy narożnik = koniec rysowania
@@ -1971,7 +1973,7 @@ function hdrChips() {
   return `${sf9}${dchip}${noise}${inet}${radio}`;
 }
 const RIC = { cel: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>', hide: '<path d="M14 6l-6 6 6 6"/>', show: '<path d="M10 6l6 6-6 6"/>', sek: '<path d="M4 7l8-3 8 4-2 10-9 2z"/>', trop: '<path d="M4 19c4-1 3-6 7-7s4-6 9-7"/><circle cx="4" cy="19" r="1.5"/><circle cx="20" cy="5" r="1.5"/>', pok: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 14l6-6M9 20 20 9M4 20l3-3"/>', lud: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14c2 0 4 1.5 4 4"/>', log: '<path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/>' };
-const RAIL = [['mapa', 'Zespoły', RIC.lud], ['sektory', 'Sektory', RIC.sek], ['znaleziska', 'Tropy', RIC.trop], ['pokrycie', 'Pokrycie', RIC.pok], ['cele', 'Cele', RIC.cel], ['teren', 'Teren', '<path d="M3 19l6-10 4 6 3-4 5 8z"/>']];
+const RAIL = [['mapa', 'Zespoły', RIC.lud], ['sektory', 'Sektory', RIC.sek], ['znaleziska', 'Tropy', RIC.trop], ['pokrycie', 'Pokrycie', RIC.pok], ['cele', 'Cele', RIC.cel], ['teren', 'Teren', '<path d="M3 19l6-10 4 6 3-4 5 8z"/>'], ['pogoda', 'Pogoda', '<path d="M7 18h10a4 4 0 0 0 0-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 18z"/>']];
 const railN = (k) => (k === 'dziennik' ? logUnacked() : k === 'znaleziska' ? clues().length : k === 'sektory' ? A.sectors.size : 0);
 const rail = () => `<nav class="rail" aria-label="Tryby mapy">${RAIL.map(([k, n, ic]) => `<button data-go="${k}" class="${dtab === k ? 'on' : ''}">${svg(ic)}<span>${n}</span><span class="badge q ${railN(k) ? '' : 'hidden'}" data-railb="${k}">${railN(k)}</span></button>`).join('')}</nav>`;
 const panelHid = () => store.get('panelHid', false);
@@ -3298,6 +3300,40 @@ function bindTer(el) {
   el.querySelectorAll('[data-teriso]').forEach((b) => (b.onclick = () => { TR.pick = 'iso'; terPick({ lat: A.action.baseLat, lng: A.action.baseLon }); }));
   const hz = el.querySelector('#terHaz'); if (hz) hz.onchange = () => { TR.haz = hz.checked; store.set('terHaz', TR.haz); if (TR.haz) terHazLoad(); else terDraw(); terUi(); };
 }
+/* ---------- pogoda na mapie w stylu Windy (wxmap.js; makieta docs/makiety/pogoda, 11.12.2026) ---------- */
+const wxCenter = () => (A.action ? [A.action.baseLat, A.action.baseLon] : map ? [map.getCenter().lat, map.getCenter().lng] : [unitBase().lat, unitBase().lon]);
+function wxSideHtml() {
+  const g = WX.g, [la, lo] = wxCenter(), h = g ? wxHour(g) : 0;
+  const cell = (d) => { if (!g) return '<div><b>—</b></div>'; const H = h + d, t = wxSample(g, 'tmp', la, lo, H), w = wxSample(g, 'spd', la, lo, H), gu = wxSample(g, 'gust', la, lo, H), pr = wxSample(g, 'pr', la, lo, H);
+    return t == null ? '<div><b>—</b></div>' : `<div><b>${d ? '+' + d + ' h' : 'Teraz'}</b><div class="v">${Math.round(t)}°</div><div class="s">${Math.round(w)} m/s<br>porywy ${Math.round(gu)}<br>${pr > 0.1 ? pr.toFixed(1).replace('.', ',') + ' mm' : 'bez opadów'}</div></div>`; };
+  const al = wxAlerts(g, la, lo), sun = sunInfo(la, lo);
+  return `<div class="sec">Pogoda ${A.action ? 'w miejscu akcji' : 'w środku mapy'}</div>
+    <div class="card"><div class="wxnow4">${[0, 3, 6, 12].map(cell).join('')}</div></div>
+    <div class="sec">Ostrzeżenia ${A.action ? "dla akcji" : ""} · 24 h</div>
+    <div class="card wxal">${al.length ? al.map((a) => `<div class="al"><i style="background:${a.c}"></i><div><b>${esc(a.b)}.</b> ${esc(a.t)}</div></div>`).join('') : `<div class="muted">${g ? 'Bez groźnych zjawisk w najbliższych 24 h.' : WX.loading ? 'Pobieram prognozę…' : esc(WX.err || 'Brak prognozy.')}</div>`}
+      ${sun && sun.set ? `<div class="al"><i style="background:var(--acc)"></i><div><b>Zachód ${hhmm(sun.set)}</b>${sun.dusk ? ' · koniec zmierzchu ' + hhmm(sun.dusk) : ''}</div></div>` : ''}</div>
+    <div class="sec">Model</div>
+    <div class="card"><div class="row wrap" style="gap:6px">${Object.entries(WX_MODELS).map(([k, n]) => `<button class="btn small ${WX.model === k ? 'acc' : ''}" data-wxm="${k}" title="${n}">${n.split(' · ')[0]}</button>`).join('')}<button class="btn small" id="wxRef">Odśwież</button></div>
+      <div class="muted" style="font-size:12px;margin-top:8px;line-height:1.45">ICON-D2 2,2 km (najlepszy w górach, 48 h), ECMWF 9 km, GFS 13 km. Prognoza godzinowa Open-Meteo dla obszaru ok. 80×65 km wokół ${A.action ? 'akcji' : 'mapy'}, odświeżana co 3 h. Ostatnia pobrana zostaje w urządzeniu na czas bez internetu. Kliknij mapę — meteogram w tym miejscu.${g ? '<br>Pobrano ' + new Date(g.at).toLocaleString('pl-PL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) + '.' : ''}</div></div>`;
+}
+function wxUi() {
+  const el = $('wside'); if (!el) return; el.innerHTML = wxSideHtml();
+  el.querySelectorAll('[data-wxm]').forEach((b) => (b.onclick = () => { wxSetModel(b.dataset.wxm); wxUi(); }));
+  const r = $('wxRef'); if (r) r.onclick = () => wxEnsure(true);
+}
+function wxSync() {
+  if (me.isCmd && dtab === 'pogoda' && map && map.getContainer && map.getContainer().isConnected) {
+    wxAttach(map, map.getContainer().parentElement, { center: wxCenter, onData: () => wxUi(),
+      radar: () => { const c = mapCfg(), on = (c.over || []).includes('radar'); c.over = on ? c.over.filter((k) => k !== 'radar') : [...(c.over || []), 'radar']; setMapCfg(c); applyMapLayers(); },
+      radarOn: () => (mapCfg().over || []).includes('radar') });
+  } else if (wxActive()) wxDetach();
+}
+setInterval(wxSync, 700);
+function scrPogoda() {
+  return `${dHeader()}<div class="${onemapCls()}">${rail()}
+    <div class="dcol r pl" style="width:340px" id="wside">${wxSideHtml()}</div>
+    <div class="dmap"><div id="map" class="map"></div>${mapTools()}${layersBtn()}</div></div>`;
+}
 function scrTeren() {
   return `${dHeader()}<div class="${onemapCls()}">${rail()}
     <div class="dcol r pl" style="width:340px" id="tside">${terSideHtml()}</div>
@@ -3514,6 +3550,7 @@ function lineSide(el) {
 }
 function renderSide() {
   if (dtab === 'teren') { terUi(); return; }
+  if (dtab === 'pogoda') { wxUi(); return; }
   const el = $('side'); if (!el) return;
   if (dtab === 'cele') { celeSide(el); return; }
   if (linePts) { lineSide(el); return; }
@@ -4807,7 +4844,7 @@ function zBind() {
 
 /* ---------- render ---------- */
 const SCR_R = { mapa: scrMapaR, meldunki: scrMeldunki, wiad: scrWiad, punkt: scrPunkt, start: scrStart, ustawienia: scrUstawienia, slady: scrSlady, zpulpit: scrZPulpit, zobsada: scrZObsada };
-const SCR_D = { zpulpit: scrZPulpit, zobsada: scrZObsada, zmenu: scrZMenu, warunki: scrWarunki, wywiad: scrWywiad, mapa: scrMapaD, zespoly: scrZespoly, lacznosc: scrLacznosc, sektory: scrSektory, cele: scrCele, teren: scrTeren, zadania: scrZadania, znaleziska: scrZnaleziska, pokrycie: scrPokrycie, dziennik: scrDziennik, pulpit: scrPulpit, akcje: scrAkcje, ustawienia: scrDUst };
+const SCR_D = { zpulpit: scrZPulpit, zobsada: scrZObsada, zmenu: scrZMenu, warunki: scrWarunki, wywiad: scrWywiad, mapa: scrMapaD, zespoly: scrZespoly, lacznosc: scrLacznosc, sektory: scrSektory, cele: scrCele, teren: scrTeren, pogoda: scrPogoda, zadania: scrZadania, znaleziska: scrZnaleziska, pokrycie: scrPokrycie, dziennik: scrDziennik, pulpit: scrPulpit, akcje: scrAkcje, ustawienia: scrDUst };
 let lastFull = 0, sosShown = false;
 function render(force) {
   if (!me.isCmd && !ZR() && ['zpulpit', 'zobsada'].includes(screen)) screen = 'mapa';
@@ -4845,7 +4882,7 @@ function render(force) {
     return;
   }
   // inne zakładki dowódcy z mapą: częste zdarzenia (pozycje, dron, goście) tylko odświeżają warstwy — mapa nie skacze i nie gubi kafli
-  if (map && !force && me.isCmd && ['sektory', 'cele', 'pokrycie', 'wywiad'].includes(dtab) && !(dtab === 'pokrycie' && Date.now() - lastFull > 60000)) {
+  if (map && !force && me.isCmd && ['sektory', 'cele', 'pokrycie', 'wywiad', 'pogoda'].includes(dtab) && !(dtab === 'pokrycie' && Date.now() - lastFull > 60000)) {
     updateMap();
     if ($('hdrChips')) $('hdrChips').innerHTML = hdrChips();
     if ($('alarmBar')) { $('alarmBar').innerHTML = alarmBar(); bindAlarm(); }

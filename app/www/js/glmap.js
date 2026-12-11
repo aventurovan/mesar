@@ -53,7 +53,7 @@ export class GLMap {
     this._pending = [];
     this.gl.on('load', () => { this._ready = true; this._setupShapes(); for (const l of this._pending.splice(0)) if (this._layers.has(l)) this._gpu(l); this._flush(); this.fire('load'); });
     this.gl.on('styleimagemissing', (e) => { if (e.id.startsWith('bagno-') && !this.gl.hasImage(e.id)) this.gl.addImage(e.id, marshPattern(e.id.slice(6))); });
-    for (const [a, b] of [['moveend', 'moveend'], ['zoomend', 'zoomend'], ['movestart', 'movestart'], ['zoomstart', 'zoomstart'], ['dragstart', 'dragstart'], ['rotate', 'rotate'], ['pitch', 'rotate']]) this.gl.on(a, (ev) => this.fire(b, { originalEvent: ev && ev.originalEvent }));
+    for (const [a, b] of [['moveend', 'moveend'], ['move', 'move'], ['resize', 'resize'], ['zoomend', 'zoomend'], ['movestart', 'movestart'], ['zoomstart', 'zoomstart'], ['dragstart', 'dragstart'], ['rotate', 'rotate'], ['pitch', 'rotate']]) this.gl.on(a, (ev) => this.fire(b, { originalEvent: ev && ev.originalEvent }));
     this.gl.on('click', (e) => this._click(e));
     this.gl.on('mousemove', (e) => this._hover(e));
     this._el.classList.add('glmap');

@@ -877,3 +877,12 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - **3D**: dron powiększony (krzyż ramion, wirniki, kadłub) na wysokości `agl` nad terenem i linia do ziemi (`dr-3d`, fill-extrusion).
 - **Demo akcji**: obok drona Remote ID lata BSP-2 (Dock 3 + M4TD) zygzakiem nad S-02, z punktem ciepła. **demo.mesar.pl**: nowy rozdział „Dron” (4:50–5:16): Remote ID → DJI przez serwer bazy → punkt ciepła z obrazu; demo trwa 7:56 (lot drona w 3D usunięty z samouczka 11.12.2026 na prośbę Pawła).
 - Test: `app/tests/dron_test.py`; `demo_tour_test.py` sprawdza punkt z kamery.
+
+## Pogoda w stylu Windy — 11.12.2026 (makieta `docs/makiety/pogoda/`, zaakceptowana)
+- Pulpit dowódcy: zakładka mapy i pozycja w pasku „Pogoda” (`app/www/js/wxmap.js` + `wxSideHtml/scrPogoda` w app.js).
+- Dane: Open-Meteo, siatka 9×7 punktów (~80×65 km wokół akcji), co godzinę, −6…+48 h; modele ICON-D2 (domyślny), ECMWF IFS 0,25°, GFS. Odświeżanie co 3 h, po zmianie modelu albo przesunięciu akcji. Ostatnia siatka w pamięci urządzenia (`wxGrid`) — działa bez internetu.
+- Warstwy: Wiatr (cząsteczki), Porywy, Opady, Temperatura, Chmury, Burze (CAPE), Radar (istniejąca warstwa RainViewer). Pole koloru pod znacznikami (GL: za canvasem mapy; Leaflet: panel `wxPane` z 350).
+- Oś czasu z odtwarzaniem; klik w mapę → meteogram z „porównaj modele”.
+- Panel boczny: Teraz/+3/+6/+12 h w miejscu akcji, ostrzeżenia 24 h (opady, porywy, wiatr dla drona na 120 m, spadek temperatury, burze), zachód słońca.
+- Jeszcze nie: ostrzeżenia w „Wymaga uwagi” (<2 h), pobieranie siatki przez serwer bazy offline.
+- Test: `app/tests/pogoda_test.py` (Open-Meteo zamockowane).

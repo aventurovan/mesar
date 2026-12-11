@@ -792,3 +792,46 @@ div.rt:has(> [data-layers]) { pointer-events: none; } div.rt:has(> [data-layers]
 #drCam .hint { position: absolute; left: 8px; bottom: 34px; background: #ffd400; color: #000; font: 800 11px Inter, sans-serif; border-radius: 6px; padding: 3px 8px; display: none; }
 #drCam .box { position: absolute; width: 34px; height: 34px; border: 2.5px solid #ffd400; border-radius: 6px; display: none; pointer-events: none; }
 #drCam .ft { padding: 5px 10px 7px; font: 600 11px Inter, sans-serif; color: #8a8a82; }
+/* pogoda na mapie w stylu Windy (wxmap.js, 11.12.2026) */
+.wxov { position: absolute; inset: 0; z-index: 700; pointer-events: none; }
+.wxov .wxlyr, .wxov .wxleg, .wxov .wxtl, .wxov .wxpop { pointer-events: auto; }
+.wxlyr { position: absolute; right: 74px; top: 168px; display: flex; flex-direction: column; gap: 6px; }
+.wxlyr button { display: flex; align-items: center; gap: 10px; justify-content: flex-end; background: #141414e6; border: 1.5px solid #333; border-radius: 12px; padding: 8px 14px; font: 700 14px Inter, sans-serif; color: #ddd; min-width: 150px; min-height: 0; cursor: pointer; }
+.wxlyr button.on { background: var(--acc, #ffd400); color: #000; border-color: var(--acc, #ffd400); }
+.wxlyr button small { font-weight: 600; font-size: 11px; opacity: .7; }
+.wxleg { position: absolute; left: 16px; bottom: 150px; background: #141414e6; border: 1.5px solid #333; border-radius: 12px; padding: 8px 12px; font: 12px Inter, sans-serif; color: #ddd; }
+.wxleg .bar { width: 280px; height: 10px; border-radius: 5px; margin: 6px 0 4px; }
+.wxleg .tk { display: flex; justify-content: space-between; width: 280px; color: #aaa; }
+.wxtl { position: absolute; left: 0; right: 0; bottom: 0; height: 84px; background: #0d0d0de8; border-top: 1px solid #2c2c2c; display: flex; align-items: center; gap: 14px; padding: 0 16px; }
+.wxpl { width: 46px; height: 46px; min-height: 0; border-radius: 50%; background: var(--acc, #ffd400); color: #000; font-size: 18px; font-weight: 900; border: 0; flex: none; cursor: pointer; }
+.wxtr { position: relative; flex: 1; height: 56px; cursor: pointer; }
+.wxdays { position: absolute; left: 0; right: 0; top: 4px; display: flex; font: 700 12px Inter, sans-serif; color: #aaa; }
+.wxdays div { border-left: 1px solid #333; padding-left: 6px; overflow: hidden; white-space: nowrap; }
+.wxln { position: absolute; left: 0; right: 0; top: 34px; height: 6px; border-radius: 3px; background: #2a2a2a; }
+.wxpast { position: absolute; left: 0; top: 34px; height: 6px; border-radius: 3px; background: #555; }
+.wxnow { position: absolute; top: 24px; width: 2px; height: 26px; background: var(--acc, #ffd400); }
+.wxknob { position: absolute; top: 14px; transform: translateX(-50%); background: #fff; color: #000; font: 800 13px Inter, sans-serif; border-radius: 8px; padding: 3px 8px; white-space: nowrap; box-shadow: 0 4px 12px #0008; }
+.wxmd { font: 12px/1.5 Inter, sans-serif; color: #aaa; text-align: right; flex: none; width: 200px; }
+.wxmd span { color: var(--acc, #ffd400); }
+.wxpop { position: absolute; width: 520px; background: #111; border: 1.5px solid #444; border-radius: 14px; box-shadow: 0 14px 40px #000c; padding: 12px 14px; color: #fff; font-family: Inter, sans-serif; }
+.wxpop .h { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 800; }
+.wxpop .h span { color: #aaa; font-weight: 600; font-size: 12px; }
+.wxpop .h label { margin-left: auto; font-size: 12px; font-weight: 600; color: #ccc; display: flex; gap: 5px; align-items: center; }
+.wxpop .h button { background: none; border: 0; color: #aaa; font-size: 16px; min-height: 0; padding: 0 4px; cursor: pointer; }
+.wxpop canvas { position: static; display: block; margin-top: 8px; width: 492px; height: 150px; }
+.wxpop .row { display: flex; gap: 12px; margin-top: 8px; font-size: 12px; color: #bbb; flex-wrap: wrap; }
+.wxpop .row b { color: #fff; }
+.wxnow4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; text-align: center; }
+.wxnow4 > div { background: var(--card2, #1b1b1b); border-radius: 10px; padding: 8px 4px; }
+.wxnow4 b { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.wxnow4 .v { font-size: 20px; font-weight: 800; }
+.wxnow4 .s { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.35; }
+.wxal .al { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--line, #262626); font-size: 13px; line-height: 1.4; }
+.wxal .al:first-child { border-top: 0; }
+.wxal .al i { flex: none; width: 10px; height: 10px; border-radius: 50%; margin-top: 4px; }
+.wxfld { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+.leaflet-pane .wxfld { width: auto; height: auto; }
+.wxfld canvas { position: absolute; left: 0; top: 0; }
+.maplibregl-canvas-container .wxfld canvas, .wxfld canvas { width: auto; height: auto; }
+body.wxon .tlbtn, body.wxon .dmap .lychips, body.wxon .windchip { bottom: 96px !important; }
+body.wxon #drCam { bottom: 150px; }
