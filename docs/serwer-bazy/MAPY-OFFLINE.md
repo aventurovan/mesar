@@ -45,7 +45,9 @@ Cofnięcie dostępu: https://myaccount.google.com/permissions → „MeSAR mapy�
 
 ## Kopia na Dysk
 
-Kopia uruchamia się sama codziennie o 4:17 (czasu polskiego zimą). Ręcznie: Actions → **„Mapy na Dysk Google”** → warstwy np. `bdot,orto,nmt`. Pliki, które już są na Dysku, są pomijane; jedno uruchomienie trwa do ok. 5,5 h — przy ortofoto całej Polski uruchom kilka razy, aż podsumowanie pokaże „nie zdążyłem 0”.
+**11.12.2026: ortofoto (`tiles/orto/`, 29,7 GB, 9015 plików) usunięte z R2** — jest tylko na Dysku Google (`MeSAR-mapy`, kopia kompletna z 10.12: 9014 plików + spis). Aplikacja z niego nie korzystała (podkład „Lotnicza” idzie na żywo z GUGiK / Esri); serwer bazy weźmie je z Dysku. R2 po usunięciu: 13,15 GB. Ponowne zbudowanie na R2: „Kafelki mapy” jak w tabeli wyżej. Usuwanie całej warstwy z R2: Actions → **„Usuń podkład z serwera”** (wpisać USUN). Stan R2: workflow **„Zużycie R2”** i **„R2 po folderach”**.
+
+Kopia uruchamia się sama codziennie o 4:17 (czasu polskiego zimą), domyślnie `bdot,nmt` (bez orto — nie ma go już na R2). Ręcznie: Actions → **„Mapy na Dysk Google”** → warstwy np. `bdot,nmt`. Pliki, które już są na Dysku, są pomijane; jedno uruchomienie trwa do ok. 5,5 h — przy ortofoto całej Polski uruchom kilka razy, aż podsumowanie pokaże „nie zdążyłem 0”.
 Skrypty: `tools/drive/rclone-setup.sh` (logowanie rclone), `tools/drive/r2_to_drive.py` (R2 → Dysk).
 
 ## Adresy, nazwy, obiekty i trasy bez internetu (10.12.2026)
