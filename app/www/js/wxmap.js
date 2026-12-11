@@ -169,8 +169,10 @@ function draw() {
   }
   sx.putImageData(id, 0, 0); fx.imageSmoothingEnabled = true; fx.drawImage(small, 0, 0, fld.width, fld.height);
 }
+const WIND = new Set(['wind', 'gust']);
 function particles() {
   const c = prt.getContext('2d'), W = prt.width, H = prt.height; if (!W || !WX.g) return;
+  if (!WIND.has(WX.layer)) { if (P.length) { c.clearRect(0, 0, W, H); P = []; } return; }   // smugi wiatru tylko przy Wietrze i Porywach
   if (!P.length) P = Array.from({ length: Math.min(3000, Math.round((W * H) / 450)) }, () => ({ x: Math.random() * W, y: Math.random() * H, a: Math.random() * 80 }));
   c.globalCompositeOperation = 'destination-in'; c.fillStyle = 'rgba(0,0,0,0.9)'; c.fillRect(0, 0, W, H); c.globalCompositeOperation = 'source-over';
   c.strokeStyle = 'rgba(255,255,255,0.75)'; c.lineWidth = 1.1; c.beginPath();

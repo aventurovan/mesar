@@ -881,7 +881,7 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 ## Pogoda w stylu Windy — 11.12.2026 (makieta `docs/makiety/pogoda/`, zaakceptowana)
 - Pulpit dowódcy: zakładka mapy i pozycja w pasku „Pogoda” (`app/www/js/wxmap.js` + `wxSideHtml/scrPogoda` w app.js).
 - Dane: Open-Meteo, siatka 9×7 punktów (~80×65 km wokół akcji), co godzinę, −6…+48 h; modele ICON (`icon_seamless`, domyślny — ICON-D2 kończy się ok. 18,5°E, więc dla Bielska Open-Meteo zwraca błąd „No data is available for this location”; seamless daje D2 tam, gdzie jest, dalej ICON-EU 7 km), ECMWF IFS 0,25°, GFS. Odświeżanie co 3 h, po zmianie modelu albo przesunięciu akcji. Ostatnia siatka w pamięci urządzenia (`wxGrid`) — działa bez internetu.
-- Warstwy: Wiatr (cząsteczki), Porywy, Opady, Temperatura, Chmury, Burze (CAPE), Radar (istniejąca warstwa RainViewer). Pole koloru pod znacznikami (GL: za canvasem mapy; Leaflet: panel `wxPane` z 350).
+- Warstwy: Wiatr i Porywy (z cząsteczkami wiatru; przy pozostałych warstwach cząsteczki są wyłączone), Opady, Temperatura, Chmury, Burze (CAPE), Radar (istniejąca warstwa RainViewer). Pole koloru pod znacznikami (GL: za canvasem mapy; Leaflet: panel `wxPane` z 350).
 - Oś czasu z odtwarzaniem; klik w mapę → meteogram z „porównaj modele”.
 - Panel boczny: Teraz/+3/+6/+12 h w miejscu akcji, ostrzeżenia 24 h (opady, porywy, wiatr dla drona na 120 m, spadek temperatury, burze), zachód słońca.
 - Jeszcze nie: ostrzeżenia w „Wymaga uwagi” (<2 h), pobieranie siatki przez serwer bazy offline.

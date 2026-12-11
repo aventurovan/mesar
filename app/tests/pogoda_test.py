@@ -33,8 +33,11 @@ with sync_playwright() as p:
     a = c.evaluate("(() => { const cv = document.querySelector('.wxfld canvas.wxf'), x = cv.getContext('2d').getImageData(cv.width / 2, cv.height / 2, 1, 1).data; return x[3]; })()")
     assert a > 0, 'puste pole pogody'
     assert 'Wiatr' in c.inner_text('.wxleg')
+    assert c.evaluate("""(() => { const c = document.querySelector('.wxfld .wxp'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 16) if (d[i] > 0) n++; return n; })()""") > 0, 'brak smug wiatru'
     c.click('.wxlyr [data-wxl="rain"]'); c.wait_for_timeout(600); assert 'Opady' in c.inner_text('.wxleg')
-    c.click('.wxlyr [data-wxl="wind"]')
+    assert c.evaluate("""(() => { const c = document.querySelector('.wxfld .wxp'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 16) if (d[i] > 0) n++; return n; })()""") == 0, 'smugi wiatru przy opadach'
+    c.click('.wxlyr [data-wxl="wind"]'); c.wait_for_timeout(600)
+    assert c.evaluate("""(() => { const c = document.querySelector('.wxfld .wxp'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 16) if (d[i] > 0) n++; return n; })()""") > 0, 'smugi nie wróciły'
     k1 = c.inner_text('.wxknob'); box = c.locator('.wxtr').bounding_box(); c.mouse.click(box['x'] + box['width'] * 0.6, box['y'] + 30); c.wait_for_timeout(400)
     assert c.inner_text('.wxknob') != k1 and '+' in c.inner_text('.wxknob'), 'oś czasu'
     m = c.locator('#map').bounding_box(); c.mouse.click(m['x'] + m['width'] * 0.3, m['y'] + m['height'] * 0.22); c.wait_for_timeout(1500); c.screenshot(path=f'{OUT}/pogoda_dbg.png'); c.wait_for_selector('.wxpop canvas', timeout=4000)
