@@ -74,7 +74,16 @@ def tool(c, mt):
 
 
 def tap(c, fx, fy):
-    box = c.locator('#map').bounding_box(); c.mouse.click(box['x'] + box['width'] * fx, box['y'] + box['height'] * fy)
+    """Klik w mapę w pobliżu (fx, fy) — w wolnym miejscu: demo się rusza i na wybranym punkcie może stać znacznik, kadr drona albo etykieta."""
+    box = c.locator('#map').bounding_box()
+    x, y = c.evaluate("""([bx, by, bw, bh, fx, fy]) => {
+      const free = (x, y) => { const e = document.elementFromPoint(x, y); if (!e) return false;
+        if (e.closest('.leaflet-marker-icon, .leaflet-popup, .leaflet-tooltip, #drCam, .wxov, .sheetbox, button')) return false;
+        return e.tagName === 'IMG' || e.tagName === 'CANVAS' || e.id === 'map' || /leaflet-(tile|pane|container)|maplibregl/.test(String(e.className && (e.className.baseVal ?? e.className))); };
+      for (let r = 0; r <= 0.12; r += 0.02) for (const [dx, dy] of [[0,0],[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]]) {
+        const x = bx + bw * (fx + dx * r), y = by + bh * (fy + dy * r); if (free(x, y)) return [x, y]; }
+      return [bx + bw * fx, by + bh * fy]; }""", [box['x'], box['y'], box['width'], box['height'], fx, fy])
+    c.mouse.click(x, y)
 
 
 def dowodca(b):
