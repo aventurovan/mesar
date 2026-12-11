@@ -3314,7 +3314,7 @@ function wxSideHtml() {
       ${sun && sun.set ? `<div class="al"><i style="background:var(--acc)"></i><div><b>Zachód ${hhmm(sun.set)}</b>${sun.dusk ? ' · koniec zmierzchu ' + hhmm(sun.dusk) : ''}</div></div>` : ''}</div>
     <div class="sec">Model</div>
     <div class="card"><div class="row wrap" style="gap:6px">${Object.entries(WX_MODELS).map(([k, n]) => `<button class="btn small ${WX.model === k ? 'acc' : ''}" data-wxm="${k}" title="${n}">${n.split(' · ')[0]}</button>`).join('')}<button class="btn small" id="wxRef">Odśwież</button></div>
-      <div class="muted" style="font-size:12px;margin-top:8px;line-height:1.45">ICON-D2 2,2 km (najlepszy w górach, 48 h), ECMWF 9 km, GFS 13 km. Prognoza godzinowa Open-Meteo dla obszaru ok. 80×65 km wokół ${A.action ? 'akcji' : 'mapy'}, odświeżana co 3 h. Ostatnia pobrana zostaje w urządzeniu na czas bez internetu. Kliknij mapę — meteogram w tym miejscu.${g ? '<br>Pobrano ' + new Date(g.at).toLocaleString('pl-PL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) + '.' : ''}</div></div>`;
+      <div class="muted" style="font-size:12px;margin-top:8px;line-height:1.45">ICON (DWD): 2,2 km (ICON-D2) na zachód od ok. 18,5°E, dalej 7 km (ICON-EU) — Beskidy są już poza ICON-D2. ECMWF 9 km, GFS 13 km. Prognoza godzinowa Open-Meteo dla obszaru ok. 80×65 km wokół ${A.action ? 'akcji' : 'mapy'}, odświeżana co 3 h. Ostatnia pobrana zostaje w urządzeniu na czas bez internetu. Kliknij mapę — meteogram w tym miejscu.${g ? '<br>Pobrano ' + new Date(g.at).toLocaleString('pl-PL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) + '.' : ''}</div></div>`;
 }
 function wxUi() {
   const el = $('wside'); if (!el) return; el.innerHTML = wxSideHtml();

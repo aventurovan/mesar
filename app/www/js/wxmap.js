@@ -1,5 +1,5 @@
 /* MeSAR — pogoda na mapie dowódcy w stylu Windy (makieta docs/makiety/pogoda, zaakceptowana 11.12.2026).
- * Siatka prognozy godzinowej (Open-Meteo, bez klucza) 9×7 punktów wokół akcji (ok. 80×65 km), −6 h … +48 h, modele ICON-D2 / ECMWF / GFS.
+ * Siatka prognozy godzinowej (Open-Meteo, bez klucza) 9×7 punktów wokół akcji (ok. 80×65 km), −6 h … +48 h, modele ICON (DWD: D2 2,2 km do ok. 18,5°E, dalej ICON-EU 7 km — sam icon_d2 nie obejmuje Beskidów) / ECMWF / GFS.
  * Kolorowe pole (wiatr, porywy, opady, temperatura, chmury, burze z CAPE) + cząstki wiatru na kanwie nad mapą, oś czasu z odtwarzaniem,
  * meteogram w punkcie (z porównaniem trzech modeli), ostrzeżenia liczone dla miejsca akcji. Ostatnia siatka zostaje w pamięci (bez internetu).
  * Docelowo siatkę dla wozu pobiera serwer bazy. */
@@ -10,13 +10,13 @@ async function getJson(url) {
   if (nat()) { const r = await window.Capacitor.Plugins.CapacitorHttp.get({ url, responseType: 'json' }); return typeof r.data === 'string' ? JSON.parse(r.data) : r.data; }
   const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json();
 }
-export const MODELS = { icon_d2: 'ICON-D2 · 2,2 km', ecmwf_ifs025: 'ECMWF · 9 km', gfs_seamless: 'GFS · 13 km' };
+export const MODELS = { icon_seamless: 'ICON · 2,2–7 km', ecmwf_ifs025: 'ECMWF · 9 km', gfs_seamless: 'GFS · 13 km' };
 const VARS = ['wind_speed_10m', 'wind_direction_10m', 'wind_gusts_10m', 'precipitation', 'temperature_2m', 'cloud_cover', 'cape'];
 const KEYS = ['spd', 'dir', 'gust', 'pr', 'tmp', 'cl', 'cape'];
 const NX = 9, NY = 7, DLON = 0.14, DLAT = 0.1;
 
 /* ---------- dane ---------- */
-export async function loadGrid(lat, lon, model = 'icon_d2') {
+export async function loadGrid(lat, lon, model = 'icon_seamless') {
   const lat0 = +(lat - (DLAT * (NY - 1)) / 2).toFixed(3), lon0 = +(lon - (DLON * (NX - 1)) / 2).toFixed(3);
   const la = [], lo = [];
   for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { la.push((lat0 + j * DLAT).toFixed(3)); lo.push((lon0 + i * DLON).toFixed(3)); }
@@ -84,7 +84,7 @@ export function alerts(g, lat, lon) {
 }
 
 /* ---------- nakładka na mapie ---------- */
-export const WX = { layer: store.get('wxLayer', 'wind'), model: store.get('wxModel', 'icon_d2'), h: null, play: false, g: cachedGrid(), err: '', loading: false, cmp: false };
+export const WX = { layer: store.get('wxLayer', 'wind'), model: ((m) => (m === 'icon_d2' ? 'icon_seamless' : m))(store.get('wxModel', 'icon_seamless')), h: null, play: false, g: cachedGrid(), err: '', loading: false, cmp: false };
 let host = null, fhost = null, mapRef = null, fld = null, prt = null, small = null, grid = null, GW = 0, GH = 0, P = [], raf = 0, playT = 0, dirty = true, hooks = {};
 const $ = (s) => host && host.querySelector(s);
 
