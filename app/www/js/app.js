@@ -1610,7 +1610,7 @@ function scrStart() {
 ${ZR() ? `<button class="menuitem" data-go="meldunki">${svg(IC.msg)}MELDUNKI</button><button class="menuitem" data-go="punkt">${svg(IC.pin)}PUNKTY</button>` : ''}
     <button class="menuitem" data-go="slady">${svg(IC.route)}MOJE ŚLADY</button>
     ${A.action ? `<button class="menuitem" data-chat>${svg(IC.route).replace(/<path[^>]*>/g, '')}CZAT${chatUnread() ? ` <span class="badge">${chatUnread()}</span>` : ''}</button>` : ''}
-    ${A.action && !demo.full ? '' : `<button class="menuitem" id="fullDemoBtn">${svg(IC.map)}${demo.full ? 'ZAKOŃCZ DEMO AKCJI' : 'DEMO AKCJI (ĆWICZENIE)'}</button>`}
+    ${demo.full ? `<button class="menuitem" id="fullDemoBtn">${svg(IC.map)}ZAKOŃCZ DEMO AKCJI</button>` : ''}
     <button class="menuitem" data-go="ustawienia">${svg(IC.gear)}USTAWIENIA</button>
     <div class="t12 muted" style="text-align:center;padding:6px 0 2px">MeSAR ${esc(APP_VERSION)}${APP_BUILT ? ' · ' + esc(APP_BUILT) : ''}${S.dev?.version ? ' · radio fw ' + esc(S.dev.version) : ''}</div>
   </div></div>

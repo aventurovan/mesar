@@ -1,6 +1,10 @@
-# Miniatury podkładów do panelu Mapa (tools/thumbs/render.py) — zrzuty prawdziwych map, wynik jako artefakt do przejrzenia. Nic nie publikuje.
+# Miniatury podkładów do panelu Mapa (tools/thumbs/render.py) — zrzuty prawdziwych map. Wynik jako artefakt; z „zapisz” = wybrane pliki trafiają do app/www/img/mapy i na main.
 name: Miniatury map
-on: { workflow_dispatch: {} }
+on:
+  workflow_dispatch:
+    inputs:
+      zapisz: { description: 'Pliki do zapisania w app/www/img/mapy (np. bdotd), puste = tylko artefakt', default: '' }
+permissions: { contents: write }
 jobs:
   render:
     runs-on: ubuntu-latest
@@ -11,3 +15,9 @@ jobs:
       - run: python tools/thumbs/render.py thumbs
       - uses: actions/upload-artifact@v4
         with: { name: miniatury, path: thumbs }
+      - name: Zapis do repozytorium
+        if: inputs.zapisz != ''
+        run: |
+          for n in $(echo "${{ inputs.zapisz }}" | tr ',' ' '); do cp "thumbs/$n.jpg" app/www/img/mapy/; cp "thumbs/${n}_full.png" "/tmp/${n}_full.png"; done
+          git config user.name mesar-bot; git config user.email bot@mesar.pl
+          git add app/www/img/mapy && git commit -m "Miniatury map (automat): ${{ inputs.zapisz }}" && git pull --rebase origin main && git push origin HEAD:main || echo "bez zmian"

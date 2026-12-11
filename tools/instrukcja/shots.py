@@ -142,7 +142,7 @@ def ratownik(b):
     r = ctx.new_page(); r.add_init_script(init(37, 'start', "localStorage.setItem('mesar.roster', JSON.stringify({37: 'Ryś-3'}));"))
     r.on('dialog', lambda d: d.accept())
     r.goto(f'http://127.0.0.1:{PORT}/index.html'); r.wait_for_timeout(800)
-    t0 = time.time(); r.click('#fullDemoBtn'); r.wait_for_selector('#joinBtn', timeout=10000)
+    t0 = time.time(); r.evaluate("(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()"); r.wait_for_selector('#joinBtn', timeout=10000)
     at = lambda s: r.wait_for_timeout(max(0, int((t0 + s - time.time()) * 1000)))
     shot(r, 'r-start', wait=600)  # (r-apel i r-meldunek-ack nie są używane w instrukcji)
     r.click('#joinBtn'); r.wait_for_timeout(1500); shot(r, 'r-czeka', wait=300)
