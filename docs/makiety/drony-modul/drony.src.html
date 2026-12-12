@@ -114,23 +114,40 @@ table.t tr.sel td:first-child{box-shadow:inset 3px 0 0 #ffd400}
 .badge{display:inline-flex;width:24px;height:24px;border-radius:50%;background:#ffd400;color:#000;font-weight:900;font-size:13px;align-items:center;justify-content:center;flex:none}
 .q{margin:24px 40px 40px;background:#2a2300;border:1.5px solid #ffd400;border-radius:14px;padding:16px 18px;font-size:15px;line-height:1.5;color:#ffe680}
 .q b{color:#ffd400}
+.wide{position:absolute;left:76px;top:134px;bottom:0;width:1340px;border-right:1px solid #2c2c2c;overflow:hidden;background:#000}
+.tabs{height:64px;border-bottom:1px solid #2c2c2c;display:flex;align-items:center;gap:8px;padding:0 16px}
+.tabs span{padding:8px 14px;font-size:14px;font-weight:700;color:#ccc;border-radius:11px;border:1.5px solid transparent}
+.tabs span.on{border-color:#ffd400;color:#ffd400;background:#2a2300}
+.tabs .sp{flex:1}
+.tabs .bt{background:#141414;border:1.5px solid #3a3a3a;color:#ddd}
+.tabs .bt.y{background:#ffd400;color:#000;border-color:#ffd400}
+table.t.sm{font-size:13px}table.t.sm td{padding:10px 8px}table.t.sm th{padding:9px 8px;font-size:11px}
+.hint{margin:12px 16px;font-size:13px;color:#aaa;line-height:1.45;background:#141414;border:1.5px dashed #3a3a3a;border-radius:12px;padding:10px 14px}
+.mapr{position:absolute;left:1416px;top:134px;right:0;bottom:0;overflow:hidden;background:#0b0f0b}
+.mapr img.bg2{position:absolute;left:-1000px;top:-120px;width:1920px;height:1080px;filter:saturate(.8) brightness(.75)}
+.mapr svg{position:absolute;left:0;top:0}
+.fcard{position:absolute;left:16px;right:16px;top:16px;background:#141414f0;border:1.5px solid #ffd400;border-radius:14px;padding:12px 14px}
+.fcard b{font-size:15px}.fcard small{display:block;color:#aaa;font-size:12px;margin:2px 0 6px}
+.fcard .kv{font-size:13px}
+.pz{font-size:12px;color:#aaa;margin-top:8px;line-height:1.4}
 </style></head><body>
 <h2>MeSAR — moduł dronów dla dowódcy · makieta (Full HD 1920×1080)</h2>
-<div class="lead">Trzy ekrany: misja SAR dla dronów prosto z sektora na mapie akcji, książka lotów i flota z bateriami. Sprzęt grupy: DJI Dock 3 z Matrice 4TD, Matrice 4T (RC Plus 2) i Matrice 300 RTK. Kolory i czcionki bez zmian, obsługa z laptopa dowódcy. Żółte kółka z numerami = nowe elementy, opisane pod ekranami. Dane w makiecie są zmyślone (ćwiczenie przy zaporze w Wapienicy).</div>
+<div class="lead">Wersja 2 (po uwagach 12.12). Trzy ekrany w bocznym panelu „BSP” na mapie: misja SAR dla dronów prosto z sektora, książka lotów i flota z bateriami. Sprzęt grupy: DJI Dock 3 z Matrice 4TD, Matrice 4T (RC Plus 2) i Matrice 300 RTK. Kolory i czcionki bez zmian, obsługa z laptopa dowódcy. Żółte kółka z numerami = nowe elementy, opisane pod ekranami. Dane w makiecie są zmyślone (ćwiczenie przy zaporze w Wapienicy).</div>
 
 <!-- ============ EKRAN 1: MISJA Z SEKTORA ============ -->
 <h3>1 · Misja SAR dla dronów z sektora (Mapa akcji)</h3>
 <div class="scr" id="s1">
   <div class="top"><h1>Ćwiczenie Wapienica</h1><span class="sub">czas akcji 01:12:40</span><div class="sp"></div>
     <span class="tb">Czat</span><span class="tb">Ekran sztabu</span><span class="tb">Tryb awaryjny SF9</span><span class="tb y">Apel</span></div>
-  <div class="nav"><span>Pulpit</span><span>Akcje</span><span>Wywiad</span><span class="on">Mapa</span><span>Dziennik</span><span>Zespoły</span><span>Zadania</span><span>Drony</span><span>Łączność</span><span>Warunki</span></div>
-  <div class="rail"><div>Zespoły</div><div>Sektory</div><div>Tropy</div><div>Pokrycie</div><div>Cele</div><div class="on">Drony</div><div>Teren</div><div>Pogoda</div></div>
+  <div class="nav"><span>Pulpit</span><span>Akcje</span><span>Wywiad</span><span class="on">Mapa</span><span>Dziennik</span><span>Zespoły</span><span>Zadania</span><span>Łączność</span><span>Warunki</span></div>
+  <div class="rail"><div>Zespoły</div><div>Sektory</div><div>Tropy</div><div>Pokrycie</div><div>Cele</div><div class="on">BSP</div><div>Teren</div><div>Pogoda</div></div>
   <div class="panel">
-    <div class="sec">MISJA DRONÓW · SEKTOR S-02 <span class="src">25 ha · dzielenie na 2</span></div>
+    <div class="seg" style="margin-bottom:10px"><span>Na mapie</span><span class="on">Misja</span><span>Loty</span><span>Flota</span></div>
+    <div class="sec">MISJA BSP · SEKTOR S-02 <span class="src">25 ha · dzielenie na 2</span></div>
     <div class="card">
       <div class="dr"><span class="cb on"></span><div><b>BSP-1 · Dock 3 · M4TD</b><small>w doku przy bazie · bateria 100% · gotowy</small></div><span class="sw" style="background:#ffd400"></span></div>
-      <div class="dr"><span class="cb on"></span><div><b>BSP-2 · Matrice 4T</b><small>RC Plus 2 · Pilot 2 połączony z bazą · 2 baterie</small></div><span class="sw" style="background:#38bdf8"></span></div>
-      <div class="dr"><span class="cb"></span><div><b>BSP-3 · Matrice 300 RTK</b><small>w wozie · H20T · pilot nie zalogowany</small></div><span class="sw" style="background:#555"></span></div>
+      <div class="dr"><span class="cb on"></span><div><b>BSP-2 · Matrice 4T</b><small>pilot: Kowalski M. (R3, w akcji) ▾ · Pilot 2 połączony z bazą</small></div><span class="sw" style="background:#38bdf8"></span></div>
+      <div class="dr"><span class="cb"></span><div><b>BSP-3 · Matrice 300 RTK</b><small>pilot: wybierz z osób w akcji ▾ · H20T</small></div><span class="sw" style="background:#555"></span></div>
     </div>
     <div class="sec">WZÓR PRZESZUKANIA</div>
     <div class="seg"><span class="on">Pasy równoległe</span><span>Kwadrat od punktu</span><span>Wzdłuż linii</span><span>Obwód sektora</span></div>
@@ -153,150 +170,147 @@ table.t tr.sel td:first-child{box-shadow:inset 3px 0 0 #ffd400}
   <div class="map" id="m1">
     <img class="bg" src="orto-wapienica.jpg" alt="">
     <svg id="sv1" width="1414" height="946"></svg>
-    <div class="tools"><span class="tl">Nowy sektor</span><span class="tl">Punkt</span><span class="tl">Cel</span><span class="tl">Pomiar</span><span class="tl" style="border-color:#ffd400;color:#ffd400">Misja drona</span></div>
+    <div class="tools"><span class="tl">Nowy sektor</span><span class="tl">Punkt</span><span class="tl">Cel</span><span class="tl">Pomiar</span><span class="tl" style="border-color:#ffd400;color:#ffd400">Misja BSP</span></div>
     <div class="rbtn"><div></div><div></div><div></div><div></div></div>
     <div class="lbl" style="left:792px;top:118px">S-02 · STP-02<small>25 ha · priorytet z SARIA: 2</small></div>
     <div class="lbl" style="left:318px;top:612px;border-color:#ffd400">BSP-1 · Dock 3<small>start 13:22 · powrót do doku</small></div>
     <div class="lbl" style="left:1004px;top:690px;border-color:#38bdf8">BSP-2 · M4T<small>start z punktu pilota</small></div>
     <div class="legend"><span><i style="background:#ffd400"></i>Trasa BSP-1</span><span><i style="background:#38bdf8"></i>Trasa BSP-2</span><span><i style="background:#ffffff55;height:10px"></i>Kadr kamery na terenie</span><span><i style="background:#22c55e;height:10px;opacity:.5"></i>Już przeszukane przez drony</span></div>
   </div>
-  <div class="mk" style="left:770px;top:86px">1</div>
+  <div class="mk" style="left:64px;top:318px">1</div>
   <div class="mk" style="left:494px;top:292px">2</div>
   <div class="mk" style="left:494px;top:420px">3</div>
   <div class="mk" style="left:494px;top:640px">4</div>
-  <div class="mk" style="left:494px;top:886px">5</div>
+  <div class="mk" style="left:500px;top:940px">5</div>
   <div class="mk" style="left:1260px;top:190px">6</div>
 </div>
 
 <!-- ============ EKRAN 2: KSIĄŻKA LOTÓW ============ -->
-<h3>2 · Drony → Loty (książka lotów)</h3>
+<h3>2 · BSP → Loty (książka lotów) — panel rozwinięty, mapa obok</h3>
 <div class="scr" id="s2">
-  <div class="top"><h1>GPR OSP Stare Bielsko</h1><span class="sub">poza akcją</span><div class="sp"></div>
-    <span class="tb">Czat</span><span class="tb">Ekran sztabu</span><span class="tb y">Apel</span></div>
-  <div class="nav"><span>Pulpit</span><span>Akcje</span><span>Wywiad</span><span>Mapa</span><span>Dziennik</span><span>Zespoły</span><span>Zadania</span><span class="on">Drony</span><span>Łączność</span><span>Warunki</span></div>
-  <div class="sub2"><span class="on">Loty</span><span>Flota i baterie</span><span>Misje</span><div class="sp"></div>
-    <span class="bt">Wgraj logi z aparatury</span><span class="bt">Dodaj lot ręcznie</span><span class="bt y">Eksport CSV / PDF</span></div>
-  <div class="body">
-    <div style="flex:1;overflow:hidden">
-      <div class="stats"><div>Loty w 2026<b>94</b></div><div>Nalot w 2026<b>41 h 20 min</b></div><div>W akcjach<b>23 lotów · 11 h</b></div><div>Czeka na uzupełnienie<b style="color:#ffd400">2</b></div></div>
-      <div class="filt">Pokaż: <span class="on">Wszystkie</span><span>Akcje</span><span>Ćwiczenia</span><span>Szkolenia</span><span style="margin-left:14px">Dron: wszystkie ▾</span><span>Grudzień 2026 ▾</span></div>
-      <div style="padding:10px 14px 0">
-      <table class="t">
-        <tr><th>DATA</th><th>START – LĄDOWANIE</th><th>DRON</th><th>PILOT</th><th>CEL LOTU</th><th>CZAS</th><th>MAX NAD TERENEM</th><th>TRASA</th><th>BATERIE</th><th>ŹRÓDŁO</th></tr>
-        <tr class="sel"><td>12.12</td><td>13:22 – 13:33</td><td>BSP-1 · M4TD</td><td>— (Dock 3)</td><td><span class="tag c">ĆWICZENIE</span> Wapienica · S-02a</td><td>11 min</td><td>62 m</td><td>2,2 km</td><td>D3-B1 · 100→58%</td><td class="src2"><b>auto</b> · Dock 3</td></tr>
-        <tr><td>12.12</td><td>13:24 – 13:36</td><td>BSP-2 · M4T</td><td>Kowalski M.</td><td><span class="tag c">ĆWICZENIE</span> Wapienica · S-02b</td><td>12 min</td><td>64 m</td><td>2,4 km</td><td>M4-03 · 97→41%</td><td class="src2"><b>auto</b> · Pilot 2</td></tr>
-        <tr><td>12.12</td><td>12:05 – 12:31</td><td>BSP-2 · M4T</td><td>Kowalski M.</td><td><span class="tag c">ĆWICZENIE</span> Wapienica · rozpoznanie</td><td>26 min</td><td>118 m</td><td>6,8 km</td><td>M4-01 · 100→22%</td><td class="src2"><b>auto</b> · Pilot 2</td></tr>
-        <tr><td>08.12</td><td>19:42 – 20:10</td><td>BSP-3 · M300</td><td>Nowak P.</td><td><span class="tag a">AKCJA</span> Szczyrk · zaginiony 72 l.</td><td>28 min</td><td>95 m</td><td>7,1 km</td><td>TB60 #5+#6 · 98→31%</td><td class="src2"><b>import</b> · log Pilot 2</td></tr>
-        <tr><td>08.12</td><td>20:24 – 20:49</td><td>BSP-3 · M300</td><td>Nowak P.</td><td><span class="tag a">AKCJA</span> Szczyrk · zaginiony 72 l.</td><td>25 min</td><td>90 m</td><td>6,4 km</td><td>TB60 #7+#8 · 100→35%</td><td class="src2"><b>import</b> · log Pilot 2</td></tr>
-        <tr><td>05.12</td><td>10:00 – 10:18</td><td>BSP-2 · M4T</td><td>Wiśniewski K.</td><td><span class="tag s">SZKOLENIE</span> lądowisko OSP</td><td>18 min</td><td>45 m</td><td>3,0 km</td><td>M4-02 · 100→47%</td><td class="src2"><b>auto</b> · Pilot 2</td></tr>
-        <tr><td>03.12</td><td>16:10 – 16:31</td><td>BSP-1 · M4TD</td><td>— (Dock 3)</td><td><span class="tag s">SZKOLENIE</span> lot kontrolny doku</td><td>21 min</td><td>80 m</td><td>4,6 km</td><td>D3-B1 · 100→40%</td><td class="src2"><b>auto</b> · Dock 3</td></tr>
-        <tr><td>01.12</td><td>—</td><td>BSP-3 · M300</td><td style="color:#ffd400">uzupełnij</td><td style="color:#ffd400">uzupełnij cel lotu</td><td>14 min</td><td>60 m</td><td>2,1 km</td><td>TB60 #1+#2</td><td class="src2"><b>import</b> · log Pilot 2</td></tr>
-      </table>
-      </div>
+  <div class="top"><h1>Ćwiczenie Wapienica</h1><span class="sub">czas akcji 01:31:05</span><div class="sp"></div>
+    <span class="tb">Czat</span><span class="tb">Ekran sztabu</span><span class="tb">Tryb awaryjny SF9</span><span class="tb y">Apel</span></div>
+  <div class="nav"><span>Pulpit</span><span>Akcje</span><span>Wywiad</span><span class="on">Mapa</span><span>Dziennik</span><span>Zespoły</span><span>Zadania</span><span>Łączność</span><span>Warunki</span></div>
+  <div class="rail"><div>Zespoły</div><div>Sektory</div><div>Tropy</div><div>Pokrycie</div><div>Cele</div><div class="on">BSP</div><div>Teren</div><div>Pogoda</div></div>
+  <div class="wide">
+    <div class="tabs"><span>Na mapie</span><span>Misja</span><span class="on">Loty</span><span>Flota</span><div class="sp"></div>
+      <span class="bt">Wgraj logi z aparatury</span><span class="bt">Dodaj lot</span><span class="bt y">Eksport CSV / PDF</span><span class="bt">« zwiń</span></div>
+    <div class="stats"><div>Loty w 2026<b>94</b></div><div>Nalot w 2026<b>41 h 20 min</b></div><div>W akcjach<b>23 lotów · 11 h</b></div><div>Czeka na uzupełnienie<b style="color:#ffd400">2</b></div></div>
+    <div class="filt">Pokaż: <span class="on">Wszystkie</span><span>Ta akcja</span><span>Akcje</span><span>Ćwiczenia</span><span>Szkolenia</span><span style="margin-left:14px">BSP: wszystkie ▾</span><span>Grudzień 2026 ▾</span></div>
+    <div style="padding:10px 12px 0">
+    <table class="t sm">
+      <tr><th>DATA</th><th>START – LĄDOW.</th><th>BSP</th><th>PILOT</th><th>AKCJA · CEL LOTU</th><th>CZAS</th><th>MAX AGL</th><th>TRASA</th><th>BATERIE</th><th>ŹRÓDŁO</th></tr>
+      <tr class="sel"><td>12.12</td><td>13:22 – 13:33</td><td>BSP-1 · M4TD</td><td>— (Dock 3)</td><td><span class="tag c">ĆWICZENIE</span> Wapienica · S-02a</td><td>11 min</td><td>62 m</td><td>2,2 km</td><td>D3-B1 · 100→58%</td><td class="src2"><b>auto</b> · Dock 3</td></tr>
+      <tr><td>12.12</td><td>13:24 – 13:36</td><td>BSP-2 · M4T</td><td>Kowalski M.</td><td><span class="tag c">ĆWICZENIE</span> Wapienica · S-02b</td><td>12 min</td><td>64 m</td><td>2,4 km</td><td>M4-03 · 97→41%</td><td class="src2"><b>auto</b> · Pilot 2</td></tr>
+      <tr><td>12.12</td><td>12:05 – 12:31</td><td>BSP-2 · M4T</td><td>Kowalski M.</td><td><span class="tag c">ĆWICZENIE</span> Wapienica · rozpoznanie</td><td>26 min</td><td>118 m</td><td>6,8 km</td><td>M4-01 · 100→22%</td><td class="src2"><b>auto</b> · Pilot 2</td></tr>
+      <tr><td>08.12</td><td>19:42 – 20:10</td><td>BSP-3 · M300</td><td>Nowak P.</td><td><span class="tag a">AKCJA</span> Szczyrk · zaginiony 72 l.</td><td>28 min</td><td>95 m</td><td>7,1 km</td><td>TB60 #5+#6</td><td class="src2"><b>import</b> · log</td></tr>
+      <tr><td>08.12</td><td>20:24 – 20:49</td><td>BSP-3 · M300</td><td>Nowak P.</td><td><span class="tag a">AKCJA</span> Szczyrk · zaginiony 72 l.</td><td>25 min</td><td>90 m</td><td>6,4 km</td><td>TB60 #7+#8</td><td class="src2"><b>import</b> · log</td></tr>
+      <tr><td>05.12</td><td>10:00 – 10:18</td><td>BSP-2 · M4T</td><td>Wiśniewski K.</td><td><span class="tag s">SZKOLENIE</span> lądowisko OSP</td><td>18 min</td><td>45 m</td><td>3,0 km</td><td>M4-02 · 100→47%</td><td class="src2"><b>auto</b> · Pilot 2</td></tr>
+      <tr><td>03.12</td><td>16:10 – 16:31</td><td>BSP-1 · M4TD</td><td>— (Dock 3)</td><td><span class="tag s">SZKOLENIE</span> lot kontrolny doku</td><td>21 min</td><td>80 m</td><td>4,6 km</td><td>D3-B1 · 100→40%</td><td class="src2"><b>auto</b> · Dock 3</td></tr>
+      <tr><td>01.12</td><td>—</td><td>BSP-3 · M300</td><td style="color:#ffd400">wybierz ▾</td><td style="color:#ffd400">przypisz do akcji ▾</td><td>14 min</td><td>60 m</td><td>2,1 km</td><td>TB60 #1+#2</td><td class="src2"><b>import</b> · log</td></tr>
+    </table>
     </div>
-    <div class="det">
-      <h4>Lot 12.12 · 13:22 · BSP-1 (Dock 3)</h4>
-      <div class="s">Ćwiczenie Wapienica · misja S-02a · zapisany sam przez serwer bazy</div>
-      <div class="mini"><img src="orto-wapienica.jpg" alt=""><svg id="sv2" width="518" height="250"></svg></div>
+    <div class="hint">Pilot wybierany z osób w akcji, które mają MeSAR (dołączone do akcji). Szkolenia i ćwiczenia zakłada się jako akcję typu „Szkolenie” / „Ćwiczenie” — wtedy też jest lista pilotów.</div>
+  </div>
+  <div class="mapr">
+    <img class="bg2" src="orto-wapienica.jpg" alt="">
+    <svg id="sv2" width="504" height="946"></svg>
+    <div class="fcard">
+      <b>Lot 12.12 · 13:22 · BSP-1 (Dock 3)</b><small>Ćwiczenie Wapienica · S-02a · zapis automatyczny</small>
       <table class="kv">
-        <tr><td>Start / lądowanie</td><td>13:22:08 / 13:33:41 (dok)</td></tr>
         <tr><td>Czas · trasa</td><td>11 min 33 s · 2,2 km</td></tr>
-        <tr><td>Wysokość nad terenem</td><td>58–62 m (misja: 60 m)</td></tr>
-        <tr><td>Przeszukane</td><td>11,8 ha · 94% części S-02a</td></tr>
-        <tr><td>Bateria</td><td>D3-B1 · 100 → 58% · cykl 143</td></tr>
-        <tr><td>Wiatr na wysokości</td><td>6–8 m/s z SW</td></tr>
-        <tr><td>Zdarzenia w locie</td><td>brak</td></tr>
-        <tr><td>Nr seryjny drona</td><td>1581F6Q8D23A00…</td></tr>
+        <tr><td>Nad terenem</td><td>58–62 m (misja 60 m)</td></tr>
+        <tr><td>Przeszukane</td><td>11,8 ha · 94% S-02a</td></tr>
+        <tr><td>Bateria</td><td>D3-B1 · 100→58% · cykl 143</td></tr>
+        <tr><td>Wiatr</td><td>6–8 m/s z SW</td></tr>
+        <tr><td>Zdarzenia</td><td>brak</td></tr>
       </table>
-      <div class="chart"><small>WYSOKOŚĆ NAD TERENEM I BATERIA</small><svg id="sv3" width="518" height="90"></svg></div>
+      <div class="chart"><small>WYSOKOŚĆ NAD TERENEM I BATERIA</small><svg id="sv3" width="436" height="90"></svg></div>
     </div>
   </div>
-  <div class="mk" style="left:330px;top:166px">7</div>
-  <div class="mk" style="left:1490px;top:196px">8</div>
-  <div class="mk" style="left:1340px;top:378px">9</div>
-  <div class="mk" style="left:330px;top:706px">10</div>
+  <div class="mk" style="left:1352px;top:350px">7</div>
+  <div class="mk" style="left:858px;top:166px">8</div>
+  <div class="mk" style="left:1430px;top:150px">9</div>
+  <div class="mk" style="left:700px;top:687px">10</div>
 </div>
 
 <!-- ============ EKRAN 3: FLOTA I BATERIE ============ -->
-<h3>3 · Drony → Flota i baterie</h3>
+<h3>3 · BSP → Flota i baterie (progi przeglądów wg DJI)</h3>
 <div class="scr" id="s3">
-  <div class="top"><h1>GPR OSP Stare Bielsko</h1><span class="sub">poza akcją</span><div class="sp"></div>
-    <span class="tb">Czat</span><span class="tb">Ekran sztabu</span><span class="tb y">Apel</span></div>
-  <div class="nav"><span>Pulpit</span><span>Akcje</span><span>Wywiad</span><span>Mapa</span><span>Dziennik</span><span>Zespoły</span><span>Zadania</span><span class="on">Drony</span><span>Łączność</span><span>Warunki</span></div>
-  <div class="sub2"><span>Loty</span><span class="on">Flota i baterie</span><span>Misje</span><div class="sp"></div>
-    <span class="bt">Dodaj drona</span><span class="bt">Dodaj baterię</span><span class="bt y">Zgłoś zdarzenie</span></div>
-  <div class="body">
-    <div class="col" style="width:560px;flex:none;border-right:1px solid #2c2c2c">
-      <div class="sec">STATKI POWIETRZNE · 3</div>
+  <div class="top"><h1>Ćwiczenie Wapienica</h1><span class="sub">czas akcji 01:31:05</span><div class="sp"></div>
+    <span class="tb">Czat</span><span class="tb">Ekran sztabu</span><span class="tb">Tryb awaryjny SF9</span><span class="tb y">Apel</span></div>
+  <div class="nav"><span>Pulpit</span><span>Akcje</span><span>Wywiad</span><span class="on">Mapa</span><span>Dziennik</span><span>Zespoły</span><span>Zadania</span><span>Łączność</span><span>Warunki</span></div>
+  <div class="rail"><div>Zespoły</div><div>Sektory</div><div>Tropy</div><div>Pokrycie</div><div>Cele</div><div class="on">BSP</div><div>Teren</div><div>Pogoda</div></div>
+  <div class="wide" style="display:flex;flex-direction:column">
+    <div class="tabs"><span>Na mapie</span><span>Misja</span><span>Loty</span><span class="on">Flota</span><div class="sp"></div>
+      <span class="bt">Dodaj BSP</span><span class="bt">Dodaj baterię</span><span class="bt y">Zgłoś zdarzenie / serwis</span><span class="bt">« zwiń</span></div>
+    <div style="display:flex;flex:1;min-height:0">
+    <div class="col" style="width:470px;flex:none;border-right:1px solid #2c2c2c">
+      <div class="sec">STATKI POWIETRZNE · 3 <span class="src">progi wg programu serwisowego DJI</span></div>
       <div class="ac sel"><div class="h"><b>BSP-1 · Dock 3 + M4TD</b><span class="st tag s">GOTOWY</span></div>
-        <div class="g"><div>Nalot<b>18 h 40 min</b></div><div>Lotów<b>61</b></div><div>Przegląd<b>za 31 h</b></div></div>
-        <div class="bar"><i style="width:38%;background:#22c55e"></i></div>
-        <div style="font-size:12px;color:#aaa;margin-top:6px">Dock: konserwacja co 6 mies. — następna 14.03.2027 · firmware aktualny</div></div>
+        <div class="g"><div>Nalot<b>18 h 40 min</b></div><div>Lotów<b>61</b></div><div>Przegląd<b>14.03.2027</b></div></div>
+        <div class="bar"><i style="width:52%;background:#22c55e"></i></div>
+        <div class="pz">Przegląd podstawowy: 200 h lub 6 mies. · śmigła M4TD: 500 h lub 12 mies. (wymiana 20.10)</div></div>
       <div class="ac"><div class="h"><b>BSP-2 · Matrice 4T</b><span class="st tag s">GOTOWY</span></div>
-        <div class="g"><div>Nalot<b>14 h 05 min</b></div><div>Lotów<b>22</b></div><div>Przegląd<b>za 36 h</b></div></div>
-        <div class="bar"><i style="width:28%;background:#22c55e"></i></div>
-        <div style="font-size:12px;color:#aaa;margin-top:6px">RC Plus 2 · Pilot 2 · śmigła wymienione 20.11</div></div>
-      <div class="ac" style="border-color:#f59e0b"><div class="h"><b>BSP-3 · Matrice 300 RTK</b><span class="st tag" style="background:#f59e0b22;color:#fcd34d;border:1px solid #f59e0b66">PRZEGLĄD</span></div>
-        <div class="g"><div>Nalot<b>146 h 12 min</b></div><div>Lotów<b>311</b></div><div>Przegląd<b style="color:#fcd34d">po 150 h</b></div></div>
-        <div class="bar"><i style="width:97%;background:#f59e0b"></i></div>
-        <div style="font-size:12px;color:#aaa;margin-top:6px">H20T · do przeglądu za 3 h 48 min lotu</div></div>
+        <div class="g"><div>Nalot<b>14 h 05 min</b></div><div>Lotów<b>22</b></div><div>Przegląd<b>02.05.2027</b></div></div>
+        <div class="bar"><i style="width:20%;background:#22c55e"></i></div>
+        <div class="pz">Przegląd podstawowy: 200 h lub 6 mies. · śmigła i tłumiki gimbala: 200 h lub 12 mies.</div></div>
+      <div class="ac" style="border-color:#f59e0b"><div class="h"><b>BSP-3 · Matrice 300 RTK</b><span class="st tag" style="background:#f59e0b22;color:#fcd34d;border:1px solid #f59e0b66">PRZEGLĄD WKRÓTCE</span></div>
+        <div class="g"><div>Nalot<b>146 h 12 min</b></div><div>Lotów<b>311</b></div><div>Przegląd<b style="color:#fcd34d">za 9 dni</b></div></div>
+        <div class="bar"><i style="width:95%;background:#f59e0b"></i></div>
+        <div class="pz">Przegląd podstawowy: 200 h lub 6 mies. (ostatni 21.06) · śmigła: 300 h lub 12 mies. · rozszerzony 400 h / 12 mies., pełny 600 h / 18 mies.</div></div>
     </div>
     <div class="col" style="flex:1">
-      <div class="sec">BATERIE · 12 <span class="src">cykle liczone z lotów</span></div>
-      <table class="t">
-        <tr><th>BATERIA</th><th>DO DRONA</th><th>CYKLE</th><th>KONDYCJA</th><th>OSTATNI LOT</th><th>PRZECHOWYWANIE</th><th>STAN</th></tr>
+      <div class="sec">BATERIE · 12 <span class="src">cykle i kondycja z lotów</span></div>
+      <table class="t sm">
+        <tr><th>BATERIA</th><th>DO</th><th>CYKLE</th><th>KONDYCJA</th><th>OSTATNI LOT</th><th>PRZECHOWYWANIE</th><th>STAN</th></tr>
         <tr><td><b>D3-B1</b></td><td>M4TD (dok)</td><td>143</td><td><span class="hp"><i><u style="width:91%;background:#22c55e"></u></i>91%</span></td><td>dziś 13:33</td><td>w doku</td><td><span class="tag s">OK</span></td></tr>
-        <tr><td><b>M4-01</b></td><td>Matrice 4T</td><td>58</td><td><span class="hp"><i><u style="width:96%;background:#22c55e"></u></i>96%</span></td><td>dziś 12:31</td><td style="color:#fcd34d">22% — naładuj do 60%</td><td><span class="tag s">OK</span></td></tr>
+        <tr><td><b>M4-01</b></td><td>Matrice 4T</td><td>58</td><td><span class="hp"><i><u style="width:96%;background:#22c55e"></u></i>96%</span></td><td>dziś 12:31</td><td style="color:#fcd34d">22% — naładuj</td><td><span class="tag s">OK</span></td></tr>
         <tr><td><b>M4-02</b></td><td>Matrice 4T</td><td>51</td><td><span class="hp"><i><u style="width:97%;background:#22c55e"></u></i>97%</span></td><td>05.12</td><td>58%</td><td><span class="tag s">OK</span></td></tr>
-        <tr><td><b>M4-03</b></td><td>Matrice 4T</td><td>49</td><td><span class="hp"><i><u style="width:97%;background:#22c55e"></u></i>97%</span></td><td>dziś 13:36</td><td style="color:#fcd34d">41% — naładuj do 60%</td><td><span class="tag s">OK</span></td></tr>
-        <tr><td><b>TB60 #1</b></td><td>M300 (para z #2)</td><td>212</td><td><span class="hp"><i><u style="width:84%;background:#22c55e"></u></i>84%</span></td><td>01.12</td><td>60%</td><td><span class="tag s">OK</span></td></tr>
-        <tr><td><b>TB60 #3</b></td><td>M300 (para z #4)</td><td>296</td><td><span class="hp"><i><u style="width:71%;background:#f59e0b"></u></i>71%</span></td><td>14.11</td><td>59%</td><td><span class="tag" style="background:#f59e0b22;color:#fcd34d;border:1px solid #f59e0b66">TYLKO SZKOLENIA</span></td></tr>
-        <tr><td><b>TB60 #5</b></td><td>M300 (para z #6)</td><td>188</td><td><span class="hp"><i><u style="width:88%;background:#22c55e"></u></i>88%</span></td><td>08.12</td><td>61%</td><td><span class="tag s">OK</span></td></tr>
+        <tr><td><b>M4-03</b></td><td>Matrice 4T</td><td>49</td><td><span class="hp"><i><u style="width:97%;background:#22c55e"></u></i>97%</span></td><td>dziś 13:36</td><td style="color:#fcd34d">41% — naładuj</td><td><span class="tag s">OK</span></td></tr>
+        <tr><td><b>TB60 #1</b></td><td>M300 · para z #2</td><td>212</td><td><span class="hp"><i><u style="width:84%;background:#22c55e"></u></i>84%</span></td><td>01.12</td><td>60%</td><td><span class="tag s">OK</span></td></tr>
+        <tr><td><b>TB60 #3</b></td><td>M300 · para z #4</td><td>296</td><td><span class="hp"><i><u style="width:71%;background:#f59e0b"></u></i>71%</span></td><td>14.11</td><td>59%</td><td><span class="tag" style="background:#f59e0b22;color:#fcd34d;border:1px solid #f59e0b66">TYLKO SZKOLENIA</span></td></tr>
         <tr><td><b>TB60 #9</b></td><td>M300</td><td>402</td><td><span class="hp"><i><u style="width:55%;background:#ff6b6b"></u></i>55%</span></td><td>02.10</td><td>—</td><td><span class="tag a">WYCOFANA</span></td></tr>
       </table>
-      <div style="display:flex;gap:20px;margin-top:16px">
-        <div style="flex:1">
-          <div class="sec">REJESTR ZDARZEŃ I SERWISU · BSP-1</div>
-          <div class="card">
-            <div class="ev"><b>Serwis</b> — czyszczenie czujników doku, test deszczu<small>18.11.2026 · wpis: dowódca</small></div>
-            <div class="ev"><b>Zdarzenie</b> — powrót awaryjny: utrata łącza 4 s nad S-01 (ćwiczenie), lądowanie w doku bez uszkodzeń<small>03.11.2026 · z logu Dock 3, opis: dowódca</small></div>
-            <div class="ev"><b>Serwis</b> — wymiana śmigieł M4TD<small>20.10.2026</small></div>
-          </div>
-        </div>
-        <div style="width:440px">
-          <div class="sec">PRZED NASTĘPNĄ AKCJĄ</div>
-          <div class="card" style="font-size:14px;line-height:1.6;color:#ddd">
-            <div>● Naładować M4-01 i M4-03 do pełna (gotowość)</div>
-            <div>● M300: przegląd po 150 h — zostało 3 h 48 min</div>
-            <div>● TB60 #3 i #4 tylko na szkolenia (kondycja &lt; 75%)</div>
-          </div>
-        </div>
+      <div class="sec" style="margin-top:14px">REJESTR ZDARZEŃ I SERWISU · BSP-1</div>
+      <div class="card">
+        <div class="ev"><b>Serwis</b> — czyszczenie czujników doku, test deszczu<small>18.11.2026 · wpis: dowódca</small></div>
+        <div class="ev"><b>Zdarzenie</b> — powrót awaryjny: utrata łącza 4 s nad S-01 (ćwiczenie), lądowanie w doku bez uszkodzeń<small>03.11.2026 · z logu Dock 3, opis: dowódca</small></div>
       </div>
     </div>
+    </div>
   </div>
-  <div class="mk" style="left:552px;top:256px">11</div>
-  <div class="mk" style="left:910px;top:257px">12</div>
-  <div class="mk" style="left:880px;top:661px">13</div>
-  <div class="mk" style="left:1660px;top:661px">14</div>
+  <div class="mapr">
+    <img class="bg2" src="orto-wapienica.jpg" alt="">
+    <div class="fcard" style="top:auto;bottom:16px">
+      <b>Przed następną akcją</b>
+      <div style="font-size:13px;line-height:1.6;color:#ddd;margin-top:6px">● Naładować M4-01 i M4-03<br>● M300: przegląd za 9 dni (6 mies. od 21.06)<br>● TB60 #3 i #4 tylko na szkolenia</div>
+    </div>
+    <div class="lbl" style="left:140px;top:420px;border-color:#ffd400">BSP-1 · Dock 3<small>w doku · 100% · gotowy</small></div>
+  </div>
+  <div class="mk" style="left:540px;top:256px">11</div>
+  <div class="mk" style="left:676px;top:224px">12</div>
+  <div class="mk" style="left:840px;top:595px">13</div>
+  <div class="mk" style="left:1440px;top:860px">14</div>
 </div>
 
 <div class="below">
-  <div class="n"><span class="badge">1</span><div><b class="t">Drony w menu i na mapie</b>Nowa pozycja „Drony” w górnym menu (książka lotów, flota, misje). Na mapie akcji panel „Drony” w lewym pasku ma teraz przycisk misji dla wybranego sektora.</div></div>
-  <div class="n"><span class="badge">2</span><div><b class="t">Wybór dronów</b>Widać tylko drony zgłoszone do serwera bazy (Dock 3 zawsze, Matrice 4T i 300 gdy Pilot 2 jest połączony z bazą). Zaznaczenie dwóch dzieli sektor na dwie części o podobnym czasie lotu.</div></div>
+  <div class="n"><span class="badge">1</span><div><b class="t">Wszystko w bocznym panelu „BSP”</b>Pozycja „BSP” w lewym pasku mapy (zamiast „Drony”) z kartami Na mapie · Misja · Loty · Flota. Górne menu bez zmian. Loty i Flota rozwijają panel szeroko, a obok zostaje mapa.</div></div>
+  <div class="n"><span class="badge">2</span><div><b class="t">Wybór dronów</b>Drony zgłoszone do serwera bazy (Dock 3 zawsze, Matrice 4T i 300 gdy Pilot 2 jest połączony z bazą). Pilota wybiera dowódca z listy osób w akcji, które mają MeSAR. Dwa drony = sektor dzielony na dwie części o podobnym czasie lotu.</div></div>
   <div class="n"><span class="badge">3</span><div><b class="t">Wzór przeszukania</b>Pasy równoległe dla obszaru, kwadrat rozszerzający od punktu (np. LKP, znalezisko), lot wzdłuż linii (potok, droga, szlak) i obwód sektora. Wysokość stała nad terenem liczona z NMT, który MeSAR już ma.</div></div>
   <div class="n"><span class="badge">4</span><div><b class="t">Kadr i odstęp pasów z kamery</b>Szerokość kadru wynika z kamery (termowizja / szeroki) i wysokości, odstęp pasów z zakładki. Wynik pokazuje długość, czas i zużycie baterii, a ostrzeżenia biorą wiatr i porywy z warstwy Pogoda.</div></div>
   <div class="n"><span class="badge">5</span><div><b class="t">Trzy sposoby wysłania</b>Do Docka 3 i do Pilot 2 przez serwer bazy (DJI Cloud API), a bez połączenia — plik KMZ (format misji DJI) do wgrania w Pilot 2 z pendrive’a. Plik powstaje w laptopie, bez internetu.</div></div>
   <div class="n"><span class="badge">6</span><div><b class="t">Na mapie</b>Trasy w kolorach dronów, kadr kamery wzdłuż trasy i już przeszukany pas (z telemetrii w locie). Przeszukane przez drony liczy się do pokrycia sektora razem z zespołami pieszymi — bez POA i POD (to liczy SARIA).</div></div>
-  <div class="n"><span class="badge">7</span><div><b class="t">Lot zapisuje się sam</b>Gdy dron jest połączony z serwerem bazy, wpis do książki powstaje automatycznie: trasa, czasy, wysokości, bateria, numer drona, a w akcji także akcja i sektor. Pilota wybiera dowódca (Dock 3 lata bez pilota).</div></div>
+  <div class="n"><span class="badge">7</span><div><b class="t">Lot zapisuje się sam</b>Gdy dron jest połączony z serwerem bazy, wpis do książki powstaje automatycznie: trasa, czasy, wysokości, bateria, numer drona, a w akcji także akcja i sektor. Pilot z wyboru dowódcy przy misji (Dock 3 lata bez pilota).</div></div>
   <div class="n"><span class="badge">8</span><div><b class="t">Wgrywanie logów</b>Dla lotów bez połączenia z bazą: logi FlightRecord z Pilot 2 (M300, M4T). Od wersji 13 DJI szyfruje logi — odczyt wymaga jednorazowo internetu i klucza deweloperskiego DJI; potem log jest już zapisany w MeSAR.</div></div>
-  <div class="n"><span class="badge">9</span><div><b class="t">Szczegóły lotu</b>Mini-mapa z trasą, przebieg wysokości i baterii, wiatr i zdarzenia w locie. Loty z akcji widać też w Dzienniku i raporcie akcji.</div></div>
-  <div class="n"><span class="badge">10</span><div><b class="t">Do uzupełnienia</b>Lot bez celu lub pilota (np. z importu) jest oznaczony na żółto i liczony w „Czeka na uzupełnienie”. Eksport CSV / PDF do kontroli i sprawozdań.</div></div>
-  <div class="n"><span class="badge">11</span><div><b class="t">Karta drona</b>Nalot i liczba lotów z książki, przegląd po godzinach lub dacie (próg ustawiany przez was), firmware, stan: gotowy / przegląd / wyłączony.</div></div>
+  <div class="n"><span class="badge">9</span><div><b class="t">Szczegóły lotu na mapie</b>Kliknięty lot rysuje się na mapie obok panelu, z kartą: czas, wysokość, przeszukany obszar, bateria, wiatr, zdarzenia i wykres wysokości z baterią. Loty z akcji widać też w Dzienniku i raporcie akcji.</div></div>
+  <div class="n"><span class="badge">10</span><div><b class="t">Do uzupełnienia</b>Lot z importu bez akcji lub pilota jest oznaczony na żółto: dowódca przypisuje go do akcji i wybiera pilota z osób tej akcji; i liczony w „Czeka na uzupełnienie”. Eksport CSV / PDF do kontroli i sprawozdań.</div></div>
+  <div class="n"><span class="badge">11</span><div><b class="t">Karta drona</b>Nalot i liczba lotów z książki, progi wg programu serwisowego DJI: przegląd podstawowy po 200 h lub 6 mies. (co nastąpi pierwsze), rozszerzony 400 h / 12 mies., pełny 600 h / 18 mies.; śmigła M300 300 h / 12 mies., M4T 200 h / 12 mies., M4TD w doku 500 h / 12 mies. Progi można zmienić, firmware, stan: gotowy / przegląd / wyłączony.</div></div>
   <div class="n"><span class="badge">12</span><div><b class="t">Baterie z cyklami</b>Cykle i kondycja z lotów (dane z drona przez bazę albo z logu). Podpowiedź o przechowywaniu (ok. 60%), stany OK / tylko szkolenia / wycofana, pary TB60 do M300.</div></div>
   <div class="n"><span class="badge">13</span><div><b class="t">Rejestr zdarzeń i serwisu</b>Serwis, wymiany części, zdarzenia w locie (powrót awaryjny, utrata łącza, twarde lądowanie). Zdarzenie z logu wpisuje się samo, opis dodaje dowódca.</div></div>
-  <div class="n"><span class="badge">14</span><div><b class="t">Gotowość przed akcją</b>Krótka lista: co naładować, co przejrzeć, czego nie brać do akcji. Ta sama lista może trafić na Pulpit dowódcy.</div></div>
+  <div class="n"><span class="badge">14</span><div><b class="t">Gotowość przed akcją</b>Krótka lista: co naładować, co przejrzeć, czego nie brać do akcji. Widoczna przy mapie w karcie BSP → Flota; ta sama lista może trafić na Pulpit dowódcy.</div></div>
 </div>
-<div class="q"><b>Do decyzji:</b> (1) czy „Drony” jako nowa pozycja w górnym menu, czy pod „Zespoły”; (2) progi przeglądów — po ilu godzinach / miesiącach dla każdego drona; (3) czy pilota przy locie wybiera dowódca z listy osób, czy wystarczy wpisane nazwisko; (4) czy założycie konto deweloperskie DJI (potrzebne do odczytu zaszyfrowanych logów i do DJI Cloud API).</div>
+<div class="q"><b>Ustalone 12.12:</b> panel boczny „BSP” · progi przeglądów wg DJI · pilot z listy osób w akcji z aplikacją · konto deweloperskie DJI zakładacie (klucz do logów i licencja Cloud API — dodajecie sami do sekretów).</div>
 
 <script>
 /* EKRAN 1: sektor i pasy */
@@ -328,13 +342,13 @@ table.t tr.sel td:first-child{box-shadow:inset 3px 0 0 #ffd400}
   function pts0x(){return 500;} function pts0y(){return 230;}
   el('circle',{cx:1010,cy:676,r:9,fill:'#38bdf8',stroke:'#000',"stroke-width":2});
 })();
-/* EKRAN 2: mini mapa i wykres */
+/* EKRAN 2: trasa na mapie i wykres */
 (function(){
   const sv=document.getElementById('sv2'),NS='http://www.w3.org/2000/svg';
-  let d='';for(let i=0;i<6;i++){const y=50+i*30,x1=80,x2=440;d+=(i?'L':'M')+(i%2?x2:x1)+','+y+'L'+(i%2?x1:x2)+','+y;}
-  const p=document.createElementNS(NS,'path');p.setAttribute('d','M30,230L80,50'+d.slice(d.indexOf('L'))+'L30,230');p.setAttribute('fill','none');p.setAttribute('stroke','#ffd400');p.setAttribute('stroke-width','3');sv.appendChild(p);
-  const c=document.createElementNS(NS,'rect');c.setAttribute('x','20');c.setAttribute('y','222');c.setAttribute('width','20');c.setAttribute('height','16');c.setAttribute('rx','3');c.setAttribute('fill','#ffd400');c.setAttribute('stroke','#000');sv.appendChild(c);
-  const s3=document.getElementById('sv3');let h='',b='';for(let x=0;x<=500;x+=5){const t=x/500;const alt=t<.06?84-t/.06*55:t>.94?29+(t-.94)/.06*55:30-Math.sin(t*40)*2;h+=(x?'L':'M')+(x+8)+','+alt.toFixed(1);b+=(x?'L':'M')+(x+8)+','+(26+t*40).toFixed(1);}
+  let d='M60,880L90,520';for(let i=0;i<7;i++){const y=520+i*42,x1=90,x2=440;d+='L'+(i%2?x1:x2)+','+y+'L'+(i%2?x1:x2)+','+(y+42);}d+='L60,880';
+  const p=document.createElementNS(NS,'path');p.setAttribute('d',d);p.setAttribute('fill','none');p.setAttribute('stroke','#ffd400');p.setAttribute('stroke-width','3');sv.appendChild(p);
+  const c=document.createElementNS(NS,'rect');c.setAttribute('x','48');c.setAttribute('y','870');c.setAttribute('width','24');c.setAttribute('height','18');c.setAttribute('rx','3');c.setAttribute('fill','#ffd400');c.setAttribute('stroke','#000');sv.appendChild(c);
+  const s3=document.getElementById('sv3');let h='',b='';for(let x=0;x<=420;x+=5){const t=x/420;const alt=t<.06?84-t/.06*55:t>.94?29+(t-.94)/.06*55:30-Math.sin(t*40)*2;h+=(x?'L':'M')+(x+8)+','+alt.toFixed(1);b+=(x?'L':'M')+(x+8)+','+(26+t*40).toFixed(1);}
   [[h,'#ffd400'],[b,'#22c55e']].forEach(([dd,col])=>{const q=document.createElementNS(NS,'path');q.setAttribute('d',dd);q.setAttribute('fill','none');q.setAttribute('stroke',col);q.setAttribute('stroke-width','2');s3.appendChild(q);});
 })();
 </script>
