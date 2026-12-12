@@ -126,3 +126,16 @@ Aby skierować strumień z kamery termowizyjnej lub dziennej na lokalny serwer m
    * `exit_wayline_when_rc_lost`: `0` (kontynuacja skanowania sektora po chwilowym zaniku łączności radiowej w dolinie).
 3. **Pobranie i gotowość:** Dock 3 pobiera `.kmz` po sieci lokalnej, otwiera pokrywę i zgłasza status gotowości na temacie `events` (`method: "flighttask_progress"`).
 4. **Start misji (`flighttask_execute`):** Backend publikuje na `services` metodę `flighttask_execute` z tym samym `flight_id`, inicjując autonomiczny start i realizację lotu w pełni offline.
+## ADS-B i Remote ID z dronów DJI — sprawdzone 12.12.2026
+
+- **Dock 3 (Cloud API):** zdarzenie `airsense_warning` na `thing/product/{gateway_sn}/events` — lista samolotów z ADS-B widzianych przez drona:
+  `icao`, `warning_level` (0 = brak zagrożenia … 4), `latitude`, `longitude`, `altitude` (+ `altitude_type`), `heading`, `relative_altitude`, `vert_trend`, `distance`.
+  Serwer bazy może to pokazywać na mapie dowódcy bez dodatkowego sprzętu — ale tylko gdy dron z Docka jest włączony/w locie i w jego zasięgu.
+- **Matrice 4T przez Pilot 2 (Cloud API):** w dokumentacji brak listy samolotów; jest tylko stan drona `mode_code` z wartością „ADS-B” (unik).
+- **Wtyczka do Pilot 2 (DJI Pilot Plugin, od 30.11.2026):** aplikacja Android na MSDK V5 w trybie `SDKLinkMode.REMOTE_PILOT`; klucze MSDK jak w zwykłej aplikacji,
+  więc `FlightControllerKey.KeyAirSenseSystemInformation` → `AirSenseAirplaneState` (ICAO, pozycja, kurs, odległość, poziom ostrzeżenia) da się czytać i wysyłać do MeSAR.
+  Drony: wg DJI Matrice 5T, 4E/4T, 4D/4TD, 400 (tabela zgodności w dokumentacji na start miała tylko M5T). **Matrice 300 — nie.**
+  Wymaga App Key z DJI Developer Center i aktywacji przez internet przy pierwszym uruchomieniu; publikacja w App HUB po przeglądzie DJI.
+  Wtyczka umie też wkładać trasy do biblioteki tras Pilot 2 i rysować obszary na mapie Pilot 2 — możliwa droga misji MeSAR bez pendrive'a i bez serwera.
+- **Remote ID obcych dronów:** ani Cloud API, ani MSDK nie udostępniają odbieranych sygnałów RID — zostaje nasz odbiornik ESP32 (Remote ID).
+- Wniosek: odbiornik ADS-B przy bazie (Nooelec + filtr) nadal zalecany — działa bez drona w powietrzu i widzi szerzej; ADS-B z drona jako uzupełnienie.
