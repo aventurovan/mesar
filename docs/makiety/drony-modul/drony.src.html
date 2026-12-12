@@ -130,9 +130,36 @@ table.t.sm{font-size:13px}table.t.sm td{padding:10px 8px}table.t.sm th{padding:9
 .fcard b{font-size:15px}.fcard small{display:block;color:#aaa;font-size:12px;margin:2px 0 6px}
 .fcard .kv{font-size:13px}
 .pz{font-size:12px;color:#aaa;margin-top:8px;line-height:1.4}
+.vc{background:#141414;border:1.5px solid #333;border-radius:14px;padding:10px;margin-bottom:10px}
+.vc.sel{border-color:#ffd400}
+.vh{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:13px}.vh b{font-size:14px}.vh span{margin-left:auto;color:#aaa;font-size:12px}
+.vh i{width:12px;height:12px;border-radius:3px}
+.vf{position:relative;width:100%;height:210px;border-radius:10px;overflow:hidden;background:#111}
+.vf img{position:absolute;width:1920px;height:1080px}
+.vf.th img{filter:grayscale(1) contrast(1.35) brightness(.55)}
+.vf.wd img{filter:saturate(.9) brightness(.85)}
+.vf .ov{position:absolute;left:8px;top:8px;font:700 12px Inter;color:#fff;text-shadow:0 1px 2px #000}
+.vf .live{position:absolute;right:8px;top:8px;font:800 11px Inter;background:#e33;border-radius:6px;padding:2px 7px}
+.vf .hs{position:absolute;width:30px;height:30px;border-radius:50%;background:radial-gradient(#fff 0,#ffe9a8 30%,#ff9b3b55 60%,transparent 72%)}
+.vf .hl{position:absolute;left:12px;bottom:12px;font:700 13px Inter;background:#ffd400;color:#000;border-radius:7px;padding:4px 9px}
+.big{position:absolute;right:18px;top:16px;width:820px;background:#141414f2;border:1.5px solid #ffd400;border-radius:14px;padding:10px}
+.vf.big2{height:460px}
+.bbar{display:flex;gap:6px;margin-top:8px}.bbar span{font-size:13px;font-weight:700;padding:7px 11px;border-radius:9px;border:1.5px solid #3a3a3a;color:#ddd}
+.bbar span.y{border-color:#ffd400;color:#ffd400}.bbar span:last-child{margin-left:auto}
+.tvh{height:72px;display:flex;align-items:center;gap:16px;padding:0 28px;border-bottom:1px solid #2c2c2c;font-size:18px}
+.tvh b{font-size:24px}.tvh span{color:#aaa}.tvh .sp{flex:1}.tvh .clk{color:#fff;font-size:28px;font-weight:800}
+.tvg{position:absolute;left:0;right:0;top:72px;bottom:0;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:12px;padding:12px}
+.tvc{position:relative;border-radius:14px;overflow:hidden;background:#111;border:1.5px solid #333}
+.tvc .vf{height:100%;border-radius:0}
+.tvc.off{display:flex;align-items:center;justify-content:center}
+.offt{color:#777;font-size:28px;font-weight:800;text-align:center}.offt small{font-size:18px;font-weight:600}
+.tvl{position:absolute;left:12px;bottom:12px;background:#000c;border-radius:10px;padding:8px 12px;display:flex;align-items:center;gap:10px;font-size:16px}
+.tvl b{font-size:20px}.tvl span{color:#ccc}.tvl i{width:14px;height:14px;border-radius:3px}
+.mini2{position:absolute;inset:0;overflow:hidden}.mini2 img{position:absolute;width:1920px;height:1080px;left:-500px;top:-120px;filter:saturate(.8) brightness(.75)}
+.mini2 svg{position:absolute;left:0;top:0}
 </style></head><body>
 <h2>MeSAR — moduł dronów dla dowódcy · makieta (Full HD 1920×1080)</h2>
-<div class="lead">Wersja 2 (po uwagach 12.12). Trzy ekrany w bocznym panelu „BSP” na mapie: misja SAR dla dronów prosto z sektora, książka lotów i flota z bateriami. Sprzęt grupy: DJI Dock 3 z Matrice 4TD, Matrice 4T (RC Plus 2) i Matrice 300 RTK. Kolory i czcionki bez zmian, obsługa z laptopa dowódcy. Żółte kółka z numerami = nowe elementy, opisane pod ekranami. Dane w makiecie są zmyślone (ćwiczenie przy zaporze w Wapienicy).</div>
+<div class="lead">Wersja 3 (12.12): wersja 2 zaakceptowana, dorysowany obraz na żywo z dronów (ekrany 4 i 5). Ekrany w bocznym panelu „BSP” na mapie: misja SAR dla dronów prosto z sektora, książka lotów i flota z bateriami. Sprzęt grupy: DJI Dock 3 z Matrice 4TD, Matrice 4T (RC Plus 2) i Matrice 300 RTK. Kolory i czcionki bez zmian, obsługa z laptopa dowódcy. Żółte kółka z numerami = nowe elementy, opisane pod ekranami. Dane w makiecie są zmyślone (ćwiczenie przy zaporze w Wapienicy).</div>
 
 <!-- ============ EKRAN 1: MISJA Z SEKTORA ============ -->
 <h3>1 · Misja SAR dla dronów z sektora (Mapa akcji)</h3>
@@ -294,6 +321,52 @@ table.t.sm{font-size:13px}table.t.sm td{padding:10px 8px}table.t.sm th{padding:9
   <div class="mk" style="left:1440px;top:860px">14</div>
 </div>
 
+<!-- ============ EKRAN 4: OBRAZ NA ŻYWO W PANELU BSP ============ -->
+<h3>4 · BSP → Na mapie: obraz na żywo z każdego drona</h3>
+<div class="scr" id="s4">
+  <div class="top"><h1>Ćwiczenie Wapienica</h1><span class="sub">czas akcji 01:14:02</span><div class="sp"></div>
+    <span class="tb">Czat</span><span class="tb">Ekran sztabu</span><span class="tb">Tryb awaryjny SF9</span><span class="tb y">Apel</span></div>
+  <div class="nav"><span>Pulpit</span><span>Akcje</span><span>Wywiad</span><span class="on">Mapa</span><span>Dziennik</span><span>Zespoły</span><span>Zadania</span><span>Łączność</span><span>Warunki</span></div>
+  <div class="rail"><div>Zespoły</div><div>Sektory</div><div>Tropy</div><div>Pokrycie</div><div>Cele</div><div class="on">BSP</div><div>Teren</div><div>Pogoda</div></div>
+  <div class="panel">
+    <div class="seg" style="margin-bottom:10px"><span class="on">Na mapie</span><span>Misja</span><span>Loty</span><span>Flota</span></div>
+    <div class="sec">W POWIETRZU · 2 <span class="src">obraz z serwera bazy · sieć wozu</span></div>
+    <div class="vc sel"><div class="vh"><i style="background:#ffd400"></i><b>BSP-1 · M4TD</b><span>S-02a · 60 m · 74%</span></div>
+      <div class="vf th"><img src="orto-wapienica.jpg" style="left:-760px;top:-300px" alt=""><div class="ov">TERMO · 13:27:41</div><div class="live">NA ŻYWO</div><div class="hs" style="left:236px;top:96px"></div></div></div>
+    <div class="vc"><div class="vh"><i style="background:#38bdf8"></i><b>BSP-2 · M4T</b><span>S-02b · 62 m · 81% · Kowalski M.</span></div>
+      <div class="vf wd"><img src="orto-wapienica.jpg" style="left:-980px;top:-520px" alt=""><div class="ov">SZEROKI · 13:27:41</div><div class="live">NA ŻYWO</div></div></div>
+    <div class="sec">NA ZIEMI</div>
+    <div class="card" style="font-size:13px;color:#aaa;line-height:1.5"><b style="color:#fff">BSP-3 · M300</b> — w wozie, wyłączony · obraz pojawi się po starcie</div>
+    <div class="sec">USTAWIENIA PODGLĄDU</div>
+    <div class="seg"><span class="on">Jakość: auto</span><span>Tylko sieć wozu</span><span>Przez LTE: 1 dron</span></div>
+  </div>
+  <div class="map">
+    <img class="bg" src="orto-wapienica.jpg" alt="">
+    <svg id="sv4" width="1414" height="946"></svg>
+    <div class="big">
+      <div class="vf th big2"><img src="orto-wapienica.jpg" style="left:-520px;top:-220px" alt=""><div class="ov">BSP-1 · M4TD · TERMO · 60 m nad terenem · kurs 078°</div><div class="live">NA ŻYWO · 0,4 s</div><div class="hs" style="left:520px;top:210px;width:70px;height:70px"></div><div class="hl">Kliknij w obraz → punkt na mapie</div></div>
+      <div class="bbar"><span class="y">Zoom ×4</span><span>Termo / szeroki</span><span>Zdjęcie</span><span>Na ekran sztabu</span><span>✕</span></div>
+    </div>
+    <div class="legend"><span><i style="background:#ffd400"></i>BSP-1</span><span><i style="background:#38bdf8"></i>BSP-2</span><span><i style="background:#ffffff55;height:10px"></i>Kadr kamery na terenie</span></div>
+  </div>
+  <div class="mk" style="left:500px;top:250px">15</div>
+  <div class="mk" style="left:1072px;top:150px">16</div>
+  <div class="mk" style="left:500px;top:840px">17</div>
+</div>
+
+<!-- ============ EKRAN 5: EKRAN SZTABU „DRONY” ============ -->
+<h3>5 · Ekran sztabu (TV) — widok „Drony”</h3>
+<div class="scr" id="s5">
+  <div class="tvh"><b>MeSAR · Ćwiczenie Wapienica</b><span>BSP — obraz na żywo</span><div class="sp"></div><span class="clk">13:27</span></div>
+  <div class="tvg">
+    <div class="tvc"><div class="vf th"><img src="orto-wapienica.jpg" style="left:-560px;top:-260px" alt=""><div class="ov">TERMO</div><div class="live">NA ŻYWO</div><div class="hs" style="left:430px;top:170px;width:60px;height:60px"></div></div><div class="tvl"><i style="background:#ffd400"></i><b>BSP-1 · M4TD</b><span>sektor S-02a · 60 m · bateria 74%</span></div></div>
+    <div class="tvc"><div class="vf wd"><img src="orto-wapienica.jpg" style="left:-900px;top:-500px" alt=""><div class="ov">SZEROKI</div><div class="live">NA ŻYWO</div></div><div class="tvl"><i style="background:#38bdf8"></i><b>BSP-2 · M4T</b><span>sektor S-02b · 62 m · bateria 81%</span></div></div>
+    <div class="tvc off"><div class="offt">BSP-3 · M300<br><small>na ziemi</small></div></div>
+    <div class="tvc"><div class="mini2"><img src="orto-wapienica.jpg" alt=""><svg id="sv5" width="944" height="452"></svg></div><div class="tvl"><b>Mapa lotów</b><span>trasy i kadry kamer · przeszukane 46% S-02</span></div></div>
+  </div>
+  <div class="mk" style="left:960px;top:60px">18</div>
+</div>
+
 <div class="below">
   <div class="n"><span class="badge">1</span><div><b class="t">Wszystko w bocznym panelu „BSP”</b>Pozycja „BSP” w lewym pasku mapy (zamiast „Drony”) z kartami Na mapie · Misja · Loty · Flota. Górne menu bez zmian. Loty i Flota rozwijają panel szeroko, a obok zostaje mapa.</div></div>
   <div class="n"><span class="badge">2</span><div><b class="t">Wybór dronów</b>Drony zgłoszone do serwera bazy (Dock 3 zawsze, Matrice 4T i 300 gdy Pilot 2 jest połączony z bazą). Pilota wybiera dowódca z listy osób w akcji, które mają MeSAR. Dwa drony = sektor dzielony na dwie części o podobnym czasie lotu.</div></div>
@@ -309,8 +382,12 @@ table.t.sm{font-size:13px}table.t.sm td{padding:10px 8px}table.t.sm th{padding:9
   <div class="n"><span class="badge">12</span><div><b class="t">Baterie z cyklami</b>Cykle i kondycja z lotów (dane z drona przez bazę albo z logu). Podpowiedź o przechowywaniu (ok. 60%), stany OK / tylko szkolenia / wycofana, pary TB60 do M300.</div></div>
   <div class="n"><span class="badge">13</span><div><b class="t">Rejestr zdarzeń i serwisu</b>Serwis, wymiany części, zdarzenia w locie (powrót awaryjny, utrata łącza, twarde lądowanie). Zdarzenie z logu wpisuje się samo, opis dodaje dowódca.</div></div>
   <div class="n"><span class="badge">14</span><div><b class="t">Gotowość przed akcją</b>Krótka lista: co naładować, co przejrzeć, czego nie brać do akcji. Widoczna przy mapie w karcie BSP → Flota; ta sama lista może trafić na Pulpit dowódcy.</div></div>
+  <div class="n"><span class="badge">15</span><div><b class="t">Podgląd każdego drona w locie</b>W karcie „Na mapie” każdy dron w powietrzu ma mały obraz na żywo z nazwą, sektorem, wysokością i baterią. Obraz idzie z serwera bazy siecią wozu (bez internetu); dron na ziemi tylko z opisem.</div></div>
+  <div class="n"><span class="badge">16</span><div><b class="t">Duży obraz nad mapą</b>Kliknięcie w podgląd otwiera duże okno: zoom, termo / szeroki, zdjęcie do dziennika, wysłanie na ekran sztabu. Kliknięcie w obraz stawia punkt na mapie (jak w demo) — kadr kamery pokazuje, gdzie dron patrzy.</div></div>
+  <div class="n"><span class="badge">17</span><div><b class="t">Łącze</b>Jakość dobierana sama. Przez LTE (dowódca poza wozem) domyślnie tylko jeden dron naraz, w niższej jakości — żeby nie zabić łącza wozu.</div></div>
+  <div class="n"><span class="badge">18</span><div><b class="t">Ekran sztabu „Drony”</b>Nowy widok na TV (Raspberry Pi): obraz wszystkich dronów w locie obok siebie i mapa lotów z trasami i kadrami. Bez danych osobowych — bez nazwisk pilotów. Włącza go dowódca przyciskiem „Ekran sztabu”.</div></div>
 </div>
-<div class="q"><b>Ustalone 12.12:</b> panel boczny „BSP” · progi przeglądów wg DJI · pilot z listy osób w akcji z aplikacją · konto deweloperskie DJI zakładacie (klucz do logów i licencja Cloud API — dodajecie sami do sekretów).</div>
+<div class="q"><b>Ustalone 12.12:</b> wersja 2 zaakceptowana; obraz na żywo (15–18) do akceptacji · panel boczny „BSP” · progi przeglądów wg DJI · pilot z listy osób w akcji z aplikacją · konto deweloperskie DJI zakładacie (klucz do logów i licencja Cloud API — dodajecie sami do sekretów).</div>
 
 <script>
 /* EKRAN 1: sektor i pasy */
@@ -350,6 +427,20 @@ table.t.sm{font-size:13px}table.t.sm td{padding:10px 8px}table.t.sm th{padding:9
   const c=document.createElementNS(NS,'rect');c.setAttribute('x','48');c.setAttribute('y','870');c.setAttribute('width','24');c.setAttribute('height','18');c.setAttribute('rx','3');c.setAttribute('fill','#ffd400');c.setAttribute('stroke','#000');sv.appendChild(c);
   const s3=document.getElementById('sv3');let h='',b='';for(let x=0;x<=420;x+=5){const t=x/420;const alt=t<.06?84-t/.06*55:t>.94?29+(t-.94)/.06*55:30-Math.sin(t*40)*2;h+=(x?'L':'M')+(x+8)+','+alt.toFixed(1);b+=(x?'L':'M')+(x+8)+','+(26+t*40).toFixed(1);}
   [[h,'#ffd400'],[b,'#22c55e']].forEach(([dd,col])=>{const q=document.createElementNS(NS,'path');q.setAttribute('d',dd);q.setAttribute('fill','none');q.setAttribute('stroke',col);q.setAttribute('stroke-width','2');s3.appendChild(q);});
+})();
+/* EKRAN 4 i 5: trasy, pozycje i kadry */
+(function(){
+  const NS='http://www.w3.org/2000/svg';
+  function draw(id,sx,sy,ox,oy){const sv=document.getElementById(id);const el=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);sv.appendChild(e);return e;};
+    const T=(x,y)=>[(x*sx+ox).toFixed(1),(y*sy+oy).toFixed(1)];
+    el('polygon',{points:[[480,190],[980,150],[1080,560],[560,650]].map(p=>T(...p).join(',')).join(' '),fill:'#ffffff10',stroke:'#fff',"stroke-width":2,"stroke-dasharray":'8 6'});
+    let d='';for(let i=0;i<4;i++){const y=230+i*48;d+=(i?'L':'M')+T(i%2?960:500,y-i*3)+'L'+T(i%2?500:960,y-i*3);}
+    el('path',{d,fill:'none',stroke:'#ffd400',"stroke-width":3});
+    let e='';for(let i=0;i<3;i++){const y=470+i*48;e+=(i?'L':'M')+T(i%2?1040:560,y)+'L'+T(i%2?560:1040,y);}
+    el('path',{d:e,fill:'none',stroke:'#38bdf8',"stroke-width":3});
+    [[740,372,'#ffd400'],[820,518,'#38bdf8']].forEach(([x,y,c])=>{const p=T(x,y);el('polygon',{points:[T(x-34,y-24),T(x+34,y-28),T(x+32,y+22),T(x-32,y+26)].map(q=>q.join(',')).join(' '),fill:'#ffffff30',stroke:'#fff',"stroke-width":1.5});el('circle',{cx:p[0],cy:p[1],r:8,fill:c,stroke:'#000',"stroke-width":2});});
+  }
+  draw('sv4',1,1,-60,60); draw('sv5',.82,.62,-280,0);
 })();
 </script>
 </body></html>
