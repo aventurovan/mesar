@@ -1,0 +1,200 @@
+<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><title>MeSAR — wtyczka do aplikacji pilota (aparatura DJI) · makieta</title>
+<meta name="claude:search" content="Makieta wtyczki MeSAR na aparaturę drona DJI z aplikacją Pilot 2: sektory i zespoły na obrazie z kamery (AR), punkt z dalmierza wysyłany jako znalezisko do dowódcy, ostrzeżenie ADS-B, misje z MeSAR w bibliotece tras, okno zadania od dowódcy.">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap');
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#2b2b2b}
+body{font-family:Inter,system-ui,sans-serif;color:#fff;width:1920px}
+h2{font-size:26px;padding:28px 40px 0}
+h3{font-size:22px;padding:34px 40px 0;color:#ffd400}
+.lead{color:#bbb;font-size:15px;padding:6px 40px 0;max-width:1760px;line-height:1.45}
+.rc{width:1920px;height:1200px;position:relative;overflow:hidden;margin-top:16px;background:#000;border-top:1px solid #444;border-bottom:1px solid #444}
+.vid{position:absolute;inset:0;overflow:hidden}
+.vid img{position:absolute;width:3200px;height:1800px;left:-900px;top:-420px}
+.th img{filter:grayscale(1) contrast(1.5) brightness(.5)}
+.vid svg{position:absolute;left:0;top:0}
+/* uproszczony interfejs aplikacji pilota (szary) */
+.ptop{position:absolute;left:0;right:0;top:0;height:64px;background:linear-gradient(#000c,#0000);display:flex;align-items:center;gap:22px;padding:0 24px;font:600 17px Inter;color:#ddd}
+.ptop b{color:#fff}.ptop .ok{color:#7ee787}.ptop .sp{flex:1}
+.pbot{position:absolute;left:0;right:0;bottom:0;height:84px;background:linear-gradient(#0000,#000d);display:flex;align-items:flex-end;gap:34px;padding:0 40px 18px;font:600 17px Inter;color:#ddd}
+.pbot span b{display:block;font-size:24px;color:#fff}
+.pmini{position:absolute;left:24px;bottom:104px;width:340px;height:220px;border-radius:12px;overflow:hidden;border:2px solid #fff6}
+.pmini img{position:absolute;width:1920px;height:1080px;left:-1060px;top:-430px;filter:saturate(.8) brightness(.8)}
+.pmini svg{position:absolute;left:0;top:0}
+.pside{position:absolute;right:24px;top:300px;display:flex;flex-direction:column;gap:12px}
+.pside div{width:62px;height:62px;border-radius:50%;background:#0008;border:2px solid #fff5}
+.ptag{position:absolute;left:24px;top:84px;font:600 14px Inter;color:#bbb;background:#0007;border-radius:8px;padding:6px 10px}
+.cross{position:absolute;left:960px;top:600px;width:70px;height:70px;margin:-35px;border:2px solid #ff4d4d;border-radius:50%}
+.cross:before,.cross:after{content:"";position:absolute;background:#ff4d4d}.cross:before{left:34px;top:-14px;width:2px;height:98px}.cross:after{top:34px;left:-14px;height:2px;width:98px}
+.rng{position:absolute;left:1000px;top:560px;font:800 18px Inter;color:#ff6b6b;text-shadow:0 1px 3px #000}
+/* elementy MeSAR (żółte, jak w aplikacji) */
+.ar{position:absolute;font:800 16px Inter;color:#000;background:#ffd400;border-radius:8px;padding:4px 9px;white-space:nowrap;box-shadow:0 0 0 2px #000}
+.ar.b{background:#38bdf8}.ar.m{background:#e879f9}
+.ar small{font-weight:700;font-size:12px;display:block}
+.win{position:absolute;right:110px;top:84px;width:520px;background:#111e;border:2px solid #ffd400;border-radius:18px;padding:16px 18px;backdrop-filter:blur(4px)}
+.win .h{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.win .h b{font-size:20px}.win .h span{margin-left:auto;color:#aaa;font-size:14px}
+.lg{width:30px;height:30px;border-radius:8px;background:#ffd400;color:#000;font:900 15px Inter;display:flex;align-items:center;justify-content:center}
+.task{background:#2a2300;border:1.5px solid #ffd40066;border-radius:12px;padding:12px 14px;font-size:16px;line-height:1.45;margin-bottom:10px}
+.task b{color:#ffd400}.task small{display:block;color:#bbb;font-size:13px;margin-top:4px}
+.row{display:flex;gap:8px;margin-top:8px}
+.bt{flex:1;text-align:center;border-radius:12px;padding:14px 8px;font:800 17px Inter;background:#222;border:1.5px solid #444}
+.bt.y{background:#ffd400;color:#000;border-color:#ffd400}.bt.r{background:#e5484d;border-color:#e5484d}
+.kv{font-size:15px;color:#ddd;line-height:1.6}.kv b{color:#fff}
+.adsb{position:absolute;left:50%;top:84px;transform:translateX(-50%);background:#e5484d;border-radius:12px;padding:10px 18px;font:800 18px Inter;display:flex;gap:12px;align-items:center;box-shadow:0 6px 20px #0008}
+.adsb small{font:600 14px Inter;opacity:.9}
+/* mapa pilota */
+.pmap{position:absolute;inset:0;overflow:hidden;background:#0b0f0b}
+.pmap img{position:absolute;width:1920px;height:1080px;left:0;top:0;transform:scale(1.25);transform-origin:52% 40%;filter:saturate(.8) brightness(.8)}
+.pmap svg{position:absolute;left:0;top:0}
+.lst{border-top:1px solid #333;padding:10px 0;font-size:15px;display:flex;align-items:center;gap:10px}
+.lst:first-of-type{border-top:0}
+.lst i{width:14px;height:14px;border-radius:4px;flex:none}
+.lst b{font-size:16px}.lst small{display:block;color:#aaa;font-size:13px}
+.lst .bt{flex:none;padding:9px 12px;font-size:14px}
+/* okno znaleziska */
+.dlg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:760px;background:#151515f5;border:2px solid #ffd400;border-radius:20px;padding:22px 24px;box-shadow:0 20px 60px #000c}
+.dlg h4{font-size:24px;margin-bottom:12px;display:flex;gap:10px;align-items:center}
+.shot{display:flex;gap:16px}
+.shot .ph{width:300px;height:200px;border-radius:12px;overflow:hidden;position:relative;flex:none}
+.shot .ph img{position:absolute;width:1920px;height:1080px;left:-1180px;top:-560px;filter:grayscale(1) contrast(1.5) brightness(.55)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.chips span{font:800 16px Inter;padding:10px 14px;border-radius:12px;border:1.5px solid #444;background:#222}
+.chips span.on{border-color:#ffd400;color:#ffd400;background:#2a2300}
+.cmd{position:absolute;right:24px;bottom:110px;width:520px;height:300px;border:2px solid #ffd400;border-radius:14px;overflow:hidden;background:#000}
+.cmd .t{position:absolute;left:0;right:0;top:0;padding:8px 12px;background:#000c;font:800 14px Inter;z-index:2}
+.cmd img{position:absolute;width:1920px;height:1080px;left:-1000px;top:-400px;filter:saturate(.8) brightness(.75)}
+.dim{position:absolute;inset:0;background:#0009}
+.mk{position:absolute;width:28px;height:28px;margin:-14px;border-radius:50%;background:#fff;color:#000;font-weight:900;display:flex;align-items:center;justify-content:center;font-size:14px;box-shadow:0 0 0 3px #e5484d;z-index:9}
+.below{padding:22px 40px 10px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.n{background:#1c1c1c;border-radius:12px;padding:14px 16px;font-size:15px;line-height:1.45;color:#ddd;display:flex;gap:10px}
+.n b.t{color:#ffd400;font-size:16px;display:block;margin-bottom:3px}
+.badge{display:inline-flex;width:24px;height:24px;border-radius:50%;background:#fff;color:#000;font-weight:900;font-size:13px;align-items:center;justify-content:center;flex:none;box-shadow:0 0 0 2px #e5484d}
+.q{margin:24px 40px 40px;background:#2a2300;border:1.5px solid #ffd400;border-radius:14px;padding:16px 18px;font-size:15px;line-height:1.55;color:#ffe680}
+.q b{color:#ffd400}
+.leg{font-size:14px;color:#aaa;padding:8px 40px 0}
+</style></head><body>
+<h2>MeSAR — wtyczka do aplikacji pilota na aparaturze DJI · makieta</h2>
+<div class="lead">Ekran aparatury DJI RC Plus 2 (1920×1200) z aplikacją pilota. Interfejs pilota narysowany w uproszczeniu i na szaro — to nie nasz ekran, wtyczka tylko dokłada swoje elementy. Wszystko, co żółte (i niebieskie/fioletowe dla innych dronów i ostatniego znanego miejsca), pochodzi z MeSAR. Dotyczy Matrice 4T i Matrice 4TD prowadzonego z aparatury; M300 wtyczek nie obsługuje. Dane zmyślone (ćwiczenie przy zaporze w Wapienicy). Białe kółka z numerami opisane pod ekranami.</div>
+<div class="leg">Uwaga: rozmieszczenie elementów w aplikacji pilota ustala DJI — wtyczka ma do dyspozycji swoje okno, warstwy mapy, rysunki na obrazie z kamery i okna dialogowe w stylu aplikacji.</div>
+
+<!-- ===== EKRAN 1: KAMERA ===== -->
+<h3>1 · Obraz z kamery: sektor, zespoły i ostatnie znane miejsce na żywo, dalmierz, zadanie od dowódcy</h3>
+<div class="rc" id="s1">
+  <div class="vid th"><img src="orto-wapienica.jpg" alt=""><svg id="ar1" width="1920" height="1200"></svg></div>
+  <div class="ptop"><b>Lot w trybie ręcznym</b><span class="ok">GNSS 32</span><span>Sygnał ▮▮▮▮</span><span>Bateria 74%</span><span>RTH 18 min</span><div class="sp"></div><span>Termowizja</span><span>Zoom ×3</span></div>
+  <div class="ptag">Kamera · termowizja</div>
+  <div class="cross"></div><div class="rng">LRF 142 m</div>
+  <div class="ar" style="left:610px;top:388px">S-02 · granica sektora</div>
+  <div class="ar b" style="left:300px;top:720px">Zespół 2 · Rys<small>4 osoby · 210 m</small></div>
+  <div class="ar m" style="left:1120px;top:520px">Ostatnie znane miejsce<small>LKP · 680 m</small></div>
+  <div class="ar" style="left:1080px;top:820px;background:#7ee787">Znalezisko Z-3 · plecak<small>12:48 · Zespół 1</small></div>
+  <div class="win">
+    <div class="h"><span class="lg">M</span><b>MeSAR · BSP-2</b><span>połączono z bazą · LTE</span></div>
+    <div class="task"><b>Zadanie od dowódcy</b> — przeszukaj pasami S-02b, termowizja, 60 m nad terenem.<small>12:41 · dowódca · trasa w bibliotece tras: „MeSAR S-02b”</small></div>
+    <div class="kv">Dalmierz: <b>49,79712 N · 19,04155 E</b> · 487 m n.p.m. · <b>142 m</b><br>Sektor pod kamerą: <b>S-02</b> · przeszukane przez drony: <b>46%</b></div>
+    <div class="row"><div class="bt y">Znalezisko w celowniku</div><div class="bt">Wiadomość</div></div>
+    <div class="row"><div class="bt">Warstwy: wszystko ▾</div><div class="bt r">SOS / pilne</div></div>
+  </div>
+  <div class="pmini"><img src="orto-wapienica.jpg" alt=""><svg id="mini1" width="340" height="220"></svg></div>
+  <div class="pside"><div></div><div></div><div></div><div></div></div>
+  <div class="pbot"><span>Wysokość<b>62 m</b></span><span>Odległość<b>480 m</b></span><span>Prędkość<b>6,1 m/s</b></span><span>Wznoszenie<b>0,0 m/s</b></span></div>
+  <div class="mk" style="left:600px;top:380px">1</div>
+  <div class="mk" style="left:1278px;top:96px">2</div>
+  <div class="mk" style="left:1278px;top:180px">3</div>
+  <div class="mk" style="left:1278px;top:300px">4</div>
+  <div class="mk" style="left:1070px;top:812px">5</div>
+</div>
+
+<!-- ===== EKRAN 2: MAPA ===== -->
+<h3>2 · Mapa pilota: warstwy MeSAR, misje z MeSAR, ostrzeżenie ADS-B</h3>
+<div class="rc" id="s2">
+  <div class="pmap"><img src="orto-wapienica.jpg" alt=""><svg id="map2" width="1920" height="1200"></svg></div>
+  <div class="ptop"><b>Mapa</b><span class="ok">GNSS 32</span><span>Bateria 74%</span><div class="sp"></div><span>Trasy</span><span>Warstwy</span></div>
+  <div class="adsb">⚠ Śmigłowiec SP-HXA · 3,2 km NW · 450 m wyżej · zbliża się <small>ADS-B z drona → także u dowódcy</small></div>
+  <div class="win" style="top:150px">
+    <div class="h"><span class="lg">M</span><b>MeSAR · misje</b><span>Ćwiczenie Wapienica</span></div>
+    <div class="lst"><i style="background:#38bdf8"></i><div style="flex:1"><b>S-02b · pasy · termo 60 m</b><small>2,3 km · 10 min · dla BSP-2 · od dowódcy 12:41</small></div><div class="bt y">W trasach ✓</div></div>
+    <div class="lst"><i style="background:#ffd400"></i><div style="flex:1"><b>S-02a · pasy · Dock 3</b><small>leci BSP-1 · 46% przeszukane</small></div><div class="bt">Pokaż</div></div>
+    <div class="lst"><i style="background:#e879f9"></i><div style="flex:1"><b>Kwadrat od LKP · 300 m</b><small>przygotowana, nieprzypisana</small></div><div class="bt">Do tras</div></div>
+    <div class="kv" style="margin-top:8px;color:#aaa">Na mapie: sektory i ich stan, zespoły (co 30 s), drugi dron, LKP, znaleziska, strefy zakazu z MeSAR. Dotknięcie elementu — szczegóły w oknie MeSAR.</div>
+  </div>
+  <div class="ar" style="left:820px;top:212px">S-01 · zakończony</div>
+  <div class="ar" style="left:1040px;top:500px">S-02 · w toku</div>
+  <div class="ar b" style="left:640px;top:690px">Zespół 2</div>
+  <div class="ar b" style="left:930px;top:820px">Zespół 1</div>
+  <div class="ar m" style="left:1200px;top:330px">LKP</div>
+  <div class="ar" style="left:300px;top:960px">Baza · Dock 3</div>
+  <div class="mk" style="left:536px;top:92px">6</div>
+  <div class="mk" style="left:1280px;top:160px">7</div>
+  <div class="mk" style="left:820px;top:206px">8</div>
+</div>
+
+<!-- ===== EKRAN 3: ZNALEZISKO ===== -->
+<h3>3 · Znalezisko z dalmierza → u dowódcy od razu na mapie</h3>
+<div class="rc" id="s3">
+  <div class="vid th"><img src="orto-wapienica.jpg" alt=""></div><div class="dim"></div>
+  <div class="dlg">
+    <h4><span class="lg">M</span>Znalezisko — wysłać do dowódcy?</h4>
+    <div class="shot"><div class="ph"><img src="orto-wapienica.jpg" alt=""><div class="cross" style="left:150px;top:100px;width:50px;height:50px;margin:-25px"></div></div>
+      <div class="kv">Punkt z dalmierza:<br><b>49,79712 N · 19,04155 E</b><br>487 m n.p.m. · 142 m od drona<br>Sektor <b>S-02</b> · 12:52:07<br><span style="color:#aaa">Klatka z kamery w pełnej jakości po wylądowaniu; teraz miniatura (szybko przez LTE).</span></div></div>
+    <div class="chips"><span class="on">Osoba</span><span>Ślad</span><span>Przedmiot</span><span>Źródło ciepła</span><span>Inne</span></div>
+    <div class="row" style="margin-top:14px"><div class="bt">Dopisz uwagę</div><div class="bt">Anuluj</div><div class="bt y" style="flex:1.4">Wyślij do dowódcy</div></div>
+  </div>
+  <div class="cmd"><div class="t">Pulpit dowódcy — chwilę później</div><img src="orto-wapienica.jpg" alt=""><svg id="cmd3" width="520" height="300"></svg>
+    <div class="ar" style="left:200px;top:120px;background:#7ee787">BSP-2 · Osoba · 12:52<small>z dalmierza · S-02</small></div></div>
+  <div class="mk" style="left:600px;top:400px">9</div>
+  <div class="mk" style="left:1390px;top:780px">10</div>
+</div>
+
+<div class="below">
+  <div class="n"><span class="badge">1</span><div><b class="t">Rzeczywistość rozszerzona na obrazie</b>Granice sektorów, zespoły z liczbą osób i odległością, ostatnie znane miejsce i znaleziska nałożone na wideo (termowizja i szeroki). Pilot od razu widzi, czy patrzy na swój sektor i gdzie są ludzie z ziemi.</div></div>
+  <div class="n"><span class="badge">2</span><div><b class="t">Okno MeSAR</b>Pływające okno wtyczki: połączenie z bazą (sieć wozu albo LTE), dron z floty MeSAR. Można je zwinąć do ikony.</div></div>
+  <div class="n"><span class="badge">3</span><div><b class="t">Zadanie od dowódcy</b>Dowódca przydziela zadanie dronowi w panelu BSP; pilot widzi je tu, trasa jest już w bibliotece tras. Potwierdzenie przyjęcia wraca do dowódcy.</div></div>
+  <div class="n"><span class="badge">4</span><div><b class="t">Dalmierz i znalezisko jednym przyciskiem</b>Współrzędne punktu w celowniku (dalmierz laserowy Matrice 4T) na żywo. „Znalezisko w celowniku” otwiera okno z ekranu 3. Pomiar ma margines błędu — MeSAR to zaznacza.</div></div>
+  <div class="n"><span class="badge">5</span><div><b class="t">Znaleziska zespołów</b>Znaleziska zgłoszone przez ratowników z ziemi też pojawiają się na obrazie — dron może je szybko obejrzeć z góry.</div></div>
+  <div class="n"><span class="badge">6</span><div><b class="t">Ostrzeżenie ADS-B</b>Samoloty i śmigłowce z ADS-B wykryte przez drona: ostrzeżenie dla pilota i jednocześnie punkt na mapie dowódcy (lepiej niż sam dron, bo widzi go cały sztab).</div></div>
+  <div class="n"><span class="badge">7</span><div><b class="t">Misje z MeSAR w trasach pilota</b>Misje z panelu BSP trafiają prosto do biblioteki tras aplikacji pilota — bez pendrive’a i bez pliku KMZ. Start misji robi zawsze pilot.</div></div>
+  <div class="n"><span class="badge">8</span><div><b class="t">Warstwy MeSAR na mapie pilota</b>Sektory ze stanem, zespoły, drugi dron, LKP, znaleziska i strefy. Dotknięcie elementu pokazuje szczegóły w oknie MeSAR.</div></div>
+  <div class="n"><span class="badge">9</span><div><b class="t">Okno znaleziska</b>Miniatura klatki, współrzędne z dalmierza, sektor i godzina, rodzaj (osoba, ślad, przedmiot, źródło ciepła). Wysyłka przez sieć wozu albo LTE; bez łącza czeka w kolejce i odchodzi sama.</div></div>
+  <div class="n"><span class="badge">10</span><div><b class="t">U dowódcy</b>Znalezisko z drona pojawia się na mapie dowódcy i w „Wymaga uwagi” jak zgłoszenie od ratownika, z oznaczeniem, że to dron i dalmierz.</div></div>
+</div>
+<div class="q"><b>Do decyzji:</b> (1) czy wtyczka ma też wysyłać pozycję i telemetrię drona do MeSAR (gdy aparatura nie jest połączona z serwerem bazy) — proponuję tak; (2) czy pilot ma móc pisać wiadomości do dowódcy, czy tylko potwierdzać zadania i zgłaszać znaleziska; (3) obraz na żywo przez wtyczkę (druga droga obok serwera bazy) — na później?; (4) wtyczka tylko do własnej instalacji na aparaturach grupy, bez publikacji w sklepie DJI (przegląd DJI nie jest wtedy potrzebny do testów — do sprawdzenia, czy wystarcza na stałe).</div>
+
+<script>
+(function(){
+  const NS='http://www.w3.org/2000/svg';
+  const mk=(sv,t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);sv.appendChild(e);return e;};
+  // ekran 1 — AR w perspektywie
+  const a=document.getElementById('ar1');
+  mk(a,'polygon',{points:'560,420 1500,360 1880,1180 120,1180',fill:'#ffd40012',stroke:'#ffd400','stroke-width':4,'stroke-dasharray':'18 10'});
+  for(let i=0;i<6;i++){const y=470+i*130;mk(a,'line',{x1:520-i*70,y1:y,x2:1540+i*60,y2:y-40+i*6,stroke:'#22c55e','stroke-opacity':i<2?.35:0,'stroke-width':40});}
+  mk(a,'circle',{cx:300,cy:700,r:10,fill:'#38bdf8',stroke:'#000','stroke-width':3});mk(a,'circle',{cx:345,cy:690,r:10,fill:'#38bdf8',stroke:'#000','stroke-width':3});mk(a,'circle',{cx:330,cy:735,r:10,fill:'#38bdf8',stroke:'#000','stroke-width':3});mk(a,'circle',{cx:380,cy:720,r:10,fill:'#38bdf8',stroke:'#000','stroke-width':3});
+  mk(a,'circle',{cx:1190,cy:495,r:26,fill:'none',stroke:'#e879f9','stroke-width':5});mk(a,'circle',{cx:1190,cy:495,r:6,fill:'#e879f9'});
+  mk(a,'rect',{x:1050,y:790,width:22,height:22,fill:'#7ee787',stroke:'#000','stroke-width':3});
+  mk(a,'ellipse',{cx:960,cy:600,rx:22,ry:14,fill:'#fff',opacity:.85});
+  // mini mapa
+  const m=document.getElementById('mini1');
+  mk(m,'polygon',{points:'90,40 250,30 280,190 110,200',fill:'#ffd40020',stroke:'#ffd400','stroke-width':2,'stroke-dasharray':'6 4'});
+  mk(m,'polyline',{points:'110,60 260,52 265,82 112,90 116,120 268,112',fill:'none',stroke:'#38bdf8','stroke-width':2});
+  mk(m,'circle',{cx:180,cy:110,r:6,fill:'#fff',stroke:'#000','stroke-width':2});
+  // ekran 2 — mapa
+  const p=document.getElementById('map2');
+  mk(p,'polygon',{points:'700,200 1080,180 1120,470 760,500',fill:'#22c55e22',stroke:'#22c55e','stroke-width':3});
+  mk(p,'polygon',{points:'760,500 1120,470 1180,860 800,900',fill:'#ffd40018',stroke:'#ffd400','stroke-width':4,'stroke-dasharray':'14 8'});
+  let d='';for(let i=0;i<8;i++){const y=520+i*46;d+=(i?'L':'M')+(i%2?1150:790)+','+y+'L'+(i%2?790:1150)+','+y;}
+  mk(p,'path',{d,fill:'none',stroke:'#38bdf8','stroke-width':4});
+  mk(p,'circle',{cx:1200,cy:360,r:22,fill:'none',stroke:'#e879f9','stroke-width':4});
+  [[640,720],[930,850]].forEach(([x,y])=>mk(p,'circle',{cx:x,cy:y,r:12,fill:'#38bdf8',stroke:'#000','stroke-width':3}));
+  mk(p,'rect',{x:280,y:990,width:30,height:24,rx:5,fill:'#ffd400',stroke:'#000','stroke-width':3});
+  mk(p,'polygon',{points:'900,560 925,548 935,575 910,585',fill:'#fff'});
+  mk(p,'path',{d:'M180,140 L420,300',stroke:'#e5484d','stroke-width':4,'stroke-dasharray':'10 8',fill:'none'});
+  mk(p,'polygon',{points:'170,128 200,140 178,160',fill:'#e5484d'});
+  // ekran 3 — pulpit dowódcy
+  const c=document.getElementById('cmd3');
+  mk(c,'polygon',{points:'60,60 300,50 330,260 90,280',fill:'#ffd40015',stroke:'#ffd400','stroke-width':2,'stroke-dasharray':'8 5'});
+  mk(c,'circle',{cx:185,cy:150,r:10,fill:'#7ee787',stroke:'#000','stroke-width':3});
+  mk(c,'circle',{cx:185,cy:150,r:26,fill:'none',stroke:'#7ee787','stroke-width':2,'stroke-dasharray':'4 4'});
+})();
+</script>
+</body></html>
