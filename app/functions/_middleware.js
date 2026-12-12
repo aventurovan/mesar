@@ -3,6 +3,8 @@
  * Aplikacja natywna (Android/iOS) ma pliki u siebie i tej bramki nie przechodzi. */
 export async function onRequest(ctx) {
   const url = new URL(ctx.request.url);
+  // ikony i manifest PWA bez logowania — iOS pobiera ikonę ekranu początkowego bez ciasteczka sesji
+  if (/^\/(apple-touch-icon(-precomposed)?\.png|icon(-192|-512)?\.png|favicon\.ico|manifest\.webmanifest)$/.test(url.pathname)) return ctx.next();
   const host = url.hostname.endsWith('.pages.dev') ? 'mesar.pl' : url.hostname.replace(/^app\./, '');
   let status = 401;
   try {

@@ -2,7 +2,7 @@
  * Pliki aplikacji z pamięci (działa bez internetu), w tle pobiera nowszą wersję.
  * Kafelki map i dane IMGW idą osobno (mapy: IndexedDB w maps.js). */
 const VERSION = 'mesar-dev';   // workflow wpisuje tu numer wersji
-const FILES = ['./', './index.html', './manifest.webmanifest', './icon.png', './icon-192.png', './icon-512.png',
+const FILES = ['./', './index.html', './manifest.webmanifest', './icon.png', './icon-192.png', './icon-512.png', './apple-touch-icon.png',
   './css/app.css', './vendor/leaflet.css', './vendor/leaflet.js', './vendor/capacitor-core.js', './vendor/bluetooth-le.js',
   './js/app.js', './js/ble.js', './js/carlink.js', './js/demo.js', './js/export.js', './js/gps.js', './js/imgw.js', './js/maps.js', './js/net.js', './js/notify.js', './js/config.js',
   './js/protocol.js', './js/radiocfg.js', './js/pulpit.js', './js/symbols.js', './js/teren.js', './js/outbox.js', './js/sync.js', './js/ext.js', './js/compass.js', './js/steep.js', './js/mapstyle.js',
