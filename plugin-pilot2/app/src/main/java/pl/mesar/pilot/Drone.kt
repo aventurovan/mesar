@@ -27,7 +27,6 @@ object Drone {
 
     fun init(ctx: Context) {
         val cfg = PluginAPPConfig().apply {
-            title = "MeSAR"
             homePageOnClickAction = NavigateAction(NavigateAction.Value.SELF_DEFINE, "pl.mesar.pilot.MainActivity")
         }
         val settings = InitSettings(SDKLinKMode.REMOTE_PILOT).also { it.pluginAppConfig = cfg }

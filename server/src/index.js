@@ -34,6 +34,22 @@ const KEEP_MAX = 2000;                // i najwyżej tyle ramek
 const MAX_LEN = 2048;
 const EXT_TOK_RE = /^[0-9a-f]{16}$/;    // kod trackera zewnętrznego
 const EXT_KEEP_MS = 48 * 3600 * 1000, EXT_PER_ROOM = 40;
+const PLUG_MAX = 8192;   // jedna paczka z wtyczki Pilot 2
+const fin = (v, a, b) => (typeof v === 'number' && isFinite(v) && v >= a && v <= b ? Math.round(v * 1e6) / 1e6 : null);
+const str = (v, n) => (typeof v === 'string' ? v.replace(/[^\w .:+/-]/g, '').slice(0, n) : null);
+/* tylko znane pola, liczby w rozsądnych granicach — reszta odrzucona */
+function plugClean(j) {
+  const o = { at: Date.now() }, tl = j.tel;
+  if (tl && typeof tl === 'object') {
+    o.tel = { lat: fin(tl.lat, -90, 90), lon: fin(tl.lon, -180, 180), alt: fin(tl.alt, -500, 9000), h: fin(tl.h, -500, 3000), agl: fin(tl.agl, -500, 3000), spd: fin(tl.spd, 0, 100), vs: fin(tl.vs, -50, 50), dir: fin(tl.dir, -360, 360),
+      bat: fin(tl.bat, 0, 100), rcbat: fin(tl.rcbat, 0, 100), gp: fin(tl.gp, -120, 60), gy: fin(tl.gy, -360, 360), hfov: fin(tl.hfov, 1, 180), vfov: fin(tl.vfov, 1, 180), plat: fin(tl.plat, -90, 90), plon: fin(tl.plon, -180, 180),
+      hlat: fin(tl.hlat, -90, 90), hlon: fin(tl.hlon, -180, 180), sat: fin(tl.sat, 0, 99), sig: fin(tl.sig, 0, 100), fly: tl.fly === true, cam: str(tl.cam, 8), model: str(tl.model, 30), sn: str(tl.sn, 40), v: str(tl.v, 20) };
+  }
+  const la = j.laser;
+  if (la && typeof la === 'object' && fin(la.lat, -90, 90) != null && fin(la.lon, -180, 180) != null) o.laser = { lat: fin(la.lat, -90, 90), lon: fin(la.lon, -180, 180), alt: fin(la.alt, -500, 9000), dist: fin(la.dist, 0, 20000), at: fin(la.at, 0, 9e15) || o.at };
+  if (Array.isArray(j.adsb)) o.adsb = j.adsb.slice(0, 20).map((a) => ({ icao: str(a.icao, 8), cs: str(a.cs, 10), lat: fin(a.lat, -90, 90), lon: fin(a.lon, -180, 180), alt: fin(a.alt, -500, 20000), hd: fin(a.hd, -360, 360), lvl: fin(a.lvl, 0, 4), dist: fin(a.dist, 0, 1e6), vt: fin(a.vt, -1, 1), ralt: fin(a.ralt, -20000, 20000) })).filter((a) => a.lat != null && a.lon != null);
+  return o;
+}
 const PH_ID_RE = /^\d{1,5}:\d{1,5}$/;   // „numer ratownika:numer ramki” znaleziska
 const PH_MAX = 420000;                  // zaszyfrowane pełne zdjęcie (ok. 180 kB JPEG → base64 + szyfr)
 const PH_KEEP_MS = 48 * 3600 * 1000, PH_PER_ROOM = 300;
@@ -92,6 +108,24 @@ export default {
       await env.ROOMS.get(env.ROOMS.idFromName(room)).fetch(new Request('https://do/ext/pos?' + q.toString() + '&t=' + t, { method: 'POST' }));
       return new Response('OK');
     }
+    /* wtyczka MeSAR do DJI Pilot 2 (aparatura DJI, od 12.12.2026): zna tylko kod parowania (16 znaków hex) z panelu BSP dowódcy — jak tracker.
+     * GET /plug?t=<kod> → czy kod jest sparowany; POST /plug (JSON) → telemetria drona, punkt z dalmierza, samoloty ADS-B.
+     * Dane leżą jawnie w pokoju akcji 48 h (bez nazw); klucz kanału grupy nie trafia do wtyczki. */
+    if (url.pathname === '/plug') {
+      const PH = { ...cors, 'content-type': 'application/json', 'cache-control': 'no-store' };
+      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...cors, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' } });
+      let j = {};
+      if (req.method === 'POST') { const b = await req.text(); if (b.length > PLUG_MAX) return new Response('{"error":"too_large"}', { status: 413, headers: PH }); try { j = JSON.parse(b); } catch { return new Response('{"error":"bad_json"}', { status: 400, headers: PH }); } }
+      else if (req.method !== 'GET') return new Response('{"error":"method"}', { status: 405, headers: PH });
+      const t = String(j.t || url.searchParams.get('t') || '').toLowerCase().replace(/[^0-9a-f]/g, '');
+      if (!EXT_TOK_RE.test(t)) return new Response('{"error":"bad_code"}', { status: 400, headers: PH });
+      const r = await env.ROOMS.get(env.ROOMS.idFromName('tok:' + t)).fetch(new Request('https://do/ext/ping', { method: 'POST' }));
+      if (r.status === 404) return new Response('{"error":"unknown_code"}', { status: 404, headers: PH });
+      const room = await r.text();
+      if (req.method === 'GET') return new Response('{"ok":true}', { headers: PH });
+      const res = await env.ROOMS.get(env.ROOMS.idFromName(room)).fetch(new Request('https://do/ext/plug?t=' + t, { method: 'POST', body: JSON.stringify(plugClean(j)) }));
+      return new Response(res.ok ? '{"ok":true}' : '{"error":"rejected"}', { status: res.ok ? 200 : res.status, headers: PH });
+    }
     if (url.pathname === '/ext' || url.pathname === '/ext/reg' || url.pathname === '/ext/del') {
       const room = url.searchParams.get('room') || '';
       if (!ROOM_RE.test(room)) return new Response('zły pokój', { status: 400, headers: cors });
@@ -102,7 +136,7 @@ export default {
       let j; try { j = JSON.parse(await req.text()); } catch { return new Response('zły JSON', { status: 400, headers: cors }); }   // text/plain: bez zapytania wstępnego CORS
       const t = String(j.t || '').toLowerCase();
       if (!EXT_TOK_RE.test(t)) return new Response('zły kod', { status: 400, headers: cors });
-      const kind = j.kind === 'inreach' ? 'inreach' : 'osmand', ms = String(j.ms || '').slice(0, 64), pw = String(j.pw || '').slice(0, 64);
+      const kind = j.kind === 'inreach' ? 'inreach' : j.kind === 'dji' ? 'dji' : 'osmand', ms = String(j.ms || '').slice(0, 64), pw = String(j.pw || '').slice(0, 64);
       if (kind === 'inreach' && !/^[A-Za-z0-9_-]{2,64}$/.test(ms)) return new Response('zły identyfikator MapShare', { status: 400, headers: cors });
       const tok = env.ROOMS.get(env.ROOMS.idFromName('tok:' + t)), rm = env.ROOMS.get(env.ROOMS.idFromName(room));
       if (url.pathname === '/ext/del') { await tok.fetch(new Request('https://do/ext/tokdel', { method: 'POST' })); await rm.fetch(new Request('https://do/ext/del?t=' + t, { method: 'POST' })); return new Response('{"ok":true}', { headers: H }); }
@@ -137,6 +171,7 @@ export class Room {
     this.sql.exec('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS ph (id TEXT PRIMARY KEY, ts INTEGER NOT NULL, d TEXT NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS ext (t TEXT PRIMARY KEY, kind TEXT, ms TEXT, pw TEXT, lat REAL, lon REAL, alt REAL, spd REAL, batt INTEGER, at INTEGER, ts INTEGER, polled INTEGER)');
+    try { this.sql.exec('ALTER TABLE ext ADD COLUMN j TEXT'); } catch { /* kolumna już jest */ }
   }
 
   async fetch(req) {
@@ -229,10 +264,21 @@ export class Room {
       this.sql.exec('UPDATE ext SET lat = ?, lon = ?, alt = ?, spd = ?, batt = ?, at = ?, ts = ? WHERE t = ?', lat, lon, num('altitude'), num('speed'), num('batt'), Math.min(at, now), now, q.get('t'));
       return new Response('ok');
     }
+    if (p === '/ext/plug') {   // paczka z wtyczki Pilot 2: pozycja drona do kolumn (jak tracker) + całość w j
+      if (!this.sql.exec("SELECT t FROM ext WHERE t = ? AND kind = 'dji'", q.get('t')).toArray().length) return new Response('nie aparatura', { status: 404 });
+      const j = await req.json(), tl = j.tel || {};
+      if (tl.lat != null && tl.lon != null) this.sql.exec('UPDATE ext SET lat = ?, lon = ?, alt = ?, spd = ?, batt = ?, at = ?, ts = ?, j = ? WHERE t = ?', tl.lat, tl.lon, tl.alt, tl.spd, tl.bat, now, now, JSON.stringify(j), q.get('t'));
+      else this.sql.exec('UPDATE ext SET ts = ?, j = ? WHERE t = ?', now, JSON.stringify(j), q.get('t'));
+      return new Response('ok');
+    }
     if (p === '/ext/list') {
       const rows = this.sql.exec('SELECT * FROM ext').toArray();
       await Promise.all(rows.filter((r) => r.kind === 'inreach' && now - (r.polled || 0) > 60000).map((r) => this.pollInreach(r, now)));
-      const out = this.sql.exec('SELECT t, kind, lat, lon, alt, spd, batt, at FROM ext').toArray().map((r) => (r.at && now - r.at > EXT_KEEP_MS ? { t: r.t, kind: r.kind } : r));
+      const out = this.sql.exec('SELECT t, kind, lat, lon, alt, spd, batt, at, ts, j FROM ext').toArray().map((r) => {
+        const x = r.at && now - r.at > EXT_KEEP_MS ? { t: r.t, kind: r.kind } : { t: r.t, kind: r.kind, lat: r.lat, lon: r.lon, alt: r.alt, spd: r.spd, batt: r.batt, at: r.at };
+        if (r.kind === 'dji' && r.j && now - (r.ts || 0) < EXT_KEEP_MS) { try { x.j = JSON.parse(r.j); } catch { /* uszkodzone */ } }
+        return x;
+      });
       return new Response(JSON.stringify(out));
     }
     return new Response('brak', { status: 404 });

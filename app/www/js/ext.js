@@ -49,4 +49,7 @@ export async function extPoll() {
 export const extActive = (ms = 30 * 60e3) => [...EXT.list.values()].filter((x) => x.lat != null && Date.now() - x.at < ms);
 let isCmd = () => false;
 export const setExtCmd = (fn) => { isCmd = fn; };
-setInterval(() => { if (isCmd() && netOn() && extDevs().length) extPoll(); }, 20000);
+/* co 20 s; z aparaturą DJI (wtyczka Pilot 2, rodzaj „dji”) co 6 s, a gdy wtyczka nadaje — co 3 s, żeby dron płynnie szedł po mapie */
+const every = () => { const d = extDevs().filter((x) => x.kind === 'dji'); if (!d.length) return 19900; return d.some((x) => { const j = (EXT.list.get(x.t) || {}).j; return j && Date.now() - j.at < 5 * 60e3; }) ? 2900 : 5900; };
+let lastPoll = 0;
+setInterval(() => { if (isCmd() && netOn() && extDevs().length && Date.now() - lastPoll >= every()) { lastPoll = Date.now(); extPoll(); } }, 1000);

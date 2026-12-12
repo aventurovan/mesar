@@ -41,6 +41,7 @@ Settings → Secrets and variables → Actions:
 | `SARIA_KEY`, `SARIA_PROXY_TOKEN` | sekrety | później, gdy SARIA udostępni API |
 | `SARIA_URL` | zmienna (opcjonalna) | później |
 | `DEMO_PIN` | sekret | do ustawienia — wspólny PIN do demo (bez niego demo się nie wdraża) |
+| `DJI_PLUGIN_KEY` | sekret | do ustawienia (12.12.2026) — App Key wtyczki Pilot 2 z DJI Developer Center (Apps → Create App, Mobile SDK, Android, pakiet `pl.mesar.pilot`); wstawiany do APK wtyczki przy budowaniu (`plugin-pilot2.yml`). Bez niego APK się buduje, ale SDK DJI na aparaturze się nie aktywuje |
 | `DJI_API_KEY` | sekret | do ustawienia (12.12.2026) — klucz „Open API” z konta deweloperskiego DJI (developer.dji.com → Create App → Open API → SDK key / App Key); serwer pobiera nim klucze do zaszyfrowanych logów lotów DJI (wersja 13+). Bez niego loty z logów wchodzą bez trasy |
 
 Uprawnienia tokenu Cloudflare (My Profile → API Tokens → Create Custom Token):
@@ -199,6 +200,9 @@ Komputer w sztabie z własnym serwerem, gdy będzie sprzęt:
 - Dane (flota, baterie, książka lotów, rejestr, misje): w laptopie dowódcy w IndexedDB `mesar-bsp` + kopia wspólna na serwerze:
   obiekt `Accounts` (Durable Object), tabela `bsp` (`id`, `kind`, `upd`, `srv`, `data`). `GET /auth/bsp?since=<srv>`, `POST /auth/bsp {items}` —
   tylko dowódca i admin, ostatni zapis wygrywa po `upd`.
+- Wtyczka Pilot 2 (12.12.2026, `plugin-pilot2/`): `GET /plug?t=<kod>` (czy sparowany: 200 / 404), `POST /plug` (JSON do 8 KB: `t`, `tel`, `laser`, `adsb`; serwer zostawia tylko znane pola w granicach — `plugClean`).
+  Kod = kod trackera zewnętrznego rodzaju `dji` (`/ext/reg` z `kind: 'dji'`, obiekt `tok:<kod>`); w DO pokoju tabela `ext` ma kolumnę `j` (ostatnia paczka JSON), `GET /ext?room=` oddaje ją dla aparatur. 48 h, bez nazw.
+  Workflow `plugin-pilot2.yml`: kompilacja po każdej zmianie; APK tylko z ręcznego uruchomienia (`apk = true`). Podpis: `plugin-pilot2/test.keystore` (testowy).
 - `POST /auth/bsp/keys` — pośrednik do `https://dev.dji.com/openapi/v1/flight-records/keychains` (nagłówek `Api-Key` z sekretu `DJI_API_KEY`).
   Parser logów: `app/www/vendor/dji-log-parser.js` (dji-log-parser-js 0.7.0, MIT), ładowany dopiero przy wgrywaniu logów.
 - Misje: plik KMZ (DJI WPML 1.0.2, `wpmz/template.kml` + `wpmz/waylines.wpml`, wysokość `relativeToStartPoint` z NMT) — do wgrania w Pilot 2.

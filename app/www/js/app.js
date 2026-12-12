@@ -19,7 +19,11 @@ import { photos, shrink, putPhoto, sendPhoto, hasPhoto, photoSync, warmPhotos, p
 import { queueFull, setSyncDemo, fetchFull, syncTick } from './sync.js';
 import { compass, COMP, startCompass, myHeading } from './compass.js';
 import { steepest, shouldWarn } from './steep.js';
-import { ext, EXT, extDevs, extName, extAdd, extDel, extPoll, extActive, osmandUrl, setExtCmd } from './ext.js';
+import { ext, EXT, extDevs as extAll, extName, extAdd, extDel, extPoll, extActive as extActAll, osmandUrl, setExtCmd } from './ext.js';
+import { plug, PL, plugDevs, plugAdd, plugDel, plugState, plugMac, fmtCode, adsbAlerts, ADSB_LVL } from './plugin.js';
+/* trackery spoza radia — bez aparatur DJI (wtyczka Pilot 2 ma własną sekcję w panelu BSP) */
+const extDevs = () => extAll().filter((d) => d.kind !== 'dji');
+const extActive = (ms) => extActAll(ms).filter((x) => x.kind !== 'dji');
 import { outbox, OB, qList, phList as obPhotos, trkPending, count as countOutbox } from './outbox.js';
 import { fmtLL, parseGrid, toUTM, fromUTM, COORD_FMTS, corridorSectors, areaHa as areaHaM, lineLen, bearing, sampleLine, profileStats, distM } from './maptools.js';
 import { demo, startDemo, stopDemo, DEMO_BASE, show, startShow, stopShow, showStep, SHOW_LEN } from './demo.js';
@@ -1195,6 +1199,21 @@ function drawDrones() {
     }
   }
 }
+/* wtyczka Pilot 2: punkty z dalmierza laserowego i samoloty z ADS-B (DJI AirSense) — tylko dowódca */
+const planeIcon = (col, hd) => L.divIcon({ className: '', iconSize: [28, 28], iconAnchor: [14, 14], html: `<svg width="28" height="28" viewBox="0 0 24 24" style="transform:rotate(${Math.round(hd || 0)}deg)"><path d="M12 2l1.6 7.4 7.4 4.1v2l-7.4-2.2-.5 5.2 2.4 1.8V22L12 21l-3.5 1v-1.7l2.4-1.8-.5-5.2L3 15.5v-2l7.4-4.1z" fill="${col}" stroke="#000" stroke-width="1"/></svg>` });
+function drawPlug() {
+  if (!me.isCmd) return;
+  const now = Date.now();
+  for (const l of PL.laser.values()) {
+    const age = now - l.at, mk = L.marker([l.lat, l.lon], { icon: L.divIcon({ className: '', iconSize: [26, 26], iconAnchor: [13, 13], html: `<svg width="26" height="26" viewBox="0 0 26 26"><g stroke="${age > 120e3 ? '#999' : '#ff3b3b'}" stroke-width="2.5" fill="none"><circle cx="13" cy="13" r="7"/><path d="M13 1v7M13 18v7M1 13h7M18 13h7"/></g></svg>` }), zIndexOffset: 600 }).addTo(layers);
+    mk.bindTooltip(`<b>Dalmierz · ${esc(extName(l.t))}</b><br>${l.dist != null ? Math.round(l.dist) + ' m od drona · ' : ''}${l.alt != null ? Math.round(l.alt) + ' m n.p.m. · ' : ''}${shortAgo(age)}<br>${l.lat.toFixed(5)}, ${l.lon.toFixed(5)}`, { direction: 'right', offset: [12, 0], className: 'mlbox' });
+  }
+  for (const a of PL.adsb.values()) {
+    const col = a.lvl >= 3 ? cssv('--sos') || '#ef4444' : a.lvl === 2 ? cssv('--warn') || '#f59e0b' : '#e5e7eb';
+    const mk = L.marker([a.lat, a.lon], { icon: planeIcon(col, a.hd), zIndexOffset: 700 }).addTo(layers);
+    mk.bindTooltip(`<b>${esc(a.cs || a.icao || 'Statek powietrzny')}</b> · ADS-B<br>${a.alt != null ? Math.round(a.alt) + ' m' : 'wys. —'}${a.ralt != null ? ' (' + (a.ralt > 0 ? '+' : '') + Math.round(a.ralt) + ' m od drona)' : ''}${a.dist != null ? ' · ' + (a.dist / 1000).toFixed(1).replace('.', ',') + ' km' : ''}${a.lvl != null ? '<br>' + ADSB_LVL[a.lvl] : ''}`, { direction: 'right', offset: [14, 0], className: 'mlbox' });
+  }
+}
 /* sektor, nad którym jest dron (do pokrycia z kamery) */
 const droneSector = (d) => [...A.sectors.values()].find((s) => s.points && s.points.length > 2 && ptInPoly(d.lat, d.lon, s.points));
 function ptInPoly(lat, lon, pts) { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const a = pts[i], b = pts[j]; if ((a.lat > lat) !== (b.lat > lat) && lon < ((b.lon - a.lon) * (lat - a.lat)) / (b.lat - a.lat) + a.lon) c = !c; } return c; }
@@ -1384,7 +1403,7 @@ function updateMap() {
   if (visOn('ludzie')) drawMembers();
   if (visOn('tropy')) drawClues(dtab === 'znaleziska' && me.isCmd ? clueSel : undefined);
   if (me.isCmd && dtab === 'znaleziska') fitClues();
-  if (visOn('drony')) drawDrones();
+  if (visOn('drony')) { drawDrones(); drawPlug(); }
   drawExt();
   drawUnit();
   if (me.isCmd && visOn('goscie')) drawGuests();
@@ -2172,6 +2191,7 @@ function dHeader() {
     <div id="alarmBar">${alarmBar()}</div>`;
 }
 /* pasek alarmów kontroli czasu: brak kontaktu z ratownikiem, spóźniony powrót */
+const adsbAcked = new Set(); // odnotowane ostrzeżenia ADS-B („samolot:poziom”)
 const wxAcked = new Set(); // odnotowane ostrzeżenia pogodowe („rodzaj:godzina startu”)
 const wtAcked = new Set(); // odnotowane ostrzeżenia zmęczenia („nr:poziom”)
 function alarmBar() {
@@ -2383,7 +2403,7 @@ const droneListHtml = () => {
     + (pts.length ? `<div class="sec" style="margin-top:6px">Punkty · ${pts.length}</div><div class="list">${pts.map((p) => `<button class="ditem" data-ptedit="${p.no}" style="text-align:left"><div class="col"><b>${esc(p.name)}</b><span class="s">${esc(POINT_KIND[p.kind] || '')}${p.radius ? ' · ' + p.radius + ' m' : ''}</span></div><span class="sq" style="background:var(${POINT_COL[p.kind] || '--muted'})"></span></button>`).join('')}</div>` : '');
 };
 /* ---------- „Wymaga uwagi”: tylko to, co odbiega od normy, od najpilniejszego, z akcją jednym kliknięciem ---------- */
-const ATT_PRI = { wx: 6, draft: 2, perm: 3, sos: 0, kontakt: 1, gsos: 1, geo: 2, teren: 3, bezruch: 4, powrot: 5, praca: 6, bat: 7, zmeczenie: 8 };
+const ATT_PRI = { adsb: 0, wx: 6, draft: 2, perm: 3, sos: 0, kontakt: 1, gsos: 1, geo: 2, teren: 3, bezruch: 4, powrot: 5, praca: 6, bat: 7, zmeczenie: 8 };
 function attnItems() {
   if (!me.isCmd || !A.action) return [];
   const out = [], n = Date.now(), at = (lat, lon) => (lat != null ? `${(+lat).toFixed(6)},${(+lon).toFixed(6)}` : '');
@@ -2403,6 +2423,7 @@ function attnItems() {
   for (const d of A.drafts) { const c = d.points.reduce((o, p) => ({ lat: o.lat + p.lat / d.points.length, lon: o.lon + p.lon / d.points.length }), { lat: 0, lon: 0 }); out.push({ k: 'draft', id: d.from, col: 'var(--warn)', t: `Projekt sektora od ${esc(label(d.from))}`, b: `${d.points.length} narożników · ${hhmm(d.at)} · na mapie przerywana pomarańczowa linia`, show: at(c.lat, c.lon), draft: d.key }); }
   // pogoda: ostrzeżenia, które zaczną się w ciągu 2 h albo już trwają (prognoza dociągana w tle, panel Pogoda — szczegóły)
   if (A.action) for (const a of wxSoon(A.action.baseLat, A.action.baseLon)) if (!wxAcked.has(a.key)) out.push({ k: 'wx', id: a.key, col: a.k === 'gust' || a.k === 'dron' || a.k === 'cape' ? 'var(--sos)' : 'var(--warn)', t: `Pogoda: ${esc(a.b)}`, b: esc(a.t), wx: a.key });
+  for (const a of adsbAlerts()) { const key = a.k + ':' + (a.lvl ?? 'd'); if (!adsbAcked.has(key)) out.push({ k: 'adsb', id: a.k, col: a.lvl >= 3 || a.lvl == null ? 'var(--sos)' : 'var(--warn)', t: `Samolot blisko drona ${esc(extName(a.by))}`, b: `${esc(a.cs || a.icao || 'ADS-B')}${a.dist != null ? ' · ' + (a.dist / 1000).toFixed(1).replace('.', ',') + ' km' : ''}${a.ralt != null ? ' · ' + (a.ralt > 0 ? '+' : '') + Math.round(a.ralt) + ' m' : ''}${a.lvl != null ? ' · AirSense: ' + ADSB_LVL[a.lvl] : ''}`, show: at(a.lat, a.lon), ad: key }); }
   for (const q of A.permAsks) out.push({ k: 'perm', id: q.id, col: 'var(--warn)', t: `${esc(label(q.id))} prosi o uprawnienie`, b: esc(PERM_LABEL[q.bit] || ''), perm: q.id + ':' + q.bit });
   return out.sort((a, b) => (ATT_PRI[a.k] ?? 9) - (ATT_PRI[b.k] ?? 9));
 }
@@ -2417,7 +2438,7 @@ function attnHtml(compact = false) {
     x.draft ? btn('Zatwierdź', `data-dfok="${x.draft}"`, true) + btn('Popraw', `data-dfed="${x.draft}"`) + btn('Odrzuć', `data-dfno="${x.draft}"`) : '',
     x.perm ? btn('Nadaj', `data-pmok="${x.perm}"`, true) + btn('Odmów', `data-pmno="${x.perm}"`) : '',
     x.show ? btn('Pokaż', `data-attshow="${x.show}"`, x.call == null && x.back == null && x.warnTo == null && !x.draft) : '',
-    x.wx ? btn('Pogoda', 'data-wxgo="1"') + btn('Wiem', `data-wxack="${x.wx}"`) : x.wt ? btn('Wiem', `data-wtack="${x.wt}"`) : x.k !== 'sos' && !x.draft && !x.perm ? btn('Wiem', `data-alack="${x.k}:${x.id}"`) : '',
+    x.wx ? btn('Pogoda', 'data-wxgo="1"') + btn('Wiem', `data-wxack="${x.wx}"`) : x.ad ? btn('Wiem', `data-adack="${x.ad}"`) : x.wt ? btn('Wiem', `data-wtack="${x.wt}"`) : x.k !== 'sos' && !x.draft && !x.perm ? btn('Wiem', `data-alack="${x.k}:${x.id}"`) : '',
   ].join('')}</div></div>`).join('');
 }
 const apelTxt = (list) => (A.apel ? `Ostatni apel ${hhmm(A.apel.at)} · ${A.apel.replies.size}/${list.filter((m) => m.heard).length} odpowiedzi` : 'Apel: jeszcze nie było');
@@ -3338,6 +3359,13 @@ setInterval(wxSync, 700);
 /* BSP: dane z IndexedDB, zapis lotów z telemetrii, odświeżanie panelu */
 initBsp();
 setSectorOf((d) => { const s = droneSector(d); return s ? secName(s.no) : null; });
+let plugBeep = 0;
+plug.on('change', () => {
+  if (!me.isCmd || !map) return;
+  if (dtab === 'bsp') bspUi();
+  if (adsbAlerts().some((a) => !adsbAcked.has(a.k + ':' + (a.lvl ?? 'd'))) && Date.now() - plugBeep > 60e3) { plugBeep = Date.now(); beep(2); toast('Samolot blisko drona — zobacz „Wymaga uwagi”', 6000); }
+  updateMap();
+});
 bspEv.on('change', () => { if (me.isCmd && dtab === 'bsp') { bspUi(); updateMap(); } });
 setInterval(() => { if (me.isCmd && dtab === 'bsp' && BU.tab === 'mapa') bspUi(); }, 3000);
 /* prognoza w tle dla „Wymaga uwagi” — dowódca w akcji, co 10 min sprawdza (pobiera, gdy starsza niż 3 h albo akcja w innym miejscu) */
@@ -3373,8 +3401,21 @@ function bspMapa() {
       + (ac && !ac.dock && A.action ? `<div class="row" style="gap:6px;margin:0 0 8px 6px"><span class="t12 muted">Pilot</span><select data-bpil="${ac.id}" style="flex:1">${pilotOpts(pil, pid)}</select></div>` : '');
   }).join('')}</div>` : `<div class="t13 muted">Nic nie leci. ${DR.state === 'on' ? 'Odbiornik Remote ID działa.' : 'Odbiornik Remote ID rozłączony.'}</div>`}
     ${DR.state === 'on' ? '<button class="btn small" id="bDrOff">Rozłącz odbiornik Remote ID</button>' : `<div class="row">${droneUsbOk() ? '<button class="btn small grow" id="bDrUsb">Odbiornik Remote ID przez USB</button>' : ''}${droneBleOk() ? '<button class="btn small grow" id="bDrBle">… przez Bluetooth</button>' : ''}</div>`}
-    <div class="t12 muted">Lot zapisuje się sam: drony DJI z serwera bazy (pełna telemetria) i drony z floty widoczne w Remote ID (numer seryjny w karcie BSP). Obraz z kamery: okno nad mapą — prawdziwe wideo po uruchomieniu serwera bazy.</div>
+    <div class="t12 muted">Lot zapisuje się sam: drony DJI z wtyczki Pilot 2 albo serwera bazy (pełna telemetria) i drony z floty widoczne w Remote ID (numer seryjny w karcie BSP). Obraz z kamery: okno nad mapą — prawdziwe wideo po uruchomieniu serwera bazy.</div>
+    ${bspPlugHtml()}
     <div class="sec">Przed następną akcją</div>${rdy.length ? `<div class="list">${rdy.map((t) => `<div class="ditem"><span class="t13">${esc(t)}</span></div>`).join('')}</div>` : `<div class="t13 muted">${BD.ac.size ? 'Wszystko gotowe.' : 'Brak dronów we flocie — dodaj je w karcie Flota.'}</div>`}`;
+}
+/* aparatury DJI z wtyczką MeSAR do Pilot 2: kod parowania, stan, dalmierz */
+function bspPlugHtml() {
+  const devs = plugDevs(), net = netOn();
+  return `<div class="sec">Aparatury DJI · wtyczka Pilot 2</div>
+    ${devs.length ? `<div class="list">${devs.map((d) => { const s = plugState(d.t), l = PL.laser.get(d.t);
+      return `<div class="ditem" style="flex-wrap:wrap;gap:6px"><span class="col" style="flex:1 1 100%"><b>${esc(d.n)}</b><span class="s">kod <code style="font-size:13px;letter-spacing:.5px">${fmtCode(d.t)}</code></span>
+        <span class="s ${s.st === 'on' ? 'ok' : s.st === 'old' ? 'warn' : 'muted'}">${esc(s.txt)}${s.tel && s.tel.rcbat != null ? ' · aparatura ' + Math.round(s.tel.rcbat) + '%' : ''}${s.tel && s.tel.v ? ' · wtyczka ' + esc(s.tel.v) : ''}</span>
+        ${l ? `<span class="s">dalmierz: ${l.lat.toFixed(5)}, ${l.lon.toFixed(5)}${l.dist != null ? ' · ' + Math.round(l.dist) + ' m' : ''} · ${shortAgo(Date.now() - l.at)}</span>` : ''}</span>
+        ${s.st === 'on' && s.tel && s.tel.lat != null ? `<button class="btn small" data-plgo="${d.t}">Pokaż</button>` : ''}${l ? `<button class="btn small" data-pllas="${d.t}">Cel → punkt</button>` : ''}<button class="btn small" data-pldel="${d.t}">Usuń</button></div>`; }).join('')}</div>` : ''}
+    <div class="row" style="gap:6px"><input id="plN" maxlength="30" placeholder="Nazwa, np. RC Plus 2 · BSP-1" style="flex:1"><button class="btn small acc" id="plAdd" ${net ? '' : 'disabled'}>Sparuj aparaturę</button></div>
+    <div class="t12 muted">${net ? '' : '<b class="warn">Potrzebny internet.</b> '}Pilot otwiera wtyczkę MeSAR w DJI Pilot 2 i wpisuje kod. Wtyczka wysyła przez LTE aparatury pozycję drona, punkt z dalmierza i samoloty z ADS-B. Klucz kanału grupy nie trafia do aparatury; dane leżą na serwerze jawnie 48 h, bez nazw.</div>`;
 }
 const pilotOpts = (pil, sel, extra = []) => `<option value="">— wybierz pilota —</option>${[...extra, ...pil].filter((p, i, a) => a.findIndex((x) => x.name === p.name) === i).map((p) => `<option value="${esc(JSON.stringify({ id: p.id, name: p.name }))}" ${sel && sel.name === p.name ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}`;
 
@@ -3495,6 +3536,10 @@ function bindBsp(el) {
   const q = (s) => el.querySelectorAll(s), on = (id, f) => { const b = $(id); if (b) b.onclick = f; };
   q('[data-btab]').forEach((b) => (b.onclick = () => { BU.tab = b.dataset.btab; store.set('bspTab', BU.tab); BU.pick = null; BU.edit = null; render(true); }));
   on('bDrUsb', () => act(async () => { await droneUsb(); bspUi(true); })); on('bDrBle', () => act(async () => { await droneBle(); bspUi(true); })); on('bDrOff', () => act(async () => { await disconnectDrones(); bspUi(true); }));
+  on('plAdd', () => act(async () => { const t = await plugAdd(($('plN') || {}).value || ''); toast('Kod dla wtyczki: ' + fmtCode(t), 8000); bspUi(true); }));
+  q('[data-pldel]').forEach((b) => (b.onclick = () => act(async () => { if (await askConfirm('Usunąć aparaturę? Wtyczka przestanie wysyłać dane.')) { await plugDel(b.dataset.pldel); bspUi(true); updateMap(); } })));
+  q('[data-plgo]').forEach((b) => (b.onclick = () => { const d = DR.list.get(plugMac(b.dataset.plgo)); if (d && map) map.setView([d.lat, d.lon], Math.max(map.getZoom(), 15)); }));
+  q('[data-pllas]').forEach((b) => (b.onclick = () => { const l = PL.laser.get(b.dataset.pllas); if (l && map) { map.setView([l.lat, l.lon], Math.max(map.getZoom(), 16)); pointSheet(null, { lat: l.lat, lon: l.lon }); } }));
   q('[data-bpil]').forEach((s) => (s.onchange = () => { setPilotFor(s.dataset.bpil, s.value ? JSON.parse(s.value) : null); }));
   // misja
   q('[data-bpat]').forEach((b) => (b.onclick = () => { setBspOpt({ pattern: b.dataset.bpat }); BU.pick = null; updateMap(); bspUi(true); }));
@@ -5217,6 +5262,7 @@ setInterval(() => { // zegar akcji i licznik SOS co sekundę, bez przebudowy ekr
 async function act(fn) { try { await fn(); } catch (e) { toast(e.message || String(e)); } }
 function bindPoints() { app.querySelectorAll('[data-ptedit]').forEach((b) => (b.onclick = () => { const p = A.points.get(+b.dataset.ptedit); if (!p) return; pointSheet(p.no); if (map) map.setView([p.lat, p.lon], Math.max(map.getZoom(), 16)); })); }
 function bindAlarm() {
+  app.querySelectorAll('[data-adack]').forEach((b) => (b.onclick = () => { adsbAcked.add(b.dataset.adack); render(true); }));
   app.querySelectorAll('[data-wxack]').forEach((b) => (b.onclick = () => { wxAcked.add(b.dataset.wxack); render(true); }));
   app.querySelectorAll('[data-wtack]').forEach((b) => (b.onclick = () => { wtAcked.add(b.dataset.wtack); if ($('alarmBar')) { $('alarmBar').innerHTML = alarmBar(); bindAlarm(); } }));
   app.querySelectorAll('[data-alack]').forEach((b) => (b.onclick = () => { const [k, id] = b.dataset.alack.split(':'); ackAlarm(k, +id); }));

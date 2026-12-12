@@ -29,7 +29,7 @@ Makieta zatwierdzona: `docs/makiety/wtyczka-pilot2/`. Decyzje 12.12:
 - Później: przez serwer bazy w sieci wozu (bez internetu), ten sam protokół.
 
 ## Etapy
-1. **Szkielet + dane do MeSAR**: projekt, budowanie w GitHub Actions (bez publikacji — APK tylko na prośbę), aktywacja, parowanie kodem,
+1. **Szkielet + dane do MeSAR** — ZROBIONE 12.12.2026 (kod się buduje w Actions; test na aparaturze czeka na App Key i sprzęt): projekt, budowanie w GitHub Actions (bez publikacji — APK tylko na prośbę), aktywacja, parowanie kodem,
    telemetria drona, dalmierz, ADS-B → pulpit dowódcy (dron na mapie BSP, samoloty ADS-B na mapie, ostrzeżenie w „Wymaga uwagi”).
 2. **Okno wtyczki**: zadanie od dowódcy z „Potwierdź zadanie”, „Znalezisko w celowniku” (okno z rodzajem, miniatura, kolejka bez łącza),
    SOS / pilne.
@@ -38,3 +38,12 @@ Makieta zatwierdzona: `docs/makiety/wtyczka-pilot2/`. Decyzje 12.12:
 5. **Obraz na żywo**: strumień z wtyczki do serwera bazy / MediaMTX (i przez LTE jeden dron w niższej jakości).
 
 Testy na aparaturze: tylko u użytkownika (DJI nie daje symulatora wtyczek bez sprzętu); każdy etap kończy się APK do wgrania przez USB (tryb dewelopera aparatury).
+
+## Etap 1 — jak to działa (12.12.2026)
+- Wtyczka: `plugin-pilot2/` (Kotlin; `App` → `Helper.install`, `Drone` — SDK w trybie REMOTE_PILOT i klucze MSDK, `LinkService` — wysyłanie w tle, `MainActivity` — stan i kod).
+  Klucze: `KeyAircraftLocation3D`, `KeyTakeoffLocationAltitude`, `KeyAircraftVelocity`, `KeyCompassHeading`, `KeyIsFlying`, `KeyGPSSatelliteCount`, `KeySerialNumber`, `KeyHomeLocation`,
+  `BatteryKey.KeyChargeRemainingInPercent`, `GimbalKey.KeyGimbalAttitude`, `CameraKey.KeyLaserMeasureInformation` (cel dalmierza), `FlightControllerKey.KeyAirSenseSystemInformation` (ADS-B).
+- Paczka `POST api.mesar.pl/plug`: `{t, tel:{lat,lon,h,agl,alt,spd,dir,vs,bat,gp,gy,sat,plat,plon,fly,model,sn,v}, laser:{lat,lon,alt,dist,at}, adsb:[{icao,lat,lon,alt,hd,lvl,dist,ralt}]}`;
+  `agl` = wysokość nad startem (przybliżenie), `plat/plon` = punkt startu. Co 2 s w locie, 10 s na ziemi; punkt dalmierza ponawiany do skutku.
+- Pulpit dowódcy: `app/www/js/plugin.js` (opis w docs/APLIKACJA.md, sekcja BSP).
+- Do sprawdzenia na sprzęcie: indeks kamery/gimbala M4T (`LEFT_OR_MAIN`), czy Pilot 2 udostępnia AirSense i dalmierz wtyczce, kierunek `yaw` gimbala (względem północy).
