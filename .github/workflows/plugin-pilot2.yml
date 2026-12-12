@@ -1,0 +1,49 @@
+# Wtyczka MeSAR do DJI Pilot 2 (plugin-pilot2/, Android, MSDK V5 w trybie REMOTE_PILOT).
+# Po każdej zmianie w plugin-pilot2/ tylko kompiluje (sprawdzenie, że kod się buduje) — bez pliku do pobrania.
+# APK do wgrania na aparaturę przez USB: Actions → „Wtyczka Pilot 2” → Run workflow → apk = true (tylko na prośbę Pawła).
+# App Key DJI (pakiet pl.mesar.pilot) z sekretu DJI_PLUGIN_KEY; bez niego APK się zbuduje, ale SDK DJI się nie aktywuje.
+name: Wtyczka Pilot 2
+
+on:
+  workflow_dispatch:
+    inputs:
+      apk:
+        description: 'Udostępnij APK do pobrania (wgranie na aparaturę)'
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: ['plugin-pilot2/**', '.github/workflows/plugin-pilot2.yml']
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.12'
+      - name: Android SDK
+        run: |
+          SDKM="$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin | sort -V | tail -1)/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - name: Budowanie
+        working-directory: plugin-pilot2
+        env:
+          DJI_PLUGIN_KEY: ${{ secrets.DJI_PLUGIN_KEY }}
+        run: |
+          [ -n "$DJI_PLUGIN_KEY" ] || echo "::warning::Brak sekretu DJI_PLUGIN_KEY — wtyczka się zbuduje, ale SDK DJI nie aktywuje się na aparaturze."
+          gradle --no-daemon :app:assembleDebug
+          mkdir -p ../out && cp app/build/outputs/apk/debug/app-debug.apk "../out/MeSAR-Pilot2-wtyczka.apk"
+          ls -la ../out
+      - if: ${{ github.event_name == 'workflow_dispatch' && inputs.apk }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: MeSAR-Pilot2-wtyczka-apk
+          path: out/MeSAR-Pilot2-wtyczka.apk
+          retention-days: 14

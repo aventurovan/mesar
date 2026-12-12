@@ -1,0 +1,12 @@
+<resources>
+    <!-- kolory MeSAR (tryb nocny): czerń + ostrzegawczy żółty -->
+    <color name="bg">#FF000000</color>
+    <color name="surf">#FF15181E</color>
+    <color name="bord">#FF2A2F38</color>
+    <color name="text">#FFF2F4F7</color>
+    <color name="muted">#FF9AA3AF</color>
+    <color name="acc">#FFFFD400</color>
+    <color name="ok">#FF22C55E</color>
+    <color name="warn">#FFF59E0B</color>
+    <color name="bad">#FFEF4444</color>
+</resources>

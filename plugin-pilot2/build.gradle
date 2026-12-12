@@ -1,0 +1,5 @@
+// Wtyczka MeSAR do DJI Pilot 2 — projekt Android (MSDK V5, tryb REMOTE_PILOT). Budowany w GitHub Actions (plugin-pilot2.yml).
+plugins {
+    id 'com.android.application' version '8.7.0' apply false
+    id 'org.jetbrains.kotlin.android' version '2.1.0' apply false
+}

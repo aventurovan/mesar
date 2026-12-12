@@ -1,0 +1,73 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+def msdk = '5.21.0'
+// App Key z DJI Developer Center (pakiet pl.mesar.pilot) — sekret GitHub DJI_PLUGIN_KEY; bez niego APK się zbuduje, ale wtyczka nie aktywuje SDK.
+def appKey = System.getenv('DJI_PLUGIN_KEY') ?: (project.findProperty('DJI_PLUGIN_KEY') ?: '')
+
+android {
+    namespace 'pl.mesar.pilot'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'pl.mesar.pilot'      // NIE ZMIENIAĆ: DJI Pilot traktuje pakiet jako identyfikator wtyczki, App Key jest do niego przypisany
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0'
+        ndk { abiFilters 'arm64-v8a' }      // aparatury DJI (RC Plus 2) — tylko arm64
+        manifestPlaceholders = [API_KEY: appKey]
+        buildConfigField 'String', 'MESAR_API', '"https://api.mesar.pl"'
+    }
+
+    // klucz testowy (instalacja lokalna przez USB, bez publikacji) — w repozytorium, żeby kolejne wersje instalowały się na starą
+    signingConfigs {
+        test {
+            storeFile file('../test.keystore')
+            storePassword 'mesar-test'
+            keyAlias 'mesar'
+            keyPassword 'mesar-test'
+        }
+    }
+    buildTypes {
+        debug { signingConfig signingConfigs.test }
+        release { minifyEnabled false; signingConfig signingConfigs.test }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = '17' }
+    buildFeatures { buildConfig true }
+
+    packagingOptions {
+        doNotStrip '*/*/*.so'               // biblioteki SDK DJI są zabezpieczone — nie wolno ich przycinać
+        jniLibs { useLegacyPackaging true }
+        pickFirst 'lib/arm64-v8a/libc++_shared.so'
+    }
+    lint { abortOnError false; checkReleaseBuilds false }
+}
+
+dependencies {
+    compileOnly "com.dji:dji-sdk-v5-aircraft-provided:$msdk"
+    implementation "com.dji:dji-sdk-v5-aircraft:$msdk"
+    runtimeOnly "com.dji:dji-sdk-v5-networkImp:$msdk"
+    // zależności, których SDK DJI potrzebuje w czasie działania
+    implementation 'com.google.code.gson:gson:2.9.1'
+    implementation 'io.reactivex.rxjava3:rxandroid:3.0.0'
+    implementation 'io.reactivex.rxjava3:rxkotlin:3.0.0'
+    runtimeOnly 'io.reactivex.rxjava2:rxjava:2.2.11'
+    implementation 'androidx.documentfile:documentfile:1.0.1'
+    implementation 'com.dji:wpmzsdk:1.0.5.2'
+    implementation 'androidx.room:room-runtime:2.4.1'
+    implementation 'androidx.room:room-rxjava3:2.4.1'
+    implementation 'net.zetetic:sqlcipher-android:4.11.0'
+    implementation 'org.aspectj:aspectjrt:1.9.6'
+    implementation 'com.iqiyi.xcrash:xcrash-android-lib:3.1.0'
+    implementation 'com.squareup.okhttp3:okhttp:3.14.9'
+    implementation 'androidx.appcompat:appcompat:1.3.1'
+    implementation 'androidx.core:core-ktx:1.3.2'
+}

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- tożsamość wtyczki dla DJI Pilot 2 (wszystkie pola wymagane) -->
+<plugin xmlns:dop="https://dji.com/open-pilot"
+    dop:id="pl.mesar.pilot"
+    dop:name="MeSAR"
+    dop:version="0.1.0"
+    dop:developer="GPR OSP Stare Bielsko"
+    dop:description="MeSAR: pozycja drona, dalmierz i ADS-B do pulpitu dowódcy akcji poszukiwawczej" />

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ikona MeSAR: strzałka nawigacji z łukami sygnału, pomarańczowa na ciemnym tle -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#FF22252B" android:pathData="M0,0h48v48h-48z" />
+    <path android:fillColor="#FFFF7A1A" android:pathData="M11,26 L33,18 L27,40 L24,30 Z" />
+    <path android:strokeColor="#FFFF7A1A" android:strokeWidth="2.2" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M30,8 A10,10 0 0 1 40,18" />
+    <path android:strokeColor="#FFFF7A1A" android:strokeWidth="2.2" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M30,12.5 A5.5,5.5 0 0 1 35.5,18" />
+</vector>
