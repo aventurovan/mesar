@@ -54,6 +54,7 @@ import { notify, N as NT, notifCfg, setNotifCfg, initNotify, askNotify, push as 
 import { car, C, setCarRpt, loadRepeaters, pingCar, startCarLink, snrClass, fmtDb, carRptPos } from './carlink.js';
 import { MK, kindCol, headingOf, teamSvg, pointSvg, TEAM_S, spread } from './symbols.js';
 import * as TER from './teren.js';
+import { initBsp, bsp as bspEv, B as BD, save as bspSave, remove as bspRemove, aircraft, batteries, flights, events, acMinutes, acCount, nextService, acState, fmtH, batCycles, batLast, batState, BAT_ST, readiness, actionKind, KIND_TXT, pilotsInAction, acForDrone, setSectorOf, setPilotFor, importLog, flightsCsv, SRC_TXT, planMission, waypoints, kmz, MODELS, modelOf, SVC } from './bsp.js';
 import { forestAt, forestFind, parseForestQuery, sectorForest, nrsShort } from './forest.js';
 import { pulpit, CATALOG, COLS as P_COLS, MIN_W as P_MIN_W, MAX_H as P_MAX_H, MAX_PULPITS, catOf as pCatOf, pulpits, current as curPulpit, selectPulpit, addPulpit, renamePulpit, removePulpit, resetPulpit, hasKind as pHasKind, addItem, removeItem, moveItem, shiftItem, resizeItem, setItemText } from './pulpit.js';
 import { rcfg, RC, RP as RPT, RPT_FIELDS, readCompanion, clockDrift, setName as rcSetName, setPosition as rcSetPos, setTxPower as rcSetTx, otherParams, setOther as rcSetOther, setVar as rcSetVar, sendAdvert as rcAdvert, syncClock as rcSyncClock, rebootCompanion, loginRpt, logoutRpt, readRpt, setRptField, rptCmd, rebootRpt, cliBlocked } from './radiocfg.js';
@@ -380,7 +381,7 @@ function holdButton(el, ms, fn) {
 /* ---------- nawigacja ---------- */
 const TABS_R = [['mapa', 'Mapa', IC.map], ['meldunki', 'Meldunki', IC.msg], ['wiad', 'Wiadomości', IC.inbox], ['punkt', 'Punkty', IC.pin], ['start', 'Menu', IC.menu]];
 /* jedna mapa: Ludzie, Sektory, Tropy, Pokrycie i Dziennik to tryby tej samej strony (listwa z lewej), nie osobne zakładki */
-const MAPTABS = ['mapa', 'sektory', 'znaleziska', 'pokrycie', 'cele', 'teren', 'pogoda'];
+const MAPTABS = ['mapa', 'sektory', 'znaleziska', 'pokrycie', 'cele', 'bsp', 'teren', 'pogoda'];
 const DTABS = [['pulpit', 'Pulpit'], ['akcje', 'Akcje'], ['wywiad', 'Wywiad'], ['@mapa', 'Mapa'], ['dziennik', 'Dziennik'], ['zespoly', 'Zespoły'], ['zadania', 'Zadania'], ['lacznosc', 'Łączność'], ['warunki', 'Warunki']];
 /** współrzędne w formacie wybranym w Ustawieniach (DD / DMS / UTM / MGRS) */
 const ll = (lat, lon) => fmtLL(lat, lon, store.get('coordFmt', 'dd'));
@@ -522,6 +523,7 @@ function ensureMap(el) {
     else if (measPts && oneMap()) { measPts.push({ lat: e.latlng.lat, lon: e.latlng.lng }); updateMap(); renderMeas(); }
     else if (celAdd && me.isCmd && dtab === 'cele') { const own = store.get('celeOwn', []); const o = { id: 'own' + Date.now().toString(36), name: 'Cel ' + (own.length + 1), lat: e.latlng.lat, lon: e.latlng.lng }; store.set('celeOwn', [...own, o].slice(-20)); celAdd = false; celAddUi(); pickCel({ type: 'own', ...o }); }
     else if (me.isCmd && dtab === 'teren' && TR.pick) terPick(e.latlng);
+    else if (me.isCmd && dtab === 'bsp' && BU.pick) bspPick(e.latlng);
     else if (me.isCmd && dtab === 'pogoda') wxMeteo(e.latlng.lat, e.latlng.lng, `${e.latlng.lat.toFixed(3)} N ${e.latlng.lng.toFixed(3)} E`);
     else if (areaPts && areaPts.length < 20) { areaPts.push(snapLL(e.latlng)); splitPrev = null; updateMap(); renderSide(); }
     else if (linePts && linePts.length < 40) { linePts.push(snapLL(e.latlng)); updateMap(); renderSide(); }
@@ -1357,6 +1359,7 @@ function updateMap() {
     zDraw.forEach((p, i) => L.marker([p.lat, p.lon], { draggable: true, keyboard: false, icon: L.divIcon({ className: '', html: `<div class="zpt" style="background:${c}">${i + 1}</div>`, iconSize: [30, 30], iconAnchor: [15, 15] }) })
       .on('dragend', (e) => { const ll = e.target.getLatLng(); if (zDraw && zDraw[i]) { zDraw[i] = { lat: ll.lat, lon: ll.lng }; updateMap(); zDrawBar(); } }).on('click', (e) => L.DomEvent.stop(e)).addTo(layers));
   }
+  if (me.isCmd && dtab === 'bsp') drawBsp();
   if (me.isCmd && A.drafts.length) for (const d of A.drafts.filter((x) => x.key !== zDrawDraft)) L.polygon(d.points.map((p) => [p.lat, p.lon]), { color: '#ff9f1a', weight: 3, dashArray: '8 6', fillColor: '#ff9f1a', fillOpacity: 0.1, interactive: false }).addTo(layers).bindTooltip(`Projekt: ${esc(label(d.from))}`, { permanent: true, direction: 'center', className: 'seclab' });
   if (areaPts && areaPts.length) {   // obszar do automatycznego podziału i podgląd sektorów z czasem pracy
     const c = cssv('--text');
@@ -1973,7 +1976,7 @@ function hdrChips() {
   return `${sf9}${dchip}${noise}${inet}${radio}`;
 }
 const RIC = { cel: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>', hide: '<path d="M14 6l-6 6 6 6"/>', show: '<path d="M10 6l6 6-6 6"/>', sek: '<path d="M4 7l8-3 8 4-2 10-9 2z"/>', trop: '<path d="M4 19c4-1 3-6 7-7s4-6 9-7"/><circle cx="4" cy="19" r="1.5"/><circle cx="20" cy="5" r="1.5"/>', pok: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 14l6-6M9 20 20 9M4 20l3-3"/>', lud: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14c2 0 4 1.5 4 4"/>', log: '<path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/>' };
-const RAIL = [['mapa', 'Zespoły', RIC.lud], ['sektory', 'Sektory', RIC.sek], ['znaleziska', 'Tropy', RIC.trop], ['pokrycie', 'Pokrycie', RIC.pok], ['cele', 'Cele', RIC.cel], ['teren', 'Teren', '<path d="M3 19l6-10 4 6 3-4 5 8z"/>'], ['pogoda', 'Pogoda', '<path d="M7 18h10a4 4 0 0 0 0-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 18z"/>']];
+const RAIL = [['mapa', 'Zespoły', RIC.lud], ['sektory', 'Sektory', RIC.sek], ['znaleziska', 'Tropy', RIC.trop], ['pokrycie', 'Pokrycie', RIC.pok], ['cele', 'Cele', RIC.cel], ['bsp', 'BSP', '<path d="M12 10v4M8 12h8M5 7a2 2 0 1 0 0 .1M19 7a2 2 0 1 0 0 .1M5 17a2 2 0 1 0 0 .1M19 17a2 2 0 1 0 0 .1M7 8.5l3 2.5M17 8.5l-3 2.5M7 15.5l3-2.5M17 15.5l-3-2.5"/>'], ['teren', 'Teren', '<path d="M3 19l6-10 4 6 3-4 5 8z"/>'], ['pogoda', 'Pogoda', '<path d="M7 18h10a4 4 0 0 0 0-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 18z"/>']];
 const railN = (k) => (k === 'dziennik' ? logUnacked() : k === 'znaleziska' ? clues().length : k === 'sektory' ? A.sectors.size : 0);
 const rail = () => `<nav class="rail" aria-label="Tryby mapy">${RAIL.map(([k, n, ic]) => `<button data-go="${k}" class="${dtab === k ? 'on' : ''}">${svg(ic)}<span>${n}</span><span class="badge q ${railN(k) ? '' : 'hidden'}" data-railb="${k}">${railN(k)}</span></button>`).join('')}</nav>`;
 const panelHid = () => store.get('panelHid', false);
@@ -3332,9 +3335,275 @@ function wxSync() {
   } else if (wxActive()) wxDetach();
 }
 setInterval(wxSync, 700);
+/* BSP: dane z IndexedDB, zapis lotów z telemetrii, odświeżanie panelu */
+initBsp();
+setSectorOf((d) => { const s = droneSector(d); return s ? secName(s.no) : null; });
+bspEv.on('change', () => { if (me.isCmd && dtab === 'bsp') { bspUi(); updateMap(); } });
+setInterval(() => { if (me.isCmd && dtab === 'bsp' && BU.tab === 'mapa') bspUi(); }, 3000);
 /* prognoza w tle dla „Wymaga uwagi” — dowódca w akcji, co 10 min sprawdza (pobiera, gdy starsza niż 3 h albo akcja w innym miejscu) */
 function wxBg() { if (me.isCmd && A.action && !wxActive() && navigator.onLine !== false) wxEnsure(false, [A.action.baseLat, A.action.baseLon]).catch(() => {}); }
 setInterval(wxBg, 10 * 60e3); setTimeout(wxBg, 15e3);
+/* ---------- BSP (drony grupy) — panel boczny mapy dowódcy: Na mapie · Misja · Loty · Flota (bsp.js, 12.12.2026) ---------- */
+const BU = { tab: store.get('bspTab', 'mapa'), sel: null, selAc: null, filt: 'all', pick: null, line: [], center: null, plan: null, edit: null, busy: '' };
+const bspOpt = () => ({ pattern: 'pasy', cam: 'ir', agl: 60, overlap: 20, speed: 6, radius: 300, drones: [], sec: 0, ...store.get('bspPlan', {}) });
+const setBspOpt = (o) => { store.set('bspPlan', { ...bspOpt(), ...o }); BU.plan = null; };
+const BSP_COL = ['#ffd400', '#38bdf8', '#f472b6', '#a3e635'];
+const bspWide = () => BU.tab === 'loty' || BU.tab === 'flota';
+const kmS = (m) => ((m || 0) / 1000).toFixed(1).replace('.', ',') + ' km';
+const dmy = (t) => new Date(t).toLocaleDateString('pl-PL', { day: '2-digit', month: '2-digit' });
+const dlBlob = (name, blob) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.bspRemove(); }, 1500); };
+function scrBsp() {
+  return `${dHeader()}<div class="${onemapCls()}">${rail()}
+    <div class="dcol r pl bspcol ${bspWide() ? 'wide' : ''}" id="bside">${bspHtml()}</div>
+    <div class="dmap"><div id="map" class="map"></div>${mapTools()}${layersBtn()}<div id="bspCard" class="bspcard hidden"></div></div></div>`;
+}
+const bspTabs = () => `<div class="row bsptabs">${[['mapa', 'Na mapie'], ['misja', 'Misja'], ['loty', 'Loty'], ['flota', 'Flota']].map(([k, n]) => `<button class="chipsel ${BU.tab === k ? 'on' : ''}" data-btab="${k}">${n}</button>`).join('')}<span class="grow"></span><span class="t12 muted" title="${esc(BD.sync.err || '')}">${BD.sync.err ? '⚠ serwer: ' + esc(BD.sync.err).slice(0, 40) : BD.sync.at ? 'zsynchronizowano ' + hhmm(BD.sync.at) : apiReady() ? 'synchronizacja…' : 'zapis w tym komputerze'}</span></div>`;
+function bspHtml() {
+  if (!BD.ready) return bspTabs() + '<div class="t13 muted">Wczytuję…</div>';
+  return bspTabs() + ({ mapa: bspMapa, misja: bspMisja, loty: bspLoty, flota: bspFlota }[BU.tab] || bspMapa)();
+}
+
+/* --- Na mapie: drony w powietrzu, nagrywanie lotów, pilot, gotowość --- */
+function bspMapa() {
+  const l = activeDrones(60e3), pil = pilotsInAction();
+  const rdy = readiness();
+  return `<div class="sec">W powietrzu · ${l.length}</div>${l.length ? `<div class="list">${l.map((d) => {
+    const ac = acForDrone(d), L = BD.live.get(d.mac), pid = ac && (BD.pilotFor || {})[ac.id];
+    return droneItem(d) + (L ? `<div class="t12" style="margin:-4px 0 4px 6px;color:var(--acc)">● zapis lotu · ${fmtMin((Date.now() - L.start) / 60e3)} · ${esc(ac ? ac.name : 'dron spoza floty')}${L.sectors.length ? ' · ' + L.sectors.join(', ') : ''}</div>` : '')
+      + (ac && !ac.dock && A.action ? `<div class="row" style="gap:6px;margin:0 0 8px 6px"><span class="t12 muted">Pilot</span><select data-bpil="${ac.id}" style="flex:1">${pilotOpts(pil, pid)}</select></div>` : '');
+  }).join('')}</div>` : `<div class="t13 muted">Nic nie leci. ${DR.state === 'on' ? 'Odbiornik Remote ID działa.' : 'Odbiornik Remote ID rozłączony.'}</div>`}
+    ${DR.state === 'on' ? '<button class="btn small" id="bDrOff">Rozłącz odbiornik Remote ID</button>' : `<div class="row">${droneUsbOk() ? '<button class="btn small grow" id="bDrUsb">Odbiornik Remote ID przez USB</button>' : ''}${droneBleOk() ? '<button class="btn small grow" id="bDrBle">… przez Bluetooth</button>' : ''}</div>`}
+    <div class="t12 muted">Lot zapisuje się sam: drony DJI z serwera bazy (pełna telemetria) i drony z floty widoczne w Remote ID (numer seryjny w karcie BSP). Obraz z kamery: okno nad mapą — prawdziwe wideo po uruchomieniu serwera bazy.</div>
+    <div class="sec">Przed następną akcją</div>${rdy.length ? `<div class="list">${rdy.map((t) => `<div class="ditem"><span class="t13">${esc(t)}</span></div>`).join('')}</div>` : `<div class="t13 muted">${BD.ac.size ? 'Wszystko gotowe.' : 'Brak dronów we flocie — dodaj je w karcie Flota.'}</div>`}`;
+}
+const pilotOpts = (pil, sel, extra = []) => `<option value="">— wybierz pilota —</option>${[...extra, ...pil].filter((p, i, a) => a.findIndex((x) => x.name === p.name) === i).map((p) => `<option value="${esc(JSON.stringify({ id: p.id, name: p.name }))}" ${sel && sel.name === p.name ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}`;
+
+/* --- Misja: z sektora albo od punktu / wzdłuż linii --- */
+function bspMisja() {
+  const o = bspOpt(), secs = [...A.sectors.values()], fleet = aircraft().filter((a) => !a.off), pil = pilotsInAction();
+  const sec = A.sectors.get(o.sec) || A.sectors.get(selSector) || secs[0];
+  const needSec = o.pattern === 'pasy' || o.pattern === 'obwod';
+  const plan = BU.plan, wx = A.action ? wxSoon(A.action.baseLat, A.action.baseLon, 2 * 3600e3).filter((a) => a.k === 'gust' || a.k === 'dron' || a.k === 'cape') : [];
+  const sel = o.drones.filter((d) => BD.ac.has(d.acId));
+  return `<div class="sec">Wzór przeszukania</div>
+    <div class="row" style="flex-wrap:wrap;gap:6px">${[['pasy', 'Pasy równoległe'], ['kwadrat', 'Kwadrat od punktu'], ['linia', 'Wzdłuż linii'], ['obwod', 'Obwód sektora']].map(([k, n]) => `<button class="chipsel ${o.pattern === k ? 'on' : ''}" data-bpat="${k}">${n}</button>`).join('')}</div>
+    ${needSec ? (secs.length ? `<div class="row" style="gap:6px"><span class="t13 muted">Sektor</span><select id="bSec" style="flex:1">${secs.map((s) => `<option value="${s.no}" ${sec && s.no === sec.no ? 'selected' : ''}>${esc(secName(s.no))} · ${fmtArea(areaHa(s.points))}</option>`).join('')}</select></div>` : '<div class="t13 muted">Brak sektorów — narysuj sektor na mapie.</div>')
+      : o.pattern === 'kwadrat' ? `<div class="row" style="gap:6px;align-items:center"><button class="btn small ${BU.pick === 'center' ? 'on' : ''}" id="bPickC">${BU.pick === 'center' ? 'Dotknij mapy…' : BU.center ? 'Punkt wybrany — zmień' : 'Wskaż punkt na mapie'}</button>${wyw.lkp ? '<button class="btn small" id="bLkp">Od LKP</button>' : ''}<span class="t12 muted">promień</span><input id="bRad" type="number" min="50" max="2000" step="50" value="${o.radius}" style="width:80px"> m</div>`
+      : `<div class="row" style="gap:6px"><button class="btn small ${BU.pick === 'line' ? 'on' : ''}" id="bPickL">${BU.pick === 'line' ? `Dotykaj mapy… ${BU.line.length} pkt — gotowe` : BU.line.length ? `Linia: ${BU.line.length} pkt — rysuj od nowa` : 'Narysuj linię (potok, droga)'}</button></div>`}
+    <div class="sec">BSP ${o.pattern === 'kwadrat' ? '(jeden)' : '(1–' + Math.min(4, fleet.length || 1) + ')'}</div>
+    ${fleet.length ? `<div class="list">${fleet.map((a) => { const on = sel.find((d) => d.acId === a.id), s = acState(a); return `<div class="ditem" style="flex-wrap:wrap;gap:6px"><label class="row" style="gap:8px;flex:1;cursor:pointer"><input type="checkbox" data-bdr="${a.id}" ${on ? 'checked' : ''}><span class="col"><b>${esc(a.name)} · ${esc(modelOf(a).name)}</b><span class="s ${s.st !== 'ok' ? 'warn' : ''}">${esc(s.txt)}</span></span></label>${on && !a.dock ? `<select data-bmpil="${a.id}" style="width:100%">${pilotOpts(pil, on.pilot)}</select>` : ''}</div>`; }).join('')}</div>` : '<div class="t13 muted">Flota jest pusta — dodaj drony w karcie Flota.</div>'}
+    ${pil.length || !A.action ? '' : '<div class="t12 muted">Pilota wybierasz z osób w akcji, które mają MeSAR — nikt jeszcze nie dołączył.</div>'}
+    <div class="sec">Kamera i lot <span class="t12 muted" style="margin-left:auto">wysokość nad terenem z NMT</span></div>
+    <div class="row" style="gap:6px">${[['ir', 'Termowizja'], ['wide', 'Szeroki']].map(([k, n]) => `<button class="chipsel ${o.cam === k ? 'on' : ''}" data-bcam="${k}">${n}</button>`).join('')}</div>
+    <div class="row bspnum"><label>Nad terenem<input id="bAgl" type="number" min="20" max="120" value="${o.agl}"> m</label><label>Zakładka<input id="bOv" type="number" min="0" max="60" value="${o.overlap}"> %</label><label>Prędkość<input id="bSpd" type="number" min="2" max="15" value="${o.speed}"> m/s</label></div>
+    <button class="btn acc small" id="bPlan" ${sel.length && (needSec ? sec : o.pattern === 'kwadrat' ? BU.center : BU.line.length > 1) ? '' : 'disabled'}>Wyznacz trasy</button>
+    ${plan ? `<div class="sec">Wynik · kadr ${Math.round(plan.w)} m, odstęp pasów ${Math.round(plan.sp)} m</div><div class="list">${plan.parts.map((p, i) => { const a = BD.ac.get(p.acId) || {}; return `<div class="ditem" style="flex-wrap:wrap"><span class="sq" style="background:${BSP_COL[i % 4]}"></span><span class="col" style="flex:1"><b>${esc(a.name || 'BSP')}</b><span class="s">${kmS(p.len)} · ${fmtMin(p.min)} · ${p.batPct > 95 ? `<b class="warn">bateria ${p.batPct}% — podziel albo skróć</b>` : 'bateria ok. ' + p.batPct + '%'}</span></span><button class="btn small" data-bkmz="${i}">${BU.busy === 'kmz' + i ? 'Liczę…' : 'KMZ dla Pilot 2'}</button></div>`; }).join('')}</div>
+      ${wx.length ? wx.map((a) => `<div class="t13 warn">⚠ ${esc(a.b)} ${esc(a.t)}</div>`).join('') : '<div class="t12 muted">Pogoda na 2 h bez ostrzeżeń dla drona.</div>'}
+      <div class="row" style="gap:6px"><button class="btn small grow" disabled title="Potrzebny serwer bazy (DJI Cloud API)">Wyślij do Docka 3</button><button class="btn small grow" disabled title="Potrzebny serwer bazy (DJI Cloud API)">Wyślij do Pilot 2</button></div>
+      <div class="t12 muted">Wysyłanie prosto do Docka 3 i Pilot 2 ruszy z serwerem bazy. Dziś: plik KMZ → pendrive → Pilot 2 (Trasa → Importuj). Wysokości liczone od punktu startu ${A.action ? '(baza akcji)' : ''} — startuj z miejsca, które wybrałeś; pierwszy lot obserwuj. Kadr i czas są przybliżone.</div>` : ''}`;
+}
+
+/* --- Loty: książka lotów --- */
+function bspFlFilter(f) {
+  if (BU.filt === 'all') return true;
+  if (BU.filt === 'this') return f.action && A.action && f.action.id === A.action.id;
+  if (BU.filt === 'todo') return !f.action || (!f.pilot && !f.dock);
+  return f.action && f.action.k === BU.filt;
+}
+function bspLoty() {
+  const all = flights(), y0 = new Date(new Date().getFullYear(), 0, 1).getTime(), yr = all.filter((f) => f.start >= y0), ak = yr.filter((f) => f.action && f.action.k === 'ak');
+  const todo = all.filter((f) => !f.action || (!f.pilot && !f.dock)).length, l = all.filter(bspFlFilter).slice(0, 300);
+  return `<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn small" id="bImp">${BU.busy === 'imp' ? 'Wczytuję logi…' : 'Wgraj logi z aparatury'}</button><input type="file" id="bImpF" accept=".txt" multiple hidden><button class="btn small" id="bAddFl">Dodaj lot ręcznie</button><button class="btn small acc" id="bCsv" ${all.length ? '' : 'disabled'}>Eksport CSV</button></div>
+    <div class="row bspstats"><div>Loty w ${new Date().getFullYear()}<b>${yr.length}</b></div><div>Nalot<b>${fmtH(yr.reduce((s, f) => s + (f.dur || 0) / 60, 0))}</b></div><div>W akcjach<b>${ak.length} · ${fmtH(ak.reduce((s, f) => s + (f.dur || 0) / 60, 0))}</b></div><div>Do uzupełnienia<b class="${todo ? 'warn' : ''}">${todo}</b></div></div>
+    <div class="row" style="gap:6px;flex-wrap:wrap">${[['all', 'Wszystkie'], ['this', 'Ta akcja'], ['ak', 'Akcje'], ['cw', 'Ćwiczenia'], ['sz', 'Szkolenia'], ['todo', 'Do uzupełnienia']].map(([k, n]) => `<button class="chipsel ${BU.filt === k ? 'on' : ''}" data-bfilt="${k}">${n}</button>`).join('')}</div>
+    ${l.length ? `<div style="overflow:auto"><table class="tbl bsptbl"><tr><th>Data</th><th>Start – lądow.</th><th>BSP</th><th>Pilot</th><th>Akcja · cel</th><th>Czas</th><th>Maks. AGL</th><th>Trasa</th><th>Baterie</th><th>Źródło</th></tr>
+      ${l.map((f) => `<tr class="${BU.sel === f.id ? 'sel' : ''}" data-bfl="${f.id}"><td>${dmy(f.start)}</td><td>${hhmm(f.start)}${f.end ? ' – ' + hhmm(f.end) : ''}</td><td>${esc(f.acName || '?')}</td><td>${f.pilot ? esc(f.pilot.name) : f.dock ? '— (Dock 3)' : '<span class="warn">wybierz</span>'}</td><td>${f.action ? `<span class="btag ${f.action.k}">${KIND_TXT[f.action.k]}</span> ${esc(f.action.name)}${(f.sectors || []).length ? ' · ' + esc(f.sectors.join(', ')) : ''}` : '<span class="warn">przypisz do akcji</span>'}</td><td>${fmtMin((f.dur || 0) / 60)}</td><td>${f.maxAgl ? f.maxAgl + ' m' : '—'}</td><td>${f.dist ? kmS(f.dist) : '—'}</td><td>${(f.bats || []).map((b) => `${esc(b.id ? (BD.bat.get(b.id) || {}).name || '?' : '?')} ${b.from != null ? b.from + '→' + (b.to ?? '?') + '%' : ''}`).join(', ') || '—'}</td><td class="t12 muted">${esc(SRC_TXT[f.src] || f.src)}</td></tr>`).join('')}</table></div>`
+      : `<div class="t13 muted">${all.length ? 'Brak lotów w tym widoku.' : 'Książka lotów jest pusta. Loty zapiszą się same, gdy dron z floty poleci (telemetria z serwera bazy albo Remote ID), albo wgraj logi FlightRecord z Pilot 2.'}</div>`}
+    <div class="t12 muted">Logi: na aparaturze DJI (RC Plus / Smart Controller) folder DJI Pilot 2 → FlightRecord, pliki *.txt. Logi od wersji 13 są szyfrowane — trasę odczytamy z kluczem DJI na serwerze; bez niego lot wejdzie z samego nagłówka (czas, dystans, wysokość, numery seryjne).</div>`;
+}
+/* karta lotu nad mapą */
+function bspCardHtml() {
+  const f = BU.sel && BD.fl.get(BU.sel); if (!f) return '';
+  const inAct = A.action && f.action && f.action.id === A.action.id, pil = inAct ? pilotsInAction() : [];
+  const roster = Object.values(store.get('acctRoster', {}) || {}).filter((r) => r && r.name).map((r) => ({ id: r.netno, name: r.name }));
+  const acts = [...new Map(flights().filter((x) => x.action).map((x) => [x.action.id, x.action])).values()].slice(0, 20);
+  if (A.action && !acts.find((a) => a.id === A.action.id)) acts.unshift({ id: A.action.id, name: A.action.name || 'Akcja', at: A.action.startedAt, k: actionKind(A.action.name) });
+  return `<div class="row"><b>${esc(f.acName || 'Lot')} · ${dmy(f.start)} ${hhmm(f.start)}</b><span class="grow"></span><button class="ibtn sm" id="bCardX" aria-label="Zamknij">✕</button></div>
+    <div class="t12 muted">${esc(SRC_TXT[f.src] || f.src)}${f.sn ? ' · SN ' + esc(f.sn) : ''}${f.note ? ' · ' + esc(f.note) : ''}</div>
+    <table class="kv2"><tr><td>Czas · trasa</td><td>${fmtMin((f.dur || 0) / 60)} · ${kmS(f.dist)}</td></tr><tr><td>Maks. nad terenem</td><td>${f.maxAgl || '—'} m</td></tr><tr><td>Sektory</td><td>${esc((f.sectors || []).join(', ') || '—')}</td></tr></table>
+    <label class="t12 muted">Akcja</label><select id="bfAct">${['<option value="">— bez akcji —</option>', ...acts.map((a) => `<option value="${esc(a.id)}" ${f.action && f.action.id === a.id ? 'selected' : ''}>${esc(KIND_TXT[a.k] + ' · ' + a.name)}</option>`)].join('')}</select>
+    ${f.dock ? '' : `<label class="t12 muted">Pilot ${inAct ? '(osoby w akcji)' : '(konta grupy)'}</label><select id="bfPil">${pilotOpts(inAct ? pil : roster, f.pilot, f.pilot ? [f.pilot] : [])}</select>`}
+    <label class="t12 muted">Baterie</label>${(f.bats && f.bats.length ? f.bats : [{}]).map((b, i) => `<div class="row" style="gap:6px"><select data-bfbat="${i}" style="flex:1"><option value="">—</option>${batteries().filter((x) => !f.model || !x.model || x.model === f.model || (f.model === 'M4TD' && x.model === 'M4T')).map((x) => `<option value="${x.id}" ${b.id === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select><span class="t12 muted">${b.from != null ? b.from + '→' + (b.to ?? '?') + '%' : ''}</span></div>`).join('')}
+    <label class="t12 muted">Uwagi</label><input id="bfNote" maxlength="200" value="${esc(f.userNote || '')}">
+    <div class="row" style="gap:6px"><button class="btn small acc grow" id="bfSave">Zapisz</button><button class="btn small" id="bfDel">Usuń lot</button></div>`;
+}
+
+/* --- Flota: drony, baterie, rejestr --- */
+function bspFlota() {
+  const acs = aircraft(), sel = BD.ac.get(BU.selAc) || acs[0], e = BU.edit;
+  const acCard = (a) => { const s = acState(a), ns = nextService(a).find((x) => x.k === 'basic'); return `<button class="bspac ${sel && sel.id === a.id ? 'sel' : ''} ${s.st}" data-bac="${a.id}"><span class="row"><b>${esc(a.name)} · ${esc(modelOf(a).name)}</b><span class="grow"></span><span class="btag ${s.st}">${s.st === 'ok' ? 'GOTOWY' : s.st === 'soon' ? 'PRZEGLĄD WKRÓTCE' : s.st === 'due' ? 'PRZEGLĄD' : 'WYŁĄCZONY'}</span></span>
+      <span class="row bspg"><span>Nalot<b>${fmtH(acMinutes(a))}</b></span><span>Lotów<b>${acCount(a)}</b></span><span>Przegląd do<b>${new Date(ns.due).toLocaleDateString('pl-PL')}</b></span></span>
+      <span class="t12 muted">${esc(s.txt)}${a.sn ? ' · SN ' + esc(a.sn) : ''}</span></button>`; };
+  const svcRows = sel ? nextService(sel).map((x) => `<tr><td>${esc(x.n)}</td><td>co ${x.h} h lub ${x.mo} mies.</td><td>${new Date(x.last).toLocaleDateString('pl-PL')}</td><td class="${x.leftH <= 0 || x.leftD <= 0 ? 'warn' : ''}">${x.leftH <= 0 || x.leftD <= 0 ? 'teraz' : fmtH(x.leftH * 60) + ' lub ' + Math.round(x.leftD) + ' dni'}</td><td><button class="btn small" data-bsvc="${x.k}">Wykonany</button></td></tr>`).join('') : '';
+  return `<div class="bspflota"><div class="bspl">
+      <div class="row"><div class="sec">Statki powietrzne · ${acs.length}</div><span class="grow"></span><button class="btn small" id="bAddAc">Dodaj BSP</button></div>
+      ${e && e.kind === 'ac' ? bspAcForm(e) : ''}
+      ${acs.map(acCard).join('') || '<div class="t13 muted">Dodaj drony grupy: nazwa (np. BSP-1), model i numer seryjny — ten sam numer wysyła dron w Remote ID i w logach, po nim loty łączą się z dronem.</div>'}
+    </div><div class="bspr">
+      ${sel ? `<div class="row"><div class="sec">Przeglądy · ${esc(sel.name)} <span class="t12 muted">wg programu serwisowego DJI</span></div><span class="grow"></span><button class="btn small" data-bacedit="${sel.id}">Edytuj BSP</button></div>
+        <table class="tbl bsptbl"><tr><th>Przegląd</th><th>Norma</th><th>Ostatni</th><th>Zostało</th><th></th></tr>${svcRows}</table>` : ''}
+      <div class="row"><div class="sec">Baterie · ${BD.bat.size} <span class="t12 muted">cykle z lotów</span></div><span class="grow"></span><button class="btn small" id="bAddBat">Dodaj baterię</button></div>
+      ${e && e.kind === 'bat' ? bspBatForm(e) : ''}
+      ${BD.bat.size ? `<table class="tbl bsptbl"><tr><th>Bateria</th><th>Do</th><th>Cykle</th><th>Kondycja</th><th>Ostatni lot</th><th>Stan</th><th></th></tr>${batteries().map((b) => { const st = batState(b), lt = batLast(b); return `<tr><td><b>${esc(b.name)}</b>${b.pair ? ' <span class="t12 muted">para ' + esc(b.pair) + '</span>' : ''}</td><td>${esc((MODELS[b.model] || {}).name || '—')}</td><td>${batCycles(b)}</td><td>${b.health ? b.health + '%' : '—'}</td><td>${lt ? dmy(lt) : '—'}</td><td><span class="btag ${st}">${BAT_ST[st]}</span></td><td><button class="btn small" data-batedit="${b.id}">Edytuj</button></td></tr>`; }).join('')}</table>` : '<div class="t13 muted">Brak baterii. Kondycję (%) odczytasz w aparaturze albo stacji ładowania DJI; poniżej 75% podpowiadamy „tylko szkolenia”, poniżej 60% — wycofać.</div>'}
+      ${sel ? `<div class="row"><div class="sec">Rejestr zdarzeń i serwisu · ${esc(sel.name)}</div><span class="grow"></span><button class="btn small" id="bAddEv">Dodaj wpis</button></div>
+        ${e && e.kind === 'ev' ? `<div class="card"><div class="row" style="gap:6px">${[['serwis', 'Serwis'], ['zdarzenie', 'Zdarzenie w locie'], ['czesci', 'Wymiana części']].map(([k, n]) => `<button class="chipsel ${e.type === k ? 'on' : ''}" data-evt="${k}">${n}</button>`).join('')}</div><input id="bEvTxt" maxlength="300" placeholder="Opis, np. powrót awaryjny po utracie łącza, twarde lądowanie, wymiana śmigieł" value="${esc(e.text || '')}"><div class="row" style="gap:6px"><button class="btn small acc" id="bEvSave">Zapisz</button><button class="btn small" id="bEdX">Anuluj</button></div></div>` : ''}
+        <div class="list">${events(sel.id).map((v) => `<div class="ditem"><span class="col"><b>${esc({ serwis: 'Serwis', zdarzenie: 'Zdarzenie', czesci: 'Wymiana części' }[v.type] || v.type)}</b> <span class="t13">${esc(v.text)}</span><span class="s">${new Date(v.at).toLocaleDateString('pl-PL')}${v.by ? ' · ' + esc(v.by) : ''}</span></span></div>`).join('') || '<div class="t13 muted">Brak wpisów.</div>'}</div>` : ''}
+    </div></div>`;
+}
+function bspAcForm(e) {
+  const a = e.id ? BD.ac.get(e.id) || {} : {}, sv = a.svc || {};
+  return `<div class="card"><div class="sec">${e.id ? 'Edycja BSP' : 'Nowy BSP'}</div>
+    <div class="row bspnum"><label>Nazwa<input id="baName" maxlength="20" value="${esc(a.name || 'BSP-' + (BD.ac.size + 1))}"></label><label>Model<select id="baModel">${Object.entries(MODELS).map(([k, m]) => `<option value="${k}" ${a.model === k ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label></div>
+    <div class="row bspnum"><label>Nr seryjny<input id="baSn" maxlength="30" value="${esc(a.sn || '')}" placeholder="z aparatury / Remote ID"></label></div>
+    <div class="row bspnum"><label>Nalot przed MeSAR<input id="baMin" type="number" min="0" value="${Math.round((a.minutes0 || 0) / 60)}"> h</label><label>Lotów przed<input id="baFl" type="number" min="0" value="${a.flights0 || 0}"></label></div>
+    <div class="t12 muted">Progi przeglądów (domyślnie wg DJI): podstawowy ${SVC[0].h} h / ${SVC[0].mo} mies., śmigła ${modelOf(a.model ? a : { model: 'M4T' }).props.h} h / 12 mies. Zmienisz je poniżej.</div>
+    <div class="row bspnum"><label>Podstawowy co<input id="baBH" type="number" min="10" value="${sv.basicH ?? SVC[0].h}"> h</label><label>lub<input id="baBM" type="number" min="1" value="${sv.basicMo ?? SVC[0].mo}"> mies.</label></div>
+    <div class="row bspnum"><label>Śmigła co<input id="baPH" type="number" min="10" value="${sv.propsH ?? modelOf(a.model ? a : { model: 'M4T' }).props.h}"> h</label><label>lub<input id="baPM" type="number" min="1" value="${sv.propsMo ?? 12}"> mies.</label></div>
+    <label class="row" style="gap:8px"><input type="checkbox" id="baOff" ${a.off ? 'checked' : ''}> wyłączony z użytku</label>
+    <div class="row" style="gap:6px"><button class="btn small acc" id="baSave">Zapisz</button><button class="btn small" id="bEdX">Anuluj</button>${e.id ? '<button class="btn small" id="baDel">Usuń</button>' : ''}</div></div>`;
+}
+function bspBatForm(e) {
+  const b = e.id ? BD.bat.get(e.id) || {} : {};
+  return `<div class="card"><div class="sec">${e.id ? 'Edycja baterii' : 'Nowa bateria'}</div>
+    <div class="row bspnum"><label>Nazwa<input id="bbName" maxlength="20" value="${esc(b.name || '')}" placeholder="np. TB60 #1"></label><label>Do<select id="bbModel">${Object.entries(MODELS).map(([k, m]) => `<option value="${k}" ${b.model === k ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label></div>
+    <div class="row bspnum"><label>Nr seryjny<input id="bbSn" maxlength="30" value="${esc(b.sn || '')}"></label><label>Para (M300)<input id="bbPair" maxlength="20" value="${esc(b.pair || '')}"></label></div>
+    <div class="row bspnum"><label>Cykle przed MeSAR<input id="bbCyc" type="number" min="0" value="${b.cycles0 || 0}"></label><label>Kondycja<input id="bbHp" type="number" min="0" max="100" value="${b.health || ''}"> %</label></div>
+    <div class="row" style="gap:6px">${[['', 'Stan z kondycji'], ['ok', 'OK'], ['train', 'Tylko szkolenia'], ['off', 'Wycofana']].map(([k, n]) => `<button class="chipsel ${(b.state || '') === k ? 'on' : ''}" data-bbst="${k}">${n}</button>`).join('')}</div>
+    <div class="row" style="gap:6px"><button class="btn small acc" id="bbSave">Zapisz</button><button class="btn small" id="bEdX">Anuluj</button>${e.id ? '<button class="btn small" id="bbDel">Usuń</button>' : ''}</div></div>`;
+}
+
+function bspUi(force) {
+  const el = $('bside'); if (!el) return;
+  const wide = el.classList.contains('wide'); if (wide !== bspWide()) { render(true); return; }
+  const foc = document.activeElement && el.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
+  if (foc && !force) return;   // odświeżenie w tle nie przerywa pisania
+  el.innerHTML = bspHtml();
+  const card = $('bspCard'); if (card) { const h = BU.tab === 'loty' ? bspCardHtml() : ''; card.innerHTML = h; card.classList.toggle('hidden', !h); }
+  bindBsp(el); bindBspCard();
+}
+function bindBsp(el) {
+  const q = (s) => el.querySelectorAll(s), on = (id, f) => { const b = $(id); if (b) b.onclick = f; };
+  q('[data-btab]').forEach((b) => (b.onclick = () => { BU.tab = b.dataset.btab; store.set('bspTab', BU.tab); BU.pick = null; BU.edit = null; render(true); }));
+  on('bDrUsb', () => act(async () => { await droneUsb(); bspUi(true); })); on('bDrBle', () => act(async () => { await droneBle(); bspUi(true); })); on('bDrOff', () => act(async () => { await disconnectDrones(); bspUi(true); }));
+  q('[data-bpil]').forEach((s) => (s.onchange = () => { setPilotFor(s.dataset.bpil, s.value ? JSON.parse(s.value) : null); }));
+  // misja
+  q('[data-bpat]').forEach((b) => (b.onclick = () => { setBspOpt({ pattern: b.dataset.bpat }); BU.pick = null; updateMap(); bspUi(true); }));
+  q('[data-bcam]').forEach((b) => (b.onclick = () => { setBspOpt({ cam: b.dataset.bcam }); updateMap(); bspUi(true); }));
+  if ($('bSec')) $('bSec').onchange = (e) => { setBspOpt({ sec: +e.target.value }); updateMap(); bspUi(true); };
+  for (const [id, k] of [['bAgl', 'agl'], ['bOv', 'overlap'], ['bSpd', 'speed'], ['bRad', 'radius']]) if ($(id)) $(id).onchange = (e) => { setBspOpt({ [k]: Math.max(+e.target.min || 0, Math.min(+e.target.max || 1e5, +e.target.value || 0)) }); updateMap(); $(id).blur(); bspUi(true); };
+  q('[data-bdr]').forEach((c) => (c.onchange = () => { const o = bspOpt(), a = BD.ac.get(c.dataset.bdr); let d = o.drones.filter((x) => BD.ac.has(x.acId) && x.acId !== a.id); if (c.checked) d = (o.pattern === 'kwadrat' ? [] : d).concat([{ acId: a.id, model: a.model }]).slice(0, 4); setBspOpt({ drones: d }); updateMap(); bspUi(true); }));
+  q('[data-bmpil]').forEach((s) => (s.onchange = () => { const o = bspOpt(), p = s.value ? JSON.parse(s.value) : null; setBspOpt({ drones: o.drones.map((d) => (d.acId === s.dataset.bmpil ? { ...d, pilot: p } : d)) }); setPilotFor(s.dataset.bmpil, p); }));
+  on('bPickC', () => { BU.pick = BU.pick === 'center' ? null : 'center'; bspUi(true); });
+  on('bLkp', () => { BU.center = { lat: wyw.lkp.lat, lon: wyw.lkp.lon }; BU.plan = null; updateMap(); bspUi(true); });
+  on('bPickL', () => { if (BU.pick === 'line') BU.pick = null; else { BU.pick = 'line'; BU.line = []; } BU.plan = null; updateMap(); bspUi(true); });
+  on('bPlan', () => {
+    const o = bspOpt(), sec = A.sectors.get(o.sec) || A.sectors.get(selSector) || [...A.sectors.values()][0];
+    BU.plan = planMission({ ...o, poly: sec ? sec.points : null, center: BU.center, line: BU.line, drones: o.drones.filter((d) => BD.ac.has(d.acId)) });
+    if (BU.plan && map && BU.plan.parts.length) { const ll = BU.plan.parts.flatMap((p) => p.path.map((x) => [x.lat, x.lon])); if (ll.length) map.fitBounds(L.latLngBounds(ll).pad(0.2), { animate: false, maxZoom: 17 }); }
+    updateMap(); bspUi(true);
+  });
+  q('[data-bkmz]').forEach((b) => (b.onclick = () => act(async () => {
+    const i = +b.dataset.bkmz, p = BU.plan && BU.plan.parts[i], o = bspOpt(); if (!p) return;
+    BU.busy = 'kmz' + i; bspUi(true);
+    try {
+      const a = BD.ac.get(p.acId) || {}, start = A.action ? { lat: A.action.baseLat, lon: A.action.baseLon } : p.path[0];
+      const wps = await waypoints(p.path, o.agl, (la, lo) => elevAt(la, lo), start);
+      const name = `MeSAR_${(a.name || 'BSP').replace(/[^A-Za-z0-9-]/g, '')}_${(A.action && A.action.name ? A.action.name : 'misja').replace(/[^A-Za-z0-9ąćęłńóśźżĄĆĘŁŃÓŚŹŻ-]/g, '_').slice(0, 24)}_${new Date().toISOString().slice(11, 16).replace(':', '')}.kmz`;
+      dlBlob(name, kmz({ name, model: a.model || p.model, wps, speed: o.speed, cam: o.cam }));
+      bspSave('ms', { ac: p.acId, acName: a.name, action: A.action ? { id: A.action.id, name: A.action.name } : null, pattern: o.pattern, cam: o.cam, agl: o.agl, speed: o.speed, len: Math.round(p.len), min: Math.round(p.min), wps: wps.length, at: Date.now(), pilot: (o.drones.find((d) => d.acId === p.acId) || {}).pilot || null });
+      toast(`Zapisano ${name} — ${wps.length} punktów. Wgraj w DJI Pilot 2: Trasa → Importuj.`, 7000);
+    } finally { BU.busy = ''; bspUi(true); }
+  })));
+  // loty
+  q('[data-bfilt]').forEach((b) => (b.onclick = () => { BU.filt = b.dataset.bfilt; bspUi(true); }));
+  q('[data-bfl]').forEach((r) => (r.onclick = () => { BU.sel = BU.sel === r.dataset.bfl ? null : r.dataset.bfl; const f = BD.fl.get(BU.sel); if (f && f.track && f.track.length > 1 && map) map.fitBounds(L.latLngBounds(f.track.map((x) => [x[0], x[1]])).pad(0.25), { animate: false, maxZoom: 17 }); updateMap(); bspUi(true); }));
+  on('bImp', () => $('bImpF').click());
+  if ($('bImpF')) $('bImpF').onchange = (e) => act(async () => {
+    const files = [...e.target.files]; if (!files.length) return; BU.busy = 'imp'; bspUi(true);
+    let ok = 0, dup = 0, noTr = 0; const errs = [];
+    try { for (const f of files) { try { const r = await importLog(f); if (r.dup) dup++; else { ok++; if (r.note) noTr++; BU.sel = r.f.id; } } catch (er) { errs.push(f.name + ': ' + (er.message || er)); } } }
+    finally { BU.busy = ''; BU.filt = 'all'; bspUi(true); updateMap(); }
+    toast(`Wczytano ${ok} ${ok === 1 ? 'lot' : 'lotów'}${dup ? `, ${dup} już było` : ''}${noTr ? `, ${noTr} bez trasy (brak klucza DJI albo internetu)` : ''}${errs.length ? ' · błędy: ' + errs.slice(0, 2).join('; ') : ''}`, 8000);
+  });
+  on('bAddFl', () => { const ac = aircraft()[0], now = Date.now(); const f = bspSave('fl', { ac: ac ? ac.id : null, acName: ac ? ac.name : 'Dron', model: ac ? ac.model : '', start: now - 20 * 60e3, end: now, dur: 1200, maxAgl: 0, dist: 0, bats: [], action: A.action ? { id: A.action.id, name: A.action.name || 'Akcja', at: A.action.startedAt, k: actionKind(A.action.name) } : null, sectors: [], src: 'manual', track: [], pilot: null }); BU.sel = f.id; bspUi(true); toast('Dodano lot — uzupełnij godziny i dane w karcie po prawej'); });
+  on('bCsv', () => act(() => saveFile(`ksiazka-lotow-${new Date().toISOString().slice(0, 10)}.csv`, flightsCsv(flights().filter(bspFlFilter)), 'text/csv')));
+  // flota
+  q('[data-bac]').forEach((b) => (b.onclick = () => { BU.selAc = b.dataset.bac; bspUi(true); }));
+  on('bAddAc', () => { BU.edit = { kind: 'ac' }; bspUi(true); });
+  q('[data-bacedit]').forEach((b) => (b.onclick = () => { BU.edit = { kind: 'ac', id: b.dataset.bacedit }; bspUi(true); }));
+  on('bAddBat', () => { BU.edit = { kind: 'bat', state: '' }; bspUi(true); });
+  q('[data-batedit]').forEach((b) => (b.onclick = () => { BU.edit = { kind: 'bat', id: b.dataset.batedit, state: (BD.bat.get(b.dataset.batedit) || {}).state || '' }; bspUi(true); }));
+  q('[data-bbst]').forEach((b) => (b.onclick = () => { BU.edit.state = b.dataset.bbst; q('[data-bbst]').forEach((x) => x.classList.toggle('on', x === b)); }));
+  on('bAddEv', () => { BU.edit = { kind: 'ev', type: 'serwis' }; bspUi(true); });
+  q('[data-evt]').forEach((b) => (b.onclick = () => { BU.edit.type = b.dataset.evt; BU.edit.text = $('bEvTxt').value; bspUi(true); }));
+  on('bEdX', () => { BU.edit = null; bspUi(true); });
+  const v = (id) => ($(id) ? $(id).value.trim() : '');
+  on('baSave', () => { const e = BU.edit, a = e.id ? BD.ac.get(e.id) : null, name = v('baName'); if (!name) return toast('Podaj nazwę');
+    const md = v('baModel'), pd = (MODELS[md] || MODELS.inny).props, nz = (x, d) => (+x && +x !== d ? +x : undefined);   // tylko progi inne niż norma DJI
+    const r = bspSave('ac', { ...(a || { since: Date.now(), last: {} }), id: e.id, name, model: md, dock: !!(MODELS[md] || {}).dock, sn: v('baSn').toUpperCase(), minutes0: (+v('baMin') || 0) * 60, flights0: +v('baFl') || 0, off: $('baOff').checked, svc: { basicH: nz(v('baBH'), SVC[0].h), basicMo: nz(v('baBM'), SVC[0].mo), propsH: nz(v('baPH'), pd.h), propsMo: nz(v('baPM'), pd.mo) } });
+    BU.selAc = r.id; BU.edit = null; bspUi(true); });
+  if ($('baModel')) $('baModel').onchange = () => { const pd = (MODELS[$('baModel').value] || MODELS.inny).props; $('baPH').value = pd.h; $('baPM').value = pd.mo; };
+  on('baDel', () => act(async () => { if (await askConfirm('Usunąć ten BSP z floty? Loty zostaną w książce.')) { bspRemove(BU.edit.id); BU.edit = null; BU.selAc = null; bspUi(true); } }));
+  on('bbSave', () => { const e = BU.edit, b = e.id ? BD.bat.get(e.id) : null, name = v('bbName'); if (!name) return toast('Podaj nazwę baterii');
+    bspSave('bat', { ...(b || {}), id: e.id, name, model: v('bbModel'), sn: v('bbSn').toUpperCase(), pair: v('bbPair'), cycles0: +v('bbCyc') || 0, health: +v('bbHp') || null, state: e.state || '' }); BU.edit = null; bspUi(true); });
+  on('bbDel', () => act(async () => { if (await askConfirm('Usunąć baterię z listy?')) { bspRemove(BU.edit.id); BU.edit = null; bspUi(true); } }));
+  on('bEvSave', () => { const t = v('bEvTxt'); if (!t) return toast('Wpisz opis'); const acId = BU.selAc || (aircraft()[0] || {}).id; bspSave('ev', { ac: acId, type: BU.edit.type, text: t, at: Date.now(), by: me.isCmd ? 'dowódca' : '' }); BU.edit = null; bspUi(true); });
+  q('[data-bsvc]').forEach((b) => (b.onclick = () => act(async () => {
+    const a = BD.ac.get(BU.selAc) || aircraft()[0], k = b.dataset.bsvc, n = k === 'props' ? 'wymiana śmigieł' : 'przegląd ' + SVC.find((x) => x.k === k).n;
+    if (!(await askConfirm(`${a.name}: zapisać ${n} z dzisiejszą datą?`))) return;
+    const last = { ...(a.last || {}), [k]: Date.now() }; if (k === 'prem') { last.std = last.basic = Date.now(); } if (k === 'std') last.basic = Date.now();
+    bspSave('ac', { ...a, last }); bspSave('ev', { ac: a.id, type: k === 'props' ? 'czesci' : 'serwis', text: n[0].toUpperCase() + n.slice(1), at: Date.now(), by: 'dowódca' }); bspUi(true);
+  })));
+}
+function bindBspCard() {
+  const f = BU.sel && BD.fl.get(BU.sel); if (!f) return;
+  const on = (id, fn) => { const b = $(id); if (b) b.onclick = fn; };
+  on('bCardX', () => { BU.sel = null; updateMap(); bspUi(true); });
+  on('bfSave', () => {
+    const aid = $('bfAct').value, acts = flights().filter((x) => x.action).map((x) => x.action);
+    const action = !aid ? null : A.action && A.action.id === aid ? { id: A.action.id, name: A.action.name || 'Akcja', at: A.action.startedAt, k: actionKind(A.action.name) } : acts.find((a) => a.id === aid) || f.action;
+    const pil = $('bfPil') && $('bfPil').value ? JSON.parse($('bfPil').value) : f.dock ? null : f.pilot;
+    const bats = (f.bats && f.bats.length ? f.bats : [{}]).map((b, i) => { const s = document.querySelector(`[data-bfbat="${i}"]`); return { ...b, id: s && s.value ? s.value : null }; });
+    bspSave('fl', { ...f, action, pilot: pil, bats, userNote: $('bfNote').value.trim() }); toast('Zapisano lot'); bspUi(true);
+  });
+  on('bfDel', () => act(async () => { if (await askConfirm('Usunąć ten lot z książki?')) { bspRemove(f.id); BU.sel = null; updateMap(); bspUi(true); } }));
+}
+function bspPick(ll) {
+  if (BU.pick === 'center') { BU.center = { lat: ll.lat, lon: ll.lng }; BU.pick = null; }
+  else if (BU.pick === 'line') { BU.line.push({ lat: ll.lat, lon: ll.lng }); if (BU.line.length >= 30) BU.pick = null; }
+  BU.plan = null; updateMap(); bspUi(true);
+}
+function drawBsp() {
+  const f = BU.tab === 'loty' && BU.sel && BD.fl.get(BU.sel);
+  if (f && f.track && f.track.length > 1) {
+    const ll = f.track.map((x) => [x[0], x[1]]);
+    L.polyline(ll, { color: MK.halo, weight: 6, opacity: 0.9, interactive: false }).addTo(layers);
+    L.polyline(ll, { color: '#ffd400', weight: 3, interactive: false }).addTo(layers);
+    L.circleMarker(ll[0], { radius: 7, color: '#000', weight: 2, fillColor: '#ffd400', fillOpacity: 1, interactive: false }).addTo(layers);
+  }
+  if (BU.tab === 'misja') {
+    if (BU.center) L.circleMarker([BU.center.lat, BU.center.lon], { radius: 8, color: '#000', weight: 2, fillColor: '#ffd400', fillOpacity: 1, interactive: false }).addTo(layers);
+    if (BU.line.length) { L.polyline(BU.line.map((p) => [p.lat, p.lon]), { color: '#fff', weight: 2, dashArray: '6 5', interactive: false }).addTo(layers); BU.line.forEach((p) => L.circleMarker([p.lat, p.lon], { radius: 5, color: '#000', weight: 2, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(layers)); }
+    if (BU.plan) BU.plan.parts.forEach((p, i) => {
+      const ll = p.path.map((x) => [x.lat, x.lon]), c = BSP_COL[i % 4];
+      L.polyline(ll, { color: c, weight: Math.max(3, 0), opacity: 0.18, interactive: false }).addTo(layers);
+      L.polyline(ll, { color: MK.halo, weight: 5, opacity: 0.9, interactive: false }).addTo(layers);
+      L.polyline(ll, { color: c, weight: 3, interactive: false }).addTo(layers);
+      if (ll.length) L.circleMarker(ll[0], { radius: 7, color: '#000', weight: 2, fillColor: c, fillOpacity: 1, interactive: false }).addTo(layers).bindTooltip(`${esc((BD.ac.get(p.acId) || {}).name || 'BSP')} · start trasy`, { direction: 'right', className: 'ml' });
+    });
+  }
+}
+
 function scrPogoda() {
   return `${dHeader()}<div class="${onemapCls()}">${rail()}
     <div class="dcol r pl" style="width:340px" id="wside">${wxSideHtml()}</div>
@@ -3557,6 +3826,7 @@ function lineSide(el) {
 function renderSide() {
   if (dtab === 'teren') { terUi(); return; }
   if (dtab === 'pogoda') { wxUi(); return; }
+  if (dtab === 'bsp') { bspUi(); return; }
   const el = $('side'); if (!el) return;
   if (dtab === 'cele') { celeSide(el); return; }
   if (linePts) { lineSide(el); return; }
@@ -4850,7 +5120,7 @@ function zBind() {
 
 /* ---------- render ---------- */
 const SCR_R = { mapa: scrMapaR, meldunki: scrMeldunki, wiad: scrWiad, punkt: scrPunkt, start: scrStart, ustawienia: scrUstawienia, slady: scrSlady, zpulpit: scrZPulpit, zobsada: scrZObsada };
-const SCR_D = { zpulpit: scrZPulpit, zobsada: scrZObsada, zmenu: scrZMenu, warunki: scrWarunki, wywiad: scrWywiad, mapa: scrMapaD, zespoly: scrZespoly, lacznosc: scrLacznosc, sektory: scrSektory, cele: scrCele, teren: scrTeren, pogoda: scrPogoda, zadania: scrZadania, znaleziska: scrZnaleziska, pokrycie: scrPokrycie, dziennik: scrDziennik, pulpit: scrPulpit, akcje: scrAkcje, ustawienia: scrDUst };
+const SCR_D = { zpulpit: scrZPulpit, zobsada: scrZObsada, zmenu: scrZMenu, warunki: scrWarunki, wywiad: scrWywiad, mapa: scrMapaD, zespoly: scrZespoly, lacznosc: scrLacznosc, sektory: scrSektory, cele: scrCele, teren: scrTeren, pogoda: scrPogoda, bsp: scrBsp, zadania: scrZadania, znaleziska: scrZnaleziska, pokrycie: scrPokrycie, dziennik: scrDziennik, pulpit: scrPulpit, akcje: scrAkcje, ustawienia: scrDUst };
 let lastFull = 0, sosShown = false;
 function render(force) {
   if (!me.isCmd && !ZR() && ['zpulpit', 'zobsada'].includes(screen)) screen = 'mapa';
@@ -4888,7 +5158,7 @@ function render(force) {
     return;
   }
   // inne zakładki dowódcy z mapą: częste zdarzenia (pozycje, dron, goście) tylko odświeżają warstwy — mapa nie skacze i nie gubi kafli
-  if (map && !force && me.isCmd && ['sektory', 'cele', 'pokrycie', 'wywiad', 'pogoda'].includes(dtab) && !(dtab === 'pokrycie' && Date.now() - lastFull > 60000)) {
+  if (map && !force && me.isCmd && ['sektory', 'cele', 'pokrycie', 'wywiad', 'pogoda', 'bsp'].includes(dtab) && !(dtab === 'pokrycie' && Date.now() - lastFull > 60000)) {
     updateMap();
     if ($('hdrChips')) $('hdrChips').innerHTML = hdrChips();
     if ($('alarmBar')) { $('alarmBar').innerHTML = alarmBar(); bindAlarm(); }
@@ -4974,6 +5244,7 @@ function bind() {
   app.querySelectorAll('[data-lwho]').forEach((b) => (b.onclick = () => { logWho = b.dataset.lwho === '' || logWho === +b.dataset.lwho ? null : +b.dataset.lwho; render(true); }));
   app.querySelectorAll('[data-logok]').forEach((b) => (b.onclick = () => { ackLog(b.dataset.logok); render(true); }));
   app.querySelectorAll('[data-chatopen]').forEach((b) => (b.onclick = () => openChat()));
+  if (me.isCmd && dtab === 'bsp') bspUi();
   app.querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => go(b.dataset.go)));
   // listwa: ikona otwiera panel (także schowany); strzałka na dole chowa go
   app.querySelectorAll('.rail [data-go]').forEach((b) => (b.onclick = () => { const k = b.dataset.go, was = panelHid(); if (was) store.set('panelHid', false); if (k !== dtab) go(k); else if (was) render(true); }));

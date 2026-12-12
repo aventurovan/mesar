@@ -81,6 +81,8 @@ export class Accounts {
     this.sql.exec('CREATE TABLE IF NOT EXISTS pairs (ch TEXT PRIMARY KEY, uid INTEGER NOT NULL, expires INTEGER NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS tries (k TEXT PRIMARY KEY, win INTEGER NOT NULL, n INTEGER NOT NULL)');
+    /* moduł BSP (12.12.2026): flota, baterie, loty, zdarzenia, misje — wspólne dla dowódców grupy; ostatni zapis wygrywa (upd) */
+    this.sql.exec('CREATE TABLE IF NOT EXISTS bsp (id TEXT PRIMARY KEY, kind TEXT NOT NULL, upd INTEGER NOT NULL, srv INTEGER NOT NULL, data TEXT NOT NULL)');
   }
 
   /* numery w sieci: telefony z wozu 1–6, osoby 7–199 (stały numer przypisany do konta); 200–250 zostają dla gości i losowania */
@@ -258,6 +260,41 @@ export class Accounts {
         this.sql.exec("INSERT OR REPLACE INTO settings (k, v) VALUES ('channel', ?)", JSON.stringify(ch));
       }
       return json({ channel: ch });
+    }
+
+    /* ---------- moduł BSP: synchronizacja rekordów (dowódca, admin) ----------
+       GET /bsp?since=<srv> → rekordy zmienione na serwerze po <srv>; POST /bsp {items:[{id, kind, upd, …}]} → zapis, gdy upd nowszy.
+       POST /bsp/keys — klucze do zaszyfrowanych logów DJI (wersja 13+): ciało = KeychainsRequest z parsera, klucz API DJI tylko na serwerze. */
+    if (p === '/bsp' || p === '/bsp/keys') {
+      const s = await this.session(req);
+      if (!s) return json({ error: 'unauthorized' }, 401);
+      if (s.u.role === 'ratownik') return json({ error: 'forbidden' }, 403);
+      if (p === '/bsp/keys') {
+        if (req.method !== 'POST') return json({ error: 'method' }, 405);
+        if (!this.env.DJI_API_KEY) return json({ error: 'no_key', message: 'Brak klucza API DJI na serwerze (sekret DJI_API_KEY).' }, 503);
+        const r = await fetch('https://dev.dji.com/openapi/v1/flight-records/keychains', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Api-Key': this.env.DJI_API_KEY }, body: JSON.stringify(body) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !Array.isArray(j.data)) return json({ error: 'dji', status: r.status, message: (j.result && j.result.msg) || 'DJI nie zwróciło kluczy.' }, 502);
+        return json({ data: j.data });
+      }
+      if (req.method === 'GET') {
+        const since = +url.searchParams.get('since') || 0;
+        const rows = [...this.sql.exec('SELECT data, srv FROM bsp WHERE srv > ? ORDER BY srv LIMIT 2000', since)];
+        return json({ items: rows.map((r) => JSON.parse(r.data)), now: rows.length ? rows[rows.length - 1].srv : since, more: rows.length === 2000 });
+      }
+      if (req.method === 'POST') {
+        const items = Array.isArray(body.items) ? body.items.slice(0, 500) : [];
+        let n = 0, srv = Math.max(Date.now(), ([...this.sql.exec('SELECT MAX(srv) AS m FROM bsp')][0] || {}).m || 0);
+        for (const it of items) {
+          if (!it || typeof it.id !== 'string' || !/^[a-z]{2,3}-[0-9a-z-]{4,40}$/.test(it.id) || !['ac', 'bat', 'fl', 'ev', 'ms'].includes(it.kind) || !isFinite(it.upd)) continue;
+          const d = JSON.stringify(it); if (d.length > 400000) continue;
+          const cur = [...this.sql.exec('SELECT upd FROM bsp WHERE id = ?', it.id)][0];
+          if (cur && cur.upd >= it.upd) continue;
+          this.sql.exec('INSERT OR REPLACE INTO bsp (id, kind, upd, srv, data) VALUES (?, ?, ?, ?, ?)', it.id, it.kind, +it.upd, ++srv, d); n++;
+        }
+        return json({ ok: true, saved: n });
+      }
+      return json({ error: 'method' }, 405);
     }
 
     /* PIN dowódcy: 4 cyfry, ustawia sam dowódca po założeniu konta (zmiana wymaga obecnego PIN-u albo hasła) */

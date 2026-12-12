@@ -41,6 +41,7 @@ Settings → Secrets and variables → Actions:
 | `SARIA_KEY`, `SARIA_PROXY_TOKEN` | sekrety | później, gdy SARIA udostępni API |
 | `SARIA_URL` | zmienna (opcjonalna) | później |
 | `DEMO_PIN` | sekret | do ustawienia — wspólny PIN do demo (bez niego demo się nie wdraża) |
+| `DJI_API_KEY` | sekret | do ustawienia (12.12.2026) — klucz „Open API” z konta deweloperskiego DJI (developer.dji.com → Create App → Open API → SDK key / App Key); serwer pobiera nim klucze do zaszyfrowanych logów lotów DJI (wersja 13+). Bez niego loty z logów wchodzą bez trasy |
 
 Uprawnienia tokenu Cloudflare (My Profile → API Tokens → Create Custom Token):
 - Account → Workers Scripts: Edit
@@ -192,3 +193,13 @@ Komputer w sztabie z własnym serwerem, gdy będzie sprzęt:
 - Bez sekretu `DEMO_PIN` krok demo w workflow jest pomijany; bez sekretu w projekcie Pages bramka odpowiada „Demo jest chwilowo wyłączone”.
 
 - 9.12.2026: wdrożenie padało na `wrangler secret put SMTP_PASS` (API Cloudflare: „unknown error”, code 1001, dwa razy pod rząd). Odświeżenie sekretu SMTP_PASS nie zatrzymuje już wdrożenia (ostrzeżenie w logu, w Workerze zostaje poprzednia wartość).
+
+## Moduł BSP — drony grupy (od 12.12.2026)
+
+- Dane (flota, baterie, książka lotów, rejestr, misje): w laptopie dowódcy w IndexedDB `mesar-bsp` + kopia wspólna na serwerze:
+  obiekt `Accounts` (Durable Object), tabela `bsp` (`id`, `kind`, `upd`, `srv`, `data`). `GET /auth/bsp?since=<srv>`, `POST /auth/bsp {items}` —
+  tylko dowódca i admin, ostatni zapis wygrywa po `upd`.
+- `POST /auth/bsp/keys` — pośrednik do `https://dev.dji.com/openapi/v1/flight-records/keychains` (nagłówek `Api-Key` z sekretu `DJI_API_KEY`).
+  Parser logów: `app/www/vendor/dji-log-parser.js` (dji-log-parser-js 0.7.0, MIT), ładowany dopiero przy wgrywaniu logów.
+- Misje: plik KMZ (DJI WPML 1.0.2, `wpmz/template.kml` + `wpmz/waylines.wpml`, wysokość `relativeToStartPoint` z NMT) — do wgrania w Pilot 2.
+  Wysyłanie prosto do Docka 3 / Pilot 2 przez DJI Cloud API — z serwerem bazy (docs/serwer-bazy/DJI-Cloud-API-MQTT.md), do zrobienia.

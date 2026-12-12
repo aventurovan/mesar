@@ -835,3 +835,34 @@ div.rt:has(> [data-layers]) { pointer-events: none; } div.rt:has(> [data-layers]
 .maplibregl-canvas-container .wxfld canvas, .wxfld canvas { width: auto; height: auto; }
 body.wxon .tlbtn, body.wxon .dmap .lychips, body.wxon .windchip { bottom: 96px !important; }
 body.wxon #drCam { bottom: 150px; }
+
+/* ---------- BSP (drony grupy) — panel boczny mapy (12.12.2026) ---------- */
+.dbody.onemap > .dcol.r.pl.bspcol { width: 430px !important; gap: 10px; }
+.dbody.onemap > .dcol.r.pl.bspcol.wide { width: min(1240px, 64vw) !important; }
+.bsptabs { gap: 6px; flex-wrap: wrap; align-items: center; }
+.bspnum { gap: 8px; flex-wrap: wrap; }
+.bspnum label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); flex: 1; min-width: 110px; }
+.bspnum input, .bspnum select { width: 100%; }
+.bspstats { gap: 8px; flex-wrap: wrap; }
+.bspstats > div { background: var(--card); border: 1.5px solid var(--bord); border-radius: 12px; padding: 8px 14px; font-size: 12px; color: var(--muted); min-width: 140px; }
+.bspstats b { display: block; color: var(--text); font-size: 20px; margin-top: 2px; }
+.bsptbl { font-size: 13px; } .bsptbl td { padding: 9px 8px; white-space: nowrap; } .bsptbl th { padding: 8px; white-space: nowrap; }
+.bsptbl tr[data-bfl] { cursor: pointer; } .bsptbl tr[data-bfl]:hover td { background: rgba(255, 255, 255, 0.04); }
+.bsptbl tr.sel td { background: rgba(255, 212, 0, 0.12); } .bsptbl tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--acc); }
+.btag { display: inline-block; font-size: 11px; font-weight: 800; border-radius: 6px; padding: 2px 7px; letter-spacing: .02em; border: 1px solid var(--bord); }
+.btag.ak, .btag.due, .btag.off { color: #ff9b9b; border-color: #ff6b6b66; background: #ff3b3b22; }
+.btag.cw { color: #9ccaff; border-color: #3b82f666; background: #3b82f622; }
+.btag.sz, .btag.ok { color: #86efac; border-color: #22c55e66; background: #22c55e22; }
+.btag.soon, .btag.train { color: #fcd34d; border-color: #f59e0b66; background: #f59e0b22; }
+.bspcard { position: absolute; right: 74px; top: 176px; width: 380px; max-height: calc(100% - 200px); overflow: auto; z-index: 650; background: var(--card); border: 1.5px solid var(--acc); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 10px 30px #0008; }
+.bspcard.hidden { display: none; }
+.kv2 { width: 100%; border-collapse: collapse; font-size: 13px; } .kv2 td { padding: 4px 0; border-top: 1px solid var(--bord); } .kv2 td:first-child { color: var(--muted); width: 46%; }
+.bspflota { display: flex; gap: 14px; min-height: 0; }
+.bspflota .bspl { width: 400px; flex: none; display: flex; flex-direction: column; gap: 8px; }
+.bspflota .bspr { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.bspac { text-align: left; display: flex; flex-direction: column; gap: 6px; background: var(--card); border: 1.5px solid var(--bord); border-radius: 14px; padding: 12px 14px; color: var(--text); font: inherit; cursor: pointer; }
+.bspac.sel { border-color: var(--acc); } .bspac.soon { border-color: #f59e0b; } .bspac.due { border-color: #ff6b6b; }
+.bspg { gap: 10px; } .bspg span { flex: 1; font-size: 12px; color: var(--muted); } .bspg b { display: block; color: var(--text); font-size: 15px; }
+.dbody.onemap:has(.bspcol.wide) .mtools, .dbody.onemap:has(.bspcol.wide) #tlBtn, .dbody.onemap:has(.bspcol.wide) .tlbtn { display: none; }   /* Loty i Flota: mapa tylko do podglądu trasy */
+.bspcol input[type="checkbox"] { width: 22px; height: 22px; min-height: 0; flex: none; margin: 0; accent-color: var(--acc); }
+.bspcol .ditem label .col { min-width: 0; }

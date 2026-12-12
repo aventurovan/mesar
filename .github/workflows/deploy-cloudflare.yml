@@ -19,6 +19,7 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       DOMAIN: ${{ vars.MESAR_DOMAIN }}
       SARIA_KEY: ${{ secrets.SARIA_KEY }}
+      DJI_API_KEY: ${{ secrets.DJI_API_KEY }}
       DEMO_PIN: ${{ secrets.DEMO_PIN }}
       SARIA_PROXY_TOKEN: ${{ secrets.SARIA_PROXY_TOKEN }}
       SARIA_URL: ${{ vars.SARIA_URL }}
@@ -71,6 +72,9 @@ jobs:
             printf '%s' "$SARIA_PROXY_TOKEN" | npx wrangler secret put SARIA_PROXY_TOKEN
             printf '%s' "${SARIA_URL:-https://test.saria.one/api/mesar/v1}" | npx wrangler secret put SARIA_URL
           else echo "::notice::Pośrednik SARIA wyłączony (brak sekretów SARIA_KEY / SARIA_PROXY_TOKEN)"; fi
+          # logi lotów DJI w wersji 13+ (moduł BSP): klucz API z konta deweloperskiego DJI (sekret DJI_API_KEY)
+          if [ -n "$DJI_API_KEY" ]; then printf '%s' "$DJI_API_KEY" | npx wrangler secret put DJI_API_KEY
+          else echo "::notice::Odczyt zaszyfrowanych logów DJI wyłączony (brak sekretu DJI_API_KEY)"; fi
           # mapa BDOT10k z ustawień aplikacji (opcjonalnie): sekret repozytorium GH_ACTIONS_TOKEN (Actions: read/write)
           if [ -n "$GH_ACTIONS_TOKEN" ]; then printf '%s' "$GH_ACTIONS_TOKEN" | npx wrangler secret put GH_ACTIONS_TOKEN; printf '%s' "${{ github.repository }}" | npx wrangler secret put GH_REPO
           else echo "::notice::Budowa map BDOT10k z ustawień wyłączona (brak sekretu GH_ACTIONS_TOKEN)"; fi
