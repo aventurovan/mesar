@@ -870,3 +870,9 @@ body.wxon #drCam { bottom: 150px; }
 .dbody.onemap:has(.bspcol.wide) .mtools, .dbody.onemap:has(.bspcol.wide) #tlBtn, .dbody.onemap:has(.bspcol.wide) .tlbtn { display: none; }   /* Loty i Flota: mapa tylko do podglądu trasy */
 .bspcol input[type="checkbox"] { width: 22px; height: 22px; min-height: 0; flex: none; margin: 0; accent-color: var(--acc); }
 .bspcol .ditem label .col { min-width: 0; }
+
+/* ekrany dotykowe (iPad): przyciski narzędzi mapy łatwe do trafienia palcem — min. 48 × 76 px i 8 px odstępu (13.12.2026); z myszką bez zmian */
+@media (pointer: coarse) {
+  .mtools, body.lekki .mtools { gap: 8px; }
+  .mtools .btn, body.lekki .mtools .btn { min-height: 48px; min-width: 76px; justify-content: center; }
+}

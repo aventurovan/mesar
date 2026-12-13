@@ -1058,12 +1058,13 @@ function drawClues(sel) {
 }
 let clueSel = null;
 /* punkty akcji (sztab, dom, pustostan…): znacznik z literą rodzaju i okrąg promienia */
-const POINT_IC = ['S', 'D', 'B', 'K', 'H', '!', 'W', '•'];
-const POINT_COL = ['--acc', '--red', '--warn', '--ok', '--blue', '--sos', '--muted', '--muted'];
+const POINT_IC = ['S', 'D', 'B', 'K', 'H', '!', 'W', '•', '◎'];
+const POINT_COL = ['--acc', '--red', '--warn', '--ok', '--blue', '--sos', '--muted', '--muted', '--celc'];
+const ptCol = (k) => (k === 8 ? '#c06bff' : cssv(POINT_COL[k] || '--muted'));   // 8 = cel do sprawdzenia, kolor celów z panelu Cele
 let pointMode = false, tropMode = false;
 function drawPoints() {
   for (const p of A.points.values()) {
-    const col = cssv(POINT_COL[p.kind] || '--muted');
+    const col = ptCol(p.kind);
     if (p.radius) L.circle([p.lat, p.lon], { radius: p.radius, color: col, weight: 2, dashArray: '5 5', fillColor: col, fillOpacity: 0.08, interactive: false }).addTo(layers);
     const sym = me.isCmd ? pointSvg(p.kind) : null;
     const mk = L.marker([p.lat, p.lon], { icon: sym ? L.divIcon({ className: '', iconSize: [34, 34], iconAnchor: [17, 17], html: sym }) : L.divIcon({ className: '', iconSize: [28, 28], iconAnchor: [14, 14], html: `<div style="width:28px;height:28px;border-radius:7px;background:${col};color:${cssv('--bg')};font:800 14px/28px Inter,sans-serif;text-align:center;border:2px solid ${cssv('--bg')}">${POINT_IC[p.kind] || '•'}</div>` }), zIndexOffset: 400 }).addTo(layers);
@@ -1088,8 +1089,8 @@ function pointSheet(no, at) {
     box.querySelector('[data-x]').onclick = () => el.remove();
     box.querySelectorAll('[data-pk]').forEach((b) => (b.onclick = () => { keep(); p.kind = +b.dataset.pk; draw(); }));
     box.querySelectorAll('[data-pr]').forEach((b) => (b.onclick = () => { keep(); p.radius = +b.dataset.pr; draw(); }));
-    if (box.querySelector('#ptDel')) box.querySelector('#ptDel').onclick = () => act(async () => { await removePoint(p.no); el.remove(); render(true); });
-    box.querySelector('#ptSave').onclick = () => act(async () => { keep(); if (!p.name) p.name = POINT_KIND[p.kind]; box.querySelector('#ptSave').disabled = true; await savePoint(p); if (at && at.osmId) { const sent = store.get('osmSent', []); if (!sent.includes(at.osmId)) store.set('osmSent', [...sent, at.osmId].slice(-500)); } el.remove(); toast(`Punkt ${p.name}${A.action ? ' wysłany' : ' zapisany'}`, 1800); render(true); });
+    if (box.querySelector('#ptDel')) box.querySelector('#ptDel').onclick = () => act(async () => { await removePoint(p.no); celUnlinkPt(p.no); el.remove(); render(true); });
+    box.querySelector('#ptSave').onclick = () => act(async () => { keep(); if (!p.name) p.name = POINT_KIND[p.kind]; box.querySelector('#ptSave').disabled = true; await savePoint(p); if (at && at.onSaved) at.onSaved(p.no); if (at && at.osmId) { const sent = store.get('osmSent', []); if (!sent.includes(at.osmId)) store.set('osmSent', [...sent, at.osmId].slice(-500)); } el.remove(); toast(`Punkt ${p.name}${A.action ? ' wysłany' : ' zapisany'}`, 1800); render(true); });
   };
   draw();
 }
@@ -1578,7 +1579,7 @@ function targets() {
   const car = A.members.get(0), acc = cssv('--acc');
   if (car && car.lat != null) t.push({ key: 'w', name: 'Baza dowódcy', sub: 'miejsce zbiórki', lat: car.lat, lon: car.lon, col: acc });
   else if (A.action) t.push({ key: 'w', name: 'Punkt bazowy akcji', sub: 'baza', lat: A.action.baseLat, lon: A.action.baseLon, col: acc });
-  for (const p of A.points.values()) t.push({ key: 'p' + p.no, name: p.name || POINT_KIND[p.kind], sub: POINT_KIND[p.kind] + (p.radius ? ' · promień ' + p.radius + ' m' : ''), lat: p.lat, lon: p.lon, col: cssv(POINT_COL[p.kind] || '--muted') });
+  for (const p of A.points.values()) t.push({ key: 'p' + p.no, name: p.name || POINT_KIND[p.kind], sub: POINT_KIND[p.kind] + (p.radius ? ' · promień ' + p.radius + ' m' : ''), lat: p.lat, lon: p.lon, col: ptCol(p.kind) });
   A.log.forEach((e, i) => { if (!e.deleted && (isClue(e.code) || e.code === REPORT.NO_ACCESS || e.code === REPORT.FOUND) && e.lat != null) t.push({ key: 'l' + i, name: e.text, sub: `${e.code === REPORT.NO_ACCESS ? 'niedostępne' : 'znalezisko'} · ${label(e.id)} · ${hhmm(e.ts)}`, lat: e.lat, lon: e.lon, col: e.code === REPORT.NO_ACCESS ? cssv('--muted') : cssv('--warn') }); });
   { const u = unitBase(); t.push({ key: 'r', name: 'Remiza', sub: u.name + ' · powrót do bazy', lat: u.lat, lon: u.lon, col: cssv('--muted') }); }
   for (const m of A.members.values()) if (m.id && m.id !== me.id && m.lat != null) t.push({ key: 'm' + m.id, name: label(m.id), sub: m.sos ? 'SOS' : 'słyszany ' + heardTxt(m) + ' temu', lat: m.lat, lon: m.lon, col: m.sos ? cssv('--sos') : cssv('--ok') });
@@ -2401,7 +2402,7 @@ const secChips = () => [...A.sectors.values()].map((s) => `<span class="chip ${S
 const droneListHtml = () => {
   const l = activeDrones(5 * 60e3), pts = [...A.points.values()];
   return (l.length ? `<div class="sec" style="margin-top:6px">Drony · ${l.length}${store.get('droneRelay', false) ? ' · do zespołów' : ''}</div><div class="list">${l.map(droneItem).join('')}</div>` : '')
-    + (pts.length ? `<div class="sec" style="margin-top:6px">Punkty · ${pts.length}</div><div class="list">${pts.map((p) => `<button class="ditem" data-ptedit="${p.no}" style="text-align:left"><div class="col"><b>${esc(p.name)}</b><span class="s">${esc(POINT_KIND[p.kind] || '')}${p.radius ? ' · ' + p.radius + ' m' : ''}</span></div><span class="sq" style="background:var(${POINT_COL[p.kind] || '--muted'})"></span></button>`).join('')}</div>` : '');
+    + (pts.length ? `<div class="sec" style="margin-top:6px">Punkty · ${pts.length}</div><div class="list">${pts.map((p) => `<button class="ditem" data-ptedit="${p.no}" style="text-align:left"><div class="col"><b>${esc(p.name)}</b><span class="s">${esc(POINT_KIND[p.kind] || '')}${p.radius ? ' · ' + p.radius + ' m' : ''}</span></div><span class="sq" style="background:${ptCol(p.kind)}"></span></button>`).join('')}</div>` : '');
 };
 /* ---------- „Wymaga uwagi”: tylko to, co odbiega od normy, od najpilniejszego, z akcją jednym kliknięciem ---------- */
 const ATT_PRI = { adsb: 0, wx: 6, draft: 2, perm: 3, sos: 0, kontakt: 1, gsos: 1, geo: 2, teren: 3, bezruch: 4, powrot: 5, praca: 6, bat: 7, zmeczenie: 8 };
@@ -3199,6 +3200,11 @@ function pickCel(c) {
   }
   updateMap(); renderSide();
 }
+/* cel z panelu Cele ↔ punkt akcji wysłany zespołom („Cel do sprawdzenia”): id celu → numer punktu (13.12.2026) */
+const celPts = () => store.get('celePts', {});
+const celPtOf = (id) => { const n = celPts()[id]; return n != null && A.points.has(n) ? n : null; };
+const celLink = (id, no) => store.set('celePts', { ...celPts(), [id]: no });
+function celUnlinkPt(no) { const m = celPts(), k = Object.keys(m).filter((id) => m[id] !== no); if (k.length !== Object.keys(m).length) store.set('celePts', Object.fromEntries(k.map((id) => [id, m[id]]))); }
 const celAddUi = () => { setTimeout(refreshTools, 0); const b = $('celAddBtn'); if (b) { b.classList.toggle('on', celAdd); b.style.background = celAdd ? '' : 'var(--surf)'; b.textContent = celAdd ? 'Dotknij mapy…' : '+ Cel z mapy'; } };
 function drawCele() {
   const st = celStart(), acc = cssv('--acc');
@@ -3771,7 +3777,7 @@ function celeSide(el) {
         : celRoute ? `<div class="rings" style="grid-template-columns:repeat(2,1fr)"><div><span>Trasa po drogach</span><b>${fmtDist(celRoute.len)}</b></div><div><span>Pieszo ok.</span><b>${Math.max(1, Math.round(celRoute.len / 1000 / 4 * 60))} min</b></div></div><div class="t12 muted">Najkrótsza droga po sieci OSM (${celRoute.src === 'MeSAR' ? 'dane z serwera MeSAR' : 'Overpass'}); czas przy 4 km/h. To geometria, nie prawdopodobieństwo.${celRoute.offEnd > 60 ? ' Cel leży ' + fmtDist(celRoute.offEnd) + ' od najbliższej drogi.' : ''}</div>`
         : `<div class="t13 warn">${esc(celErr || (st ? '' : 'Brak miejsca ostatniego widzenia — ustaw je w Wywiadzie.'))}</div>`}
       <div class="col" style="gap:6px">
-        <button class="btn small" id="celPoint">${p ? 'Wyślij zespołom jako punkt (radio)' : 'Zadanie: sprawdź cel — punkt dla zespołów (radio)'}</button>
+        ${celPtOf(c.id) != null ? `<div class="t13 ok">✓ Wysłany zespołom jako punkt „${esc((A.points.get(celPtOf(c.id)) || {}).name || '')}”</div><button class="btn small" id="celPtEdit">Punkt u zespołów — zmień / usuń</button>` : `<button class="btn small" id="celPoint">${p ? 'Wyślij zespołom jako punkt (radio)' : 'Zadanie: sprawdź cel — punkt dla zespołów (radio)'}</button>`}
         ${celRoute ? '<button class="btn small" id="celStrip">Zadanie: przejdź trasę od celu — pas wzdłuż trasy → sektory</button>' : ''}
         ${c.type === 'own' ? '<button class="btn small" id="celDel">Usuń ten cel</button>' : ''}
       </div>
@@ -3793,7 +3799,7 @@ function celeSide(el) {
     ${osmL.length ? osmL.map(({ o, d }) => `<button class="ditem ${c && c.id === 'osm' + o.id ? 'on' : ''}" data-celosm="${o.id}" style="text-align:left;width:100%"><span class="sq" style="background:${(catOf(o.cat) || [])[4] || '#9aa0a6'}"></span><span style="flex:1;min-width:0"><b>${esc(osmTitle(o))}</b><span class="t12 muted" style="display:block">${esc((catOf(o.cat) || [])[1] || '')} · ${fmtDist(d)} od startu</span></span></button>`).join('') : `<div class="t13 muted">${OS.busy ? 'Pobieram obiekty…' : 'Brak pobranych obiektów w zasięgu.'}</div>`}
     <button class="btn small" id="celOsmGet" ${OS.busy || !st ? 'disabled' : ''}>Pobierz miejsca pod profil osoby</button>
     <div class="t12 muted">Lista jest ułożona wg odległości od startu — to nie jest ranking. Miejsca z OSM nie mają wagi SARIA.</div>
-    ${own.length ? `<div class="sec">Własne cele</div>${own.map((x) => `<button class="ditem ${c && c.id === x.id ? 'on' : ''}" data-celown="${x.id}" style="text-align:left;width:100%"><span class="sq" style="background:#c06bff"></span><b style="flex:1">${esc(x.name)}</b>${st ? `<span class="t12 muted">${fmtDist(distM(st, x))}</span>` : ''}</button>`).join('')}` : ''}`;
+    ${own.length ? `<div class="sec">Własne cele</div>${own.map((x) => `<button class="ditem ${c && c.id === x.id ? 'on' : ''}" data-celown="${x.id}" style="text-align:left;width:100%"><span class="sq" style="background:#c06bff"></span><b style="flex:1">${esc(x.name)}</b>${celPtOf(x.id) != null ? '<span class="t12 ok" title="Wysłany zespołom jako punkt">u zespołów</span>' : ''}${st ? `<span class="t12 muted">${fmtDist(distM(st, x))}</span>` : ''}</button>`).join('')}` : ''}`;
   const q = (s2) => el.querySelector(s2), all = (s2, f) => el.querySelectorAll(s2).forEach(f);
   all('[data-celsaria]', (b) => (b.onclick = () => { const x = cele.find((y) => y.id === b.dataset.celsaria); pickCel({ type: 'saria', id: x.id, name: x.label || x.task_id, lat: x.lat, lon: x.lon, taskId: x.task_id }); if (map) map.panTo([x.lat, x.lon]); }));
   all('[data-celpost]', (b) => (b.onclick = () => { const x = posts.find((y) => y.id === b.dataset.celpost); pickCel({ type: 'post', id: x.id, name: `Blokada ${x.post_id}`, lat: x.lat, lon: x.lon, post: x }); if (map) map.panTo([x.lat, x.lon]); }));
@@ -3808,9 +3814,14 @@ function celeSide(el) {
   });
   if (!c) return;
   q('#celX').onclick = () => { celSel = null; celRoute = null; celSeq++; updateMap(); renderSide(); };
-  q('#celPoint').onclick = () => pointSheet(null, { lat: c.lat, lon: c.lon, kind: c.post ? 5 : 6, name: c.name.slice(0, 12), note: c.post ? `Blokada SARIA ${c.post.post_id}: ${c.post.action || ''}` : `Cel do sprawdzenia: ${c.name}`, radius: c.post ? 0 : 100 });
+  if (q('#celPtEdit')) q('#celPtEdit').onclick = () => pointSheet(celPtOf(c.id));
+  if (q('#celPoint')) q('#celPoint').onclick = () => pointSheet(null, { onSaved: (no) => { celLink(c.id, no); renderSide(); }, lat: c.lat, lon: c.lon, kind: c.post ? 5 : 8, name: c.name.slice(0, 12), note: c.post ? `Blokada SARIA ${c.post.post_id}: ${c.post.action || ''}` : `Cel do sprawdzenia: ${c.name}`, radius: c.post ? 0 : 100 });
   if (q('#celStrip')) q('#celStrip').onclick = () => { linePts = simplifyLine([...celRoute.pts].reverse(), 25).slice(0, 40); lineFit = true; lineW = 50; lineSeg = 300; dtab = 'sektory'; store.set('dtab', dtab); selSector = null; edit = null; render(true); toast('Pas wzdłuż trasy od celu w stronę startu — ustaw szerokość i utwórz sektory', 4500); };
-  if (q('#celDel')) q('#celDel').onclick = () => { store.set('celeOwn', own.filter((y) => y.id !== c.id)); celSel = null; celRoute = null; updateMap(); renderSide(); };
+  if (q('#celDel')) q('#celDel').onclick = () => act(async () => {
+    const no = celPtOf(c.id);
+    if (no != null && await askConfirm(`Usunąć też punkt „${(A.points.get(no) || {}).name || ''}” u zespołów?`, { sub: 'Ten cel został wysłany zespołom jako punkt. „Zostaw punkt” usuwa tylko cel z panelu — punkt zostaje na mapach zespołów.', ok: 'Usuń też punkt', cancel: 'Zostaw punkt', danger: true })) { await removePoint(no); }
+    celUnlinkPt(no); store.set('celeOwn', own.filter((y) => y.id !== c.id)); celSel = null; celRoute = null; updateMap(); renderSide();
+  });
   all('[data-celrep]', (b) => (b.onclick = () => act(async () => {
     const k = b.dataset.celrep, stamp = Date.now().toString(36), team = tname() || 'MeSAR';
     const ok = k === 'post' ? await sendPostManned({ post_id: c.post.post_id, lat: c.lat, lon: c.lon, team })

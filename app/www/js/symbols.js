@@ -34,11 +34,12 @@ export function teamSvg(o) {
   return `<div class="mkwrap" style="transform:scale(${o.k || 1})"><svg width="${S}" height="${S}" viewBox="0 0 ${S} ${S}" aria-hidden="true">${cone}${ring}${shape}</svg>${pill}</div>`;
 }
 
-/* punkt akcji (rodzaj jak w POINT_KIND): 0 sztab/baza, 5 zagrożenie, 2 budynek, 3 punkt zbiórki, 4 lądowisko, 7 inny; reszta → null (rysuje wołający) */
+/* punkt akcji (rodzaj jak w POINT_KIND): 0 sztab/baza, 5 zagrożenie, 2 budynek, 3 punkt zbiórki, 4 lądowisko, 7 inny, 8 cel do sprawdzenia; reszta → null (rysuje wołający) */
 export function pointSvg(kind) {
   const box = (inner) => `<svg width="34" height="34" viewBox="-17 -17 34 34" aria-hidden="true">${inner}</svg>`;
   if (kind === 0) return box(`<rect x="-15" y="-15" width="30" height="30" fill="rgba(5,7,10,.5)" stroke="${MK.cy}" stroke-width="2"/><rect x="-10" y="-10" width="20" height="20" fill="#fff" stroke="${MK.halo}"/><path d="M-3 6v-12l8 3-8 3" fill="#000" stroke="#000"/>`);
   if (kind === 5) return box(`<path d="M0 -14l15 26h-30z" fill="${MK.rd}" stroke="${MK.halo}" stroke-width="2"/><text y="8" font-size="14" font-weight="900" text-anchor="middle" fill="#000" font-family="Inter,sans-serif">!</text>`);
+  if (kind === 8) return box(`<circle r="12" fill="#c06bff" stroke="${MK.halo}" stroke-width="2"/><circle r="5.5" fill="none" stroke="#000" stroke-width="2.2"/><path d="M0 -12v5M0 7v5M-12 0h5M7 0h5" stroke="#000" stroke-width="2.2"/>`);   // cel do sprawdzenia (z panelu Cele)
   if ([2, 3, 4, 7].includes(kind)) return box(`<rect x="-11" y="-11" width="22" height="22" rx="3" fill="${MK.bl}" stroke="${MK.halo}" stroke-width="2"/><text y="4" font-size="10" font-weight="800" text-anchor="middle" fill="#000" font-family="Inter,sans-serif">${['', '', 'B', 'PZ', 'H', '', '', '•'][kind]}</text>`);
   return null;
 }

@@ -39,7 +39,7 @@ export const TEAM_TYPE = ['Pieszy', 'Pies', 'Dron', 'Quad', 'Konny', 'Łódź', 
 export const FOUND_STATE = ['', 'przytomna', 'nieprzytomna / pilna pomoc', 'brak funkcji życiowych'];
 export const FOUND_LETTER = ['!', 'P', 'N', 'Z'];
 /* punkty akcji z promieniem (ramka PUNKT) */
-export const POINT_KIND = ['Sztab', 'Dom zaginionego', 'Pustostan / budynek', 'Punkt koncentracji', 'Lądowisko LPR', 'Zagrożenie', 'Punkt wywiadu', 'Inny'];
+export const POINT_KIND = ['Sztab', 'Dom zaginionego', 'Pustostan / budynek', 'Punkt koncentracji', 'Lądowisko LPR', 'Zagrożenie', 'Punkt wywiadu', 'Inny', 'Cel do sprawdzenia'];   // 8 od 13.12.2026 (radia nie rysują punktów — bez zmian w firmware)
 export const POINT_DEL = 255;
 export const MAX_ID = 250; // 0 = dowódca, 1–250 ratownicy, 255 = wszyscy
 
