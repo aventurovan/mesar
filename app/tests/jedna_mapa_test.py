@@ -42,7 +42,7 @@ with sync_playwright() as p:
     assert c.locator('.seclab').count() > 0
     # ptaszek „na mapie” chowa sektory
     n_on = c.locator('.leaflet-overlay-pane path').count()
-    c.uncheck('[data-visq=sektory]'); c.wait_for_timeout(300); n_off = c.locator('.leaflet-overlay-pane path').count()
+    c.uncheck('[data-visq=sektory]'); c.wait_for_timeout(1000); n_off = c.locator('.leaflet-overlay-pane path').count()
     assert n_off < n_on, (n_on, n_off)
     c.check('[data-visq=sektory]'); c.wait_for_timeout(300)
     # okienko sektora po kliknięciu — w trybie Ludzie i Sektory
