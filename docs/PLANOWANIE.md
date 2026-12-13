@@ -40,6 +40,26 @@ SARIA liczy plan automatycznie z profilu, terenu i wywiadu. SAR TRACK zostawia P
 - **Kalibracja lokalna:** po zamknięciu akcji obowiązkowe miejsce odnalezienia, żeby statystyki grupy poprawiały model.
 - **Bez kopiowania:** MeSAR odtwarza funkcje własnym kodem i własnym wyglądem, zgodnie z zasadą, że nie kopiujemy cudzych rozwiązań 1:1.
 
+## Zmiany po przeglądzie rozwiązań na świecie (13.12.2026)
+
+Zakres: **tylko poszukiwania na lądzie.** Moduł nie obejmuje poszukiwań na wodzie (brak profilu „zwłoki w wodzie”, łodzi i dryfu). Woda jest w planie tylko jako element terenu: cieki i zbiorniki jako bariery, wyznaczniki i miejsca do sprawdzenia z brzegu.
+
+Przegląd badań i systemów pokazał trzy rozwiązania lepsze od pierwszej wersji planu. Żaden system lądowy nie ma udowodnionej przewagi, więc wynik sprawdzamy w etapie P6.
+
+1. **POA z symulacji agentów zamiast stałych wag.** Wirtualni zaginieni o różnych profilach chodzą po prawdziwym terenie (BDOT10k, model wysokości) i sami podejmują decyzje: iść ścieżką, schodzić w dół, trzymać się cieku, zatrzymać się w schronieniu. Mapa prawdopodobieństwa to gęstość ich położeń po zadanym czasie. Wzorzec: badania nad modelami agentowymi osób zaginionych w terenie (Uniwersytet w Glasgow, Virginia Tech).
+   - Ten sam silnik agenta zasila symulator szkoleniowy (docs/SYMULATOR.md), więc powstaje raz.
+   - Obliczenia w Web Workerze w przeglądarce dowódcy, offline; na serwerze bazy przy większej liczbie agentów.
+   - Wynik jest powtarzalny (ziarno losowania) i przeliczany po każdej nowej informacji z wywiadu lub obserwacji.
+2. **Prawdopodobieństwo i pokrycie na siatce komórek, nie na sektorach.** Każda komórka ma własne POA i skumulowane POD ze śladów GPS zespołów. Sektor jest tylko zadaniem dla zespołu i jednostką raportu; jego wartości to sumy komórek.
+   - Częściowo przeszukany sektor nie udaje przeszukanego: mapa pokazuje luki.
+   - Zadanie poza sektorem (ścieżka, punkt, fragment) też zmienia plan.
+   - Dowódca nie musi rysować wszystkich sektorów, zanim wyśle pierwsze zespoły.
+3. **Przydział wszystkich zespołów naraz.** Jedna optymalizacja szansy powodzenia (POS) dla wszystkich wolnych zespołów, z uwzględnieniem typu zespołu, dojścia, terenu i czasu, zamiast osobnego rankingu dla każdego zespołu. Dowódca dostaje gotową propozycję obsady i może zmienić każdą pozycję.
+
+Bez zmian: algorytm proponuje, dowódca zatwierdza. Konsensus Mattsona zostaje jako kontrola modelu.
+
+Źródła: [model agentowy, Glasgow 2024](https://arxiv.org/abs/2412.13317) · [model agentowy osoby zaginionej, Virginia Tech 2019](https://par.nsf.gov/servlets/purl/10136837) · [współpraca człowieka z automatem w planowaniu, BYU](https://faculty.cs.byu.edu/~mike/mikeg/papers/LinGoodrich1615.pdf) · [Searching without segments](https://emenendez.github.io/searching-without-segments)
+
 ## Przepływ planowania
 
 ```
@@ -79,7 +99,7 @@ Obszar powstaje z trzech warstw, a dowódca może każdą włączyć, wyłączy�
 
 Każdy sektor dostaje POA, czyli szansę, że zaginiony w nim jest. Suma wszystkich sektorów i obszaru poza nimi (ROW, reszta świata) wynosi 100%. MeSAR liczy POA na dwa sposoby i pokazuje je obok siebie.
 
-1. **Model:** mapa prawdopodobieństwa liczona na siatce komórek z odległości od ostatniego znanego miejsca (pierścienie dla kategorii), wyznaczników terenu, dostępności terenu i kierunku odejścia. Wartość sektora to suma jego komórek.
+1. **Model (symulacja):** kilka tysięcy wirtualnych zaginionych rusza z ostatniego znanego miejsca i idzie po prawdziwym terenie według strategii swojego profilu (metoda Monte Carlo). Gęstość ich położeń po czasie od zaginięcia daje mapę prawdopodobieństwa na siatce komórek. Pierścienie ISRID służą do kalibracji i kontroli wyniku, a nie jako jedyne źródło. Wartość sektora to suma jego komórek. Szczegóły: sekcja „Zmiany po przeglądzie rozwiązań na świecie”.
 2. **Konsensus:** metoda Mattsona, standard w planowaniu poszukiwań. Kilka osób ze sztabu niezależnie ocenia sektory, a MeSAR uśrednia wyniki i pokazuje, gdzie oceny najbardziej się różnią.
 
 Dowódca zatwierdza końcowe POA: przyjmuje model, konsensus albo ich średnią, i może poprawić pojedyncze sektory. Każda zmiana trafia do dziennika z autorem i powodem.
@@ -142,9 +162,9 @@ Całe planowanie działa bez internetu, zgodnie z zasadą, że MeSAR zawsze wypr
 
 1. **P1 — fundament:** ustawienie Źródło planu, wspólny model danych z kontraktem SARIA, wywiad z kategorią zachowania, pierścienie statystyczne. **ZROBIONE 13.12.2026** — szczegóły niżej.
 2. **P2 — obszar i sektory:** obszar teoretyczny z modelu terenu, wyznaczniki terenu, automatyczna propozycja sektorów z BDOT10k.
-3. **P3 — POA:** mapa prawdopodobieństwa z modelu i konsensus Mattsona, ROW, zatwierdzanie przez dowódcę.
-4. **P4 — POD i aktualizacja:** pokrycie ze śladu GPS, tabele szerokości przeszukania, przeliczanie POA, skumulowane POD i ranking sektorów.
-5. **P5 — rekomendacje i przełączanie:** podpowiedzi przydziału, przejęcie planu z SARIA i eksport do SARIA, tryb SARIA z zapasem.
+3. **P3 — POA:** mapa prawdopodobieństwa z symulacji agentów (Monte Carlo) na siatce komórek i konsensus Mattsona, ROW, zatwierdzanie przez dowódcę.
+4. **P4 — POD i aktualizacja:** pokrycie ze śladu GPS liczone komórka po komórce, tabele szerokości przeszukania, przeliczanie POA, skumulowane POD i ranking sektorów.
+5. **P5 — rekomendacje i przełączanie:** przydział wszystkich wolnych zespołów jedną optymalizacją POS, przejęcie planu z SARIA i eksport do SARIA, tryb SARIA z zapasem.
 6. **P6 — sprawdzenie w terenie:** porównanie z SARIA na tych samych akcjach ćwiczebnych, korekta tabel po ćwiczeniach grupy, podłączenie do symulatora.
 
 **Do decyzji:**
