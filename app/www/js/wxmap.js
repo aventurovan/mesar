@@ -149,10 +149,11 @@ function size() {
   for (const c of [fld, prt]) if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
   GW = Math.max(8, Math.ceil(w / 8)); GH = Math.max(8, Math.ceil(h / 8)); small.width = GW; small.height = GH; grid = new Float32Array(GW * GH * 2);
 }
+export const REFRESH_MS = 30 * 60e3;   // prognoza odświeżana sama co 30 min (13.12.2026; wcześniej po 3 h)
 export async function ensure(force, center) {
   const c = center || (hooks.center ? hooks.center() : null); if (!c) return;
   const g = WX.g, far = !g || Math.abs(g.c[0] - c[0]) > 0.15 || Math.abs(g.c[1] - c[1]) > 0.2;
-  if (!force && g && g.model === WX.model && !far && Date.now() - g.at < 3 * 3600e3) return;
+  if (!force && g && g.model === WX.model && !far && Date.now() - g.at < REFRESH_MS) return;
   if (WX.loading) return; WX.loading = true; WX.err = ''; hooks.onData && hooks.onData();
   try { WX.g = await loadGrid(c[0], c[1], WX.model); WX.h = null; } catch (e) { WX.err = navigator.onLine === false ? 'bez internetu — ostatnia zapisana prognoza' : 'nie udało się pobrać prognozy (' + e.message + ')'; }
   WX.loading = false; dirty = true; if (host) tl(); hooks.onData && hooks.onData();

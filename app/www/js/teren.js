@@ -103,7 +103,8 @@ export async function grid(b, maxShards = 30) {
   return { px0: sx0 * N, py0: sy0 * N, W, H, elev, cover, patch, m: mpp(lat), src: [...srcs].join(' + '), hasCover: cover.some((c) => c !== UNKNOWN) };
 }
 export const boxAround = (lat, lon, rM) => { const dLat = rM / 111320, dLon = rM / (111320 * Math.cos(lat * rad)); return { w: lon - dLon, e: lon + dLon, s: lat - dLat, n: lat + dLat }; };
-export const idxOf = (g, lat, lon) => { const [x, y] = llToPx(lat, lon), i = Math.floor(x - g.px0), j = Math.floor(y - g.py0); return i < 0 || j < 0 || i >= g.W || j >= g.H ? -1 : j * g.W + i; };
+export const idxOf = (g, lat, lon) => { const [x, y] = llToPx(lat, lon), f = g.f || 1, i = Math.floor(x / f - g.px0), j = Math.floor(y / f - g.py0);   // g.f — siatka zgrubna (coarsen)
+  return i < 0 || j < 0 || i >= g.W || j >= g.H ? -1 : j * g.W + i; };
 
 /* ---------- nachylenie (stopnie), z różnic sąsiadów ---------- */
 export function slopeAt(g, i, j) {
@@ -166,7 +167,7 @@ export function sweepTime(g, pts, people = 6, spacing = 15) {
 }
 
 /* ---------- czas dojścia (izochrony): Dijkstra po siatce, prędkość z rodzaju terenu i funkcji Toblera ---------- */
-export function travelTime(g, lat, lon, maxMin = 60) {
+export function travelTime(g, lat, lon, maxMin = 60, spd = 1) {   // spd — mnożnik prędkości (zaginiony: wolniej niż ratownik, planowanie P2)
   const W = g.W, H = g.H, T = new Float64Array(W * H).fill(Infinity), s0 = idxOf(g, lat, lon);
   if (s0 < 0) return null;
   const heap = [], push = (k, t) => { heap.push([t, k]); let i = heap.length - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
@@ -181,12 +182,46 @@ export function travelTime(g, lat, lon, maxMin = 60) {
       const ni = i + dx, nj = j + dy; if (ni < 0 || nj < 0 || ni >= W || nj >= H) continue;
       const nk = nj * W + ni, c = g.cover[nk], base = c === UNKNOWN ? WALK_UNK : WALK[c]; if (!base) continue;
       const d = f * g.m, dh = (g.elev[nk] - e0) || 0, v = base * Math.exp(-3.5 * Math.abs(dh / d + 0.05)) / flat;   // Tobler: pod górę i stromo w dół wolniej
-      const nt = t + (d / 1000) / Math.max(0.2, v) * 60;
+      const nt = t + (d / 1000) / Math.max(0.2, v * spd) * 60;
       if (nt < T[nk]) { T[nk] = nt; push(nk, nt); }
     }
   }
   return T;
 }
+
+/* ---------- planowanie P2: siatka zgrubna (szybszy Dijkstra na dużym obszarze) i obrys zasięgu promieniami ---------- */
+export function coarsen(g, f = 3) {
+  if (f <= 1) return g;
+  const W = Math.floor(g.W / f), H = Math.floor(g.H / f), elev = new Float32Array(W * H), cover = new Uint8Array(W * H).fill(UNKNOWN);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    let se = 0, ne = 0, imp = 0; const cnt = new Map();
+    for (let b = 0; b < f; b++) for (let a = 0; a < f; a++) {
+      const k = (j * f + b) * g.W + (i * f + a), e = g.elev[k], c = g.cover[k];
+      if (!Number.isNaN(e)) { se += e; ne++; }
+      if (c !== UNKNOWN && !WALK[c]) imp++;
+      cnt.set(c, (cnt.get(c) || 0) + 1);
+    }
+    const o = j * W + i; elev[o] = ne ? se / ne : NaN;
+    cover[o] = imp * 2 >= f * f ? 3 : [...cnt.entries()].filter(([c]) => c === UNKNOWN || WALK[c]).sort((x, y) => y[1] - x[1])[0]?.[0] ?? UNKNOWN;   // połowa i więcej wody = nie do przejścia
+  }
+  return { ...g, W, H, elev, cover, m: g.m * f, px0: g.px0 / f, py0: g.py0 / f, f: (g.f || 1) * f, base: g.base || g };
+}
+/* obrys zasięgu: n promieni od punktu; na każdym najdalsze miejsce osiągalne w czasie ≤ maxMin, nie dalej niż rMax [m] */
+export function reachRing(g, T, lat, lon, maxMin, rMax, n = 16) {
+  const k = Math.cos(lat * rad), out = [];
+  for (let a = 0; a < n; a++) {
+    const brg = (a * 2 * Math.PI) / n; let best = 0;
+    for (let d = g.m; d <= rMax; d += g.m) {
+      const p = { lat: lat + (d * Math.cos(brg)) / 111320, lon: lon + (d * Math.sin(brg)) / (111320 * k) }, i = idxOfC(g, p.lat, p.lon);
+      if (i < 0) break;
+      if (T[i] <= maxMin) best = d;
+      else if (T[i] === Infinity && d - best > 6 * g.m) break;   // za barierą — dalej już nie dojdzie tą drogą
+    }
+    out.push({ lat: lat + (Math.max(best, g.m) * Math.cos(brg)) / 111320, lon: lon + (Math.max(best, g.m) * Math.sin(brg)) / (111320 * k), d: best });
+  }
+  return out;
+}
+const idxOfC = (g, lat, lon) => idxOf(g, lat, lon);
 
 /* ---------- widoczność z punktu (viewshed): promienie od obserwatora, krzywizna Ziemi z refrakcją ---------- */
 export function viewshed(g, lat, lon, eyeH = 1.7, tgtH = 1.7, rM = 3000) {
@@ -241,7 +276,7 @@ export function overlay(g, colorOf) {
   const cx = cv.getContext('2d'), im = cx.createImageData(g.W, g.H), d = im.data;
   for (let k = 0; k < g.W * g.H; k++) { const c = colorOf(k); if (!c) continue; d[k * 4] = c[0]; d[k * 4 + 1] = c[1]; d[k * 4 + 2] = c[2]; d[k * 4 + 3] = c[3]; }
   cx.putImageData(im, 0, 0);
-  const nw = pxToLl(g.px0, g.py0), se = pxToLl(g.px0 + g.W, g.py0 + g.H);
+  const f = g.f || 1, nw = pxToLl(g.px0 * f, g.py0 * f), se = pxToLl((g.px0 + g.W) * f, (g.py0 + g.H) * f);
   return { url: cv.toDataURL(), bounds: [[se.lat, nw.lon], [nw.lat, se.lon]] };
 }
 

@@ -34,3 +34,32 @@ assert.equal(lo.level, 'niska', JSON.stringify(lo.f));
 const ov = urgency({ w: { wiek: '35', zdrowie: 'zdrowy', wypos: ['tel', 'ciepl'], urgOv: { pogoda: 1 } }, cat: 'turysta', tempC: 18, sunsetH: 8, terrain: 'plaski' });
 assert.equal(ov.f.find((x) => x.k === 'pogoda').v, 1); assert.equal(ov.f.find((x) => x.k === 'pogoda').why, 'ustawione ręcznie');
 console.log('PLAN OK');
+// P2: obszar teoretyczny, typowanie sektorów
+import { theoMove, inPoly, lenIn, secType } from '../www/js/plan.js';
+assert.equal(theoMove(0, 'demencja'), null);
+const tm = theoMove(180, 'demencja'); assert.equal(tm.moveMin, 90); assert.equal(tm.k, 0.55);
+assert.equal(theoMove(24 * 60, 'turysta').moveMin, 480);
+const sq = [{ lat: 0, lon: 0 }, { lat: 0, lon: 0.01 }, { lat: 0.01, lon: 0.01 }, { lat: 0.01, lon: 0 }];
+assert.ok(inPoly({ lat: 0.005, lon: 0.005 }, sq)); assert.ok(!inPoly({ lat: 0.02, lon: 0.005 }, sq));
+const river = Object.assign([{ lat: 0.005, lon: -0.01 }, { lat: 0.005, lon: 0.02 }], { kind: 'ciek' });
+assert.ok(Math.abs(lenIn(sq, [river], 'ciek') - 1113) < 100, lenIn(sq, [river], 'ciek'));   // jeden długi odcinek: liczy się tylko część w środku
+const river2 = Object.assign([...Array(31)].map((_, i) => ({ lat: 0.005, lon: -0.01 + i * 0.001 })), { kind: 'ciek' });
+assert.ok(Math.abs(lenIn(sq, [river2], 'ciek') - 1113) < 150, lenIn(sq, [river2], 'ciek'));
+assert.equal(secType(sq, { lkp: { lat: 0.001, lon: 0.001 } }), 'rdzen');
+assert.equal(secType(sq, { lines: [river2], ha: 120 }), 'woda');
+assert.equal(secType(sq, { lines: [], ha: 120 }), 'teren');
+console.log('PLAN P2 OK');
+// P2: zasięg marszu na siatce terenu — ciek (woda) jako bariera, wolniejsze tempo kategorii
+import * as TER from '../www/js/teren.js';
+{
+  const [cx, cy] = TER.llToPx(49.785, 19.05).map(Math.floor), N = 1024, x0 = cx - 512, y0 = cy - 512;
+  const g = { px0: x0, py0: y0, W: N, H: N, elev: new Float32Array(N * N).fill(400), cover: new Uint8Array(N * N).fill(1), m: TER.mpp(49.785) };
+  for (let j = 0; j < N; j++) for (let i = 562; i < 566; i++) g.cover[j * N + i] = 3;   // ciek 50 komórek (~600 m) na wschód
+  const gc = TER.coarsen(g, 2), T = TER.travelTime(gc, 49.785, 19.05, 90, 0.55), ring = TER.reachRing(gc, T, 49.785, 19.05, 90, 4000, 4);
+  const [n, e, s, w] = ring.map((p) => p.d);
+  assert.ok(e < 700 && w > 2000, JSON.stringify({ n, e, s, w }));   // na wschód kończy się na cieku, na zachód ~2,5 km (las 3 km/h × 0,55 × 1,5 h)
+  assert.ok(w < 2800, w);
+  const fast = TER.reachRing(gc, TER.travelTime(gc, 49.785, 19.05, 90, 1), 49.785, 19.05, 90, 8000, 4)[3].d;
+  assert.ok(fast > w * 1.5, [fast, w]);
+}
+console.log('PLAN P2 TEREN OK');

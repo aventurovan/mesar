@@ -141,7 +141,7 @@ Całe planowanie działa bez internetu, zgodnie z zasadą, że MeSAR zawsze wypr
 ## Etapy i decyzje
 
 1. **P1 — fundament:** ustawienie Źródło planu, wspólny model danych z kontraktem SARIA, wywiad z kategorią zachowania, pierścienie statystyczne. **ZROBIONE 13.12.2026** — szczegóły niżej.
-2. **P2 — obszar i sektory:** obszar teoretyczny z modelu terenu, wyznaczniki terenu, automatyczna propozycja sektorów z BDOT10k.
+2. **P2 — obszar i sektory:** obszar teoretyczny z modelu terenu, wyznaczniki terenu, automatyczna propozycja sektorów z BDOT10k. **ZROBIONE 13.12.2026** — szczegóły niżej.
 3. **P3 — POA:** mapa prawdopodobieństwa z modelu i konsensus Mattsona, ROW, zatwierdzanie przez dowódcę.
 4. **P4 — POD i aktualizacja:** pokrycie ze śladu GPS, tabele szerokości przeszukania, przeliczanie POA, skumulowane POD i ranking sektorów.
 5. **P5 — rekomendacje i przełączanie:** podpowiedzi przydziału, przejęcie planu z SARIA i eksport do SARIA, tryb SARIA z zapasem.
@@ -157,7 +157,7 @@ Całe planowanie działa bez internetu, zgodnie z zasadą, że MeSAR zawsze wypr
 ## Etap P1 — co jest w aplikacji (13.12.2026)
 
 - **Panel „Plan”** — pierwsza ikona na listwie mapy dowódcy (układ z makiety, kolory z DECYZJE.md przez zmienne motywu; makieta poprawiona na te same kolory):
-  - **Źródło planu**: MeSAR / SARIA / SARIA z zapasem. Domyślnie **SARIA z zapasem** (bez połączenia z SARIA liczy MeSAR). W trakcie akcji zmiana wymaga PIN-u dowódcy i trafia do dziennika (wpis systemowy `plan`). To samo w Ustawieniach → Akcja (karta nad SARIA).
+  - **Źródło planu**: MeSAR / SARIA / SARIA z zapasem. Domyślnie **MeSAR**, dopóki SARIA nie udostępni API (decyzja 13.12.2026). W trakcie akcji zmiana wymaga PIN-u dowódcy i trafia do dziennika (wpis systemowy `plan`). To samo w Ustawieniach → Akcja (karta nad SARIA).
   - **Profil zaginionego**: kategoria zachowania, płeć, wiek, transport, godzina ostatniego widzenia; **pilność** z 7 czynników (wiek, zdrowie, kategoria, pogoda przy ostatnim znanym miejscu, pora dnia względem zachodu, wyposażenie, teren i zagrożenia) w skali 1–3 jak w tabeli pilności poszukiwań: suma do 11 = wysoka, 12–15 = średnia, wyżej = niska; każdy czynnik z wyjaśnieniem i ręczną korektą (`wywiad.urgOv`).
   - **Podpowiedź kategorii** z wywiadu (zdrowie, wiek, cel wyjścia) z przyciskiem „Przyjmij” — dowódca zawsze może wybrać inną.
   - **Obszar**: pierścienie 25/50/75/95% z podaniem źródła (ISRID dla kategorii i terenu, własne promienie jednostki albo strefy SARIA), przełącznik terenu, własne promienie, pierścienie na mapie, „Pokaż obszar”.
@@ -168,3 +168,17 @@ Całe planowanie działa bez internetu, zgodnie z zasadą, że MeSAR zawsze wypr
 - **Wywiad**: nowe pola płeć, środek transportu, wyposażenie, zagrożenia w terenie; skrót pilności i podpowiedź kategorii.
 - Testy: `app/tests/plan.test.mjs` (w `npm test`), `app/tests/plan_test.py` (panel, PIN, dziennik, wywiad).
 - Ograniczenia P1: tabela ISRID ma tylko teren górzysty i płaski (miejski — do uzupełnienia danymi); pogoda do pilności tylko z siatki zakładki Pogoda (bez niej czynnik = 2, „brak prognozy”).
+
+## Etap P2 — co jest w aplikacji (13.12.2026)
+
+W panelu Plan, pod Obszarem (tylko gdy plan liczy MeSAR):
+- **Obszar teoretyczny** — „Policz obszar teoretyczny”: z modelu terenu MeSAR (NMT GUGiK 12 m + pokrycie BDOT10k; poza paczką EU-DEM bez pokrycia) MeSAR liczy czas dojścia od ostatniego znanego miejsca (Dijkstra po siatce, tempo z rodzaju terenu i nachylenia — funkcja Toblera; woda nie do przejścia, bagna i młodniki wolno).
+  Założenia widoczne w panelu: zaginiony jest w ruchu przez 50% czasu od zaginięcia (najwyżej 8 h), tempo względem dorosłego ratownika zależy od kategorii (`SPEED_K` w `plan.js`, np. demencja ×0,55, dziecko 1–3 ×0,35, turysta ×1,0).
+  Wynik: zasięg marszu (km), osiągalna powierzchnia, żółta warstwa na mapie i przerywany obrys z 24 promieni (`teren.js`: `coarsen`, `travelTime(..., spd)`, `reachRing`). Siatka zgrubna 24 m (do 3 km) albo 48 m. Obliczenie trafia do dziennika.
+- **Wyznaczniki terenu** — drogi i ścieżki, cieki (bariery BDOT10k z serwera, poza nim drogi z OSM) w obszarze teoretycznym albo w pierścieniu 75% (km), i obiekty OSM z zestawu dobranego do kategorii (`presetFor`). Linie dróg (pomarańczowe) i cieków (niebieskie) na mapie.
+- **Propozycja sektorów** — obszar: zasięg teoretyczny przycięty do pierścienia 50%, albo pierścień 50% / 75%. Podział istniejącym algorytmem (`splitArea`: cięcia wzdłuż barier, podobny czas pracy, ≤ 10 narożników), podgląd w zakładce Sektory, „Utwórz” tworzy sektory.
+  Każdy sektor dostaje **powód** (`secType`): rdzeń statystyczny (ostatnie znane miejsce w środku), kierunek do celu (cel w środku), przy wodzie (cieki ≥ 0,4 boku sektora), wzdłuż dróg i ścieżek (≥ 0,8 boku), teren. Powód widać w podglądzie i na liście sektorów (`store 'secTypes'`, tylko u dowódcy).
+- Testy: `app/tests/plan.test.mjs` (zasięg z barierą cieku, typy sektorów), `app/tests/plan2_test.py` (syntetyczny model terenu i bariery podstawione w przeglądarce).
+- Do sprawdzenia w terenie: założenia tempa i 50% czasu w ruchu; progi powodów sektorów.
+
+Pogoda: od 13.12.2026 prognoza u dowódcy odświeża się sama (sprawdzenie co 5 min, nowe dane, gdy starsze niż 30 min), także bez trwającej akcji i przy otwartym panelu Pogoda; środek: ostatnie znane miejsce → baza akcji → środek mapy.

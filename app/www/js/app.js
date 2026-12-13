@@ -12,7 +12,7 @@ import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TA
 import { FOUND_STATE, FOUND_LETTER, SEC_MAX, T as FT, toText as frameText } from './sarproto.js';
 import { rules, setRules, RULES_DEF } from './sar.js';
 import { PROFILES, HINTS, rings, parseOwn, normProfile, RING_PCT } from './isrid.js';
-import { PLAN_SRC, SRC_TXT as PSRC, effSrc, mesarPlan, zonesOf, suggestCat, urgency, URG_F, URG_TXT, EQUIP, catLabel } from './plan.js';
+import { PLAN_SRC, SRC_TXT as PSRC, effSrc, mesarPlan, zonesOf, suggestCat, urgency, URG_F, URG_TXT, EQUIP, catLabel, theoMove, SPEED_K, MOVE_FRAC, MOVE_MAX_H, lenIn, secType, SEC_TYPE } from './plan.js';
 import { WX, wxAttach, wxDetach, wxActive, ensure as wxEnsure, setModel as wxSetModel, meteogram as wxMeteo, alerts as wxAlerts, sample as wxSample, hourIdx as wxHour, MODELS as WX_MODELS, soonAlerts as wxSoon } from './wxmap.js';
 import { footprint, hasCam, glDrones, coverPct, drawCam, groundAt, camState } from './dronview.js';
 import { drones, DR, connectUsb as droneUsb, connectBle as droneBle, disconnectDrones, droneName, setDroneName, activeDrones, usbAvailable as droneUsbOk, bleAvailable as droneBleOk, tooHigh } from './drones.js';
@@ -477,7 +477,7 @@ const subHeader = (title, sub, to = null) => `<div class="hdr">${to ? `<button c
 /* ---------- mapa (wspólna) ---------- */
 /* pas wzdłuż linii (Sektory) i pomiar z profilem (Mapa) */
 let lineFit = false;
-let areaPts = null, splitPrev = null, terLayer = null;
+let areaPts = null, splitPrev = null, terLayer = null, planLayer = null;
 const splitOpt = { people: store.get('splitPeople', 6), spacing: store.get('sweepSpacing', 15), target: store.get('splitTarget', 60) };
 let linePts = null, lineW = 50, lineSeg = 300, measPts = null, measSeq = 0, measArea = store.get('measArea', false);
 let map = null, layers = null, drawPts = null, mapLayers = {}, selSector = null;
@@ -514,6 +514,7 @@ function ensureMap(el) {
   setSimpleMaps(!me.isCmd); applyMapLayers();
   layers = L.layerGroup().addTo(map);
   terLayer = L.layerGroup().addTo(map); terDraw();
+  planLayer = L.layerGroup().addTo(map); drawPlanTheo();
   map.on('zoomend', () => { if (me.isCmd && oneMap()) updateMap(); });
   window.mesarMap = map;
   if (GL_MAP && map.gl) glGuard(map);
@@ -1355,6 +1356,7 @@ function updateMap() {
   if (me.isCmd && (dtab === 'cele' || (oneMap() && visOn('cele')))) drawCele();
   // jedna mapa dowódcy: wszystkie tryby (Ludzie, Sektory, Tropy, Pokrycie, Dziennik) rysują to samo — o tym, co widać, decydują ptaszki „na mapie”
   if (oneMap()) drawLkp(true, store.get('ringsOn', true));
+  if (oneMap()) drawPlanTheo();
   if (visOn('sektory')) drawSectors(!me.isCmd);
   if (oneMap() && visOn('pokrycie') && !RP.on) drawCovTracks();
   if (me.isCmd && dtab === 'mapa' && RP.on) { drawReplay(); return; }
@@ -2243,7 +2245,7 @@ wyw.profile = normProfile(wyw.profile); wyw.teren ||= 'gory';
 const myRings = () => rings(wyw.profile, wyw.teren, wyw.own);
 /* ---------- planowanie P1 (docs/PLANOWANIE.md): źródło planu, wspólny model, pilność ---------- */
 const agoHM = (ms) => (ms < 3600e3 ? Math.max(1, Math.round(ms / 60e3)) + ' min' : Math.floor(ms / 3600e3) + ' h ' + Math.round((ms % 3600e3) / 60e3) + ' min');
-const planSrc = () => store.get('planSrc', 'zapas');   // domyślnie SARIA z zapasem: bez połączenia z SARIA planuje MeSAR
+const planSrc = () => store.get('planSrc', 'mesar');   // domyślnie MeSAR, dopóki nie ma API SARIA (decyzja 13.12.2026)
 const planEff = () => effSrc(planSrc(), { on: sariaOn() && !!sariaCfg().actionId, plan: SP.plan, at: SP.at, err: SP.err });
 const lkpTime = () => { const m = /(\d{1,2})[:.](\d{2})/.exec(wyw.kiedy || ''); if (!m) return null; const d = new Date(); d.setHours(+m[1], +m[2], 0, 0); if (d - Date.now() > 3600e3) d.setDate(d.getDate() - 1); return d.getTime(); };
 function planWx() {   // temperatura i opady przy ostatnim znanym miejscu z siatki pogody (Pogoda), jeśli jest
@@ -3425,8 +3427,15 @@ plug.on('change', () => {
 bspEv.on('change', () => { if (me.isCmd && dtab === 'bsp') { bspUi(); updateMap(); } });
 setInterval(() => { if (me.isCmd && dtab === 'bsp' && BU.tab === 'mapa') bspUi(); }, 3000);
 /* prognoza w tle dla „Wymaga uwagi” — dowódca w akcji, co 10 min sprawdza (pobiera, gdy starsza niż 3 h albo akcja w innym miejscu) */
-function wxBg() { if (me.isCmd && A.action && !wxActive() && navigator.onLine !== false) wxEnsure(false, [A.action.baseLat, A.action.baseLon]).catch(() => {}); }
-setInterval(wxBg, 10 * 60e3); setTimeout(wxBg, 15e3);
+/* pogoda odświeżana automatycznie (13.12.2026): dowódca, co 5 min sprawdzenie, nowe dane, gdy prognoza starsza niż 30 min
+ * albo środek się przesunął — także przy otwartym panelu Pogoda (panel sam się przerysuje). Środek: ostatnie znane miejsce → baza akcji → środek mapy. */
+function wxBg() {
+  if (!me.isCmd || navigator.onLine === false) return;
+  const c = wyw.lkp ? [wyw.lkp.lat, wyw.lkp.lon] : A.action ? [A.action.baseLat, A.action.baseLon] : map ? [map.getCenter().lat, map.getCenter().lng] : null;
+  if (c && !(wxActive() && WX.g)) wxEnsure(false, c).catch(() => {});
+  else if (wxActive()) wxEnsure(false).catch(() => {});   // panel Pogoda: środek z widoku mapy
+}
+setInterval(wxBg, 5 * 60e3); setTimeout(wxBg, 15e3);
 /* ---------- BSP (drony grupy) — panel boczny mapy dowódcy: Na mapie · Misja · Loty · Flota (bsp.js, 12.12.2026) ---------- */
 const BU = { tab: store.get('bspTab', 'mapa'), sel: null, selAc: null, filt: 'all', pick: null, line: [], center: null, plan: null, edit: null, busy: '' };
 const bspOpt = () => ({ pattern: 'pasy', cam: 'ir', agl: 60, overlap: 20, speed: 6, radius: 300, drones: [], sec: 0, ...store.get('bspPlan', {}) });
@@ -3706,6 +3715,80 @@ function drawBsp() {
 }
 
 /* ---------- panel Plan (etap P1): źródło planu, profil i pilność, obszar (pierścienie) ---------- */
+/* ---------- planowanie P2: obszar teoretyczny, wyznaczniki terenu, propozycja sektorów ---------- */
+const SEC_TYPE_COL = { rdzen: 'var(--acc)', woda: '#5aa9ff', droga: '#dcdcdc', teren: '#46c37b', cel: '#c06bff' };
+const PT = { theo: null, busy: '', err: '', marks: null, base: store.get('planBase', 'teo') };
+const planTheoOn = () => store.get('planTheoOn', true);
+async function planTheoCalc() {
+  const q = wyw.lkp, t = lkpTime();
+  if (!q) throw new Error('Najpierw ustaw ostatnie znane miejsce (Wywiad).');
+  if (!t) throw new Error('Wpisz w wywiadzie godzinę ostatniego widzenia (np. „dziś 13:30”).');
+  const tm = theoMove((Date.now() - t) / 60e3, wyw.profile); if (!tm) throw new Error('Godzina ostatniego widzenia jest w przyszłości.');
+  const R = myRings(), rMax = Math.min(8000, Math.max(600, Math.min(tm.maxKm * 1000, (R[3] || 3000) * 1.2)));
+  PT.busy = 'pobieram model terenu…'; planUi();
+  const g = await TER.grid(TER.boxAround(q.lat, q.lon, rMax + 400), 36); if (!g) throw new Error('Brak modelu terenu dla tego miejsca (potrzebny internet albo zapisana paczka „Teren”).');
+  PT.busy = 'liczę zasięg marszu…'; planUi(); await new Promise((r) => setTimeout(r, 30));
+  const gc = TER.coarsen(g, rMax > 3000 ? 4 : 2), T = TER.travelTime(gc, q.lat, q.lon, tm.moveMin, tm.k); if (!T) throw new Error('Ostatnie znane miejsce poza modelem terenu.');
+  const ring = TER.reachRing(gc, T, q.lat, q.lon, tm.moveMin, rMax, 24);
+  let n = 0; for (let k = 0; k < T.length; k++) if (T[k] <= tm.moveMin) n++;
+  const ov = TER.overlay(gc, (k) => (T[k] <= tm.moveMin ? [255, 212, 0, 46] : null));
+  PT.theo = { ov, ring, tm, rMax, reachKm: Math.max(...ring.map((p) => p.d)) / 1000, ha: (n * gc.m * gc.m) / 1e4, src: g.src, known: g.hasCover, lkp: { ...q }, at: Date.now(), cat: wyw.profile };
+  PT.busy = ''; PT.err = '';
+  if (A.action) addLog({ id: 0, kind: 'plan', text: `Obszar teoretyczny: zasięg marszu ${PT.theo.reachKm.toFixed(1).replace('.', ',')} km (${fmtMin(tm.moveMin)} w ruchu, tempo ×${String(tm.k).replace(".", ",")})` });
+}
+function drawPlanTheo() {
+  if (!planLayer) return; planLayer.clearLayers();
+  if (!me.isCmd || planEff().src !== 'mesar' || !PT.theo || !planTheoOn() || !wyw.lkp || Math.abs(PT.theo.lkp.lat - wyw.lkp.lat) > 1e-6) return;
+  L.imageOverlay(PT.theo.ov.url, PT.theo.ov.bounds, { opacity: 1, interactive: false, className: 'terov' }).addTo(planLayer);
+  L.polygon(PT.theo.ring.map((p) => [p.lat, p.lon]), { color: cssv('--acc'), weight: 2, dashArray: '2 6', fill: false, interactive: false }).addTo(planLayer);
+  if (PT.marks && PT.marks.show) for (const l of PT.marks.lines) L.polyline(l.map((p) => [p.lat, p.lon]), { color: l.kind === 'ciek' ? '#5aa9ff' : '#ff9f5a', weight: l.kind === 'ciek' ? 4 : 3, opacity: 0.85, interactive: false }).addTo(planLayer);
+}
+/* obszar do segmentacji: zasięg teoretyczny przycięty do pierścienia, albo sam pierścień 50/75% (wielokąt 16–24 narożników) */
+function planArea(base) {
+  const q = wyw.lkp, R = myRings(); if (!q) return null;
+  const circ = (r, n = 16) => [...Array(n)].map((_, i) => { const b = (i * 2 * Math.PI) / n; return { lat: q.lat + (r * Math.cos(b)) / 111320, lon: q.lon + (r * Math.sin(b)) / (111320 * Math.cos(q.lat * Math.PI / 180)) }; });
+  if (base === 'teo' && PT.theo) { const cap = R[1] || PT.theo.rMax; /* zasięg teoretyczny przycięty do pierścienia 50% — pierwszy rzut sektorów */ return PT.theo.ring.filter((_, i) => i % 2 === 0).map((p) => { if (p.d <= cap) return { lat: p.lat, lon: p.lon }; const k = cap / p.d; return { lat: q.lat + (p.lat - q.lat) * k, lon: q.lon + (p.lon - q.lon) * k }; }); }
+  return circ(base === '75' ? R[2] : R[1]);
+}
+async function planMarks() {
+  const poly = planArea(PT.base === 'teo' && PT.theo ? 'teo' : '75'); if (!poly) throw new Error('Najpierw ustaw ostatnie znane miejsce.');
+  PT.busy = 'szukam wyznaczników terenu…'; planUi();
+  const la = poly.map((p) => p.lat), lo = poly.map((p) => p.lon), b = { w: Math.min(...lo), e: Math.max(...lo), s: Math.min(...la), n: Math.max(...la) };
+  const bar = await barriersFor(b), lines = bar.lines.filter((l) => l.some((p) => inPolyLL(p, poly)));
+  setOsmCats(OSM_PRESETS[presetFor(wyw.profile)]); setOsmOn(true);
+  try { await loadOsm(b); } catch { /* obiekty OSM tylko z internetem albo z paczki */ }
+  const objs = (OS.list || []).filter((o) => inPolyLL(o, poly));
+  PT.marks = { show: true, lines, src: bar.src, droga: lenIn(poly, bar.lines, 'droga') / 1000, ciek: lenIn(poly, bar.lines, 'ciek') / 1000, osm: objs.length, preset: presetFor(wyw.profile) };
+  PT.busy = '';
+}
+const inPolyLL = (p, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], q = poly[j]; if ((a.lat > p.lat) !== (q.lat > p.lat) && p.lon < ((q.lon - a.lon) * (p.lat - a.lat)) / (q.lat - a.lat) + a.lon) c = !c; } return c; };
+async function planPropose() {
+  const poly = planArea(PT.base); if (!poly) throw new Error('Najpierw ustaw ostatnie znane miejsce (Wywiad).');
+  go('sektory');   // go() czyści tryby rysowania — obszar ustawiamy dopiero po przejściu
+  drawPts = null; linePts = null; selSector = null; areaPts = poly.slice(0, 20); splitPrev = null; render(true);
+  await splitGo();
+  toast(`Propozycja: ${splitPrev.length} sektorów — sprawdź i kliknij „Utwórz”`, 4000);
+}
+function planP2Html(sar) {
+  if (sar) return '';
+  const th = PT.theo && wyw.lkp && Math.abs(PT.theo.lkp.lat - wyw.lkp.lat) < 1e-6 ? PT.theo : null, t = lkpTime(), tm = t ? theoMove((Date.now() - t) / 60e3, wyw.profile) : null, mk = PT.marks;
+  const baseBtn = (k, n, dis) => `<button class="chipsel ${PT.base === k ? 'on' : ''}" data-plbase="${k}" ${dis ? 'disabled' : ''}>${n}</button>`;
+  return `<div class="card pl1"><b class="t12 caps">Obszar teoretyczny</b>
+      ${th ? `<div class="rings" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><span>Zasięg marszu</span><b>${th.reachKm.toFixed(1).replace('.', ',')} km</b></div><div><span>Osiągalne</span><b>${fmtArea(th.ha)}</b></div></div>
+        <div class="t12 muted">Model terenu (${esc(th.src)}${th.known ? '' : ', bez pokrycia terenu'}): tempo z nachylenia i rodzaju terenu, woda i bagna jako bariery. Założenia: ${Math.round(MOVE_FRAC * 100)}% czasu od zaginięcia w ruchu (max ${MOVE_MAX_H} h) = ${fmtMin(th.tm.moveMin)}, tempo ×${String(th.tm.k).replace(".", ",")} (${esc(catLabel(th.cat))}). Policzono ${hhmm(th.at)}.</div>`
+        : `<div class="t13 muted">${t ? `Od zaginięcia ${agoHM(Date.now() - t)} → ok. ${fmtMin(tm.moveMin)} w ruchu, tempo ×${String(tm.k).replace(".", ",")} dla kategorii.` : 'Potrzebna godzina ostatniego widzenia (Wywiad).'} Policzę, dokąd osoba mogła dojść z uwzględnieniem stoków i barier.</div>`}
+      ${PT.busy ? `<div class="t13 warn">${esc(PT.busy)}</div>` : PT.err ? `<div class="t13 bad">${esc(PT.err)}</div>` : ''}
+      <div class="row" style="gap:6px"><button class="btn small ${th ? '' : 'acc'}" id="plTheo" ${PT.busy || !wyw.lkp || !t ? 'disabled' : ''}>${th ? 'Przelicz' : 'Policz obszar teoretyczny'}</button>${th ? `<button class="btn small ${planTheoOn() ? 'on' : ''}" id="plTheoOn">Na mapie: ${planTheoOn() ? 'tak' : 'nie'}</button>` : ''}</div></div>
+    <div class="card pl1"><b class="t12 caps">Wyznaczniki terenu</b>
+      ${mk ? `<div class="rings" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div><span>Drogi, ścieżki</span><b>${mk.droga.toFixed(1).replace('.', ',')} km</b></div><div><span>Cieki</span><b>${mk.ciek.toFixed(1).replace('.', ',')} km</b></div><div><span>Obiekty OSM</span><b>${mk.osm}</b></div></div>
+        <div class="t12 muted">W obszarze ${th && PT.base === 'teo' ? 'teoretycznym' : '75%'} · linie: ${esc(mk.src)} · obiekty: zestaw „${esc(mk.preset)}” dla kategorii. Zaginieni często idą wzdłuż ścieżek i cieków i zatrzymują się przy obiektach.</div>` : '<div class="t13 muted">Drogi, ścieżki i cieki w obszarze (BDOT10k) oraz obiekty z OSM dobrane do kategorii (wiaty, ambony, ruiny, punkty widokowe…).</div>'}
+      <div class="row" style="gap:6px"><button class="btn small" id="plMarks" ${PT.busy || !wyw.lkp ? 'disabled' : ''}>${mk ? 'Odśwież' : 'Pokaż wyznaczniki'}</button>${mk ? `<button class="btn small ${mk.show ? 'on' : ''}" id="plMarksOn">Linie na mapie: ${mk.show ? 'tak' : 'nie'}</button>` : ''}</div></div>
+    <div class="card pl1"><b class="t12 caps">Propozycja sektorów</b>
+      <div class="t13 muted">MeSAR dzieli obszar wzdłuż dróg, ścieżek i cieków z BDOT10k, tak żeby jeden zespół przeszukał sektor w jednym zadaniu (${splitOpt.people} os., odstęp ${splitOpt.spacing} m, cel ${fmtMin(splitOpt.target)}). Każdy sektor dostaje powód: rdzeń, przy wodzie, wzdłuż dróg, kierunek do celu, teren. Najwyżej ${SEC_MAX} narożników.</div>
+      <div class="row" style="gap:6px;flex-wrap:wrap">${baseBtn('teo', 'Zasięg ∩ 50%', !th)}${baseBtn('50', 'Pierścień 50%')}${baseBtn('75', 'Pierścień 75%')}</div>
+      <button class="btn acc" id="plPropose" ${PT.busy || !wyw.lkp || (PT.base === 'teo' && !th) ? 'disabled' : ''}>Zaproponuj sektory</button>
+      <div class="t12 muted">Podgląd otworzy się w zakładce Sektory — tam zmienisz parametry, a dopiero „Utwórz” tworzy sektory. Potem pełna edycja: narożniki, dzielenie, łączenie.</div></div>`;
+}
 function planChip() {
   if (!me.isCmd) return '';
   const e = planEff(), last = store.get('planEffLast', null);
@@ -3736,7 +3819,8 @@ function planSideHtml() {
       <div class="row" style="gap:6px">${[['gory', 'Teren górzysty'], ['plaski', 'Teren płaski']].map(([k, n]) => `<button class="chipsel ${wyw.teren === k ? 'on' : ''}" data-plter="${k}" ${sar ? 'disabled' : ''}>${n}</button>`).join('')}</div>
       <div class="field"><label for="pl_own">Własne promienie, km (25/50/75/95%) — puste = z profilu</label><input id="pl_own" value="${esc(wyw.own || '')}" placeholder="np. 0,3 / 0,8 / 1,9 / 8,3" ${sar ? 'disabled' : ''}></div>
       <div class="row" style="gap:6px"><button class="btn small ${store.get('ringsOn', true) ? 'on' : ''}" id="plRings">Pierścienie na mapie: ${store.get('ringsOn', true) ? 'tak' : 'nie'}</button>${wyw.lkp ? '<button class="btn small" id="plFit">Pokaż obszar</button>' : ''}</div></div>
-    <div class="t12 muted">Etap P1 planowania. Sektory z terenu, POA i POD dojdą w kolejnych etapach (docs/PLANOWANIE.md).</div>`;
+    ${planP2Html(sar)}
+    <div class="t12 muted">Planowanie: etapy P1–P2. POA, POD i rekomendacje dojdą w kolejnych etapach (docs/PLANOWANIE.md).</div>`;
 }
 function planUi() {
   const el = $('plside'); if (!el) return;
@@ -3750,6 +3834,13 @@ function planUi() {
   const own = el.querySelector('#pl_own'); if (own) own.onchange = () => { wyw.own = own.value; store.set('wywiad', wyw); updateMap(); own.blur(); planUi(); };
   const r = el.querySelector('#plRings'); if (r) r.onclick = () => { store.set('ringsOn', !store.get('ringsOn', true)); updateMap(); planUi(); const b = document.querySelector('[data-mt="mapa:ringsBtn"], #ringsBtn'); if (b) b.classList.toggle('on', store.get('ringsOn', true)); };
   const f = el.querySelector('#plFit'); if (f) f.onclick = () => { const z = zonesOf(curPlan()); if (map && wyw.lkp) map.fitBounds(L.latLng(wyw.lkp.lat, wyw.lkp.lon).toBounds(((z[2] || z[z.length - 1] || {}).radius_m || 1000) * 2), { padding: [20, 20] }); };
+  const run = (f) => act(async () => { try { await f(); } catch (e) { PT.busy = ''; PT.err = e.message; } finally { updateMap(); planUi(); } });
+  const th = el.querySelector('#plTheo'); if (th) th.onclick = () => run(planTheoCalc);
+  const to = el.querySelector('#plTheoOn'); if (to) to.onclick = () => { store.set('planTheoOn', !planTheoOn()); updateMap(); planUi(); };
+  const mk = el.querySelector('#plMarks'); if (mk) mk.onclick = () => run(planMarks);
+  const mo = el.querySelector('#plMarksOn'); if (mo) mo.onclick = () => { PT.marks.show = !PT.marks.show; updateMap(); planUi(); };
+  el.querySelectorAll('[data-plbase]').forEach((b) => (b.onclick = () => { PT.base = b.dataset.plbase; store.set('planBase', PT.base); planUi(); }));
+  const pp = el.querySelector('#plPropose'); if (pp) pp.onclick = () => act(async () => { try { PT.err = ''; await planPropose(); } catch (e) { PT.err = e.message; planUi(); } });
   if ($('hdrChips')) $('hdrChips').innerHTML = hdrChips();
 }
 function scrPlan() {
@@ -3792,9 +3883,9 @@ async function barriersFor(b) {
   const [x0, y0] = TER.llToPx(b.n, b.w).map((v) => Math.floor(v / TER.N)), [x1, y1] = TER.llToPx(b.s, b.e).map((v) => Math.floor(v / TER.N));
   let found = false;
   for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
-    try { const j = await localJson(`bariery_${x}_${y}`); found = true; for (const k of ['d', 'c']) for (const cs of j[k] || []) { const l = []; for (let i = 0; i + 1 < cs.length; i += 2) l.push({ lon: cs[i], lat: cs[i + 1] }); lines.push(l); } } catch { /* brak paczki */ }
+    try { const j = await localJson(`bariery_${x}_${y}`); found = true; for (const k of ['d', 'c']) for (const cs of j[k] || []) { const l = []; for (let i = 0; i + 1 < cs.length; i += 2) l.push({ lon: cs[i], lat: cs[i + 1] }); l.kind = k === 'c' ? 'ciek' : 'droga'; lines.push(l); } } catch { /* brak paczki */ }
   }
-  if (!found) { try { const rd = await loadRoads(b, { localJson, getText }); for (const w of rd.ways) { const g = w[2], l = []; for (let i = 0; i + 1 < g.length; i += 2) l.push({ lon: g[i] / 1e6, lat: g[i + 1] / 1e6 }); lines.push(l); } } catch { /* bez barier: cięcia proste */ } }
+  if (!found) { try { const rd = await loadRoads(b, { localJson, getText }); for (const w of rd.ways) { const g = w[2], l = []; for (let i = 0; i + 1 < g.length; i += 2) l.push({ lon: g[i] / 1e6, lat: g[i + 1] / 1e6 }); l.kind = 'droga'; lines.push(l); } } catch { /* bez barier: cięcia proste */ } }
   return { lines, src: found ? 'BDOT10k' : 'OpenStreetMap' };
 }
 async function splitGo() {
@@ -3803,6 +3894,8 @@ async function splitGo() {
   const g = await TER.grid(b, 16); if (!g) throw new Error('Brak modelu terenu dla tego obszaru.');
   const bar = await barriersFor(b);
   splitPrev = TER.splitArea(g, areaPts, bar.lines, splitOpt); splitPrev.src = g.src + ' · bariery: ' + bar.src; splitPrev.known = g.hasCover;
+  const cele = [...store.get('celeOwn', []), ...((SP.plan && planCele()) || [])].filter((c) => c && c.lat != null);
+  for (const q of splitPrev) q.type = secType(q.points, { lkp: wyw.lkp, lines: bar.lines, cele, ha: q.est && q.est.ha });   // planowanie P2: powód sektora
   updateMap(); renderSide();
 }
 function splitSide(el) {
@@ -3812,7 +3905,7 @@ function splitSide(el) {
     <div class="t13 muted">Dotknij mapy 3–20 razy, żeby obrysować obszar. Podział idzie wzdłuż dróg, ścieżek i cieków; sektory mają podobny czas pracy.</div>
     <div class="row"><div class="kpi grow"><span>Punkty</span><b>${areaPts.length} / 20</b></div><div class="kpi grow"><span>Powierzchnia</span><b>${areaPts.length >= 3 ? fmtArea(areaHa(areaPts)) : '—'}</b></div></div>
     <div class="rulegrid">${num('people', 'Ludzi w zespole', 'os.', 1, 40, 1)}${num('spacing', 'Odstęp w tyralierze', 'm', 3, 100, 1)}${num('target', 'Cel na sektor', 'min', 15, 240, 5)}</div>
-    ${splitPrev ? `<div class="list">${splitPrev.map((q, i) => `<div class="item"><span class="col"><b>${i + 1} · ${q.est ? fmtArea(q.est.ha) : ''}</b><span class="s">${q.est ? esc(q.est.main) + ' · stok ' + Math.round(q.est.slope) + '°' + (q.est.water > 0.05 ? ' · woda ' + fmtArea(q.est.water) : '') : ''}</span></span><b style="color:${q.est && q.est.min > splitOpt.target * 1.5 ? 'var(--sos)' : q.est && q.est.min > splitOpt.target * 1.15 ? 'var(--warn)' : 'var(--ok)'}">${q.est ? fmtMin(q.est.min) : '?'}</b></div>`).join('')}</div>
+    ${splitPrev ? `<div class="list">${splitPrev.map((q, i) => `<div class="item"><span class="col"><b>${i + 1} · ${q.est ? fmtArea(q.est.ha) : ''}${q.type ? ` · <span style="color:${SEC_TYPE_COL[q.type]}">${SEC_TYPE[q.type]}</span>` : ''}</b><span class="s">${q.est ? esc(q.est.main) + ' · stok ' + Math.round(q.est.slope) + '°' + (q.est.water > 0.05 ? ' · woda ' + fmtArea(q.est.water) : '') : ''}</span></span><b style="color:${q.est && q.est.min > splitOpt.target * 1.5 ? 'var(--sos)' : q.est && q.est.min > splitOpt.target * 1.15 ? 'var(--warn)' : 'var(--ok)'}">${q.est ? fmtMin(q.est.min) : '?'}</b></div>`).join('')}</div>
       <div class="t12 muted">${splitPrev.full ? '<b class="warn">Limit 20 sektorów — obszar za duży na ten cel: zwiększ cel albo liczbę ludzi.</b> ' : ''}${n} sektorów · razem ${fmtMin(tot)} pracy jednego zespołu. Każdy sektor ma najwyżej 5 narożników (ramka radiowa). ${splitPrev.known ? '' : '<span class="warn">Brak pokrycia terenu — czas tylko ze stoków.</span>'} Źródło: ${esc(splitPrev.src || '')}.</div>` : ''}
     <div class="row"><button class="btn small" id="splitCancel">Anuluj</button>${areaPts.length ? '<button class="btn small" id="splitUndo">Cofnij punkt</button>' : ''}<button class="btn small ${splitPrev ? '' : 'acc'} grow" id="splitCalc" ${areaPts.length >= 3 ? '' : 'disabled'}>${splitPrev ? 'Przelicz' : 'Podziel'}</button></div>
     ${splitPrev ? `<button class="btn acc" id="splitMake">Utwórz ${n} sektorów${A.action ? '' : ' (plan)'}</button>` : ''}`;
@@ -3823,7 +3916,11 @@ function splitSide(el) {
   if (el.querySelector('#splitMake')) el.querySelector('#splitMake').onclick = () => act(async () => {
     if (!await askConfirm(A.action ? `Utworzyć ${n} sektorów i wysłać je radiem?` : `Utworzyć ${n} sektorów? Akcja jeszcze nie trwa — pójdą radiem po jej rozpoczęciu.`)) return;
     let no = Math.max(0, ...A.sectors.keys());
-    for (const q of splitPrev) { no++; await sendSector({ no, team: 0, points: q.points }); }
+    const ty = { ...store.get('secTypes', {}) };
+    const list = splitPrev.map((q) => ({ no: ++no, q }));
+    for (const { no: k, q } of list) if (q.type) ty[k] = q.type;
+    store.set('secTypes', ty);   // powody sektorów (planowanie P2) zapisane przed wysyłką radiem, która trwa
+    for (const { no: k, q } of list) await sendSector({ no: k, team: 0, points: q.points });
     toast(`Utworzono ${n} sektorów`, 2500); areaPts = null; splitPrev = null; render(true);
   });
 }
@@ -3994,7 +4091,7 @@ function renderSide() {
   const drawing = !!drawPts, s = selSector ? A.sectors.get(selSector) : null;
   if (drawPts) { const btn = $('drawBtn'); if (btn) btn.textContent = `Rysuję… ${drawPts.length}/${SEC_MAX}`; }
   if (!drawing && !s) {
-    el.innerHTML = `<div class="sec">Sektory</div><div class="list">${[...A.sectors.values()].map((x) => `<button class="item" data-selsec="${x.no}"><span class="row" style="gap:10px"><span class="sq" style="background:${secCol(x.status)}"></span><b>${secName(x.no)}</b></span><span class="s">${fmtArea(areaHa(x.points))} · ${(SECTOR_STATUS[x.status] || '').toLowerCase()} · ${estTxt(sectorEst(x.points, teamSize(x.team)))}</span>${terrTags(secTerrain(x, () => renderSide()))}</button>`).join('') || '<div class="t13 muted">Brak sektorów.</div>'}</div>${A.sectors.size ? `<div class="t13 muted" id="secTotal">Razem ${A.sectors.size} sekt. · ${fmtArea([...A.sectors.values()].reduce((a, x) => a + areaHa(x.points), 0))} · przeszukane ${fmtArea([...A.sectors.values()].filter((x) => x.status === 2).reduce((a, x) => a + areaHa(x.points), 0))}</div>` : ''}${me.isCmd ? `<button class="btn small" id="splitStart">Podziel obszar na sektory…</button>` : ''}<div class="t12 muted">Czas pracy: ${splitOpt.spacing} m odstępu, ludzie z zespołu (bez zespołu ${splitOpt.people} os.), tempo z terenu i stoków.</div><div class="t13 muted">„Rysuj wielokąt” i dotknij mapy 3–5 razy. Istniejący sektor wybierzesz dotykając go na mapie.</div>
+    el.innerHTML = `<div class="sec">Sektory</div><div class="list">${[...A.sectors.values()].map((x) => `<button class="item" data-selsec="${x.no}"><span class="row" style="gap:10px"><span class="sq" style="background:${secCol(x.status)}"></span><b>${secName(x.no)}</b>${store.get('secTypes', {})[x.no] ? `<span class="t12" style="color:${SEC_TYPE_COL[store.get('secTypes', {})[x.no]]}">${SEC_TYPE[store.get('secTypes', {})[x.no]]}</span>` : ''}</span><span class="s">${fmtArea(areaHa(x.points))} · ${(SECTOR_STATUS[x.status] || '').toLowerCase()} · ${estTxt(sectorEst(x.points, teamSize(x.team)))}</span>${terrTags(secTerrain(x, () => renderSide()))}</button>`).join('') || '<div class="t13 muted">Brak sektorów.</div>'}</div>${A.sectors.size ? `<div class="t13 muted" id="secTotal">Razem ${A.sectors.size} sekt. · ${fmtArea([...A.sectors.values()].reduce((a, x) => a + areaHa(x.points), 0))} · przeszukane ${fmtArea([...A.sectors.values()].filter((x) => x.status === 2).reduce((a, x) => a + areaHa(x.points), 0))}</div>` : ''}${me.isCmd ? `<button class="btn small" id="splitStart">Podziel obszar na sektory…</button>` : ''}<div class="t12 muted">Czas pracy: ${splitOpt.spacing} m odstępu, ludzie z zespołu (bez zespołu ${splitOpt.people} os.), tempo z terenu i stoków.</div><div class="t13 muted">„Rysuj wielokąt” i dotknij mapy 3–5 razy. Istniejący sektor wybierzesz dotykając go na mapie.</div>
       ${planTasks().length && sariaCfg().actionId ? `<div class="sec">Zadania SARIA</div><div class="list">${planTasks().map((t) => { const n = [...A.sectors.values()].filter((x) => x.sariaTask === t.id).length; return `<div class="item" style="flex-wrap:wrap;gap:6px"><span class="col"><b>${esc(t.id)} · ${t.sensitive ? '<span class="warn">' + esc(t.name) + '</span>' : esc(t.name)}</b><span class="s">${esc(String(t.status || 'nowe').replace('_', ' '))}${t.pod_pct ? ' · POD ' + Math.round(t.pod_pct) + '%' : ''}${n ? ' · sektorów MeSAR: ' + n : ''}</span></span><span class="row" style="gap:4px">${t.kind === 'zone' && !n ? `<button class="btn small" data-srzone="${esc(t.zoneId)}">Podziel</button>` : ''}${t.kind === 'shape' && !n ? `<button class="btn small" data-srtask="${esc(t.id)}">→ sektor</button>` : ''}<select data-srst="${esc(t.id)}" style="max-width:130px"><option value="">meldunek…</option><option value="w_toku">w toku</option><option value="zakonczone">zakończone</option><option value="do_ponowienia">do ponowienia</option></select></span></div>`; }).join('')}</div>
         <div class="t12 muted">Strefę dzielisz na obszary dla zespołów („Podziel”). Raporty zespołów z tych obszarów idą do SARIA zbiorczo jako meldunek z zadania strefy (średnie pokrycie i POD) — do zatwierdzenia przez dowódcę w SARIA. Meldunek można też wysłać ręcznie z listy.</div>` : ''}
       ${planZones().length && sariaCfg().actionId ? `<div class="sec">Obszary dowódcy ze stref SARIA (bez POA)</div><div class="row" style="flex-wrap:wrap;gap:6px">${planZones().map((z) => `<button class="chipsel ${genZone === z.id ? 'on' : ''}" data-genz="${esc(z.id)}">${z.percentile}%</button>`).join('')}</div>

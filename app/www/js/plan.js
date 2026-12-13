@@ -86,3 +86,43 @@ export function urgency(inp) {
   return { score, max: f.length * 3, level, f, reasons: f.filter((x) => x.v === 1).map((x) => `${x.label.toLowerCase()}: ${x.why}`) };
 }
 export const URG_TXT = { wysoka: 'Pilność wysoka — działanie natychmiast, także w nocy', średnia: 'Pilność średnia — działanie szybkie, planowe', niska: 'Pilność niska — ocena i rozpytanie, działanie planowe' };
+
+/* ---------- etap P2: obszar teoretyczny i typowane sektory ---------- */
+/* mnożnik prędkości marszu względem dorosłego ratownika (model terenu: tempo z rodzaju terenu i nachylenia, Tobler)
+ * i część czasu od zaginięcia spędzona w ruchu — założenia planistyczne, widoczne w panelu */
+export const SPEED_K = { demencja: 0.55, dziecko13: 0.35, dziecko46: 0.5, dziecko79: 0.65, dziecko1012: 0.8, mlodziez: 0.95, grzybiarz: 0.8, turysta: 1.0, mysliwy: 1.0, kryzys: 0.85, psych: 0.8, autyzm: 0.75, inny: 0.85 };
+export const MOVE_FRAC = 0.5, MOVE_MAX_H = 8;
+export function theoMove(elapsedMin, cat) {
+  if (!(elapsedMin > 0)) return null;
+  const moveMin = Math.min(elapsedMin * MOVE_FRAC, MOVE_MAX_H * 60), k = SPEED_K[cat] ?? 0.85;
+  return { moveMin, k, maxKm: (4 * k * moveMin) / 60 };   // 4 km/h po płaskim, otwartym terenie × k — górna granica do wielkości siatki
+}
+/* punkt w wielokącie (lat/lon) */
+export function inPoly(p, poly) {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a.lat > p.lat) !== (b.lat > p.lat) && p.lon < ((b.lon - a.lon) * (p.lat - a.lat)) / (b.lat - a.lat) + a.lon) c = !c;
+  }
+  return c;
+}
+const dM = (a, b) => { const k = Math.cos(((a.lat + b.lat) / 2) * Math.PI / 180); return Math.hypot((a.lat - b.lat) * 111320, (a.lon - b.lon) * 111320 * k); };
+/* długość linii danego rodzaju wewnątrz wielokąta, m */
+export function lenIn(poly, lines, kind) {
+  let m = 0;
+  for (const l of lines) if (!kind || l.kind === kind) for (let i = 0; i + 1 < l.length; i++) {
+    const a = l[i], b = l[i + 1], d = dM(a, b), n = Math.max(1, Math.ceil(d / 50));   // długie odcinki dzielone co ≤ 50 m
+    for (let s = 0; s < n; s++) { const t = (s + 0.5) / n; if (inPoly({ lat: a.lat + (b.lat - a.lat) * t, lon: a.lon + (b.lon - a.lon) * t }, poly)) m += d / n; }
+  }
+  return m;
+}
+export const SEC_TYPE = { rdzen: 'rdzeń statystyczny', woda: 'przy wodzie', droga: 'wzdłuż dróg i ścieżek', teren: 'teren otwarty / las', cel: 'kierunek do celu' };
+/* powód sektora (jak typowane sektory w SARIA): ostatnie znane miejsce → rdzeń; dużo cieków → woda; dużo dróg i ścieżek → droga; cel w środku → cel */
+export function secType(poly, { lkp, lines = [], cele = [], ha = null } = {}) {
+  if (lkp && inPoly(lkp, poly)) return 'rdzen';
+  if (cele.some((c) => inPoly(c, poly))) return 'cel';
+  const side = Math.sqrt((ha || 1) * 1e4), w = lenIn(poly, lines, 'ciek'), r = lenIn(poly, lines, 'droga');   // długość linii względem boku sektora
+  if (w >= 0.4 * side) return 'woda';
+  if (r >= 0.8 * side) return 'droga';
+  return 'teren';
+}

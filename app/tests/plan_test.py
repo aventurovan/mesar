@@ -17,23 +17,23 @@ with sync_playwright() as p:
     c.click('.rail [data-go="plan"]'); c.wait_for_selector('#plside .segm', timeout=8000)
     side = c.inner_text('#plside')
     for t in ['Źródło planu', 'Profil zaginionego', 'Pilność', 'Obszar', '25%', '95%', 'ISRID']: assert t.lower() in side.lower(), (t, side[:800])
-    chip = c.inner_text('#hdrChips'); assert 'Plan: MeSAR' in chip, chip   # demo bez SARIA: „SARIA z zapasem” → liczy MeSAR
-    assert c.evaluate("document.querySelector('[data-plansrc=zapas]').classList.contains('on')")
+    chip = c.inner_text('#hdrChips'); assert 'Plan: MeSAR' in chip, chip
+    assert c.evaluate("document.querySelector('[data-plansrc=mesar]').classList.contains('on')")   # domyślnie MeSAR, dopóki nie ma API SARIA
     c.wait_for_timeout(500); c.screenshot(path=f'{OUT}/plan_panel.png')
     # ręczna korekta czynnika pilności
     c.select_option('[data-urg="wypos"]', '3'); c.wait_for_timeout(300)
     assert 'ustawione ręcznie' in c.inner_text('#plside')
-    # zmiana źródła na „MeSAR” w akcji: PIN dowódcy (prawdziwe okno), wpis w dzienniku
+    # zmiana źródła na „SARIA z zapasem” w akcji: PIN dowódcy (prawdziwe okno), wpis w dzienniku
     c.evaluate("window.__mesarRealDialog = true")
-    c.click('[data-plansrc="mesar"]'); c.wait_for_timeout(600)
+    c.click('[data-plansrc="zapas"]'); c.wait_for_timeout(600)
     pin = c.query_selector('#mdlg input, .pinpad, [data-pin]')
     if pin:
         for d in '7896': c.evaluate(f"(document.querySelector('[data-k=\"{d}\"]') || document.querySelector('[data-pin=\"{d}\"]'))?.click()")
         if c.query_selector('#mdlg input'): c.fill('#mdlg input', '7896'); c.press('#mdlg input', 'Enter')
     c.wait_for_timeout(1200)
-    assert c.evaluate("localStorage.getItem('mesar.planSrc')") == '"mesar"', c.evaluate("localStorage.getItem('mesar.planSrc')")
+    assert c.evaluate("localStorage.getItem('mesar.planSrc')") == '"zapas"', c.evaluate("localStorage.getItem('mesar.planSrc')")
     logs = c.evaluate("import('./js/sar.js').then(m => m.A.log.filter(e => e.kind === 'plan').map(e => e.text))")
-    assert any('Źródło planu: SARIA z zapasem → MeSAR' in t for t in logs), logs
+    assert any('Źródło planu: MeSAR → SARIA z zapasem' in t for t in logs), logs
     # podpowiedź kategorii z wywiadu
     c.evaluate("""() => { const w = JSON.parse(localStorage.getItem('mesar.wywiad')); w.profile = 'turysta'; localStorage.setItem('mesar.wywiad', JSON.stringify(w)); }""")
     c.evaluate("[...document.querySelectorAll('[data-go]')].find(x => x.dataset.go === 'wywiad' && x.offsetParent).click()"); c.wait_for_timeout(1500)
