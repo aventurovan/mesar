@@ -366,7 +366,7 @@ function secStyle(s) {
   if (s.status === 6) return { c: MK.am, w: 2.5, o: 0.95, d: null, f: 0.10 };
   if (s.status === 2) return { c: MK.gr, w: 2, o: 0.85, d: null, f: 0.14 };
   if (s.status === 1) return { c: MK.rd, w: 2.5, o: 0.95, d: '10 4', f: 0.18 };
-  if (s.status === 0) return { c: cssv('--text'), w: 1.5, o: 0.6, d: '6 6', f: 0.03 };
+  if (s.status === 0) return isDayTheme() ? { c: cssv('--text'), w: 1.5, o: 0.6, d: '6 6', f: 0.03 } : { c: '#ffd400', w: 2.5, o: 0.95, d: '8 5', f: 0.04 };   // noc: żółta granica (13.12.2026 — biała słabo widoczna)
   return { c: secCol(s.status), w: 2, o: 0.9, d: s.status === 5 ? null : '7 6', f: s.status === 5 ? 0.35 : 0.13 };
 }
 const secCol = (st) => cssv(SEC_VAR[st] || '--red');
@@ -2325,7 +2325,8 @@ function drawLkp(light, rings = true) {   // LKP zawsze na mapie (od 5.12.2026);
   if (!wyw.lkp) return;
   const p = [wyw.lkp.lat, wyw.lkp.lon], acc = cssv('--acc'), R = rings ? myRings() : [];
   R.forEach((r, i) => {
-    const c = L.circle(p, { radius: r, color: light ? MK.mg : acc, weight: light ? 1.5 : i === 1 ? 2.5 : 1.5, opacity: light ? 0.6 : 0.9, dashArray: light ? '2 6' : i === 1 ? null : '6 6', fill: !light && i < 2, fillColor: acc, fillOpacity: i === 0 ? 0.12 : 0.06, interactive: false }).addTo(layers);
+    const day = light && isDayTheme();   // tryb jasny: kręgi grubsze i pełne — kropkowane ginęły na jasnej mapie (13.12.2026)
+    const c = L.circle(p, { radius: r, color: light ? MK.mg : acc, weight: day ? 2.5 : light ? 1.5 : i === 1 ? 2.5 : 1.5, opacity: day ? 0.95 : light ? 0.6 : 0.9, dashArray: day ? '8 5' : light ? '2 6' : i === 1 ? null : '6 6', fill: !light && i < 2, fillColor: acc, fillOpacity: i === 0 ? 0.12 : 0.06, interactive: false }).addTo(layers);
     const ang = (-30 + i * 25) * Math.PI / 180; // etykiety pierścieni rozłożone po łuku, żeby się nie nakładały
     const lab = L.circleMarker([p[0] + r * Math.cos(ang) / 111320, p[1] + r * Math.sin(ang) / (111320 * Math.cos(p[0] * Math.PI / 180))], { radius: 0, opacity: 0, interactive: false }).addTo(layers);
     tip(lab, `${RING_PCT[i]}% · ${kmTxt(r)}`, 'ml', 'top', [0, -2]); void c;
@@ -5294,7 +5295,12 @@ function bind() {
   app.querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => go(b.dataset.go)));
   // listwa: ikona otwiera panel (także schowany); strzałka na dole chowa go
   app.querySelectorAll('.rail [data-go]').forEach((b) => (b.onclick = () => { const k = b.dataset.go, was = panelHid(); if (was) store.set('panelHid', false); if (k !== dtab) go(k); else if (was) render(true); }));
-  if ($('railHide')) $('railHide').onclick = () => { store.set('panelHid', !panelHid()); render(true); };
+  /* chowanie/wysuwanie panelu: mapa zostaje w miejscu na ekranie (prawa krawędź się nie rusza) — 13.12.2026 */
+  if ($('railHide')) $('railHide').onclick = () => {
+    const sz = map && map.getSize(), pin = sz && map.containerPointToLatLng([sz.x, sz.y / 2]);
+    store.set('panelHid', !panelHid()); render(true);
+    if (pin) setTimeout(() => { if (!map) return; map.invalidateSize({ pan: false }); const s2 = map.getSize(), q = map.latLngToContainerPoint(pin), dx = q.x - s2.x; if (Math.abs(dx) > 1) map.setView(map.containerPointToLatLng([s2.x / 2 + dx, s2.y / 2]), map.getZoom(), { animate: false }); }, 90);
+  };
   bindTools(); bindSide();
   app.querySelectorAll('[data-rep]').forEach((b) => (b.onclick = () => {
     const code = +b.dataset.rep, t = b.dataset.text || ($('repText') ? $('repText').value : '');

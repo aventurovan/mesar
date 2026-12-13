@@ -166,6 +166,10 @@ nav.tabs svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stro
 /* ---------- dowódca (tablet) ---------- */
 .dhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; border-bottom: 2px solid var(--bord); flex: none; }
 .dhead h1 { font-size: 20px; font-weight: 800; margin: 0; white-space: nowrap; }
+/* węższe ekrany (iPad): podtytuł skraca się „…” zamiast wchodzić pod przyciski po prawej — 13.12.2026 */
+.dhead:not(.lk) > .row:first-child { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+.dhead:not(.lk) > .row:first-child > .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dhead:not(.lk) > .row:last-child { flex: none; }
 .dtabs { display: flex; gap: 6px; padding: 10px 20px; border-bottom: 2px solid var(--bord); flex: none; overflow-x: auto; }
 .dtabs button { min-height: 40px; padding: 0 16px; border-radius: 12px; background: none; border: 1px solid transparent; color: var(--dim); font-weight: 700; font-size: 14px; white-space: nowrap; }
 .dtabs button.on { background: var(--acc-t); border-color: var(--acc-b); color: var(--acc); }
