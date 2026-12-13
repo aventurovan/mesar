@@ -12,6 +12,7 @@ import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TA
 import { FOUND_STATE, FOUND_LETTER, SEC_MAX, T as FT, toText as frameText } from './sarproto.js';
 import { rules, setRules, RULES_DEF } from './sar.js';
 import { PROFILES, HINTS, rings, parseOwn, normProfile, RING_PCT } from './isrid.js';
+import { PLAN_SRC, SRC_TXT as PSRC, effSrc, mesarPlan, zonesOf, suggestCat, urgency, URG_F, URG_TXT, EQUIP, catLabel } from './plan.js';
 import { WX, wxAttach, wxDetach, wxActive, ensure as wxEnsure, setModel as wxSetModel, meteogram as wxMeteo, alerts as wxAlerts, sample as wxSample, hourIdx as wxHour, MODELS as WX_MODELS, soonAlerts as wxSoon } from './wxmap.js';
 import { footprint, hasCam, glDrones, coverPct, drawCam, groundAt, camState } from './dronview.js';
 import { drones, DR, connectUsb as droneUsb, connectBle as droneBle, disconnectDrones, droneName, setDroneName, activeDrones, usbAvailable as droneUsbOk, bleAvailable as droneBleOk, tooHigh } from './drones.js';
@@ -385,7 +386,7 @@ function holdButton(el, ms, fn) {
 /* ---------- nawigacja ---------- */
 const TABS_R = [['mapa', 'Mapa', IC.map], ['meldunki', 'Meldunki', IC.msg], ['wiad', 'Wiadomości', IC.inbox], ['punkt', 'Punkty', IC.pin], ['start', 'Menu', IC.menu]];
 /* jedna mapa: Ludzie, Sektory, Tropy, Pokrycie i Dziennik to tryby tej samej strony (listwa z lewej), nie osobne zakładki */
-const MAPTABS = ['mapa', 'sektory', 'znaleziska', 'pokrycie', 'cele', 'bsp', 'teren', 'pogoda'];
+const MAPTABS = ['plan', 'mapa', 'sektory', 'znaleziska', 'pokrycie', 'cele', 'bsp', 'teren', 'pogoda'];
 const DTABS = [['pulpit', 'Pulpit'], ['akcje', 'Akcje'], ['wywiad', 'Wywiad'], ['@mapa', 'Mapa'], ['dziennik', 'Dziennik'], ['zespoly', 'Zespoły'], ['zadania', 'Zadania'], ['lacznosc', 'Łączność'], ['warunki', 'Warunki']];
 /** współrzędne w formacie wybranym w Ustawieniach (DD / DMS / UTM / MGRS) */
 const ll = (lat, lon) => fmtLL(lat, lon, store.get('coordFmt', 'dd'));
@@ -1830,7 +1831,10 @@ function settingsBody() {
       <div class="row"><div class="field grow"><label for="ubLat">Szerokość</label><input id="ubLat" inputmode="decimal" value="${u.lat}"></div><div class="field grow"><label for="ubLon">Długość</label><input id="ubLon" inputmode="decimal" value="${u.lon}"></div></div>
       <div class="row"><button class="btn small grow" id="ubSave">Zapisz</button><button class="btn small grow" id="ubDef">Przywróć OSP Stare Bielsko</button></div>
     </div>`; })() : ''}
-    ${me.isCmd ? (() => { const c = sariaCfg(); return `<div class="card"><div class="sec">SARIA (planowanie)</div>
+    ${me.isCmd ? (() => { const c = sariaCfg(); return `<div class="card"><div class="sec">Źródło planu</div>
+      <div class="t13 muted">Kto liczy plan poszukiwań (pierścienie, strefy, później sektory i POA). W akcji działa zawsze jedno źródło; zmiana w trakcie akcji wymaga PIN-u i trafia do dziennika. „SARIA z zapasem”: plan z SARIA, a gdy SARIA nie odpowiada albo nie ma internetu — MeSAR od ostatniego stanu.</div>
+      ${planSrcHtml()}<div class="t12 muted">Teraz liczy: <b>${PSRC[planEff().src]}</b>${planEff().why ? ' · ' + esc(planEff().why) : ''}</div></div>
+    <div class="card"><div class="sec">SARIA (planowanie)</div>
       <div class="t13 muted">Plan akcji z SARIA: strefy, klin kierunku, punkty, zadania. Docelowo przez serwer MeSAR (klucz SARIA zostaje na serwerze), do testów — bezpośrednio do atrapy.</div>
       <div class="row" style="gap:6px">${[['proxy', 'Przez serwer MeSAR'], ['direct', 'Bezpośrednio (test)']].map(([k, n]) => `<button class="stbtn ${c.mode === k ? 'on' : ''}" style="font-size:13px;flex:1" data-srmode="${k}">${n}</button>`).join('')}</div>
       ${c.mode === 'proxy' ? `<div class="field"><label for="srTok">Token dowódcy (X-MeSAR-Token, z sekretu SARIA_PROXY_TOKEN)</label><input id="srTok" type="password" value="${esc(c.token)}"></div>` : `<div class="field"><label for="srUrl">Adres API</label><input id="srUrl" value="${esc(c.url)}"></div><div class="field"><label for="srKey">Klucz testowy</label><input id="srKey" type="password" value="${esc(c.key)}"></div>`}
@@ -1993,10 +1997,10 @@ function hdrChips() {
   const dchip = DR.state === 'on' ? `<span class="chip ${activeDrones(30e3).length ? 'ok' : ''}"><span class="d"></span>BSP · ${activeDrones(30e3).length}</span>` : '';
   const inet = netEnabled() ? `<span class="chip ${NS.state === 'on' ? 'ok' : 'warn'}"><span class="d"></span>${NS.state === 'on' ? 'Internet' + (NS.peers ? ' · ' + NS.peers : '') : 'Internet —'}</span>` : '';
   const sf9 = A.action && A.preset ? '<span class="chip bad" title="Tryb awaryjny: 869,432 MHz · SF9"><span class="d"></span>SF9</span>' : '';
-  return `${sf9}${dchip}${noise}${inet}${radio}`;
+  return `${sf9}${planChip()}${dchip}${noise}${inet}${radio}`;
 }
 const RIC = { cel: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>', hide: '<path d="M14 6l-6 6 6 6"/>', show: '<path d="M10 6l6 6-6 6"/>', sek: '<path d="M4 7l8-3 8 4-2 10-9 2z"/>', trop: '<path d="M4 19c4-1 3-6 7-7s4-6 9-7"/><circle cx="4" cy="19" r="1.5"/><circle cx="20" cy="5" r="1.5"/>', pok: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 14l6-6M9 20 20 9M4 20l3-3"/>', lud: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14c2 0 4 1.5 4 4"/>', log: '<path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/>' };
-const RAIL = [['mapa', 'Zespoły', RIC.lud], ['sektory', 'Sektory', RIC.sek], ['znaleziska', 'Tropy', RIC.trop], ['pokrycie', 'Pokrycie', RIC.pok], ['cele', 'Cele', RIC.cel], ['bsp', 'BSP', '<path d="M12 10v4M8 12h8M5 7a2 2 0 1 0 0 .1M19 7a2 2 0 1 0 0 .1M5 17a2 2 0 1 0 0 .1M19 17a2 2 0 1 0 0 .1M7 8.5l3 2.5M17 8.5l-3 2.5M7 15.5l3-2.5M17 15.5l-3-2.5"/>'], ['teren', 'Teren', '<path d="M3 19l6-10 4 6 3-4 5 8z"/>'], ['pogoda', 'Pogoda', '<path d="M7 18h10a4 4 0 0 0 0-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 18z"/>']];
+const RAIL = [['plan', 'Plan', '<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>'], ['mapa', 'Zespoły', RIC.lud], ['sektory', 'Sektory', RIC.sek], ['znaleziska', 'Tropy', RIC.trop], ['pokrycie', 'Pokrycie', RIC.pok], ['cele', 'Cele', RIC.cel], ['bsp', 'BSP', '<path d="M12 10v4M8 12h8M5 7a2 2 0 1 0 0 .1M19 7a2 2 0 1 0 0 .1M5 17a2 2 0 1 0 0 .1M19 17a2 2 0 1 0 0 .1M7 8.5l3 2.5M17 8.5l-3 2.5M7 15.5l3-2.5M17 15.5l-3-2.5"/>'], ['teren', 'Teren', '<path d="M3 19l6-10 4 6 3-4 5 8z"/>'], ['pogoda', 'Pogoda', '<path d="M7 18h10a4 4 0 0 0 0-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 18z"/>']];
 const railN = (k) => (k === 'dziennik' ? logUnacked() : k === 'znaleziska' ? clues().length : k === 'sektory' ? A.sectors.size : 0);
 const rail = () => `<nav class="rail" aria-label="Tryby mapy">${RAIL.map(([k, n, ic]) => `<button data-go="${k}" class="${dtab === k ? 'on' : ''}">${svg(ic)}<span>${n}</span><span class="badge q ${railN(k) ? '' : 'hidden'}" data-railb="${k}">${railN(k)}</span></button>`).join('')}</nav>`;
 const panelHid = () => store.get('panelHid', false);
@@ -2237,6 +2241,44 @@ function driveLine() {
 }
 wyw.profile = normProfile(wyw.profile); wyw.teren ||= 'gory';
 const myRings = () => rings(wyw.profile, wyw.teren, wyw.own);
+/* ---------- planowanie P1 (docs/PLANOWANIE.md): źródło planu, wspólny model, pilność ---------- */
+const agoHM = (ms) => (ms < 3600e3 ? Math.max(1, Math.round(ms / 60e3)) + ' min' : Math.floor(ms / 3600e3) + ' h ' + Math.round((ms % 3600e3) / 60e3) + ' min');
+const planSrc = () => store.get('planSrc', 'zapas');   // domyślnie SARIA z zapasem: bez połączenia z SARIA planuje MeSAR
+const planEff = () => effSrc(planSrc(), { on: sariaOn() && !!sariaCfg().actionId, plan: SP.plan, at: SP.at, err: SP.err });
+const lkpTime = () => { const m = /(\d{1,2})[:.](\d{2})/.exec(wyw.kiedy || ''); if (!m) return null; const d = new Date(); d.setHours(+m[1], +m[2], 0, 0); if (d - Date.now() > 3600e3) d.setDate(d.getDate() - 1); return d.getTime(); };
+function planWx() {   // temperatura i opady przy ostatnim znanym miejscu z siatki pogody (Pogoda), jeśli jest
+  const g = WX.g, q = wyw.lkp || (A.action && { lat: A.action.baseLat, lon: A.action.baseLon }); if (!g || !q) return {};
+  const h = wxHour(g), t = wxSample(g, 'tmp', q.lat, q.lon, h), pr = wxSample(g, 'pr', q.lat, q.lon, h);
+  return { tempC: t == null ? null : t, rain: pr != null && pr >= 0.3 };
+}
+function planUrg() {
+  const q = wyw.lkp || (A.action && { lat: A.action.baseLat, lon: A.action.baseLon }), noon = new Date(); noon.setHours(12, 0, 0, 0); const sun = q ? sunInfo(q.lat, q.lon, noon) : null;   // dzisiejszy zachód (wieczorem: ujemnie = po zachodzie)
+  return urgency({ w: wyw, cat: wyw.profile, ...planWx(), sunsetH: sun && sun.set ? ((h) => (h > 12 && new Date().getHours() >= 12 ? -1 : h))((sun.set - Date.now()) / 3600e3) : null, terrain: wyw.teren });
+}
+const curPlan = () => (planEff().src === 'saria' ? SP.plan : mesarPlan({ lkp: wyw.lkp, profile: wyw.profile, terrain: wyw.teren, own: !!parseOwn(wyw.own), rings: myRings(), urg: planUrg(), w: { ...wyw, lkpTime: lkpTime() && new Date(lkpTime()).toISOString() } }));
+/* przejęcie planowania przez MeSAR (SARIA z zapasem) i powrót — raz na zmianę, do dziennika */
+function planWatch() {
+  const e = planEff(), last = store.get('planEffLast', null);
+  if (last && last.src === e.src && last.mode === planSrc()) return;
+  store.set('planEffLast', { src: e.src, mode: planSrc(), at: Date.now(), why: e.why });
+  if (!last || last.mode !== planSrc() || !A.action) return;   // zmianę ustawienia loguje planSetSrc
+  if (e.src === 'mesar' && e.fallback) {
+    if (!wyw.lkp) { const p = planPls(); if (p) { wyw.lkp = { lat: p.lat, lon: p.lon }; store.set('wywiad', wyw); } }
+    addLog({ id: 0, kind: 'plan', text: `Plan: ${e.why} — MeSAR przejął planowanie` }); toast(`SARIA niedostępna — planuje MeSAR (${e.why})`, 6000);
+  } else if (e.src === 'saria') addLog({ id: 0, kind: 'plan', text: 'Plan: SARIA znów odpowiada — plan z SARIA' });
+}
+setInterval(() => { if (me.isCmd) planWatch(); }, 5000);
+async function planSetSrc(k) {
+  if (k === planSrc()) return;
+  if (A.action && !(await checkCmdPin())) return;   // w trakcie akcji tylko z PIN-em dowódcy
+  const before = planEff(), prev = planSrc();
+  store.set('planSrc', k);
+  const e = planEff();
+  if (e.src === 'mesar' && before.src === 'saria' && !wyw.lkp) { const p = planPls(); if (p) { wyw.lkp = { lat: p.lat, lon: p.lon }; store.set('wywiad', wyw); } }   // przejęcie: ostatnie znane miejsce z planu SARIA
+  store.set('planEffLast', { src: e.src, mode: k, at: Date.now(), why: e.why });
+  if (A.action) addLog({ id: 0, kind: 'plan', text: `Źródło planu: ${PSRC[prev]} → ${PSRC[k]}${k === 'zapas' ? ` (teraz liczy ${PSRC[e.src]})` : ''} · dowódca, PIN` });
+  toast(`Źródło planu: ${PSRC[k]}${k === 'zapas' ? ` — teraz liczy ${PSRC[e.src]}` : ''}`, 3500); render(true);
+}
 const kmTxt = (m) => (m / 1000).toLocaleString('pl-PL', { maximumFractionDigits: m < 1000 ? 2 : 1 }) + ' km';
 const wf = (k, lbl, ph) => `<div class="field"><label for="w_${k}">${lbl}</label><input id="w_${k}" data-w="${k}" value="${esc(wyw[k] || '')}" placeholder="${ph}"></div>`;
 function scrWywiad() {
@@ -2245,7 +2287,12 @@ function scrWywiad() {
     <div class="card"><div class="sec">Osoba zaginiona</div>
       <div class="row" style="align-items:flex-end">${wf('kto', 'Imię lub kryptonim', 'np. Pan Jan').replace('class="field"', 'class="field grow"')}${wf('wiek', 'Wiek', 'np. 78').replace('class="field"', 'class="field" style="width:40%"')}</div>
       ${wf('ubior', 'Ubiór i wygląd', 'kurtka czerwona, czapka, laska')}${wf('zdrowie', 'Zdrowie, leki, ograniczenia', 'np. demencja, cukrzyca')}${wf('tel', 'Telefon zaginionego', 'przekazać Policji (lokalizacja)')}
-      <div class="sec" style="margin-top:4px">Profil (statystyki ISRID)</div>
+      <div class="row" style="gap:8px;align-items:flex-end"><div class="field" style="width:30%"><label for="w_plec">Płeć</label><select id="w_plec" data-w="plec"><option value="">—</option><option value="M" ${wyw.plec === 'M' ? 'selected' : ''}>mężczyzna</option><option value="K" ${wyw.plec === 'K' ? 'selected' : ''}>kobieta</option></select></div>
+        <div class="field grow"><label for="w_transport">Środek transportu</label><select id="w_transport" data-w="transport">${['pieszo', 'rower', 'samochód', 'komunikacja', 'inny'].map((t) => `<option ${(wyw.transport || 'pieszo') === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
+      <div class="field"><div class="t12 muted" style="margin-bottom:4px">Wyposażenie i teren (do oceny pilności)</div><div class="row" style="flex-wrap:wrap;gap:6px">${EQUIP.map(([k, n]) => `<button class="chipsel ${(wyw.wypos || []).includes(k) ? 'on' : ''}" data-wyp="${k}">${n}</button>`).join('')}<button class="chipsel ${wyw.zagrozenia ? 'on' : ''}" data-wzag="1">zagrożenia w terenie (woda, urwiska)</button></div></div>
+      ${(() => { const u = planUrg(); return `<div class="ditem" style="flex-direction:column;align-items:stretch;gap:2px"><b class="${{ wysoka: 'bad', średnia: 'warn', niska: 'ok' }[u.level]}">Pilność ${u.level} · ${u.score}/${u.max}</b><span class="t12 muted">${u.reasons.length ? 'Podnosi: ' + esc(u.reasons.join('; ')) : esc(URG_TXT[u.level])} · szczegóły i ręczna korekta: mapa → Plan</span></div>`; })()}
+      ${(() => { const g = suggestCat(wyw); return g && g.cat !== wyw.profile ? `<div class="ditem" style="gap:8px;border-color:var(--acc-b)"><span class="t13" style="flex:1">Wywiad wskazuje kategorię <b>${esc(g.label)}</b> (${esc(g.why)})</span><button class="btn small" data-prof="${g.cat}">Przyjmij</button></div>` : ''; })()}
+      <div class="sec" style="margin-top:4px">Kategoria zachowania (statystyki ISRID)</div>
       <div class="row" style="flex-wrap:wrap;gap:6px">${PROFILES.map(([k, n]) => `<button class="chipsel ${wyw.profile === k ? 'on' : ''}" data-prof="${k}">${n}</button>`).join('')}</div>
       <div class="sec" style="margin-top:4px">Gdzie szukać · ${esc((PROFILES.find((x) => x[0] === wyw.profile) || [])[1] || '')}</div>
       <ul class="hints">${(HINTS[wyw.profile] || []).map((h) => `<li>${esc(h)}</li>`).join('')}</ul>
@@ -2255,10 +2302,11 @@ function scrWywiad() {
         <div class="lkptop"><input id="lkpQ" placeholder="współrzędne (także UTM, MGRS, PUWG 1992) albo adres, np. 49.7805 18.9752 · Tartaczna, Bielsko-Biała" autocomplete="off" aria-label="Współrzędne albo adres"><button class="btn small" id="lkpGo">Pokaż</button><button class="btn small" id="lkpFull" aria-label="Mapa na cały ekran">${lkpFull ? 'Gotowe' : 'Cały ekran'}</button>${wyw.lkp ? '<button class="btn small" id="lkpDel" aria-label="Usuń ostatnie znane miejsce">Usuń punkt</button>' : ''}</div>
         <div id="lkpRes" class="lkpres hidden"></div>
         <div style="position:absolute;left:10px;bottom:10px;z-index:600" class="chip" id="lkpHint">${lkpHint()}</div></div>
-      <div class="row" style="gap:6px">${[['gory', 'Teren górzysty'], ['plaski', 'Teren płaski']].map(([k, n]) => `<button class="chipsel ${wyw.teren === k ? 'on' : ''}" data-teren="${k}">${n}</button>`).join('')}</div>
+      <div class="row" style="gap:6px">${[['gory', 'Teren górzysty'], ['plaski', 'Teren płaski']].map(([k, n]) => `<button class="chipsel ${wyw.teren === k ? 'on' : ''}" data-teren="${k}" ${planEff().src === 'saria' ? 'disabled' : ''}>${n}</button>`).join('')}</div>
+      ${planEff().src === 'saria' ? '<div class="t12 warn">Źródło planu: SARIA — pierścienie i strefy pochodzą z planu SARIA (niżej). Zmiana źródła: mapa → Plan.</div>' : ''}
       ${driveLine()}
       <div class="rings">${myRings().map((r, i) => `<div><span>${RING_PCT[i]}%</span><b>${kmTxt(r)}</b></div>`).join('')}</div>
-      <div class="field"><label for="w_own">Własne promienie, km (25/50/75/95%) — puste = z profilu</label><input id="w_own" data-w="own" value="${esc(wyw.own || '')}" placeholder="np. 0,3 / 0,8 / 1,9 / 8,3"></div>
+      <div class="field"><label for="w_own">Własne promienie, km (25/50/75/95%) — puste = z profilu</label><input id="w_own" data-w="own" value="${esc(wyw.own || '')}" placeholder="np. 0,3 / 0,8 / 1,9 / 8,3" ${planEff().src === 'saria' ? 'disabled' : ''}></div>
       ${wyw.own && !parseOwn(wyw.own) ? '<div class="t12 warn">Wpisz 4 rosnące liczby, np. 0,3 / 0,8 / 1,9 / 8,3</div>' : ''}
       <div class="t12 muted" title="Odległość w linii prostej od miejsca ostatniego widzenia, w której odnaleziono 25/50/75/95% osób z tej grupy (ISRID, Koester). Wartości orientacyjne — sprawdźcie je z podręcznikiem; kręgi nie zastępują rozpoznania terenu.">Kręgi ISRID (Koester): odległość, w której odnaleziono 25/50/75/95% osób z grupy — orientacyjnie.</div>
       <div class="row">${wf('kiedy', 'Kiedy widziany', 'dziś 08:30').replace('class="field"', 'class="field grow"')}${wf('ktoWidzial', 'Kto widział', 'sąsiadka').replace('class="field"', 'class="field grow"')}</div>
@@ -2303,7 +2351,7 @@ function sariaCard() {
 }
 const PT_COL = { woda: '--blue', cel: '--acc', koncentracja: '--ok', istotny: '--warn' };
 function drawSaria(light) {
-  if (!sariaCfg().show || !SP.plan || !sariaCfg().actionId) return;
+  if (!sariaCfg().show || !SP.plan || !sariaCfg().actionId || planEff().src === 'mesar') return;   // P1: na mapie zawsze jeden plan — z aktywnego źródła
   for (const z of [...planZones()].reverse()) {
     const col = cssv(ZONE_COL[z.percentile] || '--muted');
     if (z.geometry) L.geoJSON(z.geometry, { style: { color: col, weight: light ? 1.5 : 2, dashArray: '2 6', fill: false }, interactive: false }).addTo(layers);
@@ -2324,7 +2372,7 @@ function drawSaria(light) {
 /* pierścienie ISRID wokół ostatniego znanego miejsca; light = na mapie akcji (cienkie, bez dopasowania widoku) */
 function drawLkp(light, rings = true) {   // LKP zawsze na mapie (od 5.12.2026); kręgi ISRID tylko z włączonymi „Kręgami”
   if (!wyw.lkp) return;
-  const p = [wyw.lkp.lat, wyw.lkp.lon], acc = cssv('--acc'), R = rings ? myRings() : [];
+  const p = [wyw.lkp.lat, wyw.lkp.lon], acc = cssv('--acc'), R = rings && planEff().src === 'mesar' ? myRings() : [];   // plan z SARIA: kręgi rysuje drawSaria (strefy SARIA)
   R.forEach((r, i) => {
     const day = light && isDayTheme();   // tryb jasny: kręgi grubsze i pełne — kropkowane ginęły na jasnej mapie (13.12.2026)
     const c = L.circle(p, { radius: r, color: light ? MK.mg : acc, weight: day ? 2.5 : light ? 1.5 : i === 1 ? 2.5 : 1.5, opacity: day ? 0.95 : light ? 0.6 : 0.9, dashArray: day ? '8 5' : light ? '2 6' : i === 1 ? null : '6 6', fill: !light && i < 2, fillColor: acc, fillOpacity: i === 0 ? 0.12 : 0.06, interactive: false }).addTo(layers);
@@ -2335,7 +2383,8 @@ function drawLkp(light, rings = true) {   // LKP zawsze na mapie (od 5.12.2026);
   if (light) L.marker(p, { zIndexOffset: 200, icon: L.divIcon({ className: 'mklkp', iconSize: [44, 44], iconAnchor: [22, 22], html: `<svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><circle class="mkradar" cx="22" cy="22" r="13" fill="none" stroke="${MK.mg}" stroke-width="2"/><circle cx="22" cy="22" r="13" fill="rgba(5,7,10,.35)" stroke="${MK.mg}" stroke-width="2.5"/><circle cx="22" cy="22" r="6" fill="none" stroke="${MK.mg}" stroke-width="2.5"/><path d="M2 22h40M22 2v40" stroke="${MK.mg}" stroke-width="1.5"/></svg>` }) }).addTo(layers).bindTooltip('Ostatnie znane miejsce', { className: 'mlbox' });
   else L.circleMarker(p, { radius: 10, color: '#fff', weight: 3, fillColor: cssv('--red'), fillOpacity: 1 }).addTo(layers).bindTooltip('Ostatnie znane miejsce', { className: 'mlbox' });
   if (!light) { const u = unitBase(); L.polyline([[u.lat, u.lon], p], { color: acc, weight: 2, dashArray: '4 8', opacity: 0.8, interactive: false }).addTo(layers); drawUnit(); }
-  if (!light && drawLkp.fit !== R.join()) { drawLkp.fit = R.join(); map.fitBounds(L.latLng(p).toBounds(R[2] * 2), { padding: [10, 10] }); }
+  const fitR = R[2] || (zonesOf(curPlan())[2] || {}).radius_m;   // plan z SARIA: dopasuj do jej stref
+  if (!light && fitR && drawLkp.fit !== String(fitR)) { drawLkp.fit = String(fitR); map.fitBounds(L.latLng(p).toBounds(fitR * 2), { padding: [10, 10] }); }
 }
 
 /* ---------- dowódca: Mapa ---------- */
@@ -2366,7 +2415,7 @@ function obsadaItem(m) {
   return `<div class="ditem"><div class="col"><b>${esc(label(m.id))}${A.deputies.has(m.id) ? ' <span class="ztag">ZASTĘPCA</span>' : ''}${sec}</b><span class="s">${m.heard ? heardTxt(m) : 'nie słyszany'} · ${bat2(m)}${m.hops != null && m.rxRadio ? ' · ' + hopTxt(m.hops) : ''}${linkTxt(m) ? ' · ' + linkTxt(m) : ''}${sigTxt(m) ? ' · ' + sigTxt(m) : ''}</span></div><span class="dot ${m.heard ? '' : 'off'}"></span></div>`;
 }
 const LOG_COL = ['#85B7EB', '#5DCAA5', '#ED93B1', '#AFA9EC', '#F0997B', '#97C459', '#FAC775', '#9FE1CB'];
-const LOG_SYS = ['akcja', 'apel', 'zatwierdzenie', 'kontakt', 'alarm', 'punkt'];
+const LOG_SYS = ['akcja', 'apel', 'zatwierdzenie', 'kontakt', 'alarm', 'punkt', 'plan'];
 let logFilter = 'all';
 /* kolory: SOS czerwony, dowódca w kolorze akcentu, każdy ratownik swój kolor, wpisy systemowe szare i mniejsze */
 function logItem(e) {
@@ -3656,6 +3705,59 @@ function drawBsp() {
   }
 }
 
+/* ---------- panel Plan (etap P1): źródło planu, profil i pilność, obszar (pierścienie) ---------- */
+function planChip() {
+  if (!me.isCmd) return '';
+  const e = planEff(), last = store.get('planEffLast', null);
+  const off = e.fallback && !(sariaOn() && sariaCfg().actionId);   // SARIA w ogóle nie podłączona — to nie awaria, tylko brak połączenia
+  const txt = off ? 'Plan: MeSAR' : e.fallback ? `Plan: MeSAR · ${esc(e.why)}${last && last.src === 'mesar' ? ', przejęto o ' + hhmm(last.at) : ''}` : `Plan: ${PSRC[e.src]}${e.stale ? ' · ' + esc(e.why) : ''}`;
+  return `<button class="chip ${(e.fallback && !off) || e.stale ? 'warn' : ''}" data-go="plan" title="Źródło planu: ${PSRC[planSrc()]} — kliknij, żeby otworzyć panel Plan">${txt}</button>`;
+}
+const planSrcHtml = () => `<div class="segm" role="group" aria-label="Źródło planu">${PLAN_SRC.map(([k, n]) => `<button class="${planSrc() === k ? 'on' : ''}" data-plansrc="${k}" aria-pressed="${planSrc() === k}">${n}</button>`).join('')}</div>`;
+function planSideHtml() {
+  const e = planEff(), sar = e.src === 'saria', u = planUrg(), sug = suggestCat(wyw), info = planInfo();
+  const zones = zonesOf(curPlan()), t = lkpTime(), ago = t ? Date.now() - t : null;
+  const sx = { M: 'M', K: 'K' }[wyw.plec] || '', who = [catLabel(wyw.profile), [sx, wyw.wiek ? wyw.wiek + ' lat' : ''].filter(Boolean).join(', '), wyw.transport || 'pieszo'].filter(Boolean).join(' · ');
+  const lvlCls = { wysoka: 'bad', średnia: 'warn', niska: 'ok' }[u.level];
+  return `<div class="sec">Plan poszukiwań</div>
+    <div class="card pl1"><div class="row between"><b class="t12 caps">Źródło planu</b>${A.action ? '<span class="t12 muted">zmiana z PIN-em</span>' : ''}</div>
+      ${planSrcHtml()}
+      <div class="t13 ${(e.fallback && sariaOn()) || e.stale ? 'warn' : 'muted'}">${e.fallback && !(sariaOn() && sariaCfg().actionId) ? 'SARIA nie jest połączona — plan liczy MeSAR. Po połączeniu z SARIA (Ustawienia) plan przyjdzie z SARIA.' : e.fallback ? `SARIA niedostępna (${esc(e.why)}) — planuje MeSAR od ostatniego stanu.` : e.stale ? `Plan z SARIA może być nieaktualny: ${esc(e.why)}.` : sar ? `Plan liczy SARIA${SP.version ? ' · wersja ' + SP.version : ''}${SP.at ? ' · ' + hhmm(SP.at) : ''}. Edycja obszaru w MeSAR wyłączona.` : planSrc() === 'zapas' ? 'Plan liczy MeSAR.' : 'Plan liczy MeSAR, także bez internetu.'}</div></div>
+    <div class="card pl1"><div class="row between"><b class="t12 caps">Profil zaginionego</b><span class="t12 caps ${lvlCls}" title="${esc(URG_TXT[u.level])}">Pilność ${u.level}</span></div>
+      <div style="font-size:16px;font-weight:700">${esc(who)}${sar && info && info.profile_category ? ` <span class="t12 muted">· SARIA: ${esc(info.profile_category)}</span>` : ''}</div>
+      <div class="t13 muted">${t ? `Ostatnio widziany ${hhmm(t)} (${agoHM(ago)} temu)` : 'Godzina ostatniego widzenia: uzupełnij w wywiadzie'}${wyw.lkp ? '' : ' · brak ostatniego znanego miejsca'}</div>
+      ${sug && sug.cat !== wyw.profile ? `<div class="ditem" style="gap:8px;border-color:var(--acc-b)"><span class="t13" style="flex:1">Wywiad wskazuje kategorię <b>${esc(sug.label)}</b> (${esc(sug.why)})</span><button class="btn small" data-plcat="${sug.cat}">Przyjmij</button></div>` : ''}
+      <div class="urgf">${u.f.map((x) => `<div class="urgr"><span class="t13" style="flex:1"><b>${esc(x.label)}</b><span class="t12 muted" style="display:block">${esc(x.why)}</span></span><select data-urg="${x.k}" aria-label="${esc(x.label)}: ocena 1–3 (1 = najpilniej)">${[1, 2, 3].map((v) => `<option value="${v}" ${x.v === v ? 'selected' : ''}>${v}${v === x.auto && x.why === 'ustawione ręcznie' ? '' : ''}</option>`).join('')}<option value="0">auto</option></select></div>`).join('')}</div>
+      <div class="t12 muted">Suma ${u.score} z ${u.max} (niżej = pilniej: do 11 wysoka, 12–15 średnia). ${esc(URG_TXT[u.level])}.</div>
+      <button class="btn small" data-go="wywiad">Wywiad →</button></div>
+    <div class="card pl1"><b class="t12 caps">Obszar</b>
+      ${zones.length ? `<div class="rings">${zones.slice(0, 4).map((z) => `<div><span>${z.percentile}%</span><b>${kmTxt(z.radius_m)}</b></div>`).join('')}</div>` : '<div class="t13 muted">Brak ostatniego znanego miejsca — ustaw je w wywiadzie, wtedy pojawią się pierścienie.</div>'}
+      <div class="t12 muted">${sar ? 'Źródło: strefy z planu SARIA' : parseOwn(wyw.own) ? 'Źródło: własne promienie jednostki' : `Źródło: ISRID (Koester), ${catLabel(wyw.profile)}, teren ${wyw.teren === 'plaski' ? 'płaski' : 'górzysty'} — wartości orientacyjne`}</div>
+      <div class="row" style="gap:6px">${[['gory', 'Teren górzysty'], ['plaski', 'Teren płaski']].map(([k, n]) => `<button class="chipsel ${wyw.teren === k ? 'on' : ''}" data-plter="${k}" ${sar ? 'disabled' : ''}>${n}</button>`).join('')}</div>
+      <div class="field"><label for="pl_own">Własne promienie, km (25/50/75/95%) — puste = z profilu</label><input id="pl_own" value="${esc(wyw.own || '')}" placeholder="np. 0,3 / 0,8 / 1,9 / 8,3" ${sar ? 'disabled' : ''}></div>
+      <div class="row" style="gap:6px"><button class="btn small ${store.get('ringsOn', true) ? 'on' : ''}" id="plRings">Pierścienie na mapie: ${store.get('ringsOn', true) ? 'tak' : 'nie'}</button>${wyw.lkp ? '<button class="btn small" id="plFit">Pokaż obszar</button>' : ''}</div></div>
+    <div class="t12 muted">Etap P1 planowania. Sektory z terenu, POA i POD dojdą w kolejnych etapach (docs/PLANOWANIE.md).</div>`;
+}
+function planUi() {
+  const el = $('plside'); if (!el) return;
+  if (el.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;   // nie przerywaj pisania
+  el.innerHTML = planSideHtml();
+  el.querySelectorAll('[data-plansrc]').forEach((b) => (b.onclick = () => act(() => planSetSrc(b.dataset.plansrc))));
+  el.querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => go(b.dataset.go)));
+  el.querySelectorAll('[data-plcat]').forEach((b) => (b.onclick = () => { wyw.profile = b.dataset.plcat; store.set('wywiad', wyw); if (A.action) addLog({ id: 0, kind: 'plan', text: `Kategoria zachowania: ${catLabel(wyw.profile)} (z wywiadu)` }); updateMap(); planUi(); }));
+  el.querySelectorAll('[data-plter]').forEach((b) => (b.onclick = () => { wyw.teren = b.dataset.plter; store.set('wywiad', wyw); updateMap(); planUi(); }));
+  el.querySelectorAll('[data-urg]').forEach((x) => (x.onchange = () => { const o = { ...(wyw.urgOv || {}) }; if (+x.value) o[x.dataset.urg] = +x.value; else delete o[x.dataset.urg]; wyw.urgOv = o; store.set('wywiad', wyw); planUi(); }));
+  const own = el.querySelector('#pl_own'); if (own) own.onchange = () => { wyw.own = own.value; store.set('wywiad', wyw); updateMap(); own.blur(); planUi(); };
+  const r = el.querySelector('#plRings'); if (r) r.onclick = () => { store.set('ringsOn', !store.get('ringsOn', true)); updateMap(); planUi(); const b = document.querySelector('[data-mt="mapa:ringsBtn"], #ringsBtn'); if (b) b.classList.toggle('on', store.get('ringsOn', true)); };
+  const f = el.querySelector('#plFit'); if (f) f.onclick = () => { const z = zonesOf(curPlan()); if (map && wyw.lkp) map.fitBounds(L.latLng(wyw.lkp.lat, wyw.lkp.lon).toBounds(((z[2] || z[z.length - 1] || {}).radius_m || 1000) * 2), { padding: [20, 20] }); };
+  if ($('hdrChips')) $('hdrChips').innerHTML = hdrChips();
+}
+function scrPlan() {
+  return `${dHeader()}<div class="${onemapCls()}">${rail()}
+    <div class="dcol r pl" style="width:400px" id="plside">${planSideHtml()}</div>
+    <div class="dmap"><div id="map" class="map"></div>${mapTools()}${layersBtn()}</div></div>`;
+}
+saria.on('change', () => { if (me.isCmd && dtab === 'plan') planUi(); });
 function scrPogoda() {
   return `${dHeader()}<div class="${onemapCls()}">${rail()}
     <div class="dcol r pl" style="width:340px" id="wside">${wxSideHtml()}</div>
@@ -3881,6 +3983,7 @@ function lineSide(el) {
   });
 }
 function renderSide() {
+  if (dtab === 'plan') { planUi(); return; }
   if (dtab === 'teren') { terUi(); return; }
   if (dtab === 'pogoda') { wxUi(); return; }
   if (dtab === 'bsp') { bspUi(); return; }
@@ -5177,7 +5280,7 @@ function zBind() {
 
 /* ---------- render ---------- */
 const SCR_R = { mapa: scrMapaR, meldunki: scrMeldunki, wiad: scrWiad, punkt: scrPunkt, start: scrStart, ustawienia: scrUstawienia, slady: scrSlady, zpulpit: scrZPulpit, zobsada: scrZObsada };
-const SCR_D = { zpulpit: scrZPulpit, zobsada: scrZObsada, zmenu: scrZMenu, warunki: scrWarunki, wywiad: scrWywiad, mapa: scrMapaD, zespoly: scrZespoly, lacznosc: scrLacznosc, sektory: scrSektory, cele: scrCele, teren: scrTeren, pogoda: scrPogoda, bsp: scrBsp, zadania: scrZadania, znaleziska: scrZnaleziska, pokrycie: scrPokrycie, dziennik: scrDziennik, pulpit: scrPulpit, akcje: scrAkcje, ustawienia: scrDUst };
+const SCR_D = { plan: scrPlan, zpulpit: scrZPulpit, zobsada: scrZObsada, zmenu: scrZMenu, warunki: scrWarunki, wywiad: scrWywiad, mapa: scrMapaD, zespoly: scrZespoly, lacznosc: scrLacznosc, sektory: scrSektory, cele: scrCele, teren: scrTeren, pogoda: scrPogoda, bsp: scrBsp, zadania: scrZadania, znaleziska: scrZnaleziska, pokrycie: scrPokrycie, dziennik: scrDziennik, pulpit: scrPulpit, akcje: scrAkcje, ustawienia: scrDUst };
 let lastFull = 0, sosShown = false;
 function render(force) {
   if (!me.isCmd && !ZR() && ['zpulpit', 'zobsada'].includes(screen)) screen = 'mapa';
@@ -5215,7 +5318,7 @@ function render(force) {
     return;
   }
   // inne zakładki dowódcy z mapą: częste zdarzenia (pozycje, dron, goście) tylko odświeżają warstwy — mapa nie skacze i nie gubi kafli
-  if (map && !force && me.isCmd && ['sektory', 'cele', 'pokrycie', 'wywiad', 'pogoda', 'bsp'].includes(dtab) && !(dtab === 'pokrycie' && Date.now() - lastFull > 60000)) {
+  if (map && !force && me.isCmd && ['plan', 'sektory', 'cele', 'pokrycie', 'wywiad', 'pogoda', 'bsp'].includes(dtab) && !(dtab === 'pokrycie' && Date.now() - lastFull > 60000)) {
     updateMap();
     if ($('hdrChips')) $('hdrChips').innerHTML = hdrChips();
     if ($('alarmBar')) { $('alarmBar').innerHTML = alarmBar(); bindAlarm(); }
@@ -5303,6 +5406,8 @@ function bind() {
   app.querySelectorAll('[data-logok]').forEach((b) => (b.onclick = () => { ackLog(b.dataset.logok); render(true); }));
   app.querySelectorAll('[data-chatopen]').forEach((b) => (b.onclick = () => openChat()));
   if (me.isCmd && dtab === 'bsp') bspUi();
+  if (me.isCmd && dtab === 'plan') planUi();
+  if (dtab === 'ustawienia') app.querySelectorAll('[data-plansrc]').forEach((b) => (b.onclick = () => act(() => planSetSrc(b.dataset.plansrc))));
   app.querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => go(b.dataset.go)));
   // listwa: ikona otwiera panel (także schowany); strzałka na dole chowa go
   app.querySelectorAll('.rail [data-go]').forEach((b) => (b.onclick = () => { const k = b.dataset.go, was = panelHid(); if (was) store.set('panelHid', false); if (k !== dtab) go(k); else if (was) render(true); }));
@@ -5341,6 +5446,9 @@ function bind() {
   if ($('lkpDel')) $('lkpDel').onclick = () => { wyw.lkp = null; store.set('wywiad', wyw); drawLkp.fit = false; toast('Usunięto ostatnie znane miejsce', 2000); render(true); };
   if ($('lkpGo')) { $('lkpGo').onclick = () => lkpSearch(); $('lkpQ').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); lkpSearch(); } }; }
   app.querySelectorAll('[data-teren]').forEach((b) => (b.onclick = () => { wyw.teren = b.dataset.teren; store.set('wywiad', wyw); render(true); }));
+  app.querySelectorAll('[data-wyp]').forEach((b) => (b.onclick = () => { const s = new Set(wyw.wypos || []); s.has(b.dataset.wyp) ? s.delete(b.dataset.wyp) : s.add(b.dataset.wyp); wyw.wypos = [...s]; store.set('wywiad', wyw); render(true); }));
+  app.querySelectorAll('[data-wzag]').forEach((b) => (b.onclick = () => { wyw.zagrozenia = !wyw.zagrozenia; store.set('wywiad', wyw); render(true); }));
+  app.querySelectorAll('select[data-w]').forEach((i) => (i.onchange = () => { wyw[i.dataset.w] = i.value; store.set('wywiad', wyw); render(true); }));
   if ($('osmBtn')) $('osmBtn').onclick = () => osmSheet();
   if ($('ptBtn')) $('ptBtn').onclick = () => { pointMode = !pointMode; $('ptBtn').classList.toggle('on', pointMode); $('ptBtn').textContent = pointMode ? 'Dotknij mapy…' : '+ Punkt'; };
   if ($('ringsBtn')) $('ringsBtn').onclick = () => { store.set('ringsOn', !store.get('ringsOn', true)); render(true); };

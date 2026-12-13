@@ -29,8 +29,9 @@ with sync_playwright() as p:
     assert abs(before[0] - after[0]) <= 3 and abs(before[1] - after[1]) <= 3, (before, after)
     assert abs(before[0] - back[0]) <= 3, (before, back)
     c.screenshot(path=f'{OUT}/ipad_dzien.png')
+    th0 = c.evaluate("document.documentElement.dataset.theme")
     c.click('.dhead [data-themetg]'); c.wait_for_timeout(2500)
-    assert c.evaluate("document.documentElement.dataset.theme") != 'dzien'
+    assert c.evaluate("document.documentElement.dataset.theme") != th0   # przełączenie trybu (start zależy od pory dnia)
     c.screenshot(path=f'{OUT}/ipad_noc.png')
     assert not errs, errs
     b.close()

@@ -876,3 +876,15 @@ body.wxon #drCam { bottom: 150px; }
   .mtools, body.lekki .mtools { gap: 8px; }
   .mtools .btn, body.lekki .mtools .btn { min-height: 48px; min-width: 76px; justify-content: center; }
 }
+
+/* panel Plan (planowanie P1, 13.12.2026) — kolory z DECYZJE.md przez zmienne motywu */
+.card.pl1 { display: flex; flex-direction: column; gap: 8px; padding: 12px; }
+.caps { text-transform: uppercase; letter-spacing: .06em; font-weight: 700; }
+.segm { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; background: var(--bg); border: 1px solid var(--bord); border-radius: 10px; padding: 4px; }
+.segm button { min-height: 40px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: 700 13px Inter, sans-serif; cursor: pointer; }
+.segm button.on { background: var(--acc); color: var(--on-acc); }
+.urgf { display: flex; flex-direction: column; gap: 2px; }
+.urgr { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--bord); }
+.urgr:last-child { border-bottom: 0; }
+.urgr select { width: 74px; min-height: 36px; }
+.chip[data-go] { cursor: pointer; font: inherit; }

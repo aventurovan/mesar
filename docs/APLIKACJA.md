@@ -113,6 +113,9 @@ punktu z podpowiedzianą nazwą, rodzajem (zagrożenie / inny) i notatką — po
 - Na mapie pole „współrzędne albo adres”: współrzędne dziesiętne, z N/E, w stopniach-minutach(-sekundach) — działają bez internetu; adres szuka Nominatim (OSM), wymaga internetu, wynik wybiera się z listy.
 - „Cały ekran” powiększa mapę do wskazania punktu; „Gotowe” wraca do wywiadu. Pod mapą widać współrzędne punktu. Test: `app/tests/lkp_test.py`.
 
+## Plan (dowódca, panel „Plan” na mapie) — planowanie P1, 13.12.2026
+Źródło planu (MeSAR / SARIA / SARIA z zapasem, w akcji zmiana z PIN-em i wpisem w dzienniku), profil zaginionego z pilnością (7 czynników 1–3, korekta ręczna), podpowiedź kategorii z wywiadu, obszar z pierścieniami i źródłem. Na mapie zawsze jeden plan. Szczegóły: docs/PLANOWANIE.md, „Etap P1”.
+
 ## Cele i trasy (dowódca, zakładka „Cele”)
 
 - **Start** = miejsce ostatniego widzenia: PLS z planu SARIA, a bez planu — z Wywiadu.

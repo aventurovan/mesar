@@ -140,7 +140,7 @@ Całe planowanie działa bez internetu, zgodnie z zasadą, że MeSAR zawsze wypr
 
 ## Etapy i decyzje
 
-1. **P1 — fundament:** ustawienie Źródło planu, wspólny model danych z kontraktem SARIA, wywiad z kategorią zachowania, pierścienie statystyczne.
+1. **P1 — fundament:** ustawienie Źródło planu, wspólny model danych z kontraktem SARIA, wywiad z kategorią zachowania, pierścienie statystyczne. **ZROBIONE 13.12.2026** — szczegóły niżej.
 2. **P2 — obszar i sektory:** obszar teoretyczny z modelu terenu, wyznaczniki terenu, automatyczna propozycja sektorów z BDOT10k.
 3. **P3 — POA:** mapa prawdopodobieństwa z modelu i konsensus Mattsona, ROW, zatwierdzanie przez dowódcę.
 4. **P4 — POD i aktualizacja:** pokrycie ze śladu GPS, tabele szerokości przeszukania, przeliczanie POA, skumulowane POD i ranking sektorów.
@@ -153,3 +153,18 @@ Całe planowanie działa bez internetu, zgodnie z zasadą, że MeSAR zawsze wypr
 - Czy konsensus Mattsona robić na kilku urządzeniach sztabu naraz, czy na jednym laptopie.
 - Skąd wziąć tabele szerokości przeszukania na start: literatura czy własne pomiary grupy.
 - Czy prosić autora SARIA o import planu z MeSAR do SARIA.
+
+## Etap P1 — co jest w aplikacji (13.12.2026)
+
+- **Panel „Plan”** — pierwsza ikona na listwie mapy dowódcy (układ z makiety, kolory z DECYZJE.md przez zmienne motywu; makieta poprawiona na te same kolory):
+  - **Źródło planu**: MeSAR / SARIA / SARIA z zapasem. Domyślnie **SARIA z zapasem** (bez połączenia z SARIA liczy MeSAR). W trakcie akcji zmiana wymaga PIN-u dowódcy i trafia do dziennika (wpis systemowy `plan`). To samo w Ustawieniach → Akcja (karta nad SARIA).
+  - **Profil zaginionego**: kategoria zachowania, płeć, wiek, transport, godzina ostatniego widzenia; **pilność** z 7 czynników (wiek, zdrowie, kategoria, pogoda przy ostatnim znanym miejscu, pora dnia względem zachodu, wyposażenie, teren i zagrożenia) w skali 1–3 jak w tabeli pilności poszukiwań: suma do 11 = wysoka, 12–15 = średnia, wyżej = niska; każdy czynnik z wyjaśnieniem i ręczną korektą (`wywiad.urgOv`).
+  - **Podpowiedź kategorii** z wywiadu (zdrowie, wiek, cel wyjścia) z przyciskiem „Przyjmij” — dowódca zawsze może wybrać inną.
+  - **Obszar**: pierścienie 25/50/75/95% z podaniem źródła (ISRID dla kategorii i terenu, własne promienie jednostki albo strefy SARIA), przełącznik terenu, własne promienie, pierścienie na mapie, „Pokaż obszar”.
+- **Czip „Plan: …” w nagłówku** (klik = panel Plan); żółty, gdy SARIA nie odpowiada i MeSAR przejął plan („przejęto o HH:MM”).
+- **Jeden plan na mapie**: przy źródle SARIA kręgi MeSAR są ukryte (rysowane są strefy SARIA), przy źródle MeSAR plan SARIA nie jest rysowany. Edycja terenu i promieni w MeSAR jest wyłączona, gdy liczy SARIA.
+- **SARIA z zapasem**: plan z SARIA starszy niż 10 min, błąd albo brak połączenia → MeSAR przejmuje (ostatnie znane miejsce z PLS SARIA, jeśli w wywiadzie go nie ma); przejęcie i powrót idą do dziennika.
+- **Wspólny model**: `app/www/js/plan.js` — `mesarPlan()` buduje plan MeSAR w kształcie planu SARIA (GeoJSON FeatureCollection, `kind: pls | zone`, `percentile`, `radius_m`) plus pole `mesar` (profil, pilność, źródło pierścieni); `zonesOf()` czyta strefy z obu źródeł tak samo.
+- **Wywiad**: nowe pola płeć, środek transportu, wyposażenie, zagrożenia w terenie; skrót pilności i podpowiedź kategorii.
+- Testy: `app/tests/plan.test.mjs` (w `npm test`), `app/tests/plan_test.py` (panel, PIN, dziennik, wywiad).
+- Ograniczenia P1: tabela ISRID ma tylko teren górzysty i płaski (miejski — do uzupełnienia danymi); pogoda do pilności tylko z siatki zakładki Pogoda (bez niej czynnik = 2, „brak prognozy”).
