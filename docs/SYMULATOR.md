@@ -1,0 +1,174 @@
+# MeSAR — plan symulatora szkoleniowego z AI
+
+Stan na 12.12.2026. Dokument roboczy: https://claude.ai/artifact/N8tGUmfA1qwuoZ9n6diBPY
+
+## Cel i założenia
+
+Symulator to osobny tryb MeSAR o nazwie roboczej **Ćwiczenie**. Dowódca prowadzi w nim akcję na prawdziwym interfejsie MeSAR, a zespoły w terenie odgrywa sztuczna inteligencja. Celem jest trening decyzji dowódcy w warunkach zbliżonych do realnej akcji: niepełne informacje, presja czasu, zmęczenie ludzi, zawodna łączność.
+
+- **Ten sam interfejs:** dowódca używa ekranów, Pulpitu, mapy, sektorów, dziennika i ramek MeSAR, tylko z danymi ćwiczenia. Trening od razu uczy obsługi aplikacji.
+- **Realizm z danych, nie z wyobraźni:** ruch zespołów, skuteczność przeszukania i zachowanie zaginionego wynikają z modeli używanych w poszukiwaniach (statystyki zachowań osób zaginionych, szerokość przeszukania, prędkość marszu zależna od nachylenia).
+- **Pełna separacja od akcji:** dane ćwiczenia nigdy nie mieszają się z prawdziwą akcją. Każdy ekran, ramka i wydruk ma oznaczenie ĆWICZENIE.
+- **Offline jako zasada:** silnik symulacji działa bez internetu (w przeglądarce dowódcy albo na serwerze bazy). AI językowa jest dodatkiem, który przy braku sieci zastępują gotowe szablony meldunków.
+- **Powtarzalność:** każdy scenariusz ma ziarno losowania, więc tę samą akcję mogą przećwiczyć różni dowódcy i porównać wyniki.
+
+## Role w ćwiczeniu
+
+| Rola | Kto | Co robi |
+| --- | --- | --- |
+| Dowódca ćwiczący | człowiek, na laptopie w MeSAR | przeprowadza wywiad, planuje sektory, przydziela zespoły, prowadzi dziennik i łączność |
+| Prowadzący (instruktor) | człowiek, osobny panel | wybiera scenariusz, widzi prawdziwe położenie zaginionego, wstrzykuje zdarzenia, pauzuje i przyspiesza czas |
+| Zespoły | AI, od 2 do kilkunastu | poruszają się po terenie, przeszukują, męczą się, meldują przez ramki MeSAR i czat |
+| Rodzina i świadkowie | AI językowa | odpowiada na pytania wywiadu tak, jak zrobiłby to zdenerwowany członek rodziny |
+| Ratownicy realni (opcja) | ludzie z telefonami MeSAR | w trybie mieszanym część zespołów to prawdziwi ludzie w terenie, reszta to AI |
+
+Prowadzący jest opcjonalny: bez niego zdarzenia losuje silnik według scenariusza. Tryb mieszany pozwala zrobić ćwiczenie terenowe z jednym prawdziwym zespołem i kilkoma wirtualnymi, bez angażowania całej grupy.
+
+## Model zaginionego
+
+Zaginiony to agent poruszający się po prawdziwym terenie według profilu z badań nad zachowaniem osób zaginionych (Robert Koester, *Lost Person Behavior*, baza ISRID). Jego położenie jest ukryte przed dowódcą, widzi je tylko prowadzący.
+
+- **Profil:** kategoria (osoba z demencją, dziecko w kilku grupach wieku, grzybiarz, turysta, biegacz, osoba w kryzysie psychicznym), stopień sprawności, ubiór, wyposażenie (telefon, latarka).
+- **Odległość od ostatniego znanego miejsca:** losowana z rozkładu dla danej kategorii. Na przykład w badaniu Koestera osoby z otępieniem typu alzheimerowskiego oddalały się średnio na 0,88 km w linii prostej, a mediana wynosiła 0,8 km ([źródło](https://dbs-sar.com/SAR_Research/WEM_article.htm)).
+- **Strategie ruchu:** chodzenie prosto przed siebie, schodzenie w dół doliną, trzymanie się ścieżki lub cieku, kierunek na znany cel, zatrzymanie się w schronieniu. Każdy profil ma inne wagi tych strategii.
+- **Przeszkody:** osoba z demencją nie przedziera się przez gęste zarośla i utyka w nich. Często nie reaguje na wołanie i może przyglądać się mijającemu ją zespołowi bez słowa.
+- **Stan fizyczny:** pasek wychłodzenia i zmęczenia liczony z temperatury, wiatru, opadów, ubioru i czasu. Od stanu zależy, czy zaginiony jeszcze się porusza i czy reaguje na głos.
+- **Mobilność a czas:** zaginiony porusza się głównie w pierwszych godzinach, potem coraz mniej. Dzięki temu wczesne decyzje dowódcy mają największą wagę, jak w prawdziwej akcji.
+
+Model służy do wiarygodnego ukrycia osoby na mapie. Nie zastępuje planowania obszarów prawdopodobieństwa, które w realnej akcji liczy SARIA.
+
+## Zespoły AI
+
+Każdy zespół AI to agent z własnym stanem, który wykonuje zadanie od dowódcy tak, jak zrobiłby to prawdziwy zespół, łącznie z typowymi błędami.
+
+**Ruch.** Zespół idzie po drogach i ścieżkach z BDOT10k, a w terenie poza nimi wolniej. Prędkość zależy od nachylenia z modelu wysokości terenu (funkcja marszu Toblera), od typu pokrycia (las, zarośla, łąka, skały) i od pory dnia. Nocą i w deszczu tempo spada.
+
+**Skuteczność przeszukania.** Szansa wykrycia zależy od szerokości przeszukania (sweep width), czyli jednej liczby opisującej łącznie wykrywalność obiektu, teren i metodę. Wylicza się ją z eksperymentów terenowych ([źródło](https://apps.dtic.mil/sti/pdfs/ADA511593.pdf)). Na tej podstawie silnik liczy prawdopodobieństwo wykrycia z pokrycia sektora (krzywa wykładnicza). Szerokość przeszukania zależy od widoczności obiektu: dla średnio widocznego obiektu jest ok. 1,6 raza większa od mierzonego zasięgu wzroku ([źródło](https://katalog.lib.cas.cz/KNAV/EdsRecord/edsair,edsair.doi.dedup.....9da8182edf4c5ed701d84c31a3a09da4)).
+
+| Typ zespołu | Mocne strony | Ograniczenia w symulacji |
+| --- | --- | --- |
+| Szybki (hasty) | szybko sprawdza ścieżki, schrony, punkty charakterystyczne | niskie pokrycie terenu poza trasą |
+| Tyraliera | najwyższe prawdopodobieństwo wykrycia w sektorze | wolna, szybko się męczy, wymaga wielu ludzi |
+| Pies tropiący | podejmuje trop od miejsca ostatniego widzenia | skuteczność spada z wiekiem śladu i w deszczu |
+| Pies terenowy | duży zasięg przy dobrym wietrze | zależny od kierunku wiatru, potrzebuje przerw |
+| Dron z termowizją | szybkie pokrycie otwartego terenu, najlepszy nocą | czas baterii, wiatr, korony drzew ograniczają wykrycie |
+
+**Stan zespołu.** Każdy zespół ma zmęczenie, wodę i jedzenie, baterie radia i telefonu oraz ryzyko urazu w trudnym terenie. Przemęczony zespół zwalnia i szybciej przeoczy osobę.
+
+**Realistyczne błędy.** Silnik z małym prawdopodobieństwem symuluje sytuacje znane z akcji:
+
+- zespół zgłasza sektor jako przeszukany, a faktycznie pokrył tylko część,
+- zespół gubi się lub schodzi do sąsiedniego sektora,
+- meldunek przychodzi z opóźnieniem albo nie przychodzi wcale,
+- zespół znajduje fałszywe znalezisko (np. czapkę innej osoby),
+- zespół mija zaginionego, który nie reaguje na wołanie.
+
+## Środowisko: teren, pogoda, łączność
+
+Symulacja działa na tych samych danych map, które MeSAR już ma, więc ćwiczenie można rozegrać w dowolnym miejscu Polski.
+
+- **Teren:** BDOT10k (drogi, ścieżki, cieki, zabudowa, pokrycie terenu) i numeryczny model terenu do nachylenia oraz widoczności. Silnik dzieli obszar na siatkę komórek z typem terenu, prędkością przejścia i wykrywalnością.
+- **Pogoda:** scenariusz ustawia ją ręcznie albo pobiera historyczny przebieg z IMGW dla wybranego dnia. Temperatura, wiatr i opady wpływają na wychłodzenie, tempo zespołów, pracę psów i loty drona.
+- **Światło:** wschód, zachód słońca i zmierzch cywilny liczone dla miejsca i daty.
+- **Łączność LoRa:** model zasięgu z terenu (linia widzenia i tłumienie w dolinach) dla przekaźnika bazy, przekaźników sieci SF6 i radiotelefonów zespołów. Zespół w cieniu radiowym nie dostaje rozkazów i melduje z opóźnieniem. Ćwiczy się przestawienie bazy, wysłanie przekaźnika i przejście w tryb awaryjny SF9.
+- **Internet:** uproszczona mapa zasięgu LTE. Telefon zespołu z zasięgiem przekazuje dane przez api.mesar.pl, tak jak w realnej akcji.
+- **Baterie:** radia, telefony i drony rozładowują się w czasie, szybciej na mrozie.
+
+## Integracja z MeSAR i SARIA
+
+Symulator podszywa się pod warstwę łączności MeSAR. Zespoły AI wysyłają te same ramki (pozycje, statusy, znaleziska, SOS) co prawdziwe radia i telefony, więc ekrany dowódcy nie wymagają osobnej wersji.
+
+- **Wejście:** pozycja Ćwiczenie w menu dowódcy, chroniona PIN-em dowódcy, z wyborem scenariusza i poziomu trudności.
+- **Oddzielne dane:** ćwiczenie ma własny identyfikator akcji, nie trafia do historii prawdziwych akcji i nie wysyła nic na kanale mesar. Ekrany TV w wozie pokazują pasek ĆWICZENIE.
+- **Tryb mieszany:** prawdziwi ratownicy dołączają do ćwiczenia przez kod QR jak do akcji. Ich ramki idą osobnym kanałem ćwiczeniowym z innym kluczem.
+- **SARIA:** w realnej akcji to SARIA liczy strefy i prawdopodobieństwo, a MeSAR je wyświetla. W ćwiczeniu są dwa warianty: (1) jeśli SARIA udostępni tryb testowy w API, dowódca planuje w SARIA jak naprawdę; (2) bez tego scenariusz ma gotowy plan stref przygotowany wcześniej. Symulator nie liczy własnego planowania, żeby nie dublować SARIA.
+- **Gdzie działa:** silnik w przeglądarce dowódcy (PWA, offline) dla pojedynczego ćwiczenia; na serwerze bazy, gdy ćwiczy kilka osób naraz albo w trybie mieszanym.
+
+## Gdzie AI, gdzie silnik
+
+O wyniku zawsze decyduje deterministyczny silnik: kto co znalazł, gdzie jest zespół, jaki ma stan. Model językowy (Claude API przez Worker MeSAR) odpowiada tylko za język i zachowanie ludzi, nigdy za fakty w symulacji.
+
+| Element | Silnik symulacji | AI językowa |
+| --- | --- | --- |
+| Położenie i ruch zaginionego | tak | nie |
+| Ruch zespołów, zmęczenie, wykrycie | tak | nie |
+| Zasięg radia i internetu | tak | nie |
+| Wywiad z rodziną i świadkami | podaje fakty o zaginionym | mówi jak zdenerwowana osoba: emocje, pomyłki, sprzeczności |
+| Meldunki zespołów na czacie | podaje treść meldunku | ubiera ją w naturalny język, czasem nieprecyzyjny |
+| Pytania zespołów do dowódcy | wykrywa sytuację (koniec sektora, przeszkoda) | formułuje pytanie i rozumie odpowiedź dowódcy |
+| Odprawa po ćwiczeniu | liczy metryki | pisze omówienie decyzji |
+
+Bez internetu wywiad działa z listy pytań i gotowych odpowiedzi, a meldunki z szablonów. Rozkazy dowódcy pisane na czacie AI zamienia na polecenia dla silnika (np. „T2 przejdźcie do sektora C”). Gdy AI nie zrozumie rozkazu, zespół dopytuje, jak zrobiłby to człowiek.
+
+## Scenariusze
+
+Scenariusz to plik z miejscem, datą i godziną, pogodą, profilem zaginionego, faktami do wywiadu, dostępnymi zespołami oraz listą zdarzeń. Prowadzący może je edytować i tworzyć własne.
+
+| Scenariusz | Miejsce | Czego uczy |
+| --- | --- | --- |
+| Senior z demencją, popołudnie | zapora Wapienica | szybka reakcja, wywiad, przeszukanie okolic cieku |
+| Dziecko 6 lat, wieczór | las przy osiedlu | presja czasu, duża liczba ochotników, zabezpieczenie terenu |
+| Grzybiarz, następny dzień | duży kompleks leśny | wieloetapowe poszukiwania, rotacja zespołów |
+| Turysta, załamanie pogody | stok w Beskidach | ryzyko dla ratowników, decyzja o wstrzymaniu działań |
+| Akcja nocna z dronem | otwarty teren i las | użycie termowizji, baterie, bezpieczeństwo nocne |
+| Utrata łączności | głęboka dolina | przestawienie bazy, przekaźnik, tryb awaryjny SF9 |
+| Duża akcja | kilka gmin | zewnętrzne zespoły przez kod QR, dziennik, wiele sektorów |
+
+**Poziomy trudności:** od ćwiczenia z podpowiedziami (zespół sugeruje działania, czas można zatrzymać) po pełny realizm (czas rzeczywisty, błędy zespołów, brak podpowiedzi).
+
+**Zdarzenia do wstrzyknięcia:** nowy świadek, telefon od rodziny, uraz ratownika, zgubiony zespół, zerwanie łączności, rozładowany dron, załamanie pogody, media na miejscu, fałszywy trop.
+
+## Ocena i odprawa
+
+Po ćwiczeniu MeSAR pokazuje odprawę (AAR): odtworzenie całej akcji na osi czasu z odsłoniętą drogą zaginionego i śladami wszystkich zespołów.
+
+**Metryki:**
+
+- czas do odnalezienia i stan zaginionego w chwili odnalezienia,
+- skumulowane prawdopodobieństwo wykrycia w obszarze, gdzie faktycznie była osoba,
+- czas od zgłoszenia do wysłania pierwszego zespołu,
+- wykorzystanie zespołów (praca, dojazd, bezczynność, odpoczynek),
+- bezpieczeństwo: urazy, przemęczenie, zespoły bez łączności dłużej niż ustalony limit,
+- jakość dziennika: potwierdzone meldunki, czas reakcji na SOS i znaleziska.
+
+**Momenty kluczowe:** silnik zaznacza chwile, w których inna decyzja najbardziej zmieniłaby wynik. Przykład: „o 15:10 pies w sektorze C skróciłby czas o około 40 min”. Wylicza to, odgrywając tę samą akcję z inną decyzją.
+
+**Omówienie:** AI pisze krótkie podsumowanie co zadziałało, a co nie, oparte wyłącznie na metrykach z silnika. Wyniki trafiają do historii szkoleń dowódcy, widocznej dla prowadzącego.
+
+## Program szkolenia
+
+Program ma 7 modułów, od obsługi aplikacji do pełnej akcji. Każdy moduł trwa około 1–2 godzin i kończy się odprawą. Proponowany rytm to jedno ćwiczenie w miesiącu na dowódcę.
+
+| Moduł | Temat | Scenariusz | Zaliczenie |
+| --- | --- | --- | --- |
+| 1 | Obsługa MeSAR dowódcy | prosty, z podpowiedziami | akcja założona, zespoły przyjęte i przydzielone |
+| 2 | Wywiad i profil zaginionego | senior z demencją | kluczowe fakty zebrane w ciągu 15 min |
+| 3 | Sektory i przydział zespołów | grzybiarz | pierwszy zespół w terenie w ciągu 20 min, sensowny dobór typów |
+| 4 | Łączność awaryjna | utrata łączności | każdy zespół odzyskuje łączność, poprawne przejście w SF9 i powrót |
+| 5 | Noc, pogoda, bezpieczeństwo | akcja nocna z dronem | brak urazu, decyzja o wstrzymaniu lub kontynuacji z uzasadnieniem |
+| 6 | Duża akcja | wiele gmin, zespoły zewnętrzne | spójny dziennik, brak „zgubionych” zespołów |
+| 7 | Egzamin | losowy, pełny realizm | wynik w ustalonym progu i omówienie z prowadzącym |
+
+Progi zaliczeń to propozycja do ustalenia z dowódcami grupy.
+
+## Etapy wdrożenia i decyzje
+
+1. **S1 — silnik i jeden scenariusz:** teren z BDOT10k i modelu wysokości, ukryty zaginiony z profilem demencji, 2 typy zespołów AI, ramki MeSAR w trybie Ćwiczenie, oznaczenie na ekranach.
+2. **S2 — realizm przeszukania:** wszystkie typy zespołów, szerokość przeszukania i prawdopodobieństwo wykrycia, zmęczenie, błędy zespołów, pogoda i światło.
+3. **S3 — AI językowa:** wywiad z rodziną, meldunki i rozkazy na czacie, szablony offline.
+4. **S4 — łączność:** model zasięgu LoRa i LTE, tryb awaryjny SF9 w ćwiczeniu.
+5. **S5 — odprawa i panel prowadzącego:** odtwarzanie akcji, metryki, momenty kluczowe, wstrzykiwanie zdarzeń.
+6. **S6 — tryb mieszany i biblioteka:** prawdziwi ratownicy razem z AI, 7 scenariuszy, historia szkoleń.
+
+**Do decyzji:**
+
+- Czy prosić autora SARIA o tryb testowy w API do ćwiczeń.
+- Kto w grupie będzie prowadzącym i kto zatwierdza scenariusze.
+- Progi zaliczeń modułów i czy wyniki mają być widoczne dla całej grupy.
+- Czy w trybie mieszanym prawdziwi ratownicy używają radiów, czy tylko telefonów.
+
+## Źródła
+
+- [Koester, Stooksbury — zachowanie zaginionych osób z chorobą Alzheimera](https://dbs-sar.com/SAR_Research/WEM_article.htm)
+- [Sweep Width Estimation for Ground Search and Rescue (DTIC)](https://apps.dtic.mil/sti/pdfs/ADA511593.pdf)
+- [Szacowanie szerokości przeszukania z zasięgu wzroku — 10 eksperymentów](https://katalog.lib.cas.cz/KNAV/EdsRecord/edsair,edsair.doi.dedup.....9da8182edf4c5ed701d84c31a3a09da4)
