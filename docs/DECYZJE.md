@@ -90,6 +90,12 @@ Wspólne:
 - Numer próby ponowienia w typie danych + bitach 6–7 bajtu typu (inaczej sieć odrzuca ponowienia jako duplikaty).
 - Rejestracja własnego numeru typu danych w MeshCore — nie teraz (zostajemy w zakresie testowym).
 
+## Własne planowanie poszukiwań i symulator (12–13.12.2026)
+- **Własny moduł planowania w MeSAR** (zmienia wcześniejsze ustalenie, że strefy i POA liczy tylko SARIA). Autor SARIA zgodził się, żeby wzorować się na SARIA; MeSAR pisze własny kod, bez kopiowania SARIA ani SAR TRACK 1:1.
+- W ustawieniach dowódcy **Źródło planu**: MeSAR / SARIA / SARIA z zapasem. W akcji zawsze jedno aktywne źródło; zmiana wymaga PIN-u i trafia do dziennika.
+- Plan: docs/PLANOWANIE.md (z porównaniem SARIA i SAR TRACK z 13.12.2026).
+- **Symulator szkoleniowy** (tryb Ćwiczenie) z zespołami AI, jak najbardziej realistyczny — osobna opcja MeSAR. Plan: docs/SYMULATOR.md. Publiczna gra odrzucona.
+
 ## Do zrobienia później
 - **ThinkNode M5 (Elecrow) jako companion SAR**: firmware MeSAR companion (jak dla Wio Tracker L1 Pro) na ThinkNode M5 — Paweł kupuje urządzenie (1.12.2026). Sprawdzić wariant MeshCore dla M5, GPS, przycisk SOS, ekran.
 
