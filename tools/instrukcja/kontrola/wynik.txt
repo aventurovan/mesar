@@ -1,5 +1,6 @@
-zrzuty: 42 d-mapa d-dron d-wywiad d-zespoly d-lokalizator-link d-goscie-qr d-sektory d-zadania d-tropy d-alarm-sos d-lokalizator d-pokrycie d-teren d-warunki d-dziennik d-lacznosc d-pulpit d-akcje d-czat d-warstwy d-legenda d-punkt d-osm d-osm-mapa d-ustawienia d-wywiad-pytania d-wedrowka d-dane-terenu r-start r-czeka r-mapa r-znalezisko r-meldunki r-potwierdz r-meldunek-ack r-raport-sektor r-prowadz r-wiadomosci r-czat r-ustawienia r-apel r-sos
+zrzuty: 40 d-mapa d-wywiad d-zespoly d-lokalizator-link d-goscie-qr d-sektory d-zadania d-trop-nowy d-tropy d-alarm-sos d-lokalizator d-pokrycie d-teren d-warunki d-dziennik d-lacznosc d-pulpit d-akcje d-czat d-warstwy d-legenda d-osm-mapa d-ustawienia d-wywiad-pytania d-wedrowka d-dane-terenu r-start r-czeka r-mapa r-znalezisko r-meldunki r-potwierdz r-meldunek-ack r-raport-sektor r-prowadz r-wiadomosci r-czat r-ustawienia r-apel r-sos
 PROBLEMY I UWAGI:
-  trop: Locator.click: Timeout 30000ms exceeded.
-  d-trop-nowy: Locator.screenshot: Timeout 30000ms exceeded.
-  trop zapis: Page.click: Timeout 30000ms exceeded.
+  d-dron: Page.screenshot: Timeout 30000ms exceeded.
+  d-punkt: Locator.screenshot: Timeout 29987.103000000003ms exceeded.
+  d-osm: Locator.screenshot: Timeout 29993.160000000033ms exceeded.
+  osm pobierz: Locator.click: Timeout 30000ms exceeded.
