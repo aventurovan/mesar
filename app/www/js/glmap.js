@@ -382,7 +382,7 @@ export class GLMap {
       im.src = l._url; l.__glIds = []; l.__glSrc = []; return;
     }
     this.gl.addSource(id, { type: 'image', url: l.__glUrl, coordinates: [[b.getWest(), b.getNorth()], [b.getEast(), b.getNorth()], [b.getEast(), b.getSouth()], [b.getWest(), b.getSouth()]] });
-    this.gl.addLayer({ id, type: 'raster', source: id, paint: { 'raster-opacity': l.options.opacity ?? 1, 'raster-fade-duration': 0, 'raster-resampling': 'nearest' } }, this._baseBefore());
+    this.gl.addLayer({ id, type: 'raster', source: id, paint: { 'raster-opacity': l.options.opacity ?? 1, 'raster-fade-duration': 0, 'raster-resampling': l.options.smooth ? 'linear' : 'nearest' } }, this._baseBefore());
   }
 }
 export const glMap = (el, opts) => new GLMap(el, opts);

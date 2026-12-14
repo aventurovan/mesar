@@ -3789,10 +3789,25 @@ async function planTheoCalc() {
   PT.busy = ''; PT.err = '';
   if (A.action) addLog({ id: 0, kind: 'plan', text: `Obszar teoretyczny: zasięg marszu ${PT.theo.reachKm.toFixed(1).replace('.', ',')} km (${fmtMin(tm.moveMin)} w ruchu, tempo ×${String(tm.k).replace(".", ",")})` });
 }
+/* obrazy planu (obszar teoretyczny, mapa cieplna) trzymane na mapie stale — nie zdejmowane i dodawane przy każdym odświeżeniu:
+ * MapLibre wczytuje obraz asynchronicznie i zdjęcie źródła w trakcie wczytywania kończy się błędem, a obraz nie pojawia się wcale */
+const OVK = { theo: null, wed: null }; let ovMap = null;
+function keepOverlay(k, layer) {
+  if (ovMap !== map) { OVK.theo = OVK.wed = null; ovMap = map; }
+  if (OVK[k] === layer) { OVK[k + '_on'] = true; return; }
+  if (OVK[k] && map) try { map.removeLayer(OVK[k]); } catch { /* już zdjęty */ }
+  OVK[k] = layer || null; OVK[k + '_on'] = !!layer;
+  if (layer && map) layer.addTo(map);
+}
 function drawPlanTheo() {
-  if (!planLayer) return; planLayer.clearLayers();
+  if (!planLayer) return; planLayer.clearLayers(); OVK.theo_on = OVK.wed_on = false;
+  drawPlanTheo2();
+  if (!OVK.theo_on) keepOverlay('theo', null);
+  if (!OVK.wed_on) keepOverlay('wed', null);
+}
+function drawPlanTheo2() {
   if (!me.isCmd || planEff().src !== 'mesar' || !PT.theo || !planTheoOn() || !wyw.lkp || Math.abs(PT.theo.lkp.lat - wyw.lkp.lat) > 1e-6) return drawWed();
-  L.imageOverlay(PT.theo.ov.url, PT.theo.ov.bounds, { opacity: 1, interactive: false, className: 'terov' }).addTo(planLayer);
+  keepOverlay('theo', (PT.theo.layer ||= L.imageOverlay(PT.theo.ov.url, PT.theo.ov.bounds, { opacity: 1, interactive: false, className: 'terov' })));
   L.polygon(PT.theo.ring.map((p) => [p.lat, p.lon]), { color: cssv('--acc'), weight: 2, dashArray: '2 6', fill: false, interactive: false }).addTo(planLayer);
   if (PT.marks && PT.marks.show) for (const l of PT.marks.lines) L.polyline(l.map((p) => [p.lat, p.lon]), { color: l.kind === 'ciek' ? '#5aa9ff' : '#ff9f5a', weight: l.kind === 'ciek' ? 4 : 3, opacity: 0.85, interactive: false }).addTo(planLayer);
   drawWed();
@@ -3829,7 +3844,7 @@ function drawWed() {
   const box = map && map.getContainer && map.getContainer().parentElement; let lg = box && box.querySelector('#wedLeg');
   if (!me.isCmd || planEff().src !== 'mesar' || !wedOk() || dtab !== 'plan') { if (lg) lg.remove(); return; }
   const r = PW.res;
-  if (wedShow('heat')) L.imageOverlay(r.ov.url, r.ov.bounds, { opacity: 1, interactive: false, className: 'terov' }).addTo(planLayer);
+  if (wedShow('heat')) keepOverlay('wed', (r.layer ||= L.imageOverlay(r.ov.url, r.ov.bounds, { opacity: 1, interactive: false, className: 'terov wedheat', smooth: true })));
   if (wedShow('trails')) for (const tr of r.trails) L.polyline(tr.map((p) => [p.lat, p.lon]), { color: curTheme() === 'dzien' ? '#5a288c' : '#dcbeff', weight: 1.2, opacity: 0.6, dashArray: '4 3', interactive: false }).addTo(planLayer);
   r.hs.forEach((h, i) => L.marker([h.lat, h.lon], { interactive: false, icon: L.divIcon({ className: 'wedlab', html: `<span>${i + 1} · ${esc(h.short)} · ${pct(h.mass)}</span>`, iconSize: null }) }).addTo(planLayer));
   if (!box) return;

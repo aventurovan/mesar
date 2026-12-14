@@ -149,6 +149,20 @@ def dowodca(b):
     step('osm', osm); shot(c, 'd-osm', '#sheet .sheetbox', wait=500)
     step('osm pobierz', lambda: (c.click('#osmGet'), c.wait_for_timeout(6000), close_sheet(c))); shot(c, 'd-osm-mapa', wait=2500)
     go(c, 'ustawienia'); shot(c, 'd-ustawienia', wait=1000)
+    # planowanie (14.12.2026): wywiad z pytaniami i miejscami, model wędrówki — na końcu, bo wymaga przeładowania z wywiadem
+    def plan_wywiad():
+        t3 = time.localtime(time.time() - 3 * 3600); la, lo = BASE['lat'] - 0.004 * BASE.get('sy', -1) * -1, BASE['lon'] - 0.003
+        c.evaluate(f"""() => {{ const w = JSON.parse(localStorage.getItem('mesar.wywiad') || '{{}}'); Object.assign(w, {{ lkp: {{ lat: {la}, lon: {lo} }}, kiedy: 'dziś {t3.tm_hour:02d}:{t3.tm_min:02d}', profile: 'demencja', plec: 'M', wiek: '78', transport: 'pieszo',
+          odp: {{ okres: 'lata 70., praca w tartaku', cel: 'mówił, że idzie „do domu” (dawny dom przy potoku)' }}, miejsca: [{{ id: 'd1', typ: 'dawny', opis: 'dawny dom przy potoku (wymyślony)', lat: {la} - 0.006, lon: {lo} - 0.004 }}] }});
+          localStorage.setItem('mesar.wywiad', JSON.stringify(w)); }}""")
+        c.reload(); c.wait_for_timeout(7000)
+    step('plan wywiad', plan_wywiad)
+    go(c, 'wywiad'); step('wywiad pytania', lambda: c.evaluate("document.querySelector('#wywQ').scrollIntoView({ block: 'start' })")); shot(c, 'd-wywiad-pytania', wait=1200)
+    def wedrowka():
+        go(c, 'mapa'); c.click('.rail [data-go="plan"]'); c.wait_for_selector('#wedGo', timeout=10000); c.click('#wedGo')
+        c.wait_for_selector('#wedCard .wedhs', timeout=90000)
+        c.evaluate(f"(() => {{ const m = window.__mesarMap(); if (m) m.setView([{BASE['lat']} - 0.006, {BASE['lon']} - 0.005], 14); }})()"); c.wait_for_timeout(2500)
+    step('wedrowka', wedrowka); shot(c, 'd-wedrowka', wait=2500, tiles=True)
     ctx.close()
 
 
