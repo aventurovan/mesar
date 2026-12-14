@@ -418,6 +418,8 @@ function setLkp(lat, lon, zoom) {
 function parseCoords(txt) {
   const grid = parseGrid(txt); if (grid) return grid;   // UTM albo MGRS
   const t = String(txt || '').trim().toUpperCase().replace(/[′’`]/g, "'").replace(/[″”]/g, '"');
+  const cp = t.match(/^(\d{2})(\d{2})(\d{2}(?:[.,]\d+)?)\s*([NS])[\s,;]*(\d{2,3})(\d{2})(\d{2}(?:[.,]\d+)?)\s*([EW])$/);   // zwarty zapis UKE / operatorów: 494859N 0190214E
+  if (cp) { const f = (d, m, x) => +d + +m / 60 + +x.replace(',', '.') / 3600; const la = f(cp[1], cp[2], cp[3]), lo = f(cp[5], cp[6], cp[7]); return okLL(cp[4] === 'S' ? -la : la, cp[8] === 'W' ? -lo : lo); }
   const dms = [...t.matchAll(/([NSEW])?\s*(\d{1,3})\s*°\s*(\d{1,2}(?:[.,]\d+)?)\s*'\s*(?:(\d{1,2}(?:[.,]\d+)?)\s*(?:"|''))?\s*([NSEW])?/g)];
   if (dms.length === 2) {
     const v = dms.map((m) => { const h = m[1] || m[5] || '', x = +m[2] + +m[3].replace(',', '.') / 60 + (m[4] ? +m[4].replace(',', '.') : 0) / 3600; return { h, x: /[SW]/.test(h) ? -x : x }; });
@@ -1164,11 +1166,11 @@ function osmObjSheet(o) {
 }
 function drawGuests() {
   const col = '#c06bff', sosC = cssv('--sos'), bg = cssv('--bg');
-  for (const l of GS.locs) {   // lokalizator osoby zaginionej: różowy znacznik z okręgiem dokładności
+  for (const l of GS.locs.map(locView)) {   // lokalizator osoby zaginionej: różowy znacznik z okręgiem dokładności
     if (l.lat == null) continue;
     if (l.acc) L.circle([l.lat, l.lon], { radius: l.acc, color: '#ff4fa3', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(layers);
     const mk = L.circleMarker([l.lat, l.lon], { radius: 10, color: '#fff', weight: 3, fillColor: '#ff4fa3', fillOpacity: 1 }).addTo(layers);
-    tip(mk, `${esc(l.name)} (lokalizator)${l.state ? ' · ' + esc(LOC_STATE[l.state] || l.state) : ''}${l.posAt ? ' · ' + shortAgo(Date.now() - l.posAt) : ''}`, 'ml bad');
+    tip(mk, `${esc(l.name)} (lokalizator${l.viaSms ? ', SMS' : ''})${l.state ? ' · ' + esc(LOC_STATE[l.state] || l.state) : ''}${l.posAt ? ' · ' + shortAgo(Date.now() - l.posAt) : ''}`, 'ml bad');
     mk.on('click', () => locSheet(l.lid));
   }
   for (const g of GS.list) {
@@ -2631,7 +2633,7 @@ let extTab = '';
 function zesBar() {
   const pend = A.pending.size, appr = A.approved.size;
   const gp = GS.list.filter((g) => g.status === 'pending').length, gok = GS.list.filter((g) => g.status === 'approved').length;
-  const locOn = GS.locs.filter((l) => !l.stopped), locPos = locOn.some((l) => l.posAt);
+  const locOn = GS.locs.map(locView).filter((l) => !l.stopped), locPos = locOn.some((l) => l.posAt);
   const tab = (k, label, sub, cls = '') => `<button class="btn small ${extTab === k ? 'on' : ''}" data-ext="${k}" aria-expanded="${extTab === k}" style="min-height:36px">${label}${sub ? ` <span class="t12 ${cls}" style="font-weight:600">${sub}</span>` : ''}</button>`;
   return `<div class="card" style="grid-column:1/3;padding:10px 14px"><div class="row" style="flex-wrap:wrap;gap:8px;align-items:center">
     ${tab('zgl', 'Zgłoszenia', pend ? pend + ' czeka' : `zatwierdzonych ${appr}`, pend ? 'bad' : 'muted')}
@@ -2849,23 +2851,66 @@ const LOC_SAY = ['Zostań w miejscu, idziemy do Ciebie', 'Włącz latarkę w tel
 function locatorCard() {
   const on = guestsAvailable() || (GS.act && GS.act.demo);
   return `<div class="card" style="grid-column:1/3"><div class="row between" style="flex-wrap:wrap"><div class="sec">Lokalizator osoby zaginionej</div>
-      <button class="btn small ${on ? 'acc' : ''}" id="locNew" ${on ? '' : 'disabled'}>+ Nowy link</button></div>
-    ${GS.locs.length ? GS.locs.map((l) => `<div class="row" style="flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--bord);padding-top:8px">
-        <span class="t13 grow"><b>${esc(l.name)}</b> · ${l.stopped ? 'zatrzymany' : l.posAt ? `<span class="ok">pozycja ${shortAgo(Date.now() - l.posAt)} temu</span> · ±${Math.round(l.acc || 0)} m${l.batt != null ? ' · bateria ' + l.batt + '%' : ''}` : l.opened ? '<span class="warn">link otwarty, czekam na pozycję</span>' : 'link jeszcze nieotwarty'}${l.state ? ` · <b class="${l.state === 'ok' || l.state === 'slysze' ? '' : 'bad'}">${esc(LOC_STATE[l.state] || l.state)}</b>` : ''}</span>
+      <div class="row" style="gap:6px"><button class="btn small" id="locSms">Nanieś SMS z pozycją</button><button class="btn small ${on ? 'acc' : ''}" id="locNew" ${on ? '' : 'disabled'}>+ Nowy link</button></div></div>
+    ${GS.locs.length ? GS.locs.map(locView).map((l) => `<div class="row" style="flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--bord);padding-top:8px">
+        <span class="t13 grow"><b>${esc(l.name)}</b> · ${l.stopped ? 'zatrzymany' : l.posAt ? `<span class="ok">pozycja${l.viaSms ? ' z SMS' : ''} ${shortAgo(Date.now() - l.posAt)} temu</span> · ±${Math.round(l.acc || 0)} m${l.batt != null ? ' · bateria ' + l.batt + '%' : ''}` : l.opened ? '<span class="warn">link otwarty, czekam na pozycję</span>' : 'link jeszcze nieotwarty'}${l.state ? ` · <b class="${l.state === 'ok' || l.state === 'slysze' ? '' : 'bad'}">${esc(LOC_STATE[l.state] || l.state)}</b>` : ''}</span>
         <button class="btn small acc" data-loc="${l.lid}">Otwórz</button></div>`).join('') : `<div class="t13 muted">Gdy masz kontakt telefoniczny z zaginionym (albo jego numer): utwórz link i wyślij go SMS-em ze swojego telefonu. Osoba otwiera link w przeglądarce, naciska jeden przycisk i jej pozycja pojawia się na mapie. Może też dać znać, że jest ranna albo nie może iść, a Ty odsyłasz krótkie polecenia. ${on ? '' : 'Wymaga internetu i konta dowódcy.'}</div>`}
   </div>`;
+}
+/* SMS z pozycją (14.12.2026): strona lokalizatora bez internetu przygotowuje SMS „MESAR 49.81234 19.04567 +-12m 21:50 bat 34% STAN”;
+ * dowódca wkleja go tutaj (przyjmuje też inne zapisy współrzędnych i linki map). Pozycja z SMS zostaje w tym urządzeniu. */
+const LOCSMS_K = () => 'locSms:' + (GS.act ? GS.act.code : '-');
+const locSmsAll = () => store.get(LOCSMS_K(), {}) || {};
+function locView(l) {
+  if (!l) return l; const m = locSmsAll()[l.lid];
+  return m && m.at > (l.posAt || 0) ? { ...l, lat: m.lat, lon: m.lon, acc: m.acc, posAt: m.at, batt: m.batt ?? l.batt, state: m.state || l.state, viaSms: true } : l;
+}
+function parseSmsPos(txt) {
+  const t = String(txt || '').replace(/\s+/g, ' ').trim(); if (!t) return null;
+  let p = null; const m = t.match(/(-?\d{1,2}[.]\d{3,})\s*[ ,;/]\s*(-?\d{1,3}[.]\d{3,})/);
+  if (m) p = okLL(+m[1], +m[2]); else p = parseCoords(t.replace(/^MESAR\s*/i, ''));
+  if (!p) return null;
+  const acc = t.match(/(?:\+-|±)\s*(\d+)\s*m/i), tm = t.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/), bat = t.match(/bat\w*\s*(\d{1,3})\s*%/i);
+  let at = Date.now(); if (tm) { const d = new Date(); d.setHours(+tm[1], +tm[2], 0, 0); if (d.getTime() > Date.now() + 5 * 60e3) d.setDate(d.getDate() - 1); at = d.getTime(); }
+  const st = /NIE MOG/i.test(t) ? 'nie_moge_isc' : /RANN/i.test(t) ? 'ranny' : /SŁYSZ|SLYSZ/i.test(t) ? 'slysze' : /nic mi nie jest/i.test(t) ? 'ok' : '';
+  return { ...p, acc: acc ? +acc[1] : null, at, batt: bat ? Math.min(100, +bat[1]) : null, state: st };
+}
+function locSmsSheet(lid0 = null) {
+  openSheet('', (el, close) => {
+    const box = el.querySelector('.sheetbox');
+    box.innerHTML = `<div class="row between"><div class="t17">SMS z pozycją</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+      <div class="t13 muted">Wklej SMS od osoby zaginionej — z lokalizatora („MESAR 49.81234 19.04567 …”) albo dowolne współrzędne lub link mapy.</div>
+      <div class="field"><label for="smsIn">Treść SMS</label><textarea id="smsIn" rows="3" placeholder="MESAR 49.81234 19.04567 +-12m 21:50 bat 34%"></textarea></div>
+      <div class="field"><label for="smsLoc">Do kogo</label><select id="smsLoc">${GS.locs.map((l) => `<option value="${l.lid}" ${l.lid === lid0 ? 'selected' : ''}>${esc(l.name)} (lokalizator)</option>`).join('')}<option value="" ${GS.locs.length ? '' : 'selected'}>— tylko punkt na mapie —</option></select></div>
+      <div class="t13" id="smsOut"></div>
+      <div class="row" style="gap:8px"><button class="btn grow" data-x>Anuluj</button><button class="btn acc grow" id="smsOk">Nanieś</button></div>`;
+    box.querySelectorAll('[data-x]').forEach((b) => (b.onclick = close));
+    const inp = box.querySelector('#smsIn'), out = box.querySelector('#smsOut');
+    inp.oninput = () => { const p = parseSmsPos(inp.value); out.innerHTML = !inp.value.trim() ? '' : p ? `<span class="ok">${ll(p.lat, p.lon)}</span>${p.acc != null ? ' · ±' + p.acc + ' m' : ''} · ${hhmm(p.at)}${p.batt != null ? ' · bateria ' + p.batt + '%' : ''}${p.state ? ' · <b>' + esc(LOC_STATE[p.state]) + '</b>' : ''}` : '<span class="warn">Nie widzę współrzędnych w tym tekście</span>'; };
+    box.querySelector('#smsOk').onclick = () => {
+      const p = parseSmsPos(inp.value); if (!p) return toast('Nie widzę współrzędnych w tym tekście', 2500);
+      const lid = box.querySelector('#smsLoc').value;
+      if (!lid) { close(); pointSheet(null, { lat: p.lat, lon: p.lon, kind: 7, name: 'SMS', note: `SMS z pozycją ${hhmm(p.at)}${p.acc != null ? ' · ±' + p.acc + ' m' : ''}`, radius: Math.max(50, Math.min(500, Math.round((p.acc || 50) / 50) * 50)) }); return; }
+      const all = locSmsAll(); all[+lid] = p; store.set(LOCSMS_K(), all);
+      const nm = locName(+lid);
+      addLog({ id: 0, kind: 'lokalizator', text: `${nm}: pozycja z SMS ${ll(p.lat, p.lon)}${p.acc != null ? ' ±' + p.acc + ' m' : ''} (${hhmm(p.at)})${p.state ? ' · ' + LOC_STATE[p.state] : ''}`, lat: p.lat, lon: p.lon });
+      close(); updateMap(); render(true); locSheet(+lid);
+    };
+    inp.focus();
+  });
 }
 function locSheet(lid) {
   openSheet('', (el, close) => {
     const box = el.querySelector('.sheetbox');
     const draw = () => {
-      const l = GS.locs.find((x) => x.lid === lid); if (!l) return close();
+      const l0 = GS.locs.find((x) => x.lid === lid); if (!l0) return close(); const l = locView(l0);
       const sms = `Tu ratownicy OSP. Szukamy Cię. Otwórz link i naciśnij przycisk, wyślesz nam swoją lokalizację: ${l.url}`;
       box.innerHTML = `<div class="row between"><div class="t17">Lokalizator · ${esc(l.name)}</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
         <div class="t13">${l.posAt ? `<b class="ok">Pozycja ${shortAgo(Date.now() - l.posAt)} temu</b> · ${ll(l.lat, l.lon)} · dokładność ±${Math.round(l.acc || 0)} m${l.batt != null ? ' · bateria ' + l.batt + '%' : ''}` : l.opened ? '<b class="warn">Link otwarty — czekam na pozycję</b> (osoba musi zezwolić na lokalizację)' : 'Link jeszcze nieotwarty.'}${l.state ? `<br>Stan: <b>${esc(LOC_STATE[l.state] || l.state)}</b>` : ''}</div>
         <div class="sec">Wyślij link</div>
         <div class="row" style="gap:6px;flex-wrap:wrap"><a class="btn small acc" href="sms:?&body=${encodeURIComponent(sms)}">SMS z tego telefonu</a><button class="btn small" id="lCopy">Kopiuj link</button><button class="btn small" id="lCopySms">Kopiuj treść SMS</button></div>
         <div class="t12 muted" style="word-break:break-all">${esc(l.url)}</div>
+        <div class="t12 muted">${l.tel ? `SMS awaryjny: gdy osoba straci internet, jej strona przygotuje SMS z pozycją na numer <b>${esc(l.tel)}</b>.` : 'SMS awaryjny: gdy osoba straci internet, jej strona przygotuje SMS z pozycją — odeśle go na numer, z którego dostała link.'} <button class="btn small" id="lSmsIn">Nanieś SMS</button></div>
         <div class="sec">Polecenie dla osoby (pokaże się na jej ekranie)</div>
         <div class="row" style="gap:6px;flex-wrap:wrap">${LOC_SAY.map((t, i) => `<button class="chipsel" data-say="${i}">${esc(t)}</button>`).join('')}</div>
         <div class="row" style="gap:6px"><input id="lTxt" maxlength="160" placeholder="własna treść…" class="grow"><button class="btn small" id="lSend">Wyślij</button></div>
@@ -2874,6 +2919,7 @@ function locSheet(lid) {
       box.querySelector('[data-x]').onclick = close;
       const copy = (t) => navigator.clipboard.writeText(t).then(() => toast('Skopiowano', 1500)).catch(() => toast('Nie udało się skopiować', 2000));
       box.querySelector('#lCopy').onclick = () => copy(l.url);
+      box.querySelector('#lSmsIn').onclick = () => { close(); locSmsSheet(lid); };
       box.querySelector('#lCopySms').onclick = () => copy(sms);
       box.querySelectorAll('[data-say]').forEach((b) => (b.onclick = () => act(async () => { await locSay(lid, LOC_SAY[+b.dataset.say]); toast('Wysłano', 1500); draw(); })));
       box.querySelector('#lSend').onclick = () => act(async () => { const t = box.querySelector('#lTxt').value.trim(); if (!t) return; await locSay(lid, t); draw(); });
@@ -3798,18 +3844,19 @@ async function planTheoCalc() {
  * MapLibre wczytuje obraz asynchronicznie i zdjęcie źródła w trakcie wczytywania kończy się błędem, a obraz nie pojawia się wcale */
 const OVK = { theo: null, wed: null }; let ovMap = null;
 function keepOverlay(k, layer) {
-  if (ovMap !== map) { OVK.theo = OVK.wed = null; ovMap = map; }
+  if (ovMap !== map) { OVK.theo = OVK.wed = OVK.btsag = null; ovMap = map; }
   if (OVK[k] === layer) { OVK[k + '_on'] = true; return; }
   if (OVK[k] && map) try { map.removeLayer(OVK[k]); } catch { /* już zdjęty */ }
   OVK[k] = layer || null; OVK[k + '_on'] = !!layer;
   if (layer && map) layer.addTo(map);
 }
 function drawPlanTheo() {
-  if (!planLayer) return; planLayer.clearLayers(); OVK.theo_on = OVK.wed_on = false;
+  if (!planLayer) return; planLayer.clearLayers(); OVK.theo_on = OVK.wed_on = OVK.btsag_on = false;
   drawPlanTheo2();
   drawBts();
   if (!OVK.theo_on) keepOverlay('theo', null);
   if (!OVK.wed_on) keepOverlay('wed', null);
+  if (!OVK.btsag_on) keepOverlay('btsag', null);
 }
 function drawPlanTheo2() {
   if (!me.isCmd || planEff().src !== 'mesar' || !PT.theo || !planTheoOn() || !wyw.lkp || Math.abs(PT.theo.lkp.lat - wyw.lkp.lat) > 1e-6) return drawWed();
@@ -3902,7 +3949,8 @@ function fieldDataHtml() {
     ${clues.map((c) => `<div class="t13">• ${hhmm(c.at)} · <b>${esc(secName(c.no))}</b> · ${esc(c.conf)}${c.txt ? ' — ' + esc(c.txt) : ''} · POA ${pct(c.before)} → <b>${pct(c.after)}</b></div>`).join('') || '<div class="t12 muted">Ślad, przedmiot, relacja świadka w sektorze — podnosi POA tego sektora (reguła Bayesa), pozostałe maleją.</div>'}
     <div class="row" style="gap:6px"><button class="btn small" id="clueAdd" ${x.final ? '' : 'disabled title="Najpierw zatwierdź POA"'}>Dodaj poszlakę</button></div>
     <div class="sec" style="margin:4px 0 0">Namiar BTS</div>
-    ${bts.map((b, i) => `<div class="ditem" style="gap:8px"><span class="sq" style="background:#ff5ad2"></span><span style="flex:1;min-width:0"><b>${esc(BTS.TECH.find((t) => t[0] === b.tech)?.[1] || b.tech)}${b.ta !== '' && b.ta != null ? ` · TA ${esc(b.ta)}` : ''}${b.az !== '' && b.az != null ? ` · azymut ${esc(b.az)}°` : ' · dookólna'}</b><span class="t12 muted" style="display:block">${hhmm(b.at)}${b.src ? ' · ' + esc(b.src) : ''}${b.applied ? ` · POA zmienione (ROW ${pct(b.applied.row0)} → ${pct(b.applied.row1)})` : ' · tylko na mapie'}</span></span><button class="ibtn" data-btsdel="${i}" aria-label="Usuń namiar z mapy">✕</button></div>`).join('') || '<div class="t12 muted">Stacja bazowa, która obsługiwała telefon (dane od Policji lub operatora): kierunek anteny, technologia, Timing Advance. Zostaje tylko w tym laptopie.</div>'}
+    ${bts.map((b, i) => `<div class="ditem" style="gap:8px"><span class="sq" style="background:#ff5ad2"></span><span style="flex:1;min-width:0"><b>${esc(BTS.TECH.find((t) => t[0] === b.tech)?.[1] || b.tech)}${b.ta !== '' && b.ta != null ? ` · TA ${esc(b.ta)}` : ''}${b.az !== '' && b.az != null ? ` · azymut ${esc(b.az)}°` : ' · dookólna'}</b><span class="t12 muted" style="display:block">${b.log ? 'logowanie ' + esc(b.log) : 'wpisany ' + hhmm(b.at)}${b.op ? ' · ' + esc((BTS.OPS.find((o) => o[0] === b.op) || ['', b.op])[1]) : ''}${b.cidTxt ? ' · ' + esc(b.cidTxt) : ''}${b.src ? ' · ' + esc(b.src) : ''}${b.applied ? ` · POA zmienione (ROW ${pct(b.applied.row0)} → ${pct(b.applied.row1)})` : ' · tylko na mapie'}</span></span><button class="ibtn" data-btsdel="${i}" aria-label="Usuń namiar z mapy">✕</button></div>`).join('') || '<div class="t12 muted">Stacja bazowa, która obsługiwała telefon (dane od Policji lub operatora): kierunek anteny, technologia, Timing Advance. Zostaje tylko w tym laptopie.</div>'}
+    ${bts.length >= 2 ? `<div class="t12 muted">Na mapie jasny obszar: <b>gdzie namiary się zgadzają</b> (iloczyn wiarygodności ${bts.length} namiarów). Logowania w kolejności: ${bts.slice().sort((a, b) => String(a.log || hhmm(a.at)).localeCompare(String(b.log || hhmm(b.at)))).map((b) => esc(b.log || hhmm(b.at))).join(' → ')}.</div>` : ''}
     <div class="row" style="gap:6px"><button class="btn small" id="btsAdd">Dodaj namiar BTS</button></div></div>`;
 }
 function bindFieldData(el) {
@@ -3945,23 +3993,29 @@ function btsSheet() {
   const c = map ? map.getCenter() : null, f = { tech: 'LTE' };
   openSheet('', (sh, close) => {
     const el = sh.querySelector('.sheetbox');
-    const range = { GSM: 10000, LTE: 6000, NR30: 3000, NR15: 4000 };
+    const range = { GSM: 10000, UMTS: 6000, LTE: 6000, NR30: 3000, NR15: 4000 };
     el.innerHTML = `<div class="row between"><div class="t17">Namiar BTS</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
       <div class="t12 muted">Dane od Policji lub operatora. Zostają tylko w tym laptopie — nie idą do ratowników ani na ekrany.</div>
       <div class="row" style="gap:6px;align-items:flex-end"><div class="field grow"><label for="btLL">Maszt — współrzędne</label><input id="btLL" placeholder="np. 49.8123 19.0345"></div><button class="btn small" id="btMid" ${c ? '' : 'disabled'}>Środek mapy</button></div>
+      <div class="row" style="gap:6px"><div class="field grow"><label for="btOp">Operator</label><select id="btOp">${BTS.OPS.map(([k, n]) => `<option value="${k}">${n}${k ? ' (' + k + ')' : ''}</option>`).join('')}</select></div><div class="field" style="width:34%"><label for="btLog">Godzina logowania</label><input id="btLog" type="time"></div></div>
       <div class="row" style="gap:6px"><div class="field grow"><label for="btT">Technologia</label><select id="btT">${BTS.TECH.map(([k, n]) => `<option value="${k}" ${k === 'LTE' ? 'selected' : ''}>${n}</option>`).join('')}</select></div><div class="field" style="width:28%"><label for="btTA">Timing Advance</label><input id="btTA" type="number" min="0" placeholder="brak"></div></div>
       <div class="row" style="gap:6px"><div class="field grow"><label for="btAz">Azymut anteny [°]</label><input id="btAz" type="number" min="0" max="359" placeholder="puste = dookólna"></div><div class="field" style="width:28%"><label for="btHp">Szer. wiązki [°]</label><input id="btHp" type="number" min="10" max="360" value="65"></div></div>
       <div class="row" style="gap:6px"><div class="field grow"><label for="btR">Zasięg komórki [m]</label><input id="btR" type="number" min="300" max="35000" value="${range.LTE}"></div><div class="field" style="width:28%"><label for="btH">Wys. masztu [m]</label><input id="btH" type="number" min="2" max="300" value="30"></div></div>
-      <div class="field"><label for="btSrc">Źródło i godzina</label><input id="btSrc" placeholder="np. KPP Bielsko, logowanie 14:20"></div>
+      <div class="row" style="gap:6px;align-items:flex-end"><div class="field grow"><label for="btCid">ID komórki (ECI / NCI / CI) — opcjonalnie</label><input id="btCid" placeholder="z danych operatora"></div><div class="field hidden" id="btGnbW" style="width:24%"><label for="btGnb">gNB [bit]</label><input id="btGnb" type="number" min="22" max="32" value="24"></div></div>
+      <div class="t12 muted" id="btCidOut"></div>
+      <div class="field"><label for="btSrc">Źródło</label><input id="btSrc" placeholder="np. KPP Bielsko, pismo operatora"></div>
       <label class="row" style="gap:8px"><input type="checkbox" id="btApply" ${psGet().final ? 'checked' : 'disabled'}> Zmień POA sektorów (Bayes)${psGet().final ? '' : ' — najpierw zatwierdź POA'}</label>
       <div class="row" style="gap:8px"><button class="btn grow" data-x>Anuluj</button><button class="btn acc grow" id="btOk">Zastosuj</button></div>`;
     el.querySelectorAll('[data-x]').forEach((b) => (b.onclick = close));
-    el.querySelector('#btT').onchange = (e) => { el.querySelector('#btR').value = range[e.target.value] || 6000; };
+    const cidShow = () => { const t = el.querySelector('#btT').value, d = BTS.decodeCell(el.querySelector('#btCid').value, t, +el.querySelector('#btGnb').value || 24), o = el.querySelector('#btCidOut'); el.querySelector('#btGnbW').classList.toggle('hidden', !/^NR/.test(t)); o.innerHTML = !d ? '' : d.err ? `<span class="warn">${esc(d.err)}</span>` : `Komórka: <b>${esc(d.txt)}</b> — sektory jednej stacji mają ten sam numer stacji, a różne numery komórek.`; el.querySelector('#btTA').disabled = t === 'UMTS'; };
+    el.querySelector('#btT').onchange = (e) => { el.querySelector('#btR').value = range[e.target.value] || 6000; cidShow(); };
+    el.querySelector('#btCid').oninput = cidShow; el.querySelector('#btGnb').oninput = cidShow;
     const mid = el.querySelector('#btMid'); if (mid) mid.onclick = () => { el.querySelector('#btLL').value = `${c.lat.toFixed(5)} ${c.lng.toFixed(5)}`; };
     el.querySelector('#btOk').onclick = () => act(async () => {
       const ll = parseCoords(el.querySelector('#btLL').value || ''); if (!ll) return toast('Wpisz współrzędne masztu', 2500);
       const v = (id) => el.querySelector(id).value.trim();
-      const b = { lat: ll.lat, lon: ll.lon, tech: v('#btT'), ta: v('#btTA'), az: v('#btAz'), hpbw: +v('#btHp') || 65, maxR: +v('#btR') || 6000, mast: +v('#btH') || 30, src: v('#btSrc').slice(0, 60), at: Date.now() };
+      const cd = BTS.decodeCell(v('#btCid'), v('#btT'), +v('#btGnb') || 24); if (cd && cd.err) return toast(cd.err, 3000);
+      const b = { lat: ll.lat, lon: ll.lon, tech: v('#btT'), ta: v('#btT') === 'UMTS' ? '' : v('#btTA'), az: v('#btAz'), op: v('#btOp'), log: v('#btLog'), cid: cd ? cd.id : null, cidTxt: cd ? cd.txt : '', hpbw: +v('#btHp') || 65, maxR: +v('#btR') || 6000, mast: +v('#btH') || 30, src: v('#btSrc').slice(0, 60), at: Date.now() };
       const x = psGet();
       if (el.querySelector('#btApply').checked && x.final) {
         toast('Liczę namiar z modelem terenu…', 1500);
@@ -3974,13 +4028,26 @@ function btsSheet() {
     });
   });
 }
+let BTSAG = null;   // zgodność kilku namiarów — obraz liczony raz na zmianę listy
+function btsAgreeLayer(list) {
+  const key = JSON.stringify(list.map((b) => [b.lat, b.lon, b.az, b.hpbw, b.tech, b.ta, b.maxR]));
+  if (BTSAG && BTSAG.key === key) return BTSAG.layer;
+  const g = BTS.btsAgreement(list); if (!g || !(g.mx > 0)) { BTSAG = { key, layer: null }; return null; }
+  const c = document.createElement('canvas'); c.width = c.height = g.N; const x = c.getContext('2d'), im = x.createImageData(g.N, g.N), base = Math.pow(BTS.BTS_MISS, list.length);
+  for (let k = 0; k < g.v.length; k++) { const f = Math.max(0, (g.v[k] - base) / (g.mx - base)); const a = f < 0.08 ? 0 : Math.round(40 + 170 * Math.pow(f, 0.7)); im.data[k * 4] = 255; im.data[k * 4 + 1] = 70 + Math.round(120 * f); im.data[k * 4 + 2] = 210; im.data[k * 4 + 3] = a; }
+  x.putImageData(im, 0, 0);
+  BTSAG = { key, layer: L.imageOverlay(c.toDataURL(), [[g.s, g.w], [g.n, g.e]], { opacity: 0.85, interactive: false, className: 'terov', smooth: true }) };
+  return BTSAG.layer;
+}
 function drawBts() {
   if (!me.isCmd || planEff().src !== 'mesar' || dtab !== 'plan') return;
-  for (const b of psGet().bts || []) {
+  const all = psGet().bts || [];
+  if (all.length >= 2) keepOverlay('btsag', btsAgreeLayer(all));
+  for (const b of all) {
     const sh = BTS.btsShapes(b);
     L.polygon(sh.beam.map((p) => [p.lat, p.lon]), { color: '#ff5ad2', weight: 2, dashArray: '6 4', fillColor: '#ff5ad2', fillOpacity: 0.06, interactive: false }).addTo(planLayer);
     if (sh.band) L.polygon(sh.band.map((p) => [p.lat, p.lon]), { color: '#ff5ad2', weight: 1.5, fillColor: '#ff5ad2', fillOpacity: 0.18, interactive: false }).addTo(planLayer);
-    L.marker([b.lat, b.lon], { interactive: false, icon: L.divIcon({ className: 'wedlab', html: `<span style="color:#ff9ce8">BTS ${esc(b.tech)}${b.ta !== '' && b.ta != null ? ' · TA ' + esc(b.ta) : ''}</span>`, iconSize: null }) }).addTo(planLayer);
+    L.marker([b.lat, b.lon], { interactive: false, icon: L.divIcon({ className: 'wedlab', html: `<span style="color:#ff9ce8">BTS ${esc(b.tech)}${b.ta !== '' && b.ta != null ? ' · TA ' + esc(b.ta) : ''}${b.log ? ' · ' + esc(b.log) : ''}</span>`, iconSize: null }) }).addTo(planLayer);
   }
 }
 function wedMixSheet() {
@@ -6059,7 +6126,8 @@ function bind() {
   app.querySelectorAll('[data-w]').forEach((i) => (i.oninput = () => { wyw[i.dataset.w] = i.value; store.set('wywiad', wyw); }));
   if ($('teamAdd')) $('teamAdd').onclick = () => teamSheet(null);
   app.querySelectorAll('[data-tedit]').forEach((b) => (b.onclick = () => teamSheet(+b.dataset.tedit)));
-  if ($('locNew')) $('locNew').onclick = () => act(async () => { const n = await askPrompt('Imię osoby (do opisu na mapie):', ''); if (n === null) return; const l = await newLocator(n.trim() || 'Osoba'); render(true); locSheet(l.lid); });
+  if ($('locNew')) $('locNew').onclick = () => act(async () => { const n = await askPrompt('Imię osoby (do opisu na mapie):', ''); if (n === null) return; const tl = await askPrompt('Numer telefonu sztabu na SMS awaryjny z pozycją (gdy osoba straci internet) — możesz zostawić puste:', store.get('locTel', '') || ''); if (tl === null) return; store.set('locTel', tl.trim()); const l = await newLocator(n.trim() || 'Osoba', tl.trim()); render(true); locSheet(l.lid); });
+  if ($('locSms')) $('locSms').onclick = () => locSmsSheet(GS.locs.length ? GS.locs[GS.locs.length - 1].lid : null);
   document.querySelectorAll('[data-loc]').forEach((b) => (b.onclick = () => locSheet(+b.dataset.loc)));
   if ($('gOpen')) $('gOpen').onclick = () => act(async () => { await openGuests(A.action ? A.action.name : 'Akcja'); guestQrSheet(); render(true); });
   if ($('gQr')) $('gQr').onclick = () => guestQrSheet();

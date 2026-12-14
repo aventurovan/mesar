@@ -120,7 +120,16 @@ with sync_playwright() as p:
     c.click('#btsAdd'); c.wait_for_selector('#btOk')
     c.fill('#btLL', f'{LAT:.5f} {LON - 0.03:.5f}'); c.fill('#btAz', '90'); c.fill('#btTA', '20'); c.click('#btOk'); c.wait_for_function("!document.querySelector('#btOk')", timeout=30000); c.wait_for_timeout(300)
     st = rdp(); assert st['bts'][0]['applied'] and abs(sum(st['final']['poa'].values()) + st['final']['row'] - 1) < 1e-6, st.get('bts')
-    assert 'TA 20' in c.inner_text('#fdCard'); c.screenshot(path=f'{OUT}/plan_dane_terenu.png')
+    assert 'TA 20' in c.inner_text('#fdCard')
+    # drugi namiar: operator, godzina logowania, ID komórki (ECI → eNB + komórka), zapis UKE współrzędnych → zgodność namiarów na mapie
+    c.click('#btsAdd'); c.wait_for_selector('#btOk'); c.select_option('#btOp', '260-06'); c.fill('#btLog', '14:20')
+    c.fill('#btLL', '494706N 0190300E'); c.fill('#btAz', '200'); c.fill('#btCid', '12345678'); c.wait_for_timeout(200)
+    assert 'eNB 48225' in c.inner_text('#btCidOut'), c.inner_text('#btCidOut')
+    c.uncheck('#btApply'); c.click('#btOk'); c.wait_for_function("!document.querySelector('#btOk')", timeout=30000); c.wait_for_timeout(600)
+    st = rdp(); b2 = st['bts'][1]; assert b2['op'] == '260-06' and b2['log'] == '14:20' and b2['cid'] == 12345678 and abs(b2['lat'] - 49.785) < 0.001, b2
+    fd = c.inner_text('#fdCard'); assert 'Play' in fd and 'eNB 48225' in fd and 'namiary się zgadzają' in fd, fd[-600:]
+    assert c.evaluate("[...document.querySelectorAll('.wedlab')].some(e => e.textContent.includes('14:20'))")
+    c.screenshot(path=f'{OUT}/plan_dane_terenu.png')
     logs = c.evaluate("import('./js/sar.js').then(m => m.A.log.filter(e => e.kind === 'plan').map(e => e.text))")
     assert any('Rd 22 m' in t for t in logs) and any('Poszlaka (potwierdzona)' in t for t in logs) and any('Namiar BTS' in t for t in logs), logs[-4:]
     assert c.evaluate("[...document.querySelectorAll('.wedlab')].some(e => e.textContent.includes('BTS'))")

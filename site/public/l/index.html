@@ -39,6 +39,13 @@ ul{margin:8px 0 0;padding-left:22px}li{margin:4px 0}
   <div id="live" class="hidden">
     <h1 id="head">Wysyłam lokalizację…</h1>
     <div class="card"><div class="big" id="st">Szukam sygnału GPS…</div><div class="muted" id="st2"></div></div>
+    <div id="sms" class="card hidden">
+      <div class="big warn">Nie ma internetu?</div>
+      <div class="muted">Wyślij ratownikom swoją pozycję zwykłym SMS-em — wystarczy zasięg do dzwonienia.</div>
+      <a class="btn" id="smsGo" href="#">Wyślij SMS z pozycją</a>
+      <div class="muted" id="smsHint" style="margin-top:8px"></div>
+      <div class="card" id="smsTxt" style="font:700 17px ui-monospace,monospace;word-break:break-all"></div>
+    </div>
     <div id="msgs"></div>
     <div class="card">
       <div class="muted">Powiedz ratownikom, co u Ciebie:</div>
@@ -57,7 +64,8 @@ ul{margin:8px 0 0;padding-left:22px}li{margin:4px 0}
   const host = location.hostname.replace(/^www\./, '');
   const API = (window.MESAR_GUEST_API || `https://api.${host}/guest`) + `/${code}/lp/${token}`;
   const $ = (id) => document.getElementById(id);
-  let pos = null, state = '', batt = null, sentAt = 0, lastMsgTs = 0, watch = 0;
+  let pos = null, state = '', batt = null, sentAt = 0, lastMsgTs = 0, watch = 0, tel = '', fails = 0;
+  const ST = { ok: 'nic mi nie jest', nie_moge_isc: 'NIE MOGĘ IŚĆ', ranny: 'JESTEM RANNY', slysze: 'słyszę ratowników' };
   const show = (id) => { for (const x of ['start', 'live', 'closed']) $(x).classList.toggle('hidden', x !== id); };
   async function call(body) {
     const r = await fetch(API, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
@@ -66,6 +74,7 @@ ul{margin:8px 0 0;padding-left:22px}li{margin:4px 0}
   }
   function stop() { if (watch) navigator.geolocation.clearWatch(watch); watch = 0; clearInterval(tick); }
   function onReply(j) {
+    if (j.tel) tel = String(j.tel).replace(/[^\d+]/g, '');
     if (j.stopped) { $('head').textContent = 'Ratownicy mają Twoją lokalizację'; }
     const box = $('msgs'); box.innerHTML = '';
     for (const m of j.msgs || []) { const d = document.createElement('div'); d.className = 'msg'; d.textContent = 'Ratownicy: ' + m.text; box.appendChild(d); }
@@ -75,8 +84,21 @@ ul{margin:8px 0 0;padding-left:22px}li{margin:4px 0}
   async function send(extra) {
     try {
       const j = await call({ ...(pos ? { lat: pos.lat, lon: pos.lon, acc: pos.acc } : {}), ...(batt != null ? { batt } : {}), ...(state ? { state } : {}), ...(extra || {}) });
-      sentAt = Date.now(); onReply(j); paint();
-    } catch (e) { if (e.message !== 'closed') { $('st2').textContent = 'Brak internetu — spróbuję ponownie. Nie zamykaj strony.'; } }
+      sentAt = Date.now(); fails = 0; $('sms').classList.add('hidden'); onReply(j); paint();
+    } catch (e) { if (e.message !== 'closed') { fails++; $('st2').textContent = 'Brak internetu — spróbuję ponownie. Nie zamykaj strony.'; smsBox(); } }
+  }
+  /* SMS awaryjny (14.12.2026): gdy strona nie może wysłać pozycji (brak internetu, ale jest zasięg GSM) — gotowa treść z pozycją
+     do wysłania na numer sztabu podany przy tworzeniu linku, albo na numer, z którego przyszedł link */
+  function smsBody() {
+    const d = new Date(), t = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    return `MESAR ${pos.lat.toFixed(5)} ${pos.lon.toFixed(5)} +-${Math.round(pos.acc)}m ${t}${batt != null ? ' bat ' + batt + '%' : ''}${state ? ' ' + ST[state] : ''}`;
+  }
+  function smsBox() {
+    if (!pos || fails < 2) return;
+    const body = smsBody(), b = $('smsGo');
+    b.href = `sms:${tel}${/iP(hone|ad|od)/.test(navigator.userAgent) ? '&' : '?'}body=${encodeURIComponent(body)}`;
+    $('smsHint').textContent = tel ? 'Numer ratowników jest już wpisany — naciśnij Wyślij w wiadomościach.' : 'Wyślij na numer, z którego dostałeś ten link. Treść:';
+    $('smsTxt').textContent = body; $('sms').classList.remove('hidden');
   }
   function paint() {
     if (!pos) return;
@@ -89,7 +111,7 @@ ul{margin:8px 0 0;padding-left:22px}li{margin:4px 0}
     if (!navigator.geolocation) { $('err0').textContent = 'Ten telefon nie udostępnia lokalizacji w przeglądarce. Zadzwoń 112.'; return; }
     show('live');
     watch = navigator.geolocation.watchPosition((p) => {
-      const first = !pos; pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy || 0 };
+      const first = !pos; pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy || 0 }; if (fails >= 2) smsBox();
       if (first || Date.now() - sentAt > 15000) send();
     }, (e) => {
       $('st').innerHTML = '<span class="err">Nie mam dostępu do lokalizacji</span>';
@@ -100,7 +122,7 @@ ul{margin:8px 0 0;padding-left:22px}li{margin:4px 0}
     if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {});
   }
   document.querySelectorAll('[data-s]').forEach((b) => (b.onclick = () => {
-    state = b.dataset.s; document.querySelectorAll('[data-s]').forEach((x) => x.classList.toggle('on', x === b)); send();
+    state = b.dataset.s; document.querySelectorAll('[data-s]').forEach((x) => x.classList.toggle('on', x === b)); send(); if (fails >= 2) smsBox();
   }));
   $('go').onclick = start;
   if (!/^[A-HJ-NP-Z2-9]{8}$/.test(code) || !/^[0-9a-f]{32}$/.test(token)) show('closed');

@@ -94,7 +94,8 @@ punktu z podpowiedzianą nazwą, rodzajem (zagrożenie / inny) i notatką — po
 - Zespoły → „Lokalizator osoby zaginionej” → „+ Nowy link”. Link `https://mesar.pl/l/#<kod>/<token>` dowódca wysyła SMS-em ze swojego telefonu (MeSAR nie ma bramki SMS). Uruchomienie lokalizatora samo otwiera dostęp gości (ten sam serwer i ten sam czas życia danych).
 - Osoba naciska „Wyślij moją lokalizację”; strona śle pozycję, dokładność, baterię i stan (czeka / nie mogę iść / ranny / słyszę ratowników) co kilkanaście sekund, pokazuje polecenia dowódcy.
 - U dowódcy: alarm, różowy znacznik z okręgiem dokładności, „Punkt dla zespołów (radio)”, „Ustaw jako ostatnie znane miejsce”, „Zatrzymaj”. Nic z tego nie idzie do SARIA ani na telefony ratowników poza punktem wysłanym ręcznie.
-- Serwer: `server/src/guests.js` (tabele `loc`, `lmsg`), strona `site/public/l/index.html`. Test: `app/tests/locator_e2e.py` (wymaga `wrangler dev` na :8788).
+- **SMS awaryjny (14.12.2026):** przy „+ Nowy link” dowódca podaje numer sztabu (kolumna `loc.tel`, kasowana z akcją). Gdy strona osoby dwa razy nie wyśle pozycji, pokazuje „Nie ma internetu?” z gotowym SMS-em `MESAR lat lon +-acc m HH:MM bat N% STAN` (link `sms:` z numerem). Dowódca: „Nanieś SMS z pozycją” — parser przyjmuje ten format, zwykłe współrzędne i linki map; pozycja z SMS jest trzymana w tym urządzeniu (`mesar.locSms:<kod>`) i zastępuje serwerową, gdy jest nowsza; wpis w dzienniku. Bez lokalizatora — sam punkt.
+- Serwer: `server/src/guests.js` (tabele `loc`, `lmsg`), strona `site/public/l/index.html`. Testy: `app/tests/locator_e2e.py` (wymaga `wrangler dev` na :8788), `app/tests/lok_sms_test.py` (serwer podstawiony).
 
 ## Tropy (dowódca)
 
@@ -132,6 +133,7 @@ punktu z podpowiedzianą nazwą, rodzajem (zagrożenie / inny) i notatką — po
 - Demo akcji: A-01, Q-01 (pokaz: A-01, Q-01, P-01, DRON-01); demo.mesar.pl: A-01 ALFA, A-02 BRAVO, P-01 K9, DRON-01.
 
 ## Dane z terenu (dowódca, panel Plan, 14.12.2026)
+- Namiar BTS (od 14.12.2026 wieczorem): operator (260-01/02/03/06), godzina logowania, UMTS (bez TA), ID komórki rozkładane wg 3GPP (`bts.js decodeCell`: ECI → eNB + komórka, NCI → gNB o długości 22–32 bit + komórka, UC-Id → RNC + CI), współrzędne masztu także w zapisie UKE `494859N 0190214E`; przy ≥ 2 namiarach warstwa „zgodność namiarów” (`btsAgreement`: iloczyn wiarygodności bez terenu, siatka 140×140).
 - Karta „Dane z terenu”: **Szerokość przeszukania** (Rd z pomiaru na odprawie + widoczność → W = 1,8/1,6/1,1 × Rd dla wszystkich zespołów pieszych; „Tabela” wraca do tabeli wg terenu), **Poszlaki** (sektor, pewność, opis → Bayes na POA, wpis do dziennika i historii planu; to inna rzecz niż „Znalezisko” ratownika), **Namiar BTS** (maszt, azymut, wiązka, technologia, TA, wysokość, zasięg; opcjonalnie zmiana POA; na mapie wiązka i pasmo TA; dane tylko w stanie planu laptopa).
 - POD po raporcie „bez wyniku” liczony z siatki śladów (`podraster.js`), zespół „Dron” — ze śladu drona. Wywiad: „Znany kierunek odejścia”. Model wędrówki: tryb odjazdu (parkingi, przystanki).
 - `app/www/narzedzia/walidacja.html` — walidacja MapScore modelu wędrówki; przypadki w adresie po #.

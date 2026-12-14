@@ -13,7 +13,8 @@
  *             POST /guest/<kod>/end                        → koniec dostępu, kasowanie danych
  *             POST /guest/<kod>/loc {name}                 → lokalizator osoby zaginionej: {lid, url} (link do wysłania SMS-em)
  *             POST /guest/<kod>/loc/<lid>/say {text} · POST /guest/<kod>/loc/<lid>/stop
- *   zaginiony: GET  /guest/<kod>/lp/<token>                → {name, msgs, stopped}   (bez konta; sam link jest uprawnieniem)
+ *             POST /guest/<kod>/loc {name, tel?}  — tel: numer sztabu do SMS awaryjnego z pozycją (strona osoby, gdy brak internetu)
+ *   zaginiony: GET  /guest/<kod>/lp/<token>                → {name, msgs, stopped, tel}   (bez konta; sam link jest uprawnieniem)
  *             POST /guest/<kod>/lp/<token> {lat, lon, acc, batt, state, text}
  *   gość:     GET  /guest/<kod>/info                       → {name, open}
  *             POST /guest/<kod>/join {name, phone, unit}   → {gid, token}
@@ -80,6 +81,7 @@ export class Guests {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS g (gid INTEGER PRIMARY KEY AUTOINCREMENT, th TEXT UNIQUE, name TEXT, phone TEXT, unit TEXT, status TEXT,
       team TEXT, sector TEXT, task TEXT, lat REAL, lon REAL, acc REAL, pos_at INTEGER, joined INTEGER, sos INTEGER DEFAULT 0)`);
     this.sql.exec('CREATE TABLE IF NOT EXISTS loc (lid INTEGER PRIMARY KEY AUTOINCREMENT, token TEXT UNIQUE, name TEXT, created INTEGER, opened INTEGER, lat REAL, lon REAL, acc REAL, batt INTEGER, pos_at INTEGER, state TEXT, stopped INTEGER DEFAULT 0)');
+    try { this.sql.exec('ALTER TABLE loc ADD COLUMN tel TEXT'); } catch { /* kolumna już jest */ }   // numer sztabu do SMS awaryjnego (14.12.2026)
     this.sql.exec('CREATE TABLE IF NOT EXISTS lmsg (id INTEGER PRIMARY KEY AUTOINCREMENT, lid INTEGER, ts INTEGER, dir TEXT, text TEXT)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS ev (id INTEGER PRIMARY KEY AUTOINCREMENT, gid INTEGER, ts INTEGER, kind TEXT, text TEXT, lat REAL, lon REAL, photo TEXT)');
   }
@@ -93,7 +95,7 @@ export class Guests {
     if (!/^[0-9a-f]{48}$/.test(t)) return null;
     return [...this.sql.exec('SELECT * FROM g WHERE th = ?', await sha(t))][0] || null;
   }
-  pubL(l, domain, code) { return { lid: l.lid, name: l.name, url: `https://${domain}/l/?k=${code}&t=${l.token}`, created: l.created, opened: l.opened || 0, lat: l.lat, lon: l.lon, acc: l.acc, batt: l.batt, posAt: l.pos_at || 0, state: l.state || '', stopped: !!l.stopped,
+  pubL(l, domain, code) { return { lid: l.lid, name: l.name, url: `https://${domain}/l/?k=${code}&t=${l.token}`, created: l.created, opened: l.opened || 0, lat: l.lat, lon: l.lon, acc: l.acc, batt: l.batt, posAt: l.pos_at || 0, state: l.state || '', stopped: !!l.stopped, tel: l.tel || '',
     msgs: [...this.sql.exec('SELECT ts, dir, text FROM lmsg WHERE lid = ? ORDER BY id DESC LIMIT 20', l.lid)].reverse() }; }
   pubG(g) { return { gid: g.gid, name: g.name, phone: g.phone, unit: g.unit, status: g.status, team: g.team || '', sector: g.sector ? JSON.parse(g.sector) : null, task: g.task || '', lat: g.lat, lon: g.lon, acc: g.acc, posAt: g.pos_at, joined: g.joined, sos: !!g.sos }; }
 
@@ -136,7 +138,8 @@ export class Guests {
         if (!parts[3]) {
           if ([...this.sql.exec('SELECT COUNT(*) AS n FROM loc')][0].n >= 20) return json({ error: 'full', message: 'Za dużo lokalizatorów w tej akcji.' }, 409);
           const token = rnd(16);
-          this.sql.exec('INSERT INTO loc (token, name, created) VALUES (?, ?, ?)', token, txt(body.name, 30) || 'Osoba', Date.now());
+          const tel = txt(body.tel, 20).replace(/[^\d+]/g, '');
+          this.sql.exec('INSERT INTO loc (token, name, created, tel) VALUES (?, ?, ?, ?)', token, txt(body.name, 30) || 'Osoba', Date.now(), tel.replace(/\D/g, '').length >= 9 ? tel : null);
           const l = [...this.sql.exec('SELECT * FROM loc WHERE token = ?', token)][0];
           return json({ locator: this.pubL(l, domain, code) });
         }
@@ -177,7 +180,7 @@ export class Guests {
       }
       if (!l.opened) this.sql.exec('UPDATE loc SET opened = ? WHERE lid = ?', Date.now(), l.lid);
       const msgs = [...this.sql.exec("SELECT ts, text FROM lmsg WHERE lid = ? AND dir = 'cmd' ORDER BY id DESC LIMIT 5", l.lid)].reverse();
-      return json({ ok: true, name: l.name, unit: act.name ? 'grupa poszukiwawcza' : '', stopped: !!l.stopped, msgs });
+      return json({ ok: true, name: l.name, unit: act.name ? 'grupa poszukiwawcza' : '', stopped: !!l.stopped, msgs, tel: l.tel || '' });
     }
 
     /* ---------- gość ---------- */

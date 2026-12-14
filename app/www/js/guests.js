@@ -76,10 +76,10 @@ export const guestName = (gid) => { const g = GS.list.find((x) => x.gid === gid)
 export const LOC_STATE = { ok: 'nic mi nie jest, czekam', nie_moge_isc: 'NIE MOGĘ IŚĆ', ranny: 'JESTEM RANNY/A', slysze: 'słyszę / widzę ratowników' };
 export const locName = (lid) => { const l = GS.locs.find((x) => x.lid === lid); return l ? l.name : 'osoba'; };
 function putLoc(l) { const i = GS.locs.findIndex((x) => x.lid === l.lid); if (i >= 0) GS.locs[i] = l; else GS.locs.push(l); changed(); return l; }
-export async function newLocator(name) {
+export async function newLocator(name, tel = '') {
   if (!GS.act) await openGuests(A.action ? A.action.name : 'Akcja');
-  if (GS.act.demo) return putLoc({ lid: 900 + GS.locs.length, name: name || 'Osoba', url: 'https://mesar.pl/l/?k=DEMO2026&t=demo', created: Date.now(), opened: 0, lat: null, lon: null, acc: null, batt: null, posAt: 0, state: '', stopped: false, msgs: [], demo: true });
-  const r = await apiCall(`/guest/${GS.act.code}/loc`, { method: 'POST', body: { name } });
+  if (GS.act.demo) return putLoc({ lid: 900 + GS.locs.length, name: name || 'Osoba', url: 'https://mesar.pl/l/?k=DEMO2026&t=demo', tel, created: Date.now(), opened: 0, lat: null, lon: null, acc: null, batt: null, posAt: 0, state: '', stopped: false, msgs: [], demo: true });
+  const r = await apiCall(`/guest/${GS.act.code}/loc`, { method: 'POST', body: { name, tel } });
   if (!r.ok) throw new Error(r.message || 'Nie udało się utworzyć lokalizatora (potrzebny internet)');
   return putLoc(r.locator);
 }

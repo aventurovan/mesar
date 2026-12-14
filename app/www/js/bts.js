@@ -16,7 +16,30 @@
  * sektorami w kole 95%), potem normalizacja do 100%. Historia POD zostaje (POA jest już po przeszukaniach). */
 
 export const TA_STEP = { GSM: 553.5, LTE: 78.12, NR30: 39.06, NR15: 78.12 };
-export const TECH = [['GSM', '2G (GSM)'], ['LTE', '4G (LTE)'], ['NR30', '5G (30 kHz)'], ['NR15', '5G (15 kHz)']];
+export const TECH = [['GSM', '2G (GSM)'], ['UMTS', '3G (UMTS) — bez TA'], ['LTE', '4G (LTE)'], ['NR30', '5G (30 kHz)'], ['NR15', '5G (15 kHz)']];
+export const OPS = [['260-01', 'Plus'], ['260-02', 'T-Mobile'], ['260-03', 'Orange'], ['260-06', 'Play'], ['', 'inny / nie wiadomo']];
+/* identyfikator komórki z danych operatora → stacja + sektor (3GPP: ECI 28 bit = eNB 20 + komórka 8; NCI 36 bit = gNB (22–32 bit) + komórka;
+ * UMTS UC-Id 28 bit = RNC 12 + CID 16; GSM CI 16 bit bez podziału). Liczba dziesiętna albo szesnastkowa (0x… lub z literami a–f). */
+export function decodeCell(raw, tech, gnbLen = 24) {
+  const t = String(raw || '').trim().toLowerCase(); if (!t) return null;
+  const hex = /^0x[0-9a-f]+$/.test(t) || /^[0-9a-f]*[a-f][0-9a-f]*$/.test(t);
+  if (!hex && !/^\d+$/.test(t)) return { err: 'Identyfikator to jedna liczba (dziesiętna albo szesnastkowa)' };
+  const n = hex ? parseInt(t.replace(/^0x/, ''), 16) : Number(t);
+  if (!Number.isSafeInteger(n) || n < 0) return { err: 'Za duża liczba' };
+  if (tech === 'LTE') return n >= 2 ** 28 ? { err: 'ECI ma najwyżej 28 bitów' } : { id: n, site: Math.floor(n / 256), cell: n % 256, txt: `eNB ${Math.floor(n / 256)} · komórka ${n % 256}` };
+  if (tech === 'NR30' || tech === 'NR15') { const L = Math.max(22, Math.min(32, gnbLen | 0)), k = 2 ** (36 - L); return n >= 2 ** 36 ? { err: 'NCI ma najwyżej 36 bitów' } : { id: n, site: Math.floor(n / k), cell: n % k, txt: `gNB ${Math.floor(n / k)} (${L} bit) · komórka ${n % k}` }; }
+  if (tech === 'UMTS') return n >= 2 ** 28 ? { err: 'UC-Id ma najwyżej 28 bitów' } : n < 65536 ? { id: n, cell: n, txt: `CI ${n}` } : { id: n, site: Math.floor(n / 65536), cell: n % 65536, txt: `RNC ${Math.floor(n / 65536)} · CI ${n % 65536}` };
+  return n >= 65536 ? { err: 'CI w GSM ma najwyżej 16 bitów' } : { id: n, cell: n, txt: `CI ${n}` };
+}
+/* zgodność kilku namiarów: iloczyn wiarygodności (bez terenu — szybki podgląd) na siatce obejmującej wiązki; null, gdy < 2 namiarów */
+export function btsAgreement(list, N = 140) {
+  if (!list || list.length < 2) return null;
+  let s = 90, n = -90, w = 180, e = -180;
+  for (const b of list) { const r = (b.maxR || 6000) * 1.1, dl = r / 111320, dn = r / (111320 * Math.cos(b.lat * rad)); s = Math.min(s, b.lat - dl); n = Math.max(n, b.lat + dl); w = Math.min(w, b.lon - dn); e = Math.max(e, b.lon + dn); }
+  const v = new Float32Array(N * N); let mx = 0;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const p = { lat: n - ((j + 0.5) / N) * (n - s), lon: w + ((i + 0.5) / N) * (e - w) }; let x = 1; for (const b of list) x *= btsLike(p, b); v[j * N + i] = x; if (x > mx) mx = x; }
+  return { v, N, s, n, w, e, mx };
+}
 const rad = Math.PI / 180;
 const dist = (a, b) => Math.hypot((b.lat - a.lat) * 111320, (b.lon - a.lon) * 111320 * Math.cos(((a.lat + b.lat) / 2) * rad));
 const bearing = (a, b) => (Math.atan2((b.lon - a.lon) * Math.cos(a.lat * rad), b.lat - a.lat) / rad + 360) % 360;
@@ -29,7 +52,7 @@ export function btsLike(p, b, elevAt = null) {
   let ang = 1;
   if (b.az != null && b.az !== '' && isFinite(+b.az)) { const h = (b.hpbw || 65) / 2; ang = Math.max(0.05, Math.exp(-Math.LN2 * (wrap(bearing(b, p) - +b.az) / h) ** 2)); }
   let rd;
-  if (b.ta != null && b.ta !== '' && isFinite(+b.ta)) {
+  if (b.ta != null && b.ta !== '' && isFinite(+b.ta) && TA_STEP[b.tech]) {
     const st = TA_STEP[b.tech] || 78.12, r0 = (+b.ta + 0.5) * st, df = d - r0, sg = df < 0 ? Math.max(250, 2.5 * st) : Math.max(120, st);
     rd = Math.max(0.02, Math.exp(-0.5 * (df / sg) ** 2));
   } else rd = Math.exp(-0.5 * (d / (maxR * 0.7)) ** 2);
@@ -72,6 +95,6 @@ export function btsShapes(b) {
   const arc = (r) => { const out = []; for (let i = 0; i <= 24; i++) out.push(at(r, a0 + ((a1 - a0) * i) / 24)); return out; };
   const beam = hasAz ? [{ lat: b.lat, lon: b.lon }, ...arc(maxR)] : arc(maxR);
   let band = null;
-  if (b.ta != null && b.ta !== '' && isFinite(+b.ta)) { const st = TA_STEP[b.tech] || 78.12, r0 = (+b.ta + 0.5) * st, r1 = Math.max(10, r0 - Math.max(250, 2.5 * st)), r2 = r0 + Math.max(120, st); band = [...arc(r2), ...arc(r1).reverse()]; band.r0 = r0; band.r1 = r1; band.r2 = r2; }
+  if (b.ta != null && b.ta !== '' && isFinite(+b.ta) && TA_STEP[b.tech]) { const st = TA_STEP[b.tech] || 78.12, r0 = (+b.ta + 0.5) * st, r1 = Math.max(10, r0 - Math.max(250, 2.5 * st)), r2 = r0 + Math.max(120, st); band = [...arc(r2), ...arc(r1).reverse()]; band.r0 = r0; band.r1 = r1; band.r2 = r2; }
   return { beam, band };
 }
