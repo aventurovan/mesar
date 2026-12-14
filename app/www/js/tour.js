@@ -18,8 +18,8 @@ import { saria, SP } from './saria.js';
 
 const Q = new URLSearchParams(location.search);
 const X = Math.max(1, +(Q.get('x') || 1));      // przyspieszenie (testy)
-const LEN = 506;                                  // 8:26 (od 10.12.2026 z rozdziałem „Dron”, bez lotu 3D od 11.12, od 14.12 z rozdziałem „Plan” +30 s)
-const PLAN_S = 30;                                // rozdział „Plan” (model wędrówki) wstawiony po sektorach — dalsze czasy przesunięte o tyle
+const LEN = 521;                                  // 8:41 (od 10.12.2026 z rozdziałem „Dron”, bez lotu 3D od 11.12, od 14.12 z rozdziałem „Plan” +30 s, „Dane z terenu” +15 s)
+const PLAN_S = 45;                                // rozdział „Plan” (model wędrówki + dane z terenu) wstawiony po sektorach — dalsze czasy przesunięte o tyle
 const DAM = { lat: 49.77295, lon: 18.97133 };    // zapora (korona), punkt ostatnio widziany: parking przy zaporze
 const LKP = m2ll(DAM, 40, 45);
 const ll = (e, n) => m2ll(LKP, e, n);
@@ -482,7 +482,17 @@ async function run() {
   if ($('#wedCard .wedhs')) { await moveTo('#wedCard .wedhs', 700); spot('#wedCard .wedhs'); await sleep(2500); spot(null); }
   if ($('[data-wedok="w"]')) { await click('[data-wedok="w"]', 700); await sleep(900); const pt = $('#plside .poat'); if (pt) { pt.scrollIntoView({ block: 'center' }); spot('#plside .poat'); } }
   await until(178); spot(null);
-  await until(180);
+  // 2:58 Dane z terenu: pomiar Rd, poszlaka, namiar BTS (maszt w demo jest fikcyjny)
+  cap(6, 'Dane z terenu', 'Na odprawie zespół mierzy szerokość przeszukania (Rd) na manekinie — POD liczy się wtedy z pomiaru. Poszlaka w sektorze podnosi jego POA. Namiar BTS od Policji (tu fikcyjny maszt) rysuje wiązkę anteny i pasmo odległości, uwzględnia teren i przelicza POA. Dane BTS zostają w laptopie dowódcy.');
+  { const fd = $('#fdCard'); if (fd) fd.scrollIntoView({ block: 'start' }); await sleep(400);
+    await type('#rdIn', '25', 60); await click('#rdOk', 500); await sleep(500);
+    if (await click('#clueAdd', 600)) { await sleep(400); const sel = $('#clS'); if (sel && sel.querySelector('option[value="3"]')) { sel.value = '3'; sel.dispatchEvent(new Event('change', { bubbles: true })); } await type('#clT', 'czapka przy ścieżce', 30); await click('#clOk', 500); await sleep(500); }
+    if (await click('#btsAdd', 600)) { await sleep(400); const mp = ll(1500, -1500); await type('#btLL', `${mp.lat.toFixed(5)} ${mp.lon.toFixed(5)}`, 20); await type('#btAz', '300', 60); await type('#btTA', '22', 60); await click('#btOk', 500);
+      for (let i = 0; i < 40 && $('#btOk'); i++) await sleep(200); }
+    { const m4 = api.map(); if (m4) { if (m4.gl) m4.gl.easeTo({ center: [LKP.lon + 0.008, LKP.lat - 0.008], zoom: 12.8, duration: 900 / X }); else m4.setView([LKP.lat - 0.008, LKP.lon + 0.008], 13); } }
+    const fd2 = $('#fdCard'); if (fd2) { fd2.scrollIntoView({ block: 'center' }); spot('#fdCard'); } }
+  await until(194); spot(null);
+  await until(195);
   SHIFT = PLAN_S;
 
   // 3:00 Łączność

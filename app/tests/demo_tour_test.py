@@ -1,4 +1,4 @@
-"""DEMO z samouczkiem (demo.<domena>, lokalnie ?tour): cały scenariusz 8:26 przyspieszony ×6 (ok. 1,5 min).
+"""DEMO z samouczkiem (demo.<domena>, lokalnie ?tour): cały scenariusz 8:41 przyspieszony ×6 (ok. 1,5 min).
 Sprawdza: brak błędów, każdy element, który klika kursor, istnieje, akcja/sektory/zespoły/gość/archiwum, plansza końcowa,
 zablokowane kliknięcia widza i komunikat na telefonie. Zrzuty: out/demo_*.png"""
 import http.server, threading, functools, os, math, json
@@ -39,7 +39,7 @@ with sync_playwright() as p:
     q = lambda js: c.evaluate("import('./js/sar.js').then((M) => { const { A } = M; return " + js + "; })")
     # po tytułach okienka samouczka (czas zależy od szybkości komputera)
     shots = {'saria': 'Dane z SARIA', 'pogoda': 'Warunki pogodowe', 'mapa': 'Zestaw „Woda”', 'las': 'Zestaw „Las”', 'odczyt': 'Odczyt wydzielenia leśnego',
-             'teren': 'Teren i sektory', 'plan': 'Mapa cieplna i POA sektorów', 'zespoly': 'Goście przez kod QR', 'ekran': 'Ekran sztabu', 'status': 'Status ratownika', 'jasny': 'Styl jasny',
+             'teren': 'Teren i sektory', 'plan': 'Mapa cieplna i POA sektorów', 'dane': 'Dane z terenu', 'zespoly': 'Goście przez kod QR', 'ekran': 'Ekran sztabu', 'status': 'Status ratownika', 'jasny': 'Styl jasny',
              'szukanie': 'Pokrycie', 'cele': 'Cele z SARIA', 'wiadomosc': 'Wiadomość do wszystkich — radiem', 'czat': 'Czat — przez internet', 'dron_rid': 'Dron z Remote ID', 'dron_dji': 'Dron DJI przez serwer bazy',
              'dron_cieplo': 'Punkt ciepła w obrazie z kamery', 'apel': 'Apel',
              'kontakt': 'Brak kontaktu', 'sos': 'SOS', 'raport': 'Raport z sektora', 'ponowne': 'A-01 do ponownego przeszukania', 'odnaleziony': 'ODNALEZIONY',
@@ -59,6 +59,11 @@ with sync_playwright() as p:
         if name == 'plan':   # model wędrówki policzony (wpis w dzienniku), mapa cieplna na mapie (obraz w MapLibre)
             assert q("A.log.some((e) => /Model wędrówki: 5000 osób/.test(e.text || ''))"), q("A.log.slice(-5).map((e) => e.text)")
             assert c.evaluate("(() => { const m = window.__mesarMap(); return !m || !m.gl || m.gl.getStyle().layers.some((l) => /^img-/.test(l.id)); })()"), 'brak mapy cieplnej'
+        if name == 'dane':   # pomiar Rd, poszlaka i namiar BTS zapisane w planie
+            c.wait_for_timeout(int(16000 / X))
+            st = c.evaluate("(() => { const k = Object.keys(localStorage).find(k => k.startsWith('mesar.planPoa:')); return k ? JSON.parse(localStorage.getItem(k)) : null; })()")
+            assert st and st.get('rd', {}).get('rd') == 25 and len(st.get('clues', [])) == 1 and len(st.get('bts', [])) == 1 and st['bts'][0].get('applied'), st and {k: st.get(k) for k in ('rd', 'clues', 'bts')}
+            c.screenshot(path=f'{OUT}/demo_dane2.png')
         if name == 'teren':
             assert c.evaluate("JSON.parse(localStorage.getItem('mesar.mapcfg')).over.length") == 0, c.evaluate("localStorage.getItem('mesar.mapcfg')")
         if name == 'jasny':

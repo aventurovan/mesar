@@ -141,7 +141,7 @@ punktu z podpowiedzianą nazwą, rodzajem (zagrożenie / inny) i notatką — po
 - Mapa (tylko na panelu Plan): mapa cieplna (żółty → ciemnoczerwony, skala do 97. percentyla), przykładowe trasy (fioletowe przerywane), etykiety 3 miejsc, legenda w lewym dolnym rogu z przełącznikami Mapa cieplna / Przykładowe trasy / Pierścienie.
 - Wynik ważny dla bieżącego PLS; po zmianie PLS — przeliczyć. Test: `app/tests/wedrowka_test.py`, `plan.test.mjs`.
 - Mapa cieplna i obszar teoretyczny są na mapie stałymi warstwami (`keepOverlay`) — w MapLibre obraz wczytuje się asynchronicznie, a zdejmowanie i dodawanie go przy każdym odświeżeniu mapy (co sekundę w akcji) powodowało, że nie pojawiał się wcale.
-- **demo.mesar.pl:** rozdział „Plan” (2:30–3:00): Plan → Policz model wędrówki → mapa cieplna, miejsca → „Użyj jako POA”. Demo trwa 8:26 (`tour.js`: `PLAN_S`, `LEN`); godzina ostatniego widzenia w demo = 3 h przed startem. Instrukcja dowódcy: rozdział 3 „Plan poszukiwań” (zrzuty `d-wywiad-pytania`, `d-wedrowka` z workflow „Zrzuty do instrukcji”).
+- **demo.mesar.pl:** rozdział „Plan” (2:30–3:15): Plan → Policz model wędrówki → mapa cieplna, miejsca → „Użyj jako POA” → Dane z terenu (Rd 25 m, poszlaka, namiar BTS z fikcyjnym masztem). Demo trwa 8:41 (`tour.js`: `PLAN_S`, `LEN`); godzina ostatniego widzenia w demo = 3 h przed startem. Instrukcja dowódcy: rozdział 3 „Plan poszukiwań” (zrzuty `d-wywiad-pytania`, `d-wedrowka`, `d-dane-terenu` z workflow „Zrzuty do instrukcji”).
 
 ## Cele i trasy (dowódca, zakładka „Cele”)
 

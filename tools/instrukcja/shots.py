@@ -163,6 +163,18 @@ def dowodca(b):
         c.wait_for_selector('#wedCard .wedhs', timeout=90000)
         c.evaluate(f"(() => {{ const m = window.__mesarMap(); if (m) m.setView([{BASE['lat']} - 0.006, {BASE['lon']} - 0.005], 14); }})()"); c.wait_for_timeout(2500)
     step('wedrowka', wedrowka); shot(c, 'd-wedrowka', wait=2500, tiles=True)
+
+    def dane_terenu():   # karta „Dane z terenu”: pomiar Rd, poszlaka, namiar BTS (maszt fikcyjny)
+        if c.locator('[data-wedok="w"]').count(): c.click('[data-wedok="w"]'); c.wait_for_timeout(800)
+        c.wait_for_selector('#fdCard', timeout=10000)
+        c.fill('#rdIn', '25'); c.click('#rdOk'); c.wait_for_timeout(500)
+        c.click('#clueAdd'); c.wait_for_selector('#clOk'); c.fill('#clT', 'czapka przy ścieżce'); c.click('#clOk'); c.wait_for_timeout(500)
+        c.click('#btsAdd'); c.wait_for_selector('#btOk')
+        c.fill('#btLL', f"{BASE['lat'] - 0.012:.5f} {BASE['lon'] + 0.02:.5f}"); c.fill('#btAz', '313'); c.fill('#btTA', '25'); c.click('#btOk')
+        c.wait_for_function("!document.querySelector('#btOk')", timeout=60000); c.wait_for_timeout(500)
+        c.evaluate(f"(() => {{ const m = window.__mesarMap(); if (m) m.setView([{BASE['lat']} - 0.006, {BASE['lon']} + 0.006], 13); }})()")
+        c.evaluate("document.querySelector('#fdCard').scrollIntoView({ block: 'center' })"); c.wait_for_timeout(2500)
+    step('dane_terenu', dane_terenu); shot(c, 'd-dane-terenu', wait=2500, tiles=True)
     ctx.close()
 
 
