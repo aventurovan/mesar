@@ -78,7 +78,7 @@ export function shard(x, y) {
         if (t) { s.patch = new Uint8Array(s.elev.length); for (let i = 0; i < s.elev.length; i++) if (Number.isNaN(s.elev[i])) { s.elev[i] = t.elev[i]; s.patch[i] = 1; } if (holes > s.elev.length * 0.02) s.src += ' + EU-DEM (łaty)'; }
       }
       return s;
-    })().catch(() => null));
+    })().catch(() => null).then((s) => { if (!s) shards.delete(k); return s; }));   // nieudana paczka nie zostaje w pamięci — następne liczenie spróbuje znowu (wcześniej jeden błąd sieci zostawiał dziurę do przeładowania)
     if (shards.size > 60) shards.delete(shards.keys().next().value);
   }
   return shards.get(k);
@@ -90,7 +90,9 @@ export async function grid(b, maxShards = 30) {
   const sx0 = Math.floor(ax / N), sy0 = Math.floor(ay / N), sx1 = Math.floor(bx / N), sy1 = Math.floor(by / N);
   const nx = sx1 - sx0 + 1, ny = sy1 - sy0 + 1;
   if (nx * ny > maxShards) throw new Error('Za duży obszar — przybliż albo zmniejsz zasięg.');
-  const parts = await Promise.all([...Array(nx * ny)].map((_, k) => shard(sx0 + (k % nx), sy0 + Math.floor(k / nx))));
+  const one = (k) => shard(sx0 + (k % nx), sy0 + Math.floor(k / nx));
+  let parts = await Promise.all([...Array(nx * ny)].map((_, k) => one(k)));
+  if (parts.some((p) => !p) && parts.some(Boolean)) parts = await Promise.all(parts.map((p, k) => p || one(k)));   // jedna ponowna próba brakujących
   if (!parts.some(Boolean)) return null;
   const W = nx * N, H = ny * N, elev = new Float32Array(W * H).fill(NaN), cover = new Uint8Array(W * H).fill(UNKNOWN), patch = new Uint8Array(W * H);
   const srcs = new Set();
@@ -100,7 +102,7 @@ export async function grid(b, maxShards = 30) {
     for (let r = 0; r < N; r++) { elev.set(p.elev.subarray(r * N, r * N + N), (oy + r) * W + ox); cover.set(p.cover.subarray(r * N, r * N + N), (oy + r) * W + ox); if (p.patch) patch.set(p.patch.subarray(r * N, r * N + N), (oy + r) * W + ox); }
   });
   const lat = (b.n + b.s) / 2;
-  return { px0: sx0 * N, py0: sy0 * N, W, H, elev, cover, patch, m: mpp(lat), src: [...srcs].join(' + '), hasCover: cover.some((c) => c !== UNKNOWN) };
+  return { px0: sx0 * N, py0: sy0 * N, W, H, elev, cover, patch, m: mpp(lat), src: [...srcs].join(' + '), miss: parts.filter((p) => !p).length, hasCover: cover.some((c) => c !== UNKNOWN) };
 }
 export const boxAround = (lat, lon, rM) => { const dLat = rM / 111320, dLon = rM / (111320 * Math.cos(lat * rad)); return { w: lon - dLon, e: lon + dLon, s: lat - dLat, n: lat + dLat }; };
 export const idxOf = (g, lat, lon) => { const [x, y] = llToPx(lat, lon), f = g.f || 1, i = Math.floor(x / f - g.px0), j = Math.floor(y / f - g.py0);   // g.f — siatka zgrubna (coarsen)

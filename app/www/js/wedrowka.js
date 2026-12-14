@@ -80,6 +80,8 @@ export function prepare(g, { lat, lon, moveMin, spd = 1, R = [], mix, targets = 
 const pick = (cx, r) => { const u = r(); for (let i = 0; i < cx.cum.length; i++) if (u <= cx.cum[i]) return cx.keys[i]; return cx.keys[cx.keys.length - 1]; };
 const flat = Math.exp(-3.5 * 0.05);
 /* symulacja agentów [from, to) — kroki po komórkach, czas z prędkości (Tobler × pokrycie × tempo kategorii) */
+/** liczba wirtualnych osób: 5000, a w trybie odjazdu tyle, żeby każdy parking i przystanek dostał co najmniej jedną osobę (najwyżej 20 000) — inaczej wynik zależy od losowania węzłów */
+export const agentsFor = (cx) => (cx.odj && cx.nd && cx.nd.length ? Math.min(20000, Math.max(5000, Math.ceil(cx.nd.length / cx.odj))) : 5000);
 export function simulate(cx, from, to, { seed = 1, trailEvery = 125 } = {}) {
   const { W, H, v, line, bar, nxt, g } = cx;
   for (let a = from; a < to; a++) {

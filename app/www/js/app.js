@@ -3838,12 +3838,12 @@ async function wedCalc() {
   const gc = TER.coarsen(g, rMax > 4000 ? 4 : 2), targets = placeTargets(wyw.miejsca), mix = WED.mixFor(wyw.profile, { targets: targets.length, own: wedMixOwn() });
   let nodes = [];
   if (odj) { PW.busy = 'szukam przystanków i parkingów…'; planUi(); nodes = await osmPoints(box, tr === 'samochód' ? ['parking'] : tr === 'komunikacja' ? ['przystanek'] : ['parking', 'przystanek']).catch(() => []); }
-  const cx = WED.prepare(gc, { lat: q.lat, lon: q.lon, moveMin: tm.moveMin, spd: tm.k, R, mix, targets, lines, dot: wyw.dot, nodes, odj }), N = 5000;
+  const cx = WED.prepare(gc, { lat: q.lat, lon: q.lon, moveMin: tm.moveMin, spd: tm.k, R, mix, targets, lines, dot: wyw.dot, nodes, odj }), N = WED.agentsFor(cx);
   for (let a = 0; a < N; a += 500) { PW.busy = `liczę wędrówkę: ${a} / ${N} osób…`; planUi(); await new Promise((r) => setTimeout(r, 0)); WED.simulate(cx, a, Math.min(N, a + 500)); }
   const W8 = WED.weights(cx), D = WED.density(cx, W8), hs = WED.hotspots(cx, W8, D);
   const nz = []; for (let k = 0; k < D.d.length; k++) if (D.d[k] > D.mx * 0.002) nz.push(D.d[k]); nz.sort((a, b) => a - b); const ref = nz.length ? nz[Math.floor(nz.length * 0.97)] : D.mx;   // skala do 97. percentyla — szczyt przy PLS nie gasi reszty
   const ov = TER.overlay(gc, (k) => { const a = D.d[k] / ref; if (a < 0.06) return null; const tt = Math.min(1, Math.pow(a, 0.7)), c = heatCol(tt); return [c[0], c[1], c[2], Math.round(255 * Math.min(0.72, 0.12 + tt * 0.7))]; });
-  PW.res = { ov, hs, pts: W8.pts, w: W8.w, raw: W8.raw, empty: W8.empty, R, n: N, mix, lkp: { ...q }, at: Date.now(), ms: Math.round(performance.now() - t0), tm, cat: wyw.profile, plec: wyw.plec || '', transport: wyw.transport || 'nie wiadomo', lines: lines.length, targets: targets.length, src: g.src, dot: wyw.dot ?? '', odj: cx.odj, nodes: cx.nd.length, nodeKind: tr === 'samochód' ? 'parkingów' : tr === 'komunikacja' ? 'przystanków' : 'przystanków i parkingów',
+  PW.res = { ov, hs, pts: W8.pts, w: W8.w, raw: W8.raw, empty: W8.empty, R, n: N, mix, lkp: { ...q }, at: Date.now(), ms: Math.round(performance.now() - t0), tm, cat: wyw.profile, plec: wyw.plec || '', transport: wyw.transport || 'nie wiadomo', lines: lines.length, targets: targets.length, src: g.src, miss: g.miss || 0, n: N, dot: wyw.dot ?? '', odj: cx.odj, nodes: cx.nd.length, nodeKind: tr === 'samochód' ? 'parkingów' : tr === 'komunikacja' ? 'przystanków' : 'przystanków i parkingów',
     trails: cx.trails.map((tr) => tr.map((k) => WED.cellLL(cx, k))) };
   PW.busy = ''; PW.err = '';
   if (A.action) addLog({ id: 0, kind: 'plan', text: `Model wędrówki: ${N} osób, ${fmtMin(tm.moveMin)} w ruchu · ${hs.map((h) => h.short + ' ' + pct(h.mass)).join(', ')}` });
@@ -3874,6 +3874,7 @@ function wedCardHtml() {
   return `<div class="card pl1" id="wedCard" style="border-color:var(--acc)"><div class="row between"><b class="t12 caps" style="color:var(--acc)">Model wędrówki</b><span class="t12 muted">policzono ${hhmm(r.at)} · ${(r.ms / 1000).toFixed(1).replace('.', ',')} s · offline</span></div>
     <div class="t13">${r.n} wirtualnych osób · <b>${esc(catLabel(r.cat))} · ${esc(sx)} · ${esc(r.transport)}</b> · ${fmtMin(r.tm.moveMin)} w ruchu</div>
     <div class="t12 muted">Teren MeSAR (${esc(r.src || 'model terenu')})${r.lines ? `, ${r.lines} linii dróg i cieków` : ', bez linii dróg i cieków'}${r.targets ? `, ${r.targets} miejsc z wywiadu` : ''}${r.dot !== '' && r.dot != null ? `, kierunek odejścia ${esc((DOT_DIRS.find((x) => String(x[0]) === String(r.dot)) || [0, r.dot + '°'])[1])}` : ''}. Odległości dopasowane do pierścieni (${esc(myRingInfo().src)}).</div>
+    ${r.miss ? `<div class="t12 warn">Brak ${r.miss} ${r.miss === 1 ? 'paczki' : 'paczek'} terenu (sieć) — w tych miejscach osoby nie chodzą. Policz jeszcze raz.</div>` : ''}
     ${r.odj ? `<div class="t12 warn">Tryb odjazdu: ${Math.round(r.odj * 100)}% wirtualnych osób zaczyna od jednego z ${r.nodes} ${r.nodeKind} w obszarze (${esc(r.transport)}) i dalej idzie pieszo.</div>` : (['samochód', 'komunikacja'].includes(r.transport) || (['depresja', 'kryzys'].includes(r.cat) && r.transport === 'nie wiadomo')) ? '<div class="t12 warn">Tryb odjazdu: brak przystanków i parkingów w danych dla tego obszaru — liczone pieszo.</div>' : ''}
     ${PW.busy ? `<div class="t13 warn">${esc(PW.busy)}</div>` : ''}${PW.err ? `<div class="t13 bad">${esc(PW.err)}</div>` : ''}
     <div class="sec" style="margin:4px 0 0">Zachowania${own ? ' (zmienione przez dowódcę)' : ' (z kategorii)'}</div>
