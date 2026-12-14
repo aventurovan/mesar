@@ -66,6 +66,7 @@ Dokument zbiorczy: co powstało w etapie planowania (P1–P6 i uzupełnienia), j
 - **Nazwy z rodzajem**: **A** obszarowy (tyraliera), **Q** szybki (drogi, ścieżki, cieki), **DRON**, **P** pies, **W** woda; numer osobno w każdym rodzaju (A-01, Q-02, DRON-01); stare sektory „S-nn”. Rodzaj podpowiada się sam (szybkie i wzdłuż linii → Q; podział: rdzeń, teren → A; drogi, cel → Q; woda → W), zmiana w okienku sektora („Rodzaj ▾”) albo przy tworzeniu. Rodzaj i numer idą w ramce SEKTOR (2 bajty na końcu), więc ratownicy widzą tę samą nazwę; radia M1/Wio — w najbliższym wydaniu firmware (skróty A1, Q2, D1, P1, W1).
 
 ### 3.7 Model wędrówki na „wirtualnych osobach”
+- Od 14.12.2026: kierunek odejścia z wywiadu (± 45°) i tryb odjazdu (start od parkingów/przystanków przy samochodzie, komunikacji albo depresji z nieznanym transportem).
 - **Wzorzec**: model agentowy Hashimoto, Heintzman, Koester, Abaid (*Scientific Reports* 12, 2022) — zachowanie wirtualnej osoby jako zmienna losowa z rozkładu strategii osób zaginionych (Koester, *Lost Person Behavior*); w publikacji sprawdzony na danych ISRID (profil turysty).
 - **W MeSAR**: 5000 osób z PLS po prawdziwym terenie. Strategie: droga lub ścieżka, zatrzymanie przy barierze (ciek, woda, stromizna > 30°), marsz w jednym kierunku, błądzenie, wchodzenie wyżej, zawracanie, dojście do miejsca z wywiadu, pozostanie w miejscu; strategia bywa losowana od nowa (2% na krok). Czas w ruchu i tempo jak w obszarze teoretycznym.
 - **Dopasowanie do statystyki**: wagi osób ustawiają rozkład odległości jak w pierścieniach (25/25/25/20/5%) — teren decyduje, którędy i gdzie osoby się zatrzymują, statystyka — jak daleko. Pierścień, do którego nikt nie doszedł, jest zgłaszany.
@@ -83,6 +84,11 @@ Dokument zbiorczy: co powstało w etapie planowania (P1–P6 i uzupełnienia), j
 - **POD po raporcie „bez wyniku”**: ślad GPS zespołu w sektorze (C = W·L/A, POD = 1 − e^−C; W z tabeli szerokości przeszukania wg pokrycia terenu, noc ×0,5, osoba, która może nie reagować ×0,7); bez śladu — ocena zespołu; pies — przewodnik.
 - **Bayes**: POA sprawdzonego sektora spada, pozostałych i ROW rośnie; POD skumulowane i POS łącznie.
 - **Ranking i Następny ruch**: szansa na godzinę = POA × POD następnego zadania / (czas przeszukania + dojście 4 km/h); w pierwszych 3 h szybkie zadania ×1,5. „Przydziel i przygotuj zadanie” otwiera kartę zadania (wysyła dowódca).
+
+- **Od 14.12.2026 (P7)**: POD z siatki śladów (komórki 12 m, krzywa zasięgu bocznego, waga gęstością POA, powtórne przejście bez podwójnego liczenia); W z pomiaru Rd (1,8/1,6/1,1 × Rd, Koester 2014) albo z tabeli; dron z termowizją (noc go nie karze); poszlaki (Bayes); czas dojścia w rankingu z terenu (Tobler). Szczegóły: PLANOWANIE.md, „Etap P7”.
+
+### 3.11 Namiar BTS
+- Karta „Dane z terenu” → Dodaj namiar BTS: maszt, azymut, szerokość wiązki, technologia, Timing Advance, wysokość masztu, zasięg. Bayes na POA sektorów z uwzględnieniem zasłonięcia masztu przez teren; na mapie wiązka i pasmo TA. Dane tylko w laptopie dowódcy.
 
 ### 3.10 Współpraca z SARIA
 - Odczyt planu SARIA (strefy, cele, PLS) i przejęcie POD z zadań SARIA do sektorów MeSAR.

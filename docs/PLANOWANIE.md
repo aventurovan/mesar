@@ -244,3 +244,20 @@ Szerokości przeszukania (`SWEEP_W`) bez zmian. Do sprawdzenia na kolejnych akcj
 | A5 demencja M | 1,5 km | 0,977 (4,6 km²) | **0,990 (2,0 km²)** |
 
   Wniosek: przy demencji model wędrówki wskazał miejsce odnalezienia o połowę mniejszym obszarem niż same pierścienie; w akcji testowej (turysta) nieco gorzej; w A4 (prawdopodobnie odjazd) oba modele zawodzą. Próba jest mała (4 prawdziwe akcje) — model zostaje jako dodatkowe źródło POA obok pierścieni i konsensusu, decyzja należy do dowódcy. Kolejne akcje grupy dopisywać do tej tabeli.
+
+## Etap P7 — po recenzji Gemini + namiar BTS (14.12.2026, decyzja Pawła „Zrób, dołącz też namiar BTS”)
+
+Przyjęte z recenzji (z poprawkami) i wprowadzone:
+- **POD z siatki śladów** (`podraster.js rasterPod`): sektor dzielony na komórki 12 m; każda komórka dostaje sumę „wykrywalności” od kawałków śladu w pobliżu (krzywa zasięgu bocznego Gaussa o szerokości W, całka = W), POD komórki = 1 − e^(−η·E), POD sektora = średnia ważona gęstością POA w komórce (`plan.js poaDensity`: pierścienie, obszar teoretyczny ×0,3 poza, blisko drogi/cieku ×1,5). Dwa przejścia tą samą ścieżką dają 1 − (1 − POD)², a nie podwójne pokrycie (wada wzoru W·L/A). Ślad czyszczony z postojów, dryfu GPS i skoków (`cleanTrack`). **Bez mnożnika 1,3** z recenzji (brak źródła).
+- **Szerokość z pomiaru Rd** (Koester, Chiacchia, Twardy i in., *Wilderness & Environmental Medicine* 25:132–142, 2014): W = 1,8 / 1,6 / 1,1 × Rd dla widoczności wysokiej / średniej / niskiej; karta „Dane z terenu” → Szerokość przeszukania. Bez pomiaru — tabela `SWEEP_W` jak dotąd (noc ×0,5, osoba nie reaguje ×0,7). Tempo > 3 km/h obniża W (×3/v, najmniej ×0,55 — założenie).
+- **Dron**: zespół rodzaju „Dron” — ślad z `DR.list` w oknie zadania, `droneSensor`: pas ≈ wysokość lotu (20–120 m), skuteczność w lesie 0,3 (dzień) / 0,5 (noc), w terenie otwartym 0,75 / 0,95. **Noc nie obniża POD drona z termowizją** (odwrotnie niż u pieszych). Wartości to założenia do sprawdzenia na lotach grupy.
+- **Pies**: bez zmian — POD podaje przewodnik.
+- **Kierunek odejścia (DOT)** w wywiadzie: wirtualne osoby startują w tym kierunku ± 45°.
+- **Tryb odjazdu** w modelu wędrówki: transport „samochód”/„komunikacja” → 70%, depresja/kryzys z transportem „nie wiadomo” → 25% osób zaczyna od losowego parkingu lub przystanku (paczki OSM MeSAR) w promieniu 9 km z połową czasu marszu; ta część nie podlega pierścieniom odległości od PLS. Bez przystanków/parkingów w danych — liczone pieszo (komunikat w karcie).
+- **Poszlaki** (`plan.js clueUpdate`): Bayes z P(poszlaka | osoba w sektorze) / P(poszlaka | gdzie indziej) = potwierdzona 0,9/0,01, prawdopodobna 0,7/0,1, niepewna 0,5/0,3 (założenia); pozostałe sektory i ROW maleją w tej samej proporcji.
+- **Następny ruch**: czas dojścia z Dijkstry po terenie (Tobler × pokrycie) od pozycji zespołu, liczony w tle i trzymany 10 min; do czasu policzenia — odległość / 4 km/h. Wzór rankingu bez zmian (POA × POD / czas) — **bez podwójnej kary (1 − POD)** z recenzji, bo POA po Bayesie już ją zawiera.
+- **Namiar BTS** (`bts.js`): maszt, azymut i szerokość wiązki (domyślnie 65°), technologia, Timing Advance (krok: GSM 553,5 m, LTE 78,12 m, NR 30 kHz 39,06 m), wysokość masztu, zasięg. Wiarygodność punktu = wiązka (Gauss po kącie) × pasmo TA (asymetryczne: bliżej szersze — odbicia) × widoczność masztu z modelu terenu (zasłonięty grzbietem ×0,05, płytko ×0,35). Bayes na sektorach i ROW (średnia wiarygodność w kole pierścienia 95% poza sektorami). Na mapie: wycinek wiązki i pasmo TA. **Dane BTS zostają tylko w laptopie dowódcy** (stan planu), nie idą do ratowników, na ekrany ani do SARIA.
+
+Nie przyjęte: „profile empiryczne z 300 tys. przypadków” (brak źródła), wzór hipotermii z recenzji (jest `hypo.js`), mnożnik 1,3.
+
+Walidacja MapScore: strona `app/www/narzedzia/walidacja.html` (przypadki tylko w adresie po #, strona nie zawiera danych akcji). Ponowne liczenie z trybem odjazdu dla A4 — do uruchomienia po zalogowaniu (wynik dopisać do tabeli wyżej).
