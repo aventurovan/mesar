@@ -53,7 +53,9 @@ export function prepare(g, { lat, lon, moveMin, spd = 1, R = [], mix, targets = 
   /* prędkość bazowa komórki [km/h]; 0 = nie do przejścia */
   const v = new Float32Array(n), line = new Uint8Array(n), bar = new Uint8Array(n);
   for (let k = 0; k < n; k++) { const c = g.cover[k]; v[k] = c === UNKNOWN ? 3 : WALK[c]; if (c === 6 || c === 7) line[k] = 1; if (c === 9 || c === 3 || c === 4) bar[k] = 1; }
-  for (const l of lines) for (let i = 0; i + 1 < l.length; i++) {
+  const nw = pxToLl(g.px0 * f, g.py0 * f), se = pxToLl((g.px0 + W) * f, (g.py0 + H) * f);   // tylko linie w siatce (paczka barier obejmuje cały kafelek)
+  const inBox = (p) => p.lat <= nw.lat && p.lat >= se.lat && p.lon >= nw.lon && p.lon <= se.lon;
+  for (const l of lines) if (l.some(inBox)) for (let i = 0; i + 1 < l.length; i++) {
     const a = l[i], b = l[i + 1], d = Math.hypot((a.lat - b.lat) * 111320, (a.lon - b.lon) * 111320 * Math.cos(a.lat * rad)), m = Math.max(1, Math.ceil(d / (g.m * 0.5)));
     for (let s = 0; s <= m; s++) { const k = cell(a.lat + ((b.lat - a.lat) * s) / m, a.lon + ((b.lon - a.lon) * s) / m); if (k < 0) continue; if (l.kind === 'ciek') { bar[k] = 1; v[k] = Math.min(v[k] || 0, 0.8); } else { line[k] = 1; if (v[k]) v[k] = Math.max(v[k], 4.5); } }
   }
