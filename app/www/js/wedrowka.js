@@ -86,7 +86,8 @@ export function simulate(cx, from, to, { seed = 1, trailEvery = 125 } = {}) {
     const r = rng(seed * 7919 + a * 104729 + 1);
     const gs = () => Math.sqrt(-2 * Math.log(r() + 1e-12)) * Math.cos(2 * Math.PI * r());
     let k = cx.s0, h = cx.dh != null ? cx.dh + gs() * 45 * rad : r() * 2 * Math.PI, st = pick(cx, r), left = cx.moveMin * (0.25 + 0.75 * r()), out = 0, stepN = 0, lastDir = -1, done = st === 'zostaje';
-    if (cx.odj && r() < cx.odj) { k = cx.nd[Math.floor(r() * cx.nd.length)]; left *= 0.5; h = r() * 2 * Math.PI; if (st === 'zawraca') st = 'bladzi'; }   // odjazd: wysiadł / zaparkował przy węźle, dalej pieszo
+    if (cx.odj && r() < cx.odj) { cx.odN = (cx.odN || 0) + 1; k = cx.nd[Math.floor((((cx.odN * 0.6180339887 + seed * 0.2113) % 1) + 1) % 1 * cx.nd.length)];   // węzły po kolei ciągiem złotego podziału — równomiernie, bez skupisk z losowania
+      left *= 0.5; h = r() * 2 * Math.PI; if (st === 'zawraca') st = 'bladzi'; }   // odjazd: wysiadł / zaparkował przy węźle, dalej pieszo
     cx.starts.push(k); cx.od.push(k !== cx.s0);
     const tr = a % trailEvery === 0 ? [k] : null, tgt = cx.tg.length ? cx.tg[Math.floor(r() * cx.tg.length)] : null;
     const back = st === 'zawraca' ? left * (0.35 + 0.3 * r()) : 0;
