@@ -145,13 +145,13 @@ Całe planowanie działa bez internetu, zgodnie z zasadą, że MeSAR zawsze wypr
 3. **P3 — POA:** mapa prawdopodobieństwa z modelu i konsensus Mattsona, ROW, zatwierdzanie przez dowódcę. **ZROBIONE 14.12.2026**
 4. **P4 — POD i aktualizacja:** pokrycie ze śladu GPS, tabele szerokości przeszukania, przeliczanie POA, skumulowane POD i ranking sektorów. **ZROBIONE 14.12.2026**
 5. **P5 — rekomendacje i przełączanie:** podpowiedzi przydziału, przejęcie planu z SARIA i eksport do SARIA, tryb SARIA z zapasem. **ZROBIONE 14.12.2026** (eksport do pliku — API SARIA jeszcze nie ma)
-6. **P6 — sprawdzenie w terenie:** porównanie z SARIA na tych samych akcjach ćwiczebnych, korekta tabel po ćwiczeniach grupy, podłączenie do symulatora.
+6. **P6 — sprawdzenie w terenie:** porównanie z SARIA na tych samych akcjach ćwiczebnych, korekta tabel po ćwiczeniach grupy, podłączenie do symulatora. **W TOKU** — pierwsza runda na archiwum SARIA 14.12.2026 (niżej); podsumowanie całego etapu: `docs/PLANOWANIE-ETAP.md`.
 
 **Do decyzji:**
 
-- Domyślne ustawienie źródła dla nowej akcji: MeSAR, SARIA czy SARIA z zapasem.
+- ~~Domyślne ustawienie źródła~~ — MeSAR, dopóki SARIA nie ma API (13.12.2026).
 - Czy konsensus Mattsona robić na kilku urządzeniach sztabu naraz, czy na jednym laptopie.
-- Skąd wziąć tabele szerokości przeszukania na start: literatura czy własne pomiary grupy.
+- ~~Tabele szerokości przeszukania na start~~ — standardowe z literatury, do czasu pomiarów grupy (14.12.2026).
 - Czy prosić autora SARIA o import planu z MeSAR do SARIA.
 
 ## Etap P1 — co jest w aplikacji (13.12.2026)
