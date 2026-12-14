@@ -226,3 +226,21 @@ Wprowadzone po porównaniu (14.12.2026, decyzja Pawła „zrób wszystkie 1–6�
 5. Pytania do wywiadu wg kategorii.
 6. Ostrzeżenie o ryzyku samobójstwa przy demencji po 65. roku życia i przy depresji.
 Szerokości przeszukania (`SWEEP_W`) bez zmian. Do sprawdzenia na kolejnych akcjach: udział 20% dla miejsc z wywiadu i promień 200 m.
+
+## Model wędrówki na „wirtualnych osobach” (14.12.2026, makieta `docs/makiety/wedrowka/`)
+
+- **Wzorzec:** model agentowy Hashimoto, Heintzman, Koester, Abaid (*Scientific Reports* 12, 2022, doi:10.1038/s41598-022-09502-4) — zachowanie wirtualnej osoby jako zmienna losowa z rozkładu znanych strategii osób zaginionych (Koester, *Lost Person Behavior*); model sprawdzony tam na danych ISRID metodą leave-one-out (profil turysty).
+- **W MeSAR** (`app/www/js/wedrowka.js`): 5000 osób rusza z PLS i idzie po siatce terenu MeSAR (NMT + pokrycie BDOT10k, drogi i cieki z warstwy barier). Strategie: droga/ścieżka, zatrzymanie przy barierze (ciek, woda, stromizna > 30°), marsz w jednym kierunku, błądzenie, wchodzenie wyżej, zawracanie, miejsce z wywiadu, pozostanie w miejscu; strategia bywa losowana od nowa (2% na krok). Tempo Toblera × pokrycie × tempo kategorii, czas w ruchu jak w obszarze teoretycznym (`theoMove`). Na końcu wagi osób dopasowują odległości do pierścieni kategorii (Grampian/ISRID): teren mówi, którędy i gdzie, statystyka — jak daleko. Pierścień, do którego nikt nie doszedł, jest zgłaszany, a jego masa przechodzi na bliższe.
+- **Udziały strategii** dla kategorii (`MIX`) to założenia MeSAR na podstawie opisów Koestera — w publikacji dopasowano tylko turystę. Dowódca zmienia je w panelu („Zmień udziały”, zapis na kategorię).
+- **Panel Plan:** karta „Model wędrówki” (zachowania, gdzie najwięcej osób — grupy wg otoczenia i kierunku, zgodność z pierścieniami, POA sektorów, „Użyj jako POA”, „Średnia z modelem”), zakładka „Wędrówka” w Sektory · POA, na mapie mapa cieplna, 40 przykładowych tras, etykiety 3 miejsc i legenda z przełącznikami. Liczy się offline w przeglądarce (ok. 0,5–3 s).
+- **Sprawdzenie metodą MapScore** (Twardy, Koester i in.; Sava i in., *Transactions in GIS* 2016) na 5 akcjach z SARIA, teren MeSAR, kwadrat 20 × 20 km, komórki 100 m (`docs/makiety/wedrowka/walidacja-mapscore.mjs`, uruchomione w przeglądarce na danych api.mesar.pl). Wynik = (komórek mniej prawdopodobnych − bardziej prawdopodobnych) / wszystkich; w nawiasie obszar, który trzeba przeszukać w kolejności modelu, zanim trafi się na miejsce odnalezienia:
+
+| Akcja | Odległość | Same pierścienie | Model wędrówki |
+|---|---|---|---|
+| A1 demencja K (w domu) | 14 m | 1,000 (0 km²) | 1,000 (0 km²) |
+| A2 turysta M (test) | 0,9 km | 0,990 (2,0 km²) | 0,987 (2,6 km²) |
+| A3 demencja K | 1,3 km | 0,976 (4,8 km²) | **0,988 (2,4 km²)** |
+| A4 depresja M | 8,8 km | −0,302 (260 km²) | **−0,129 (226 km²)** |
+| A5 demencja M | 1,5 km | 0,977 (4,6 km²) | **0,990 (2,0 km²)** |
+
+  Wniosek: przy demencji model wędrówki wskazał miejsce odnalezienia o połowę mniejszym obszarem niż same pierścienie; w akcji testowej (turysta) nieco gorzej; w A4 (prawdopodobnie odjazd) oba modele zawodzą. Próba jest mała (4 prawdziwe akcje) — model zostaje jako dodatkowe źródło POA obok pierścieni i konsensusu, decyzja należy do dowódcy. Kolejne akcje grupy dopisywać do tej tabeli.

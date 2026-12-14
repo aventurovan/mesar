@@ -126,3 +126,27 @@ import { secLabel, secShort, encode as encF, decode as decF, T as TF } from '../
   assert.equal(g.cls, undefined);
 }
 console.log('WYWIAD / GRAMPIAN / NAZWY SEKTORÓW OK');
+
+/* ---------- model wędrówki (wedrowka.js): świat syntetyczny — las, droga wschód–zachód 55 m na północ, ciek 600 m na wschód ---------- */
+import * as WED from '../www/js/wedrowka.js';
+import { llToPx, mpp } from '../www/js/teren.js';
+{
+  const LAT = 49.785, LON = 19.0513, [x, y] = llToPx(LAT, LON), W = 700, H = 700, m = mpp(LAT), K = Math.cos(LAT * Math.PI / 180);
+  const g = { px0: Math.floor(x) - 350, py0: Math.floor(y) - 350, W, H, m, elev: new Float32Array(W * H).fill(400), cover: new Uint8Array(W * H).fill(1) };
+  for (let j = 0; j < H; j++) for (let i = 350 + Math.round(600 / m); i < 350 + Math.round(600 / m) + 3; i++) g.cover[j * W + i] = 3;
+  const road = Object.assign([...Array(41)].map((_, i) => ({ lat: LAT + 0.0005, lon: LON - 0.05 + i * 0.0025 })), { kind: 'droga' });
+  const t0 = Date.now(), cx = WED.prepare(g, { lat: LAT, lon: LON, moveMin: 160, spd: 0.75, R: [630, 1600, 5300, 10000], mix: WED.mixFor('demencja'), lines: [road] });
+  WED.simulate(cx, 0, 5000); const W8 = WED.weights(cx), D = WED.density(cx, W8), hs = WED.hotspots(cx, W8, D);
+  assert.ok(Date.now() - t0 < 5000, 'za wolno');
+  assert.equal(W8.pts.filter((p) => (p.lon - LON) * 111320 * K > 640).length, 0, 'ktoś przeszedł przez ciek');
+  assert.ok(Math.abs(W8.w.reduce((a, b) => a + b, 0) - 1) < 1e-6);
+  assert.ok(hs[0].typ === 'droga' && /zachód/.test(hs[0].txt) && hs[0].mass > 0.2, JSON.stringify(hs));
+  assert.ok(hs.some((h) => h.typ === 'pls'));
+  // dopasowanie do pierścieni: ważona mediana odległości blisko 50% statystyki
+  const ord = W8.d.map((d, i) => [d, W8.w[i]]).sort((a, b) => a[0] - b[0]); let c = 0, med = 0; for (const [d, w] of ord) { c += w; if (c >= 0.5) { med = d; break; } }
+  assert.ok(med > 1100 && med < 2100, 'mediana ' + med);
+  const P = WED.sectorPoa(W8, [{ no: 1, points: [{ lat: LAT, lon: LON - 0.03 }, { lat: LAT + 0.002, lon: LON - 0.03 }, { lat: LAT + 0.002, lon: LON - 0.005 }, { lat: LAT, lon: LON - 0.005 }] }], inPoly);
+  assert.ok(P.poa[1] > 0.1 && Math.abs(P.poa[1] + P.row - 1) < 1e-6, JSON.stringify(P));
+  assert.ok(!WED.mixFor('kryzys').cel && WED.mixFor('kryzys', { targets: 2 }).cel > 0);
+}
+console.log('WĘDRÓWKA OK');

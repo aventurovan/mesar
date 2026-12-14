@@ -131,6 +131,11 @@ punktu z podpowiedzianą nazwą, rodzajem (zagrożenie / inny) i notatką — po
 - Rodzaj i numer idą w ramce SEKTOR (2 B na końcu), więc ratownicy widzą tę samą nazwę; radia M1/Wio — w następnym wydaniu firmware.
 - Demo akcji: A-01, Q-01 (pokaz: A-01, Q-01, P-01, DRON-01); demo.mesar.pl: A-01 ALFA, A-02 BRAVO, P-01 K9, DRON-01.
 
+## Model wędrówki (dowódca, panel Plan, 14.12.2026)
+- Karta „Model wędrówki” pod Źródłem planu: „Policz model wędrówki” → 5000 wirtualnych osób po terenie MeSAR (szczegóły i sprawdzenie: PLANOWANIE.md). Wynik: zachowania i ich udziały („Zmień udziały” — zapis na kategorię, „Domyślne dla kategorii”), 3 grupy miejsc, gdzie kończy najwięcej osób, zgodność z pierścieniami, POA sektorów; „Użyj jako POA” albo „Średnia z modelem” (zatwierdza jak model/konsensus, wpis do dziennika). W Sektory · POA zakładka „Wędrówka”.
+- Mapa (tylko na panelu Plan): mapa cieplna (żółty → ciemnoczerwony, skala do 97. percentyla), przykładowe trasy (fioletowe przerywane), etykiety 3 miejsc, legenda w lewym dolnym rogu z przełącznikami Mapa cieplna / Przykładowe trasy / Pierścienie.
+- Wynik ważny dla bieżącego PLS; po zmianie PLS — przeliczyć. Test: `app/tests/wedrowka_test.py`, `plan.test.mjs`.
+
 ## Cele i trasy (dowódca, zakładka „Cele”)
 
 - **Start** = miejsce ostatniego widzenia: PLS z planu SARIA, a bez planu — z Wywiadu.

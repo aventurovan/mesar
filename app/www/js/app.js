@@ -60,6 +60,7 @@ import { notify, N as NT, notifCfg, setNotifCfg, initNotify, askNotify, push as 
 import { car, C, setCarRpt, loadRepeaters, pingCar, startCarLink, snrClass, fmtDb, carRptPos } from './carlink.js';
 import { MK, kindCol, headingOf, teamSvg, pointSvg, TEAM_S, spread } from './symbols.js';
 import * as TER from './teren.js';
+import * as WED from './wedrowka.js';
 import { initBsp, bsp as bspEv, B as BD, save as bspSave, remove as bspRemove, aircraft, batteries, flights, events, acMinutes, acCount, nextService, acState, fmtH, batCycles, batLast, batState, BAT_ST, readiness, actionKind, KIND_TXT, pilotsInAction, acForDrone, setSectorOf, setPilotFor, importLog, flightsCsv, SRC_TXT, planMission, waypoints, kmz, MODELS, modelOf, SVC } from './bsp.js';
 import { forestAt, forestFind, parseForestQuery, sectorForest, nrsShort } from './forest.js';
 import { pulpit, CATALOG, COLS as P_COLS, MIN_W as P_MIN_W, MAX_H as P_MAX_H, MAX_PULPITS, catOf as pCatOf, pulpits, current as curPulpit, selectPulpit, addPulpit, renamePulpit, removePulpit, resetPulpit, hasKind as pHasKind, addItem, removeItem, moveItem, shiftItem, resizeItem, setItemText } from './pulpit.js';
@@ -3790,10 +3791,99 @@ async function planTheoCalc() {
 }
 function drawPlanTheo() {
   if (!planLayer) return; planLayer.clearLayers();
-  if (!me.isCmd || planEff().src !== 'mesar' || !PT.theo || !planTheoOn() || !wyw.lkp || Math.abs(PT.theo.lkp.lat - wyw.lkp.lat) > 1e-6) return;
+  if (!me.isCmd || planEff().src !== 'mesar' || !PT.theo || !planTheoOn() || !wyw.lkp || Math.abs(PT.theo.lkp.lat - wyw.lkp.lat) > 1e-6) return drawWed();
   L.imageOverlay(PT.theo.ov.url, PT.theo.ov.bounds, { opacity: 1, interactive: false, className: 'terov' }).addTo(planLayer);
   L.polygon(PT.theo.ring.map((p) => [p.lat, p.lon]), { color: cssv('--acc'), weight: 2, dashArray: '2 6', fill: false, interactive: false }).addTo(planLayer);
   if (PT.marks && PT.marks.show) for (const l of PT.marks.lines) L.polyline(l.map((p) => [p.lat, p.lon]), { color: l.kind === 'ciek' ? '#5aa9ff' : '#ff9f5a', weight: l.kind === 'ciek' ? 4 : 3, opacity: 0.85, interactive: false }).addTo(planLayer);
+  drawWed();
+}
+/* ---------- model wędrówki na „wirtualnych osobach” (wedrowka.js; makieta docs/makiety/wedrowka/, 14.12.2026) ---------- */
+const PW = { res: null, busy: '', err: '' };
+const wedOk = () => PW.res && wyw.lkp && Math.abs(PW.res.lkp.lat - wyw.lkp.lat) < 1e-6 && Math.abs(PW.res.lkp.lon - wyw.lkp.lon) < 1e-6;
+const wedShow = (k) => store.get('wed_' + k, k !== 'rings');
+const wedMixOwn = () => (store.get('wedMix', {})[wyw.profile] || null);
+const HEAT = [[0, [255, 236, 120]], [0.35, [255, 170, 0]], [0.7, [240, 70, 20]], [1, [170, 0, 40]]];
+const heatCol = (t) => { for (let i = 1; i < HEAT.length; i++) if (t <= HEAT[i][0]) { const [a, ca] = HEAT[i - 1], [b, cb] = HEAT[i], f = (t - a) / (b - a); return ca.map((v, k) => Math.round(v + (cb[k] - v) * f)); } return HEAT[3][1]; };
+async function wedCalc() {
+  const q = wyw.lkp, t = lkpTime();
+  if (!q) throw new Error('Najpierw ustaw ostatnie znane miejsce (Wywiad).');
+  if (!t) throw new Error('Wpisz w wywiadzie godzinę ostatniego widzenia (np. „dziś 13:30”).');
+  const tm = theoMove((Date.now() - t) / 60e3, wyw.profile); if (!tm) throw new Error('Godzina ostatniego widzenia jest w przyszłości.');
+  const R = myRings(), rMax = Math.min(9000, Math.max(1500, Math.min(tm.maxKm * 1000, (R[3] || 3000) * 1.1))), t0 = performance.now();
+  PW.busy = 'pobieram model terenu…'; planUi();
+  const box = TER.boxAround(q.lat, q.lon, rMax + 300), g = await TER.grid(box, 36); if (!g) throw new Error('Brak modelu terenu dla tego miejsca (potrzebny internet albo zapisana paczka „Teren”).');
+  let lines = PT.marks && PT.marks.lines; if (!lines) { try { lines = (await barriersFor(box)).lines; } catch { lines = []; } }
+  const gc = TER.coarsen(g, rMax > 4000 ? 4 : 2), targets = placeTargets(wyw.miejsca), mix = WED.mixFor(wyw.profile, { targets: targets.length, own: wedMixOwn() });
+  const cx = WED.prepare(gc, { lat: q.lat, lon: q.lon, moveMin: tm.moveMin, spd: tm.k, R, mix, targets, lines }), N = 5000;
+  for (let a = 0; a < N; a += 500) { PW.busy = `liczę wędrówkę: ${a} / ${N} osób…`; planUi(); await new Promise((r) => setTimeout(r, 0)); WED.simulate(cx, a, Math.min(N, a + 500)); }
+  const W8 = WED.weights(cx), D = WED.density(cx, W8), hs = WED.hotspots(cx, W8, D);
+  const nz = []; for (let k = 0; k < D.d.length; k++) if (D.d[k] > D.mx * 0.002) nz.push(D.d[k]); nz.sort((a, b) => a - b); const ref = nz.length ? nz[Math.floor(nz.length * 0.97)] : D.mx;   // skala do 97. percentyla — szczyt przy PLS nie gasi reszty
+  const ov = TER.overlay(gc, (k) => { const a = D.d[k] / ref; if (a < 0.06) return null; const tt = Math.min(1, Math.pow(a, 0.7)), c = heatCol(tt); return [c[0], c[1], c[2], Math.round(255 * Math.min(0.72, 0.12 + tt * 0.7))]; });
+  PW.res = { ov, hs, pts: W8.pts, w: W8.w, raw: W8.raw, empty: W8.empty, R, n: N, mix, lkp: { ...q }, at: Date.now(), ms: Math.round(performance.now() - t0), tm, cat: wyw.profile, plec: wyw.plec || '', transport: wyw.transport || 'nie wiadomo', lines: lines.length, targets: targets.length, src: g.src,
+    trails: cx.trails.map((tr) => tr.map((k) => WED.cellLL(cx, k))) };
+  PW.busy = ''; PW.err = '';
+  if (A.action) addLog({ id: 0, kind: 'plan', text: `Model wędrówki: ${N} osób, ${fmtMin(tm.moveMin)} w ruchu · ${hs.map((h) => h.short + ' ' + pct(h.mass)).join(', ')}` });
+}
+const wedPoa = () => (PW.res && planSecs().length ? WED.sectorPoa({ pts: PW.res.pts, w: PW.res.w }, planSecs(), inPolyLL) : null);
+function drawWed() {
+  const box = map && map.getContainer && map.getContainer().parentElement; let lg = box && box.querySelector('#wedLeg');
+  if (!me.isCmd || planEff().src !== 'mesar' || !wedOk() || dtab !== 'plan') { if (lg) lg.remove(); return; }
+  const r = PW.res;
+  if (wedShow('heat')) L.imageOverlay(r.ov.url, r.ov.bounds, { opacity: 1, interactive: false, className: 'terov' }).addTo(planLayer);
+  if (wedShow('trails')) for (const tr of r.trails) L.polyline(tr.map((p) => [p.lat, p.lon]), { color: curTheme() === 'dzien' ? '#5a288c' : '#dcbeff', weight: 1.2, opacity: 0.6, dashArray: '4 3', interactive: false }).addTo(planLayer);
+  r.hs.forEach((h, i) => L.marker([h.lat, h.lon], { interactive: false, icon: L.divIcon({ className: 'wedlab', html: `<span>${i + 1} · ${esc(h.short)} · ${pct(h.mass)}</span>`, iconSize: null }) }).addTo(planLayer));
+  if (!box) return;
+  if (!lg) { lg = document.createElement('div'); lg.id = 'wedLeg'; lg.className = 'wedleg'; box.appendChild(lg); }
+  lg.innerHTML = `<div class="row between"><b>Model wędrówki</b><span class="muted">${r.n} osób · ${fmtMin(r.tm.moveMin)} w ruchu</span></div><div class="wedbar"></div><div class="row between muted"><span>mało osób</span><span>dużo osób</span></div>
+    <div class="row" style="gap:6px;flex-wrap:wrap">${[['heat', 'Mapa cieplna'], ['trails', 'Przykładowe trasy'], ['rings', 'Pierścienie']].map(([k, n]) => `<button class="chipsel ${(k === 'rings' ? store.get('ringsOn', true) : wedShow(k)) ? 'on' : ''}" data-wedl="${k}">${n}</button>`).join('')}</div>`;
+  lg.querySelectorAll('[data-wedl]').forEach((b) => (b.onclick = () => { const k = b.dataset.wedl; if (k === 'rings') store.set('ringsOn', !store.get('ringsOn', true)); else store.set('wed_' + k, !wedShow(k)); updateMap(); }));
+}
+function wedCardHtml() {
+  const r = wedOk() ? PW.res : null, own = wedMixOwn();
+  const sx = { M: 'mężczyzna', K: 'kobieta' }[wyw.plec] || 'płeć nieznana';
+  if (!r) return `<div class="card pl1" id="wedCard"><div class="row between"><b class="t12 caps">Model wędrówki</b><span class="t12 muted">offline</span></div>
+    <div class="t13 muted">5000 wirtualnych osób rusza z ostatniego znanego miejsca i idzie po prawdziwym terenie (nachylenie, las, drogi, ścieżki, cieki) według zachowań typowych dla kategorii. Odległości dopasowane do pierścieni. Wynik: mapa cieplna, miejsca, gdzie kończy najwięcej osób, i POA sektorów.</div>
+    ${PW.busy ? `<div class="t13 warn">${esc(PW.busy)}</div>` : ''}${PW.err ? `<div class="t13 bad">${esc(PW.err)}</div>` : ''}
+    <div class="row" style="gap:6px"><button class="btn small acc" id="wedGo" ${PW.busy ? 'disabled' : ''}>Policz model wędrówki</button><button class="lnk" id="wedMix">Udziały zachowań${own ? ' (zmienione)' : ''}</button></div></div>`;
+  const fit = r.R.length === 4 ? r.raw.map((d, i) => `${RING_PCT[i]}% ${kmTxt(d)}${Math.abs(d - r.R[i]) / r.R[i] > 0.15 ? ` (stat. ${kmTxt(r.R[i])})` : ''}`).join(' · ') : '';
+  const P = wedPoa();
+  return `<div class="card pl1" id="wedCard" style="border-color:var(--acc)"><div class="row between"><b class="t12 caps" style="color:var(--acc)">Model wędrówki</b><span class="t12 muted">policzono ${hhmm(r.at)} · ${(r.ms / 1000).toFixed(1).replace('.', ',')} s · offline</span></div>
+    <div class="t13">${r.n} wirtualnych osób · <b>${esc(catLabel(r.cat))} · ${esc(sx)} · ${esc(r.transport)}</b> · ${fmtMin(r.tm.moveMin)} w ruchu</div>
+    <div class="t12 muted">Teren MeSAR (${esc(r.src || 'model terenu')})${r.lines ? `, ${r.lines} linii dróg i cieków` : ', bez linii dróg i cieków'}${r.targets ? `, ${r.targets} miejsc z wywiadu` : ''}. Odległości dopasowane do pierścieni (${esc(myRingInfo().src)}).</div>
+    ${PW.busy ? `<div class="t13 warn">${esc(PW.busy)}</div>` : ''}${PW.err ? `<div class="t13 bad">${esc(PW.err)}</div>` : ''}
+    <div class="sec" style="margin:4px 0 0">Zachowania${own ? ' (zmienione przez dowódcę)' : ' (z kategorii)'}</div>
+    ${Object.entries(r.mix).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="wedmix t13"><span>${esc(WED.STRAT[k])}</span><span class="wedb"><span style="width:${Math.round(v * 100 / Math.max(...Object.values(r.mix)))}%"></span></span><b>${Math.round(v * 100)}%</b></div>`).join('')}
+    <div class="row between"><span class="t12 muted">Udziały to założenia — zmień po wywiadzie.</span><button class="lnk" id="wedMix">Zmień udziały</button></div>
+    <div class="sec" style="margin:4px 0 0">Gdzie najwięcej osób</div>
+    <div class="wedhs t13">${r.hs.map((h, i) => `<b>${i + 1}</b><span>${esc(h.txt)}</span><b>${pct(h.mass)}</b>`).join('')}</div>
+    <div class="t12 ${r.empty.length ? 'warn' : 'muted'}">Teren i czas bez dopasowania: ${fit}.${r.empty.length ? ` Żadna wirtualna osoba nie doszła do pierścienia ${r.empty.map((i) => RING_PCT[i] + '%').join(', ')} — teren albo czas na to nie pozwala; ta część POA przeszła na bliższe pierścienie.` : ''}</div>
+    ${P ? `<div class="t12">POA z wędrówki: ${planSecs().map((s) => `${secName(s.no)} ${pct(P.poa[s.no])}`).join(' · ')} · ROW ${pct(P.row)}</div>` : '<div class="t12 muted">Brak sektorów — po ich narysowaniu albo zaproponowaniu model da POA sektorów.</div>'}
+    <div class="row" style="gap:6px"><button class="btn small" id="wedGo" ${PW.busy ? 'disabled' : ''}>Przelicz</button>${P ? '<button class="btn small acc" data-wedok="w">Użyj jako POA</button><button class="btn small" data-wedok="s">Średnia z modelem</button>' : ''}</div>
+    <div class="t12 muted">To hipoteza, nie wynik: teren decyduje, którędy ludzie idą, statystyka — jak daleko. Zawsze łącz z wywiadem i ustaleniami Policji.</div></div>`;
+}
+function wedMixSheet() {
+  const cur = WED.mixFor(wyw.profile, { targets: placeTargets(wyw.miejsca).length || 1, own: wedMixOwn() });
+  openSheet('', (sh, close) => {
+    const el = sh.querySelector('.sheetbox');
+    el.innerHTML = `<div class="row between"><div class="t17">Udziały zachowań · ${esc(catLabel(wyw.profile))}</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+      <div class="t13 muted">Jaka część wirtualnych osób zachowuje się w dany sposób (w trakcie marszu osoba może zmienić zachowanie). Liczby nie muszą sumować się do 100 — MeSAR je przeskaluje. „Idzie do miejsca ważnego” działa tylko, gdy w wywiadzie są miejsca.</div>
+      ${Object.keys(WED.STRAT).map((k) => `<div class="field row" style="gap:8px;align-items:center"><label for="wm_${k}" style="flex:1">${esc(WED.STRAT[k])}</label><input id="wm_${k}" data-wm="${k}" type="number" min="0" max="100" style="width:90px" value="${Math.round((cur[k] || 0) * 100)}"></div>`).join('')}
+      <div class="row" style="gap:8px"><button class="btn grow" id="wmDef">Domyślne dla kategorii</button><button class="btn acc grow" id="wmOk">Zapisz i przelicz</button></div>`;
+    el.querySelector('[data-x]').onclick = close;
+    el.querySelector('#wmDef').onclick = () => { const m = store.get('wedMix', {}); delete m[wyw.profile]; store.set('wedMix', m); close(); wedRun(); };
+    el.querySelector('#wmOk').onclick = () => { const o = {}; el.querySelectorAll('[data-wm]').forEach((i) => { const v = Math.max(0, +i.value || 0); if (v) o[i.dataset.wm] = v; }); if (!Object.keys(o).length) return toast('Wpisz co najmniej jeden udział', 2500); store.set('wedMix', { ...store.get('wedMix', {}), [wyw.profile]: o }); if (A.action) addLog({ id: 0, kind: 'plan', text: `Model wędrówki: udziały zachowań zmienione (${Object.entries(o).map(([k, v]) => WED.STRAT[k] + ' ' + v).join(', ')})` }); close(); wedRun(); };
+  });
+}
+const wedRun = () => act(async () => { try { await wedCalc(); } catch (e) { PW.busy = ''; PW.err = e.message; } finally { updateMap(); planUi(); } });
+function bindWed(el) {
+  const g = el.querySelector('#wedGo'); if (g) g.onclick = wedRun;
+  const m = el.querySelector('#wedMix'); if (m) m.onclick = wedMixSheet;
+  el.querySelectorAll('[data-wedok]').forEach((b) => (b.onclick = () => act(async () => {
+    const W = wedPoa(); if (!W) return toast('Brak sektorów', 2500);
+    if (b.dataset.wedok === 'w') poaApprove(W, 'model wędrówki');
+    else { let M = psGet().model; if (!M) M = poaCalcModel(); poaApprove(blend(M, W), 'średnia modelu i wędrówki'); }
+    updateMap(); planUi();
+  })));
 }
 /* obszar do segmentacji: zasięg teoretyczny przycięty do pierścienia, albo sam pierścień 50/75% (wielokąt 16–24 narożników) */
 function planArea(base) {
@@ -3940,7 +4030,8 @@ function planP3Html(sar) {
         ${F.row > 0.4 ? '<div class="t12 warn">ROW powyżej 40% — rozważ poszerzenie obszaru albo powrót do wywiadu.</div>' : ''}
         ${missing ? `<div class="t12 warn">${missing} nowych sektorów bez POA — przelicz i zatwierdź ponownie.</div>` : ''}
         <div class="t12 muted">Zatwierdzone: ${esc(x.src)} · ${x.hist && x.hist.length ? hhmm(x.hist[x.hist.length - 1].at) + ' · ' + esc(x.hist[x.hist.length - 1].by) : ''}. Po raporcie zespołu POD liczy się sam (domyślnie ze śladu GPS) i POA się przelicza.</div>` : '<div class="t13 muted">POA jeszcze nie zatwierdzone. Policz model albo zbierz oceny sztabu i zatwierdź.</div>'}
-      <div class="segm" style="grid-template-columns:repeat(3,minmax(0,1fr))">${tab('model', 'Model')}${tab('konsensus', 'Konsensus')}${tab('recznie', 'Ręcznie')}</div>
+      <div class="segm" style="grid-template-columns:repeat(4,minmax(0,1fr))">${tab('model', 'Model')}${tab('wedrowka', 'Wędrówka')}${tab('konsensus', 'Konsensus')}${tab('recznie', 'Ręcznie')}</div>
+      ${PU.tab === 'wedrowka' ? (() => { const Wp = wedOk() ? wedPoa() : null; return Wp ? `<div class="poat sm">${secs.map((s) => `<b>${secName(s.no)}</b><b>${pct(Wp.poa[s.no])}</b>`).join('')}<b>ROW</b><b>${pct(Wp.row)}</b></div><div class="t12 muted">Model wędrówki · ${PW.res.n} osób · ${hhmm(PW.res.at)}</div><div class="row" style="gap:6px"><button class="btn small acc" data-wedok="w">Zatwierdź wędrówkę</button><button class="btn small" data-wedok="s">Średnia z modelem</button></div>` : '<div class="t13 muted">Policz model wędrówki w karcie wyżej — da POA sektorów z miejsc, w których kończą wirtualne osoby.</div>'; })() : ''}
       ${PU.tab === 'model' ? `${M ? `<div class="poat sm">${secs.map((s) => `<b>${secName(s.no)}</b><b>${pct(M.poa[s.no])}</b>`).join('')}<b>ROW</b><b>${pct(M.row)}</b></div><div class="t12 muted">Pierścienie kategorii${M.withTheo ? ', poza zasięgiem teoretycznym ×0,3' : ''}${M.withMarks ? ', blisko dróg, ścieżek i cieków ×1,5' : ''} · ${hhmm(M.at)}</div>` : '<div class="t13 muted">Model: pierścienie kategorii (po 25% w pierścieniu), z wagą obszaru teoretycznego i wyznaczników terenu, jeśli są policzone.</div>'}
         <div class="row" style="gap:6px"><button class="btn small" id="poaModel">${M ? 'Przelicz model' : 'Policz model'}</button>${M ? '<button class="btn small acc" data-poaok="model">Zatwierdź model</button>' : ''}${M && C ? '<button class="btn small" data-poaok="srednia">Zatwierdź średnią z konsensusem</button>' : ''}</div>` : ''}
       ${PU.tab === 'konsensus' ? `<div class="t13 muted">Metoda Mattsona: każda osoba ze sztabu niezależnie rozdziela 100 punktów na sektory i ROW. MeSAR normalizuje i uśrednia, a rozrzut pokazuje sporne sektory. Oceny wpisuje się kolejno na tym laptopie.</div>
@@ -4005,6 +4096,7 @@ function planSideHtml() {
     <div class="card pl1"><div class="row between"><b class="t12 caps">Źródło planu</b>${A.action ? '<span class="t12 muted">zmiana z PIN-em</span>' : ''}</div>
       ${planSrcHtml()}
       <div class="t13 ${(e.fallback && sariaOn()) || e.stale ? 'warn' : 'muted'}">${e.fallback && !(sariaOn() && sariaCfg().actionId) ? 'SARIA nie jest połączona — plan liczy MeSAR. Po połączeniu z SARIA (Ustawienia) plan przyjdzie z SARIA.' : e.fallback ? `SARIA niedostępna (${esc(e.why)}) — planuje MeSAR od ostatniego stanu.` : e.stale ? `Plan z SARIA może być nieaktualny: ${esc(e.why)}.` : sar ? `Plan liczy SARIA${SP.version ? ' · wersja ' + SP.version : ''}${SP.at ? ' · ' + hhmm(SP.at) : ''}. Edycja obszaru w MeSAR wyłączona.` : planSrc() === 'zapas' ? 'Plan liczy MeSAR.' : 'Plan liczy MeSAR, także bez internetu.'}</div></div>
+    ${!sar ? wedCardHtml() : ''}
     ${psGet().final && !sar ? planP3Html(sar) : ''}
     <div class="card pl1"><div class="row between"><b class="t12 caps">Profil zaginionego</b><span class="t12 caps ${lvlCls}" title="${esc(URG_TXT[u.level])}">Pilność ${u.level}</span></div>
       <div style="font-size:16px;font-weight:700">${esc(who)}${sar && info && info.profile_category ? ` <span class="t12 muted">· SARIA: ${esc(info.profile_category)}</span>` : ''}</div>
@@ -4041,7 +4133,7 @@ function planUi() {
   const mk = el.querySelector('#plMarks'); if (mk) mk.onclick = () => run(planMarks);
   const mo = el.querySelector('#plMarksOn'); if (mo) mo.onclick = () => { PT.marks.show = !PT.marks.show; updateMap(); planUi(); };
   el.querySelectorAll('[data-plbase]').forEach((b) => (b.onclick = () => { PT.base = b.dataset.plbase; store.set('planBase', PT.base); planUi(); }));
-  bindP3(el);
+  bindP3(el); bindWed(el);
   const ud = el.querySelector('.urgd'); if (ud) ud.ontoggle = () => { PU.urgOpen = ud.open; };
   const pp = el.querySelector('#plPropose'); if (pp) pp.onclick = () => act(async () => { try { PT.err = ''; await planPropose(); } catch (e) { PT.err = e.message; planUi(); } });
   if ($('hdrChips')) $('hdrChips').innerHTML = hdrChips();
