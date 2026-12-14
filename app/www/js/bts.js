@@ -25,7 +25,7 @@ const wrap = (d) => ((d + 540) % 360) - 180;
 /* b: { lat, lon, az, hpbw = 65, tech = 'LTE', ta = null, mast = 30, maxR = 6000 }; elevAt(lat, lon) → m n.p.m. albo null */
 export function btsLike(p, b, elevAt = null) {
   const d = dist(b, p), maxR = b.maxR || 6000;
-  if (d > maxR * 1.5) return 0.01;
+  if (d > maxR * 1.5) return BTS_MISS;
   let ang = 1;
   if (b.az != null && b.az !== '' && isFinite(+b.az)) { const h = (b.hpbw || 65) / 2; ang = Math.max(0.05, Math.exp(-Math.LN2 * (wrap(bearing(b, p) - +b.az) / h) ** 2)); }
   let rd;
@@ -35,8 +35,10 @@ export function btsLike(p, b, elevAt = null) {
   } else rd = Math.exp(-0.5 * (d / (maxR * 0.7)) ** 2);
   let ter = 1;
   if (elevAt && d > 100) ter = losFactor(b, p, elevAt);
-  return ang * rd * ter;
+  /* ~15% szans, że namiar myli (telefon zalogowany do dalszego masztu, odbicia, przełączenie komórki) — założenie; bez tego ROW spada prawie do zera */
+  return BTS_MISS + (1 - BTS_MISS) * ang * rd * ter;
 }
+export const BTS_MISS = 0.15;
 export function losFactor(b, p, elevAt) {
   const z0 = elevAt(b.lat, b.lon), z1 = elevAt(p.lat, p.lon); if (z0 == null || z1 == null || !isFinite(z0) || !isFinite(z1)) return 1;
   const a = z0 + (b.mast || 30), c = z1 + 1.5, n = Math.max(8, Math.min(40, Math.round(dist(b, p) / 100)));

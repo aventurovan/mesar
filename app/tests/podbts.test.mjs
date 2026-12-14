@@ -30,7 +30,7 @@ function snake(sp, t0 = 0) { const out = []; let t = t0; for (let x = sp / 2, k 
   const b = { lat: LAT, lon: LON, az: 90, hpbw: 65, tech: 'LTE', ta: 10, maxR: 6000 };   // TA 10 → ~820 m
   const at = (d, deg) => ({ lat: LAT + m2la(d * Math.cos(deg * Math.PI / 180)), lon: LON + m2lo(d * Math.sin(deg * Math.PI / 180)) });
   assert.ok(BTS.btsLike(at(820, 90), b) > 0.9, 'w wiązce i w paśmie TA');
-  assert.ok(BTS.btsLike(at(820, 270), b) < 0.1, 'za anteną nisko');
+  assert.ok(BTS.btsLike(at(820, 270), b) < 0.2 && BTS.btsLike(at(820, 270), b) >= BTS.BTS_MISS, 'za anteną nisko, ale nie zero (namiar może mylić)');
   assert.ok(BTS.btsLike(at(820 - 200, 90), b) > BTS.btsLike(at(820 + 200, 90), b), 'TA asymetryczne: bliżej bardziej prawdopodobne (odbicia)');
   const box = (d) => { const c = at(d, 90); return [{ lat: c.lat - m2la(60), lon: c.lon - m2lo(60) }, { lat: c.lat + m2la(60), lon: c.lon - m2lo(60) }, { lat: c.lat + m2la(60), lon: c.lon + m2lo(60) }, { lat: c.lat - m2la(60), lon: c.lon + m2lo(60) }]; };
   const inPoly = (p, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], q = poly[j]; if ((a.lat > p.lat) !== (q.lat > p.lat) && p.lon < ((q.lon - a.lon) * (p.lat - a.lat)) / (q.lat - a.lat) + a.lon) c = !c; } return c; };
