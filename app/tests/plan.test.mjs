@@ -89,3 +89,40 @@ import { poaModel, mattson, setOne, blend, sweepW, podCalc, cumPod, bayes, rank,
   assert.ok(Math.abs(L - 1113) < 100, L);
 }
 console.log('PLAN P3–P5 OK');
+
+/* ---------- 14.12.2026: Grampian (płeć, transport), depresja, miejsca z wywiadu, nazwy sektorów ---------- */
+import { ringInfo } from '../www/js/isrid.js';
+import { questions, answered, placeTargets, warnings } from '../www/js/wywiad.js';
+import { secLabel, secShort, encode as encF, decode as decF, T as TF } from '../www/js/sarproto.js';
+{
+  const k = ringInfo('demencja', 'gory', '', { plec: 'K', transport: 'pieszo' }), m = ringInfo('demencja', 'gory', '', { plec: 'M', transport: 'pieszo' });
+  assert.deepEqual(k.r, [190, 700, 1600, 5800]); assert.deepEqual(m.r, [630, 1600, 5300, 10000]);
+  assert.ok(/Grampian/.test(m.src));
+  assert.deepEqual(ringInfo('demencja', 'gory', '', { transport: 'pieszo' }).r, m.r);   // płeć nieznana → szersze
+  assert.ok(ringInfo('demencja', 'gory', '', { plec: 'M', transport: 'rower' }).src.startsWith('ISRID'));
+  assert.ok(ringInfo('depresja', 'gory', '', { plec: 'M', transport: 'samochód' }).r[1] >= 20000);
+  assert.ok(/nieznany/.test(ringInfo('demencja', 'gory', '', { plec: 'M' }).note));
+  assert.equal(suggestCat({ zdrowie: 'depresja, leczy się' }).cat, 'depresja');
+  assert.equal(suggestCat({ zdrowie: 'depresja', kierunek: 'zostawił list pożegnalny' }).cat, 'kryzys');
+  const q = questions('demencja'); assert.ok(q[0].star && q.some((x) => x.id === 'okres') && q.some((x) => x.id === 'telefon'));
+  assert.ok(questions('depresja').some((x) => x.id === 'smierc'));
+  assert.equal(answered('demencja', { okres: 'lata 70.' }).n, 1);
+  assert.ok(warnings({ wiek: '78', transport: 'pieszo' }, 'demencja').some((x) => x.k === 'samob'));
+  assert.ok(!warnings({ wiek: '50', transport: 'pieszo' }, 'demencja').some((x) => x.k === 'samob'));
+  assert.ok(warnings({ odp: { smierc: 'tak, pisał SMS' }, transport: 'pieszo' }, 'depresja').some((x) => x.k === 'pilne'));
+  // miejsca z wywiadu: sektor z domem dostaje część POA
+  const lkp = { lat: 50, lon: 19 }, dom = { lat: 50.02, lon: 19 };   // dom 2,2 km na północ (poza 95% = 2 km)
+  const sq = (la, lo, d) => [{ lat: la - d, lon: lo - d }, { lat: la - d, lon: lo + d }, { lat: la + d, lon: lo + d }, { lat: la + d, lon: lo - d }];
+  const secs = [{ no: 1, points: sq(50, 19, 0.003) }, { no: 2, points: sq(50.02, 19, 0.004) }];
+  const a = poaModel({ lkp, R: [200, 500, 1000, 2000], sectors: secs }), b = poaModel({ lkp, R: [200, 500, 1000, 2000], sectors: secs, targets: placeTargets([{ typ: 'dom', ...dom }]), share: 0.2 });
+  assert.ok(b.poa[2] - a.poa[2] * 0.8 > 0.18, JSON.stringify([a, b]));
+  assert.ok(b.poa[1] < a.poa[1] && Math.abs(b.poa[1] - a.poa[1] * 0.8) < 0.01);
+  // nazwy sektorów: rodzaj w ramce, stare ramki bez rodzaju
+  assert.equal(secLabel({ no: 3 }), 'S-03'); assert.equal(secLabel({ no: 3, cls: 3, cn: 2 }), 'DRON-02'); assert.equal(secShort({ no: 3, cls: 3, cn: 2 }), 'D2');
+  const base = { lat: 49.8, lon: 19 }, pts = sq(49.801, 19.001, 0.001);
+  const f = decF(encF({ type: TF.SECTOR, id: 0, seq: 1, no: 4, team: 2, points: pts, cls: 5, cn: 1 }, base), base);
+  assert.equal(f.cls, 5); assert.equal(f.cn, 1); assert.equal(f.points.length, 4);
+  const g = decF(encF({ type: TF.SECTOR, id: 0, seq: 1, no: 4, team: 2, points: pts }, base), base);
+  assert.equal(g.cls, undefined);
+}
+console.log('WYWIAD / GRAMPIAN / NAZWY SEKTORÓW OK');

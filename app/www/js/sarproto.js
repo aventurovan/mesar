@@ -28,6 +28,12 @@ export const REPORT_LABEL = {
 };
 export const isStatus = (code) => code >= 0x20 && code <= 0x24;
 
+/* rodzaj sektora w nazwie (14.12.2026): dowódca od razu widzi, czym sektor sprawdzić. 0 = stary sektor bez rodzaju („S-01”) */
+export const SEC_CLS = ['S', 'A', 'Q', 'DRON', 'P', 'W'];
+export const SEC_CLS_TXT = ['bez rodzaju', 'obszarowy (tyraliera)', 'szybki (drogi, ścieżki, cieki)', 'dron', 'pies', 'woda (brzegi, akweny)'];
+const pad2 = (n) => String(n).padStart(2, '0');
+export const secLabel = (s) => (s && s.cls && SEC_CLS[s.cls] ? `${SEC_CLS[s.cls]}-${pad2(s.cn || s.no)}` : 'S-' + pad2(s ? s.no : 0));
+export const secShort = (s) => (s && s.cls && SEC_CLS[s.cls] ? `${s.cls === 3 ? 'D' : SEC_CLS[s.cls]}${s.cn || s.no}` : 'S' + (s ? s.no : 0));   // na ekran radia
 export const SECTOR_STATUS = ['Do przeszukania', 'Do ponownego', 'Przeszukany', 'Nad wodą', 'Dron / śmigłowiec', 'Zakaz wejścia', 'W trakcie'];
 export const SOS_REASON = ['Przycisk w aplikacji', 'Przycisk na radiu', 'Brak ruchu'];
 /* karta zadania: rodzaj przeszukania i warunki w raporcie po powrocie */
@@ -103,6 +109,7 @@ export function encode(f, base) {
       const pts = (f.points || []).slice(0, SEC_MAX);
       w.u8(f.no).u8(f.team || 0).u8(pts.length); // bajt 5: numer zespołu (0 = nieprzydzielony); w protokole 0.1 była tu maska ratowników
       for (const p of pts) w.i16(Math.round((p.lon - base.lon) * 111320 * Math.cos(base.lat * Math.PI / 180) / 5)).i16(Math.round((p.lat - base.lat) * 111320 / 5));
+      if (f.cls && pts.length) w.u8(f.cls).u8(f.cn || 0);   // 14.12.2026: rodzaj i numer w rodzaju (A-01, Q-02…) — stare radia ignorują dwa bajty na końcu
       break;
     }
     case T.SECTOR_STATUS: w.u8(f.no).u8(f.status).u8(f.pct || 0); break;
@@ -175,6 +182,7 @@ export function decode(bytes, base) {
         const e = r.i16() * 5, nn = r.i16() * 5;
         if (base) f.points.push({ lat: +(base.lat + nn / 111320).toFixed(6), lon: +(base.lon + e / (111320 * Math.cos(base.lat * Math.PI / 180))).toFixed(6) });
       }
+      if (r.left() >= 2) { f.cls = r.u8(); f.cn = r.u8(); }
       break;
     }
     case T.SECTOR_STATUS: f.no = r.u8(); f.status = r.u8(); f.pct = r.u8(); break;

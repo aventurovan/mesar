@@ -7,11 +7,12 @@ import {
   broadcast, teamList, teamOf, teamName, teamSectors, nextTeamNo, saveTeam, removeTeam, setTeamStatus, teamStatus, hello, APEL_WAIT, resetLocal, approve, revoke, isApproved, amApproved, autoApprove, setAutoApprove,
   sendDrone, savePoint, removePoint, nextPointNo, sendTask, removeClue, removeMember, renameAction, inboxUnread, inboxSeen, inboxAck, saveTaskDraft, myTask, myClues, debrief, setClueMeta, clues, watchMin, setWatchMin, ackAlarm, activeAlarms, czuwak, czuwakOk, poke, addLog,
 } from './sar.js';
-import { flushQueue, actionKey, raiseAlarm, clearAlarm, logKey, logNeedsAck, logUnacked, ackLog, isNetOnly, netPosIv, setNetPosIv, NETPOS_OPTS, ping, BEAT_OPTS, beatMin, setBeatMin, switchPreset, PERM, PERM_LABEL, PERM_DEFAULT, ALL_PERMS, can, isDeputy, grantDeputy, deputyOp, approveDraft, rejectDraft, nextSectorNo } from './sar.js';
+import { flushQueue, actionKey, raiseAlarm, clearAlarm, logKey, logNeedsAck, logUnacked, ackLog, isNetOnly, netPosIv, setNetPosIv, NETPOS_OPTS, ping, BEAT_OPTS, beatMin, setBeatMin, switchPreset, PERM, PERM_LABEL, PERM_DEFAULT, ALL_PERMS, can, isDeputy, grantDeputy, deputyOp, approveDraft, rejectDraft, nextSectorNo, nextClsNo } from './sar.js';
 import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TASK_KIND, DEBRIEF_COND, cutText, TEAM_TYPE, MAX_ID, POINT_KIND } from './sarproto.js';
-import { FOUND_STATE, FOUND_LETTER, SEC_MAX, T as FT, toText as frameText } from './sarproto.js';
+import { FOUND_STATE, FOUND_LETTER, SEC_MAX, T as FT, toText as frameText, SEC_CLS as SEC_KIND, SEC_CLS_TXT, secLabel } from './sarproto.js';
 import { rules, setRules, RULES_DEF } from './sar.js';
-import { PROFILES, HINTS, rings, parseOwn, normProfile, RING_PCT } from './isrid.js';
+import { questions as wywQuestions, answered as wywAnswered, PLACE_TYPES, placeType, placeTargets, PLACE_SHARE, warnings as wywWarnings } from './wywiad.js';
+import { PROFILES, HINTS, rings, ringInfo, parseOwn, normProfile, RING_PCT, TRANSPORT } from './isrid.js';
 import { PLAN_SRC, SRC_TXT as PSRC, effSrc, mesarPlan, zonesOf, suggestCat, urgency, URG_F, URG_TXT, EQUIP, catLabel, theoMove, SPEED_K, MOVE_FRAC, MOVE_MAX_H, lenIn, secType, SEC_TYPE, poaModel, mattson, setOne, blend, sweepW, podCalc, cumPod, bayes, rank, trackLenIn, POD_NEXT, EARLY_H, earlyBoost } from './plan.js';
 import { WX, wxAttach, wxDetach, wxActive, ensure as wxEnsure, setModel as wxSetModel, meteogram as wxMeteo, alerts as wxAlerts, sample as wxSample, hourIdx as wxHour, MODELS as WX_MODELS, soonAlerts as wxSoon } from './wxmap.js';
 import { footprint, hasCam, glDrones, coverPct, drawCam, groundAt, camState } from './dronview.js';
@@ -174,7 +175,7 @@ setInterval(() => {
   const seq = () => Math.floor(Math.random() * 65536);
   const vals = [];
   if (t) vals.push(frameText({ type: FT.TEAM, id: 0, seq: seq(), no: t.no, kind: t.kind || 0, nav: t.nav || 0, ids: t.ids || [], name: t.name || '' }, base));
-  if (sec && sec.points && sec.points.length >= 3) vals.push(frameText({ type: FT.SECTOR, id: 0, seq: seq(), no: sec.no, team: me.team || 0, points: sec.points }, base));
+  if (sec && sec.points && sec.points.length >= 3) vals.push(frameText({ type: FT.SECTOR, id: 0, seq: seq(), no: sec.no, team: me.team || 0, points: sec.points, cls: sec.cls || 0, cn: sec.cn || 0 }, base));
   if (tk) { const d = tk.due ? new Date(tk.due) : null; vals.push(frameText({ type: FT.TASK, id: 0, seq: tk.seq, no: tk.no, kind: tk.kind || 0, prio: tk.prio || 2, dueH: d ? d.getHours() : null, dueM: d ? d.getMinutes() : null, goal: tk.goal || '' }, base)); }   // zadanie z numerem od dowódcy — „Przyjąłem” na radiu potwierdza właściwą ramkę
   /* radio musi przyjąć każdą ramkę — inaczej (stary firmware, zajęte łącze) spróbujemy znów za 30 s */
   (async () => { for (const v of vals) if (!await setSarVar('sar_frame', v.replace(/^§/, ''))) throw new Error('radio nie przyjęło'); })().catch(() => { secVarKey = ''; secVarRetry = Date.now() + 30e3; });
@@ -357,7 +358,7 @@ const linkTxt = (m) => {
   return [m.gpsSrc ? (m.gpsSrc === 'radio' ? 'GPS radia' : 'GPS tel.') : '', via].filter(Boolean).join(' · ');
 };
 const hopTxt = (n) => (n == null ? '' : n === 1 ? '1 hop' : n + (n < 5 ? ' hopy' : ' hopów'));
-const secName = (no) => 'S-' + String(no).padStart(2, '0');
+const secName = (no) => secLabel(A.sectors.get(no) || { no });
 /* kolory statusów sektora: 0 do przeszukania, 1 do ponownego, 2 przeszukany, 3 nad wodą, 4 dron, 5 zakaz, 6 w trakcie */
 const SEC_VAR = ['--red', '--warn', '--ok', '--blue', '--blue', '--bord2', '--acc'];
 const SEC_CLS = ['bad', 'warn', 'ok', '', '', '', 'acc'];
@@ -2242,7 +2243,8 @@ function driveLine() {
   return `<div class="t13" id="driveInfo" title="Dojazd z remizy ${esc(u.name)} — ${d.src === 'osrm' ? 'trasa drogowa OSRM, bez korków' : 'szacunek: 1,35 × linia prosta (' + nf1(d.line) + ' km), 45 km/h'}">🚒 Z remizy: <b>${nf1(d.km)} km · ~${d.min} min</b> ${d.src === 'osrm' ? 'drogą' : '(szacunek)'} · <a href="${nav}" target="_blank" rel="noopener">trasa</a></div>`;
 }
 wyw.profile = normProfile(wyw.profile); wyw.teren ||= 'gory';
-const myRings = () => rings(wyw.profile, wyw.teren, wyw.own);
+const myRingInfo = () => ringInfo(wyw.profile, wyw.teren, wyw.own, { plec: wyw.plec, transport: wyw.transport });
+const myRings = () => myRingInfo().r;
 /* ---------- planowanie P1 (docs/PLANOWANIE.md): źródło planu, wspólny model, pilność ---------- */
 const agoHM = (ms) => (ms < 3600e3 ? Math.max(1, Math.round(ms / 60e3)) + ' min' : Math.floor(ms / 3600e3) + ' h ' + Math.round((ms % 3600e3) / 60e3) + ' min');
 const planSrc = () => store.get('planSrc', 'mesar');   // domyślnie MeSAR, dopóki nie ma API SARIA (decyzja 13.12.2026)
@@ -2257,7 +2259,7 @@ function planUrg() {
   const q = wyw.lkp || (A.action && { lat: A.action.baseLat, lon: A.action.baseLon }), noon = new Date(); noon.setHours(12, 0, 0, 0); const sun = q ? sunInfo(q.lat, q.lon, noon) : null;   // dzisiejszy zachód (wieczorem: ujemnie = po zachodzie)
   return urgency({ w: wyw, cat: wyw.profile, ...planWx(), sunsetH: sun && sun.set ? ((h) => (h > 12 && new Date().getHours() >= 12 ? -1 : h))((sun.set - Date.now()) / 3600e3) : null, terrain: wyw.teren });
 }
-const curPlan = () => (planEff().src === 'saria' ? SP.plan : mesarPlan({ lkp: wyw.lkp, profile: wyw.profile, terrain: wyw.teren, own: !!parseOwn(wyw.own), rings: myRings(), urg: planUrg(), w: { ...wyw, lkpTime: lkpTime() && new Date(lkpTime()).toISOString() } }));
+const curPlan = () => (planEff().src === 'saria' ? SP.plan : mesarPlan({ lkp: wyw.lkp, profile: wyw.profile, terrain: wyw.teren, own: !!parseOwn(wyw.own), rings: myRings(), ringsSrc: myRingInfo().src, urg: planUrg(), w: { ...wyw, lkpTime: lkpTime() && new Date(lkpTime()).toISOString() } }));
 /* przejęcie planowania przez MeSAR (SARIA z zapasem) i powrót — raz na zmianę, do dziennika */
 function planWatch() {
   const e = planEff(), last = store.get('planEffLast', null);
@@ -2292,11 +2294,11 @@ function scrWywiad() {
       <div class="row" style="align-items:flex-end">${wf('kto', 'Imię lub kryptonim', 'np. Pan Jan').replace('class="field"', 'class="field grow"')}${wf('wiek', 'Wiek', 'np. 78').replace('class="field"', 'class="field" style="width:40%"')}</div>
       ${wf('ubior', 'Ubiór i wygląd', 'kurtka czerwona, czapka, laska')}${wf('zdrowie', 'Zdrowie, leki, ograniczenia', 'np. demencja, cukrzyca')}${wf('tel', 'Telefon zaginionego', 'przekazać Policji (lokalizacja)')}
       <div class="row" style="gap:8px;align-items:flex-end"><div class="field" style="width:30%"><label for="w_plec">Płeć</label><select id="w_plec" data-w="plec"><option value="">—</option><option value="M" ${wyw.plec === 'M' ? 'selected' : ''}>mężczyzna</option><option value="K" ${wyw.plec === 'K' ? 'selected' : ''}>kobieta</option></select></div>
-        <div class="field grow"><label for="w_transport">Środek transportu</label><select id="w_transport" data-w="transport">${['pieszo', 'rower', 'samochód', 'komunikacja', 'inny'].map((t) => `<option ${(wyw.transport || 'pieszo') === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
+        <div class="field grow"><label for="w_transport">Środek transportu</label><select id="w_transport" data-w="transport">${TRANSPORT.map((t) => `<option ${(wyw.transport || 'nie wiadomo') === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
       <div class="field"><div class="t12 muted" style="margin-bottom:4px">Wyposażenie i teren (do oceny pilności)</div><div class="row" style="flex-wrap:wrap;gap:6px">${EQUIP.map(([k, n]) => `<button class="chipsel ${(wyw.wypos || []).includes(k) ? 'on' : ''}" data-wyp="${k}">${n}</button>`).join('')}<button class="chipsel ${wyw.zagrozenia ? 'on' : ''}" data-wzag="1">zagrożenia w terenie (woda, urwiska)</button></div></div>
       ${(() => { const u = planUrg(); return `<div class="ditem" style="flex-direction:column;align-items:stretch;gap:2px"><b class="${{ wysoka: 'bad', średnia: 'warn', niska: 'ok' }[u.level]}">Pilność ${u.level} · ${u.score}/${u.max}</b><span class="t12 muted">${u.reasons.length ? 'Podnosi: ' + esc(u.reasons.join('; ')) : esc(URG_TXT[u.level])} · szczegóły i ręczna korekta: mapa → Plan</span></div>`; })()}
       ${(() => { const g = suggestCat(wyw); return g && g.cat !== wyw.profile ? `<div class="ditem" style="gap:8px;border-color:var(--acc-b)"><span class="t13" style="flex:1">Wywiad wskazuje kategorię <b>${esc(g.label)}</b> (${esc(g.why)})</span><button class="btn small" data-prof="${g.cat}">Przyjmij</button></div>` : ''; })()}
-      <div class="sec" style="margin-top:4px">Kategoria zachowania (statystyki ISRID)</div>
+      <div class="sec" style="margin-top:4px">Kategoria zachowania (statystyki ISRID i Grampian)</div>
       <div class="row" style="flex-wrap:wrap;gap:6px">${PROFILES.map(([k, n]) => `<button class="chipsel ${wyw.profile === k ? 'on' : ''}" data-prof="${k}">${n}</button>`).join('')}</div>
       <div class="sec" style="margin-top:4px">Gdzie szukać · ${esc((PROFILES.find((x) => x[0] === wyw.profile) || [])[1] || '')}</div>
       <ul class="hints">${(HINTS[wyw.profile] || []).map((h) => `<li>${esc(h)}</li>`).join('')}</ul>
@@ -2312,7 +2314,7 @@ function scrWywiad() {
       <div class="rings">${myRings().map((r, i) => `<div><span>${RING_PCT[i]}%</span><b>${kmTxt(r)}</b></div>`).join('')}</div>
       <div class="field"><label for="w_own">Własne promienie, km (25/50/75/95%) — puste = z profilu</label><input id="w_own" data-w="own" value="${esc(wyw.own || '')}" placeholder="np. 0,3 / 0,8 / 1,9 / 8,3" ${planEff().src === 'saria' ? 'disabled' : ''}></div>
       ${wyw.own && !parseOwn(wyw.own) ? '<div class="t12 warn">Wpisz 4 rosnące liczby, np. 0,3 / 0,8 / 1,9 / 8,3</div>' : ''}
-      <div class="t12 muted" title="Odległość w linii prostej od miejsca ostatniego widzenia, w której odnaleziono 25/50/75/95% osób z tej grupy (ISRID, Koester). Wartości orientacyjne — sprawdźcie je z podręcznikiem; kręgi nie zastępują rozpoznania terenu.">Kręgi ISRID (Koester): odległość, w której odnaleziono 25/50/75/95% osób z grupy — orientacyjnie.</div>
+      ${(() => { const ri = myRingInfo(); return `<div class="t12 muted" id="ringSrc" title="Odległość w linii prostej od miejsca ostatniego widzenia, w której odnaleziono 25/50/75/95% osób z tej grupy. Grampian: dane z płcią i środkiem transportu (demencja, depresja); ISRID (Koester): pozostałe kategorie, z terenem. Wartości orientacyjne — kręgi nie zastępują rozpoznania terenu.">Kręgi: <b>${esc(ri.src)}</b> — odległość, w której odnaleziono 25/50/75/95% osób z grupy, orientacyjnie.</div>${ri.note ? `<div class="t12 warn">${esc(ri.note)}</div>` : ''}`; })()}
       <div class="row">${wf('kiedy', 'Kiedy widziany', 'dziś 08:30').replace('class="field"', 'class="field grow"')}${wf('ktoWidzial', 'Kto widział', 'sąsiadka').replace('class="field"', 'class="field grow"')}</div>
       ${wf('kierunek', 'Kierunek / cel wyjścia', 'do lasu na grzyby')}
     </div>
@@ -2326,7 +2328,51 @@ function scrWywiad() {
         ${leftoversBox()}
         <button class="btn acc big" id="startBtn" style="font-size:17px">Utwórz akcję i wyślij do zespołów</button>
         <div class="t12 muted">Demo akcji i pokaz: Ustawienia → Akcja i alarmy.</div>`}
-    </div>${sariaCard()}</div>`;
+    </div>${wywQCard()}${sariaCard()}</div>`;
+}
+/* ---------- wywiad: pytania wg kategorii, ostrzeżenia, miejsca z wywiadu → Cele (14.12.2026) ---------- */
+let wpRes = null;
+function wywQCard() {
+  const qs = wywQuestions(wyw.profile), odp = wyw.odp || {}, a = wywAnswered(wyw.profile, odp), places = wyw.miejsca || [], st = wyw.lkp;
+  const warn = wywWarnings(wyw, wyw.profile);
+  return `<div class="card" style="grid-column:1/-1" id="wywQ"><div class="row between" style="flex-wrap:wrap"><div class="sec">Pytania do wywiadu · ${esc(catLabel(wyw.profile))}</div><span class="t12 muted" id="wqCount">odpowiedzi ${a.n}/${a.of}${a.star ? ` · <b class="warn">★ bez odpowiedzi: ${a.star}</b>` : ''}</span></div>
+    ${warn.map((x) => `<div class="ditem" data-wwarn="${x.k}" style="flex-direction:column;align-items:stretch;gap:2px;border-color:var(${x.k === 'pilne' ? '--sos' : '--warn'})"><b class="${x.k === 'pilne' ? 'bad' : 'warn'}">${esc(x.t)}</b><span class="t13">${esc(x.b)}</span></div>`).join('')}
+    <div class="wq2"><div class="col" style="gap:6px">${qs.map((q) => `<div class="field wq"><label for="wq_${q.id}">${q.star ? '<b class="acc">★</b> ' : ''}${esc(q.t)}</label><input id="wq_${q.id}" data-wq="${q.id}" value="${esc(odp[q.id] || '')}" placeholder="odpowiedź"></div>`).join('')}
+      <div class="t12 muted">Pytania zmieniają się z kategorią zachowania. Odpowiedzi zapisują się same i zostają w akcji (dane osobowe usuwane po jej zamknięciu).</div></div>
+    <div class="col" style="gap:6px"><div class="sec">Miejsca z wywiadu → Cele</div>
+      ${places.map((p) => `<div class="ditem" style="gap:8px"><span class="sq" style="background:#c06bff"></span><span style="flex:1;min-width:0"><b>${esc(placeType(p.typ)[1])}</b>${placeType(p.typ)[2] > 1 ? ' <span class="t12 muted">· waga ×2</span>' : ''}<span class="t12 muted" style="display:block">${esc(p.opis || '')}${p.lat != null ? ' · ' + ll(p.lat, p.lon) + (st ? ' · ' + fmtDist(distM(st, p)) + ' od PLS' : '') : ' · <span class="warn">bez położenia</span>'}</span></span><button class="ibtn" data-wpdel="${p.id}" aria-label="Usuń miejsce">✕</button></div>`).join('') || '<div class="t13 muted">Brak miejsc. Dodaj dom, dawne adresy, pracę, działkę, kościół, groby bliskich, miejsce poprzedniego odnalezienia.</div>'}
+      <div class="row" style="gap:6px;align-items:flex-end;flex-wrap:wrap"><div class="field" style="width:42%"><label for="wpTyp">Rodzaj</label><select id="wpTyp">${PLACE_TYPES.map(([k, n]) => `<option value="${k}" ${wyw.wpTyp === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
+        <div class="field grow"><label for="wpQ">Adres albo współrzędne</label><input id="wpQ" placeholder="np. Lajkonika 7, Bielsko-Biała" autocomplete="off"></div><button class="btn small" id="wpGo">Dodaj</button></div>
+      <div id="wpRes">${wpRes ? wpRes : ''}</div>
+      <div class="t12 muted">Każde miejsce z położeniem jest od razu Celem (mapa → Cele: trasa, punkt dla zespołów) i w planie MeSAR dostaje razem ${Math.round(PLACE_SHARE * 100)}% POA w promieniu 200 m (dom, cel wyjścia i poprzednie odnalezienie podwójnie).</div></div></div></div>`;
+}
+/* miejsca z wywiadu → własne cele (id „wyw:…”), bez ruszania celów dodanych z mapy */
+function wywPlacesSync() {
+  const own = store.get('celeOwn', []).filter((c) => !String(c.id).startsWith('wyw:'));
+  const fromW = (wyw.miejsca || []).filter((p) => p.lat != null).map((p) => ({ id: 'wyw:' + p.id, name: `${placeType(p.typ)[1]}${p.opis ? ': ' + p.opis : ''}`.slice(0, 48), lat: p.lat, lon: p.lon, wyw: true }));
+  store.set('celeOwn', [...own, ...fromW]);
+}
+async function wywPlaceAdd(typ, opis, lat, lon) {
+  wyw.miejsca = [...(wyw.miejsca || []), { id: Date.now().toString(36), typ, opis: String(opis || '').slice(0, 80), lat, lon }];
+  store.set('wywiad', wyw); wywPlacesSync(); wpRes = null; dlog('wywiad', { miejsce: typ });
+  toast(`Dodano: ${placeType(typ)[1]} — także jako Cel`, 2200); render(true);
+}
+async function wywPlaceSearch() {
+  const q = ($('wpQ') || {}).value || '', typ = ($('wpTyp') || {}).value || 'inne'; if (!q.trim()) return;
+  wyw.wpTyp = typ; store.set('wywiad', wyw);
+  const c = parseCoords(q); if (c) return wywPlaceAdd(typ, '', c.lat, c.lon);
+  const box = $('wpRes'); if (box) box.innerHTML = '<div class="t13 muted">Szukam adresu…</div>';
+  const m = wyw.lkp || (map ? { lat: map.getCenter().lat, lon: map.getCenter().lng } : unitBase());
+  const list = await addrSearch(q, { lat: m.lat, lon: m.lon });
+  if (!list.length) { wpRes = `<div class="t13 muted">Nie znalazłem adresu. Możesz <button class="lnk" data-wpnoloc="1">dodać bez położenia</button> albo wpisać współrzędne.</div>`; }
+  else wpRes = addrList(list, 'wpi');
+  if (box) box.innerHTML = wpRes;
+  wywPlaceBind(list, typ, q.trim());
+}
+function wywPlaceBind(list, typ, q) {
+  const box = $('wpRes'); if (!box) return;
+  box.querySelectorAll('[data-wpi]').forEach((b) => (b.onclick = () => { const x = list[+b.dataset.wpi]; wywPlaceAdd(typ, x.label.split(',').slice(0, 2).join(','), x.lat, x.lon); }));
+  box.querySelectorAll('[data-wpnoloc]').forEach((b) => (b.onclick = () => wywPlaceAdd(typ, q, null, null)));
 }
 /* ---------- plan z SARIA (strefy-okręgi, klin, punkty, zadania) ---------- */
 const ZONE_COL = { 25: '--red', 50: '--warn', 75: '--acc', 95: '--blue' };
@@ -3047,20 +3093,22 @@ function secPopup(no, ll, mode = '') {
   const pct = Math.round(coverage(s)), t = A.tasks.get(no), [tst] = taskState(t);
   const jump = (tab, then) => { map.closePopup(); selSector = no; edit = null; if (tab === 'zadania') { taskSel = no; taskDraft = null; } if (dtab !== tab) go(tab); selSector = no; if (tab === 'sektory' || tab === 'zadania') render(true); if (then) setTimeout(then, 60); };
   const sub = mode === 'team' ? `<div class="row" style="flex-wrap:wrap;gap:6px">${[...teamList().map((x) => [x.no, x.name]), [0, 'Nikt']].map(([n, nm]) => `<button class="chipsel ${(s.team || 0) === n ? 'on' : ''}" data-spt="${n}">${esc(nm)}</button>`).join('')}</div>`
+    : mode === 'cls' ? `<div class="row" style="flex-wrap:wrap;gap:6px">${SEC_KIND.map((c, i) => (i ? `<button class="chipsel ${s.cls === i ? 'on' : ''}" data-spc="${i}" title="${esc(SEC_CLS_TXT[i])}">${c} · ${esc(SEC_CLS_TXT[i].split(' (')[0])}</button>` : '')).join('')}</div>`
     : mode === 'st' ? `<div class="row" style="flex-wrap:wrap;gap:6px">${SECTOR_STATUS.map((n, i) => `<button class="chipsel ${s.status === i ? 'on' : ''}" data-sps="${i}"><span class="sq" style="background:${secCol(i)};display:inline-block;margin-right:4px"></span>${n}</button>`).join('')}</div>` : '';
   const html = `<div class="secpop-in"><div class="row between"><b style="font-size:17px">${esc(secName(no))}</b><span class="chip" style="border-color:${secCol(s.status)}">${esc((SECTOR_STATUS[s.status] || '').toLowerCase())}</span></div>
     <div class="spgrid"><span>Powierzchnia</span><b>${areaHa(s.points).toFixed(2)} ha${areaHa(s.points) > SEG_HA * 2 ? ' <span class="bad" title="Wzorzec ok. 40 ha na zespół (4–6 h)">· duży</span>' : ''}</b><span>Zespół</span><b>${s.team ? esc(teamName(s.team)) : 'nie przydzielony'}</b><span>Pokrycie śladem</span><b>${pct}%${s.pct ? ` · raport ${s.pct}%` : ''}</b><span>Zadanie</span><b>${t ? esc((TASK_KIND[t.kind] || '') + ' · ' + tst) : 'brak'}</b>${t && t.due ? `<span>Powrót</span><b>${hhmm(t.due)}</b>` : ''}</div>
-    <div class="grid2" style="gap:6px"><button class="btn small ${mode === 'team' ? 'on' : 'acc'}" data-sp="team">Przydziel zespół</button><button class="btn small" data-sp="task">Zadanie</button><button class="btn small ${mode === 'st' ? 'on' : ''}" data-sp="st">Status ▾</button><button class="btn small" data-sp="edit">Edytuj kształt</button><button class="btn small" data-sp="ns">Podziel</button><button class="btn small" data-sp="merge">Połącz</button><button class="btn small" data-sp="pok">Pokaż pokrycie</button><button class="btn small" data-sp="more">Więcej…</button></div>
+    <div class="grid2" style="gap:6px"><button class="btn small ${mode === 'team' ? 'on' : 'acc'}" data-sp="team">Przydziel zespół</button><button class="btn small" data-sp="task">Zadanie</button><button class="btn small ${mode === 'st' ? 'on' : ''}" data-sp="st">Status ▾</button><button class="btn small" data-sp="edit">Edytuj kształt</button><button class="btn small" data-sp="ns">Podziel</button><button class="btn small" data-sp="merge">Połącz</button><button class="btn small" data-sp="pok">Pokaż pokrycie</button><button class="btn small ${mode === 'cls' ? 'on' : ''}" data-sp="cls">Rodzaj ▾</button><button class="btn small" data-sp="more">Więcej…</button></div>
     ${sub}</div>`;
   const pop = L.popup({ className: 'secpop', maxWidth: 340, minWidth: 280, autoPanPadding: [20, 70] }).setLatLng(ll).setContent(html); map.openPopup(pop);
   const el = pop.getElement(); if (!el) return;
   L.DomEvent.disableClickPropagation(el);
   if (!mode) { secInfoLine(el, ll); const tg = terrTags(secTerrain(s)); if (tg) { const g = el.querySelector('.spgrid'); if (g) g.insertAdjacentHTML('afterend', tg); } }
   const side = (sel) => () => $('side')?.querySelector(sel)?.click();
-  const acts = { team: () => secPopup(no, ll, mode === 'team' ? '' : 'team'), st: () => secPopup(no, ll, mode === 'st' ? '' : 'st'), task: () => jump('zadania'), edit: () => jump('sektory'), merge: () => jump('sektory', () => $('side')?.querySelector('[data-merge]')?.scrollIntoView({ block: 'center' })),
+  const acts = { cls: () => secPopup(no, ll, mode === 'cls' ? '' : 'cls'), team: () => secPopup(no, ll, mode === 'team' ? '' : 'team'), st: () => secPopup(no, ll, mode === 'st' ? '' : 'st'), task: () => jump('zadania'), edit: () => jump('sektory'), merge: () => jump('sektory', () => $('side')?.querySelector('[data-merge]')?.scrollIntoView({ block: 'center' })),
     ns: () => jump('sektory', side('[data-split="ns"]')), pok: () => jump('pokrycie'), more: () => jump('sektory') };
   el.querySelectorAll('[data-sp]').forEach((b) => (b.onclick = () => acts[b.dataset.sp]()));
   el.querySelectorAll('[data-spt]').forEach((b) => (b.onclick = () => act(async () => { const team = +b.dataset.spt; if (team !== (s.team || 0)) await sendSector({ ...s, team }); toast(team ? `${secName(no)} → ${teamName(team)}${A.action ? ' (wysłano)' : ''}` : `${secName(no)} bez zespołu`, 2000); map.closePopup(); render(true); })));
+  el.querySelectorAll('[data-spc]').forEach((b) => (b.onclick = () => act(async () => { const c = +b.dataset.spc; if (c !== s.cls) { const was = secName(no); await sendSector({ ...s, cls: c, cn: 0 }); dlog('sektor', { no, cls: SEC_KIND[c] }); toast(`${was} → ${secName(no)}`, 2000); } map.closePopup(); render(true); })));
   el.querySelectorAll('[data-sps]').forEach((b) => (b.onclick = () => act(async () => { const st = +b.dataset.sps; if (st !== s.status) await sectorStatus(no, st, s.pct || 0); map.closePopup(); render(true); })));
 }
 /* ---------- „co tu jest”: wydzielenie leśne (BDL) i strefy PANSA — klik w pustą mapę albo linia w karcie sektora (8.12.2026, makieta docs/makiety/wydzielenia-pansa) ----------
@@ -3187,16 +3235,17 @@ async function forestSearch(q, res) {
 function newSecSheet() {
   if (!drawPts || drawPts.length < 3) return;
   const pts = drawPts.slice(0, SEC_MAX), no = Math.max(0, ...A.sectors.keys()) + 1;
-  const f = { team: 0, kind: 1, prio: 2, due: null, goal: '' };
+  const f = { team: 0, kind: 1, prio: 2, due: null, goal: '', cls: 1, clsSet: false };
   openSheet('', (el, close) => {
     const box = el.querySelector('.sheetbox'); box.style.maxWidth = '560px';
     const keep = () => { const g = box.querySelector('#nsGoal'); if (g) f.goal = g.value; const d = box.querySelector('#nsDue'); if (d && d.value) { const [h, m] = d.value.split(':').map(Number), x = new Date(); x.setHours(h, m, 0, 0); if (x.getTime() < Date.now() - 3600000) x.setDate(x.getDate() + 1); f.due = x.getTime(); } else if (d) f.due = null; };
     const draw = () => {
       const tn = f.team ? teamName(f.team) : '', e = sectorEst(pts, teamSize(f.team));
-      box.innerHTML = `<div class="row between"><div class="t17">Nowy sektor · ${esc(secName(no))}</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+      box.innerHTML = `<div class="row between"><div class="t17">Nowy sektor · ${esc(secLabel({ no, cls: f.cls, cn: nextClsNo(f.cls) }))}</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
         <div class="t13 muted">${areaHa(pts).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} ha · ${pts.length} narożników${e ? ' · ' + estTxt(e) : ''}</div>
         <div class="sec">Zespół</div><div class="row" style="flex-wrap:wrap;gap:6px">${teamList().map((t) => `<button class="chipsel ${f.team === t.no ? 'on' : ''}" data-nst="${t.no}">${esc(t.name)}</button>`).join('')}<button class="chipsel ${f.team ? '' : 'on'}" data-nst="0">Później</button></div>
         <div class="sec">Rodzaj przeszukania</div><div class="grid2" style="gap:8px">${TASK_KIND.map((n, i) => `<button class="stbtn ${f.kind === i ? 'on' : ''}" style="font-size:13px" data-nsk="${i}">${n}</button>`).join('')}</div>
+        <div class="sec">Rodzaj sektora (w nazwie)</div><div class="row" style="flex-wrap:wrap;gap:6px">${SEC_KIND.map((c, i) => (i ? `<button class="chipsel ${f.cls === i ? 'on' : ''}" data-nsc="${i}" title="${esc(SEC_CLS_TXT[i])}">${c} · ${esc(SEC_CLS_TXT[i].split(' (')[0])}</button>` : '')).join('')}</div>
         <div class="row" style="align-items:flex-end;flex-wrap:wrap;gap:10px">
           <div class="field"><label>Priorytet</label><div class="row" style="gap:6px">${[1, 2, 3].map((p) => `<button class="chipsel ${f.prio === p ? 'on' : ''}" data-nsp="${p}">${PRIO[p]}</button>`).join('')}</div></div>
           <div class="field"><label for="nsDue">Powrót do</label><input id="nsDue" type="time" value="${timeVal(f.due)}" style="width:120px"></div>
@@ -3206,13 +3255,14 @@ function newSecSheet() {
         ${!A.action ? '<div class="t12 muted">Akcja jeszcze nie trwa — sektor i karta zadania zostają jako plan; pójdą radiem po rozpoczęciu akcji.</div>' : ''}`;
       box.querySelector('[data-x]').onclick = close;
       box.querySelectorAll('[data-nst]').forEach((b) => (b.onclick = () => { keep(); f.team = +b.dataset.nst; draw(); }));
-      box.querySelectorAll('[data-nsk]').forEach((b) => (b.onclick = () => { keep(); f.kind = +b.dataset.nsk; draw(); }));
+      box.querySelectorAll('[data-nsk]').forEach((b) => (b.onclick = () => { keep(); f.kind = +b.dataset.nsk; if (!f.clsSet) f.cls = f.kind === 0 || f.kind === 2 ? 2 : 1; draw(); }));   // szybkie / wzdłuż linii → Q
+      box.querySelectorAll('[data-nsc]').forEach((b) => (b.onclick = () => { keep(); f.cls = +b.dataset.nsc; f.clsSet = true; draw(); }));
       box.querySelectorAll('[data-nsp]').forEach((b) => (b.onclick = () => { keep(); f.prio = +b.dataset.nsp; draw(); }));
       box.querySelectorAll('[data-nsd]').forEach((b) => (b.onclick = () => { keep(); f.due = Date.now() + +b.dataset.nsd * 60000; draw(); }));
       const g = box.querySelector('#nsGoal'); g.oninput = () => { const n = bytes(g.value); box.querySelector('#nsGoalN').textContent = n; box.querySelector('#nsGoalN').className = n > 18 ? 'bad' : ''; };
       const save = (send) => act(async () => {
         keep(); drawPts = null;
-        await sendSector({ no, team: f.team, points: pts });
+        await sendSector({ no, team: f.team, points: pts, cls: f.cls });
         const t = { no, kind: f.kind, prio: f.prio, due: f.due, goal: f.goal.trim(), notes: '' };
         if (send && A.action && f.team) await sendTask(t); else saveTaskDraft(t);
         close(); selSector = null; edit = null;
@@ -3811,7 +3861,7 @@ function nearLineFn(lines) {
 function poaCalcModel() {
   const secs = planSecs(); if (!wyw.lkp) throw new Error('Najpierw ustaw ostatnie znane miejsce (Wywiad).'); if (!secs.length) throw new Error('Brak sektorów — zaproponuj albo narysuj sektory.');
   const th = PT.theo && Math.abs(PT.theo.lkp.lat - wyw.lkp.lat) < 1e-6 ? PT.theo : null;
-  const m = poaModel({ lkp: wyw.lkp, R: myRings(), sectors: secs, reach: th ? (p) => inPolyLL(p, th.ring) : null, nearLine: nearLineFn(PT.marks && PT.marks.lines) });
+  const m = poaModel({ lkp: wyw.lkp, R: myRings(), sectors: secs, reach: th ? (p) => inPolyLL(p, th.ring) : null, nearLine: nearLineFn(PT.marks && PT.marks.lines), targets: placeTargets(wyw.miejsca), share: PLACE_SHARE });
   const x = psGet(); x.model = { ...m, at: Date.now(), withTheo: !!th, withMarks: !!PT.marks }; psSet(x); return x.model;
 }
 function poaApprove(P, src, why = '') {
@@ -4073,11 +4123,13 @@ function splitSide(el) {
     const list = splitPrev.map((q) => ({ no: ++no, q }));
     for (const { no: k, q } of list) if (q.type) ty[k] = q.type;
     store.set('secTypes', ty);   // powody sektorów (planowanie P2) zapisane przed wysyłką radiem, która trwa
-    for (const { no: k, q } of list) await sendSector({ no: k, team: 0, points: q.points });
+    for (const { no: k, q } of list) await sendSector({ no: k, team: 0, points: q.points, cls: TYPE_CLS[q.type] || 1 });
     toast(`Utworzono ${n} sektorów`, 2500); areaPts = null; splitPrev = null; render(true);
   });
 }
 
+/* powód sektora (planowanie P2) → rodzaj w nazwie: drogi i cel = szybki (Q), woda = W, rdzeń i teren = obszarowy (A) */
+const TYPE_CLS = { rdzen: 1, teren: 1, droga: 2, cel: 2, woda: 5 };
 /* ---------- alarmy z modelu terenu: zbliżanie do zagrożenia, przekroczony czas pracy (co 20 s) ---------- */
 let terTickBusy = false;
 async function terTick() {
@@ -4151,7 +4203,7 @@ function celeSide(el) {
     ${osmL.length ? osmL.map(({ o, d }) => `<button class="ditem ${c && c.id === 'osm' + o.id ? 'on' : ''}" data-celosm="${o.id}" style="text-align:left;width:100%"><span class="sq" style="background:${(catOf(o.cat) || [])[4] || '#9aa0a6'}"></span><span style="flex:1;min-width:0"><b>${esc(osmTitle(o))}</b><span class="t12 muted" style="display:block">${esc((catOf(o.cat) || [])[1] || '')} · ${fmtDist(d)} od startu</span></span></button>`).join('') : `<div class="t13 muted">${OS.busy ? 'Pobieram obiekty…' : 'Brak pobranych obiektów w zasięgu.'}</div>`}
     <button class="btn small" id="celOsmGet" ${OS.busy || !st ? 'disabled' : ''}>Pobierz miejsca pod profil osoby</button>
     <div class="t12 muted">Lista jest ułożona wg odległości od startu — to nie jest ranking. Miejsca z OSM nie mają wagi SARIA.</div>
-    ${own.length ? `<div class="sec">Własne cele</div>${own.map((x) => `<button class="ditem ${c && c.id === x.id ? 'on' : ''}" data-celown="${x.id}" style="text-align:left;width:100%"><span class="sq" style="background:#c06bff"></span><b style="flex:1">${esc(x.name)}</b>${celPtOf(x.id) != null ? '<span class="t12 ok" title="Wysłany zespołom jako punkt">u zespołów</span>' : ''}${st ? `<span class="t12 muted">${fmtDist(distM(st, x))}</span>` : ''}</button>`).join('')}` : ''}`;
+    ${own.length ? `${own.some((x) => x.wyw) ? '<div class="sec">Z wywiadu i własne</div>' : '<div class="sec">Własne cele</div>'}${own.map((x) => `<button class="ditem ${c && c.id === x.id ? 'on' : ''}" data-celown="${x.id}" style="text-align:left;width:100%"><span class="sq" style="background:#c06bff"></span><b style="flex:1">${esc(x.name)}</b>${x.wyw ? '<span class="t12 muted">wywiad</span>' : ''}${celPtOf(x.id) != null ? '<span class="t12 ok" title="Wysłany zespołom jako punkt">u zespołów</span>' : ''}${st ? `<span class="t12 muted">${fmtDist(distM(st, x))}</span>` : ''}</button>`).join('')}` : ''}`;
   const q = (s2) => el.querySelector(s2), all = (s2, f) => el.querySelectorAll(s2).forEach(f);
   all('[data-celsaria]', (b) => (b.onclick = () => { const x = cele.find((y) => y.id === b.dataset.celsaria); pickCel({ type: 'saria', id: x.id, name: x.label || x.task_id, lat: x.lat, lon: x.lon, taskId: x.task_id }); if (map) map.panTo([x.lat, x.lon]); }));
   all('[data-celpost]', (b) => (b.onclick = () => { const x = posts.find((y) => y.id === b.dataset.celpost); pickCel({ type: 'post', id: x.id, name: `Blokada ${x.post_id}`, lat: x.lat, lon: x.lon, post: x }); if (map) map.panTo([x.lat, x.lon]); }));
@@ -4172,7 +4224,9 @@ function celeSide(el) {
   if (q('#celDel')) q('#celDel').onclick = () => act(async () => {
     const no = celPtOf(c.id);
     if (no != null && await askConfirm(`Usunąć też punkt „${(A.points.get(no) || {}).name || ''}” u zespołów?`, { sub: 'Ten cel został wysłany zespołom jako punkt. „Zostaw punkt” usuwa tylko cel z panelu — punkt zostaje na mapach zespołów.', ok: 'Usuń też punkt', cancel: 'Zostaw punkt', danger: true })) { await removePoint(no); }
-    celUnlinkPt(no); store.set('celeOwn', own.filter((y) => y.id !== c.id)); celSel = null; celRoute = null; updateMap(); renderSide();
+    celUnlinkPt(no); store.set('celeOwn', own.filter((y) => y.id !== c.id));
+    if (String(c.id).startsWith('wyw:')) { wyw.miejsca = (wyw.miejsca || []).filter((p) => 'wyw:' + p.id !== c.id); store.set('wywiad', wyw); }
+    celSel = null; celRoute = null; updateMap(); renderSide();
   });
   all('[data-celrep]', (b) => (b.onclick = () => act(async () => {
     const k = b.dataset.celrep, stamp = Date.now().toString(36), team = tname() || 'MeSAR';
@@ -4228,7 +4282,7 @@ function lineSide(el) {
   el.querySelector('#lineGo').onclick = () => act(async () => {
     if (!await askConfirm(A.action ? `Utworzyć ${polys.length} sektorów wzdłuż linii i wysłać je radiem?` : `Utworzyć ${polys.length} sektorów wzdłuż linii? Akcja jeszcze nie trwa — pójdą radiem po jej rozpoczęciu.`)) return;
     let no = Math.max(0, ...A.sectors.keys());
-    for (const q of polys) { no++; await sendSector({ no, team: 0, points: q }); }
+    for (const q of polys) { no++; await sendSector({ no, team: 0, points: q, cls: 2 }); }   // szybkie zadania wzdłuż linii → Q
     linePts = null; toast(A.action ? `Utworzono ${polys.length} sektorów` : `Utworzono ${polys.length} sektorów — pójdą radiem po rozpoczęciu akcji`, 3000); render(true);
   });
 }
@@ -5169,7 +5223,7 @@ async function stopShowUI() {
   updTransport(); $('showBar')?.remove(); toast('Pokaz zakończony', 2500); render(true);
 }
 /* wywiad po zakończeniu akcji: dane osoby i nazwa akcji usunięte, profil zostaje */
-function clearWyw() { for (const k of Object.keys(wyw)) if (k !== 'profile') delete wyw[k]; store.set('wywiad', wyw); }
+function clearWyw() { for (const k of Object.keys(wyw)) if (k !== 'profile') delete wyw[k]; store.set('wywiad', wyw); wywPlacesSync(); }
 /* pasek prowadzącego: czas, co się teraz dzieje, co za chwilę */
 function showBarTick() {
   if (!show.on) { $('showBar')?.remove(); return; }
@@ -5694,6 +5748,16 @@ function bind() {
   // po wyjściu z całego ekranu: środek na wybrany punkt; bez punktu — na wóz (pozycja dowódcy albo przekaźnika wozu), a bez GPS wozu — na remizę
   if ($('lkpFull')) $('lkpFull').onclick = () => { lkpFull = !lkpFull; $('lkpBox').classList.toggle('full', lkpFull); $('lkpFull').textContent = lkpFull ? 'Gotowe' : 'Cały ekran'; if (map) { const c = lkpFull ? map.getCenter() : lkpCenter(); setTimeout(() => { map.invalidateSize(); map.setView(c, map.getZoom(), { animate: false }); }, 50); } };
   if ($('lkpDel')) $('lkpDel').onclick = () => { wyw.lkp = null; store.set('wywiad', wyw); drawLkp.fit = false; toast('Usunięto ostatnie znane miejsce', 2000); render(true); };
+  app.querySelectorAll('[data-wq]').forEach((i) => (i.oninput = () => { wyw.odp = { ...(wyw.odp || {}), [i.dataset.wq]: i.value }; store.set('wywiad', wyw); const a = wywAnswered(wyw.profile, wyw.odp), c = $('wqCount'); if (c) c.innerHTML = `odpowiedzi ${a.n}/${a.of}${a.star ? ` · <b class="warn">★ bez odpowiedzi: ${a.star}</b>` : ''}`; }));
+  app.querySelectorAll('[data-wq]').forEach((i) => (i.onchange = () => { if (i.dataset.wq === 'smierc') render(true); }));
+  if ($('wpGo')) { $('wpGo').onclick = () => act(wywPlaceSearch); $('wpQ').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); act(wywPlaceSearch); } }; }
+  if ($('wpTyp')) $('wpTyp').onchange = () => { wyw.wpTyp = $('wpTyp').value; store.set('wywiad', wyw); };
+  app.querySelectorAll('[data-wpdel]').forEach((b) => (b.onclick = () => act(async () => {
+    const id = b.dataset.wpdel, no = celPtOf('wyw:' + id);
+    if (no != null && await askConfirm(`Usunąć też punkt „${(A.points.get(no) || {}).name || ''}” u zespołów?`, { sub: 'To miejsce zostało wysłane zespołom jako punkt.', ok: 'Usuń też punkt', cancel: 'Zostaw punkt', danger: true })) await removePoint(no);
+    if (no != null) celUnlinkPt(no);
+    wyw.miejsca = (wyw.miejsca || []).filter((p) => p.id !== id); store.set('wywiad', wyw); wywPlacesSync(); if (celSel && celSel.id === 'wyw:' + id) celSel = null; render(true);
+  })));
   if ($('lkpGo')) { $('lkpGo').onclick = () => lkpSearch(); $('lkpQ').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); lkpSearch(); } }; }
   app.querySelectorAll('[data-teren]').forEach((b) => (b.onclick = () => { wyw.teren = b.dataset.teren; store.set('wywiad', wyw); render(true); }));
   app.querySelectorAll('[data-wyp]').forEach((b) => (b.onclick = () => { const s = new Set(wyw.wypos || []); s.has(b.dataset.wyp) ? s.delete(b.dataset.wyp) : s.add(b.dataset.wyp); wyw.wypos = [...s]; store.set('wywiad', wyw); render(true); }));
@@ -6045,7 +6109,7 @@ if (window.MESAR_TOUR) {
       await archiveNow({ ended: true, isDemo: demo.full, lkp: wyw.lkp, coverage }).catch(() => {});   // ten sam klucz co zapis co 2 min (jedna pozycja w archiwum)
       await endAction().catch(() => {});
       if (guestsOn()) await closeGuests().catch(() => {});
-      for (const k of Object.keys(wyw)) if (k !== 'profile') delete wyw[k]; store.set('wywiad', wyw);
+      for (const k of Object.keys(wyw)) if (k !== 'profile') delete wyw[k]; store.set('wywiad', wyw); wywPlacesSync();
       akList = null; render(true);
     },
   };

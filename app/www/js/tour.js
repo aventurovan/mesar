@@ -31,10 +31,10 @@ export const LAKE = [[-130, 15], [-60, -40], [20, -110], [70, -160], [60, -215],
   [-275, -590], [-300, -530], [-320, -470], [-365, -410], [-340, -350], [-342, -260], [-325, -190], [-290, -140], [-245, -90], [-195, -40], [-150, 10]];
 /* sektory wielokątami po brzegu jeziora, potoku i grzbietach (5–8 narożników) */
 const SEC = {
-  1: [[-140, 100], [-200, 420], [-480, 720], [-1000, 650], [-1050, 250], [-420, 0]],                          // S-01 ALFA — las pod Palenicą
-  2: [[-430, -20], [-1050, 200], [-1180, -500], [-1000, -1250], [-560, -1250], [-440, -420]],                 // S-02 BRAVO — stoki Jaworzyny
-  3: [[-160, -640], [60, -760], [40, -1150], [-150, -1380], [-480, -1300], [-340, -650]],                     // S-03 K9 — potok powyżej jeziora
-  4: [[-150, 60], [110, -110], [90, -330], [-120, -470], [-160, -640], [-340, -650], [-420, -400], [-380, -120]], // S-04 dron — jezioro i brzegi
+  1: [[-140, 100], [-200, 420], [-480, 720], [-1000, 650], [-1050, 250], [-420, 0]],                          // A-01 ALFA — las pod Palenicą
+  2: [[-430, -20], [-1050, 200], [-1180, -500], [-1000, -1250], [-560, -1250], [-440, -420]],                 // A-02 BRAVO — stoki Jaworzyny
+  3: [[-160, -640], [60, -760], [40, -1150], [-150, -1380], [-480, -1300], [-340, -650]],                     // P-01 K9 — potok powyżej jeziora
+  4: [[-150, 60], [110, -110], [90, -330], [-120, -470], [-160, -640], [-340, -650], [-420, -400], [-380, -120]], // DRON-01 dron — jezioro i brzegi
 };
 /* pasy przeszukania w wielokącie: linie co gap (N — z południa na północ, W — z zachodu na wschód), przycięte do granic sektora */
 function lawnPoly(poly, dir, gap, off = 0) {
@@ -55,6 +55,8 @@ function lawnPoly(poly, dir, gap, off = 0) {
   }
   return out;
 }
+/* nazwy sektorów z rodzajem (14.12.2026): [etykieta, rodzaj, numer w rodzaju] */
+const TL = { 1: ['A-01', 1, 1], 2: ['A-02', 1, 2], 3: ['P-01', 4, 1], 4: ['DRON-01', 3, 1] };
 const TEAMS = [
   { no: 1, name: 'ALFA', kind: 8, ids: [11, 12, 13], sec: 1 },
   { no: 2, name: 'BRAVO', kind: 7, ids: [14, 15], sec: 2 },
@@ -223,13 +225,13 @@ function phone(mode, opt = {}) {
       ? `<div class="card" style="padding:0;overflow:hidden"><svg viewBox="0 0 260 150" width="100%" style="display:block;background:#2b3a22">
           <rect y="100" width="260" height="50" fill="#3c2f1f"/><path d="M0 110 Q60 95 130 112 T260 104 V150 H0Z" fill="#4a3a27"/>
           <g transform="translate(118 92)"><ellipse cx="0" cy="18" rx="34" ry="8" fill="#000" opacity=".35"/><path d="M-30 14 Q-28 -16 0 -18 Q28 -16 30 14 Z" fill="#c9b48a"/><path d="M-38 14 H38 Q36 22 0 22 Q-36 22 -38 14Z" fill="#b39f76"/><path d="M-22 -4 H22" stroke="#9c875f" stroke-width="3"/></g>
-          <text x="8" y="16" fill="#fff" font-size="10" font-weight="700">15:21 · S-03</text></svg>
+          <text x="8" y="16" fill="#fff" font-size="10" font-weight="700">15:21 · P-01</text></svg>
           <div style="padding:8px 10px;font-weight:700">Beżowa czapka przy potoku</div></div>
         <div class="${opt.sent ? 'btng' : 'btnp'}" id="phSend">${opt.sent ? '✓ Wysłano: znalezisko ze zdjęciem' : 'Wyślij znalezisko'}</div>`
       : mode === 'found'
         ? `<div class="btng" style="text-align:left">✓ Wysłano: ODNALEZIONY<div style="font-weight:600;font-size:12px;margin-top:3px">osoba przytomna, wychłodzona · pozycja dołączona</div></div>
           <div class="card">Żbik (ALFA) idzie do was · <b>${opt.eta || 'ok. 9 min'}</b></div><div class="card">Dowódca: <b style="color:#ffd400">„Zostańcie na miejscu”</b></div>`
-        : `<div class="card">${opt.task || (team ? `Zespół <b>${team.name}</b> · sektor <b>S-0${team.sec}</b>` : 'Zatwierdzono — czekam na przydział')}</div>
+        : `<div class="card">${opt.task || (team ? `Zespół <b>${team.name}</b> · sektor <b>${TL[team.sec][0]}</b>` : 'Zatwierdzono — czekam na przydział')}</div>
           <div class="row2"><span>Meldunek</span><span>Znalezisko</span><span class="sos">SOS</span></div>`;
     scr.innerHTML = head + `<div class="pm"></div><div class="pb">${body}</div>`;
     if (keep) { phoneMap.remove(); phoneMap = null; }
@@ -286,7 +288,7 @@ function place(x) {
   if (!l || Math.hypot((l[0] - x.lat) * 111320, (l[1] - x.lon) * 72000) > 12) x.trail.push([x.lat, x.lon]);
 }
 /* dron DJI (Dock 3 + Matrice 4TD) przez serwer bazy — w demo pełna telemetria: kamera, gimbal, bateria */
-const DOCK = [30, 50], HEAT = [-360, -250];   // dok przy bazie; punkt ciepła na zachodnim brzegu jeziora (S-04)
+const DOCK = [30, 50], HEAT = [-360, -250];   // dok przy bazie; punkt ciepła na zachodnim brzegu jeziora (DRON-01)
 let dji = null;
 function djiTick(dt) {
   if (!dji.hold && dji.leg < dji.path.length) {
@@ -358,7 +360,7 @@ async function drawSector(no, team) {
     const p = project(e, n); if (!p) break;
     await moveTo(p, 380); ripple(); done.push(`${p.x},${p.y}`); pl.setAttribute('points', done.join(' '));
   }
-  await sendSector({ no, team, points: pts.map(([e, n]) => ll(e, n)) }).catch((e) => console.warn(e));
+  await sendSector({ no, team, points: pts.map(([e, n]) => ll(e, n)), cls: TL[no] ? TL[no][1] : 1, cn: TL[no] ? TL[no][2] : 0 }).catch((e) => console.warn(e));
   sv.remove();
 }
 
@@ -481,7 +483,7 @@ async function run() {
   for (let i = 0; i < 3; i++) { await click('[data-appr]', 450); await sleep(250); }
   for (const [id] of PEOPLE) A.approved.set(id, { tag: 2000 + id, code: 0, ts: Date.now() }), A.pending.delete(id);
   for (const t of TEAMS) await saveTeam({ no: t.no, name: t.name, kind: t.kind, unit: 'GPR', ids: t.ids, nav: t.ids[0] }).catch(() => {});
-  for (const t of TEAMS) await sendSector({ no: t.sec, team: t.no, points: SEC[t.sec].map(([e, n]) => ll(e, n)) }).catch(() => {});
+  for (const t of TEAMS) await sendSector({ no: t.sec, team: t.no, points: SEC[t.sec].map(([e, n]) => ll(e, n)), cls: TL[t.sec][1], cn: TL[t.sec][2] }).catch(() => {});
   api.ext(''); phone('map'); await sleep(400); await moveTo('table, .tbl', 700);
   await until(177);
   cap(7, 'Goście przez kod QR', 'Policja czy sąsiednia OSP nie muszą mieć aplikacji: skanują kod QR, podają imię, telefon i jednostkę, a dowódca zatwierdza. Widzą tylko swój sektor i zadanie, mają SOS i meldunki.');
@@ -496,13 +498,13 @@ async function run() {
 
   // 3:09 Zadania
   await nav('zadania');
-  cap(8, 'Zadania', 'Każdy sektor dostaje zadanie z godziną powrotu: ALFA przeczesuje las pod Palenicą, pies tropiący idzie wzdłuż potoku powyżej jeziora, a dron oblatuje jezioro (sektor S-04). Zespoły potwierdzają odbiór radiem.');
+  cap(8, 'Zadania', 'Każdy sektor dostaje zadanie z godziną powrotu: ALFA przeczesuje las pod Palenicą, pies tropiący idzie wzdłuż potoku powyżej jeziora, a dron oblatuje jezioro (sektor DRON-01). Zespoły potwierdzają odbiór radiem.');
   const due = new Date(Date.now() + 90 * 60e3);
   const goals = { 1: 'las pod Palenicą', 2: 'stoki Jaworzyny', 3: 'wzdłuż potoku' };   // cel idzie radiem: do 18 bajtów
   for (const no of [1, 2, 3]) { await sendTask({ no, kind: no === 3 ? 2 : no === 1 ? 1 : 0, prio: no === 3 ? 1 : 2, due: +due, goal: goals[no] }).catch((e) => console.warn('[demo] zadanie', e)); await sleep(500); }
   for (const x of sims) x.go = true;
   for (const x of sims) say(x.id, REPORT.ST_SEARCHING);
-  phone('map', { task: `<b>ALFA · S-01</b> — tyraliera: las pod Palenicą · powrót ${String(due.getHours()).padStart(2, '0')}:${String(due.getMinutes()).padStart(2, '0')}` });
+  phone('map', { task: `<b>ALFA · A-01</b> — tyraliera: las pod Palenicą · powrót ${String(due.getHours()).padStart(2, '0')}:${String(due.getMinutes()).padStart(2, '0')}` });
   await moveTo('.card', 700); await until(199);
 
   // 3:19 Ekran sztabu
@@ -556,12 +558,12 @@ async function run() {
   cap(10, 'Czat — przez internet', 'Dłuższe rozmowy idą czatem przez internet i nie zajmują radia: do wszystkich, do zespołu albo do jednego ratownika. Bez zasięgu wiadomość czeka i wychodzi sama.');
   await click('header [data-chat], [data-chat]', 700); await sleep(700);
   await click('#chatPanel [data-conv="t1"]', 500);
-  await type('#chatIn', 'ALFA: sprawdźcie ambonę przy granicy S-01 i S-02', 22); await click('#chatSend', 400);
+  await type('#chatIn', 'ALFA: sprawdźcie ambonę przy granicy A-01 i A-02', 22); await click('#chatSend', 400);
   markChatSent();
   await sleep(1800);
   net.emit('chat', { k: 'ch', id: 'demo' + Date.now().toString(36), a: A.action.id, f: 11, to: 't1', x: 'Ambona pusta, idziemy dalej grzbietem', ts: Date.now() });
   await sleep(1200);
-  net.emit('chat', { k: 'ch', id: 'demo' + (Date.now() + 1).toString(36), a: A.action.id, f: 14, to: 'cmd', x: 'S-02 prawie skończony, 20 min do końca', ts: Date.now() });
+  net.emit('chat', { k: 'ch', id: 'demo' + (Date.now() + 1).toString(36), a: A.action.id, f: 14, to: 'cmd', x: 'A-02 prawie skończony, 20 min do końca', ts: Date.now() });
   await sleep(900); await click('#chatPanel [data-conv="r14"]', 500); await sleep(1800); await click('#chatPanel [data-chatx]', 500);
   await until(290);
 
@@ -597,7 +599,7 @@ async function run() {
   await until(316);
   SHIFT = 26;
 
-  // 4:50 Alarmy: apel, brak kontaktu, SOS, raport z sektora, S-01 do ponownego
+  // 4:50 Alarmy: apel, brak kontaktu, SOS, raport z sektora, A-01 do ponownego
   cap(12, 'Apel', 'Apel jednym przyciskiem: każde radio samo odsyła pozycję i stan baterii. Dowódca od razu widzi, kto odpowiedział, a kogo brakuje.');
   const sok = sims.find((x) => x.id === 15); sok.silent = true;
   await click('#apelBtn', 700); await sleep(3000); await moveTo('#app .card', 800);
@@ -621,9 +623,9 @@ async function run() {
   inject({ type: T.DEBRIEF, id: 14, no: 2, pct: 92, cond: 0, clues: 0, text: 'stoki OK' });
   await sleep(1200); await click('.rail [data-go="sektory"]', 600);
   await until(329);
-  // S-01: ALFA osłabiona (Borsuk i Ryś schodzą) — sektor do ponownego przeszukania przejmuje BRAVO
+  // A-01: ALFA osłabiona (Borsuk i Ryś schodzą) — sektor do ponownego przeszukania przejmuje BRAVO
   await click('.rail [data-go="mapa"]', 600); await sleep(400);
-  cap(12, 'S-01 do ponownego przeszukania', 'ALFA straciła dwie osoby (Borsuk i Ryś schodzą), a pokrycie S-01 jest słabe. Dowódca przekazuje S-01 zespołowi BRAVO, który skończył S-02, ustawia „do ponownego” i wysyła nowe zadanie: gęściej, wzdłuż ścieżek.');
+  cap(12, 'A-01 do ponownego przeszukania', 'ALFA straciła dwie osoby (Borsuk i Ryś schodzą), a pokrycie A-01 jest słabe. Dowódca przekazuje A-01 zespołowi BRAVO, który skończył A-02, ustawia „do ponownego” i wysyła nowe zadanie: gęściej, wzdłuż ścieżek.');
   { const c = SEC[1].reduce((a, [e, n]) => [a[0] + e / SEC[1].length, a[1] + n / SEC[1].length], [0, 0]), p = ll(c[0], c[1]); const m3 = api.map();
     if (m3) { if (m3.gl) m3.gl.easeTo({ center: [p.lon, p.lat], zoom: 14.3, duration: 1000 / X }); else m3.setView([p.lat, p.lon], 15); }
     await sleep(1300); const sp = project(c[0], c[1]); if (sp) { await moveTo(sp, 700); ripple(); } }

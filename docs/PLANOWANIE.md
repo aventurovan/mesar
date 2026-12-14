@@ -217,3 +217,12 @@ Wnioski (próba mała — 4 prawdziwe akcje, bez przestawiania tabel na ślepo):
 - A1: osoba była w domu — SARIA ma automatyczny cel „dom” (sektor zero) z wywiadu. → propozycja: adresy z Wywiadu (dom, praca, ostatnie zakupy, poprzednie odnalezienie) jako automatyczne Cele z wysokim POA.
 - A4: depresja nie ma w MeSAR osobnej kategorii (trafia do „kryzys”, mniejsze pierścienie); odnalezienie 8,8 km w zabudowie po 6,4 h — prawdopodobnie transport. → propozycja: kategoria „depresja” i ostrzeżenie, gdy transport nieznany.
 - Zapisane akcje SARIA nie zawierają sektorów z POA/POD ani wyników zadań (status „todo”, POD 0) — porównania sektorów i POD nie da się zrobić na archiwum; tylko na ćwiczeniu prowadzonym równolegle w obu systemach.
+
+Wprowadzone po porównaniu (14.12.2026, decyzja Pawła „zrób wszystkie 1–6”):
+1. Pierścienie Grampian z płcią i transportem dla demencji i depresji (`isrid.js ringInfo`); na akcjach z tabeli: A5 (mężczyzna) w pierścieniu 50% zamiast 75%, A3 (kobieta) bez zmian.
+2. Miejsca z wywiadu → Cele i 20% POA w kołach 200 m (`poaModel targets`); A1 (odnaleziona w domu) trafia w cel „dom”.
+3. Kategoria Depresja (Grampian; ISRID jak „kryzys”, gdy brak danych).
+4. Nazwy sektorów z rodzajem A/Q/DRON/P/W.
+5. Pytania do wywiadu wg kategorii.
+6. Ostrzeżenie o ryzyku samobójstwa przy demencji po 65. roku życia i przy depresji.
+Szerokości przeszukania (`SWEEP_W`) bez zmian. Do sprawdzenia na kolejnych akcjach: udział 20% dla miejsc z wywiadu i promień 200 m.

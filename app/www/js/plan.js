@@ -22,7 +22,7 @@ export function effSrc(src, sa, now = Date.now()) {
 }
 
 /* ---------- wspólny model planu (jak kontrakt SARIA↔MeSAR) ---------- */
-export function mesarPlan({ lkp, profile, terrain, own, rings, urg, w = {}, version = 1, now = Date.now() }) {
+export function mesarPlan({ lkp, profile, terrain, own, rings, ringsSrc = '', urg, w = {}, version = 1, now = Date.now() }) {
   const features = [];
   if (lkp) {
     features.push({ type: 'Feature', id: 'pls', geometry: { type: 'Point', coordinates: [lkp.lon, lkp.lat] }, properties: { kind: 'pls', last_seen_at: w.lkpTime || null } });
@@ -32,7 +32,7 @@ export function mesarPlan({ lkp, profile, terrain, own, rings, urg, w = {}, vers
   return {
     type: 'FeatureCollection', source: 'mesar', plan_version: version, generated_at: new Date(now).toISOString(), features,
     mesar: { profile: { category: profile, label: catLabel(profile), age: num(w.wiek), sex: w.plec || null, transport: w.transport || 'pieszo', terrain },
-      rings_source: own ? 'własne promienie jednostki' : `ISRID (Koester), teren ${terrain === 'plaski' ? 'płaski' : 'górzysty'}`, urgency: urg || null },
+      rings_source: ringsSrc || (own ? 'własne promienie jednostki' : `ISRID (Koester), teren ${terrain === 'plaski' ? 'płaski' : 'górzysty'}`), urgency: urg || null },
   };
 }
 /* strefy z dowolnego planu (MeSAR albo SARIA) w jednym kształcie */
@@ -48,7 +48,8 @@ export function suggestCat(w) {
   const hit = (re, txt, cat, msg) => (re.test(txt) ? (why.push(msg), cat) : null);
   let c = hit(/demencj|alzheim|otępien|zaburzenia pamięci/, z, 'demencja', '„demencja” w zdrowiu')
     || hit(/autyzm|autysty|spektrum/, z, 'autyzm', '„autyzm” w zdrowiu')
-    || hit(/depres|samobój|kryzys|myśli rezygnac|list pożegn/, z + ' ' + k, 'kryzys', 'oznaki kryzysu psychicznego')
+    || hit(/samobój|kryzys|myśli rezygnac|list pożegn|zamiar odebr/, z + ' ' + k, 'kryzys', 'oznaki kryzysu, ryzyko samobójstwa')
+    || hit(/depres/, z, 'depresja', '„depresja” w zdrowiu')
     || hit(/schizofr|psychoz|choroba psych|dwubieg/, z, 'psych', 'choroba psychiczna w zdrowiu');
   if (!c && age != null && age < 16) {
     c = age <= 3 ? 'dziecko13' : age <= 6 ? 'dziecko46' : age <= 9 ? 'dziecko79' : age <= 12 ? 'dziecko1012' : 'mlodziez';
@@ -66,7 +67,7 @@ export const URG_F = [
   ['pora', 'Pora dnia'], ['wypos', 'Wyposażenie'], ['teren', 'Teren i zagrożenia'],
 ];
 export const EQUIP = [['tel', 'telefon'], ['ciepl', 'ciepłe ubranie'], ['lat', 'latarka'], ['jedz', 'jedzenie / picie']];
-const VULN = new Set(['demencja', 'dziecko13', 'dziecko46', 'dziecko79', 'autyzm', 'kryzys', 'psych']);
+const VULN = new Set(['demencja', 'dziecko13', 'dziecko46', 'dziecko79', 'autyzm', 'kryzys', 'depresja', 'psych']);
 /* inp: { w, cat, tempC, rain, sunsetH (godziny do zachodu, < 0 = po zachodzie), terrain } */
 export function urgency(inp) {
   const w = inp.w || {}, age = num(w.wiek), z = String(w.zdrowie || '').trim(), eq = new Set(w.wypos || []), ov = w.urgOv || {};
@@ -90,7 +91,7 @@ export const URG_TXT = { wysoka: 'Pilność wysoka — działanie natychmiast, t
 /* ---------- etap P2: obszar teoretyczny i typowane sektory ---------- */
 /* mnożnik prędkości marszu względem dorosłego ratownika (model terenu: tempo z rodzaju terenu i nachylenia, Tobler)
  * i część czasu od zaginięcia spędzona w ruchu — założenia planistyczne, widoczne w panelu */
-export const SPEED_K = { demencja: 0.55, dziecko13: 0.35, dziecko46: 0.5, dziecko79: 0.65, dziecko1012: 0.8, mlodziez: 0.95, grzybiarz: 0.8, turysta: 1.0, mysliwy: 1.0, kryzys: 0.85, psych: 0.8, autyzm: 0.75, inny: 0.85 };
+export const SPEED_K = { demencja: 0.55, dziecko13: 0.35, dziecko46: 0.5, dziecko79: 0.65, dziecko1012: 0.8, mlodziez: 0.95, grzybiarz: 0.8, turysta: 1.0, mysliwy: 1.0, kryzys: 0.85, depresja: 0.85, psych: 0.8, autyzm: 0.75, inny: 0.85 };
 export const MOVE_FRAC = 0.5, MOVE_MAX_H = 8;
 export function theoMove(elapsedMin, cat) {
   if (!(elapsedMin > 0)) return null;
@@ -132,7 +133,7 @@ export function secType(poly, { lkp, lines = [], cele = [], ha = null } = {}) {
  * w pierścieniu równo na powierzchnię, z wagami terenu: poza zasięgiem teoretycznym ×0,3, blisko dróg, ścieżek i cieków ×1,5
  * (wyznaczniki — zaginieni idą wzdłuż linii i przy nich się zatrzymują). Sektor = suma punktów siatki w środku.
  * pts: lista punktów {lat, lon} siatki; sectors: [{no, points}]; R: [r25, r50, r75, r95] m; opt: { reach(p) → bool|null, nearLine(p) → bool } */
-export function poaModel({ lkp, R, sectors, step = 0, reach = null, nearLine = null }) {
+export function poaModel({ lkp, R, sectors, step = 0, reach = null, nearLine = null, targets = [], share = 0.2 }) {
   if (!lkp || !R || R.length < 4 || !sectors.length) return null;
   const k = Math.cos(lkp.lat * Math.PI / 180), rOut = R[3];
   const st = step || Math.max(15, rOut / 120);   // ~ 45 tys. punktów w kole 95%
@@ -149,6 +150,17 @@ export function poaModel({ lkp, R, sectors, step = 0, reach = null, nearLine = n
   for (const [p, a, w] of pts) {
     const v = (0.25 * w) / (mass[a] || 1);
     for (let i = 0; i < sectors.length; i++) { const b = bb[i]; if (p.lat < b[0] || p.lat > b[1] || p.lon < b[2] || p.lon > b[3]) continue; if (inPoly(p, sectors[i].points)) { poa[sectors[i].no] += v; break; } }   // sektory się nie nakładają
+  }
+  /* miejsca z wywiadu (14.12.2026): część masy `share` w kołach r wokół miejsc, wg wag; reszta pierścieni skalowana do (1 − share) */
+  const tg = (targets || []).filter((t) => t && t.lat != null), tw = tg.reduce((a, t) => a + (t.w || 1), 0);
+  if (tg.length && tw > 0) {
+    for (const k of Object.keys(poa)) poa[k] *= 1 - share;
+    for (const t of tg) {
+      const r = t.r || 200, s2 = Math.max(8, r / 12), kt = Math.cos(t.lat * Math.PI / 180), cell = [];
+      for (let y = -r; y <= r; y += s2) for (let x = -r; x <= r; x += s2) if (Math.hypot(x, y) <= r) cell.push({ lat: t.lat + y / 111320, lon: t.lon + x / (111320 * kt) });
+      const v = (share * (t.w || 1)) / tw / (cell.length || 1);
+      for (const p of cell) for (let i = 0; i < sectors.length; i++) { const b = bb[i]; if (p.lat < b[0] || p.lat > b[1] || p.lon < b[2] || p.lon > b[3]) continue; if (inPoly(p, sectors[i].points)) { poa[sectors[i].no] += v; break; } }
+    }
   }
   const sum = Object.values(poa).reduce((x, y) => x + y, 0);
   return { poa, row: Math.max(0, 1 - sum) };
@@ -177,7 +189,7 @@ export const blend = (a, b) => { const poa = {}; for (const k of Object.keys(a.p
 /* szerokość przeszukania W [m] dla pieszych ratowników, wg pokrycia terenu (szacunek z literatury teorii poszukiwań, do korekty po ćwiczeniach grupy);
  * mnożniki: noc ×0,5, osoba, która może nie reagować na wołanie (demencja, autyzm, kryzys, małe dziecko) ×0,7 */
 export const SWEEP_W = { 'otwarty teren': 40, las: 18, 'młodnik / krzewy': 8, bagno: 10, zabudowa: 15, droga: 30, 'droga gruntowa / ścieżka': 25, 'nieużytek / skały': 20, ciek: 12, nieznany: 18, '': 18 };
-export const NOREACT = new Set(['demencja', 'autyzm', 'kryzys', 'dziecko13', 'psych']);
+export const NOREACT = new Set(['demencja', 'autyzm', 'kryzys', 'depresja', 'dziecko13', 'psych']);
 export function sweepW({ cover = '', night = false, cat = '' } = {}) {
   let w = SWEEP_W[cover] ?? 18; if (night) w *= 0.5; if (NOREACT.has(cat)) w *= 0.7; return w;
 }

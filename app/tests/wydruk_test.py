@@ -16,7 +16,7 @@ with sync_playwright() as p:
         c.click(f'[data-po="fmt:{fmt}"]'); c.click(f'[data-po="orient:{orient}"]'); c.click('#printGo')
         c.wait_for_selector('#pvMap .leaflet-tooltip.psec', timeout=10000); c.wait_for_timeout(9000)
         t = c.inner_text('#printView')
-        assert 'S-01' in t and 'Legenda' in t and 'skala ok. 1:' in t and 'Siatka UTM strefa 34N' in t, t[:500]
+        assert 'A-01' in t and 'Legenda' in t and 'skala ok. 1:' in t and 'Siatka UTM strefa 34N' in t, t[:500]
         assert c.locator('#pvMap .pgrid').count() > 2, 'brak opisów siatki'
         c.screenshot(path=f'{OUT}/wydruk_{fmt}_{orient}.png')
         c.emulate_media(media='print'); c.pdf(path=f'{OUT}/wydruk_{fmt}_{orient}.pdf', prefer_css_page_size=True, print_background=True); c.emulate_media(media='screen')

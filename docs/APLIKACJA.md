@@ -116,6 +116,21 @@ punktu z podpowiedzianą nazwą, rodzajem (zagrożenie / inny) i notatką — po
 ## Plan (dowódca, panel „Plan” na mapie) — planowanie P1, 13.12.2026
 Źródło planu (MeSAR / SARIA / SARIA z zapasem, w akcji zmiana z PIN-em i wpisem w dzienniku), profil zaginionego z pilnością (7 czynników 1–3, korekta ręczna), podpowiedź kategorii z wywiadu, obszar z pierścieniami i źródłem. Na mapie zawsze jeden plan. Szczegóły: docs/PLANOWANIE.md, „Etap P1”.
 
+## Wywiad: pytania, miejsca, ostrzeżenia (14.12.2026)
+- Pod Wywiadem karta **„Pytania do wywiadu · kategoria”**: pytania zależne od kategorii zachowania (`wywiad.js questions`; grupy: demencja, kryzys/depresja, dziecko, autyzm i choroba psychiczna, teren — grzybiarz, turysta, myśliwy — plus pytania wspólne). ★ = pytać najpierw; licznik odpowiedzi i ★ bez odpowiedzi. Odpowiedzi w `wywiad.odp` (usuwane z danymi osobowymi po akcji). Pytania pisane dla MeSAR — porównano z wywiadem SIRON (baza wiedzy Grampian + pytania WGPR, bez zapisu odpowiedzi) i SAR TRACK (formularz sekcjami, miejsca z wywiadu).
+- **Ostrzeżenia** (`warnings`): demencja i wiek ≥ 65 (albo nieznany) → „Oceń ryzyko samobójstwa”; depresja → to samo z podpowiedzią zmiany kategorii; odpowiedź o śmierci / liście przy depresji i kryzysie → „Sygnały zamiaru samobójczego” (czerwone); brak środka transportu → „Ustal środek transportu”.
+- **Miejsca z wywiadu → Cele**: rodzaj (dom, dawny adres, praca, działka, kościół, cmentarz, sklep, ulubione, poprzednie odnalezienie, cel wyjścia, inne) + adres (PRG/OSM/Nominatim jak przy ostatnim miejscu) albo współrzędne. Każde miejsce z położeniem jest od razu własnym Celem (`celeOwn`, id `wyw:…`, w Celach oznaczone „wywiad”); usunięcie w Wywiadzie albo w Celach zdejmuje oba (z pytaniem o punkt u zespołów).
+- W modelu POA (`poaModel`, `targets`) miejsca dostają razem **20%** masy w kołach 200 m (dom, cel wyjścia i poprzednie odnalezienie ×2), pierścienie resztę — założenie do sprawdzenia (PLANOWANIE.md, P6).
+- Kategoria **Depresja** (osobno od „Osoba w kryzysie”); „depres” w zdrowiu podpowiada Depresję, list / myśli samobójcze — Kryzys.
+- **Pierścienie** (`isrid.js ringInfo`): dla demencji i depresji, gdy znana płeć i środek transportu (pieszo, samochód, komunikacja) — dane Grampian (2007) z płcią i transportem; płeć nieznana → szersze z dwóch; reszta kategorii — ISRID (Koester) z terenem. Źródło i uwagi pod pierścieniami w Wywiadzie i w planie (`rings_source`). Transport domyślnie „nie wiadomo” (liczone pieszo, z ostrzeżeniem).
+- Test: `app/tests/wywiad_test.py`, `plan.test.mjs`.
+
+## Nazwy sektorów z rodzajem (14.12.2026)
+- Sektor ma rodzaj w nazwie: **A** obszarowy (tyraliera), **Q** szybki (drogi, ścieżki, cieki), **DRON**, **P** pies, **W** woda; numer osobno w każdym rodzaju (A-01, A-02, Q-01, DRON-01). Stare sektory bez rodzaju zostają „S-nn”.
+- Skąd rodzaj: nowy sektor narysowany — wybór w oknie „Nowy sektor” (domyślnie A; rodzaj przeszukania „Szybkie” albo „Wzdłuż linii” podpowiada Q); pas wzdłuż linii → Q; podział obszaru → z powodu sektora (rdzeń, teren → A; drogi, cel → Q; woda → W). Zmiana: okno sektora na mapie → „Rodzaj ▾” (nowy numer w nowym rodzaju).
+- Rodzaj i numer idą w ramce SEKTOR (2 B na końcu), więc ratownicy widzą tę samą nazwę; radia M1/Wio — w następnym wydaniu firmware.
+- Demo akcji: A-01, Q-01 (pokaz: A-01, Q-01, P-01, DRON-01); demo.mesar.pl: A-01 ALFA, A-02 BRAVO, P-01 K9, DRON-01.
+
 ## Cele i trasy (dowódca, zakładka „Cele”)
 
 - **Start** = miejsce ostatniego widzenia: PLS z planu SARIA, a bez planu — z Wywiadu.
@@ -861,6 +876,7 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - Bez klucza kanału i bez danych z SARIA.
 
 ## Do następnego wydania firmware (zbiorczo)
+- **Nazwy sektorów z rodzajem (14.12.2026):** M1 i Wio pokazują dziś „S2”; mają pokazywać skrót z ramki SEKTOR (`A1`, `Q2`, `D1`, `P1`, `W1` — bajty rodzaju i numeru po punktach, docs/PROTOKOL-SAR.md 0x08).
 
 ## Regiony (scope) MeshCore — ustalenia 5.12.2026
 - MeshCore 1.19: pakiet wysłany „w regionie” ma kod regionu w nagłówku. Przekaźnik przekazuje go **tylko, jeśli ma ten region u siebie dopisany**. Przekaźnik bez regionów (większość sieci SF6) taki pakiet **odrzuca** — nie zaśmieca on eteru dalej, ale też nie niesie go dalej.

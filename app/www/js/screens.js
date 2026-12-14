@@ -11,7 +11,7 @@
 import { headingOf } from './symbols.js';
 import { store, Emitter } from './util.js';
 import { A, sar, me, teamList, teamName, teamStatus, clues } from './sar.js';
-import { REPORT, REPORT_LABEL, CLUE_KINDS, SECTOR_STATUS, TEAM_TYPE, POINT_KIND } from './sarproto.js';
+import { REPORT, REPORT_LABEL, CLUE_KINDS, SECTOR_STATUS, TEAM_TYPE, POINT_KIND, secLabel } from './sarproto.js';
 import { areaHa } from './maptools.js';
 import { teamWork } from './worktime.js';
 import { GS } from './guests.js';
@@ -32,7 +32,7 @@ export function initScreens(opts = {}) { if (opts.linkInfo) linkInfo = opts.link
 /* ---------- migawka ---------- */
 const CLUE_NAME = Object.fromEntries([...CLUE_KINDS, [REPORT.CLUE, 'Znalezisko'], [REPORT.FOUND, 'ODNALEZIONO']]);
 const r6 = (v) => (v == null ? null : Math.round(v * 1e5) / 1e5);
-const secNo = (no) => 'S-' + String(no).padStart(2, '0');
+const secNo = (no) => secLabel(A.sectors.get(no) || { no });
 export function snapshot() {
   const t = Date.now(), act = A.action;
   const teamOfId = new Map(); for (const tm of teamList()) for (const id of tm.ids || []) teamOfId.set(id, tm);

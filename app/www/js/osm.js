@@ -39,7 +39,7 @@ export const OSM_PRESETS = {
   zagrozenia: ['ruiny', 'bunkier', 'jaskinia', 'urwisko', 'maszt', 'woda', 'kolej', 'bagno', 'przepust', 'energia'],
   logistyka: ['paliwo', 'parking', 'przystanek'],
 };
-export const presetFor = (profile) => (profile === 'kryzys' ? 'kryzys' : profile === 'psych' || profile === 'autyzm' ? 'psych' : profile === 'demencja' ? 'demencja' : /^dziecko|mlodziez/.test(profile) ? 'dziecko' : 'zagrozenia');
+export const presetFor = (profile) => (profile === 'kryzys' || profile === 'depresja' ? 'kryzys' : profile === 'psych' || profile === 'autyzm' ? 'psych' : profile === 'demencja' ? 'demencja' : /^dziecko|mlodziez/.test(profile) ? 'dziecko' : 'zagrozenia');
 
 export const OS = { src: store.get('osmSrc', ''), cats: store.get('osmCats', OSM_PRESETS.zagrozenia), list: store.get('osmObjs', []), on: store.get('osmOn', false), busy: false, err: '' };
 export const catOf = (k) => OSM_CATS.find((c) => c[0] === k);

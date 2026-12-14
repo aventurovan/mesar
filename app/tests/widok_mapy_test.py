@@ -6,7 +6,7 @@ srv = http.server.ThreadingHTTPServer(('127.0.0.1', 8781), functools.partial(htt
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 INIT = re.search(r'add_init_script\("(.*)"\)', open(os.path.join(os.path.dirname(__file__), 'full_demo_test.py'), encoding='utf-8').read().split('# --- dowódca ---')[1]).group(1)
 # środek mapy odczytany z kafelków/warstw nie jest dostępny z zewnątrz — porównujemy położenie etykiety sektora na ekranie
-POS = "(()=>{const e=[...document.querySelectorAll('.leaflet-tooltip')].find(x=>x.textContent.startsWith('S-01'));if(!e)return null;const r=e.getBoundingClientRect();return [Math.round(r.x),Math.round(r.y)]})()"
+POS = "(()=>{const e=[...document.querySelectorAll('.leaflet-tooltip')].find(x=>x.textContent.startsWith('A-01'));if(!e)return null;const r=e.getBoundingClientRect();return [Math.round(r.x),Math.round(r.y)]})()"
 with sync_playwright() as p:
     b = p.chromium.launch(); errs = []
     c = b.new_page(viewport={'width': 1280, 'height': 800}); c.on('pageerror', lambda e: errs.append(str(e)))

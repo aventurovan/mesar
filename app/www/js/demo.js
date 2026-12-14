@@ -84,8 +84,8 @@ function tick() {
     for (const x of sims) if (x.id && !x.late) inject({ type: T.HELLO, id: x.id, team: x.id <= 3 ? 1 : 2, flags: demo.full ? 2 : 0, tag: 1000 + x.id, name: NAMES[x.id] });
     if (me.isCmd) { saveTeam({ no: 1, name: 'STP-01', kind: 0, unit: 'OSP', ids: T1, nav: 1 }, false); saveTeam({ no: 2, name: 'STP-02', kind: 0, unit: 'OSP', ids: T2, nav: 4 }, false); saveTeam({ no: 3, name: 'P-01 PSP', kind: 1, unit: 'PSP', ids: [], extra: 2, phone: '' }, false); }
     else { inject({ type: T.TEAM, id: 0, no: 1, kind: 0, nav: me.id, ids: T1, name: 'STP-01' }); inject({ type: T.TEAM, id: 0, no: 2, kind: 0, nav: 4, ids: T2, name: 'STP-02' }); }
-    const s1 = { no: 1, team: 1, points: q([-0.0003, -0.0062], [0.0085, -0.0058], [0.0087, -0.0024], [0.0000, -0.0027]) };
-    const s2 = { no: 2, team: 2, points: q([0.0000, -0.0027], [0.0087, -0.0024], [0.0090, 0.0012], [0.0003, 0.0009]) };
+    const s1 = { no: 1, team: 1, cls: 1, cn: 1, points: q([-0.0003, -0.0062], [0.0085, -0.0058], [0.0087, -0.0024], [0.0000, -0.0027]) };
+    const s2 = { no: 2, team: 2, cls: 2, cn: 1, points: q([0.0000, -0.0027], [0.0087, -0.0024], [0.0090, 0.0012], [0.0003, 0.0009]) };
     if (me.isCmd) { sendSector(s1).catch(() => {}); sendSector(s2).catch(() => {}); }
     else {
       inject({ type: T.SECTOR, id: 0, ...s1 }); inject({ type: T.SECTOR, id: 0, ...s2 });
@@ -138,10 +138,10 @@ const SHOW_SIMS = [
 ];
 /* sektory wokół bazy (metry: wschód, północ) — cztery strony świata */
 const SHOW_SEC = {
-  1: [[-350, 150], [350, 150], [350, 950], [-350, 950]],      // S-01 północ — tyraliera
-  2: [[200, -300], [950, -300], [950, 300], [200, 300]],      // S-02 wschód — szybka trójka
-  3: [[-950, -300], [-200, -300], [-200, 350], [-950, 350]],  // S-03 zachód — pies tropiący
-  4: [[-400, -950], [400, -950], [400, -200], [-400, -200]],  // S-04 południe — dron
+  1: [[-350, 150], [350, 150], [350, 950], [-350, 950]],      // A-01 północ — tyraliera
+  2: [[200, -300], [950, -300], [950, 300], [200, 300]],      // Q-01 wschód — szybka trójka
+  3: [[-950, -300], [-200, -300], [-200, 350], [-950, 350]],  // P-01 zachód — pies tropiący
+  4: [[-400, -950], [400, -950], [400, -200], [-400, -200]],  // DRON-01 południe — dron
 };
 const SHOW_PLAN = [   // [s, krok, opis dla prowadzącego]
   [0, 'start', 'Akcja założona i ogłoszona radiem. Wywiad: Pan Jan, 78 lat, demencja — kręgi ISRID wokół domu.'],
@@ -155,7 +155,7 @@ const SHOW_PLAN = [   // [s, krok, opis dla prowadzącego]
   [350, 'sos', 'SOS od Żbika (przycisk na radiu) — alarm, „Idę na pomoc”.'],
   [420, 'sosEnd', 'SOS odwołane — Żbik: skręcona kostka, idzie do bazy.'],
   [430, 'back', 'Sokół wraca do zasięgu.'],
-  [460, 'debrief', 'Raport z sektora S-02: przeszukany w 70%, 1 znalezisko.'],
+  [460, 'debrief', 'Raport z sektora Q-01: przeszukany w 70%, 1 znalezisko.'],
   [510, 'found', 'Kuna: ODNALEZIONO — osoba przytomna (gwiazda z literą P).'],
   [545, 'return', 'Wszystkie zespoły: powrót do bazy.'],
   [600, 'end', 'Koniec scenariusza. Raport akcji, GPX, ekran sztabu.'],
@@ -210,7 +210,7 @@ async function showTick() {
     await saveTeam({ no: 1, name: 'TYR-1', kind: 8, unit: 'GPR', ids: [11, 12, 13], nav: 11 }).catch(() => {});
     await saveTeam({ no: 2, name: 'ST-2', kind: 7, unit: 'GPR', ids: [14, 15], nav: 14 }).catch(() => {});
     await saveTeam({ no: 3, name: 'K9-3', kind: 9, unit: 'GPR', ids: [16], nav: 16 }).catch(() => {});
-    for (const no of [1, 2, 3, 4]) await sendSector({ no, team: no < 4 ? no : 0, points: SHOW_SEC[no].map(([e, n]) => m2ll(b, e, n)) }).catch(() => {});
+    for (const no of [1, 2, 3, 4]) await sendSector({ no, team: no < 4 ? no : 0, points: SHOW_SEC[no].map(([e, n]) => m2ll(b, e, n)), cls: [0, 1, 2, 4, 3][no], cn: 1 }).catch(() => {});
     const due = new Date(Date.now() + 75 * 60e3);
     const goals = { 1: 'las do grzbietu', 2: 'potok i szałasy', 3: 'od domu na zachód' };
     for (const no of [1, 2, 3]) await sendTask({ no, kind: no === 1 ? 1 : 0, prio: 1, due: +due, dueH: due.getHours(), dueM: due.getMinutes(), goal: goals[no] }).catch(() => {});

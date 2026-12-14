@@ -1,6 +1,6 @@
 /* MeSAR — logika akcji: pozycje, meldunki z potwierdzeniem, SOS, apel, sektory (docs/PROTOKOL-SAR.md).
  * Transport podawany z zewnątrz (radio albo tryb demo): setTransport({send(text)}); odbiór: onText(from, text, meta). */
-import { T, REPORT, REPORT_LABEL, isStatus, isClue, toText, fromText, isSarText, ACTION_FLAG, POS_FLAG, inRange, TASK_KIND, DEBRIEF_COND, MAX_ID, cutText, POINT_KIND, POINT_DEL, SOS_REASON, SECTOR_STATUS } from './sarproto.js';
+import { T, REPORT, REPORT_LABEL, isStatus, isClue, toText, fromText, isSarText, ACTION_FLAG, POS_FLAG, inRange, TASK_KIND, DEBRIEF_COND, MAX_ID, cutText, POINT_KIND, POINT_DEL, SOS_REASON, SECTOR_STATUS, secLabel } from './sarproto.js';
 import { Emitter, store } from './util.js';
 import { dlog } from './diag.js';
 const TN = Object.fromEntries(Object.entries(T).map(([k, v]) => [v, k]));   // numer ramki → nazwa (dziennik diagnostyczny)
@@ -202,7 +202,7 @@ export async function startAction({ name, lat, lon, interval = 60, clearSectors 
   // zaplanowane sektory: po jednym co 2 s (po ramce AKCJA, żeby radia znały punkt bazowy)
   planned.forEach((s, i) => setTimeout(() => {
     if (!A.action || !A.sectors.has(s.no)) return;
-    tx({ type: T.SECTOR, no: s.no, team: s.team || 0, points: s.points }).then(() => { if (s.team) sar.emit('assigned', A.sectors.get(s.no)); if (s.status) return tx({ type: T.SECTOR_STATUS, no: s.no, status: s.status, pct: 0 }); }).catch(() => {});
+    tx({ type: T.SECTOR, no: s.no, team: s.team || 0, points: s.points, cls: s.cls || 0, cn: s.cn || 0 }).then(() => { if (s.team) sar.emit('assigned', A.sectors.get(s.no)); if (s.status) return tx({ type: T.SECTOR_STATUS, no: s.no, status: s.status, pct: 0 }); }).catch(() => {});
   }, 2000 * (i + 1)));
   if (planned.length) logEntry({ id: me.id, kind: 'akcja', text: `Wysyłam zaplanowane sektory: ${planned.length}` });
 }
@@ -477,11 +477,11 @@ export async function saveTeam(t, send = true) {
   if (send && A.action && (nt.ids.length || (old.ids || []).length)) await sendTeamFrame(nt);
   // nowa osoba w zespole: sektor zespołu jeszcze raz — samo radio (bez telefonu) bierze obrys tylko z ramki SEKTOR po ramce ZESPÓŁ (7.12.2026)
   const added = (nt.ids || []).filter((i) => !(old.ids || []).includes(i));
-  if (send && A.action && added.length) for (const sc of A.sectors.values()) if (sc.team === nt.no) await tx({ type: T.SECTOR, no: sc.no, team: sc.team, points: sc.points }).catch(() => {});
+  if (send && A.action && added.length) for (const sc of A.sectors.values()) if (sc.team === nt.no) await tx({ type: T.SECTOR, no: sc.no, team: sc.team, points: sc.points, cls: sc.cls || 0, cn: sc.cn || 0 }).catch(() => {});
 }
 export async function removeTeam(no) {
   const t = A.teams.get(no); if (!t) return;
-  for (const s of A.sectors.values()) if (s.team === no) { s.team = 0; if (A.action) await tx({ type: T.SECTOR, no: s.no, team: 0, points: s.points }).catch(() => {}); }
+  for (const s of A.sectors.values()) if (s.team === no) { s.team = 0; if (A.action) await tx({ type: T.SECTOR, no: s.no, team: 0, points: s.points, cls: s.cls || 0, cn: s.cn || 0 }).catch(() => {}); }
   const had = (t.ids || []).length;
   A.teams.delete(no); changed();
   if (had && A.action) await tx({ type: T.TEAM, no, kind: t.kind, nav: 0, ids: [], name: '' }).catch(() => {});
@@ -573,13 +573,19 @@ export async function apel() {
 /* Sektory można rysować przed startem akcji (planowanie): bez akcji nie ma punktu bazowego, od którego ramka SEKTOR liczy
    narożniki, więc sektor zostaje tylko w aplikacji (planned) i idzie radiem zaraz po rozpoczęciu akcji (startAction). */
 export const hasAction = () => !!A.action;
+/* numer w rodzaju: kolejny wolny (A-01, A-02…; Q-01…) */
+export const nextClsNo = (cls, skip = 0) => Math.max(0, ...[...A.sectors.values()].filter((x) => x.cls === cls && x.no !== skip).map((x) => x.cn || 0)) + 1;
 export async function sendSector(sec) {
-  const prevTeam = (A.sectors.get(sec.no) || {}).team || 0;
-  A.sectors.set(sec.no, { status: 0, pct: 0, ...A.sectors.get(sec.no), ...sec, ...(A.action ? {} : { planned: true }) });
+  const prev = A.sectors.get(sec.no), prevTeam = (prev || {}).team || 0;
+  sec = { ...sec };
+  if (!prev && sec.cls == null) sec.cls = 1;   // nowy sektor bez wskazanego rodzaju = obszarowy (A)
+  if (sec.cls && (!prev || prev.cls !== sec.cls) && !sec.cn) sec.cn = nextClsNo(sec.cls, sec.no);
+  A.sectors.set(sec.no, { status: 0, pct: 0, ...prev, ...sec, ...(A.action ? {} : { planned: true }) });
   changed();
   if (!A.action) return;
   if ((sec.team || 0) && (sec.team || 0) !== prevTeam) sar.emit('assigned', A.sectors.get(sec.no));
-  await tx({ type: T.SECTOR, no: sec.no, team: sec.team || 0, points: sec.points });
+  const s = A.sectors.get(sec.no);
+  await tx({ type: T.SECTOR, no: s.no, team: s.team || 0, points: s.points, cls: s.cls || 0, cn: s.cn || 0 });
 }
 /* usunięcie sektora: ramka SEKTOR bez narożników i bez zespołu (odbiorcy kasują sektor; radio zwalnia przydział) */
 export async function deleteSector(no) {
@@ -853,7 +859,7 @@ export function onText(fromName, text, meta = {}) {
         break;
       }
       const prev = A.sectors.get(f.no);
-      A.sectors.set(f.no, { ...(prev || { status: 0, pct: 0 }), no: f.no, team: f.team, points: f.points });
+      A.sectors.set(f.no, { ...(prev || { status: 0, pct: 0 }), no: f.no, team: f.team, points: f.points, ...(f.cls ? { cls: f.cls, cn: f.cn } : {}) });
       if (!me.isCmd && f.team && f.team === me.team) { if (A.mySector !== f.no || !prev || prev.team !== f.team) { sar.emit('alert', `Przydział: sektor ${f.no}`); ib({ kind: 'task', title: `Przydział: sektor ${secNm(f.no)}`, text: `zespół ${(A.teams.get(f.team) || {}).name || f.team}`, need: true, sector: f.no }); } A.mySector = f.no; }
       else if (!me.isCmd && A.mySector === f.no && f.team !== me.team) A.mySector = myNextSector();
       break;
@@ -974,7 +980,7 @@ function onAction(f, meta = {}) {
 /* ---------- Wiadomości ratownika (zakładka „Wiadomości”, makieta zaakceptowana 5.12.2026) ----------
  * Wszystko, co przyszło do ratownika radiem albo internetem: od dowódcy, zadania, alarmy, system. Zostaje w telefonie do końca akcji.
  * kind: cmd | task | alarm | sys; need = trzeba potwierdzić „Przyjąłem” (ack = wysyła potwierdzenie do dowódcy); via: radio | net | oba */
-const secNm = (no) => 'S-' + String(no).padStart(2, '0');
+const secNm = (no) => secLabel(A.sectors.get(no) || { no });
 const PRIO_N = { 1: 'wysoki', 2: 'normalny', 3: 'niski' };
 A.inbox = store.get('inbox', []);
 const saveInbox = () => store.set('inbox', A.inbox.slice(-300));

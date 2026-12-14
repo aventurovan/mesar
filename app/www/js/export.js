@@ -73,6 +73,7 @@ export async function exportTaskCard({ sector, task = {}, secName, teams = [], w
  * Bez danych osobowych z wywiadu — rysopis dowódca przekazuje na odprawie. Szkic sektorów jest wektorowy (bez podkładu),
  * więc działa bez internetu; pełną mapę z podkładem daje „Wydruk mapy”. */
 export async function exportTeamCard({ team, secName, area = () => 0, lkp = null, unit = '' }) {
+  const lw = (x) => Math.max(52, secName(x.no).length * 9 + 12);
   const a = A.action || {}, secs = teamSectors(team.no).filter((x) => x.points && x.points.length >= 3);
   const tasks = secs.map((x) => A.tasks.get(x.no)).filter(Boolean);
   const due = tasks.map((t) => t.due).filter(Boolean).sort()[0];
@@ -94,7 +95,7 @@ export async function exportTeamCard({ team, secName, area = () => 0, lkp = null
     const bar = [50, 100, 200, 500, 1000, 2000].find((m) => m * sc > 90) || 5000;
     const inb = (p) => { const [x, y] = px(p); return x > 8 && x < W - 8 && y > 8 && y < H - 8; };
     svg = `<svg viewBox="0 0 ${W} ${H}" class="map" role="img" aria-label="Szkic sektorów zespołu"><rect width="${W}" height="${H}" fill="#f6f7f3" stroke="#111"/>
-${secs.map((x) => { const P = x.points.map(px), c = P.reduce((m, q) => [m[0] + q[0] / P.length, m[1] + q[1] / P.length], [0, 0]); return `<polygon points="${P.map((q) => f(q[0]) + ',' + f(q[1])).join(' ')}" fill="rgba(215,38,30,.12)" stroke="#d7261e" stroke-width="2.5" stroke-dasharray="7 4"/>${P.map((q, i) => `<circle cx="${f(q[0])}" cy="${f(q[1])}" r="3" fill="#d7261e"/><text x="${f(q[0] + 5)}" y="${f(q[1] - 5)}" font-size="11">${String.fromCharCode(65 + i)}</text>`).join('')}<rect x="${f(c[0] - 26)}" y="${f(c[1] - 11)}" width="52" height="22" rx="4" fill="#fff" stroke="#111"/><text x="${f(c[0])}" y="${f(c[1] + 5)}" font-size="13" font-weight="700" text-anchor="middle">${esc(secName(x.no))}</text>`; }).join('')}
+${secs.map((x) => { const P = x.points.map(px), c = P.reduce((m, q) => [m[0] + q[0] / P.length, m[1] + q[1] / P.length], [0, 0]); return `<polygon points="${P.map((q) => f(q[0]) + ',' + f(q[1])).join(' ')}" fill="rgba(215,38,30,.12)" stroke="#d7261e" stroke-width="2.5" stroke-dasharray="7 4"/>${P.map((q, i) => `<circle cx="${f(q[0])}" cy="${f(q[1])}" r="3" fill="#d7261e"/><text x="${f(q[0] + 5)}" y="${f(q[1] - 5)}" font-size="11">${String.fromCharCode(65 + i)}</text>`).join('')}<rect x="${f(c[0] - lw(x) / 2)}" y="${f(c[1] - 11)}" width="${lw(x)}" height="22" rx="4" fill="#fff" stroke="#111"/><text x="${f(c[0])}" y="${f(c[1] + 5)}" font-size="13" font-weight="700" text-anchor="middle">${esc(secName(x.no))}</text>`; }).join('')}
 ${lkp && inb(lkp) ? (([x, y]) => `<path d="M${f(x)} ${f(y - 7)}l7 7-7 7-7-7z" fill="#111"/><text x="${f(x + 10)}" y="${f(y + 4)}" font-size="11">LKP</text>`)(px(lkp)) : ''}
 ${extra[extra.length - 1] && a.baseLat != null && inb(extra[extra.length - 1]) ? (([x, y]) => `<rect x="${f(x - 6)}" y="${f(y - 6)}" width="12" height="12" fill="#ffd400" stroke="#111"/><text x="${f(x + 10)}" y="${f(y + 4)}" font-size="11">sztab</text>`)(px(extra[extra.length - 1])) : ''}
 <path d="M${W - 30} 44V14m0 0l-6 10m6-10l6 10" stroke="#111" stroke-width="2" fill="none"/><text x="${W - 30}" y="58" font-size="12" text-anchor="middle" font-weight="700">N</text>

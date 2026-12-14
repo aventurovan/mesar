@@ -157,6 +157,8 @@ Sam nagłówek. Wysyła poszkodowany albo dowódca.
 ### 0x08 SEKTOR (maks. 47 B, dowódca)
 Nagłówek 4 + nr sektora 1 + **nr zespołu** 1 (0 = nieprzydzielony; w protokole 0.1 była tu maska bitowa ratowników 1–6) + liczba punktów 1 + punkty po 4 B (int16 E/N, jednostki 5 m od bazy), **maks. 10 punktów** (od 5.12.2026; wcześniej 5 i 27 B). Większe kształty są upraszczane przed wysłaniem. Tekst w kanale ok. 65 znaków; pakiet w eterze ok. 100 B (SF9: ok. 1,2 s). Sektor nie jest nadawany cyklicznie, tylko przy utworzeniu, przydziale i zmianie kształtu.
 
+**Rodzaj sektora (14.12.2026):** po punktach opcjonalnie 2 B — rodzaj (1 = A obszarowy, 2 = Q szybki, 3 = DRON, 4 = P pies, 5 = W woda; 0/brak = stary sektor „S-nn”) i numer w rodzaju. Nazwa: `A-01`, `DRON-02` (`secLabel` w `sarproto.js`); na ekran radia skrót `A1`, `D2` (`secShort`). Ramka do 49 B. Radia i aplikacje sprzed zmiany ignorują dwa bajty na końcu (firmware czyta tylko `3 + n·4` B).
+
 **Zgodność:** radio z firmware sprzed zmiany bierze pierwsze 5 punktów (bez awarii, ale obrys obcięty → możliwy fałszywy alarm „POZA SEKTOREM”). Firmware z obsługą 10 punktów — w następnym wydaniu firmware (zbiorczo z innymi zmianami).
 
 

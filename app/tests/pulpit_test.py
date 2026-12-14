@@ -25,7 +25,7 @@ with sync_playwright() as p:
     assert c.locator('#pmap .leaflet-pane, #pmap .maplibregl-canvas').count() > 0 and c.locator('#pmap .leaflet-marker-icon').count() > 0   # stara albo nowa mapa
     txt = c.locator('.pgrid').inner_text(); assert 'POD' not in txt and 'POA' not in txt
     # mini-mapa ma to samo co mapa akcji: punkty (Sztab, Dom…) i ludzi, nie tylko sektory
-    pm = c.locator('#pmap').inner_text(); assert 'Sztab' in pm and 'S-01' in pm, pm
+    pm = c.locator('#pmap').inner_text(); assert 'Sztab' in pm and 'A-01' in pm, pm
     assert c.locator('#pmap .leaflet-marker-icon').count() >= 8, c.locator('#pmap .leaflet-marker-icon').count()
     # szeroki ekran: nazwy pulpitów i „Edytuj układ” są w nagłówku, osobnego paska nie ma
     assert c.locator('.dhead [data-psel]').count() == 1 and c.locator('.dhead #pNew').count() == 1 and c.locator('.dhead #pEditBtn').count() == 1 and c.locator('.ppbar').count() == 0
