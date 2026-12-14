@@ -260,4 +260,12 @@ Przyjęte z recenzji (z poprawkami) i wprowadzone:
 
 Nie przyjęte: „profile empiryczne z 300 tys. przypadków” (brak źródła), wzór hipotermii z recenzji (jest `hypo.js`), mnożnik 1,3.
 
-Walidacja MapScore: strona `app/www/narzedzia/walidacja.html` (przypadki tylko w adresie po #, strona nie zawiera danych akcji). Ponowne liczenie z trybem odjazdu dla A4 — do uruchomienia po zalogowaniu (wynik dopisać do tabeli wyżej).
+Walidacja MapScore: strona `app/www/narzedzia/walidacja.html` (przypadki tylko w adresie po #, strona nie zawiera danych akcji). Wynik po P7 (14.12.2026, uruchomił Paweł): A1–A3 i A5 bez zmian (1,000 / 0,987 / 0,988 / 0,990 — silnik pieszy ten sam), a dla A4:
+
+| Wariant A4 (depresja M, odnaleziony 8,8 km od PLS) | Pierścienie | Model wędrówki | Średnia |
+|---|---|---|---|
+| transport „pieszo” (jak dotąd) | −0,302 | −0,129 | −0,303 |
+| transport „nie wiadomo” → tryb odjazdu 25% (3740 parkingów i przystanków w 9 km) | −0,302 | **0,893** | 0,846 |
+| jw. + hipotetyczny kierunek odejścia „północ” | −0,302 | −0,268 | −0,411 |
+
+Ostrożnie z wnioskiem: odnalezienie było w zabudowie, gdzie parkingów i przystanków jest gęsto, więc odjazd w praktyce mówi „miejscowości w promieniu 9 km” — to trafia, ale obszar jest duży. Wariant z kierunkiem wypadł gorzej, choć kierunek był zgodny — 1250 osób „od węzłów” na 3740 węzłów to próba rzadka i wynik zależy od losowania. Do zrobienia przed dalszymi wnioskami: losowanie warstwowe węzłów i kilka przebiegów z różnym ziarnem (średnia i rozrzut MapScore).
