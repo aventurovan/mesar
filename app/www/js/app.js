@@ -3926,7 +3926,7 @@ function planP3Html(sar) {
   const tab = (k, n) => `<button class="${PU.tab === k ? 'on' : ''}" data-poatab="${k}">${n}</button>`;
   const M = x.model, C = mattson(x.raters || [], secs.map((s) => s.no));
   const recs = F && !sar ? planRecs() : [], rec = recs.length ? recs[0] : null, alt = rec ? rec.r[PU.alt % rec.r.length] : null;
-  return `${rec && alt ? `<div class="card pl1" style="border-color:var(--acc);background:var(--acc-bg, #2b2400)"><b class="t12 caps" style="color:var(--acc)">Następny ruch</b>
+  return `${rec && alt ? `<div class="card pl1" style="border-color:var(--acc);background:var(--acc-t)"><b class="t12 caps" style="color:var(--acc)">Następny ruch</b>
       <div style="font-size:15px;font-weight:700">${esc(rec.t.name || teamName(rec.t.no))} → ${secName(alt.no)}${ty[alt.no] ? ' · ' + SEC_TYPE[ty[alt.no]] : ''}</div>
       <div class="t13">Najwyższa szansa na godzinę pracy (${pct(alt.rate, 1)}/h). ${secName(alt.no)}: POA ${pct(alt.poa)}, POD skum. ${pct(cumPod((x.passes || {})[alt.no]))}, praca z dojściem ≈ ${fmtMin(Math.round(alt.h * 60))}.${A.action && Date.now() - A.action.startedAt < EARLY_H * 3600e3 ? ' Faza początkowa: pierwszeństwo dla szybkich zadań.' : ''}</div>
       ${recs.length > 1 ? `<div class="t12 muted">Wolne zespoły: ${recs.map((q) => esc(q.t.name || teamName(q.t.no)) + ' → ' + q.r.map((r) => secName(r.no)).join(', ')).join(' · ')}</div>` : ''}
@@ -6095,6 +6095,7 @@ setTimeout(() => packFromHash(), 900);
 if (!A.action && !show.on && !demo.full && /\((POKAZ|DEMO)\)/.test(wyw.kto || "")) clearWyw();
 /* dowódca: adresy PRG i nazwy okolicy remizy i bieżącej akcji zapisują się z wyprzedzeniem (wyszukiwarka bez internetu) */
 if (me.isCmd && !window.MESAR_TOUR) setTimeout(() => { prefetchGeo(unitBase()); if (A.action) prefetchGeo({ lat: A.action.baseLat, lon: A.action.baseLon }); }, 8000);
+window.__mesarMap = () => map;   // testy i makiety (rzut współrzędnych na ekran)
 /* DEMO z samouczkiem (demo.<domena>): bez radia i internetu, sterowanie przejmuje tour.js (index.html czyści dane przy starcie) */
 if (window.MESAR_TOUR) {
   demo.on = true; demo.show = true; setTransport(SHOW_NOOP); stopNet();
