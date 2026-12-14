@@ -270,4 +270,18 @@ Walidacja MapScore: strona `app/www/narzedzia/walidacja.html` (przypadki tylko w
 
 Ostrożnie z wnioskiem: odnalezienie było w zabudowie, gdzie parkingów i przystanków jest gęsto, więc odjazd w praktyce mówi „miejscowości w promieniu 9 km” — to trafia, ale obszar jest duży. Wariant z kierunkiem wypadł gorzej, choć kierunek był zgodny — 1250 osób „od węzłów” na 3740 węzłów to próba rzadka i wynik zależy od losowania. Drugi przebieg (5 ziaren, 14.12.2026 wieczorem): A1, A3, A5 stabilne (1,000 / 0,983 ± 0,007 / 0,991 ± 0,003); A4 pieszo −0,131. A4 z odjazdem: średnio 0,33 (od −0,27 do 0,78), z kierunkiem 0,32 (od −0,27 do 0,85) — duży rozrzut, bo 1250 osób na 3740 węzłów. A2 spadło do −0,05 we wszystkich ziarnach — najpewniej brakująca paczka terenu w tym przebiegu: nieudana paczka zostawała w pamięci strony jako pusta (dziura, przez którą osoby nie przechodzą). Poprawki: nieudana paczka nie jest zapamiętywana i jest jedna ponowna próba (`teren.js`), karta modelu ostrzega o brakujących paczkach, w trybie odjazdu liczba osób rośnie tak, by każdy węzeł dostał co najmniej jedną (`agentsFor`, najwyżej 20 000), walidacja podaje `missTiles` i `agents`.
 
+**Trzeci przebieg (po poprawkach, 5 ziaren, missTiles 0 we wszystkich) — wynik obowiązujący:**
+
+| Akcja | Pierścienie | Model wędrówki (średnia, min–maks) | Średnia z pierścieniami |
+|---|---|---|---|
+| A1 demencja K | 1,000 | 1,000 | 1,000 |
+| A2 turysta M (test) | 0,990 | 0,986 (0,982–0,987) | 0,992 |
+| A3 demencja K | 0,976 | 0,983 (0,975–0,988) | 0,981 |
+| A4 depresja M, pieszo | −0,302 | −0,131 | −0,303 |
+| A4, transport „nie wiadomo” → odjazd 25%, 14 956 osób | −0,302 | **0,667 (0,52–0,80)** | 0,497 |
+| A4 jw. + hipotetyczny kierunek „północ” | −0,302 | 0,647 (0,34–0,80) | 0,501 |
+| A5 demencja M | 0,977 | 0,991 (0,988–0,993) | 0,988 |
+
+Wnioski: A2 wróciło do 0,986 — potwierdza, że spadek był z brakującej paczki terenu. Tryb odjazdu w A4 daje stabilnie dodatni wynik (miejsce odnalezienia w lepszej 1/6 mapy zamiast w gorszej połowie), ale obszar jest duży (miejscowości w 9 km). Kierunek odejścia nie pomógł — przy 8,8 km decyduje część „odjazdowa”, a kierunek działa tylko na osoby piesze. Przy depresji z nieznanym transportem lepiej użyć samego modelu wędrówki niż średniej z pierścieniami (0,67 wobec 0,50). Jeden przypadek — dopisywać kolejne akcje.
+
 Poprawione 14.12.2026: osoby „od węzłów” biorą węzły po kolei ciągiem złotego podziału (każda inny węzeł, równomiernie), strona walidacji liczy 5 przebiegów z różnym ziarnem i podaje średnią, minimum i maksimum MapScore.
