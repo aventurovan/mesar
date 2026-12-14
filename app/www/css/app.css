@@ -888,3 +888,13 @@ body.wxon #drCam { bottom: 150px; }
 .urgr:last-child { border-bottom: 0; }
 .urgr select { width: 74px; min-height: 36px; }
 .chip[data-go] { cursor: pointer; font: inherit; }
+/* planowanie P3–P5: tabela sektorów (POA, POD skum., kolejność) i pola ocen */
+.poat { display: grid; grid-template-columns: 48px minmax(0, 1fr) 58px 72px 28px; gap: 4px 6px; align-items: center; font-size: 13px; }
+.poat > span:nth-child(-n+5) { font-size: 11px; color: var(--muted); border-bottom: 1px solid var(--bord); padding-bottom: 3px; }
+.poat.sm { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.poat.sm > span:nth-child(-n+5) { font-size: inherit; color: inherit; border: 0; padding: 0; }
+.poat.in { grid-template-columns: 56px minmax(0, 1fr) 56px minmax(0, 1fr); }
+.poat.in input { min-height: 40px; width: 100%; }
+.poat.in > span:nth-child(-n+5) { font-size: inherit; color: inherit; border: 0; padding: 0; }
+.lnk { background: none; border: 0; color: var(--acc); font: inherit; cursor: pointer; padding: 0 2px; text-decoration: underline; }
+.urgd summary { cursor: pointer; padding: 4px 0; }

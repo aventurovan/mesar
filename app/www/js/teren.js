@@ -6,7 +6,7 @@
  *
  * Z tego liczymy: nachylenie, zagrożenia terenu (stoki, woda, bagna), szacunek czasu przeszukania sektora, czas dojścia
  * ratowników (izochrony), widoczność z punktu i linię łączności radiowej z profilem i strefą Fresnela.
- * To szacunki dla dowódcy, nie model zaginionego — POA i strefy liczy SARIA. */
+ * Szacunki dla dowódcy; model zaginionego (obszar teoretyczny, POA) liczy planowanie MeSAR (plan.js) albo SARIA. */
 import { SEC_MAX } from './sarproto.js';
 /* maps.js wczytujemy dopiero przy pobieraniu (moduł obliczeń da się wtedy testować bez przeglądarki) */
 const MAPS = () => import('./maps.js');

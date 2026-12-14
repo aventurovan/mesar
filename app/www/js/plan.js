@@ -78,7 +78,7 @@ export function urgency(inp) {
   const t = inp.tempC;
   add('pogoda', t == null ? 2 : t < 5 || inp.rain ? 1 : t < 12 ? 2 : t > 28 ? 1 : 3, t == null ? 'brak prognozy' : `${Math.round(t)} °C${inp.rain ? ', opady' : ''}`);
   const s = inp.sunsetH;
-  add('pora', s == null ? 2 : s < 2 ? 1 : s < 5 ? 2 : 3, s == null ? '—' : s < 0 ? 'po zachodzie słońca' : `zachód za ${s < 1 ? Math.round(s * 60) + ' min' : Math.round(s * 10) / 10 + ' h'}`);
+  add('pora', s == null ? 2 : s < 2 ? 1 : s < 5 ? 2 : 3, s == null ? '—' : s < 0 ? 'po zachodzie słońca' : `zachód za ${s < 1 ? Math.round(s * 60) + ' min' : String(Math.round(s * 10) / 10).replace('.', ',') + ' h'}`);
   add('wypos', eq.size === 0 ? 1 : eq.has('ciepl') && eq.has('tel') ? 3 : 2, eq.size ? EQUIP.filter(([k]) => eq.has(k)).map((x) => x[1]).join(', ') : 'bez wyposażenia albo nieznane');
   add('teren', w.zagrozenia ? 1 : inp.terrain === 'gory' ? 2 : 3, w.zagrozenia ? 'woda, urwiska albo inne zagrożenia' : inp.terrain === 'gory' ? 'teren górzysty' : 'teren płaski');
   const score = f.reduce((a, x) => a + x.v, 0);
@@ -126,3 +126,91 @@ export function secType(poly, { lkp, lines = [], cele = [], ha = null } = {}) {
   if (r >= 0.8 * side) return 'droga';
   return 'teren';
 }
+
+/* ================= etap P3: POA — model, konsensus Mattsona, ROW ================= */
+/* Model: masa prawdopodobieństwa w pierścieniach (25% w każdym z czterech pierścieni do 95%, 5% dalej),
+ * w pierścieniu równo na powierzchnię, z wagami terenu: poza zasięgiem teoretycznym ×0,3, blisko dróg, ścieżek i cieków ×1,5
+ * (wyznaczniki — zaginieni idą wzdłuż linii i przy nich się zatrzymują). Sektor = suma punktów siatki w środku.
+ * pts: lista punktów {lat, lon} siatki; sectors: [{no, points}]; R: [r25, r50, r75, r95] m; opt: { reach(p) → bool|null, nearLine(p) → bool } */
+export function poaModel({ lkp, R, sectors, step = 0, reach = null, nearLine = null }) {
+  if (!lkp || !R || R.length < 4 || !sectors.length) return null;
+  const k = Math.cos(lkp.lat * Math.PI / 180), rOut = R[3];
+  const st = step || Math.max(15, rOut / 120);   // ~ 45 tys. punktów w kole 95%
+  const ann = (d) => (d <= R[0] ? 0 : d <= R[1] ? 1 : d <= R[2] ? 2 : d <= R[3] ? 3 : 4);
+  const mass = [0, 0, 0, 0], pts = [];
+  for (let y = -rOut; y <= rOut; y += st) for (let x = -rOut; x <= rOut; x += st) {
+    const d = Math.hypot(x, y); if (d > rOut) continue;
+    const p = { lat: lkp.lat + y / 111320, lon: lkp.lon + x / (111320 * k) }, a = ann(d);
+    let w = 1; if (reach) { const r = reach(p); if (r === false) w *= 0.3; } if (nearLine && nearLine(p)) w *= 1.5;
+    mass[a] += w; pts.push([p, a, w]);
+  }
+  const bb = sectors.map((s) => { const la = s.points.map((q) => q.lat), lo = s.points.map((q) => q.lon); return [Math.min(...la), Math.max(...la), Math.min(...lo), Math.max(...lo)]; });
+  const poa = {}; for (const s of sectors) poa[s.no] = 0;
+  for (const [p, a, w] of pts) {
+    const v = (0.25 * w) / (mass[a] || 1);
+    for (let i = 0; i < sectors.length; i++) { const b = bb[i]; if (p.lat < b[0] || p.lat > b[1] || p.lon < b[2] || p.lon > b[3]) continue; if (inPoly(p, sectors[i].points)) { poa[sectors[i].no] += v; break; } }   // sektory się nie nakładają
+  }
+  const sum = Object.values(poa).reduce((x, y) => x + y, 0);
+  return { poa, row: Math.max(0, 1 - sum) };
+}
+/* Konsensus Mattsona: każdy oceniający rozdziela 100 punktów (albo dowolne wagi) na sektory i ROW; normalizacja do 1,
+ * średnia z oceniających, rozrzut (max − min) pokazuje, gdzie oceny najbardziej się różnią */
+export function mattson(raters, nos) {
+  const ok = raters.filter((r) => r && r.scores && Object.values(r.scores).some((v) => +v > 0));
+  if (!ok.length) return null;
+  const norm = ok.map((r) => { const keys = [...nos.map(String), 'ROW'], tot = keys.reduce((a, k) => a + Math.max(0, +r.scores[k] || 0), 0) || 1; return Object.fromEntries(keys.map((k) => [k, Math.max(0, +r.scores[k] || 0) / tot])); });
+  const poa = {}, spread = {};
+  for (const no of nos) { const v = norm.map((n) => n[String(no)]); poa[no] = v.reduce((a, b) => a + b, 0) / v.length; spread[no] = Math.max(...v) - Math.min(...v); }
+  const rv = norm.map((n) => n.ROW);
+  return { poa, row: rv.reduce((a, b) => a + b, 0) / rv.length, spread, spreadRow: Math.max(...rv) - Math.min(...rv), n: ok.length };
+}
+/* ręczna zmiana POA jednego sektora: reszta (z ROW) skaluje się proporcjonalnie, suma = 1 */
+export function setOne(P, no, v) {
+  v = Math.min(0.99, Math.max(0, v));
+  const others = Object.keys(P.poa).filter((k) => +k !== +no), rest = others.reduce((a, k) => a + P.poa[k], 0) + P.row, f = rest > 0 ? (1 - v) / rest : 0;
+  const poa = { ...P.poa, [no]: v }; for (const k of others) poa[k] = P.poa[k] * f;
+  return { poa, row: P.row * f };
+}
+export const blend = (a, b) => { const poa = {}; for (const k of Object.keys(a.poa)) poa[k] = ((a.poa[k] || 0) + (b.poa[k] || 0)) / 2; return { poa, row: (a.row + b.row) / 2 }; };
+
+/* ================= etap P4: POD i aktualizacja ================= */
+/* szerokość przeszukania W [m] dla pieszych ratowników, wg pokrycia terenu (szacunek z literatury teorii poszukiwań, do korekty po ćwiczeniach grupy);
+ * mnożniki: noc ×0,5, osoba, która może nie reagować na wołanie (demencja, autyzm, kryzys, małe dziecko) ×0,7 */
+export const SWEEP_W = { 'otwarty teren': 40, las: 18, 'młodnik / krzewy': 8, bagno: 10, zabudowa: 15, droga: 30, 'droga gruntowa / ścieżka': 25, 'nieużytek / skały': 20, ciek: 12, nieznany: 18, '': 18 };
+export const NOREACT = new Set(['demencja', 'autyzm', 'kryzys', 'dziecko13', 'psych']);
+export function sweepW({ cover = '', night = false, cat = '' } = {}) {
+  let w = SWEEP_W[cover] ?? 18; if (night) w *= 0.5; if (NOREACT.has(cat)) w *= 0.7; return w;
+}
+export const podFromC = (c) => 1 - Math.exp(-Math.max(0, c));
+/* metody: gps (W·L/A), odstep (W/S × część przeszukana), zespol (ocena zespołu: % × skuteczność warunków), przewodnik (pies — POD podaje przewodnik) */
+export function podCalc(m, { W, L, A, S, pct, condEff = 0.6, pod }) {
+  if (m === 'gps') { const c = (W * L) / Math.max(1, A); return { pod: podFromC(c), c }; }
+  if (m === 'odstep') { const c = (W / Math.max(1, S)) * (pct / 100); return { pod: podFromC(c), c }; }
+  if (m === 'zespol') return { pod: (pct / 100) * condEff, c: null };
+  return { pod: Math.min(0.99, Math.max(0, (pod ?? pct) / 100)), c: null };
+}
+export const cumPod = (passes) => 1 - (passes || []).reduce((m, p) => m * (1 - p.pod), 1);
+/* aktualizacja po przeszukaniu bez wyniku: POA_k' = POA_k(1 − POD)/(1 − POA_k·POD), pozostałe i ROW: /(1 − POA_k·POD) */
+export function bayes(P, no, pod) {
+  const pk = P.poa[no] || 0, den = 1 - pk * pod; if (den <= 0) return P;
+  const poa = {}; for (const k of Object.keys(P.poa)) poa[k] = +k === +no ? (pk * (1 - pod)) / den : P.poa[k] / den;
+  return { poa, row: P.row / den };
+}
+/* długość śladu wewnątrz sektora [m] (punkty [lat, lon, t]) */
+export function trackLenIn(track, poly) {
+  const line = Object.assign(track.map((x) => ({ lat: x[0], lon: x[1] })), { kind: 't' });
+  return lenIn(poly, [line], 't');
+}
+
+/* ================= etap P5: ranking i rekomendacje ================= */
+export const POD_NEXT = podFromC(1);   // standardowe zadanie: pokrycie 1 → POD ≈ 63%
+/* szansa na godzinę pracy: POA × POD następnego zadania / (czas przeszukania + dojście) */
+export function rank(P, secs, { hoursOf, travelH = () => 0, boost = () => 1 } = {}) {
+  return secs.map((s) => {
+    const poa = P.poa[s.no] || 0, h = Math.max(0.25, (hoursOf(s) || 1) + travelH(s)), pos = poa * POD_NEXT;
+    return { no: s.no, poa, pos, h, rate: (pos / h) * boost(s) };
+  }).sort((a, b) => b.rate - a.rate);
+}
+/* faza początkowa (pierwsze 3 h akcji): szybkie zadania — rdzeń, ścieżki, cieki, cele mają pierwszeństwo */
+export const EARLY_H = 3;
+export const earlyBoost = (type, early) => (early && ['rdzen', 'droga', 'woda', 'cel'].includes(type) ? 1.5 : 1);

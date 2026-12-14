@@ -12,7 +12,7 @@ import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TA
 import { FOUND_STATE, FOUND_LETTER, SEC_MAX, T as FT, toText as frameText } from './sarproto.js';
 import { rules, setRules, RULES_DEF } from './sar.js';
 import { PROFILES, HINTS, rings, parseOwn, normProfile, RING_PCT } from './isrid.js';
-import { PLAN_SRC, SRC_TXT as PSRC, effSrc, mesarPlan, zonesOf, suggestCat, urgency, URG_F, URG_TXT, EQUIP, catLabel, theoMove, SPEED_K, MOVE_FRAC, MOVE_MAX_H, lenIn, secType, SEC_TYPE } from './plan.js';
+import { PLAN_SRC, SRC_TXT as PSRC, effSrc, mesarPlan, zonesOf, suggestCat, urgency, URG_F, URG_TXT, EQUIP, catLabel, theoMove, SPEED_K, MOVE_FRAC, MOVE_MAX_H, lenIn, secType, SEC_TYPE, poaModel, mattson, setOne, blend, sweepW, podCalc, cumPod, bayes, rank, trackLenIn, POD_NEXT, EARLY_H, earlyBoost } from './plan.js';
 import { WX, wxAttach, wxDetach, wxActive, ensure as wxEnsure, setModel as wxSetModel, meteogram as wxMeteo, alerts as wxAlerts, sample as wxSample, hourIdx as wxHour, MODELS as WX_MODELS, soonAlerts as wxSoon } from './wxmap.js';
 import { footprint, hasCam, glDrones, coverPct, drawCam, groundAt, camState } from './dronview.js';
 import { drones, DR, connectUsb as droneUsb, connectBle as droneBle, disconnectDrones, droneName, setDroneName, activeDrones, usbAvailable as droneUsbOk, bleAvailable as droneBleOk, tooHigh } from './drones.js';
@@ -890,7 +890,7 @@ function drawSectors(mine) {
         if (secMulti.size) secMultiClear(); if (dtab === 'sektory') { selSector = s.no; edit = null; render(true); } secPopup(s.no, e.latlng); });
       const sb = map ? pg.getBounds() : null, sw = sb ? Math.abs(map.latLngToLayerPoint(sb.getNorthEast()).x - map.latLngToLayerPoint(sb.getSouthWest()).x) : 999;
     if (sw < 120) tip(pg, `<div class="seclab" style="border-color:${ss ? ss.c : col};padding:1px 6px"><b>${esc(secName(s.no))}</b></div>`, 'mlbox seclabw', 'center', [0, 0]);
-    else tip(pg, `<div class="seclab" style="border-color:${ss ? ss.c : col}"><b>${esc(secName(s.no))}${s.team ? ' · ' + esc(teamName(s.team)) : ''}</b><span>${areaHa(s.points).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} ha${s.pct ? ' · ' + s.pct + '%' : ''}</span></div>`, 'mlbox seclabw', 'center', [0, 0]);
+    else tip(pg, `<div class="seclab" style="border-color:${ss ? ss.c : col}"><b>${esc(secName(s.no))}${s.team ? ' · ' + esc(teamName(s.team)) : ''}</b><span>${areaHa(s.points).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} ha${s.pct ? ' · ' + s.pct + '%' : ''}${secPoaTxt(s.no)}</span></div>`, 'mlbox seclabw', 'center', [0, 0]);
       if (sel && dtab === 'sektory' && !drawPts) {   // narożniki do przeciągania
         const cur = shape.map((p) => ({ lat: p.lat, lon: p.lon }));
         cur.forEach((p, i) => {
@@ -2266,7 +2266,8 @@ function planWatch() {
   if (!last || last.mode !== planSrc() || !A.action) return;   // zmianę ustawienia loguje planSetSrc
   if (e.src === 'mesar' && e.fallback) {
     if (!wyw.lkp) { const p = planPls(); if (p) { wyw.lkp = { lat: p.lat, lon: p.lon }; store.set('wywiad', wyw); } }
-    addLog({ id: 0, kind: 'plan', text: `Plan: ${e.why} — MeSAR przejął planowanie` }); toast(`SARIA niedostępna — planuje MeSAR (${e.why})`, 6000);
+    const nT = planTakeFromSaria();   // P5: wykonane zadania SARIA (POD) zostają przy sektorach
+    addLog({ id: 0, kind: 'plan', text: `Plan: ${e.why} — MeSAR przejął planowanie${nT ? ` (POD z SARIA dla ${nT} sektorów)` : ''}` }); toast(`SARIA niedostępna — planuje MeSAR (${e.why})`, 6000);
   } else if (e.src === 'saria') addLog({ id: 0, kind: 'plan', text: 'Plan: SARIA znów odpowiada — plan z SARIA' });
 }
 setInterval(() => { if (me.isCmd) planWatch(); }, 5000);
@@ -2276,7 +2277,8 @@ async function planSetSrc(k) {
   const before = planEff(), prev = planSrc();
   store.set('planSrc', k);
   const e = planEff();
-  if (e.src === 'mesar' && before.src === 'saria' && !wyw.lkp) { const p = planPls(); if (p) { wyw.lkp = { lat: p.lat, lon: p.lon }; store.set('wywiad', wyw); } }   // przejęcie: ostatnie znane miejsce z planu SARIA
+  if (e.src === 'mesar' && before.src === 'saria' && !wyw.lkp) { const p = planPls(); if (p) { wyw.lkp = { lat: p.lat, lon: p.lon }; store.set('wywiad', wyw); } }
+  if (e.src === 'mesar' && before.src === 'saria') planTakeFromSaria();   // przejęcie: ostatnie znane miejsce z planu SARIA
   store.set('planEffLast', { src: e.src, mode: k, at: Date.now(), why: e.why });
   if (A.action) addLog({ id: 0, kind: 'plan', text: `Źródło planu: ${PSRC[prev]} → ${PSRC[k]}${k === 'zapas' ? ` (teraz liczy ${PSRC[e.src]})` : ''} · dowódca, PIN` });
   toast(`Źródło planu: ${PSRC[k]}${k === 'zapas' ? ` — teraz liczy ${PSRC[e.src]}` : ''}`, 3500); render(true);
@@ -3789,6 +3791,153 @@ function planP2Html(sar) {
       <button class="btn acc" id="plPropose" ${PT.busy || !wyw.lkp || (PT.base === 'teo' && !th) ? 'disabled' : ''}>Zaproponuj sektory</button>
       <div class="t12 muted">Podgląd otworzy się w zakładce Sektory — tam zmienisz parametry, a dopiero „Utwórz” tworzy sektory. Potem pełna edycja: narożniki, dzielenie, łączenie.</div></div>`;
 }
+/* ================= planowanie P3–P5: POA, POD, ranking, rekomendacje, przejęcie i eksport ================= */
+const secPoaTxt = (no) => { if (!me.isCmd || planEff().src !== 'mesar') return ''; const F = psGet().final; return F && F.poa[no] != null ? ' · POA ' + pct(F.poa[no]) : ''; };
+const PS_KEY = () => 'planPoa:' + (A.action ? A.action.startedAt : 'plan');
+const psGet = () => store.get(PS_KEY(), { final: null, src: '', model: null, raters: [], passes: {}, hist: [] });
+const psSet = (x) => store.set(PS_KEY(), x);
+const pct = (v, d = 0) => (v == null ? '—' : (v * 100).toFixed(d).replace('.', ',') + '%');
+const planSecs = () => [...A.sectors.values()].filter((x) => x.points && x.points.length >= 3).sort((a, b) => a.no - b.no);
+const secCen = (x) => ({ lat: x.points.reduce((a, q) => a + q.lat, 0) / x.points.length, lon: x.points.reduce((a, q) => a + q.lon, 0) / x.points.length });
+const distKm = (a, b) => Math.hypot((a.lat - b.lat) * 111.32, (a.lon - b.lon) * 111.32 * Math.cos(a.lat * Math.PI / 180));
+const PU = { tab: store.get('poaTab', 'model'), rater: '', alt: 0 };
+/* linie (drogi, ścieżki, cieki) — szybkie „blisko linii” przez siatkę 50 m */
+function nearLineFn(lines) {
+  if (!lines || !lines.length) return null;
+  const H = new Set(), c = (lat, lon) => Math.round(lat * 2226) + ':' + Math.round(lon * 1435);   // ~50 m
+  for (const l of lines) for (let i = 0; i + 1 < l.length; i++) { const a = l[i], b = l[i + 1], n = Math.max(1, Math.ceil(distKm(a, b) * 40)); for (let k = 0; k <= n; k++) H.add(c(a.lat + (b.lat - a.lat) * k / n, a.lon + (b.lon - a.lon) * k / n)); }
+  return (p) => H.has(c(p.lat, p.lon));
+}
+function poaCalcModel() {
+  const secs = planSecs(); if (!wyw.lkp) throw new Error('Najpierw ustaw ostatnie znane miejsce (Wywiad).'); if (!secs.length) throw new Error('Brak sektorów — zaproponuj albo narysuj sektory.');
+  const th = PT.theo && Math.abs(PT.theo.lkp.lat - wyw.lkp.lat) < 1e-6 ? PT.theo : null;
+  const m = poaModel({ lkp: wyw.lkp, R: myRings(), sectors: secs, reach: th ? (p) => inPolyLL(p, th.ring) : null, nearLine: nearLineFn(PT.marks && PT.marks.lines) });
+  const x = psGet(); x.model = { ...m, at: Date.now(), withTheo: !!th, withMarks: !!PT.marks }; psSet(x); return x.model;
+}
+function poaApprove(P, src, why = '') {
+  const x = psGet(), by = me.name || 'dowódca';
+  x.final = { poa: P.poa, row: P.row }; x.src = src;
+  x.hist = [...(x.hist || []).slice(-49), { at: Date.now(), by, why: why || src, poa: P.poa, row: P.row }]; psSet(x);
+  if (A.action) addLog({ id: 0, kind: 'plan', text: `POA zatwierdzone (${src}${why && why !== src ? ': ' + why : ''}) · ${Object.keys(P.poa).map((k) => secName(+k) + ' ' + pct(P.poa[k])).join(', ')} · ROW ${pct(P.row)} · ${by}` });
+}
+/* przeszukanie bez wyniku → POD (domyślnie ze śladu GPS) → aktualizacja POA (Bayes) */
+function passFromDebrief(d) {
+  const x = A.sectors.get(d.no), t = A.tasks.get(d.no); if (!x) return null;
+  const team = x.team ? A.teams.get(x.team) : null, from = (t && t.sentAt) || Date.now() - 3 * 3600e3, to = d.ts || Date.now();
+  const ids = team ? team.ids || [] : [d.id], A_m2 = (areaHa(x.points) || 1) * 1e4;
+  let L = 0; for (const id of ids) { const m = A.members.get(id); if (m && m.track) L += trackLenIn(m.track.filter((q) => q[2] >= from && q[2] <= to + 60e3), x.points); }
+  const e = sectorEst(x.points, teamSize(x.team)), c = secCen(x), noon = new Date(); noon.setHours(12, 0, 0, 0);
+  const sun = sunInfo(c.lat, c.lon, noon), night = sun && sun.set && sun.rise ? to > sun.set || to < sun.rise : false;
+  const W = sweepW({ cover: e && e.main, night, cat: wyw.profile }), dog = team && [1, 9, 10].includes(team.kind);
+  const m = dog ? 'przewodnik' : L > 50 ? 'gps' : 'zespol';
+  const r = podCalc(m, { W, L, A: A_m2, pct: d.pct, condEff: COND_EFF[d.cond] ?? 0.6 });
+  return { at: to, pod: r.pod, c: r.c, method: m, W: Math.round(W), L: Math.round(L), team: x.team || 0, by: d.id, pct: d.pct };
+}
+const POD_M = { gps: 'ślad GPS (W·L/A)', zespol: 'ocena zespołu', odstep: 'szerokość i odstęp', przewodnik: 'przewodnik psa', saria: 'z SARIA', recznie: 'ręcznie' };
+function addPass(no, ps, why) {
+  const x = psGet(); x.passes = { ...(x.passes || {}) }; x.passes[no] = [...(x.passes[no] || []), ps];
+  if (x.final && planEff().src === 'mesar' && ps.method !== 'saria') { const nf = bayes(x.final, no, ps.pod); x.final = nf; x.hist = [...(x.hist || []).slice(-49), { at: Date.now(), by: me.name || 'dowódca', why: `przeszukanie ${secName(no)} bez wyniku, POD ${pct(ps.pod)}`, poa: nf.poa, row: nf.row }]; }
+  psSet(x);
+  if (A.action) addLog({ id: 0, kind: 'plan', text: `${secName(no)}: POD ${pct(ps.pod)} (${POD_M[ps.method] || ps.method}${ps.method === 'gps' ? `, ślad ${ps.L} m, W ${ps.W} m` : ''})${why ? ' · ' + why : ''}${x.final ? ` → POA ${pct(x.final.poa[no])}, ROW ${pct(x.final.row)}` : ''}` });
+}
+sar.on('debrief', (d) => { if (!me.isCmd || planEff().src !== 'mesar') return; const ps = passFromDebrief(d); if (ps) { addPass(d.no, ps); if (dtab === 'plan') planUi(); } });
+/* ranking i rekomendacje */
+function planRank(fromPos) {
+  const x = psGet(); if (!x.final) return [];
+  const busy = new Set([...A.tasks.values()].filter((t) => t.sentAt && !t.debrief).map((t) => t.no)), base = A.action ? { lat: A.action.baseLat, lon: A.action.baseLon } : wyw.lkp;
+  const early = A.action && Date.now() - A.action.startedAt < EARLY_H * 3600e3, ty = store.get('secTypes', {});
+  const secs = planSecs().filter((s) => !busy.has(s.no) && s.status !== 4);
+  return rank(x.final, secs, { hoursOf: (s) => { const e = sectorEst(s.points, teamSize(s.team)); return e && e.min ? e.min / 60 : 1.5; }, travelH: (s) => { const f = fromPos || base; return f ? distKm(f, secCen(s)) / 4 : 0; }, boost: (s) => earlyBoost(ty[s.no], early) });
+}
+function teamPos(t) { const ps = (t.ids || []).map((i) => A.members.get(i)).filter((m) => m && m.lat != null); return ps.length ? { lat: ps.reduce((a, m) => a + m.lat, 0) / ps.length, lon: ps.reduce((a, m) => a + m.lon, 0) / ps.length } : null; }
+function freeTeams() {
+  const busy = new Set([...A.tasks.values()].filter((t) => t.sentAt && !t.debrief).map((t) => (A.sectors.get(t.no) || {}).team).filter(Boolean));
+  return teamList().filter((t) => ((t.ids || []).length || t.extra) && !busy.has(t.no) && t.status !== REPORT.ST_BREAK && t.status !== REPORT.ST_DONE);
+}
+function planRecs() {
+  return freeTeams().map((t) => { const r = planRank(teamPos(t)).slice(0, 3); return { t, r }; }).filter((x) => x.r.length);
+}
+/* eksport planu MeSAR do pliku (kształt planu SARIA + POA/POD) i przejęcie z SARIA */
+function planExport() {
+  const x = psGet(), p = curPlan(), feats = [...(p.features || [])];
+  for (const s of planSecs()) feats.push({ type: 'Feature', id: 'sector-' + s.no, geometry: { type: 'Polygon', coordinates: [[...s.points, s.points[0]].map((q) => [q.lon, q.lat])] },
+    properties: { kind: 'sector', no: s.no, name: secName(s.no), reason: store.get('secTypes', {})[s.no] || null, poa: x.final ? x.final.poa[s.no] ?? null : null, pod_cum: cumPod((x.passes || {})[s.no]), passes: (x.passes || {})[s.no] || [], team: s.team || null } });
+  const out = { ...p, features: feats, mesar: { ...(p.mesar || {}), row: x.final ? x.final.row : null, poa_source: x.src || null, history: x.hist || [] }, exported_at: new Date().toISOString() };
+  return saveFile(`plan-mesar-${new Date().toISOString().slice(0, 16).replace(':', '')}.json`, JSON.stringify(out, null, 1), 'application/json');
+}
+function planTakeFromSaria() {   // przejęcie: wykonane zadania z SARIA (POD) jako przeszukania sektorów z nimi powiązanych
+  const tasks = (SP.plan && planTasks()) || [], x = psGet(); let n = 0;
+  for (const s of planSecs()) { const t = s.sariaTask && tasks.find((q) => q.id === s.sariaTask); if (t && t.pod_pct && !((x.passes || {})[s.no] || []).some((p) => p.method === 'saria')) { x.passes = { ...(x.passes || {}), [s.no]: [...((x.passes || {})[s.no] || []), { at: Date.now(), pod: t.pod_pct / 100, method: 'saria', by: 0 }] }; n++; } }
+  psSet(x); return n;
+}
+function planP3Html(sar) {
+  const x = psGet(), secs = planSecs(), F = x.final, ty = store.get('secTypes', {}), ranks = F ? planRank() : [], rk = new Map(ranks.map((r, i) => [r.no, i + 1]));
+  const missing = F ? secs.filter((s) => F.poa[s.no] == null).length : 0;
+  const tab = (k, n) => `<button class="${PU.tab === k ? 'on' : ''}" data-poatab="${k}">${n}</button>`;
+  const M = x.model, C = mattson(x.raters || [], secs.map((s) => s.no));
+  const recs = F && !sar ? planRecs() : [], rec = recs.length ? recs[0] : null, alt = rec ? rec.r[PU.alt % rec.r.length] : null;
+  return `${rec && alt ? `<div class="card pl1" style="border-color:var(--acc);background:var(--acc-bg, #2b2400)"><b class="t12 caps" style="color:var(--acc)">Następny ruch</b>
+      <div style="font-size:15px;font-weight:700">${esc(rec.t.name || teamName(rec.t.no))} → ${secName(alt.no)}${ty[alt.no] ? ' · ' + SEC_TYPE[ty[alt.no]] : ''}</div>
+      <div class="t13">Najwyższa szansa na godzinę pracy (${pct(alt.rate, 1)}/h). ${secName(alt.no)}: POA ${pct(alt.poa)}, POD skum. ${pct(cumPod((x.passes || {})[alt.no]))}, praca z dojściem ≈ ${fmtMin(Math.round(alt.h * 60))}.${A.action && Date.now() - A.action.startedAt < EARLY_H * 3600e3 ? ' Faza początkowa: pierwszeństwo dla szybkich zadań.' : ''}</div>
+      ${recs.length > 1 ? `<div class="t12 muted">Wolne zespoły: ${recs.map((q) => esc(q.t.name || teamName(q.t.no)) + ' → ' + q.r.map((r) => secName(r.no)).join(', ')).join(' · ')}</div>` : ''}
+      <div class="row" style="gap:6px"><button class="btn acc grow" data-recgo="${rec.t.no}:${alt.no}">Przydziel i przygotuj zadanie</button><button class="btn grow" id="recAlt" ${rec.r.length > 1 ? '' : 'disabled'}>Inna propozycja</button></div>
+      <div class="t12 muted">Decyzja zawsze należy do dowódcy. Karta zadania otworzy się w Zadaniach — wysyłasz ją sam.</div></div>` : ''}
+    <div class="card pl1"><div class="row between"><b class="t12 caps">Sektory · POA</b>${F ? `<span class="t12 muted">POS łącznie ${pct(secs.reduce((a, s) => a + (F.poa[s.no] || 0) * cumPod((x.passes || {})[s.no]), 0))}</span>` : ''}</div>
+      ${sar ? '<div class="t13 muted">Plan liczy SARIA — POA i POD w MeSAR są wyłączone (sektory możesz rysować i wysyłać zespołom).</div>' : !secs.length ? '<div class="t13 muted">Brak sektorów. Zaproponuj je wyżej albo narysuj w zakładce Sektory.</div>' : `
+      ${F ? `<div class="poat"><span>Sektor</span><span>Powód</span><span>POA</span><span>POD skum.</span><span>#</span>
+        ${secs.map((s) => `<b>${secName(s.no)}</b><span style="color:${SEC_TYPE_COL[ty[s.no]] || 'var(--muted)'}">${ty[s.no] ? SEC_TYPE[ty[s.no]] : '—'}</span><b>${pct(F.poa[s.no])}</b><span class="muted">${pct(cumPod((x.passes || {})[s.no]))}${((x.passes || {})[s.no] || []).length ? ` <button class="lnk" data-pods="${s.no}">(${((x.passes || {})[s.no] || []).length})</button>` : ''}</span><b style="color:${rk.get(s.no) === 1 ? 'var(--acc)' : 'inherit'}">${rk.get(s.no) || '—'}</b>`).join('')}
+        <b>ROW</b><span class="muted">poza sektorami</span><b class="${F.row > 0.4 ? 'warn' : ''}">${pct(F.row)}</b><span></span><span></span></div>
+        ${F.row > 0.4 ? '<div class="t12 warn">ROW powyżej 40% — rozważ poszerzenie obszaru albo powrót do wywiadu.</div>' : ''}
+        ${missing ? `<div class="t12 warn">${missing} nowych sektorów bez POA — przelicz i zatwierdź ponownie.</div>` : ''}
+        <div class="t12 muted">Zatwierdzone: ${esc(x.src)} · ${x.hist && x.hist.length ? hhmm(x.hist[x.hist.length - 1].at) + ' · ' + esc(x.hist[x.hist.length - 1].by) : ''}. Po raporcie zespołu POD liczy się sam (domyślnie ze śladu GPS) i POA się przelicza.</div>` : '<div class="t13 muted">POA jeszcze nie zatwierdzone. Policz model albo zbierz oceny sztabu i zatwierdź.</div>'}
+      <div class="segm" style="grid-template-columns:repeat(3,minmax(0,1fr))">${tab('model', 'Model')}${tab('konsensus', 'Konsensus')}${tab('recznie', 'Ręcznie')}</div>
+      ${PU.tab === 'model' ? `${M ? `<div class="poat sm">${secs.map((s) => `<b>${secName(s.no)}</b><b>${pct(M.poa[s.no])}</b>`).join('')}<b>ROW</b><b>${pct(M.row)}</b></div><div class="t12 muted">Pierścienie kategorii${M.withTheo ? ', poza zasięgiem teoretycznym ×0,3' : ''}${M.withMarks ? ', blisko dróg, ścieżek i cieków ×1,5' : ''} · ${hhmm(M.at)}</div>` : '<div class="t13 muted">Model: pierścienie kategorii (po 25% w pierścieniu), z wagą obszaru teoretycznego i wyznaczników terenu, jeśli są policzone.</div>'}
+        <div class="row" style="gap:6px"><button class="btn small" id="poaModel">${M ? 'Przelicz model' : 'Policz model'}</button>${M ? '<button class="btn small acc" data-poaok="model">Zatwierdź model</button>' : ''}${M && C ? '<button class="btn small" data-poaok="srednia">Zatwierdź średnią z konsensusem</button>' : ''}</div>` : ''}
+      ${PU.tab === 'konsensus' ? `<div class="t13 muted">Metoda Mattsona: każda osoba ze sztabu niezależnie rozdziela 100 punktów na sektory i ROW. MeSAR normalizuje i uśrednia, a rozrzut pokazuje sporne sektory. Oceny wpisuje się kolejno na tym laptopie.</div>
+        ${(x.raters || []).length ? `<div class="t12">${x.raters.map((r, i) => `<span class="chip">${esc(r.name)} <button class="lnk" data-rdel="${i}" aria-label="Usuń ocenę ${esc(r.name)}">×</button></span>`).join(' ')}</div>` : ''}
+        <div class="poat in">${secs.map((s) => `<label for="rt${s.no}"><b>${secName(s.no)}</b></label><input id="rt${s.no}" type="number" min="0" max="100" inputmode="numeric" data-rt="${s.no}">`).join('')}<label for="rtROW"><b>ROW</b></label><input id="rtROW" type="number" min="0" max="100" inputmode="numeric" data-rt="ROW"></div>
+        <div class="row" style="gap:6px"><input id="rtName" placeholder="Kto ocenia (np. Z-ca dowódcy)" style="flex:1"><button class="btn small" id="rtAdd">Dodaj ocenę</button></div>
+        ${C ? `<div class="poat sm">${secs.map((s) => `<b>${secName(s.no)}</b><b>${pct(C.poa[s.no])}${C.spread[s.no] > 0.15 ? ` <span class="warn" title="duży rozrzut ocen">±${Math.round(C.spread[s.no] * 50)}</span>` : ''}</b>`).join('')}<b>ROW</b><b>${pct(C.row)}</b></div>
+          <div class="t12 muted">Średnia z ${C.n} ocen. Żółte ± = oceny różnią się o ponad 15 punktów — warto omówić.</div><button class="btn small acc" data-poaok="konsensus">Zatwierdź konsensus</button>` : ''}` : ''}
+      ${PU.tab === 'recznie' ? `<div class="t13 muted">Wpisz POA sektora w %. Pozostałe sektory i ROW przeskalują się tak, żeby suma była 100%. Każda zmiana idzie do dziennika z powodem.</div>
+        <div class="poat in">${secs.map((s) => `<label for="mp${s.no}"><b>${secName(s.no)}</b></label><input id="mp${s.no}" type="number" min="0" max="99" step="1" data-mp="${s.no}" value="${F && F.poa[s.no] != null ? Math.round(F.poa[s.no] * 100) : ''}" ${F ? '' : 'disabled'}>`).join('')}</div>
+        ${F ? '' : '<div class="t12 muted">Najpierw zatwierdź model albo konsensus — ręcznie poprawia się zatwierdzony plan.</div>'}` : ''}`}
+    </div>
+    ${!sar ? `<div class="card pl1"><b class="t12 caps">Przejęcie i eksport</b>
+      <div class="t13 muted">Plan MeSAR można zapisać do pliku (ten sam kształt co plan SARIA + POA, POD i historia) — do przekazania do SARIA albo archiwum. Przy przejęciu z SARIA MeSAR dopisuje POD z zadań SARIA do powiązanych sektorów.</div>
+      <div class="row" style="gap:6px"><button class="btn small" id="planExp">Eksport planu (plik)</button>${SP.plan ? '<button class="btn small" id="planTake">Dopisz POD z zadań SARIA</button>' : ''}</div></div>` : ''}`;
+}
+function bindP3(el) {
+  const run = (f) => act(async () => { try { await f(); PT.err = ''; } catch (e) { PT.err = e.message; toast(e.message, 4000); } finally { planUi(); } });
+  el.querySelectorAll('[data-poatab]').forEach((b) => (b.onclick = () => { PU.tab = b.dataset.poatab; store.set('poaTab', PU.tab); planUi(); }));
+  const pm = el.querySelector('#poaModel'); if (pm) pm.onclick = () => run(async () => { PT.busy = ''; poaCalcModel(); });
+  el.querySelectorAll('[data-poaok]').forEach((b) => (b.onclick = () => run(async () => {
+    const x = psGet(), secs = planSecs(), C = mattson(x.raters || [], secs.map((s) => s.no)), k = b.dataset.poaok;
+    const P = k === 'model' ? x.model : k === 'konsensus' ? C : blend(x.model, C); if (!P) throw new Error('Brak danych do zatwierdzenia.');
+    poaApprove(P, { model: 'model', konsensus: 'konsensus Mattsona', srednia: 'średnia modelu i konsensusu' }[k]); updateMap();
+  })));
+  const ra = el.querySelector('#rtAdd'); if (ra) ra.onclick = () => run(async () => {
+    const sc = {}; el.querySelectorAll('[data-rt]').forEach((i) => { if (i.value !== '') sc[i.dataset.rt] = +i.value; });
+    if (!Object.values(sc).some((v) => v > 0)) throw new Error('Wpisz punkty co najmniej dla jednego sektora.');
+    const x = psGet(); x.raters = [...(x.raters || []), { name: (el.querySelector('#rtName').value || '').trim() || 'Oceniający ' + ((x.raters || []).length + 1), scores: sc, at: Date.now() }]; psSet(x);
+  });
+  el.querySelectorAll('[data-rdel]').forEach((b) => (b.onclick = () => { const x = psGet(); x.raters.splice(+b.dataset.rdel, 1); psSet(x); planUi(); }));
+  el.querySelectorAll('[data-mp]').forEach((i) => (i.onchange = () => run(async () => {
+    const x = psGet(); if (!x.final) return; const v = Math.max(0, Math.min(99, +i.value)) / 100, no = +i.dataset.mp;
+    const why = await askPrompt(`Powód zmiany POA ${secName(no)} na ${Math.round(v * 100)}% (do dziennika)`, ''); if (why == null) return;
+    poaApprove(setOne(x.final, no, v), 'ręcznie', `${secName(no)} → ${Math.round(v * 100)}%${why ? ', ' + why : ''}`);
+  })));
+  el.querySelectorAll('[data-pods]').forEach((b) => (b.onclick = () => { const no = +b.dataset.pods, ps = (psGet().passes || {})[no] || []; toast(ps.map((p) => `${hhmm(p.at)} POD ${pct(p.pod)} · ${POD_M[p.method] || p.method}${p.method === 'gps' ? ` (ślad ${p.L} m, W ${p.W} m)` : ''}`).join('\n'), 8000); }));
+  el.querySelectorAll('[data-recgo]').forEach((b) => (b.onclick = () => act(async () => {
+    const [tn, no] = b.dataset.recgo.split(':').map(Number), s = A.sectors.get(no); if (!s) return;
+    if ((s.team || 0) !== tn) await sendSector({ ...s, team: tn });
+    if (A.action) addLog({ id: 0, kind: 'plan', text: `Rekomendacja przyjęta: ${teamName(tn)} → ${secName(no)}` });
+    taskSel = no; taskDraft = null; go('zadania');
+  })));
+  const alt = el.querySelector('#recAlt'); if (alt) alt.onclick = () => { PU.alt++; planUi(); };
+  const ex = el.querySelector('#planExp'); if (ex) ex.onclick = () => run(planExport);
+  const tk = el.querySelector('#planTake'); if (tk) tk.onclick = () => run(async () => { const n = planTakeFromSaria(); toast(n ? `Dopisano POD z SARIA do ${n} sektorów` : 'Brak nowych zadań SARIA z POD dla sektorów MeSAR', 3500); });
+}
 function planChip() {
   if (!me.isCmd) return '';
   const e = planEff(), last = store.get('planEffLast', null);
@@ -3806,12 +3955,13 @@ function planSideHtml() {
     <div class="card pl1"><div class="row between"><b class="t12 caps">Źródło planu</b>${A.action ? '<span class="t12 muted">zmiana z PIN-em</span>' : ''}</div>
       ${planSrcHtml()}
       <div class="t13 ${(e.fallback && sariaOn()) || e.stale ? 'warn' : 'muted'}">${e.fallback && !(sariaOn() && sariaCfg().actionId) ? 'SARIA nie jest połączona — plan liczy MeSAR. Po połączeniu z SARIA (Ustawienia) plan przyjdzie z SARIA.' : e.fallback ? `SARIA niedostępna (${esc(e.why)}) — planuje MeSAR od ostatniego stanu.` : e.stale ? `Plan z SARIA może być nieaktualny: ${esc(e.why)}.` : sar ? `Plan liczy SARIA${SP.version ? ' · wersja ' + SP.version : ''}${SP.at ? ' · ' + hhmm(SP.at) : ''}. Edycja obszaru w MeSAR wyłączona.` : planSrc() === 'zapas' ? 'Plan liczy MeSAR.' : 'Plan liczy MeSAR, także bez internetu.'}</div></div>
+    ${psGet().final && !sar ? planP3Html(sar) : ''}
     <div class="card pl1"><div class="row between"><b class="t12 caps">Profil zaginionego</b><span class="t12 caps ${lvlCls}" title="${esc(URG_TXT[u.level])}">Pilność ${u.level}</span></div>
       <div style="font-size:16px;font-weight:700">${esc(who)}${sar && info && info.profile_category ? ` <span class="t12 muted">· SARIA: ${esc(info.profile_category)}</span>` : ''}</div>
       <div class="t13 muted">${t ? `Ostatnio widziany ${hhmm(t)} (${agoHM(ago)} temu)` : 'Godzina ostatniego widzenia: uzupełnij w wywiadzie'}${wyw.lkp ? '' : ' · brak ostatniego znanego miejsca'}</div>
       ${sug && sug.cat !== wyw.profile ? `<div class="ditem" style="gap:8px;border-color:var(--acc-b)"><span class="t13" style="flex:1">Wywiad wskazuje kategorię <b>${esc(sug.label)}</b> (${esc(sug.why)})</span><button class="btn small" data-plcat="${sug.cat}">Przyjmij</button></div>` : ''}
-      <div class="urgf">${u.f.map((x) => `<div class="urgr"><span class="t13" style="flex:1"><b>${esc(x.label)}</b><span class="t12 muted" style="display:block">${esc(x.why)}</span></span><select data-urg="${x.k}" aria-label="${esc(x.label)}: ocena 1–3 (1 = najpilniej)">${[1, 2, 3].map((v) => `<option value="${v}" ${x.v === v ? 'selected' : ''}>${v}${v === x.auto && x.why === 'ustawione ręcznie' ? '' : ''}</option>`).join('')}<option value="0">auto</option></select></div>`).join('')}</div>
-      <div class="t12 muted">Suma ${u.score} z ${u.max} (niżej = pilniej: do 11 wysoka, 12–15 średnia). ${esc(URG_TXT[u.level])}.</div>
+      <details class="urgd" ${PU.urgOpen ? 'open' : ''}><summary class="t13">Czynniki pilności (suma ${u.score} z ${u.max})</summary><div class="urgf">${u.f.map((x) => `<div class="urgr"><span class="t13" style="flex:1"><b>${esc(x.label)}</b><span class="t12 muted" style="display:block">${esc(x.why)}</span></span><select data-urg="${x.k}" aria-label="${esc(x.label)}: ocena 1–3 (1 = najpilniej)">${[1, 2, 3].map((v) => `<option value="${v}" ${x.v === v ? 'selected' : ''}>${v}${v === x.auto && x.why === 'ustawione ręcznie' ? '' : ''}</option>`).join('')}<option value="0">auto</option></select></div>`).join('')}</div>
+      <div class="t12 muted">Niżej = pilniej: do 11 wysoka, 12–15 średnia. ${esc(URG_TXT[u.level])}.</div></details>
       <button class="btn small" data-go="wywiad">Wywiad →</button></div>
     <div class="card pl1"><b class="t12 caps">Obszar</b>
       ${zones.length ? `<div class="rings">${zones.slice(0, 4).map((z) => `<div><span>${z.percentile}%</span><b>${kmTxt(z.radius_m)}</b></div>`).join('')}</div>` : '<div class="t13 muted">Brak ostatniego znanego miejsca — ustaw je w wywiadzie, wtedy pojawią się pierścienie.</div>'}
@@ -3820,7 +3970,8 @@ function planSideHtml() {
       <div class="field"><label for="pl_own">Własne promienie, km (25/50/75/95%) — puste = z profilu</label><input id="pl_own" value="${esc(wyw.own || '')}" placeholder="np. 0,3 / 0,8 / 1,9 / 8,3" ${sar ? 'disabled' : ''}></div>
       <div class="row" style="gap:6px"><button class="btn small ${store.get('ringsOn', true) ? 'on' : ''}" id="plRings">Pierścienie na mapie: ${store.get('ringsOn', true) ? 'tak' : 'nie'}</button>${wyw.lkp ? '<button class="btn small" id="plFit">Pokaż obszar</button>' : ''}</div></div>
     ${planP2Html(sar)}
-    <div class="t12 muted">Planowanie: etapy P1–P2. POA, POD i rekomendacje dojdą w kolejnych etapach (docs/PLANOWANIE.md).</div>`;
+    ${!psGet().final || sar ? planP3Html(sar) : ''}
+    <div class="t12 muted">Planowanie poszukiwań MeSAR (etapy P1–P5, docs/PLANOWANIE.md). Liczby to podpowiedzi — decyzja należy do dowódcy.</div>`;
 }
 function planUi() {
   const el = $('plside'); if (!el) return;
@@ -3840,6 +3991,8 @@ function planUi() {
   const mk = el.querySelector('#plMarks'); if (mk) mk.onclick = () => run(planMarks);
   const mo = el.querySelector('#plMarksOn'); if (mo) mo.onclick = () => { PT.marks.show = !PT.marks.show; updateMap(); planUi(); };
   el.querySelectorAll('[data-plbase]').forEach((b) => (b.onclick = () => { PT.base = b.dataset.plbase; store.set('planBase', PT.base); planUi(); }));
+  bindP3(el);
+  const ud = el.querySelector('.urgd'); if (ud) ud.ontoggle = () => { PU.urgOpen = ud.open; };
   const pp = el.querySelector('#plPropose'); if (pp) pp.onclick = () => act(async () => { try { PT.err = ''; await planPropose(); } catch (e) { PT.err = e.message; planUi(); } });
   if ($('hdrChips')) $('hdrChips').innerHTML = hdrChips();
 }

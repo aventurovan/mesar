@@ -142,9 +142,9 @@ Całe planowanie działa bez internetu, zgodnie z zasadą, że MeSAR zawsze wypr
 
 1. **P1 — fundament:** ustawienie Źródło planu, wspólny model danych z kontraktem SARIA, wywiad z kategorią zachowania, pierścienie statystyczne. **ZROBIONE 13.12.2026** — szczegóły niżej.
 2. **P2 — obszar i sektory:** obszar teoretyczny z modelu terenu, wyznaczniki terenu, automatyczna propozycja sektorów z BDOT10k. **ZROBIONE 13.12.2026** — szczegóły niżej.
-3. **P3 — POA:** mapa prawdopodobieństwa z modelu i konsensus Mattsona, ROW, zatwierdzanie przez dowódcę.
-4. **P4 — POD i aktualizacja:** pokrycie ze śladu GPS, tabele szerokości przeszukania, przeliczanie POA, skumulowane POD i ranking sektorów.
-5. **P5 — rekomendacje i przełączanie:** podpowiedzi przydziału, przejęcie planu z SARIA i eksport do SARIA, tryb SARIA z zapasem.
+3. **P3 — POA:** mapa prawdopodobieństwa z modelu i konsensus Mattsona, ROW, zatwierdzanie przez dowódcę. **ZROBIONE 14.12.2026**
+4. **P4 — POD i aktualizacja:** pokrycie ze śladu GPS, tabele szerokości przeszukania, przeliczanie POA, skumulowane POD i ranking sektorów. **ZROBIONE 14.12.2026**
+5. **P5 — rekomendacje i przełączanie:** podpowiedzi przydziału, przejęcie planu z SARIA i eksport do SARIA, tryb SARIA z zapasem. **ZROBIONE 14.12.2026** (eksport do pliku — API SARIA jeszcze nie ma)
 6. **P6 — sprawdzenie w terenie:** porównanie z SARIA na tych samych akcjach ćwiczebnych, korekta tabel po ćwiczeniach grupy, podłączenie do symulatora.
 
 **Do decyzji:**
@@ -182,3 +182,18 @@ W panelu Plan, pod Obszarem (tylko gdy plan liczy MeSAR):
 - Do sprawdzenia w terenie: założenia tempa i 50% czasu w ruchu; progi powodów sektorów.
 
 Pogoda: od 13.12.2026 prognoza u dowódcy odświeża się sama (sprawdzenie co 5 min, nowe dane, gdy starsze niż 30 min), także bez trwającej akcji i przy otwartym panelu Pogoda; środek: ostatnie znane miejsce → baza akcji → środek mapy.
+
+## Etapy P3–P5 — co jest w aplikacji (14.12.2026)
+
+Panel Plan → karta **Sektory · POA** (po zatwierdzeniu POA przesuwa się na górę panelu, pod Źródło planu, razem z kartą „Następny ruch”).
+- **POA z modelu** (`poaModel` w `plan.js`): siatka punktów w kole 95% (~45 tys.), w każdym z czterech pierścieni 25% masy rozłożone równo na powierzchnię, wagi: poza obszarem teoretycznym ×0,3, do 50 m od drogi, ścieżki albo cieku ×1,5 (gdy policzone w P2). Reszta poza sektorami = ROW (z 5% za pierścieniem 95%).
+- **Konsensus Mattsona** (`mattson`): oceny kolejnych osób sztabu wpisywane na laptopie dowódcy (punkty na sektory i ROW), normalizacja do 100%, średnia, rozrzut > 15 pkt oznaczony jako sporny. (Decyzja otwarta: oceny z kilku urządzeń naraz — na razie jeden laptop.)
+- **Zatwierdzenie**: model, konsensus albo ich średnia; ręczna zmiana sektora (pozostałe i ROW skalują się do 100%) wymaga powodu. Każde zatwierdzenie i zmiana → dziennik (autor, powód), historia wersji (50 ostatnich) w stanie planu. ROW > 40% → ostrzeżenie „poszerz obszar albo wróć do wywiadu”. POA widać też na etykietach sektorów na mapie.
+- **POD po raporcie zespołu** (zdarzenie `debrief`, gdy plan liczy MeSAR): domyślnie **ślad GPS** — L = długość śladów członków zespołu w sektorze od wysłania zadania do raportu, W z tabeli `SWEEP_W` (pokrycie terenu sektora z modelu terenu: otwarty 40 m, las 18 m, młodnik 8 m…; noc ×0,5; osoba, która może nie reagować — demencja, autyzm, kryzys, małe dziecko — ×0,7), C = W·L/A, POD = 1 − e^−C. Bez śladu: ocena zespołu (przeszukane % × skuteczność warunków 0,8/0,6/0,4). Psy: POD podaje przewodnik (% z raportu). Tabela W do korekty po ćwiczeniach grupy.
+- **Aktualizacja POA** (Bayes): POA_k' = POA_k(1 − POD)/(1 − POA_k·POD), pozostałe i ROW dzielone przez (1 − POA_k·POD). **POD skumulowane** = 1 − Π(1 − POD), **POS** łącznie w nagłówku tabeli. Lista przeszukań sektora pod liczbą w kolumnie POD.
+- **Ranking** (`rank`): szansa na godzinę = POA × POD następnego zadania (pokrycie 1 → 63%) / (czas przeszukania z modelu terenu + dojście 4 km/h); w pierwszych 3 h akcji sektory „rdzeń / drogi / woda / cel” ×1,5 (faza szybkich zadań). Sektory z trwającym zadaniem pomijane.
+- **Następny ruch** (P5): dla wolnych zespołów (bez trwającego zadania, nie na przerwie) 3 najlepsze sektory liczone od pozycji zespołu; „Przydziel i przygotuj zadanie” przypisuje zespół do sektora i otwiera kartę zadania w Zadaniach (wysyła dowódca), „Inna propozycja” — kolejny sektor. Przyjęcie rekomendacji → dziennik.
+- **Przejęcie z SARIA**: przy przełączeniu SARIA → MeSAR (ręcznie albo w trybie z zapasem) POD z zadań SARIA trafia jako przeszukania do powiązanych sektorów MeSAR (`sariaTask`); przycisk „Dopisz POD z zadań SARIA”.
+- **Eksport planu** do pliku JSON: kształt planu SARIA (strefy, PLS) + sektory z powodem, POA, POD skum., przeszukaniami, ROW i historią — do przekazania do SARIA (gdy będzie API) albo archiwum.
+- Gdy źródłem jest SARIA: POA i POD w MeSAR wyłączone (sektory można rysować i wysyłać).
+- Stan planu: `store 'planPoa:<start akcji>'` (tylko u dowódcy). Testy: `plan.test.mjs` (POA modelu, Mattson, Bayes, POD, ranking, długość śladu w sektorze), `plan2_test.py` (cały przepływ P2–P5 w demo).

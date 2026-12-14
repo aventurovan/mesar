@@ -63,3 +63,29 @@ import * as TER from '../www/js/teren.js';
   assert.ok(fast > w * 1.5, [fast, w]);
 }
 console.log('PLAN P2 TEREN OK');
+// P3–P5
+import { poaModel, mattson, setOne, blend, sweepW, podCalc, cumPod, bayes, rank, trackLenIn } from '../www/js/plan.js';
+{
+  const lkp = { lat: 49.78, lon: 19.0 }, R = [300, 800, 1900, 3200], k = Math.cos(49.78 * Math.PI / 180);
+  const box = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => ({ lat: lkp.lat + y / 111320, lon: lkp.lon + x / (111320 * k) }));
+  const secs = [{ no: 1, points: box(-200, -200, 200, 200) }, { no: 2, points: box(1000, -200, 1400, 200) }];
+  const m = poaModel({ lkp, R, sectors: secs, step: 20 });
+  assert.ok(m.poa[1] > m.poa[2] * 3, m);   // rdzeń bliżej ostatniego miejsca = więcej
+  assert.ok(Math.abs(m.poa[1] + m.poa[2] + m.row - 1) < 1e-9);
+  assert.ok(m.poa[1] > 0.1 && m.poa[1] < 0.2, m.poa[1]);   // kwadrat 400 m: ~ 25% × (0,16 km² / 0,28 km²) ≈ 0,14
+  const c = mattson([{ scores: { 1: 60, 2: 20, ROW: 20 } }, { scores: { 1: 30, 2: 50, ROW: 20 } }], [1, 2]);
+  assert.equal(c.n, 2); assert.ok(Math.abs(c.poa[1] - 0.45) < 1e-9); assert.ok(Math.abs(c.spread[2] - 0.3) < 1e-9);
+  const s1 = setOne({ poa: { 1: 0.4, 2: 0.4 }, row: 0.2 }, 1, 0.6); assert.ok(Math.abs(s1.poa[2] - 0.2667) < 1e-3 && Math.abs(s1.poa[1] + s1.poa[2] + s1.row - 1) < 1e-9);
+  assert.ok(Math.abs(blend({ poa: { 1: 0.4 }, row: 0.6 }, { poa: { 1: 0.2 }, row: 0.8 }).poa[1] - 0.3) < 1e-9);
+  assert.equal(sweepW({ cover: 'las' }), 18); assert.equal(sweepW({ cover: 'las', night: true, cat: 'demencja' }), 18 * 0.5 * 0.7);
+  const g = podCalc('gps', { W: 20, L: 5000, A: 100000 }); assert.ok(Math.abs(g.c - 1) < 1e-9 && Math.abs(g.pod - 0.632) < 1e-3);
+  assert.ok(Math.abs(podCalc('zespol', { pct: 80, condEff: 0.8 }).pod - 0.64) < 1e-9);
+  assert.ok(Math.abs(cumPod([{ pod: 0.5 }, { pod: 0.5 }]) - 0.75) < 1e-9);
+  const b = bayes({ poa: { 1: 0.5, 2: 0.3 }, row: 0.2 }, 1, 0.6);
+  assert.ok(Math.abs(b.poa[1] - 0.2 / 0.7) < 1e-9 && Math.abs(b.poa[1] + b.poa[2] + b.row - 1) < 1e-9 && b.row > 0.2);
+  const r = rank({ poa: { 1: 0.3, 2: 0.3 }, row: 0.4 }, [{ no: 1 }, { no: 2 }], { hoursOf: (s) => (s.no === 1 ? 3 : 1) });
+  assert.equal(r[0].no, 2);   // ta sama POA, krótsza praca = więcej na godzinę
+  const L = trackLenIn([[0.005, -0.01, 0], [0.005, 0.02, 0]], [{ lat: 0, lon: 0 }, { lat: 0, lon: 0.01 }, { lat: 0.01, lon: 0.01 }, { lat: 0.01, lon: 0 }]);
+  assert.ok(Math.abs(L - 1113) < 100, L);
+}
+console.log('PLAN P3–P5 OK');

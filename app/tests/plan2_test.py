@@ -68,6 +68,48 @@ with sync_playwright() as p:
     c.click('#splitMake'); c.wait_for_timeout(2000)
     n1 = c.evaluate("import('./js/sar.js').then(m => m.A.sectors.size)"); assert n1 > n0, (n0, n1)
     ty = c.evaluate("JSON.parse(localStorage.getItem('mesar.secTypes') || '{}')"); assert 'rdzen' in ty.values(), ty
+    for _ in range(60):   # sektory idą radiem po kolei
+        if c.evaluate(f"import('./js/sar.js').then(m => {json.dumps(list(ty.keys()))}.every(k => m.A.sectors.has(+k)))"): break
+        c.wait_for_timeout(1000)
+    # ---------- P3: POA ----------
+    c.click('.rail [data-go="plan"]'); c.wait_for_selector('#poaModel', timeout=8000)
+    c.click('#poaModel'); c.wait_for_selector('[data-poaok="model"]', timeout=30000)
+    c.click('[data-poaok="model"]'); c.wait_for_timeout(800)
+    st = c.evaluate("(() => { const k = Object.keys(localStorage).find(k => k.startsWith('mesar.planPoa:')); return JSON.parse(localStorage.getItem(k)); })()")
+    F = st['final']; tot = sum(F['poa'].values()) + F['row']; assert abs(tot - 1) < 1e-6, tot
+    core = max(F['poa'], key=lambda k: F['poa'][k])   # (demo podmienia sektory na swoje — liczymy na tych, które są)
+    assert len(F['poa']) == c.evaluate("import('./js/sar.js').then(m => [...m.A.sectors.values()].filter(x => x.points && x.points.length >= 3).length)")
+    # konsensus Mattsona: dwie oceny
+    c.click('[data-poatab="konsensus"]'); c.wait_for_selector('#rtAdd')
+    for name, val in (('Dowódca', 60), ('Z-ca', 20)):
+        c.fill(f'[data-rt="{core}"]', str(val)); c.fill('[data-rt="ROW"]', '20'); c.fill('#rtName', name); c.click('#rtAdd'); c.wait_for_timeout(400)
+    assert 'średnia z 2 ocen' in c.inner_text('#plside').lower()
+    c.click('[data-poatab="model"]'); c.wait_for_timeout(300); c.click('[data-poaok="srednia"]'); c.wait_for_timeout(600)
+    # ręcznie z powodem (prawdziwe okno)
+    c.evaluate("window.__mesarRealDialog = true")
+    c.click('[data-poatab="recznie"]'); c.wait_for_selector(f'[data-mp="{core}"]')
+    c.fill(f'[data-mp="{core}"]', '40'); c.press(f'[data-mp="{core}"]', 'Tab'); c.wait_for_selector('#mdlg input', timeout=5000)
+    c.fill('#mdlg input', 'świadek widział go przy domu'); c.click('#mdlg [data-yes]'); c.wait_for_timeout(800)
+    st = c.evaluate("(() => { const k = Object.keys(localStorage).find(k => k.startsWith('mesar.planPoa:')); return JSON.parse(localStorage.getItem(k)); })()")
+    assert abs(st['final']['poa'][core] - 0.4) < 1e-9, st['final']; assert st['src'] == 'ręcznie'
+    c.screenshot(path=f'{OUT}/plan3_poa.png')
+    # ---------- P4: raport zespołu bez wyniku → POD → aktualizacja POA ----------
+    row0 = st['final']['row']
+    c.evaluate(f"import('./js/sar.js').then(m => m.sar.emit('debrief', {{ no: {core}, id: 2, pct: 90, cond: 0, clues: 0, ts: Date.now() }}))"); c.wait_for_timeout(800)
+    st = c.evaluate("(() => { const k = Object.keys(localStorage).find(k => k.startsWith('mesar.planPoa:')); return JSON.parse(localStorage.getItem(k)); })()")
+    ps = st['passes'][core][0]; assert abs(ps['pod'] - 0.72) < 1e-6 and ps['method'] == 'zespol', ps
+    assert abs(st['final']['poa'][core] - 0.4 * 0.28 / (1 - 0.4 * 0.72)) < 1e-6 and st['final']['row'] > row0, st['final']
+    logs = c.evaluate("import('./js/sar.js').then(m => m.A.log.filter(e => e.kind === 'plan').map(e => e.text))")
+    assert any('POD 72%' in t for t in logs) and any('POA zatwierdzone (ręcznie' in t for t in logs), logs[-4:]
+    # ---------- P5: rekomendacja i eksport ----------
+    c.evaluate("import('./js/sar.js').then(m => m.saveTeam({ no: 9, name: 'Pies P1', kind: 1, ids: [], extra: 2 }, false))")
+    c.click('.rail [data-go="mapa"]'); c.wait_for_timeout(500); c.click('.rail [data-go="plan"]'); c.wait_for_timeout(1200); side = c.inner_text('#plside')
+    if 'następny ruch' in side.lower():
+        c.screenshot(path=f'{OUT}/plan5_ruch.png')
+        c.click('[data-recgo]'); c.wait_for_timeout(1200)
+        assert c.evaluate("localStorage.getItem('mesar.dtab')") == '"zadania"'
+    else:
+        raise AssertionError('brak „Następny ruch” przy wolnym zespole: ' + side[:400])
     assert not errs, errs
     b.close()
-print('PLAN P2 UI OK', th, ty)
+print('PLAN P2–P5 UI OK', th)

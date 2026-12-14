@@ -21,7 +21,7 @@ with sync_playwright() as p:
     assert c.evaluate("document.querySelector('[data-plansrc=mesar]').classList.contains('on')")   # domyślnie MeSAR, dopóki nie ma API SARIA
     c.wait_for_timeout(500); c.screenshot(path=f'{OUT}/plan_panel.png')
     # ręczna korekta czynnika pilności
-    c.select_option('[data-urg="wypos"]', '3'); c.wait_for_timeout(300)
+    c.click('.urgd summary'); c.select_option('[data-urg="wypos"]', '3'); c.wait_for_timeout(300)
     assert 'ustawione ręcznie' in c.inner_text('#plside')
     # zmiana źródła na „SARIA z zapasem” w akcji: PIN dowódcy (prawdziwe okno), wpis w dzienniku
     c.evaluate("window.__mesarRealDialog = true")
