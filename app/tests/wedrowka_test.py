@@ -54,6 +54,8 @@ with sync_playwright() as p:
     p0 = c.evaluate(PLS)
     c.click('#wedMix'); c.wait_for_selector('#wmOk'); c.fill('#wm_zostaje', '60'); c.click('#wmOk')
     c.wait_for_function("/zmienione przez dowódcę/i.test(document.querySelector('#wedCard')?.textContent || '')", timeout=90000); c.wait_for_timeout(500)
+    try: c.wait_for_function(f'{PLS} > {p0}', timeout=60000)   # przeliczenie w tle
+    except Exception: pass
     p1 = c.evaluate(PLS); assert p1 > p0, (p0, p1)
     # POA: użyj jako POA
     c.click('[data-wedok="w"]'); c.wait_for_timeout(800)

@@ -149,3 +149,8 @@ export function osmTitle(o) {
 export const TAG_PL = { name: 'Nazwa', ref: 'Numer / oznaczenie', operator: 'Zarządca', phone: 'Telefon', 'contact:phone': 'Telefon', opening_hours: 'Godziny otwarcia', height: 'Wysokość [m]', material: 'Materiał', 'tower:construction': 'Konstrukcja', ele: 'Wysokość n.p.m.', 'crossing:barrier': 'Rogatki', 'crossing:light': 'Światła', 'crossing:bell': 'Dzwonek', 'railway:crossing:category': 'Kategoria przejazdu', website: 'Strona', brand: 'Marka', access: 'Dostęp', capacity: 'Miejsca', fee: 'Opłata', voltage: 'Napięcie [V]', depth: 'Głębokość', description: 'Opis', note: 'Uwagi' };
 export const osmUrl = (o) => `https://www.openstreetmap.org/${o.type}/${o.osmId}`;
 export const osmEditUrl = (o) => `https://www.openstreetmap.org/edit?${o.type}=${o.osmId}`;
+/** punkty wybranych kategorii z paczek serwera (bez zmiany listy obiektów na mapie) — np. przystanki i parkingi do modelu wędrówki */
+export async function osmPoints(b, keys) {
+  const src = OS.src, loc = await localObjs(b, keys).catch(() => null); OS.src = src;
+  return (loc || []).map((e) => ({ lat: e.lat, lon: e.lon, cat: classify(e.tags || {}) })).filter((p) => p.lat != null && keys.includes(p.cat));
+}

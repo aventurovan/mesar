@@ -13,7 +13,7 @@ import { FOUND_STATE, FOUND_LETTER, SEC_MAX, T as FT, toText as frameText, SEC_C
 import { rules, setRules, RULES_DEF } from './sar.js';
 import { questions as wywQuestions, answered as wywAnswered, PLACE_TYPES, placeType, placeTargets, PLACE_SHARE, warnings as wywWarnings } from './wywiad.js';
 import { PROFILES, HINTS, rings, ringInfo, parseOwn, normProfile, RING_PCT, TRANSPORT } from './isrid.js';
-import { PLAN_SRC, SRC_TXT as PSRC, effSrc, mesarPlan, zonesOf, suggestCat, urgency, URG_F, URG_TXT, EQUIP, catLabel, theoMove, SPEED_K, MOVE_FRAC, MOVE_MAX_H, lenIn, secType, SEC_TYPE, poaModel, mattson, setOne, blend, sweepW, podCalc, cumPod, bayes, rank, trackLenIn, POD_NEXT, EARLY_H, earlyBoost } from './plan.js';
+import { PLAN_SRC, SRC_TXT as PSRC, effSrc, mesarPlan, zonesOf, suggestCat, urgency, URG_F, URG_TXT, EQUIP, catLabel, theoMove, SPEED_K, MOVE_FRAC, MOVE_MAX_H, lenIn, secType, SEC_TYPE, poaModel, mattson, setOne, blend, sweepW, podCalc, cumPod, bayes, rank, trackLenIn, POD_NEXT, EARLY_H, earlyBoost, SWEEP_W, NOREACT, CLUE, clueUpdate, poaDensity } from './plan.js';
 import { WX, wxAttach, wxDetach, wxActive, ensure as wxEnsure, setModel as wxSetModel, meteogram as wxMeteo, alerts as wxAlerts, sample as wxSample, hourIdx as wxHour, MODELS as WX_MODELS, soonAlerts as wxSoon } from './wxmap.js';
 import { footprint, hasCam, glDrones, coverPct, drawCam, groundAt, camState } from './dronview.js';
 import { drones, DR, connectUsb as droneUsb, connectBle as droneBle, disconnectDrones, droneName, setDroneName, activeDrones, usbAvailable as droneUsbOk, bleAvailable as droneBleOk, tooHigh } from './drones.js';
@@ -55,12 +55,14 @@ import { replay, RP, rpOpen, rpClose, rpSet, rpStart, posAt, trackTo, restoreTra
 import { worktime, teamWork, tiredTeams, wtCfg, setWtCfg, WT_DEF, hm as wtHm } from './worktime.js';
 import { chat, messages as chatMsgs, unread as chatUnread, markSeen as chatSeen, sendChat, convOf as chatConvOf, pendingOut as chatPending, clearChat, chatPhotoKey } from './chat.js';
 import { screens, SCR, initScreens, addLink, removeLink, screenUrl, pairScreen, endScreens, OUR_LINK } from './screens.js';
-import { osm, OS, OSM_CATS, OSM_PRESETS, presetFor, catOf, setOsmCats, setOsmOn, clearOsm, loadOsm, localJson, osmTitle, TAG_PL, osmUrl, osmEditUrl } from './osm.js';
+import { osm, OS, OSM_CATS, OSM_PRESETS, presetFor, catOf, setOsmCats, setOsmOn, clearOsm, loadOsm, localJson, osmPoints, osmTitle, TAG_PL, osmUrl, osmEditUrl } from './osm.js';
 import { notify, N as NT, notifCfg, setNotifCfg, initNotify, askNotify, push as pushNote, keepScreen, refreshKeep } from './notify.js';
 import { car, C, setCarRpt, loadRepeaters, pingCar, startCarLink, snrClass, fmtDb, carRptPos } from './carlink.js';
 import { MK, kindCol, headingOf, teamSvg, pointSvg, TEAM_S, spread } from './symbols.js';
 import * as TER from './teren.js';
 import * as WED from './wedrowka.js';
+import { rasterPod, cleanTrack, wFromRd, RD_K, speedFactor, droneSensor } from './podraster.js';
+import * as BTS from './bts.js';
 import { initBsp, bsp as bspEv, B as BD, save as bspSave, remove as bspRemove, aircraft, batteries, flights, events, acMinutes, acCount, nextService, acState, fmtH, batCycles, batLast, batState, BAT_ST, readiness, actionKind, KIND_TXT, pilotsInAction, acForDrone, setSectorOf, setPilotFor, importLog, flightsCsv, SRC_TXT, planMission, waypoints, kmz, MODELS, modelOf, SVC } from './bsp.js';
 import { forestAt, forestFind, parseForestQuery, sectorForest, nrsShort } from './forest.js';
 import { pulpit, CATALOG, COLS as P_COLS, MIN_W as P_MIN_W, MAX_H as P_MAX_H, MAX_PULPITS, catOf as pCatOf, pulpits, current as curPulpit, selectPulpit, addPulpit, renamePulpit, removePulpit, resetPulpit, hasKind as pHasKind, addItem, removeItem, moveItem, shiftItem, resizeItem, setItemText } from './pulpit.js';
@@ -2295,7 +2297,8 @@ function scrWywiad() {
       <div class="row" style="align-items:flex-end">${wf('kto', 'Imię lub kryptonim', 'np. Pan Jan').replace('class="field"', 'class="field grow"')}${wf('wiek', 'Wiek', 'np. 78').replace('class="field"', 'class="field" style="width:40%"')}</div>
       ${wf('ubior', 'Ubiór i wygląd', 'kurtka czerwona, czapka, laska')}${wf('zdrowie', 'Zdrowie, leki, ograniczenia', 'np. demencja, cukrzyca')}${wf('tel', 'Telefon zaginionego', 'przekazać Policji (lokalizacja)')}
       <div class="row" style="gap:8px;align-items:flex-end"><div class="field" style="width:30%"><label for="w_plec">Płeć</label><select id="w_plec" data-w="plec"><option value="">—</option><option value="M" ${wyw.plec === 'M' ? 'selected' : ''}>mężczyzna</option><option value="K" ${wyw.plec === 'K' ? 'selected' : ''}>kobieta</option></select></div>
-        <div class="field grow"><label for="w_transport">Środek transportu</label><select id="w_transport" data-w="transport">${TRANSPORT.map((t) => `<option ${(wyw.transport || 'nie wiadomo') === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
+        <div class="field grow"><label for="w_transport">Środek transportu</label><select id="w_transport" data-w="transport">${TRANSPORT.map((t) => `<option ${(wyw.transport || 'nie wiadomo') === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+        <div class="field" style="width:34%"><label for="w_dot">Znany kierunek odejścia</label><select id="w_dot" data-w="dot"><option value="">nie wiadomo</option>${DOT_DIRS.map(([d, n]) => `<option value="${d}" ${String(wyw.dot ?? '') === String(d) ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
       <div class="field"><div class="t12 muted" style="margin-bottom:4px">Wyposażenie i teren (do oceny pilności)</div><div class="row" style="flex-wrap:wrap;gap:6px">${EQUIP.map(([k, n]) => `<button class="chipsel ${(wyw.wypos || []).includes(k) ? 'on' : ''}" data-wyp="${k}">${n}</button>`).join('')}<button class="chipsel ${wyw.zagrozenia ? 'on' : ''}" data-wzag="1">zagrożenia w terenie (woda, urwiska)</button></div></div>
       ${(() => { const u = planUrg(); return `<div class="ditem" style="flex-direction:column;align-items:stretch;gap:2px"><b class="${{ wysoka: 'bad', średnia: 'warn', niska: 'ok' }[u.level]}">Pilność ${u.level} · ${u.score}/${u.max}</b><span class="t12 muted">${u.reasons.length ? 'Podnosi: ' + esc(u.reasons.join('; ')) : esc(URG_TXT[u.level])} · szczegóły i ręczna korekta: mapa → Plan</span></div>`; })()}
       ${(() => { const g = suggestCat(wyw); return g && g.cat !== wyw.profile ? `<div class="ditem" style="gap:8px;border-color:var(--acc-b)"><span class="t13" style="flex:1">Wywiad wskazuje kategorię <b>${esc(g.label)}</b> (${esc(g.why)})</span><button class="btn small" data-prof="${g.cat}">Przyjmij</button></div>` : ''; })()}
@@ -2331,6 +2334,8 @@ function scrWywiad() {
         <div class="t12 muted">Demo akcji i pokaz: Ustawienia → Akcja i alarmy.</div>`}
     </div>${wywQCard()}${sariaCard()}</div>`;
 }
+/* znany kierunek odejścia (świadek, kamera) — zawęża model wędrówki */
+const DOT_DIRS = [[0, 'północ'], [45, 'północny wschód'], [90, 'wschód'], [135, 'południowy wschód'], [180, 'południe'], [225, 'południowy zachód'], [270, 'zachód'], [315, 'północny zachód']];
 /* ---------- wywiad: pytania wg kategorii, ostrzeżenia, miejsca z wywiadu → Cele (14.12.2026) ---------- */
 let wpRes = null;
 function wywQCard() {
@@ -3802,6 +3807,7 @@ function keepOverlay(k, layer) {
 function drawPlanTheo() {
   if (!planLayer) return; planLayer.clearLayers(); OVK.theo_on = OVK.wed_on = false;
   drawPlanTheo2();
+  drawBts();
   if (!OVK.theo_on) keepOverlay('theo', null);
   if (!OVK.wed_on) keepOverlay('wed', null);
 }
@@ -3824,17 +3830,20 @@ async function wedCalc() {
   if (!q) throw new Error('Najpierw ustaw ostatnie znane miejsce (Wywiad).');
   if (!t) throw new Error('Wpisz w wywiadzie godzinę ostatniego widzenia (np. „dziś 13:30”).');
   const tm = theoMove((Date.now() - t) / 60e3, wyw.profile); if (!tm) throw new Error('Godzina ostatniego widzenia jest w przyszłości.');
-  const R = myRings(), rMax = Math.min(9000, Math.max(1500, Math.min(tm.maxKm * 1000, (R[3] || 3000) * 1.1))), t0 = performance.now();
+  const tr = wyw.transport || 'nie wiadomo', veh = tr === 'samochód' || tr === 'komunikacja', odj = veh ? 0.7 : ['depresja', 'kryzys'].includes(wyw.profile) && tr === 'nie wiadomo' ? 0.25 : 0;   // tryb odjazdu (14.12.2026)
+  const R = myRings(), rMax = odj ? 9000 : Math.min(9000, Math.max(1500, Math.min(tm.maxKm * 1000, (R[3] || 3000) * 1.1))), t0 = performance.now();
   PW.busy = 'pobieram model terenu…'; planUi();
   const box = TER.boxAround(q.lat, q.lon, rMax + 300), g = await TER.grid(box, 36); if (!g) throw new Error('Brak modelu terenu dla tego miejsca (potrzebny internet albo zapisana paczka „Teren”).');
   let lines = PT.marks && PT.marks.lines; if (!lines) { try { lines = (await barriersFor(box)).lines; } catch { lines = []; } }
   const gc = TER.coarsen(g, rMax > 4000 ? 4 : 2), targets = placeTargets(wyw.miejsca), mix = WED.mixFor(wyw.profile, { targets: targets.length, own: wedMixOwn() });
-  const cx = WED.prepare(gc, { lat: q.lat, lon: q.lon, moveMin: tm.moveMin, spd: tm.k, R, mix, targets, lines }), N = 5000;
+  let nodes = [];
+  if (odj) { PW.busy = 'szukam przystanków i parkingów…'; planUi(); nodes = await osmPoints(box, tr === 'samochód' ? ['parking'] : tr === 'komunikacja' ? ['przystanek'] : ['parking', 'przystanek']).catch(() => []); }
+  const cx = WED.prepare(gc, { lat: q.lat, lon: q.lon, moveMin: tm.moveMin, spd: tm.k, R, mix, targets, lines, dot: wyw.dot, nodes, odj }), N = 5000;
   for (let a = 0; a < N; a += 500) { PW.busy = `liczę wędrówkę: ${a} / ${N} osób…`; planUi(); await new Promise((r) => setTimeout(r, 0)); WED.simulate(cx, a, Math.min(N, a + 500)); }
   const W8 = WED.weights(cx), D = WED.density(cx, W8), hs = WED.hotspots(cx, W8, D);
   const nz = []; for (let k = 0; k < D.d.length; k++) if (D.d[k] > D.mx * 0.002) nz.push(D.d[k]); nz.sort((a, b) => a - b); const ref = nz.length ? nz[Math.floor(nz.length * 0.97)] : D.mx;   // skala do 97. percentyla — szczyt przy PLS nie gasi reszty
   const ov = TER.overlay(gc, (k) => { const a = D.d[k] / ref; if (a < 0.06) return null; const tt = Math.min(1, Math.pow(a, 0.7)), c = heatCol(tt); return [c[0], c[1], c[2], Math.round(255 * Math.min(0.72, 0.12 + tt * 0.7))]; });
-  PW.res = { ov, hs, pts: W8.pts, w: W8.w, raw: W8.raw, empty: W8.empty, R, n: N, mix, lkp: { ...q }, at: Date.now(), ms: Math.round(performance.now() - t0), tm, cat: wyw.profile, plec: wyw.plec || '', transport: wyw.transport || 'nie wiadomo', lines: lines.length, targets: targets.length, src: g.src,
+  PW.res = { ov, hs, pts: W8.pts, w: W8.w, raw: W8.raw, empty: W8.empty, R, n: N, mix, lkp: { ...q }, at: Date.now(), ms: Math.round(performance.now() - t0), tm, cat: wyw.profile, plec: wyw.plec || '', transport: wyw.transport || 'nie wiadomo', lines: lines.length, targets: targets.length, src: g.src, dot: wyw.dot ?? '', odj: cx.odj, nodes: cx.nd.length, nodeKind: tr === 'samochód' ? 'parkingów' : tr === 'komunikacja' ? 'przystanków' : 'przystanków i parkingów',
     trails: cx.trails.map((tr) => tr.map((k) => WED.cellLL(cx, k))) };
   PW.busy = ''; PW.err = '';
   if (A.action) addLog({ id: 0, kind: 'plan', text: `Model wędrówki: ${N} osób, ${fmtMin(tm.moveMin)} w ruchu · ${hs.map((h) => h.short + ' ' + pct(h.mass)).join(', ')}` });
@@ -3864,7 +3873,8 @@ function wedCardHtml() {
   const P = wedPoa();
   return `<div class="card pl1" id="wedCard" style="border-color:var(--acc)"><div class="row between"><b class="t12 caps" style="color:var(--acc)">Model wędrówki</b><span class="t12 muted">policzono ${hhmm(r.at)} · ${(r.ms / 1000).toFixed(1).replace('.', ',')} s · offline</span></div>
     <div class="t13">${r.n} wirtualnych osób · <b>${esc(catLabel(r.cat))} · ${esc(sx)} · ${esc(r.transport)}</b> · ${fmtMin(r.tm.moveMin)} w ruchu</div>
-    <div class="t12 muted">Teren MeSAR (${esc(r.src || 'model terenu')})${r.lines ? `, ${r.lines} linii dróg i cieków` : ', bez linii dróg i cieków'}${r.targets ? `, ${r.targets} miejsc z wywiadu` : ''}. Odległości dopasowane do pierścieni (${esc(myRingInfo().src)}).</div>
+    <div class="t12 muted">Teren MeSAR (${esc(r.src || 'model terenu')})${r.lines ? `, ${r.lines} linii dróg i cieków` : ', bez linii dróg i cieków'}${r.targets ? `, ${r.targets} miejsc z wywiadu` : ''}${r.dot !== '' && r.dot != null ? `, kierunek odejścia ${esc((DOT_DIRS.find((x) => String(x[0]) === String(r.dot)) || [0, r.dot + '°'])[1])}` : ''}. Odległości dopasowane do pierścieni (${esc(myRingInfo().src)}).</div>
+    ${r.odj ? `<div class="t12 warn">Tryb odjazdu: ${Math.round(r.odj * 100)}% wirtualnych osób zaczyna od jednego z ${r.nodes} ${r.nodeKind} w obszarze (${esc(r.transport)}) i dalej idzie pieszo.</div>` : (['samochód', 'komunikacja'].includes(r.transport) || (['depresja', 'kryzys'].includes(r.cat) && r.transport === 'nie wiadomo')) ? '<div class="t12 warn">Tryb odjazdu: brak przystanków i parkingów w danych dla tego obszaru — liczone pieszo.</div>' : ''}
     ${PW.busy ? `<div class="t13 warn">${esc(PW.busy)}</div>` : ''}${PW.err ? `<div class="t13 bad">${esc(PW.err)}</div>` : ''}
     <div class="sec" style="margin:4px 0 0">Zachowania${own ? ' (zmienione przez dowódcę)' : ' (z kategorii)'}</div>
     ${Object.entries(r.mix).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="wedmix t13"><span>${esc(WED.STRAT[k])}</span><span class="wedb"><span style="width:${Math.round(v * 100 / Math.max(...Object.values(r.mix)))}%"></span></span><b>${Math.round(v * 100)}%</b></div>`).join('')}
@@ -3875,6 +3885,102 @@ function wedCardHtml() {
     ${P ? `<div class="t12">POA z wędrówki: ${planSecs().map((s) => `${secName(s.no)} ${pct(P.poa[s.no])}`).join(' · ')} · ROW ${pct(P.row)}</div>` : '<div class="t12 muted">Brak sektorów — po ich narysowaniu albo zaproponowaniu model da POA sektorów.</div>'}
     <div class="row" style="gap:6px"><button class="btn small" id="wedGo" ${PW.busy ? 'disabled' : ''}>Przelicz</button>${P ? '<button class="btn small acc" data-wedok="w">Użyj jako POA</button><button class="btn small" data-wedok="s">Średnia z modelem</button>' : ''}</div>
     <div class="t12 muted">To hipoteza, nie wynik: teren decyduje, którędy ludzie idą, statystyka — jak daleko. Zawsze łącz z wywiadem i ustaleniami Policji.</div></div>`;
+}
+/* ---------- dane z terenu: pomiar Rd, poszlaki, namiar BTS (14.12.2026) ---------- */
+const VIS_TXT = { wysoka: 'wysoka (jaskrawy strój)', srednia: 'średnia (zwykły strój)', niska: 'niska (maskujący, osoba leży)' };
+function fieldDataHtml() {
+  const x = psGet(), rd = x.rd, clues = x.clues || [], bts = x.bts || [];
+  const wTxt = rd && rd.rd ? `W = ${String(RD_K[rd.vis] || 1.6).replace('.', ',')} × ${rd.rd} m = <b>${Math.round(wFromRd(rd.rd, rd.vis))} m</b> w dzień (w nocy połowa) — dla wszystkich zespołów pieszych tej akcji` : `z tabeli wg terenu: otwarty ${SWEEP_W['otwarty teren']} m, las ${SWEEP_W.las} m, młodnik ${SWEEP_W['młodnik / krzewy']} m; noc ×0,5`;
+  return `<div class="card pl1" id="fdCard"><div class="row between"><b class="t12 caps">Dane z terenu</b><span class="t12 muted">zmieniają POA i POD</span></div>
+    <div class="sec" style="margin:2px 0 0">Szerokość przeszukania</div>
+    <div class="t12 muted">${wTxt}. Pomiar na odprawie: manekin w typowym miejscu, ratownicy odchodzą w 8 kierunkach, aż przestaną go widzieć; Rd — średnia tych odległości (Koester i in. 2014).</div>
+    <div class="field"><label for="rdVis">Widoczność osoby</label><select id="rdVis">${Object.entries(VIS_TXT).map(([k, n]) => `<option value="${k}" ${(rd ? rd.vis : 'srednia') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+    <div class="row" style="gap:6px;align-items:flex-end"><div class="field grow"><label for="rdIn">Rd [m]</label><input id="rdIn" type="number" min="1" max="300" value="${rd && rd.rd ? rd.rd : ''}" placeholder="np. 25"></div>
+      <button class="btn small" id="rdOk">Zapisz</button>${rd && rd.rd ? '<button class="btn small" id="rdDel">Tabela</button>' : ''}</div>
+    <div class="sec" style="margin:4px 0 0">Poszlaki</div>
+    ${clues.map((c) => `<div class="t13">• ${hhmm(c.at)} · <b>${esc(secName(c.no))}</b> · ${esc(c.conf)}${c.txt ? ' — ' + esc(c.txt) : ''} · POA ${pct(c.before)} → <b>${pct(c.after)}</b></div>`).join('') || '<div class="t12 muted">Ślad, przedmiot, relacja świadka w sektorze — podnosi POA tego sektora (reguła Bayesa), pozostałe maleją.</div>'}
+    <div class="row" style="gap:6px"><button class="btn small" id="clueAdd" ${x.final ? '' : 'disabled title="Najpierw zatwierdź POA"'}>Dodaj poszlakę</button></div>
+    <div class="sec" style="margin:4px 0 0">Namiar BTS</div>
+    ${bts.map((b, i) => `<div class="ditem" style="gap:8px"><span class="sq" style="background:#ff5ad2"></span><span style="flex:1;min-width:0"><b>${esc(BTS.TECH.find((t) => t[0] === b.tech)?.[1] || b.tech)}${b.ta !== '' && b.ta != null ? ` · TA ${esc(b.ta)}` : ''}${b.az !== '' && b.az != null ? ` · azymut ${esc(b.az)}°` : ' · dookólna'}</b><span class="t12 muted" style="display:block">${hhmm(b.at)}${b.src ? ' · ' + esc(b.src) : ''}${b.applied ? ` · POA zmienione (ROW ${pct(b.applied.row0)} → ${pct(b.applied.row1)})` : ' · tylko na mapie'}</span></span><button class="ibtn" data-btsdel="${i}" aria-label="Usuń namiar z mapy">✕</button></div>`).join('') || '<div class="t12 muted">Stacja bazowa, która obsługiwała telefon (dane od Policji lub operatora): kierunek anteny, technologia, Timing Advance. Zostaje tylko w tym laptopie.</div>'}
+    <div class="row" style="gap:6px"><button class="btn small" id="btsAdd">Dodaj namiar BTS</button></div></div>`;
+}
+function bindFieldData(el) {
+  const ok = el.querySelector('#rdOk'); if (ok) ok.onclick = () => { const v = +el.querySelector('#rdIn').value; if (!(v > 0 && v <= 300)) return toast('Wpisz Rd w metrach (1–300)', 2500); const x = psGet(); x.rd = { rd: Math.round(v), vis: el.querySelector('#rdVis').value, at: Date.now() }; psSet(x); if (A.action) addLog({ id: 0, kind: 'plan', text: `Szerokość przeszukania z pomiaru: Rd ${x.rd.rd} m, widoczność ${VIS_TXT[x.rd.vis]} → W ${Math.round(wFromRd(x.rd.rd, x.rd.vis))} m` }); planUi(); };
+  const dl = el.querySelector('#rdDel'); if (dl) dl.onclick = () => { const x = psGet(); delete x.rd; psSet(x); if (A.action) addLog({ id: 0, kind: 'plan', text: 'Szerokość przeszukania: z tabeli wg terenu' }); planUi(); };
+  const ca = el.querySelector('#clueAdd'); if (ca) ca.onclick = poaClueSheet;
+  const ba = el.querySelector('#btsAdd'); if (ba) ba.onclick = btsSheet;
+  el.querySelectorAll('[data-btsdel]').forEach((b) => (b.onclick = () => act(async () => { if (!await askConfirm('Usunąć namiar BTS z mapy?', { sub: 'Zmiana POA, która już nastąpiła, zostaje w historii planu — aby ją cofnąć, zatwierdź POA ponownie.', ok: 'Usuń z mapy' })) return; const x = psGet(); x.bts = (x.bts || []).filter((_, i) => i !== +b.dataset.btsdel); psSet(x); updateMap(); planUi(); })));
+}
+function poaClueSheet() {
+  const secs = planSecs(); if (!secs.length) return toast('Brak sektorów', 2500);
+  openSheet('', (sh, close) => {
+    const el = sh.querySelector('.sheetbox');
+    el.innerHTML = `<div class="row between"><div class="t17">Poszlaka w sektorze</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+      <div class="field"><label for="clS">Sektor</label><select id="clS">${secs.map((s) => `<option value="${s.no}">${esc(secName(s.no))}</option>`).join('')}</select></div>
+      <div class="field"><label for="clC">Pewność</label><select id="clC">${Object.keys(CLUE).map((k) => `<option value="${k}" ${k === 'prawdopodobna' ? 'selected' : ''}>${k}${k === 'potwierdzona' ? ' (np. przedmiot rozpoznany przez rodzinę)' : k === 'niepewna' ? ' (np. relacja przypadkowego świadka)' : ''}</option>`).join('')}</select></div>
+      <div class="field"><label for="clT">Co znaleziono</label><input id="clT" placeholder="np. czapka przy ścieżce"></div>
+      <div class="t12 muted">POA sektora rośnie według reguły Bayesa: P(poszlaka | osoba w sektorze) = ${Object.entries(CLUE).map(([k, v]) => `${k} ${v[0]}`).join(', ')}; P(poszlaka | osoba gdzie indziej) = ${Object.entries(CLUE).map(([k, v]) => `${k} ${v[1]}`).join(', ')}.</div>
+      <div class="row" style="gap:8px"><button class="btn grow" data-x>Anuluj</button><button class="btn acc grow" id="clOk">Zastosuj</button></div>`;
+    el.querySelectorAll('[data-x]').forEach((b) => (b.onclick = close));
+    el.querySelector('#clOk').onclick = () => {
+      const x = psGet(); if (!x.final) return toast('Najpierw zatwierdź POA', 2500);
+      const no = +el.querySelector('#clS').value, conf = el.querySelector('#clC').value, txt = el.querySelector('#clT').value.trim().slice(0, 80), before = x.final.poa[no] || 0;
+      x.final = clueUpdate(x.final, no, conf); x.clues = [...(x.clues || []), { at: Date.now(), no, conf, txt, before, after: x.final.poa[no] }];
+      x.hist = [...(x.hist || []).slice(-49), { at: Date.now(), by: me.name || 'dowódca', why: `poszlaka (${conf}) w ${secName(no)}${txt ? ': ' + txt : ''}`, poa: x.final.poa, row: x.final.row }]; psSet(x);
+      if (A.action) addLog({ id: 0, kind: 'plan', text: `Poszlaka (${conf}) w ${secName(no)}${txt ? ': ' + txt : ''} → POA ${pct(before)} → ${pct(x.final.poa[no])}` });
+      close(); updateMap(); planUi();
+    };
+  });
+}
+async function btsElev(b) {   // wysokość z modelu terenu dla obszaru masztu i sektorów
+  try {
+    const q = wyw.lkp || b, d = distKm(q, b) * 1000, R = Math.min(12000, Math.max(d, (myRings()[3] || 3000)) + 500);
+    const g = await TER.grid(TER.boxAround(q.lat, q.lon, R), 36); if (!g) return null;
+    const gc = TER.coarsen(g, 4);
+    return (lat, lon) => { const k = TER.idxOf(gc, lat, lon); const v = k < 0 ? null : gc.elev[k]; return v == null || Number.isNaN(v) ? null : v; };
+  } catch { return null; }
+}
+function btsSheet() {
+  const c = map ? map.getCenter() : null, f = { tech: 'LTE' };
+  openSheet('', (sh, close) => {
+    const el = sh.querySelector('.sheetbox');
+    const range = { GSM: 10000, LTE: 6000, NR30: 3000, NR15: 4000 };
+    el.innerHTML = `<div class="row between"><div class="t17">Namiar BTS</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+      <div class="t12 muted">Dane od Policji lub operatora. Zostają tylko w tym laptopie — nie idą do ratowników ani na ekrany.</div>
+      <div class="row" style="gap:6px;align-items:flex-end"><div class="field grow"><label for="btLL">Maszt — współrzędne</label><input id="btLL" placeholder="np. 49.8123 19.0345"></div><button class="btn small" id="btMid" ${c ? '' : 'disabled'}>Środek mapy</button></div>
+      <div class="row" style="gap:6px"><div class="field grow"><label for="btT">Technologia</label><select id="btT">${BTS.TECH.map(([k, n]) => `<option value="${k}" ${k === 'LTE' ? 'selected' : ''}>${n}</option>`).join('')}</select></div><div class="field" style="width:28%"><label for="btTA">Timing Advance</label><input id="btTA" type="number" min="0" placeholder="brak"></div></div>
+      <div class="row" style="gap:6px"><div class="field grow"><label for="btAz">Azymut anteny [°]</label><input id="btAz" type="number" min="0" max="359" placeholder="puste = dookólna"></div><div class="field" style="width:28%"><label for="btHp">Szer. wiązki [°]</label><input id="btHp" type="number" min="10" max="360" value="65"></div></div>
+      <div class="row" style="gap:6px"><div class="field grow"><label for="btR">Zasięg komórki [m]</label><input id="btR" type="number" min="300" max="35000" value="${range.LTE}"></div><div class="field" style="width:28%"><label for="btH">Wys. masztu [m]</label><input id="btH" type="number" min="2" max="300" value="30"></div></div>
+      <div class="field"><label for="btSrc">Źródło i godzina</label><input id="btSrc" placeholder="np. KPP Bielsko, logowanie 14:20"></div>
+      <label class="row" style="gap:8px"><input type="checkbox" id="btApply" ${psGet().final ? 'checked' : 'disabled'}> Zmień POA sektorów (Bayes)${psGet().final ? '' : ' — najpierw zatwierdź POA'}</label>
+      <div class="row" style="gap:8px"><button class="btn grow" data-x>Anuluj</button><button class="btn acc grow" id="btOk">Zastosuj</button></div>`;
+    el.querySelectorAll('[data-x]').forEach((b) => (b.onclick = close));
+    el.querySelector('#btT').onchange = (e) => { el.querySelector('#btR').value = range[e.target.value] || 6000; };
+    const mid = el.querySelector('#btMid'); if (mid) mid.onclick = () => { el.querySelector('#btLL').value = `${c.lat.toFixed(5)} ${c.lng.toFixed(5)}`; };
+    el.querySelector('#btOk').onclick = () => act(async () => {
+      const ll = parseCoords(el.querySelector('#btLL').value || ''); if (!ll) return toast('Wpisz współrzędne masztu', 2500);
+      const v = (id) => el.querySelector(id).value.trim();
+      const b = { lat: ll.lat, lon: ll.lon, tech: v('#btT'), ta: v('#btTA'), az: v('#btAz'), hpbw: +v('#btHp') || 65, maxR: +v('#btR') || 6000, mast: +v('#btH') || 30, src: v('#btSrc').slice(0, 60), at: Date.now() };
+      const x = psGet();
+      if (el.querySelector('#btApply').checked && x.final) {
+        toast('Liczę namiar z modelem terenu…', 1500);
+        const elevAt = await btsElev(b), row0 = x.final.row, r = BTS.applyBts(x.final, planSecs(), b, { elevAt, inPoly: inPolyLL, lkp: wyw.lkp, rOut: myRings()[3] || 5000 });
+        x.final = r.P; b.applied = { row0, row1: r.P.row, terrain: !!elevAt };
+        x.hist = [...(x.hist || []).slice(-49), { at: Date.now(), by: me.name || 'dowódca', why: `namiar BTS (${b.tech}${b.ta !== '' ? ', TA ' + b.ta : ''})`, poa: x.final.poa, row: x.final.row }];
+        if (A.action) addLog({ id: 0, kind: 'plan', text: `Namiar BTS (${b.tech}${b.ta !== '' ? ', TA ' + b.ta : ''}${b.az !== '' ? ', azymut ' + b.az + '°' : ''}) → POA: ${planSecs().map((s) => `${secName(s.no)} ${pct(x.final.poa[s.no])}`).join(', ')}, ROW ${pct(x.final.row)}${elevAt ? '' : ' (bez modelu terenu)'}` });
+      } else if (A.action) addLog({ id: 0, kind: 'plan', text: `Namiar BTS (${b.tech}) — tylko na mapie` });
+      x.bts = [...(x.bts || []), b]; psSet(x); close(); updateMap(); planUi();
+    });
+  });
+}
+function drawBts() {
+  if (!me.isCmd || planEff().src !== 'mesar' || dtab !== 'plan') return;
+  for (const b of psGet().bts || []) {
+    const sh = BTS.btsShapes(b);
+    L.polygon(sh.beam.map((p) => [p.lat, p.lon]), { color: '#ff5ad2', weight: 2, dashArray: '6 4', fillColor: '#ff5ad2', fillOpacity: 0.06, interactive: false }).addTo(planLayer);
+    if (sh.band) L.polygon(sh.band.map((p) => [p.lat, p.lon]), { color: '#ff5ad2', weight: 1.5, fillColor: '#ff5ad2', fillOpacity: 0.18, interactive: false }).addTo(planLayer);
+    L.marker([b.lat, b.lon], { interactive: false, icon: L.divIcon({ className: 'wedlab', html: `<span style="color:#ff9ce8">BTS ${esc(b.tech)}${b.ta !== '' && b.ta != null ? ' · TA ' + esc(b.ta) : ''}</span>`, iconSize: null }) }).addTo(planLayer);
+  }
 }
 function wedMixSheet() {
   const cur = WED.mixFor(wyw.profile, { targets: placeTargets(wyw.miejsca).length || 1, own: wedMixOwn() });
@@ -3979,21 +4085,36 @@ function poaApprove(P, src, why = '') {
 function passFromDebrief(d) {
   const x = A.sectors.get(d.no), t = A.tasks.get(d.no); if (!x) return null;
   const team = x.team ? A.teams.get(x.team) : null, from = (t && t.sentAt) || Date.now() - 3 * 3600e3, to = d.ts || Date.now();
-  const ids = team ? team.ids || [] : [d.id], A_m2 = (areaHa(x.points) || 1) * 1e4;
-  let L = 0; for (const id of ids) { const m = A.members.get(id); if (m && m.track) L += trackLenIn(m.track.filter((q) => q[2] >= from && q[2] <= to + 60e3), x.points); }
+  const ids = team ? team.ids || [] : [d.id], inWin = (tr) => tr.filter((q) => q[2] >= from && q[2] <= to + 60e3);
   const e = sectorEst(x.points, teamSize(x.team)), c = secCen(x), noon = new Date(); noon.setHours(12, 0, 0, 0);
   const sun = sunInfo(c.lat, c.lon, noon), night = sun && sun.set && sun.rise ? to > sun.set || to < sun.rise : false;
-  const W = sweepW({ cover: e && e.main, night, cat: wyw.profile }), dog = team && [1, 9, 10].includes(team.kind);
-  const m = dog ? 'przewodnik' : L > 50 ? 'gps' : 'zespol';
-  const r = podCalc(m, { W, L, A: A_m2, pct: d.pct, condEff: COND_EFF[d.cond] ?? 0.6 });
-  return { at: to, pod: r.pod, c: r.c, method: m, W: Math.round(W), L: Math.round(L), team: x.team || 0, by: d.id, pct: d.pct };
+  const dog = team && [1, 9, 10].includes(team.kind), drone = team && team.kind === 2, rd = psGet().rd;
+  if (dog) { const r = podCalc('przewodnik', { pct: d.pct }); return { at: to, pod: r.pod, c: null, method: 'przewodnik', team: x.team || 0, by: d.id, pct: d.pct }; }
+  /* POD z siatki (podraster.js): ślady w oknie zadania, ważone gęstością POA w sektorze */
+  const th = PT.theo && wyw.lkp && Math.abs(PT.theo.lkp.lat - wyw.lkp.lat) < 1e-6 ? PT.theo : null;
+  const weightAt = poaDensity({ lkp: wyw.lkp, R: myRings(), reach: th ? (p) => inPolyLL(p, th.ring) : null, nearLine: nearLineFn(PT.marks && PT.marks.lines) });
+  let tracks, W, eta = 1, why = '';
+  if (drone) {
+    tracks = [...DR.list.values()].map((q) => inWin(q.track || [])).filter((tr) => tr.length > 1);
+    const ds = droneSensor(e && e.main, night); W = ds.W; eta = ds.eta; why = `dron, W ${Math.round(W)} m, skuteczność ${Math.round(eta * 100)}%${night ? ' (noc — termowizja)' : ''}`;
+  } else {
+    tracks = ids.map((id) => A.members.get(id)).filter((m) => m && m.track).map((m) => inWin(m.track)).filter((tr) => tr.length > 1);
+    const kmh = Math.max(0, ...tracks.map((tr) => cleanTrack(tr).kmh));
+    W = rd && rd.rd ? wFromRd(rd.rd, rd.vis) : (SWEEP_W[(e && e.main) || ''] ?? 18);
+    if (night) W *= 0.5; if (!(rd && rd.rd) && NOREACT.has(wyw.profile)) W *= 0.7; W *= speedFactor(kmh);
+    why = `W ${Math.round(W)} m${rd && rd.rd ? ' (z pomiaru Rd)' : ''}${night ? ', noc' : ''}${kmh > 3 ? `, tempo ${String(Math.round(kmh * 10) / 10).replace('.', ',')} km/h` : ''}`;
+  }
+  const r = tracks.length ? rasterPod(x.points, tracks, { W, eta, weightAt }) : null;
+  if (r && r.km * 1000 > 50) return { at: to, pod: r.pod, c: null, method: drone ? 'dron' : 'gps', W: Math.round(W), L: Math.round(r.km * 1000), cov: r.covered, why, team: x.team || 0, by: d.id, pct: d.pct };
+  const r2 = podCalc('zespol', { pct: d.pct, condEff: COND_EFF[d.cond] ?? 0.6 });
+  return { at: to, pod: r2.pod, c: null, method: 'zespol', team: x.team || 0, by: d.id, pct: d.pct };
 }
-const POD_M = { gps: 'ślad GPS (W·L/A)', zespol: 'ocena zespołu', odstep: 'szerokość i odstęp', przewodnik: 'przewodnik psa', saria: 'z SARIA', recznie: 'ręcznie' };
+const POD_M = { gps: 'ślad GPS na siatce', dron: 'ślad drona na siatce', zespol: 'ocena zespołu', odstep: 'szerokość i odstęp', przewodnik: 'przewodnik psa', saria: 'z SARIA', recznie: 'ręcznie' };
 function addPass(no, ps, why) {
   const x = psGet(); x.passes = { ...(x.passes || {}) }; x.passes[no] = [...(x.passes[no] || []), ps];
   if (x.final && planEff().src === 'mesar' && ps.method !== 'saria') { const nf = bayes(x.final, no, ps.pod); x.final = nf; x.hist = [...(x.hist || []).slice(-49), { at: Date.now(), by: me.name || 'dowódca', why: `przeszukanie ${secName(no)} bez wyniku, POD ${pct(ps.pod)}`, poa: nf.poa, row: nf.row }]; }
   psSet(x);
-  if (A.action) addLog({ id: 0, kind: 'plan', text: `${secName(no)}: POD ${pct(ps.pod)} (${POD_M[ps.method] || ps.method}${ps.method === 'gps' ? `, ślad ${ps.L} m, W ${ps.W} m` : ''})${why ? ' · ' + why : ''}${x.final ? ` → POA ${pct(x.final.poa[no])}, ROW ${pct(x.final.row)}` : ''}` });
+  if (A.action) addLog({ id: 0, kind: 'plan', text: `${secName(no)}: POD ${pct(ps.pod)} (${POD_M[ps.method] || ps.method}${ps.method === 'gps' || ps.method === 'dron' ? `, ślad ${ps.L} m, ${ps.why || 'W ' + ps.W + ' m'}, pokryte ${pct(ps.cov || 0)} sektora` : ''})${why ? ' · ' + why : ''}${x.final ? ` → POA ${pct(x.final.poa[no])}, ROW ${pct(x.final.row)}` : ''}` });
 }
 sar.on('debrief', (d) => { if (!me.isCmd || planEff().src !== 'mesar') return; const ps = passFromDebrief(d); if (ps) { addPass(d.no, ps); if (dtab === 'plan') planUi(); } });
 /* ranking i rekomendacje */
@@ -4002,7 +4123,26 @@ function planRank(fromPos) {
   const busy = new Set([...A.tasks.values()].filter((t) => t.sentAt && !t.debrief).map((t) => t.no)), base = A.action ? { lat: A.action.baseLat, lon: A.action.baseLon } : wyw.lkp;
   const early = A.action && Date.now() - A.action.startedAt < EARLY_H * 3600e3, ty = store.get('secTypes', {});
   const secs = planSecs().filter((s) => !busy.has(s.no) && s.status !== 4);
-  return rank(x.final, secs, { hoursOf: (s) => { const e = sectorEst(s.points, teamSize(s.team)); return e && e.min ? e.min / 60 : 1.5; }, travelH: (s) => { const f = fromPos || base; return f ? distKm(f, secCen(s)) / 4 : 0; }, boost: (s) => earlyBoost(ty[s.no], early) });
+  return rank(x.final, secs, { hoursOf: (s) => { const e = sectorEst(s.points, teamSize(s.team)); return e && e.min ? e.min / 60 : 1.5; }, travelH: (s) => { const f = fromPos || base; if (!f) return 0; const t = ttAt(f, secCen(s)); return t != null ? t / 60 : distKm(f, secCen(s)) / 4; }, boost: (s) => earlyBoost(ty[s.no], early) });
+}
+/* czas dojścia do sektora: Dijkstra po terenie (Tobler × pokrycie), liczony w tle dla pozycji zespołu, w pamięci 10 min; do czasu policzenia — odległość / 4 km/h */
+const TT = new Map();
+const ttKey = (f) => Math.round(f.lat * 900) + ':' + Math.round(f.lon * 600);   // ~120 m
+function ttAt(f, p) {
+  const k = ttKey(f), e = TT.get(k);
+  if (!e || Date.now() - e.at > 600e3) { if (!e || !e.busy) ttLoad(f, k); return e && e.T ? ttRead(e, p) : null; }
+  return e.T ? ttRead(e, p) : null;
+}
+function ttRead(e, p) { const i = TER.idxOf(e.g, p.lat, p.lon); const v = i < 0 ? Infinity : e.T[i]; return isFinite(v) ? v : null; }
+function ttLoad(f, k) {
+  const old = TT.get(k); TT.set(k, { ...(old || {}), busy: true, at: old ? old.at : 0 });
+  const R = Math.max(3000, ...planSecs().map((s) => distKm(f, secCen(s)) * 1000 + 300)), box = TER.boxAround(f.lat, f.lon, Math.min(R, 9000));
+  TER.grid(box, 30).then((g) => {
+    if (!g) throw new Error('brak terenu');
+    const gc = TER.coarsen(g, R > 4000 ? 4 : 2), T = TER.travelTime(gc, f.lat, f.lon, 240, 1);
+    TT.set(k, { g: gc, T, at: Date.now(), busy: false }); if (TT.size > 12) TT.delete(TT.keys().next().value);
+    if (dtab === 'plan') planUi();
+  }).catch(() => TT.set(k, { T: null, at: Date.now(), busy: false }));
 }
 function teamPos(t) { const ps = (t.ids || []).map((i) => A.members.get(i)).filter((m) => m && m.lat != null); return ps.length ? { lat: ps.reduce((a, m) => a + m.lat, 0) / ps.length, lon: ps.reduce((a, m) => a + m.lon, 0) / ps.length } : null; }
 function freeTeams() {
@@ -4112,6 +4252,7 @@ function planSideHtml() {
       ${planSrcHtml()}
       <div class="t13 ${(e.fallback && sariaOn()) || e.stale ? 'warn' : 'muted'}">${e.fallback && !(sariaOn() && sariaCfg().actionId) ? 'SARIA nie jest połączona — plan liczy MeSAR. Po połączeniu z SARIA (Ustawienia) plan przyjdzie z SARIA.' : e.fallback ? `SARIA niedostępna (${esc(e.why)}) — planuje MeSAR od ostatniego stanu.` : e.stale ? `Plan z SARIA może być nieaktualny: ${esc(e.why)}.` : sar ? `Plan liczy SARIA${SP.version ? ' · wersja ' + SP.version : ''}${SP.at ? ' · ' + hhmm(SP.at) : ''}. Edycja obszaru w MeSAR wyłączona.` : planSrc() === 'zapas' ? 'Plan liczy MeSAR.' : 'Plan liczy MeSAR, także bez internetu.'}</div></div>
     ${!sar ? wedCardHtml() : ''}
+    ${!sar ? fieldDataHtml() : ''}
     ${psGet().final && !sar ? planP3Html(sar) : ''}
     <div class="card pl1"><div class="row between"><b class="t12 caps">Profil zaginionego</b><span class="t12 caps ${lvlCls}" title="${esc(URG_TXT[u.level])}">Pilność ${u.level}</span></div>
       <div style="font-size:16px;font-weight:700">${esc(who)}${sar && info && info.profile_category ? ` <span class="t12 muted">· SARIA: ${esc(info.profile_category)}</span>` : ''}</div>
@@ -4148,7 +4289,7 @@ function planUi() {
   const mk = el.querySelector('#plMarks'); if (mk) mk.onclick = () => run(planMarks);
   const mo = el.querySelector('#plMarksOn'); if (mo) mo.onclick = () => { PT.marks.show = !PT.marks.show; updateMap(); planUi(); };
   el.querySelectorAll('[data-plbase]').forEach((b) => (b.onclick = () => { PT.base = b.dataset.plbase; store.set('planBase', PT.base); planUi(); }));
-  bindP3(el); bindWed(el);
+  bindP3(el); bindWed(el); bindFieldData(el);
   const ud = el.querySelector('.urgd'); if (ud) ud.ontoggle = () => { PU.urgOpen = ud.open; };
   const pp = el.querySelector('#plPropose'); if (pp) pp.onclick = () => act(async () => { try { PT.err = ''; await planPropose(); } catch (e) { PT.err = e.message; planUi(); } });
   if ($('hdrChips')) $('hdrChips').innerHTML = hdrChips();

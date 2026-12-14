@@ -110,6 +110,28 @@ with sync_playwright() as p:
         assert c.evaluate("localStorage.getItem('mesar.dtab')") == '"zadania"'
     else:
         raise AssertionError('brak „Następny ruch” przy wolnym zespole: ' + side[:400])
+    # ---------- dane z terenu (14.12.2026): pomiar Rd, poszlaka, namiar BTS ----------
+    rdp = lambda: c.evaluate("(() => { const k = Object.keys(localStorage).find(k => k.startsWith('mesar.planPoa:')); return JSON.parse(localStorage.getItem(k)); })()")
+    c.evaluate("localStorage.setItem('mesar.dtab', JSON.stringify('mapa'))"); c.evaluate("[...document.querySelectorAll('[data-go]')].find(x => x.dataset.go === '@mapa' && x.offsetParent)?.click()"); c.wait_for_timeout(1200); c.click('.rail [data-go="plan"]'); c.wait_for_selector('#fdCard', timeout=10000); c.fill('#rdIn', '22'); c.select_option('#rdVis', 'wysoka'); c.click('#rdOk'); c.wait_for_timeout(400)
+    assert rdp()['rd']['rd'] == 22 and 'W = 1,8 × 22 m' in c.inner_text('#fdCard'), c.inner_text('#fdCard')[:300]
+    other = [k for k in rdp()['final']['poa'] if k != core][0]; a0 = rdp()['final']['poa'][other]
+    c.click('#clueAdd'); c.wait_for_selector('#clOk'); c.select_option('#clS', other); c.select_option('#clC', 'potwierdzona'); c.fill('#clT', 'czapka'); c.click('#clOk'); c.wait_for_timeout(500)
+    st = rdp(); F = st['final']; assert F['poa'][other] > a0 and abs(sum(F['poa'].values()) + F['row'] - 1) < 1e-6 and st['clues'][0]['txt'] == 'czapka', F
+    c.click('#btsAdd'); c.wait_for_selector('#btOk')
+    c.fill('#btLL', f'{LAT:.5f} {LON - 0.03:.5f}'); c.fill('#btAz', '90'); c.fill('#btTA', '20'); c.click('#btOk'); c.wait_for_function("!document.querySelector('#btOk')", timeout=30000); c.wait_for_timeout(300)
+    st = rdp(); assert st['bts'][0]['applied'] and abs(sum(st['final']['poa'].values()) + st['final']['row'] - 1) < 1e-6, st.get('bts')
+    assert 'TA 20' in c.inner_text('#fdCard'); c.screenshot(path=f'{OUT}/plan_dane_terenu.png')
+    logs = c.evaluate("import('./js/sar.js').then(m => m.A.log.filter(e => e.kind === 'plan').map(e => e.text))")
+    assert any('Rd 22 m' in t for t in logs) and any('Poszlaka (potwierdzona)' in t for t in logs) and any('Namiar BTS' in t for t in logs), logs[-4:]
+    assert c.evaluate("[...document.querySelectorAll('.wedlab')].some(e => e.textContent.includes('BTS'))")
+    # POD z siatki: ślad GPS ratownika w sektorze (zespół sektora albo sam raportujący)
+    ps = c.evaluate("""import('./js/sar.js').then((m) => { const A = m.A, x = [...A.sectors.values()].find((s) => s.points.length >= 3); const t = x.team ? A.teams.get(x.team) : null, id = t && (t.ids || []).length ? t.ids[0] : 2;
+      let mm = A.members.get(id); if (!mm) { mm = { id, track: [] }; A.members.set(id, mm); }
+      const la = x.points.map((q) => q.lat), lo = x.points.map((q) => q.lon), s0 = Math.min(...la), n0 = Math.max(...la), w0 = Math.min(...lo), e0 = Math.max(...lo), now = Date.now(), tr = []; let ts = now - 3600e3;
+      for (let k = 0; k < 8; k++) for (let i = 0; i <= 30; i++) { const f = (k + 0.5) / 8, g = k % 2 ? 1 - i / 30 : i / 30; tr.push([s0 + (n0 - s0) * g, w0 + (e0 - w0) * f, ts]); ts += 4000; }
+      mm.track = tr; m.sar.emit('debrief', { no: x.no, id, pct: 80, cond: 0, clues: 0, ts: now });
+      const k = Object.keys(localStorage).find((k) => k.startsWith('mesar.planPoa:')), st = JSON.parse(localStorage.getItem(k)); const p = st.passes[x.no]; return p[p.length - 1]; })""")
+    assert ps['method'] == 'gps' and 0.02 < ps['pod'] < 0.99 and ps['W'] <= 40 and 'z pomiaru Rd' in ps['why'] and ps['cov'] > 0.1, ps
     assert not errs, errs
     b.close()
 print('PLAN P2–P5 UI OK', th)

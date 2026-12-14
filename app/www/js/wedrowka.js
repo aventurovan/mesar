@@ -46,7 +46,8 @@ const DIR = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1
 function rng(seed) { let s = seed >>> 0 || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 
 /* przygotowanie: siatka g (teren.js, zwykle po coarsen), linie [{kind:'droga'|'ciek', [{lat,lon}]}], PLS i czas */
-export function prepare(g, { lat, lon, moveMin, spd = 1, R = [], mix, targets = [], lines = [] }) {
+/* dot — znany kierunek odejścia (azymut, 0 = północ); nodes — miejsca odjazdu (przystanki, parkingi) przy trybie odjazdu, odj — część osób, która odjechała */
+export function prepare(g, { lat, lon, moveMin, spd = 1, R = [], mix, targets = [], lines = [], dot = null, nodes = [], odj = 0 }) {
   const W = g.W, H = g.H, n = W * H, f = g.f || 1;
   const cell = (la, lo) => { const [x, y] = llToPx(la, lo), i = Math.floor(x / f - g.px0), j = Math.floor(y / f - g.py0); return i < 0 || j < 0 || i >= W || j >= H ? -1 : j * W + i; };
   const s0 = cell(lat, lon); if (s0 < 0) throw new Error('Ostatnie znane miejsce poza modelem terenu.');
@@ -71,7 +72,9 @@ export function prepare(g, { lat, lon, moveMin, spd = 1, R = [], mix, targets = 
     for (const [dx, dy] of DIR) { const a = i + dx, b = j + dy; if (a < 0 || b < 0 || a >= W || b >= H) continue; const t = b * W + a; if (!v[t] || dist[t] !== 65535) continue; dist[t] = dist[k] + 1; nxt[t] = k; q[qt++] = t; } }
   const tg = targets.map((t) => ({ ...t, k: cell(t.lat, t.lon) })).filter((t) => t.k >= 0);
   const mx = mix || mixFor('inny'), keys = Object.keys(mx), cum = []; let c = 0; for (const k of keys) { c += mx[k]; cum.push(c); }
-  return { g, W, H, f, v, line, bar, nxt, s0, lat, lon, moveMin, spd, R, mix: mx, keys, cum, tg, cell, agents: [], trails: [], km: Math.cos(lat * rad) };
+  const nd = nodes.map((p) => cell(p.lat, p.lon)).filter((k) => k >= 0 && v[k]);
+  const dh = dot != null && dot !== '' && isFinite(+dot) ? Math.atan2(-Math.cos(+dot * rad), Math.sin(+dot * rad)) : null;   // azymut → kąt siatki (x na wschód, y na południe)
+  return { g, W, H, f, v, line, bar, nxt, s0, lat, lon, moveMin, spd, R, mix: mx, keys, cum, tg, cell, agents: [], trails: [], km: Math.cos(lat * rad), dh, nd, odj: nd.length ? odj : 0, starts: [], od: [] };
 }
 
 const pick = (cx, r) => { const u = r(); for (let i = 0; i < cx.cum.length; i++) if (u <= cx.cum[i]) return cx.keys[i]; return cx.keys[cx.keys.length - 1]; };
@@ -81,7 +84,10 @@ export function simulate(cx, from, to, { seed = 1, trailEvery = 125 } = {}) {
   const { W, H, v, line, bar, nxt, g } = cx;
   for (let a = from; a < to; a++) {
     const r = rng(seed * 7919 + a * 104729 + 1);
-    let k = cx.s0, h = r() * 2 * Math.PI, st = pick(cx, r), left = cx.moveMin * (0.25 + 0.75 * r()), out = 0, stepN = 0, lastDir = -1, done = st === 'zostaje';
+    const gs = () => Math.sqrt(-2 * Math.log(r() + 1e-12)) * Math.cos(2 * Math.PI * r());
+    let k = cx.s0, h = cx.dh != null ? cx.dh + gs() * 45 * rad : r() * 2 * Math.PI, st = pick(cx, r), left = cx.moveMin * (0.25 + 0.75 * r()), out = 0, stepN = 0, lastDir = -1, done = st === 'zostaje';
+    if (cx.odj && r() < cx.odj) { k = cx.nd[Math.floor(r() * cx.nd.length)]; left *= 0.5; h = r() * 2 * Math.PI; if (st === 'zawraca') st = 'bladzi'; }   // odjazd: wysiadł / zaparkował przy węźle, dalej pieszo
+    cx.starts.push(k); cx.od.push(k !== cx.s0);
     const tr = a % trailEvery === 0 ? [k] : null, tgt = cx.tg.length ? cx.tg[Math.floor(r() * cx.tg.length)] : null;
     const back = st === 'zawraca' ? left * (0.35 + 0.3 * r()) : 0;
     while (!done && left > 0 && stepN < 4000) {
@@ -130,7 +136,11 @@ export function weights(cx) {
   const n = cx.agents.length, pts = cx.agents.map((k) => cellLL(cx, k)), d = pts.map((p) => dMeters(cx, p));
   const R = cx.R && cx.R.length === 4 ? cx.R : null, b = d.map((x) => (R ? (x < R[0] ? 0 : x < R[1] ? 1 : x < R[2] ? 2 : x < R[3] ? 3 : 4) : 0));
   const cnt = [0, 0, 0, 0, 0]; b.forEach((x) => cnt[x]++);
-  const raw = b.map((x) => (R ? MASS[x] / cnt[x] : 1 / n)), cap = 25 / n, w = raw.map((x) => Math.min(x, cap)), s = w.reduce((a, x) => a + x, 0);
+  /* tryb odjazdu: osoby od węzłów (przystanek, parking) nie podlegają pierścieniom odległości od PLS — mają łącznie masę odj, reszta pierścienie × (1 − odj) */
+  const od = cx.odj && cx.od && cx.od.length === n ? cx.od : null, nOd = od ? od.filter(Boolean).length : 0;
+  if (od) { cnt.fill(0); b.forEach((x, i) => { if (!od[i]) cnt[x]++; }); }
+  const fOd = nOd ? cx.odj : 0, mOk = R ? MASS.reduce((a, m, i) => a + (cnt[i] ? m : 0), 0) || 1 : 1;
+  const raw = b.map((x, i) => (od && od[i] ? fOd / nOd : R ? ((1 - fOd) * MASS[x]) / mOk / cnt[x] : (1 - fOd) / (n - nOd))), cap = 25 / n, w = raw.map((x) => Math.min(x, cap)), s = w.reduce((a, x) => a + x, 0);
   const empty = R ? [0, 1, 2, 3].filter((i) => !cnt[i]) : [];
   const sorted = [...d].sort((x, y) => x - y), pq = (p) => sorted[Math.min(n - 1, Math.floor(p * n))] || 0;
   return { pts, d, w: w.map((x) => x / s), empty, raw: [pq(0.25), pq(0.5), pq(0.75), pq(0.95)] };

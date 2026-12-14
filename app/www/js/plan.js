@@ -226,3 +226,25 @@ export function rank(P, secs, { hoursOf, travelH = () => 0, boost = () => 1 } = 
 /* faza początkowa (pierwsze 3 h akcji): szybkie zadania — rdzeń, ścieżki, cieki, cele mają pierwszeństwo */
 export const EARLY_H = 3;
 export const earlyBoost = (type, early) => (early && ['rdzen', 'droga', 'woda', 'cel'].includes(type) ? 1.5 : 1);
+
+/* ================= 14.12.2026: poszlaka, gęstość POA w punkcie ================= */
+/* poszlaka w sektorze (ślad, przedmiot, świadek): P(poszlaka | osoba w sektorze) i P(poszlaka | osoba gdzie indziej) — wybór dowódcy */
+export const CLUE = { potwierdzona: [0.9, 0.01, 'potwierdzona'], prawdopodobna: [0.7, 0.1, 'prawdopodobna'], niepewna: [0.5, 0.3, 'niepewna'] };
+export function clueUpdate(P, no, conf = 'prawdopodobna') {
+  const [pin, pout] = CLUE[conf] || CLUE.prawdopodobna, a = P.poa[no] || 0, pc = a * pin + (1 - a) * pout;
+  if (!(pc > 0)) return P;
+  const post = (a * pin) / pc, sc = 1 - a > 0 ? (1 - post) / (1 - a) : 0, poa = {};
+  for (const k of Object.keys(P.poa)) poa[k] = +k === +no ? post : P.poa[k] * sc;
+  return { poa, row: P.row * sc };
+}
+/* względna gęstość POA w punkcie (jak w poaModel): pierścienie po 25% masy na powierzchnię, 5% za 95%, mnożniki obszaru i linii */
+export function poaDensity({ lkp, R, reach = null, nearLine = null }) {
+  if (!lkp || !R || R.length < 4) return () => 1;
+  const k = Math.cos(lkp.lat * Math.PI / 180), Rx = [0, ...R, R[3] * 2], M = [0.25, 0.25, 0.25, 0.2, 0.05];
+  const dens = M.map((m, i) => m / (Math.PI * (Rx[i + 1] ** 2 - Rx[i] ** 2)));
+  return (lat, lon) => {
+    const d = Math.hypot((lat - lkp.lat) * 111320, (lon - lkp.lon) * 111320 * k); let i = 0; while (i < 4 && d > Rx[i + 1]) i++;
+    let w = d > Rx[5] ? dens[4] * 0.2 : dens[i]; const p = { lat, lon };
+    if (reach && reach(p) === false) w *= 0.3; if (nearLine && nearLine(p)) w *= 1.5; return w;
+  };
+}
