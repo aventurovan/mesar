@@ -197,3 +197,23 @@ Panel Plan → karta **Sektory · POA** (po zatwierdzeniu POA przesuwa się na g
 - **Eksport planu** do pliku JSON: kształt planu SARIA (strefy, PLS) + sektory z powodem, POA, POD skum., przeszukaniami, ROW i historią — do przekazania do SARIA (gdy będzie API) albo archiwum.
 - Gdy źródłem jest SARIA: POA i POD w MeSAR wyłączone (sektory można rysować i wysyłać).
 - Stan planu: `store 'planPoa:<start akcji>'` (tylko u dowódcy). Testy: `plan.test.mjs` (POA modelu, Mattson, Bayes, POD, ranking, długość śladu w sektorze), `plan2_test.py` (cały przepływ P2–P5 w demo).
+
+## Etap P6 — pierwsze porównanie z SARIA na odbytych akcjach (14.12.2026)
+
+Źródło: „Moje akcje” w saria.one (konto OSP Stare Bielsko), 8 zapisanych akcji; 5 ma miejsce odnalezienia (1 testowa). Bez danych osobowych — tylko profil, odległość PLS → odnalezienie, czas, pierścienie. Szerokości przeszukania (`SWEEP_W`) zostają standardowe (decyzja 14.12.2026).
+
+| Akcja | Profil | Odl. odnalezienia | Czas | MeSAR (ISRID, góry) pierścienie 25/50/75/95% | MeSAR | SARIA pierścienie | SARIA |
+|---|---|---|---|---|---|---|---|
+| A1 (XII) | demencja K70 | 14 m (w domu) | 7,4 h | 320/800/1930/8210 | 25% | 700/1600/5800 + cel „dom” 200 m | cel dom |
+| A2 (XI, test) | turysta M65 | 0,9 km | 3,1 h | 1130/3060/5790/11420 | 25% | 3100/5800/18300 | p1 |
+| A3 (XI) | demencja K82 | 1,3 km | 13,5 h | 320/800/1930/8210 | 75% | 700/1600/5800 | p2 |
+| A4 (X) | depresja M45 | 8,8 km (zabudowa) | 6,4 h | kryzys: 320/1130/3220/8690 | poza 95% | 2200/6200/35000 | p3 |
+| A5 (VIII) | demencja M80 | 1,5 km | 4,7 h | 320/800/1930/8210 | 75% | 1600/5300/10000 (mężczyzna) | p1 |
+
+Gęstość POA w miejscu odnalezienia (%/km², więcej = model trafniejszy): A1 MeSAR 78 / SARIA 33 (ale SARIA miała cel „dom”), A2 6,2 / 1,6, A3 2,6 / 3,8, A4 ~0,007 / ~0,006 (oba źle), A5 2,6 / 5,6. Obszar teoretyczny MeSAR (P2) objął wszystkie miejsca odnalezienia.
+
+Wnioski (próba mała — 4 prawdziwe akcje, bez przestawiania tabel na ślepo):
+- Demencja: oba odnalezienia „w terenie” były 1,3–1,5 km od PLS, czyli za pierścieniem 50% MeSAR (800 m). SARIA rozdziela profile **po płci i środku transportu** (dane Grampian: mężczyzna z demencją pieszo 50% = 1,6 km, kobieta 0,7 km) i w A5 trafiła lepiej. → propozycja: pierścienie MeSAR zależne od płci i transportu tam, gdzie są dane.
+- A1: osoba była w domu — SARIA ma automatyczny cel „dom” (sektor zero) z wywiadu. → propozycja: adresy z Wywiadu (dom, praca, ostatnie zakupy, poprzednie odnalezienie) jako automatyczne Cele z wysokim POA.
+- A4: depresja nie ma w MeSAR osobnej kategorii (trafia do „kryzys”, mniejsze pierścienie); odnalezienie 8,8 km w zabudowie po 6,4 h — prawdopodobnie transport. → propozycja: kategoria „depresja” i ostrzeżenie, gdy transport nieznany.
+- Zapisane akcje SARIA nie zawierają sektorów z POA/POD ani wyników zadań (status „todo”, POD 0) — porównania sektorów i POD nie da się zrobić na archiwum; tylko na ćwiczeniu prowadzonym równolegle w obu systemach.
