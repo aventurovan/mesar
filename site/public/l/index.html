@@ -85,7 +85,7 @@ ul{margin:8px 0 0;padding-left:22px}li{margin:4px 0}
     try {
       const j = await call({ ...(pos ? { lat: pos.lat, lon: pos.lon, acc: pos.acc } : {}), ...(batt != null ? { batt } : {}), ...(state ? { state } : {}), ...(extra || {}) });
       sentAt = Date.now(); fails = 0; $('sms').classList.add('hidden'); onReply(j); paint();
-    } catch (e) { if (e.message !== 'closed') { fails++; $('st2').textContent = 'Brak internetu — spróbuję ponownie. Nie zamykaj strony.'; smsBox(); } }
+    } catch (e) { if (e.message !== 'closed') { fails++; if (pos) $('st').innerHTML = '<span class="err">Mam Twoją pozycję, ale nie mogę jej wysłać</span>'; $('st2').textContent = 'Brak internetu — spróbuję ponownie. Nie zamykaj strony.'; smsBox(); } }
   }
   /* SMS awaryjny (14.12.2026): gdy strona nie może wysłać pozycji (brak internetu, ale jest zasięg GSM) — gotowa treść z pozycją
      do wysłania na numer sztabu podany przy tworzeniu linku, albo na numer, z którego przyszedł link */

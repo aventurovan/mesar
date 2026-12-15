@@ -61,6 +61,7 @@ function tick() {
       s.lat += SY * s.dir * 0.00018; if (Math.abs(s.lat - (BASE.lat + SY * 0.004)) > 0.004) { s.dir *= -1; s.lon += 0.00025; }
       s.bat = Math.max(5, s.bat - 0.05);
     }
+    if (s.gone) continue;                             // usunięty z akcji przez dowódcę — jego radio milknie
     if (s.silentAfter && t > s.silentAfter) continue; // R4 traci zasięg po 2 min
     if (s.late && t < s.late) continue;              // demo akcji: dwóch ratowników dojeżdża później
     inject({ type: T.POS, id: s.id, lat: s.lat, lon: s.lon, alt: 520 + s.id * 10, acc: 4 + s.id, bat: Math.round(s.bat), flags: 1, sector: s.id <= 3 ? 1 : 2 });
@@ -189,6 +190,8 @@ export function startShow(b) {
   showTimer = setInterval(showTick, 3000);
   setTimeout(showTick, 500);
 }
+// usunięcie z akcji (APPROVE ok:false): symulowany ratownik przestaje nadawać, jak prawdziwy po zamknięciu akcji w aplikacji
+txHooks.push((f) => { if (f.type === T.APPROVE && f.ok === false) for (const x of sims) if (x.id === f.target) x.gone = true; });
 export function stopShow() { show.on = false; demo.on = false; demo.show = false; clearInterval(showTimer); const i = txHooks.indexOf(showHook); if (i >= 0) txHooks.splice(i, 1); sims.length = 0; }
 function walkSim(x, dt) {
   if (x.hold) return;
@@ -218,7 +221,7 @@ async function showTick() {
   for (const x of sims) {
     if (t < 8) continue;
     walkSim(x, Math.min(240, Math.max(0, t - (x.lastT ?? t - 3)))); x.lastT = t;   // czas pokazu (przewijany w teście)
-    if (x.silent) continue;
+    if (x.silent || x.gone) continue;
     inject({ type: T.POS, id: x.id, lat: x.lat, lon: x.lon, alt: 380 + (x.n > 0 ? x.n / 8 : 0), acc: 4 + (x.id % 4), bat: Math.round(x.bat), flags: 1, sector: x.sec });
   }
   // dron (odbiornik Remote ID): przelot zygzakiem nad S-04

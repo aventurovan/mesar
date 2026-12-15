@@ -4,7 +4,7 @@ Uruchamia aplikację z app/www w przeglądarce (Playwright), przechodzi przez ek
 i zapisuje obrazy do site/public/instrukcja/img/. Mapy (ortofotomapa MeSAR, obiekty OSM) idą z internetu,
 więc pełne zrzuty powstają w GitHub Actions („Zrzuty do instrukcji”); lokalnie bez internetu mapy będą puste.
 
-  python3 tools/instrukcja/shots.py [dowodca|ratownik]
+  python3 tools/instrukcja/shots.py [dowodca|ratownik|osoba]
 """
 import http.server, threading, functools, os, sys, json, time
 from playwright.sync_api import sync_playwright
@@ -104,7 +104,14 @@ def dowodca(b):
     step('dron zamknij', lambda: c.click('#drCam button'))
     go(c, 'wywiad'); shot(c, 'd-wywiad', wait=2500)
     at(26); go(c, 'zespoly'); shot(c, 'd-zespoly')
-    step('lokalizator', lambda: (c.click('[data-ext=lok]'), c.wait_for_timeout(400), c.click('#locNew'), c.wait_for_selector('#sheet', timeout=5000)))
+    def lokalizator():   # nowy link: imię osoby i numer sztabu na SMS awaryjny (numer przykładowy)
+        c.click('[data-ext=lok]'); c.wait_for_timeout(400); c.evaluate("window.__mesarRealDialog = true")
+        try:
+            c.click('#locNew'); c.wait_for_selector('.mdlgi', timeout=5000); c.fill('.mdlgi', 'Jan K.'); c.click('[data-yes]'); c.wait_for_timeout(400)
+            c.wait_for_selector('.mdlgi', timeout=5000); c.fill('.mdlgi', '+48 600 000 000'); c.click('[data-yes]')
+        finally: c.evaluate("window.__mesarRealDialog = false")
+        c.wait_for_selector('#sheet', timeout=5000)
+    step('lokalizator', lokalizator)
     shot(c, 'd-lokalizator-link', '#sheet .sheetbox', wait=600); close_sheet(c)
     step('goscie', lambda: (c.click('[data-ext=gos]'), c.wait_for_timeout(400), c.click('#gQr'))); shot(c, 'd-goscie-qr', '#sheet .sheetbox', wait=700); close_sheet(c)
     go(c, 'mapa'); go(c, 'sektory'); shot(c, 'd-sektory', wait=2500)
@@ -122,7 +129,12 @@ def dowodca(b):
         c.click('#trSave'); c.wait_for_timeout(800); c.locator('[data-csel]').first.click(); c.wait_for_timeout(400)
     step('trop zapis', trop2); shot(c, 'd-tropy', wait=2000)
     at(82); go(c, 'mapa'); shot(c, 'd-alarm-sos', wait=2000)
-    step('lokalizator2', lambda: (go(c, 'zespoly'), c.click('[data-ext=lok]'), c.wait_for_timeout(400), c.locator('[data-loc]').first.click(), c.wait_for_selector('#sheet', timeout=5000)))
+    def lok_sms():   # osoba bez internetu wysłała SMS z pozycją — dowódca wkleja go do lokalizatora (godzina +1 min: nowsza niż pozycje z demo)
+        go(c, 'zespoly'); c.click('[data-ext=lok]'); c.wait_for_timeout(400); c.click('#locSms'); c.wait_for_selector('#smsIn', timeout=5000)
+        hm = c.evaluate("(() => { const d = new Date(Date.now() + 60000); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); })()")
+        c.fill('#smsIn', f"MESAR {BASE['lat'] - 0.0091:.5f} {BASE['lon'] - 0.0043:.5f} +-14m {hm} bat 31% NIE MOGĘ IŚĆ"); c.wait_for_timeout(300)
+    step('lokalizator sms', lok_sms); shot(c, 'd-lokalizator-sms', '#sheet .sheetbox', wait=500)
+    step('lokalizator2', lambda: (c.click('#smsOk'), c.wait_for_timeout(600), c.wait_for_selector('#sheet', timeout=5000)))
     shot(c, 'd-lokalizator', '#sheet .sheetbox', wait=600); close_sheet(c)
     at(100)
     go(c, 'mapa'); go(c, 'pokrycie'); shot(c, 'd-pokrycie', wait=2500)
@@ -170,7 +182,10 @@ def dowodca(b):
         c.fill('#rdIn', '25'); c.click('#rdOk'); c.wait_for_timeout(500)
         c.click('#clueAdd'); c.wait_for_selector('#clOk'); c.fill('#clT', 'czapka przy ścieżce'); c.click('#clOk'); c.wait_for_timeout(500)
         c.click('#btsAdd'); c.wait_for_selector('#btOk')
-        c.fill('#btLL', f"{BASE['lat'] - 0.012:.5f} {BASE['lon'] + 0.02:.5f}"); c.fill('#btAz', '313'); c.fill('#btTA', '25'); c.click('#btOk')
+        c.fill('#btLL', f"{BASE['lat'] - 0.012:.5f} {BASE['lon'] + 0.02:.5f}"); c.select_option('#btOp', '260-03'); c.fill('#btLog', '21:35')
+        c.fill('#btAz', '313'); c.fill('#btTA', '25'); c.fill('#btCid', '26193921'); c.fill('#btSrc', 'KPP (przykład)'); c.wait_for_timeout(300)
+        shot(c, 'd-bts', '#sheet .sheetbox', wait=400)   # namiar BTS: operator, godzina, ID komórki (dane fikcyjne)
+        c.click('#btOk')
         c.wait_for_function("!document.querySelector('#btOk')", timeout=60000); c.wait_for_timeout(500)
         c.evaluate(f"(() => {{ const m = window.__mesarMap(); if (m) m.setView([{BASE['lat']} - 0.006, {BASE['lon']} + 0.006], 13); }})()")
         c.evaluate("document.querySelector('#fdCard').scrollIntoView({ block: 'center' })"); c.wait_for_timeout(2500)
@@ -210,6 +225,23 @@ def ratownik(b):
         b_ = r.locator('#sosBtn').bounding_box(); r.mouse.move(b_['x'] + b_['width'] / 2, b_['y'] + b_['height'] / 2); r.mouse.down(); r.wait_for_timeout(2600); r.mouse.up(); r.wait_for_timeout(800)
     step('sos', sos); shot(r, 'r-sos', wait=600)
     ctx.close()
+
+
+def osoba(b):
+    """Strona lokalizatora u osoby zaginionej, bez internetu: po dwóch nieudanych wysłaniach gotowy SMS z pozycją do sztabu."""
+    site = os.path.join(ROOT, 'site', 'public'); port2 = PORT + 1
+    s2 = http.server.ThreadingHTTPServer(('127.0.0.1', port2), functools.partial(Quiet, directory=site)); threading.Thread(target=s2.serve_forever, daemon=True).start()
+    ctx = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, locale='pl-PL', timezone_id='Europe/Warsaw', is_mobile=True, has_touch=True,
+                        geolocation={'latitude': BASE['lat'] - 0.0091, 'longitude': BASE['lon'] - 0.0043, 'accuracy': 14}, permissions=['geolocation'])
+    c = ctx.new_page(); c.add_init_script(f"window.MESAR_GUEST_API = 'http://127.0.0.1:{port2}/__api'")
+    c.route('**/__api/**', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps({'tel': '+48600000000', 'msgs': []})) if r.request.method == 'GET' else r.abort())
+    try:
+        c.goto(f'http://127.0.0.1:{port2}/l/?k=ABCDEFGH&t={"0" * 32}'); c.wait_for_timeout(1200)
+        step('osoba: start', lambda: (c.click('#go'), c.wait_for_timeout(1500), c.click('[data-s="nie_moge_isc"]')))
+        step('osoba: sms', lambda: (c.wait_for_selector('#sms:not(.hidden)', timeout=20000), c.evaluate("document.querySelector('#sms').scrollIntoView({ block: 'center' })")))
+        shot(c, 'o-lokalizator-sms', wait=800)
+    finally:
+        ctx.close(); s2.shutdown()
 
 
 def kontrola(b):
@@ -254,6 +286,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
     if ONLY in ('', 'dowodca'): dowodca(b)
     if ONLY in ('', 'ratownik'): ratownik(b)
+    if ONLY in ('', 'osoba'): osoba(b)
     if ONLY == 'kontrola': kontrola(b)
     if ONLY in ('kontrola', 'cele'): kontrola_cele(b)
     b.close()
