@@ -841,13 +841,26 @@ div.rt:has(> [data-layers]) { pointer-events: none; } div.rt:has(> [data-layers]
 .wxpop .row { display: flex; gap: 12px; margin-top: 8px; font-size: 12px; color: #bbb; flex-wrap: wrap; }
 .wxpop .row b { color: #fff; }
 .wxnow4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; text-align: center; }
-.wxnow4 > div { background: var(--card2, #1b1b1b); border-radius: 10px; padding: 8px 4px; }
+.wxnow4 > div { background: var(--surf2, #1b1b1b); border-radius: 10px; padding: 8px 4px; }
 .wxnow4 b { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
 .wxnow4 .v { font-size: 20px; font-weight: 800; }
 .wxnow4 .s { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.35; }
-.wxal .al { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--line, #262626); font-size: 13px; line-height: 1.4; }
+.wxal .al { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--bord, #262626); font-size: 13px; line-height: 1.4; }
 .wxal .al:first-child { border-top: 0; }
 .wxal .al i { flex: none; width: 10px; height: 10px; border-radius: 50%; margin-top: 4px; }
+/* pogoda w motywie dziennym (15.12.2026): jasne przyciski warstw, legenda, oś czasu i meteogram */
+:root[data-theme="dzien"] .wxlyr button { background: #ffffffeb; border-color: #9a9a9a; color: #111; box-shadow: 0 2px 8px #0002; }
+:root[data-theme="dzien"] .wxlyr button small { opacity: 1; color: #3d3d3d; }
+:root[data-theme="dzien"] .wxlyr button.on { background: var(--acc); border-color: var(--acc); color: #fff; } :root[data-theme="dzien"] .wxlyr button.on small { color: #fff; }
+:root[data-theme="dzien"] .wxleg { background: #ffffffeb; border-color: #9a9a9a; color: #111; box-shadow: 0 2px 8px #0002; } :root[data-theme="dzien"] .wxleg .tk { color: #3d3d3d; }
+:root[data-theme="dzien"] .wxtl { background: #ffffffeb; border-top-color: #9a9a9a; }
+:root[data-theme="dzien"] .wxdays { color: #2a2a2a; } :root[data-theme="dzien"] .wxdays div { border-left-color: #bbb; }
+:root[data-theme="dzien"] .wxln { background: #dcdcdc; } :root[data-theme="dzien"] .wxpast { background: #9a9a9a; }
+:root[data-theme="dzien"] .wxknob { background: #111; color: #fff; }
+:root[data-theme="dzien"] .wxmd { color: #3d3d3d; }
+:root[data-theme="dzien"] .wxpop { background: #fff; border-color: #9a9a9a; color: #111; box-shadow: 0 14px 40px #0004; }
+:root[data-theme="dzien"] .wxpop .h span, :root[data-theme="dzien"] .wxpop .h button { color: #3d3d3d; } :root[data-theme="dzien"] .wxpop .h label { color: #2a2a2a; }
+:root[data-theme="dzien"] .wxpop .row { color: #3d3d3d; } :root[data-theme="dzien"] .wxpop .row b { color: #111; }
 .wxfld { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
 .leaflet-pane .wxfld { width: auto; height: auto; }
 .wxfld canvas { position: absolute; left: 0; top: 0; }

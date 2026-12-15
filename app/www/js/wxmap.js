@@ -227,12 +227,13 @@ function draw() {
   sx.putImageData(id, 0, 0); fx.imageSmoothingEnabled = true; fx.drawImage(small, 0, 0, fld.width, fld.height);
 }
 const WIND = new Set(['wind', 'gust']);
+const DAY = () => document.documentElement.dataset.theme === 'dzien';
 function particles() {
   const c = prt.getContext('2d'), W = prt.width, H = prt.height; if (!W || !WX.g) return;
   if (!WIND.has(WX.layer)) { if (P.length) { c.clearRect(0, 0, W, H); P = []; } return; }   // smugi wiatru tylko przy Wietrze i Porywach
   if (!P.length) P = Array.from({ length: Math.min(3000, Math.round((W * H) / 450)) }, () => ({ x: Math.random() * W, y: Math.random() * H, a: Math.random() * 80 }));
   c.globalCompositeOperation = 'destination-in'; c.fillStyle = 'rgba(0,0,0,0.9)'; c.fillRect(0, 0, W, H); c.globalCompositeOperation = 'source-over';
-  c.strokeStyle = 'rgba(255,255,255,0.75)'; c.lineWidth = 1.1; c.beginPath();
+  c.strokeStyle = DAY() ? 'rgba(20,20,20,0.7)' : 'rgba(255,255,255,0.75)'; c.lineWidth = 1.1; c.beginPath();   // motyw dzienny: ciemne smugi na jasnej mapie
   for (const q of P) {
     const i = Math.min(GW - 1, Math.max(0, ((q.x / W) * GW) | 0)), j = Math.min(GH - 1, Math.max(0, ((q.y / H) * GH) | 0)), k = (j * GW + i) * 2;
     const nx = q.x + grid[k] * 0.5, ny = q.y + grid[k + 1] * 0.5;
@@ -274,10 +275,10 @@ export async function meteogram(lat, lon, title) {
   if (!d || !d.length || d.some((r) => r.tmp == null)) { pop.querySelector('.row').textContent = 'Punkt poza obszarem prognozy — przesuń akcję albo odśwież prognozę.'; return; }
   const n = d.length - 1, X = (h) => L + (h / n) * (W - L - 6), all = d.map((r) => r.tmp).concat(cmp ? cmp.flat().filter((v) => v != null) : []);
   const tmin = Math.min(...all) - 1, tmax = Math.max(...all) + 1, Y = (t) => 10 + (1 - (t - tmin) / (tmax - tmin)) * 80;
-  c.fillStyle = '#151515'; c.fillRect(0, 0, W, H);
-  d.forEach((r, h) => { if (new Date(r.t).getHours() % 6 === 0) { c.strokeStyle = '#2a2a2a'; c.beginPath(); c.moveTo(X(h), 6); c.lineTo(X(h), 120); c.stroke(); c.fillStyle = '#888'; c.font = '10px Inter, sans-serif'; c.fillText(String(new Date(r.t).getHours()).padStart(2, '0'), X(h) - 6, 146); } });
+  const day = DAY(); c.fillStyle = day ? '#f2f2f2' : '#151515'; c.fillRect(0, 0, W, H);
+  d.forEach((r, h) => { if (new Date(r.t).getHours() % 6 === 0) { c.strokeStyle = day ? '#cfcfcf' : '#2a2a2a'; c.beginPath(); c.moveTo(X(h), 6); c.lineTo(X(h), 120); c.stroke(); c.fillStyle = day ? '#3d3d3d' : '#888'; c.font = '10px Inter, sans-serif'; c.fillText(String(new Date(r.t).getHours()).padStart(2, '0'), X(h) - 6, 146); } });
   d.forEach((r, h) => { if (r.pr > 0.1) { c.fillStyle = '#3b82f6'; const bh = Math.min(30, r.pr * 5); c.fillRect(X(h) - 3, 120 - bh, 6, bh); } });
-  if (cmp) [['#9ccaff', 1], ['#c4b5fd', 2]].forEach(([cc, m]) => { c.strokeStyle = cc; c.lineWidth = 1.5; c.setLineDash([4, 3]); c.beginPath(); (cmp[m] || []).forEach((v, h) => { if (v == null || h > n) return; h ? c.lineTo(X(h), Y(v)) : c.moveTo(X(h), Y(v)); }); c.stroke(); c.setLineDash([]); });
+  if (cmp) (day ? [['#1f6fd1', 1], ['#7c3aed', 2]] : [['#9ccaff', 1], ['#c4b5fd', 2]]).forEach(([cc, m]) => { c.strokeStyle = cc; c.lineWidth = 1.5; c.setLineDash([4, 3]); c.beginPath(); (cmp[m] || []).forEach((v, h) => { if (v == null || h > n) return; h ? c.lineTo(X(h), Y(v)) : c.moveTo(X(h), Y(v)); }); c.stroke(); c.setLineDash([]); });
   c.strokeStyle = '#ff9b4a'; c.lineWidth = 2; c.beginPath(); d.forEach((r, h) => (h ? c.lineTo(X(h), Y(r.tmp)) : c.moveTo(X(h), Y(r.tmp)))); c.stroke();
   c.fillStyle = '#ff9b4a'; c.font = 'bold 10px Inter, sans-serif'; c.fillText(Math.round(tmax - 1) + '°', 4, Y(tmax - 1) + 4); c.fillText(Math.round(tmin + 1) + '°', 4, Y(tmin + 1) + 4);
   d.forEach((r, h) => { if (h % 3) return; const cc = col(PAL.wind, r.spd); c.save(); c.translate(X(h), 132); c.rotate((r.dir * Math.PI) / 180 + Math.PI); c.fillStyle = `rgb(${cc[0] | 0},${cc[1] | 0},${cc[2] | 0})`; c.beginPath(); c.moveTo(0, -7); c.lineTo(4, 5); c.lineTo(0, 2); c.lineTo(-4, 5); c.closePath(); c.fill(); c.restore(); });
