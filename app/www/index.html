@@ -42,9 +42,15 @@
   // wersja przeglądarkowa (PWA): praca bez internetu i instalacja jako aplikacja na komputerze
   if ('serviceWorker' in navigator && !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) && location.protocol === 'https:')
   { const had = !!navigator.serviceWorker.controller;
-    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => r.update()).catch(() => {});
-    // nowa wersja przejęła stronę → jedno przeładowanie, żeby od razu działała (tylko gdy była już stara)
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !sessionStorage.getItem('swReload')) { sessionStorage.setItem('swReload', '1'); location.reload(); } }); }
+    // 15.12.2026: nowa wersja czeka; aplikacja (app.js, zdarzenie mesar-update) przyjmuje ją sama poza akcją i bez radia,
+    // a w trakcie akcji pokazuje pasek „Nowa wersja — odśwież po akcji”. Przeładowanie tylko po przyjęciu, nigdy samo.
+    const ready = (r) => { if (r && r.waiting && had) { window.__mesarSw = r; window.dispatchEvent(new Event('mesar-update')); } };
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => {
+      ready(r);
+      r.addEventListener('updatefound', () => { const w = r.installing; if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') ready(r); }); });
+      r.update().catch(() => {}); setInterval(() => r.update().catch(() => {}), 30 * 60e3);
+    }).catch(() => {});
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && window.__mesarSwApply) location.reload(); }); }
 </script>
 </body>
 </html>

@@ -28,7 +28,10 @@ with sync_playwright() as p:
     c.click('[data-plansrc="zapas"]'); c.wait_for_timeout(600)
     pin = c.query_selector('#mdlg input, .pinpad, [data-pin]')
     if pin:
-        for d in '7896': c.evaluate(f"(document.querySelector('[data-k=\"{d}\"]') || document.querySelector('[data-pin=\"{d}\"]'))?.click()")
+        for _ in range(2):   # pierwsze wejście: ustal PIN i powtórz (bez domyślnego 7896)
+            if not c.query_selector('#pinScreen'): break
+            for d in '7896': c.evaluate(f"(document.querySelector('[data-k=\"{d}\"]') || document.querySelector('[data-pin=\"{d}\"]'))?.click()")
+            c.wait_for_timeout(400)
         if c.query_selector('#mdlg input'): c.fill('#mdlg input', '7896'); c.press('#mdlg input', 'Enter')
     c.wait_for_timeout(1200)
     assert c.evaluate("localStorage.getItem('mesar.planSrc')") == '"zapas"', c.evaluate("localStorage.getItem('mesar.planSrc')")

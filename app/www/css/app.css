@@ -912,3 +912,6 @@ body.wxon #drCam { bottom: 150px; }
 .wedb { height: 8px; border-radius: 4px; background: var(--surf2); overflow: hidden; } .wedb > span { display: block; height: 100%; background: var(--acc); }
 .wedhs { display: grid; grid-template-columns: 18px 1fr auto; gap: 3px 6px; }
 .wedlab span { display: inline-block; white-space: nowrap; transform: translate(-50%, -50%); background: rgba(20,20,20,.85); color: #ffd400; font: 600 13px Inter, system-ui, sans-serif; padding: 3px 8px; border-radius: 4px; }
+
+/* pasek nowej wersji (15.12.2026) */
+.swbar{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:9000;display:flex;gap:10px;align-items:center;background:var(--surf);border:1px solid var(--warn);color:var(--txt);border-radius:10px;padding:8px 10px 8px 14px;box-shadow:0 6px 24px rgba(0,0,0,.4);font-size:14px}

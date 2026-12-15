@@ -5,7 +5,7 @@ Zasada: **SARIA planuje** (strefy, sektory, wywiad, GSM, AI), **MeSAR prowadzi a
 ## Przepływ
 1. Dowódca planuje w SARIA.
 2. MeSAR dowódcy pobiera plan: punkt ostatniego widzenia (PLS), punkty, strefy i sektory z priorytetami.
-3. MeSAR upraszcza sektory do 5 narożników i wysyła je radiem do zespołów. Pełny kształt zostaje u dowódcy.
+3. MeSAR upraszcza sektory do 10 narożników i wysyła je radiem do zespołów. Pełny kształt zostaje u dowódcy.
 4. MeSAR odsyła do SARIA:
    - status i pokrycie sektorów;
    - raporty zespołów po powrocie (% przeszukania, warunki, POD);
@@ -105,7 +105,7 @@ Co się zmieniło względem naszego szkicu i jak to obsługuje MeSAR:
 - `GET /actions` zwraca `{actions:[…]}`, pole `profile_category`.
 - Plan: nagłówek `saria` (wersja, `notices`, `blocked`, `twin_track`). **`notices` pokazujemy dowódcy w całości** (karta „Plan z SARIA”). `blocked` → komunikat, brak stref.
 - Strefy to wielokąty-pierścienie z `percentile_min/max`, `poa`, `poa_residual`, `track`. MeSAR rysuje geometrię z SARIA i pokazuje POA — nic nie przelicza.
-- Zadania (`kind: task`) mają wielokąt i stałe `id` (np. `T-0001`). Sektory → „Zadania SARIA” → „→ sektor”: kształt upraszczany do 5 narożników (`simplifyRing` w `saria.js`, tylko transport), sektor pamięta `sariaTask`.
+- Zadania (`kind: task`) mają wielokąt i stałe `id` (np. `T-0001`). Sektory → „Zadania SARIA” → „→ sektor”: kształt upraszczany do 10 narożników (`simplifyRing` w `saria.js`, tylko transport), sektor pamięta `sariaTask`.
 - Meldunki z zadań (`POST …/tasks/{id}/status`): `przydzielone` przy przydziale zespołu do sektora z zadaniem SARIA; `zakonczone` po raporcie zespołu — `coverage_pct`, `pod` (0–1 = % × skuteczność warunków 0,8/0,6/0,4), `note`. Idempotentne (`external_id`).
 - Obserwacje: typy `znalezisko | slad | swiadek | zagrozenie | inne`, pola `observed_at`, `description`, `team_name`. Rodzaj znaleziska z MeSAR (odzież, przedmiot, ślady stóp, pies…) idzie na początku opisu. „Odnaleziono” idzie jako `inne` z opisem „ODNALEZIONO OSOBĘ”.
 - „Obszary dowódcy ze stref SARIA” (podział pierścienia na wycinki) zostają, ale bez POA i nie wracają do SARIA (zasada 3 umowy).

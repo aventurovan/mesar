@@ -97,3 +97,24 @@ export function warnings(w = {}, cat = '') {
   if (!w.transport || w.transport === 'nie wiadomo') out.push({ k: 'transport', t: 'Ustal środek transportu', b: 'Bez tego pierścienie liczone są pieszo. Rower, samochód albo autobus zmieniają obszar o rząd wielkości.' });
   return out;
 }
+
+/* „Kiedy widziany” (15.12.2026, audyt 1.6): godzina sama („08:30”, „14.12” = 14:12) to dziś, a gdy wychodzi więcej niż godzinę
+ * w przyszłości — wczoraj. Rozumie też: „wczoraj 14:00”, „przedwczoraj 9:30”, „14.12 14:00”, „14.12.2026 14:00”, „2026-12-14 14:00”,
+ * „3 h temu”, „2 dni temu”, „wczoraj” (bez godziny = 12:00). Zwraca czas w ms albo null. */
+export function parseKiedy(txt, now = Date.now()) {
+  const t = String(txt || '').toLowerCase().replace(/\s+/g, ' ').trim(); if (!t) return null;
+  const ago = /(\d+(?:[.,]\d+)?)\s*(min|minut\w*|h|godz\w*|dni|dzień|dzien|doby|dob)\b.*temu/.exec(t);
+  if (ago) { const v = +ago[1].replace(',', '.'), u = ago[2]; return now - v * (/^min/.test(u) ? 60e3 : /^(h|godz)/.test(u) ? 3600e3 : 86400e3); }
+  const d = new Date(now); let dayFixed = false;
+  const iso = /(\d{4})-(\d{1,2})-(\d{1,2})/.exec(t), dm = /\b(\d{1,2})[.\/](\d{1,2})(?:[.\/](\d{2,4}))?\s+(?:o\s+|godz\.?\s*)?(\d{1,2})[:.](\d{2})\b/.exec(t);
+  let time = null;
+  if (iso) { d.setFullYear(+iso[1], +iso[2] - 1, +iso[3]); dayFixed = true; time = /(\d{1,2})[:.](\d{2})(?!.*\d{1,2}[:.]\d{2})/.exec(t.slice(iso.index + iso[0].length)); }
+  else if (dm) { let y = dm[3] ? +dm[3] : d.getFullYear(); if (y < 100) y += 2000; d.setFullYear(y, +dm[2] - 1, +dm[1]); dayFixed = true; time = [null, dm[4], dm[5]]; if (!dm[3] && d.getTime() - now > 86400e3) d.setFullYear(y - 1); }
+  else time = /(\d{1,2})[:.](\d{2})/.exec(t);
+  const back = /przedwczoraj/.test(t) ? 2 : /wczoraj/.test(t) ? 1 : 0;
+  if (back) { d.setDate(d.getDate() - back); dayFixed = true; }
+  if (!time && !dayFixed) return null;
+  if (time) { const h = +time[1], m = +time[2]; if (h > 23 || m > 59) return null; d.setHours(h, m, 0, 0); } else d.setHours(12, 0, 0, 0);
+  if (!dayFixed && d.getTime() - now > 3600e3) d.setDate(d.getDate() - 1);
+  return d.getTime();
+}

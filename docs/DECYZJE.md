@@ -17,7 +17,7 @@ Stan na 30.11.2026.
 
 ## Sieć
 - **Główna: sieć SF6** (MeshCore Południe) z **regionem SAR**.
-- **Awaryjnie: preset SF9** (869,432 MHz / 62,5 kHz / SF9 / CR 4/5), przełączany ramką dowódcy. Przełączają się **tylko** radia companion ratowników i RPT na samochodzie; repeatery SF6 Południe nie (ustalone 6.12.2026) — na SF9 łączność idzie bezpośrednio i przez RPT samochodu.
+- ~~**Awaryjnie: preset SF9**~~ — **usunięty 15.12.2026** (decyzja Pawła: zbyt ryzykowny; radia zawsze na SF6). Dawniej: (869,432 MHz / 62,5 kHz / SF9 / CR 4/5), przełączany ramką dowódcy. Przełączają się **tylko** radia companion ratowników i RPT na samochodzie; repeatery SF6 Południe nie (ustalone 6.12.2026) — na SF9 łączność idzie bezpośrednio i przez RPT samochodu.
 - Odrzucone: osobny preset na stałe (SF6 + region SAR daje zasięg całej sieci).
 - Sąsiednie sieci: Polska SF8 (869,618 / 62,5 / SF8 / CR8), Słowacja SF7, Meshtastic EU_868 (869,525 / BW250).
 - Stałe punkty: **repeatery OSP off-grid** + istniejące **wysokie punkty sieci**. Montaż przy remizach: bez problemu.

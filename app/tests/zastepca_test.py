@@ -1,5 +1,5 @@
 """Zastępca dowódcy.
-1) Dowódca na telefonie (390×844): pasek Pulpit · Mapa · Obsada · Dziennik · Menu, kafelki z SF9 i końcem akcji;
+1) Dowódca na telefonie (390×844): pasek Pulpit · Mapa · Obsada · Dziennik · Menu, kafelki z końcem akcji (SF9 usunięty 15.12.2026);
    nadanie roli zastępcy z Obsady; polecenia zastępcy (ramka POLECENIE): projekt sektora czeka w „Wymaga uwagi”,
    zatwierdzenie robi z niego sektor; prośba o uprawnienie; polecenie bez uprawnienia odrzucone; „Widok komputera”.
 2) Ratownik-zastępca: po ramce NADAJ ma Pulpit i Obsadę, rysuje sektor palcem (projekt do dowódcy), kłódki na kafelkach."""
@@ -22,7 +22,7 @@ with sync_playwright() as p:
     q = lambda js: c.evaluate("import('./js/sar.js').then((M) => { const { A, me } = M; return " + js + "; })")
     tabs = c.inner_text('#tabs'); assert all(x in tabs for x in ['Pulpit', 'Mapa', 'Obsada', 'Dziennik', 'Menu']), tabs
     c.click('#tabs [data-go="zpulpit"]'); c.wait_for_timeout(700)
-    t = c.inner_text('#app'); assert 'DOWÓDCA' in t and 'Sektor palcem' in t and 'Tryb SF9' in t and 'Zakończ akcję' in t and 'Ekrany TV' in t, t[:600]
+    t = c.inner_text('#app'); assert 'DOWÓDCA' in t and 'Sektor palcem' in t and 'Tryb SF9' not in t and 'Zakończ akcję' in t and 'Ekrany TV' in t, t[:600]
     assert c.locator('.ztile.lock').count() == 0, 'dowódca ma kłódkę'
     c.screenshot(path=os.path.join(T, 'out', 'zastepca_dowodca_pulpit.png'))
     c.click('#tabs [data-go="zobsada"]'); c.wait_for_timeout(700)
@@ -70,11 +70,9 @@ with sync_playwright() as p:
     # zatwierdzenie przez zastępcę dotyczy wskazanej osoby, nie nadawcy
     c.evaluate(FR % ("{ type: P.T.CMDREQ, id: %d, seq: 62011, op: 1, who: 41 }" % dep)); c.wait_for_timeout(500)
     assert q("A.approved.has(41)"), 'zatwierdzenie 41'
-    # SF9 z uprawnieniem
-    c.evaluate(FR % ("{ type: P.T.CMDREQ, id: %d, seq: 62009, op: 10, preset: 1 }" % dep)); c.wait_for_timeout(11000)
-    assert q("A.preset") == 1, 'SF9 od zastępcy'
-    c.evaluate(FR % ("{ type: P.T.CMDREQ, id: %d, seq: 62010, op: 10, preset: 0 }" % dep)); c.wait_for_timeout(11000)
-    assert q("A.preset") == 0
+    # polecenie SF9 od zastępcy (stara aplikacja) — ignorowane, SF9 usunięty 15.12.2026
+    c.evaluate(FR % ("{ type: P.T.CMDREQ, id: %d, seq: 62009, op: 10, preset: 1 }" % dep)); c.wait_for_timeout(1500)
+    assert q("A.preset") == 0, 'SF9 od zastępcy musi być ignorowany'
     # Widok komputera i powrót
     c.click('#tabs [data-go="zpulpit"]'); c.wait_for_timeout(600); c.click('[data-zt="desk"]'); c.wait_for_timeout(900)
     assert c.locator('.dtabs').first.is_visible() and not c.locator('#tabs').is_visible(), 'widok komputera'
@@ -115,10 +113,10 @@ with sync_playwright() as p:
     r.click('#tabs [data-go="zpulpit"]'); r.wait_for_timeout(700)
     assert r.locator('.ztile.lock').count() == 3, r.locator('.ztile.lock').count()   # zadanie, wiadomość, apel
     r.screenshot(path=os.path.join(T, 'out', 'zastepca_pulpit.png'))
-    # pełne uprawnienia: kafelki SF9 i koniec akcji, przycisk Usuń w Obsadzie
+    # pełne uprawnienia: kafelek końca akcji (bez SF9), przycisk Usuń w Obsadzie
     r.evaluate(FR % "{ type: P.T.GRANT, id: 0, seq: 63004, target: 37, perms: 0b1111111111 }"); r.wait_for_timeout(500)
     r.click('#tabs [data-go="zpulpit"]'); r.wait_for_timeout(600)
-    assert r.locator('[data-zt="sf9"]').count() == 1 and r.locator('[data-zt="end"]').count() == 1 and r.locator('.ztile.lock').count() == 0
+    assert r.locator('[data-zt="sf9"]').count() == 0 and r.locator('[data-zt="end"]').count() == 1 and r.locator('.ztile.lock').count() == 0
     r.click('#tabs [data-go="zobsada"]'); r.wait_for_timeout(600); assert r.locator('[data-zrm]').count() > 0
     r.evaluate(FR % "{ type: P.T.GRANT, id: 0, seq: 63005, target: 37, perms: 0b100001 }"); r.wait_for_timeout(500)
     r.click('#tabs [data-go="zobsada"]'); r.wait_for_timeout(600); assert 'W AKCJI' in r.inner_text('#app').upper(), (r.inner_text('#app')[:400], errs)

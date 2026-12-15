@@ -36,10 +36,22 @@ jobs:
         working-directory: plugin-pilot2
         env:
           DJI_PLUGIN_KEY: ${{ secrets.DJI_PLUGIN_KEY }}
+          PILOT_KEYSTORE_B64: ${{ secrets.PILOT_KEYSTORE_B64 }}
+          PILOT_KEYSTORE_PASS: ${{ secrets.PILOT_KEYSTORE_PASS }}
+          PILOT_KEY_ALIAS: ${{ secrets.PILOT_KEY_ALIAS }}
         run: |
           [ -n "$DJI_PLUGIN_KEY" ] || echo "::warning::Brak sekretu DJI_PLUGIN_KEY — wtyczka się zbuduje, ale SDK DJI nie aktywuje się na aparaturze."
-          gradle --no-daemon :app:assembleDebug
-          mkdir -p ../out && cp app/build/outputs/apk/debug/app-debug.apk "../out/MeSAR-Pilot2-wtyczka.apk"
+          mkdir -p ../out
+          if [ -n "$PILOT_KEYSTORE_B64" ] && [ -n "$PILOT_KEYSTORE_PASS" ]; then
+            echo "$PILOT_KEYSTORE_B64" | base64 -d > pilot-release.jks
+            gradle --no-daemon :app:assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk "../out/MeSAR-Pilot2-wtyczka.apk"
+            rm -f pilot-release.jks
+          else
+            echo "::warning::Brak sekretów PILOT_KEYSTORE_B64 / PILOT_KEYSTORE_PASS — APK podpisany kluczem TESTOWYM (tylko do prób, nie na aparatury grupy)."
+            gradle --no-daemon :app:assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk "../out/MeSAR-Pilot2-wtyczka.apk"
+          fi
           ls -la ../out
       - if: ${{ github.event_name == 'workflow_dispatch' && inputs.apk }}
         uses: actions/upload-artifact@v4

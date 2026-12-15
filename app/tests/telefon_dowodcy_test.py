@@ -27,7 +27,7 @@ with sync_playwright() as p:
     assert not vis('.rail') and not vis('.dtabs') and vis('#phStat') and vis('#phZwin'), 'pełna mapa'
     c.screenshot(path=os.path.join(T, 'out', 'telefon_dowodcy_pelna.png'))
     c.click('#phZwin'); c.wait_for_timeout(400); assert vis('.dtabs') and not vis('#phStat')
-    c.click('#phMoreBtn'); c.wait_for_selector('#phSheet'); t = c.inner_text('#phSheet'); assert 'Ustawienia' in t and 'Tryb awaryjny SF9' in t, t
+    c.click('#phMoreBtn'); c.wait_for_selector('#phSheet'); t = c.inner_text('#phSheet'); assert 'Ustawienia' in t and 'SF9' not in t, t   # SF9 usunięty 15.12.2026
     c.click('#phSheet [data-phi="Aplikacja|1"]'); c.wait_for_timeout(600); assert 'ustawienia' in c.evaluate("JSON.parse(localStorage.getItem('mesar.dtab'))")
     assert not errs, errs
     b.close()

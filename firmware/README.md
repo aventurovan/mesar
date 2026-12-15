@@ -58,6 +58,8 @@ Podgląd ekranów bez urządzenia: `sh firmware/tools/m1sim/run.sh` → `out/ekr
 
 ## Companion SAR (Elecrow ThinkNode M1) — firmware 0.10.0
 
+**0.14.0 / RPT 0.5.0 (15.12.2026):** tryb SF9 usunięty (zawsze SF6; zapisany SF9 kasowany przy starcie, z ramki/telefonu przyjmowany tylko powrót na SF6); poprawki z audytu: bateria 3,3–4,2 V, SOS (przyczyna, czas z czuwaka), `cat` porcjami, długości ramek z telefonu, PIN BLE z `fast_rng`, bez mappera SF6 (`MESAR_SAR`), bezpiecznik 6%/h dla cudzych pozycji, Wio: dziennik budzi ekran, „ZNALEZISKO”; z ustawień M1 i Wio zniknęła pozycja „Preset”. Remote ID: bufor BLE 416 B, dane ODID z właściwego miejsca beaconu.
+
 **0.10.0 (5.12.2026):** tryb awaryjny SF9 (869,432 MHz · BW 62,5 · SF9 · CR 4/5) na polecenie dowódcy, z telefonu albo ręcznie (Ustawienia → Preset); powrót na SF6 po 10 min ciszy, końcu akcji i restarcie (chyba że przełączenie < 2 h temu). Repeater RAK 0.4.0 przełącza się razem z radiami (po `sar channel` ustaw kanał ponownie).
 
 **0.9.0 (5.12.2026):** ekran startowy MeSAR z wersją zamiast „Loading…”; ekran główny z numerem i nazwą akcji (bez kółka ze strzałką); górny przycisk ● krótko = ekran „Twój sektor” ze strzałką i odległością do sektora / granicy; „baza” zamiast „wóz”. Nie sprawdzone jeszcze na urządzeniu.

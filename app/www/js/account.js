@@ -39,7 +39,7 @@ async function call(path, { method = 'GET', body } = {}, root = false) {
 }
 
 /** dowódca albo admin (albo brak systemu kont, np. lokalnie) */
-export const canCommand = () => !ACC.web || !ACC.user || ACC.user.role !== 'ratownik';
+export const canCommand = () => !ACC.web || (!!ACC.user && ACC.user.role !== 'ratownik');   // 15.12.2026 (audyt 3.3): bez załadowanego konta — nie
 export const isDevice = () => !!(ACC.user && ACC.user.kind === 'device');
 /** czy trzeba się zalogować przed użyciem aplikacji (natywna bez tokenu) */
 export const needLogin = () => TOKEN_MODE && !token();

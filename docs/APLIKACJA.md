@@ -335,9 +335,9 @@ Firmware 0.2.0 radia ThinkNode M1 wysyła dwa nowe kody, które aplikacja rozumi
 Po wybraniu sektora na mapie:
 - **Przesuwanie narożników:** przeciągnij białe kółko narożnika; zmiana idzie do zespołów po „Zapisz sektor” / „Zapisz i wyślij do zespołu”.
 - **Podziel:** linią przez środek sektora — „zachód | wschód” albo „północ | południe”. Pierwsza część zachowuje numer i przydział, druga dostaje kolejny wolny numer bez przydziału.
-- **Połącz z:** wybrany sektor przejmuje obrys obu (obrys wypukły, do 5 narożników — może objąć trochę więcej niż suma), drugi sektor znika. Sektorów z różnych zadań SARIA nie łączy.
+- **Połącz z:** wybrany sektor przejmuje obrys obu (obrys wypukły, do 10 narożników — może objąć trochę więcej niż suma), drugi sektor znika. Sektorów z różnych zadań SARIA nie łączy.
 - **Usuń sektor:** kasuje sektor u dowódcy i u zespołów (ramka SEKTOR bez narożników).
-- Każdy kształt ma najwyżej 5 narożników (limit ramki radiowej); nadmiarowe są usuwane tak, by kształt zmienił się najmniej.
+- Każdy kształt ma najwyżej 10 narożników (limit ramki radiowej, od 5.12.2026; wcześniej 5); nadmiarowe są usuwane tak, by kształt zmienił się najmniej.
 
 ## Poprawki 3.12.2026 (noc)
 
@@ -657,7 +657,7 @@ Test: `app/tests/sektory_plan_test.py`.
 
 ## Dowódca na telefonie (< 900 px, makieta K1, 4.12.2026)
 
-- Nagłówek: nazwa akcji, „⋯” (Więcej: Czat, Tryb awaryjny SF9, Tryb dzienny/nocny, Ustawienia, stan akcji) i Apel. Zakładki przewijane w poziomie, bez chipów stanu.
+- Nagłówek: nazwa akcji, „⋯” (Więcej: Czat, Tryb dzienny/nocny, Ustawienia, stan akcji) i Apel. Zakładki przewijane w poziomie, bez chipów stanu.
 - Na mapie tylko „☰ Narzędzia”, warstwy, kompas (nowa mapa) i + / −, na dole „⤢ Pełna mapa”. Menu Narzędzia od dołu: rysowanie (sektor, pas, punkt, trop, cel, pomiar), mapa (kręgi, obiekty OSM, szukaj, co widać, legenda, zdjęcia, drukuj), widok (3D, dopasuj, oś czasu, odtwarzanie). Pozycje menu klikają te same ukryte przyciski paska — jedna logika z komputerem.
 - W trybie rysowania widać tylko przyciski tego trybu (np. Rysuję…, Cofnij punkt, Przyciąganie).
 - Pełna mapa: bez zakładek, paska trybów i list; pasek stanu na dole (wymaga uwagi, w terenie, sektory), „⤡ Zwiń”.
@@ -820,7 +820,8 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - M1: **● krótko na ekranie głównym = „Twój sektor”** (● 3 s dalej SOS): S-xx i zespół (nazwa z ramki ZESPÓŁ), POZA SEKTOREM / JESTEŚ W SEKTORZE, strzałka do sektora (w ruchu względem marszu z GPS, w miejscu strona świata), odległość do sektora albo do granicy — liczone w radiu co 15 s. ▼ = wróć.
 - Teksty „baza” zamiast „wóz” na ekranach radia. SF9 i region SAR — w kolejnym wydaniu (częstotliwość SF9 zatwierdzona; region czeka na nazwę).
 
-## Tryb awaryjny SF9 — firmware companion 0.10.0, RPT 0.4.0 (5.12.2026, noc) — zrobione
+## Tryb awaryjny SF9 — firmware companion 0.10.0, RPT 0.4.0 (5.12.2026, noc) — USUNIĘTY 15.12.2026
+- **15.12.2026:** decyzja Pawła — tryb zbyt ryzykowny, usunięty z aplikacji (przyciski, kafelek zastępcy, chip „SF9”, uprawnienie w liście zastępcy) i z firmware (companion 0.14.0, RPT 0.5.0). Radia zawsze na SF6; aplikacja przy połączeniu wysyła `sar_preset = 0`, żeby radio po starszej wersji wróciło na SF6. Opis poniżej — historyczny.
 - **869,432 MHz · BW 62,5 kHz · SF9 · CR 4/5.** Parametry zmieniane tylko w pamięci radia — zapisane ustawienia zostają SF6.
 - Na SF9 przechodzą tylko radia companion ratowników i RPT na samochodzie (MeSAR RPT). Repeatery sieci SF6 Południe zostają na SF6 — nie wgrywamy na nie MeSAR RPT (decyzja 6.12.2026).
 - Dowódca: przycisk „Tryb awaryjny SF9” / „Wróć na SF6” (z potwierdzeniem). Ramka PRZEŁĄCZ PRESET (0x0b) 3 razy co 3 s z czasem do wspólnej chwili (10 s); radio dowódcy dostaje `sar_preset` przez Bluetooth w tej samej chwili. Chip „SF9” w nagłówku. Puls bazy (radio i internet) niesie flagę SF9 (`ACTION_FLAG.SF9 = 8`).
@@ -936,3 +937,14 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
   Telemetria z wtyczki wchodzi do listy dronów jako `src: 'dji'` (`app/www/js/plugin.js` → `drones.onLine`): dron na mapie z kadrem kamery, zapis lotu w książce. Punkt z dalmierza: krzyżyk na mapie i „Cel → punkt” (okno nowego punktu). Samoloty z ADS-B (DJI AirSense): ikona samolotu z kursem; poziom ≥ 2 albo < 3 km i ±300 m → pierwsza pozycja „Wymaga uwagi” („Samolot blisko drona …”, przycisk „Wiem”) i krótki dźwięk.
   Odczyt z serwera: co 6 s, gdy jest sparowana aparatura, co 3 s, gdy wtyczka nadaje (inaczej trackery co 20 s). Aparatury nie wchodzą na listę „Trackery”.
 - Test: `app/tests/bsp_test.py` (GL; `BSP_GL=false` — Leaflet); wtyczka: `app/tests/wtyczka_test.py` (lokalny `wrangler dev` + „wtyczka” z Pythona).
+
+
+## Poprawki po audycie (15.12.2026, raport Gemini „poprawki_po_audycie_mesar_bez_planowania”)
+- **Aktualizacja aplikacji bez przeładowania w akcji:** service worker nie przejmuje strony sam (bez `skipWaiting` przy instalacji). Poza akcją i bez radia nowa wersja wchodzi sama; w akcji albo z podłączonym radiem — pasek „Nowa wersja MeSAR — odśwież po akcji” z przyciskiem (z ostrzeżeniem o zerwaniu radia). Pliki wersji idą od razu z pamięci (bez czekania 4 s na sieć); inne pliki — sieć, bez sieci pamięć. Brakujące moduły (`dialog.js`, `archive.js`, `forest.js`, `tour.js`) dopisane; test `app/tests/sw.test.mjs` pilnuje, że każdy moduł ładowany od `app.js` jest w pamięci offline.
+- **Most internet → radio:** przy zatorze wypadają najpierw najstarsze POZYCJE; SOS, koniec SOS, meldunki (w tym ODNALEZIONO) i potwierdzenia nie wypadają nigdy.
+- **„Kiedy widziany”** rozumie datę: „wczoraj 14:00”, „przedwczoraj 9:30”, „14.12 14:00”, „14.12.2026 14:00”, „2026-12-14 14:00”, „3 h temu”, „2 dni temu”; pod polem — „Liczę od: … — X temu” (`wywiad.js parseKiedy`). Wcześniej zaginięcie sprzed doby liczyło się o dobę za krótko.
+- **PIN dowódcy bez konta:** nie ma już domyślnego 7896 — przy pierwszym wejściu na urządzeniu dowódca ustala własny PIN (dwa razy). `canCommand()` zwraca „nie”, dopóki konto się nie wczyta.
+- **Dziennik diagnostyczny** w IndexedDB (`mesar-diag`) zamiast localStorage — nie zabiera miejsca na stan akcji (iPhone); stary zapis przenoszony raz.
+- **Wtyczka DJI Pilot 2:** wersja na aparatury podpisywana kluczem z sekretów GitHub `PILOT_KEYSTORE_B64` + `PILOT_KEYSTORE_PASS` (opcjonalnie `PILOT_KEY_ALIAS`); bez nich workflow buduje wersję z kluczem testowym i ostrzega.
+- **Firmware 0.14.0 / RPT 0.5.0:** bez SF9; bateria liczona 3,3–4,2 V jak na ekranie; SOS ręczne zawsze z przyczyną „przycisk”, SOS z czuwaka zapisuje czas; `cat` w CLI ratunkowym czyta porcjami; sprawdzanie długości ramek z telefonu; PIN Bluetooth z generatora z ziarnem; bez mappera SF6 w buildach SAR; bezpiecznik 6% czasu nadawania na godzinę dla cudzych pozycji; Wio budzi ekran i gra przy każdym nowym wpisie dziennika (zadanie, czat), „ZNALEZISKO” zamiast „ŚLAD”. Odbiornik Remote ID: pełne ramki przez BLE (bufor 416 B), dane ODID czytane od właściwego miejsca beaconu (paczka albo pojedyncza ramka).
+- **Nie robione (decyzje 15.12.2026):** dane akcji na serwerze nie są kasowane przy „Zakończ akcję” (zostaje 12–48 h); PIN na BLE odbiornika Remote ID — Remote ID jest z założenia jawny (odbiera go każdy telefon z aplikacją), więc PIN niczego nie ukrywa; podpisy Ed25519 — osobny etap; SOS bez trybu akcji — wymaga zmiany protokołu.

@@ -248,27 +248,14 @@ setInterval(() => {
     if (A.action.name) transport.sendNet(toText({ id: me.id, seq: nextSeq(), type: T.NAME, action: A.action.id, name: A.action.name }, base())).catch(() => {});   // 6.12.2026: nazwa akcji co 30 s tylko internetem — ratownik, który przegapił ogłoszenie, nie czeka 10 min
   }
 }, 5000);
-/* ---------- tryb awaryjny SF9 (5.12.2026, firmware 0.10.0 / RPT 0.4.0) ----------
- * Dowódca: ramka PRZEŁĄCZ PRESET 3 razy co 3 s, każda z czasem do wspólnej chwili przełączenia (10 s od pierwszej);
- * własne radio dowódcy dostaje sar_preset przez Bluetooth w tej samej chwili (zdarzenie 'preset' → app.js).
- * Ratownik: aplikacja przestawia swoje radio, gdy dowie się (radiem albo internetem), na jakim presecie jest baza. */
-A.preset = store.get('preset', 0);
-export async function switchPreset(p) {
-  if (!me.isCmd || !A.action) return;
-  p = p ? 1 : 0;
-  for (let i = 0; i < 3; i++) {
-    await tx({ type: T.PRESET, preset: p, delay: 10 - 3 * i });
-    if (!i) { logEntry({ id: me.id, kind: 'akcja', text: p ? 'Tryb awaryjny SF9 — przełączenie za 10 s' : 'Powrót na SF6 — przełączenie za 10 s' }); changed(); }
-    if (i < 2) await new Promise((r) => setTimeout(r, 3000));
-  }
-  setTimeout(() => { A.preset = p; store.set('preset', p); sar.emit('preset', p); changed(); }, 4000);   // 10 s od pierwszej ramki
-}
-function followPreset(p, delay = 0) {   // ratownik: baza jest na presecie p
-  p = p ? 1 : 0;
-  if (me.isCmd || A.preset === p) return;
-  A.preset = p; store.set('preset', p);
-  setTimeout(() => sar.emit('preset', p), delay * 1000);
-  inboxAdd({ key: 'preset' + now(), kind: 'sys', title: p ? 'Baza przeszła na tryb awaryjny SF9' : 'Baza wróciła na SF6', via: 'net', read: false });
+/* ---------- tryb awaryjny SF9 — USUNIĘTY 15.12.2026 (decyzja: zbyt ryzykowny) ----------
+ * Radia (firmware 0.14.0 / RPT 0.5.0) zawsze pracują na SF6. Aplikacja nie wysyła już ramki PRZEŁĄCZ PRESET.
+ * Gdy zostało coś po starszej wersji (zapisane A.preset = 1, ramka SF9 od starej aplikacji), radio jest przestawiane z powrotem na SF6. */
+A.preset = 0;
+if (store.get('preset', 0)) { store.set('preset', 0); setTimeout(() => sar.emit('preset', 0), 0); }
+function followPreset(p) {   // wszystko, co przyjdzie z eteru albo internetu, kończy się na SF6
+  if (p && !me.isCmd) dlog('sf9', { ignored: 1 });
+  if (A.preset) { A.preset = 0; store.set('preset', 0); sar.emit('preset', 0); }
 }
 /* ---------- zastępca dowódcy (6.12.2026, makieta zaakceptowana) ----------
  * Dowódca nadaje ratownikowi rolę zastępcy i uprawnienia (ramka NADAJ). Zastępca wysyła POLECENIE; dowódca (aplikacja w bazie)
@@ -317,7 +304,7 @@ async function execOp(from, o) {
     else { A.drafts.push({ key: 'd' + now() + from, from, points: o.points, at: now() }); sar.emit('alert', `Projekt sektora od ${label(from)}`); }
   }
   else if (o.op === 9) { if (!o.who || o.who === from) return; if (!self) logEntry({ id: from, kind: 'akcja', text: who + opText(o) }); await removeMember(o.who); changed(); return; }
-  else if (o.op === 10) { if (!!A.preset !== !!o.preset) await switchPreset(o.preset); }
+  else if (o.op === 10) { /* SF9 usunięty 15.12.2026 — polecenie zastępcy ignorowane */ }
   else if (o.op === 11) { if (!A.action) return; logEntry({ id: from, kind: 'akcja', text: who + opText(o) }); if (!self) sar.emit('alert', `${label(from)} zakończył akcję`); await endAction(); changed(); return; }
   if (!self) logEntry({ id: from, kind: 'akcja', text: who + opText(o) });
   changed();

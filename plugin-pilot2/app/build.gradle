@@ -22,7 +22,10 @@ android {
         buildConfigField 'String', 'MESAR_API', '"https://api.mesar.pl"'
     }
 
-    // klucz testowy (instalacja lokalna przez USB, bez publikacji) — w repozytorium, żeby kolejne wersje instalowały się na starą
+    // klucz testowy (instalacja lokalna przez USB, bez publikacji) — w repozytorium, żeby kolejne wersje instalowały się na starą.
+    // 15.12.2026 (audyt 3.4): wersja na aparatury grupy (release) podpisywana kluczem z sekretów GitHub (PILOT_KEYSTORE_B64,
+    // PILOT_KEYSTORE_PASS) — workflow zapisuje go do pilot-release.jks; bez sekretów release się nie zbuduje (debug dalej kluczem testowym)
+    def relStore = file('../pilot-release.jks'), relPass = System.getenv('PILOT_KEYSTORE_PASS') ?: ''
     signingConfigs {
         test {
             storeFile file('../test.keystore')
@@ -30,10 +33,18 @@ android {
             keyAlias 'mesar'
             keyPassword 'mesar-test'
         }
+        if (relStore.exists() && relPass) {
+            prod {
+                storeFile relStore
+                storePassword relPass
+                keyAlias System.getenv('PILOT_KEY_ALIAS') ?: 'mesar-pilot'
+                keyPassword relPass
+            }
+        }
     }
     buildTypes {
         debug { signingConfig signingConfigs.test }
-        release { minifyEnabled false; signingConfig signingConfigs.test }
+        release { minifyEnabled false; if (relStore.exists() && relPass) signingConfig signingConfigs.prod }
     }
 
     compileOptions {

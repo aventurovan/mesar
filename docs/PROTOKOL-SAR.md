@@ -15,14 +15,9 @@ Warstwa aplikacyjna SAR wspólna dla aplikacji MeSAR, firmware MeSAR RPT (Wio Tr
 - **Flood w regionie SAR** mają włączony tylko: repeatery OSP, auto (repeater mobilny) i wybrane **wysokie punkty sieci**. Pozostała część sieci SF6 nie przekazuje pakietów SAR, więc akcja nie zalewa całego Południa.
 - Pozycja co **30–60 s** (SF6 ma krótki czas nadawania).
 
-### 1.2 Tryb awaryjny: preset SF9
+### 1.2 Tryb awaryjny SF9 — usunięty (15.12.2026)
 
-- Gdy teren jest zbyt trudny dla SF6, dowódca przełącza wszystkie radia akcji na osobny preset (ramka PRZEŁĄCZ PRESET, rozdz. 5).
-- **Zatwierdzone 5.12.2026: 869,432 MHz · BW 62,5 kHz · SF9 · CR 4/5.**
-  - Podpasmo 869,40–869,65 MHz: do 500 mW ERP, duty cycle 10%.
-  - Odstęp ok. 125 kHz od MeshCore 869,618 MHz (sieci SF7 i SF8).
-  - (sprawdzone i zaakceptowane przez Pawła 5.12.2026) bramki LoRaWAN systemu SOiA (KG PSP, Milesight UG67 przy każdej remizie) nadają downlinki RX2 standardowo na 869,525 MHz SF9 BW125 (869,4625–869,5875). Nasz kanał styka się z tym zakresem. Przed zatwierdzeniem trzeba ustalić konfigurację RX2 w SOiA.
-- Czas nadawania pakietu ok. 40 B: ok. 0,58 s (CR 4/5), ok. 0,8 s (CR 4/8). W trybie SF9 pozycja co 1–2 min.
+Decyzja Pawła 15.12.2026: przełączanie radiów akcji na osobny preset SF9 jest zbyt ryzykowne (radio, które nie usłyszy polecenia, zostaje na innym kanale niż reszta) i zostało usunięte z aplikacji i firmware (companion 0.14.0, repeater wozu RPT 0.5.0). Radia zawsze pracują na SF6. Ramka 0x0B PRZEŁĄCZ PRESET i bit SF9 w AKCJI zostają w protokole tylko jako zarezerwowane: nowe radia przyjmują z nich wyłącznie powrót na SF6 (dla radia po starszym firmware), aplikacja ich nie wysyła. Opis z 5.12.2026 (869,432 MHz · BW 62,5 kHz · SF9 · CR 4/5) — w historii repozytorium.
 
 ### 1.3 Uprawnienia: kto co przekazuje
 
@@ -40,7 +35,7 @@ Dodatkowo w trybie akcji na repeaterach OSP:
 - w ramach limitu pierwszeństwo mają pakiety kierowane po ścieżce (DM, odpowiedzi), potem wiadomości kanałowe;
 - obce pakiety dostają dodatkowe opóźnienie 0,5–2 s.
 
-Tryb akcji wyłącza się po ramce zakończenia albo **po 12 h bez ramki AKCJA**.
+Tryb akcji wyłącza się po ramce zakończenia albo po ciszy: **companion po 6 h bez ramki AKCJA** (dowódca nadaje ją co 1–10 min), **repeater wozu po 2 h bez żadnego pakietu kanału akcji** (sam włącza się po usłyszeniu kanału akcji). Stan w kodzie 15.12.2026 (`SarCore.cpp` ACTION_TTL_MS, `SarRpt.h`).
 
 Filtr działa na kodzie regionu i hashu kanału w nagłówku, bez odszyfrowywania cudzego ruchu. Filtr zatrzymuje tylko **przekazywanie** przez nasze radia, nie wycisza obcych nadajników.
 
@@ -99,8 +94,8 @@ Co 30–60 s w ruchu (po > 20 m), rzadziej na postoju. Bez ACK.
 aplikacje wysyłają 16 B — odbiorca traktuje wtedy `bat` jako jedyną znaną wartość. Ramka dalej mieści się w dwóch
 blokach szyfru (17 + 4 B). Firmware nie czyta cudzych ramek pozycji, więc nie wymaga zmian.
 
-### 0x02 MELDUNEK (15–27 B)
-Z ACK, ponawiany 3× co 20 s. Nagłówek 4 + kod 1 + dLat/dLon 6 + odniesienie 1 (sektor/ID) + seq meldunku 1 + tekst do 12 B UTF-8.
+### 0x02 MELDUNEK (12–24 B)
+Z ACK, ponawiany 3× co 20 s. Nagłówek 4 + dLat/dLon 6 + kod 1 + odniesienie 1 (sektor/ID) + tekst do 12 B UTF-8 (kolejność jak w `sarproto.js`; numer meldunku to seq z nagłówka — osobnego pola nie ma, poprawka 15.12.2026).
 
 Kody meldunków:
 
@@ -151,8 +146,8 @@ Nagłówek 4 + nr apelu 1 + dLat/dLon 6 + bateria 1. Każdy odpowiada **w swoim 
 ### 0x06 SOS (11 B)
 Nagłówek 4 + dLat/dLon 6 + przyczyna 1 (przycisk / brak ruchu X min / z aplikacji). Co 30 s do ACK dowódcy, potem co 2 min do odwołania.
 
-### 0x07 SOS KONIEC (4 B)
-Sam nagłówek. Wysyła poszkodowany albo dowódca.
+### 0x07 SOS KONIEC (5 B)
+Nagłówek 4 + numer osoby, której SOS się kończy (1 B). Wysyła poszkodowany albo dowódca (wtedy numer poszkodowanego).
 
 ### 0x08 SEKTOR (maks. 47 B, dowódca)
 Nagłówek 4 + nr sektora 1 + **nr zespołu** 1 (0 = nieprzydzielony; w protokole 0.1 była tu maska bitowa ratowników 1–6) + liczba punktów 1 + punkty po 4 B (int16 E/N, jednostki 5 m od bazy), **maks. 10 punktów** (od 5.12.2026; wcześniej 5 i 27 B). Większe kształty są upraszczane przed wysłaniem. Tekst w kanale ok. 65 znaków; pakiet w eterze ok. 100 B (SF9: ok. 1,2 s). Sektor nie jest nadawany cyklicznie, tylko przy utworzeniu, przydziale i zmianie kształtu.
@@ -229,10 +224,10 @@ Przy starcie i co 10 min. Nagłówek 4 + ID akcji 2 + baza lat/lon int32 1e-6 (8
 Zasady:
 1. **Deduplikacja:** tablica 64 ostatnich hashy pakietów na 5 min. Każde radio przekazuje dany pakiet najwyżej raz, więc limit hopów nie zwiększa obciążenia kanału.
 2. **Opóźnienie:** losowe, krótsze przy słabszym SNR odbioru (dalsze radio nadaje pierwsze).
-3. **Wygaszanie powtórek:** jeśli w czasie oczekiwania radio usłyszy przekazanie tego pakietu z SNR > −5 dB, rezygnuje.
-4. **Retransmisja z auta = potwierdzenie:** radio, które usłyszy, że auto przekazało pakiet, rezygnuje bez względu na SNR.
+3. **Wygaszanie powtórek:** jeśli w czasie oczekiwania radio usłyszy przekazanie tego pakietu z SNR > −5 dB, rezygnuje. *(Stan 15.12.2026: niezaimplementowane — companion przekazuje flood MeshCore z deduplikacją z pkt 1.)*
+4. **Retransmisja z auta = potwierdzenie:** radio, które usłyszy, że auto przekazało pakiet, rezygnuje bez względu na SNR. *(Niezaimplementowane, jak pkt 3.)*
 5. **Auto** zawsze przekazuje ruch SAR i nie stosuje wygaszania.
-6. **Bezpiecznik:** przy własnym nadawaniu > 6% w ostatniej godzinie radio przestaje przekazywać pozycje (meldunki i SOS przekazuje dalej).
+6. **Bezpiecznik:** przy własnym nadawaniu > 6% w ostatniej godzinie radio przestaje przekazywać pozycje (meldunki i SOS przekazuje dalej). *(Zaimplementowane w companionie 0.14.0: liczy czas własnych ramek i przekazań w kubełkach minutowych; pomija cudzą POZYCJĘ, gdy suma z nią przekroczyłaby 216 s/h.)*
 
 Różne ścieżki są zaletą: pakiet idzie równolegle kilkoma drogami, pierwsza kopia wygrywa, kolejne są odrzucane jako duplikaty.
 
@@ -240,7 +235,9 @@ Różne ścieżki są zaletą: pakiet idzie równolegle kilkoma drogami, pierwsz
 
 ## 5. Ramki sterujące (zdalna zmiana ustawień)
 
-Companion i repeater wykonują polecenia z ramek sterujących, ale **tylko podpisanych przez dowódcę**.
+> **Stan 15.12.2026: podpisy NIE są zaimplementowane.** Radia przyjmują ramki sterujące od numeru 0 (dowódca) na kanale akcji — każdy, kto zna klucz kanału, może je nadać. Opis poniżej to plan (osobny etap: aplikacja + firmware + lista zaufanych kluczy). Po usunięciu SF9 jedyne zdalne polecenie zmieniające zachowanie radia to tryb akcji / koniec akcji.
+
+Companion i repeater mają wykonywać polecenia z ramek sterujących **tylko podpisanych przez dowódcę**.
 
 ### Zabezpieczenia
 - Podpis **Ed25519** kluczem prywatnym radia dowódcy (ta sama para kluczy, którą MeshCore podpisuje adverty).
@@ -253,17 +250,15 @@ Companion i repeater wykonują polecenia z ramek sterujących, ale **tylko podpi
 | Polecenie | Companion | Repeater OSP / auto |
 |---|---|---|
 | Tryb akcji wł./wył. | tak | tak |
-| Przełącz preset SF6 ↔ SF9 (tylko dwa zdefiniowane) | tak | tak |
+| ~~Przełącz preset SF6 ↔ SF9~~ — usunięte 15.12.2026 | – | – |
 | Interwał pozycji | tak | – |
 | Limit obcego ruchu (0–5%) | – | tak |
 | Przekazywanie (RPT) wł./wył. | tak | – |
 
 **Nie da się zmienić ramką:** kluczy, haseł, listy zaufanych, dowolnej częstotliwości ani parametrów radia, firmware. Trwałe zmiany repeaterów robi administrator przez zwykłe zdalne logowanie MeshCore.
 
-### 0x0B PRZEŁĄCZ PRESET (podpisana)
-1. Dowódca wysyła polecenie z godziną przełączenia i zbiera **ACK od wszystkich radiów**.
-2. Wszystkie radia przełączają się o ustalonej godzinie.
-3. **Powrót awaryjny:** radio, które po przełączeniu nie usłyszy dowódcy przez 5 min, wraca samo na SF6.
+### 0x0B PRZEŁĄCZ PRESET — zarezerwowana (SF9 usunięty 15.12.2026)
+Aplikacja jej nie wysyła. Companion 0.14.0 przyjmuje z niej tylko wartość 0 (powrót na SF6 radia, które zostało na SF9 po starszym firmware); repeater RPT 0.5.0 jej nie czyta. Dawniej: 6 B, nagłówek 4 + preset 1 + za ile sekund 1; powrót sam po 10 min ciszy.
 
 ### 0x0C USTAWIENIE (podpisana)
 Pozostałe polecenia z listy powyżej (kod polecenia 1 B + wartość).
@@ -279,9 +274,9 @@ Pozostałe polecenia z listy powyżej (kod polecenia 1 B + wartość).
 
 ---
 
-## 7. Bilans kanału (tryb SF9, 6 ratowników)
+## 7. Bilans kanału (6 ratowników)
 
-Pozycja co minutę, przy wygaszaniu średnio 2 nadania na pakiet: 6 × 60 × 2 × 0,6 s ≈ 430 s/h ≈ **12% zajętości kanału**. Najgorszy przypadek (wszyscy w linii, nikt nie słyszy auta bezpośrednio): do ok. 25% → aplikacja automatycznie wydłuża interwał do 2 min. Na SF6 czas nadawania jest kilka razy krótszy.
+SF6 ma kilka razy krótszy czas nadawania niż dawny SF9 (pakiet ok. 40 B — rzędu 0,1 s). Pozycja co 30–60 s przy średnio 2 nadaniach na pakiet daje kilka procent zajętości kanału. Bezpiecznik 6%/h (rozdz. 4 pkt 6) chroni przed zalaniem kanału przez jedno radio. (Bilans dla SF9 z 5.12.2026 — w historii repozytorium.)
 
 
 ## Zmiany 4.12.2026
@@ -298,7 +293,7 @@ Tylko w ramkach przez internet (flaga NET_ONLY): po bajcie baterii telefonu opcj
 
 ## PING / PONG i puls dowódcy (5.12.2026, firmware 0.8.0)
 - **PING 0x14** (dowódca, 7 B): nagłówek 4 + do kogo 1 (255 = wszyscy w akcji) + numer pingu u16. Odpowiada **samo radio** ratownika (firmware ≥ 0.8.0), także gdy telefon jest połączony — aplikacja ratownika PING ignoruje. Do jednej osoby: odpowiedź po 0,1–0,6 s; do wszystkich: radio nr N odpowiada po (N mod 20) s + do 0,8 s.
-- **PONG 0x15** (radio ratownika, 8 B): nagłówek 4 + numer pingu u16 + SNR pingu w radiu ratownika (i8, ×4) + bateria radia %. Dowódca liczy tylko PONG, który doszedł radiem (nie internetem).
+- **PONG 0x15** (radio ratownika, 9 B od firmware 0.10.0): nagłówek 4 + numer pingu u16 + SNR pingu w radiu ratownika (i8, ×4) + bateria radia % + preset 1 B (od 0.14.0 zawsze 0 = SF6; starsze radia: 8 B bez tego bajtu). Dowódca liczy tylko PONG, który doszedł radiem (nie internetem).
 - Aplikacja dowódcy: do jednej osoby 3 próby co 10 s; do wszystkich jedna ramka i wynik po 25 s.
 - **Puls przez radio:** dowódca nadaje ramkę AKCJA co 1/2/5 min (domyślnie 2; Łączność → Puls wozu). Radio ratownika liczy „wóz słyszany” od każdej ramki od numeru 0.
 - **Puls przez internet:** AKCJA z flagą `NET_BEAT` (4) co 30 s, tylko internetem — most wozu nie przekazuje jej do radia.
@@ -316,6 +311,6 @@ Nagłówek 4 + numer akcji u16 (od 6.12.2026, firmware 0.12.3) + nazwa akcji UTF
 - 5 wiadomość do wszystkich: tekst UTF-8 do 60 B · 6 apel (bez danych)
 - 7 projekt sektora: liczba narożników u8 + i16 wsch./półn. w jednostkach 5 m względem bazy (jak SEKTOR)
 - 8 prośba o uprawnienie: numer bitu u8
-- 9 usuń z akcji: nr osoby u8 · 10 tryb: u8 (1 = SF9, 0 = SF6) · 11 koniec akcji (bez danych)
+- 9 usuń z akcji: nr osoby u8 · 10 tryb SF9/SF6 — usunięty 15.12.2026, ignorowany · 11 koniec akcji (bez danych)
 - W aplikacji numer osoby (op 1 i 9) to pole `who` — `id` w nagłówku to zawsze nadawca.
 Radia (firmware) tych ramek nie interpretują — skutki idą od dowódcy zwykłymi ramkami (SEKTOR, ZADANIE, ZATWIERDZENIE…).
