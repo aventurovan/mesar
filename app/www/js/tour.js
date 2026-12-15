@@ -18,8 +18,8 @@ import { saria, SP } from './saria.js';
 
 const Q = new URLSearchParams(location.search);
 const X = Math.max(1, +(Q.get('x') || 1));      // przyspieszenie (testy)
-const LEN = 521;                                  // 8:41 (od 10.12.2026 z rozdziałem „Dron”, bez lotu 3D od 11.12, od 14.12 z rozdziałem „Plan” +30 s, „Dane z terenu” +15 s)
-const PLAN_S = 45;                                // rozdział „Plan” (model wędrówki + dane z terenu) wstawiony po sektorach — dalsze czasy przesunięte o tyle
+const LEN = 541;                                  // 9:01 (od 10.12.2026 z rozdziałem „Dron”, bez lotu 3D od 11.12, od 14.12 z rozdziałem „Plan” +30 s, „Dane z terenu” +15 s, od 15.12 „okrąg czy wędrówka” +20 s)
+const PLAN_S = 65;                                // rozdział „Plan” (model wędrówki + dane z terenu) wstawiony po sektorach — dalsze czasy przesunięte o tyle
 const DAM = { lat: 49.77295, lon: 18.97133 };    // zapora (korona), punkt ostatnio widziany: parking przy zaporze
 const LKP = m2ll(DAM, 40, 45);
 const ll = (e, n) => m2ll(LKP, e, n);
@@ -482,7 +482,20 @@ async function run() {
   if ($('#wedCard .wedhs')) { await moveTo('#wedCard .wedhs', 700); spot('#wedCard .wedhs'); await sleep(2500); spot(null); }
   if ($('[data-wedok="w"]')) { await click('[data-wedok="w"]', 700); await sleep(900); const pt = $('#plside .poat'); if (pt) { pt.scrollIntoView({ block: 'center' }); spot('#plside .poat'); } }
   await until(178); spot(null);
-  // 2:58 Dane z terenu: pomiar Rd, poszlaka, namiar BTS (maszt w demo jest fikcyjny)
+  // 2:58 Propozycja sektorów: okrąg ze statystyki czy obszar z modelu wędrówki (15.12.2026, 20 s; podgląd, bez tworzenia)
+  cap(6, 'Sektory: okrąg czy wędrówka', 'MeSAR proponuje sektory sam: dzieli obszar po drogach, ścieżkach i ciekach. Obszar może wziąć z okręgu statystyki albo z modelu wędrówki. Okrąg obejmuje też miejsca, do których nikt nie doszedł; obszar z wędrówki idzie za terenem — doliną, ścieżkami, do potoku.');
+  if (X === 1) { const pc = $('#plCardProp'); if (pc) { pc.scrollIntoView({ block: 'center' }); spot('#plCardProp'); } await sleep(1200); spot(null);   // przyspieszony test: liczenie podziału trwa prawdziwe sekundy — sprawdza je plandemo_test
+    await click('[data-plbase="50"]', 500); await click('#plPropose', 500);
+    for (let i = 0; i < 40 && !$('#splitMake'); i++) await sleep(200);
+    spot('#splitMake'); await until(186); spot(null); await click('#splitCancel', 400);
+    await click('.rail [data-go="plan"]', 600); await sleep(500);
+    const pc2 = $('#plCardProp'); if (pc2) pc2.scrollIntoView({ block: 'center' });
+    await click('[data-plbase="wed"]', 500); await click('#plPropose', 500);
+    for (let i = 0; i < 40 && !$('#splitMake'); i++) await sleep(200);
+    spot('#splitMake'); await until(196); spot(null); await click('#splitCancel', 400);
+    await click('.rail [data-go="plan"]', 600); await sleep(400); }
+  await until(198);
+  // 3:18 Dane z terenu: pomiar Rd, poszlaka, namiar BTS (maszt w demo jest fikcyjny)
   cap(6, 'Dane z terenu', 'Na odprawie zespół mierzy szerokość przeszukania (Rd) na manekinie — POD liczy się wtedy z pomiaru. Poszlaka w sektorze podnosi jego POA. Namiar BTS od Policji (tu fikcyjny maszt) rysuje wiązkę anteny i pasmo odległości, uwzględnia teren i przelicza POA. Dane BTS zostają w laptopie dowódcy.');
   { const fd = $('#fdCard'); if (fd) fd.scrollIntoView({ block: 'start' }); await sleep(400);
     await type('#rdIn', '25', 60); await click('#rdOk', 500); await sleep(500);
@@ -491,8 +504,8 @@ async function run() {
       for (let i = 0; i < 40 && $('#btOk'); i++) await sleep(200); }
     { const m4 = api.map(); if (m4) { if (m4.gl) m4.gl.easeTo({ center: [LKP.lon + 0.008, LKP.lat - 0.008], zoom: 12.8, duration: 900 / X }); else m4.setView([LKP.lat - 0.008, LKP.lon + 0.008], 13); } }
     const fd2 = $('#fdCard'); if (fd2) { fd2.scrollIntoView({ block: 'center' }); spot('#fdCard'); } }
-  await until(194); spot(null);
-  await until(195);
+  await until(214); spot(null);
+  await until(215);
   SHIFT = PLAN_S;
 
   // 3:00 Łączność

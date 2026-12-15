@@ -34,7 +34,7 @@ import { store, esc, ago, distBearing, fmtDist } from './util.js';
 import { exportMyGpx, exportAllGpx, exportReport, exportTaskCard, exportTeamCard, saveFile, gpx } from './export.js';
 import { glMap } from './glmap.js';
 import { baseDark, baseTileLayer, setRescVec, rescVecOn, bdotCovers, baseForTheme, BASES, makeTileLayer, OVERLAYS, mapCfg, setMapCfg, mapyKey, applyLayers, setSimpleMaps, overlaysFor, overlayOpacity, overlayHasOpacity, OVERLAY_GROUPS, ASPECT_LEGEND, DOLY_LEGEND, elevAt, tileCount, tileClear, downloadArea, estimateTiles, OFFLINE_KEYS, SLOPE_LEGEND, userLayers, addUserLayer, removeUserLayer, parseGeoFile , getText } from './maps.js';
-import { askConfirm, askPrompt } from './dialog.js';
+import { askConfirm, askPrompt, showInfo } from './dialog.js';
 import { PRESETS, styleOpts, setStyleOpts, legendItems, variantFor, BLDG_COLORS, BLDG3D_DEFAULT } from './mapstyle.js';
 import { archiveNow, listArchive, getArchive, delArchive, withArchived, snapshot as akSnap, kpis as akKpis } from './archive.js';
 import { APP_VERSION, APP_BUILT } from './config.js';
@@ -1815,6 +1815,7 @@ function settingsBody() {
     </div>
     <div class="card"><div class="sec">Demo i pokaz</div>
       <div class="row"><button class="btn small grow ${demo.full ? '' : 'acc'}" id="fullDemoBtn">${demo.full ? 'Zakończ demo akcji' : 'Demo akcji — ćwiczenie ze wszystkim'}</button>${demo.full ? '' : `<button class="btn small grow" id="demoBtn">${demo.on ? 'Wyłącz demo' : 'Tryb demo (bez radia)'}</button>`}</div>
+      ${me.isCmd && !demo.full ? '<button class="btn small" id="planDemoBtn">Demo planowania — krok po kroku (wywiad → wędrówka → sektory → POA)</button>' : ''}
       <div class="t12 muted">Demo akcji działa tylko w tym urządzeniu: symulowani ratownicy, zespoły, sektory, zgłoszenia do zatwierdzenia, znaleziska, dron, SOS, raport z sektora, goście. Nic nie idzie radiem ani internetem.</div>
       ${me.isCmd ? `<button class="btn small ${show.on ? '' : 'acc'}" id="showBtn" style="width:100%">${show.on ? 'Zakończ pokaz' : 'POKAZ 10 min — symulowani ratownicy + prawdziwe radio'}</button>
       <div class="t12 muted">Pokaz: akcja idzie normalnie radiem (prawdziwy ratownik z radiem dołącza i dostaje sektor), a obok niej 6 symulowanych ratowników w trzech kierunkach, dron, znaleziska, SOS i odnalezienie — tylko na tym ekranie, bez zajmowania eteru.</div>` : ''}
@@ -3935,7 +3936,7 @@ async function wedCalc() {
   const ov = TER.overlay(gc, (k) => { const a = D.d[k] / ref; if (a < 0.06) return null; const tt = Math.min(1, Math.pow(a, 0.7)), c = heatCol(tt); return [c[0], c[1], c[2], Math.round(255 * Math.min(0.72, 0.12 + tt * 0.7))]; });
   PW.res = { ov, hs, pts: W8.pts, w: W8.w, raw: W8.raw, empty: W8.empty, R, n: N, mix, lkp: { ...q }, at: Date.now(), ms: Math.round(performance.now() - t0), tm, cat: wyw.profile, plec: wyw.plec || '', transport: wyw.transport || 'nie wiadomo', lines: lines.length, targets: targets.length, src: g.src, miss: g.miss || 0, n: N, dot: wyw.dot ?? '', odj: cx.odj, nodes: cx.nd.length, nodeKind: tr === 'samochód' ? 'parkingów' : tr === 'komunikacja' ? 'przystanków' : 'przystanków i parkingów',
     trails: cx.trails.map((tr) => tr.map((k) => WED.cellLL(cx, k))) };
-  PW.busy = ''; PW.err = '';
+  PW.busy = ''; PW.err = ''; PT.base = 'wed'; store.set('planBase', 'wed');   // propozycja sektorów od razu z obszaru wędrówki
   if (A.action) addLog({ id: 0, kind: 'plan', text: `Model wędrówki: ${N} osób, ${fmtMin(tm.moveMin)} w ruchu · ${hs.map((h) => h.short + ' ' + pct(h.mass)).join(', ')}` });
 }
 const wedPoa = () => (PW.res && planSecs().length ? WED.sectorPoa({ pts: PW.res.pts, w: PW.res.w }, planSecs(), inPolyLL) : null);
@@ -3945,6 +3946,7 @@ function drawWed() {
   const r = PW.res;
   if (wedShow('heat')) keepOverlay('wed', (r.layer ||= L.imageOverlay(r.ov.url, r.ov.bounds, { opacity: 1, interactive: false, className: 'terov wedheat', smooth: true })));
   if (wedShow('trails')) for (const tr of r.trails) L.polyline(tr.map((p) => [p.lat, p.lon]), { color: curTheme() === 'dzien' ? '#5a288c' : '#dcbeff', weight: 1.2, opacity: 0.6, dashArray: '4 3', interactive: false }).addTo(planLayer);
+  if (PT.base === 'wed') { const wa = wedArea(); if (wa) L.polygon(wa.poly.map((p) => [p.lat, p.lon]), { color: cssv('--acc'), weight: 2.5, dashArray: '8 6', fill: false, interactive: false }).addTo(planLayer); }
   r.hs.forEach((h, i) => L.marker([h.lat, h.lon], { interactive: false, icon: L.divIcon({ className: 'wedlab', html: `<span>${i + 1} · ${esc(h.short)} · ${pct(h.mass)}</span>`, iconSize: null }) }).addTo(planLayer));
   if (!box) return;
   if (!lg) { lg = document.createElement('div'); lg.id = 'wedLeg'; lg.className = 'wedleg'; box.appendChild(lg); }
@@ -4118,14 +4120,28 @@ function bindWed(el) {
   })));
 }
 /* obszar do segmentacji: zasięg teoretyczny przycięty do pierścienia, albo sam pierścień 50/75% (wielokąt 16–24 narożników) */
+/* obszar z modelu wędrówki (15.12.2026): gwiazda z 20 promieni wokół PLS — w każdym kierunku odległość, w której jest 80% wirtualnych osób
+   z tego kierunku; kierunki prawie puste dostają mały promień. Bez okręgu: kształt wynika z terenu, dróg i barier. */
+function wedArea(N = 20) {
+  const r = wedOk() ? PW.res : null; if (!r) return null;
+  const q = r.lkp, km = Math.cos((q.lat * Math.PI) / 180), bins = [...Array(N)].map(() => []);
+  r.pts.forEach((p, i) => { const e = (p.lon - q.lon) * 111320 * km, n = (p.lat - q.lat) * 111320, d = Math.hypot(e, n), b = Math.floor((((Math.atan2(e, n) * 180) / Math.PI + 360) % 360) / (360 / N)) % N; bins[b].push([d, r.w[i]]); });
+  const all = bins.flat().sort((a, b) => a[0] - b[0]), med = all.length ? all[Math.floor(all.length / 2)][0] : 300;
+  let rad = bins.map((bn) => { const W = bn.reduce((a, x) => a + x[1], 0); if (W < 0.01) return Math.max(150, med * 0.35); bn.sort((a, b) => a[0] - b[0]); let c = 0; for (const [d, w] of bn) { c += w; if (c >= W * 0.8) return Math.max(150, d); } return Math.max(150, bn[bn.length - 1][0]); });
+  rad = rad.map((x, i) => Math.max(x, 0.6 * (rad[(i + N - 1) % N] + rad[(i + 1) % N]) / 2));   // bez wąskich szpilek
+  const poly = rad.map((d, i) => { const a = ((i + 0.5) * 2 * Math.PI) / N; return { lat: q.lat + (d * Math.cos(a)) / 111320, lon: q.lon + (d * Math.sin(a)) / (111320 * km) }; });
+  const inside = r.pts.reduce((a, p, i) => a + (inPolyLL(p, poly) ? r.w[i] : 0), 0);
+  return { poly, mass: inside };
+}
 function planArea(base) {
   const q = wyw.lkp, R = myRings(); if (!q) return null;
+  if (base === 'wed') { const w = wedArea(); return w ? w.poly : null; }
   const circ = (r, n = 16) => [...Array(n)].map((_, i) => { const b = (i * 2 * Math.PI) / n; return { lat: q.lat + (r * Math.cos(b)) / 111320, lon: q.lon + (r * Math.sin(b)) / (111320 * Math.cos(q.lat * Math.PI / 180)) }; });
   if (base === 'teo' && PT.theo) { const cap = R[1] || PT.theo.rMax; /* zasięg teoretyczny przycięty do pierścienia 50% — pierwszy rzut sektorów */ return PT.theo.ring.filter((_, i) => i % 2 === 0).map((p) => { if (p.d <= cap) return { lat: p.lat, lon: p.lon }; const k = cap / p.d; return { lat: q.lat + (p.lat - q.lat) * k, lon: q.lon + (p.lon - q.lon) * k }; }); }
   return circ(base === '75' ? R[2] : R[1]);
 }
 async function planMarks() {
-  const poly = planArea(PT.base === 'teo' && PT.theo ? 'teo' : '75'); if (!poly) throw new Error('Najpierw ustaw ostatnie znane miejsce.');
+  const poly = planArea(PT.base === 'teo' && PT.theo ? 'teo' : PT.base === 'wed' && wedOk() ? 'wed' : '75'); if (!poly) throw new Error('Najpierw ustaw ostatnie znane miejsce.');
   PT.busy = 'szukam wyznaczników terenu…'; planUi();
   const la = poly.map((p) => p.lat), lo = poly.map((p) => p.lon), b = { w: Math.min(...lo), e: Math.max(...lo), s: Math.min(...la), n: Math.max(...la) };
   const bar = await barriersFor(b), lines = bar.lines.filter((l) => l.some((p) => inPolyLL(p, poly)));
@@ -4137,30 +4153,38 @@ async function planMarks() {
 }
 const inPolyLL = (p, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], q = poly[j]; if ((a.lat > p.lat) !== (q.lat > p.lat) && p.lon < ((q.lon - a.lon) * (p.lat - a.lat)) / (q.lat - a.lat) + a.lon) c = !c; } return c; };
 async function planPropose() {
+  if (PT.base === 'wed' && !wedOk()) throw new Error('Najpierw policz model wędrówki (karta wyżej).');
   const poly = planArea(PT.base); if (!poly) throw new Error('Najpierw ustaw ostatnie znane miejsce (Wywiad).');
   go('sektory');   // go() czyści tryby rysowania — obszar ustawiamy dopiero po przejściu
   drawPts = null; linePts = null; selSector = null; areaPts = poly.slice(0, 20); splitPrev = null; render(true);
   await splitGo();
+  if (map) try { map.fitBounds(L.latLngBounds(poly.map((p) => [p.lat, p.lon])), { padding: [40, 40] }); } catch { /* widok bez zmian */ }   // podgląd od razu w całości
   toast(`Propozycja: ${splitPrev.length} sektorów — sprawdź i kliknij „Utwórz”`, 4000);
+}
+function planBaseTxt(th) {
+  if (PT.base === 'wed') { const w = wedArea(); return w ? `Obszar z modelu wędrówki: w każdym kierunku tak daleko, jak doszło 80% wirtualnych osób — razem ${pct(w.mass)} osób. Kształt wynika z terenu, dróg i barier, nie z okręgu.` : 'Najpierw policz model wędrówki (karta wyżej) — obszar weźmie się z miejsc, do których doszły wirtualne osoby.'; }
+  if (PT.base === 'teo') return th ? 'Zasięg marszu z modelu terenu, przycięty okręgiem 50% ze statystyki.' : 'Najpierw policz obszar teoretyczny (karta wyżej).';
+  return `Okrąg ${PT.base}% ze statystyki ISRID wokół ostatniego znanego miejsca — nie patrzy na teren.`;
 }
 function planP2Html(sar) {
   if (sar) return '';
   const th = PT.theo && wyw.lkp && Math.abs(PT.theo.lkp.lat - wyw.lkp.lat) < 1e-6 ? PT.theo : null, t = lkpTime(), tm = t ? theoMove((Date.now() - t) / 60e3, wyw.profile) : null, mk = PT.marks;
   const baseBtn = (k, n, dis) => `<button class="chipsel ${PT.base === k ? 'on' : ''}" data-plbase="${k}" ${dis ? 'disabled' : ''}>${n}</button>`;
-  return `<div class="card pl1"><b class="t12 caps">Obszar teoretyczny</b>
+  return `<div class="card pl1" id="plCardTheo"><b class="t12 caps">Obszar teoretyczny</b>
       ${th ? `<div class="rings" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><span>Zasięg marszu</span><b>${th.reachKm.toFixed(1).replace('.', ',')} km</b></div><div><span>Osiągalne</span><b>${fmtArea(th.ha)}</b></div></div>
         <div class="t12 muted">Model terenu (${esc(th.src)}${th.known ? '' : ', bez pokrycia terenu'}): tempo z nachylenia i rodzaju terenu, woda i bagna jako bariery. Założenia: ${Math.round(MOVE_FRAC * 100)}% czasu od zaginięcia w ruchu (max ${MOVE_MAX_H} h) = ${fmtMin(th.tm.moveMin)}, tempo ×${String(th.tm.k).replace(".", ",")} (${esc(catLabel(th.cat))}). Policzono ${hhmm(th.at)}.</div>`
         : `<div class="t13 muted">${t ? `Od zaginięcia ${agoHM(Date.now() - t)} → ok. ${fmtMin(tm.moveMin)} w ruchu, tempo ×${String(tm.k).replace(".", ",")} dla kategorii.` : 'Potrzebna godzina ostatniego widzenia (Wywiad).'} Policzę, dokąd osoba mogła dojść z uwzględnieniem stoków i barier.</div>`}
       ${PT.busy ? `<div class="t13 warn">${esc(PT.busy)}</div>` : PT.err ? `<div class="t13 bad">${esc(PT.err)}</div>` : ''}
       <div class="row" style="gap:6px"><button class="btn small ${th ? '' : 'acc'}" id="plTheo" ${PT.busy || !wyw.lkp || !t ? 'disabled' : ''}>${th ? 'Przelicz' : 'Policz obszar teoretyczny'}</button>${th ? `<button class="btn small ${planTheoOn() ? 'on' : ''}" id="plTheoOn">Na mapie: ${planTheoOn() ? 'tak' : 'nie'}</button>` : ''}</div></div>
-    <div class="card pl1"><b class="t12 caps">Wyznaczniki terenu</b>
+    <div class="card pl1" id="plCardMarks"><b class="t12 caps">Wyznaczniki terenu</b>
       ${mk ? `<div class="rings" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div><span>Drogi, ścieżki</span><b>${mk.droga.toFixed(1).replace('.', ',')} km</b></div><div><span>Cieki</span><b>${mk.ciek.toFixed(1).replace('.', ',')} km</b></div><div><span>Obiekty OSM</span><b>${mk.osm}</b></div></div>
         <div class="t12 muted">W obszarze ${th && PT.base === 'teo' ? 'teoretycznym' : '75%'} · linie: ${esc(mk.src)} · obiekty: zestaw „${esc(mk.preset)}” dla kategorii. Zaginieni często idą wzdłuż ścieżek i cieków i zatrzymują się przy obiektach.</div>` : '<div class="t13 muted">Drogi, ścieżki i cieki w obszarze (BDOT10k) oraz obiekty z OSM dobrane do kategorii (wiaty, ambony, ruiny, punkty widokowe…).</div>'}
       <div class="row" style="gap:6px"><button class="btn small" id="plMarks" ${PT.busy || !wyw.lkp ? 'disabled' : ''}>${mk ? 'Odśwież' : 'Pokaż wyznaczniki'}</button>${mk ? `<button class="btn small ${mk.show ? 'on' : ''}" id="plMarksOn">Linie na mapie: ${mk.show ? 'tak' : 'nie'}</button>` : ''}</div></div>
-    <div class="card pl1"><b class="t12 caps">Propozycja sektorów</b>
+    <div class="card pl1" id="plCardProp"><b class="t12 caps">Propozycja sektorów</b>
       <div class="t13 muted">MeSAR dzieli obszar wzdłuż dróg, ścieżek i cieków z BDOT10k, tak żeby jeden zespół przeszukał sektor w jednym zadaniu (${splitOpt.people} os., odstęp ${splitOpt.spacing} m, cel ${fmtMin(splitOpt.target)}). Każdy sektor dostaje powód: rdzeń, przy wodzie, wzdłuż dróg, kierunek do celu, teren. Najwyżej ${SEC_MAX} narożników.</div>
-      <div class="row" style="gap:6px;flex-wrap:wrap">${baseBtn('teo', 'Zasięg ∩ 50%', !th)}${baseBtn('50', 'Pierścień 50%')}${baseBtn('75', 'Pierścień 75%')}</div>
-      <button class="btn acc" id="plPropose" ${PT.busy || !wyw.lkp || (PT.base === 'teo' && !th) ? 'disabled' : ''}>Zaproponuj sektory</button>
+      <div class="row" style="gap:6px;flex-wrap:wrap">${baseBtn('wed', 'Z wędrówki', !wedOk())}${baseBtn('teo', 'Zasięg ∩ 50%', !th)}${baseBtn('50', 'Pierścień 50%')}${baseBtn('75', 'Pierścień 75%')}</div>
+      <div class="t12 muted" id="plBaseTxt">${planBaseTxt(th)}</div>
+      <button class="btn acc" id="plPropose" ${PT.busy || !wyw.lkp || (PT.base === 'teo' && !th) || (PT.base === 'wed' && !wedOk()) ? 'disabled' : ''}>Zaproponuj sektory</button>
       <div class="t12 muted">Podgląd otworzy się w zakładce Sektory — tam zmienisz parametry, a dopiero „Utwórz” tworzy sektory. Potem pełna edycja: narożniki, dzielenie, łączenie.</div></div>`;
 }
 /* ================= planowanie P3–P5: POA, POD, ranking, rekomendacje, przejęcie i eksport ================= */
@@ -4359,20 +4383,20 @@ function planSideHtml() {
   const sx = { M: 'M', K: 'K' }[wyw.plec] || '', who = [catLabel(wyw.profile), [sx, wyw.wiek ? wyw.wiek + ' lat' : ''].filter(Boolean).join(', '), wyw.transport || 'pieszo'].filter(Boolean).join(' · ');
   const lvlCls = { wysoka: 'bad', średnia: 'warn', niska: 'ok' }[u.level];
   return `<div class="sec">Plan poszukiwań</div>
-    <div class="card pl1"><div class="row between"><b class="t12 caps">Źródło planu</b>${A.action ? '<span class="t12 muted">zmiana z PIN-em</span>' : ''}</div>
+    <div class="card pl1" id="plCardSrc"><div class="row between"><b class="t12 caps">Źródło planu</b>${A.action ? '<span class="t12 muted">zmiana z PIN-em</span>' : ''}</div>
       ${planSrcHtml()}
       <div class="t13 ${(e.fallback && sariaOn()) || e.stale ? 'warn' : 'muted'}">${e.fallback && !(sariaOn() && sariaCfg().actionId) ? 'SARIA nie jest połączona — plan liczy MeSAR. Po połączeniu z SARIA (Ustawienia) plan przyjdzie z SARIA.' : e.fallback ? `SARIA niedostępna (${esc(e.why)}) — planuje MeSAR od ostatniego stanu.` : e.stale ? `Plan z SARIA może być nieaktualny: ${esc(e.why)}.` : sar ? `Plan liczy SARIA${SP.version ? ' · wersja ' + SP.version : ''}${SP.at ? ' · ' + hhmm(SP.at) : ''}. Edycja obszaru w MeSAR wyłączona.` : planSrc() === 'zapas' ? 'Plan liczy MeSAR.' : 'Plan liczy MeSAR, także bez internetu.'}</div></div>
     ${!sar ? wedCardHtml() : ''}
     ${!sar ? fieldDataHtml() : ''}
     ${psGet().final && !sar ? planP3Html(sar) : ''}
-    <div class="card pl1"><div class="row between"><b class="t12 caps">Profil zaginionego</b><span class="t12 caps ${lvlCls}" title="${esc(URG_TXT[u.level])}">Pilność ${u.level}</span></div>
+    <div class="card pl1" id="plCardProf"><div class="row between"><b class="t12 caps">Profil zaginionego</b><span class="t12 caps ${lvlCls}" title="${esc(URG_TXT[u.level])}">Pilność ${u.level}</span></div>
       <div style="font-size:16px;font-weight:700">${esc(who)}${sar && info && info.profile_category ? ` <span class="t12 muted">· SARIA: ${esc(info.profile_category)}</span>` : ''}</div>
       <div class="t13 muted">${t ? `Ostatnio widziany ${hhmm(t)} (${agoHM(ago)} temu)` : 'Godzina ostatniego widzenia: uzupełnij w wywiadzie'}${wyw.lkp ? '' : ' · brak ostatniego znanego miejsca'}</div>
       ${sug && sug.cat !== wyw.profile ? `<div class="ditem" style="gap:8px;border-color:var(--acc-b)"><span class="t13" style="flex:1">Wywiad wskazuje kategorię <b>${esc(sug.label)}</b> (${esc(sug.why)})</span><button class="btn small" data-plcat="${sug.cat}">Przyjmij</button></div>` : ''}
       <details class="urgd" ${PU.urgOpen ? 'open' : ''}><summary class="t13">Czynniki pilności (suma ${u.score} z ${u.max})</summary><div class="urgf">${u.f.map((x) => `<div class="urgr"><span class="t13" style="flex:1"><b>${esc(x.label)}</b><span class="t12 muted" style="display:block">${esc(x.why)}</span></span><select data-urg="${x.k}" aria-label="${esc(x.label)}: ocena 1–3 (1 = najpilniej)">${[1, 2, 3].map((v) => `<option value="${v}" ${x.v === v ? 'selected' : ''}>${v}${v === x.auto && x.why === 'ustawione ręcznie' ? '' : ''}</option>`).join('')}<option value="0">auto</option></select></div>`).join('')}</div>
       <div class="t12 muted">Niżej = pilniej: do 11 wysoka, 12–15 średnia. ${esc(URG_TXT[u.level])}.</div></details>
       <button class="btn small" data-go="wywiad">Wywiad →</button></div>
-    <div class="card pl1"><b class="t12 caps">Obszar</b>
+    <div class="card pl1" id="plCardArea"><b class="t12 caps">Obszar</b>
       ${zones.length ? `<div class="rings">${zones.slice(0, 4).map((z) => `<div><span>${z.percentile}%</span><b>${kmTxt(z.radius_m)}</b></div>`).join('')}</div>` : '<div class="t13 muted">Brak ostatniego znanego miejsca — ustaw je w wywiadzie, wtedy pojawią się pierścienie.</div>'}
       <div class="t12 muted">${sar ? 'Źródło: strefy z planu SARIA' : parseOwn(wyw.own) ? 'Źródło: własne promienie jednostki' : `Źródło: ISRID (Koester), ${catLabel(wyw.profile)}, teren ${wyw.teren === 'plaski' ? 'płaski' : 'górzysty'} — wartości orientacyjne`}</div>
       <div class="row" style="gap:6px">${[['gory', 'Teren górzysty'], ['plaski', 'Teren płaski']].map(([k, n]) => `<button class="chipsel ${wyw.teren === k ? 'on' : ''}" data-plter="${k}" ${sar ? 'disabled' : ''}>${n}</button>`).join('')}</div>
@@ -4380,7 +4404,8 @@ function planSideHtml() {
       <div class="row" style="gap:6px"><button class="btn small ${store.get('ringsOn', true) ? 'on' : ''}" id="plRings">Pierścienie na mapie: ${store.get('ringsOn', true) ? 'tak' : 'nie'}</button>${wyw.lkp ? '<button class="btn small" id="plFit">Pokaż obszar</button>' : ''}</div></div>
     ${planP2Html(sar)}
     ${!psGet().final || sar ? planP3Html(sar) : ''}
-    <div class="t12 muted">Planowanie poszukiwań MeSAR (etapy P1–P5, docs/PLANOWANIE.md). Liczby to podpowiedzi — decyzja należy do dowódcy.</div>`;
+    <div class="t12 muted">Planowanie poszukiwań MeSAR (etapy P1–P5, docs/PLANOWANIE.md). Liczby to podpowiedzi — decyzja należy do dowódcy.</div>
+    ${!A.action && !sar ? '<button class="btn small" id="plDemo">Jak planować? Demo krok po kroku</button>' : ''}`;
 }
 function planUi() {
   const el = $('plside'); if (!el) return;
@@ -4399,7 +4424,8 @@ function planUi() {
   const to = el.querySelector('#plTheoOn'); if (to) to.onclick = () => { store.set('planTheoOn', !planTheoOn()); updateMap(); planUi(); };
   const mk = el.querySelector('#plMarks'); if (mk) mk.onclick = () => run(planMarks);
   const mo = el.querySelector('#plMarksOn'); if (mo) mo.onclick = () => { PT.marks.show = !PT.marks.show; updateMap(); planUi(); };
-  el.querySelectorAll('[data-plbase]').forEach((b) => (b.onclick = () => { PT.base = b.dataset.plbase; store.set('planBase', PT.base); planUi(); }));
+  el.querySelectorAll('[data-plbase]').forEach((b) => (b.onclick = () => { PT.base = b.dataset.plbase; store.set('planBase', PT.base); planUi(); updateMap(); }));
+  const pdm = el.querySelector('#plDemo'); if (pdm) pdm.onclick = () => act(startPlanDemoUI);
   bindP3(el); bindWed(el); bindFieldData(el);
   const ud = el.querySelector('.urgd'); if (ud) ud.ontoggle = () => { PU.urgOpen = ud.open; };
   const pp = el.querySelector('#plPropose'); if (pp) pp.onclick = () => act(async () => { try { PT.err = ''; await planPropose(); } catch (e) { PT.err = e.message; planUi(); } });
@@ -5564,6 +5590,44 @@ async function startFullDemo() {
     go('start');
   }
 }
+/* ---------- demo planowania krok po kroku (plandemo.js, 15.12.2026) ----------
+ * Przykładowa osoba przy zaporze w Wapienicy; tylko przed akcją (bez ramek radia). Kopia wywiadu, sektorów i POA wraca po zakończeniu. */
+const PD_LKP = { lat: 49.77335, lon: 18.97189 };
+async function startPlanDemoUI() {
+  if (!me.isCmd) return;
+  if (A.action) return showInfo('Demo planowania działa przed akcją.\n\nZakończ bieżącą akcję albo demo akcji i uruchom je jeszcze raz.');
+  if (planEff().src !== 'mesar' && !await askConfirm('Demo planowania przełączy źródło planu na MeSAR. Dalej?')) return;
+  if (!store.get('pdemoBak', null)) store.set('pdemoBak', { wyw: JSON.parse(JSON.stringify(wyw)), secs: [...A.sectors.values()], ps: psGet(), base: PT.base, src: planSrc() });
+  if (planSrc() !== 'mesar') store.set('planSrc', 'mesar');
+  for (const no of [...A.sectors.keys()]) await deleteSector(no);
+  const t = new Date(Date.now() - 3 * 3600e3), hm = String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
+  for (const k of Object.keys(wyw)) delete wyw[k];
+  Object.assign(wyw, { profile: 'demencja', teren: 'gory', kto: 'Pan Jan (DEMO)', wiek: '78', plec: 'M', transport: 'pieszo', kiedy: 'dziś ' + hm, ubior: 'czerwona kurtka, laska', zdrowie: 'demencja, cukrzyca', nazwa: 'Demo planowania — Wapienica', lkp: { ...PD_LKP } });
+  store.set('wywiad', wyw); wywPlacesSync();
+  PT.theo = null; PT.marks = null; PT.err = ''; PT.base = 'teo'; store.set('planBase', 'teo'); PW.res = null; PW.err = ''; psSet({ final: null, src: '', model: null, raters: [], passes: {}, hist: [] });
+  splitPrev = null; areaPts = null;
+  if (map) map.setView([PD_LKP.lat - 0.004, PD_LKP.lon - 0.003], 14);
+  render(true);
+  const m = await import('./plandemo.js');
+  await m.startPlanDemo({
+    go, dtab: () => dtab,
+    st: () => ({ theo: !!(PT.theo && wyw.lkp && Math.abs(PT.theo.lkp.lat - wyw.lkp.lat) < 1e-6), marks: !!PT.marks, wed: wedOk(), prev: !!splitPrev, base: PT.base, secs: planSecs().length, poa: !!psGet().final, busy: PT.busy || PW.busy, err: PT.err || PW.err }),
+    async end(restore) {
+      const b = store.get('pdemoBak', null); store.set('pdemoBak', null);
+      if (restore && b) {
+        splitPrev = null; areaPts = null;
+        for (const no of [...A.sectors.keys()]) await deleteSector(no);
+        for (const sc of b.secs || []) await sendSector(sc);
+        for (const k of Object.keys(wyw)) delete wyw[k]; Object.assign(wyw, b.wyw || {}); store.set('wywiad', wyw); wywPlacesSync();
+        psSet(b.ps || { final: null, src: '', model: null, raters: [], passes: {}, hist: [] }); PT.base = b.base || 'teo'; store.set('planBase', PT.base);
+        if (b.src) store.set('planSrc', b.src);
+        PT.theo = null; PT.marks = null; PW.res = null;
+        toast('Demo planowania zakończone — wywiad i sektory wróciły', 3500);
+      } else toast('Demo planowania zakończone — dane z demo zostały', 3500);
+      updateMap(); render(true);
+    },
+  });
+}
 /* ---------- POKAZ 10 min z prawdziwym radiem (demo.js startShow) ---------- */
 async function startShowUI() {
   if (show.on) return stopShowUI();
@@ -6292,6 +6356,7 @@ function bind() {
   if ($('discBtn')) $('discBtn').onclick = () => act(() => disconnect());
   if ($('showBtn')) $('showBtn').onclick = () => act(startShowUI);
   if ($('fullDemoBtn')) $('fullDemoBtn').onclick = () => act(() => (demo.full ? stopFullDemo() : startFullDemo()));
+  if ($('planDemoBtn')) $('planDemoBtn').onclick = () => act(startPlanDemoUI);
   if ($('demoBtn')) $('demoBtn').onclick = () => { if (demo.on) { stopDemo(); updTransport(); } else startDemo(); render(true); };
   if ($('logoutBtn')) $('logoutBtn').onclick = async () => { if (await askConfirm(isDevice() ? 'Odłączyć ten telefon? Ponowne użycie wymaga kodu parowania od admina.' : 'Wylogować?')) logout(); };
   if ($('accPhone')) $('accPhone').onclick = () => askPhone(true);
