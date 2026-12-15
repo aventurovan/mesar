@@ -16,7 +16,7 @@
 #include <Arduino.h>
 #include <Mesh.h>
 
-#define SAR_FW_VERSION "0.13.0"
+#define SAR_FW_VERSION "0.14.0"
 #define MESAR_DATA_TYPE 0xFF50   // 0.13.0: typy GRP_DATA ramek MeSAR: FF50–FF5F (zakres testowy MeshCore FF00–FFFF); dolne 4 bity = część numeru próby
 #define MESAR_IS_DT(t) (((t) & 0xFFF0) == MESAR_DATA_TYPE)
 #define SAR_LOG_N 16   // dziennik radia: tyle ostatnich wiadomości i rozkazów dowódcy (0.12.1: było 10)
@@ -136,6 +136,10 @@ private:
   void logSent(uint8_t type, uint16_t seq, uint8_t code, const char* txt);
   void clearAction();
   uint8_t _task_no = 0; char _task[40] = {0}, _task_goal[24] = {0}; bool _task_acked = false;   // 0.11.0
+  // 0.14.0: bezpiecznik czasu nadawania (6% / h = 216 s)
+  static const uint32_t AIR_FUSE_MS = 216000UL;
+  uint32_t _air[60] = {0}, _air_min = 0, _fuse_drop = 0; uint8_t _rx_type = 0; unsigned long _rx_type_ms = 0;
+  void airAdd(uint32_t ms); uint32_t airUsed();
   uint8_t _preset = 0, _sw_to = 0; unsigned long _sw_at = 0, _p_heard = 0; uint32_t _p9_rtc = 0; bool _p_boot = true;   // 0.10.0: SF9
   void applyPreset(uint8_t p);   // sar_net od telefonu (0.8.0)
   uint16_t _pong_nonce = 0; int8_t _pong_snr = 0; unsigned long _pong_at = 0;   // odpowiedź na PING dowódcy (0.8.0)

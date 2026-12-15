@@ -29,7 +29,7 @@ static M1Epd& epd() { return display.*get(m1priv::EpdTag()); }
 #define BACK_HOLD_MS 2000UL
 #define IDLE_MS      30000UL
 #define N_MENU 6   // 0.7.0: „Wróć” na końcu menu i ustawień — wcześniej wyjście tylko przytrzymaniem ▼ 2 s
-#define N_SET  10
+#define N_SET  9
 
 // Menu skrócone do minimum (0.6.0): ratownik i tak ma telefon — z radia idą tylko trzy meldunki.
 // SOS z menu wymaga potwierdzenia jak każdy meldunek; przytrzymanie górnego przycisku 3 s wysyła SOS od razu.
@@ -40,7 +40,7 @@ static const char* MENU_UP[N_MENU] = { "SOS", "ODNALEZIONY", "WSPARCIE", "DZIENN
 #define N_STAT 5
 static const uint8_t STAT_CODE[N_STAT] = { sar::ST_READY, sar::ST_SEARCHING, sar::ST_BREAK, sar::ST_RETURN, sar::ST_DONE };
 static const char* STAT_UP[N_STAT] = { "GOTOWY", "SZUKA", "PRZERWA", "WRACA", "KONIEC" };   // status ustawia aplikacja; radio tylko go pokazuje
-static const char* SET_NAME[N_SET] = { "Dźwięk", "Podświetlenie", "GPS", "GPS co", "Ręka", "Obrót ekranu", "Discovery", "Preset", "Wyłącz radio", "Wróć" };
+static const char* SET_NAME[N_SET] = { "Dźwięk", "Podświetlenie", "GPS", "GPS co", "Ręka", "Obrót ekranu", "Discovery", "Wyłącz radio", "Wróć" };   // 0.14.0: bez „Preset” — tryb SF9 usunięty
 // głośne sygnały: okolice 2,6–3,5 kHz, gdzie brzęczyk piezo gra najgłośniej
 #define SND_MSG   "msg:d=8,o=7,b=140:a,p,a,p,a,e,a,e,a"
 #define SND_ALARM "al:d=8,o=7,b=180:a,e,a,e,a,e"
@@ -217,9 +217,8 @@ void UITask::onClick(bool upper) {
         case 4: sarCore.setUi(2, sarCore.ui(2) ? 0 : 1); break;
         case 5: sarCore.setUi(3, sarCore.ui(3) ? 0 : 1); _full = true; break;
         case 6: go(S_DISC); break;
-        case 9: _set_sel = 0; go(S_MENU); return;
-        case 7: sarCore.setPreset(sarCore.preset() ? 0 : 1, "ręcznie"); _full = true; break;   // 0.10.0
-        case 8:
+        case 8: _set_sel = 0; go(S_MENU); return;
+        case 7:
           if (_off_arm_until && (long)(millis() - _off_arm_until) < 0) powerOff();
           else { _off_arm_until = millis() + 5000; note("Wyłączyć? Naciśnij jeszcze raz", 5000); }
           break;
@@ -373,7 +372,7 @@ void UITask::render() {
   else switch (_scr) {
     case S_START: m1::start(g, v.configured, v.id, SAR_FW_VERSION); break;
     case S_HOME: case S_SECTOR: {
-      m1::Hdr h; h.sf9 = v.preset; h.cfg = v.configured; h.id = v.id; h.sector = v.sector; h.fix = v.gps_fix; h.sats = v.sats; h.tel = v.gps_phone; h.batt = battPct();
+      m1::Hdr h; h.sf9 = false; h.cfg = v.configured; h.id = v.id; h.sector = v.sector; h.fix = v.gps_fix; h.sats = v.sats; h.tel = v.gps_phone; h.batt = battPct();
       h.snr_ok = v.link_ok; h.snr_x4 = v.link_snr_x4;
       int bars = !v.link_ok ? 0 : v.link_snr_x4 >= 20 ? 4 : v.link_snr_x4 >= 0 ? 3 : v.link_snr_x4 >= -28 ? 2 : 1;   // +5 / 0 / −7 dB
       if (v.link_ok && v.link_age_s > 300) bars = bars > 2 ? bars - 2 : 1; else if (v.link_ok && v.link_age_s > 180 && bars > 1) bars--;
@@ -402,8 +401,8 @@ void UITask::render() {
     case S_SET: {
       int k = 0; for (int i = 0; i < 5; i++) if (GPS_IV[i] == sarCore.ui(1)) k = i;
       char gs[20];
-      const char* val[N_SET] = { SOUND[sarCore.ui(0) % 3], LIGHT[sarCore.ui(4) % 3], gpsState(_prefs && _prefs->gps_enabled, v, gs, sizeof(gs)), GPS_TXT[k], sarCore.ui(2) ? "lewa" : "prawa", sarCore.ui(3) ? "180°" : "0°", "szukaj rpt", sarCore.preset() ? "SF9" : "SF6", _off_arm_until ? "jeszcze raz" : NULL, NULL };
-      m1::settings(g, _set_sel, N_SET, SET_NAME, val, _set_sel == 2 ? (_prefs && _prefs->gps_enabled ? "Wyłącz" : "Włącz") : _set_sel < 6 || _set_sel == 7 ? "Zmień" : _set_sel == 8 ? "Wyłącz" : _set_sel == 9 ? "Wróć" : "Otwórz");
+      const char* val[N_SET] = { SOUND[sarCore.ui(0) % 3], LIGHT[sarCore.ui(4) % 3], gpsState(_prefs && _prefs->gps_enabled, v, gs, sizeof(gs)), GPS_TXT[k], sarCore.ui(2) ? "lewa" : "prawa", sarCore.ui(3) ? "180°" : "0°", "szukaj rpt", _off_arm_until ? "jeszcze raz" : NULL, NULL };
+      m1::settings(g, _set_sel, N_SET, SET_NAME, val, _set_sel == 2 ? (_prefs && _prefs->gps_enabled ? "Wyłącz" : "Włącz") : _set_sel < 6 ? "Zmień" : _set_sel == 7 ? "Wyłącz" : _set_sel == 8 ? "Wróć" : "Otwórz");
       break;
     }
     case S_DISC: {

@@ -25,7 +25,7 @@
   #include "SarKey.h"                // tylko w buildzie z sekretem MESAR_CHANNEL_KEY
 #endif
 
-#define SAR_RPT_VERSION  "0.4.0"
+#define SAR_RPT_VERSION  "0.5.0"   // 0.5.0 (15.12.2026): tryb SF9 usunięty — repeater zawsze na SF6
 // 0.4.0: tryb awaryjny SF9 od dowódcy (ramka PRZEŁĄCZ PRESET w kanale akcji) — 869,432 MHz · BW 62,5 · SF9 · CR 4/5,
 // powrót na SF6: ramka od dowódcy, koniec akcji, 10 min ciszy na SF9, restart
 #define SAR_SF9_FREQ 869.432f
@@ -51,7 +51,7 @@ public:
 
   // zwraca false, gdy pakiet NIE moze byc przekazany (obcy ruch ponad limit w trakcie akcji)
   bool allowForward(const mesh::Packet* p, uint32_t airtime_ms) {
-    if (isSar(p)) { _heard_at = millis(); _sar_fwd++; peek(p); return true; }
+    if (isSar(p)) { _heard_at = millis(); _sar_fwd++; return true; }   // 0.5.0: bez odczytu PRZEŁĄCZ PRESET (SF9 usunięty)
     if (!active() || _mode == M_HIGH) return true;
     if (_mode == M_CAR) { _drop++; return false; }
     roll();
@@ -135,7 +135,7 @@ private:
 #endif
   }
   void setPreset(uint8_t p, float f, float bw, uint8_t sf, uint8_t cr) {
-    _sw_at = 0; p = p ? 1 : 0; if (p == _preset) return;
+    _sw_at = 0; p = 0; if (p == _preset) return;   // 0.5.0: tylko powrót na SF6
     _preset = p; _heard_at = millis();
     if (p) radio_driver.setParams(SAR_SF9_FREQ, SAR_SF9_BW, SAR_SF9_SF, SAR_SF9_CR); else radio_driver.setParams(f, bw, sf, cr);
   }

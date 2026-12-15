@@ -28,15 +28,15 @@ static MomentaryButton joy_down(JOYSTICK_DOWN, 1000, true, false, false);
 #define IDLE_MS      30000UL
 #define N_MENU 8
 #define N_STAT 5
-#define N_SET  8
+#define N_SET  7
 
 static const uint8_t MENU_CODE[5] = { sar::CLUE, sar::NEED_HELP, sar::FOUND, sar::CALL_ME, sar::NO_ACCESS };
 static const char* MENU[N_MENU]    = { "Znalezisko", "Wsparcie", "Odnaleziono", "Wezwij do mnie", "Teren niedostępny", "Status", "Wiadomości", "Ustawienia" };
-static const char* MENU_UP[N_MENU] = { "ŚLAD", "WSPARCIE", "ODNALEZIONO", "WEZWIJ DO MNIE", "TEREN NIEDOSTĘPNY", "STATUS", "WIADOMOŚCI", "USTAWIENIA" };
+static const char* MENU_UP[N_MENU] = { "ZNALEZISKO", "WSPARCIE", "ODNALEZIONO", "WEZWIJ DO MNIE", "TEREN NIEDOSTĘPNY", "STATUS", "WIADOMOŚCI", "USTAWIENIA" };
 static const uint8_t STAT_CODE[N_STAT] = { sar::ST_READY, sar::ST_SEARCHING, sar::ST_BREAK, sar::ST_RETURN, sar::ST_DONE };
 static const char* STAT[N_STAT]    = { "Gotowy", "Szuka", "Przerwa", "Wraca", "Koniec pracy" };
 static const char* STAT_UP[N_STAT] = { "GOTOWY", "SZUKA", "PRZERWA", "WRACA", "KONIEC" };
-static const char* SET_NAME[N_SET] = { "Dźwięk", "Jasność", "Wygaszanie", "GPS co", "Wiadomości", "Discovery", "Preset", "Wyłącz radio" };
+static const char* SET_NAME[N_SET] = { "Dźwięk", "Jasność", "Wygaszanie", "GPS co", "Wiadomości", "Discovery", "Wyłącz radio" };   // 0.14.0: bez „Preset” — tryb SF9 usunięty
 static const char* SOUND[3] = { "włączony", "tylko alarmy", "wyłączony" };
 static const char* BRIGHT[3] = { "średnia", "niska", "wysoka" };
 static const uint8_t BRIGHT_V[3] = { 0x60, 0x10, 0xFF };
@@ -196,8 +196,7 @@ void UITask::onKey(Key k) {
           case 3: { int i0 = 0; for (int i = 0; i < 5; i++) if (GPS_IV[i] == sarCore.ui(1)) i0 = i; sarCore.setUi(1, GPS_IV[(i0 + 1) % 5]); break; }
           case 4: _msg_i = 0; go(S_MSG); break;
           case 5: go(S_DISC); break;
-          case 6: sarCore.setPreset(sarCore.preset() ? 0 : 1, "ręcznie"); break;   // 0.10.0
-          case 7:
+          case 6:
             if (_off_arm_until && (long)(millis() - _off_arm_until) < 0) powerOff();
             else { _off_arm_until = millis() + 5000; note("Wyłączyć? OK jeszcze raz", 5000); }
             break;
@@ -247,8 +246,13 @@ void UITask::loop() {
     bool alarm = msg || strncmp(e, "SOS", 3) == 0 || strncmp(e, "POZA", 4) == 0 || strncmp(e, "CZY OK", 6) == 0;
     if (msg) { _msg_i = 0; _set_sel = 0; if (_scr == S_HOME || _scr == S_START) _scr = S_MSG; }
     else note(e, 30000);
-    beep(alarm ? "al:d=8,o=6,b=180:e,c,e,c" : "sar:d=8,o=6,b=180:e,c", alarm);
+    if (sarCore.logSeq() == _log_seen) beep(alarm ? "al:d=8,o=6,b=180:e,c,e,c" : "sar:d=8,o=6,b=180:e,c", alarm);
     wake(); _dirty = true; _next_render = 0;
+  }
+  // 0.14.0 (audyt 2.6): każdy nowy wpis w dzienniku radia (zadanie, czat akcji, wiadomość) — sygnał, wybudzenie, wpis na ekranie (jak M1)
+  if (sarCore.logSeq() != _log_seen) {
+    bool first = _log_seen == 0xFFFF; _log_seen = sarCore.logSeq();
+    if (!first) { beep("al:d=8,o=6,b=180:e,c,e,c", true); wake(); _msg_i = 0; if (_scr != S_CONFIRM) { _scr = S_MSG; _input_at = now; } _dirty = true; _next_render = 0; }
   }
 
   if (_scr == S_START && (long)(now - _start_until) >= 0) go(S_HOME);
@@ -327,7 +331,7 @@ void UITask::render() {
       else if (v.rep_pending) msg = "Wysłano - czekam";
       else if (v.rep_failed) msg = "BRAK POTWIERDZENIA";
       else if (v.msg[0]) { snprintf(b, sizeof(b), "Dow.: %s", v.msg); msg = b; }
-      char stb[16]; snprintf(stb, sizeof(stb), "%s%s", v.preset ? "SF9 " : "", statusUp(v.status));   // 0.10.0
+      char stb[16]; snprintf(stb, sizeof(stb), "%s", statusUp(v.status));   // 0.10.0
       wio::home(g, h, v.action, stb, v.base_dist_m, rel(v, v.base_brg), wio::dir8(v.base_brg), heard, msg, hasConnection(), the_mesh.getBLEPin(), v.net);
       break;
     }
@@ -343,8 +347,8 @@ void UITask::render() {
     case S_SET: {
       char cnt[8]; snprintf(cnt, sizeof(cnt), "%d", v.msg_n);
       int k = 0; for (int i = 0; i < 5; i++) if (GPS_IV[i] == sarCore.ui(1)) k = i;
-      const char* val[N_SET] = { SOUND[sarCore.ui(0) % 3], BRIGHT[sarCore.ui(4) % 3], SLEEP_TXT[sarCore.ui(2) % 3], GPS_TXT[k], cnt, "szukaj", sarCore.preset() ? "SF9" : "SF6", _off_arm_until ? "OK jeszcze raz" : NULL };
-      wio::settings(g, _set_sel, N_SET, SET_NAME, val, _set_sel < 4 || _set_sel == 6 ? "góra/dół · OK zmień" : _set_sel == 7 ? "OK wyłącz · < wróć" : "OK otwórz · < wróć");
+      const char* val[N_SET] = { SOUND[sarCore.ui(0) % 3], BRIGHT[sarCore.ui(4) % 3], SLEEP_TXT[sarCore.ui(2) % 3], GPS_TXT[k], cnt, "szukaj", _off_arm_until ? "OK jeszcze raz" : NULL };
+      wio::settings(g, _set_sel, N_SET, SET_NAME, val, _set_sel < 4 ? "góra/dół · OK zmień" : _set_sel == 6 ? "OK wyłącz · < wróć" : "OK otwórz · < wróć");
       break;
     }
     case S_DISC: {

@@ -35,6 +35,7 @@ private:
   Scr _scr = S_START;
   Alert _alert = A_NONE;
   int _sel = 0, _st_sel = 0, _set_sel = 0, _msg_i = 0;
+  uint16_t _log_seen = 0xFFFF;   // 0.14.0: ostatni widziany wpis dziennika radia (0xFFFF = jeszcze nie odczytany po starcie)
   uint8_t _confirm_code = 0;
   bool _dirty = true, _asleep = false;
   unsigned long _next_render = 0, _input_at = 0, _note_until = 0, _confirm_until = 0, _off_arm_until = 0, _start_until = 0, _sig_at = 0, _batt_at = 0;

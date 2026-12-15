@@ -23,7 +23,7 @@ static Drone drones[MAXD];
 static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
 
 // ---------- kolejka surowych ramek z callbacku Wi-Fi (callback musi być krótki) ----------
-struct Raw { uint8_t mac[6]; int8_t rssi; uint8_t kind; uint16_t len; uint8_t data[300]; };
+struct Raw { uint8_t mac[6]; int8_t rssi; uint8_t kind; uint16_t len; uint16_t off, end; uint8_t data[300]; };   // off/end: dane ODID w ramce (15.12.2026, audyt 2.7)
 static QueueHandle_t rawQ;
 
 static Drone* find(const uint8_t* mac, bool create) {
@@ -47,6 +47,12 @@ static bool scanPack(Drone& d, const uint8_t* p, int len) {
       return odid::decodePack(d, p + i, len - i);
   return false;
 }
+// 15.12.2026 (audyt 2.7): w beaconie dane ODID leżą zaraz za OUI FA:0B:BC, typem 0x0D i licznikiem (1 B) — paczka 0xF albo pojedyncza ramka 25 B
+static bool scanVendor(Drone& d, const uint8_t* p, int len) {
+  if (len >= 3 && (p[0] >> 4) == 0xF) return scanPack(d, p, len);
+  if (len >= 25 && (p[0] >> 4) <= 5) return odid::decode(d, p);
+  return scanPack(d, p, len);
+}
 
 static void IRAM_ATTR onWifi(void* buf, wifi_promiscuous_pkt_type_t type) {
   if (type != WIFI_PKT_MGMT) return;
@@ -55,11 +61,11 @@ static void IRAM_ATTR onWifi(void* buf, wifi_promiscuous_pkt_type_t type) {
   int len = pk->rx_ctrl.sig_len - 4;  // bez FCS
   if (len < 40) return;
   uint8_t sub = f[0];
-  uint8_t kind = 0;
+  uint8_t kind = 0; int off = 30, end = len;
   if (sub == 0x80) {  // beacon: elementy od bajtu 36, szukamy 221 / FA:0B:BC / 0x0D
     for (int i = 36; i + 6 < len;) {
       uint8_t id = f[i], l = f[i + 1];
-      if (id == 221 && l >= 4 && f[i + 2] == 0xFA && f[i + 3] == 0x0B && f[i + 4] == 0xBC && f[i + 5] == 0x0D) { kind = 1; break; }
+      if (id == 221 && l >= 4 && f[i + 2] == 0xFA && f[i + 3] == 0x0B && f[i + 4] == 0xBC && f[i + 5] == 0x0D) { kind = 1; off = i + 7; end = i + 2 + l < len ? i + 2 + l : len; break; }
       i += 2 + l;
     }
   } else if (sub == 0xD0) {  // ramka akcji: publiczna (4), dostawcy (9), OUI 50:6F:9A typ 0x13 = NAN
@@ -71,6 +77,7 @@ static void IRAM_ATTR onWifi(void* buf, wifi_promiscuous_pkt_type_t type) {
   r.rssi = pk->rx_ctrl.rssi;
   r.kind = kind;
   r.len = len > (int)sizeof(r.data) ? sizeof(r.data) : len;
+  r.off = off; r.end = end > r.len ? r.len : end;
   memcpy(r.data, f, r.len);
   xQueueSendFromISR(rawQ, &r, nullptr);
 }
@@ -106,7 +113,7 @@ static void out(const char* line) {
   Serial.println(line);
   if (txChar && bleClients > 0) {
     size_t n = strlen(line);
-    char buf[256];
+    char buf[416];   // 15.12.2026 (audyt 1.4): pełna ramka drona ma do 400 znaków (było 256 — ucinało koniec z „}”)
     size_t k = n < sizeof(buf) - 1 ? n : sizeof(buf) - 2;
     memcpy(buf, line, k); buf[k] = '\n';
     for (size_t i = 0; i <= k; i += 180) {  // MTU tabletu zwykle ≥ 185
@@ -181,8 +188,7 @@ void loop() {
     portENTER_CRITICAL(&mux);
     Drone* d = find(r.mac, true);
     bool pos = false;
-    int start = r.kind == 1 ? 36 : 30;
-    if (start < r.len) pos = scanPack(*d, r.data + start, r.len - start);
+    if (r.off < r.end) pos = r.kind == 1 ? scanVendor(*d, r.data + r.off, r.end - r.off) : scanPack(*d, r.data + r.off, r.end - r.off);
     d->rssi = r.rssi; d->src = r.kind == 1 ? "wifi" : "nan"; d->seen = millis();
     if (pos) d->fresh = true;
     portEXIT_CRITICAL(&mux);

@@ -1,3 +1,4 @@
+#ifndef MESAR_SAR   // MeSAR 0.14.0: w buildach SAR mapper SF6 jest wyłączony
 #include "CompanionMapper.h"
 #include <target.h>
 #include "MyMesh.h"
@@ -420,3 +421,5 @@ void CompanionMapper::getView(MapperView& v) {
   v.pings = _pings; v.hits = _hits; v.pending = _log.pending();
   v.last_n = _last_n; v.last_prefix[0] = _last_prefix[0]; v.last_prefix[1] = _last_prefix[1]; v.last_snr_x4 = _last_snr;
 }
+
+#endif

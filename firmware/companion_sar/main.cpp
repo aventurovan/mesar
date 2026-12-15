@@ -189,8 +189,7 @@ void setup() {
   if (the_mesh.getNodePrefs()->ble_pin == 0) {
 #ifdef DISPLAY_CLASS
     if (disp != NULL && BLE_PIN_CODE == 123456) {
-      StdRNG rng;
-      the_mesh.setBLEPin(rng.nextInt(100000, 999999)); // random pin each session
+      the_mesh.setBLEPin(fast_rng.nextInt(100000, 999999)); // random pin each session (MeSAR 0.14.0: generator zainicjowany ziarnem z radia)
     } else {
       the_mesh.setBLEPin(BLE_PIN_CODE); // otherwise static pin
     }
@@ -312,7 +311,9 @@ void setup() {
 
   the_mesh.startInterface(interface_manager);
   sensors.begin();
-#if defined(QSPIFLASH)
+#if defined(MESAR_SAR)
+  // MeSAR 0.14.0 (audyt 4.3): bez wbudowanego mappera SF6 — w radiu SAR nie jest potrzebny (pingi z /sf6cmap, RAM, flash)
+#elif defined(QSPIFLASH)
   mapper.begin(&the_mesh, &QSPIFlash, &InternalFS);   // log punktow na flashu QSPI, ustawienia w pamieci wewnetrznej
 #else
   mapper.begin(&the_mesh, &InternalFS, &InternalFS);
