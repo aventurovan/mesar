@@ -44,7 +44,10 @@
   { const had = !!navigator.serviceWorker.controller;
     // 15.12.2026: nowa wersja czeka; aplikacja (app.js, zdarzenie mesar-update) przyjmuje ją sama poza akcją i bez radia,
     // a w trakcie akcji pokazuje pasek „Nowa wersja — odśwież po akcji”. Przeładowanie tylko po przyjęciu, nigdy samo.
-    const ready = (r) => { if (r && r.waiting && had) { window.__mesarSw = r; window.dispatchEvent(new Event('mesar-update')); } };
+    // Wyjątek: aplikacja się nie uruchomiła (pusty ekran) — wtedy nowa wersja wchodzi od razu, bo stara mogła mieć błąd.
+    const blank = () => { const a = document.getElementById('app'); return !a || !a.innerText.trim(); };
+    const ready = (r) => { if (r && r.waiting && had) { window.__mesarSw = r; window.dispatchEvent(new Event('mesar-update'));
+      setTimeout(() => { if (r.waiting && blank()) { window.__mesarSwApply = true; r.waiting.postMessage('skipWaiting'); } }, 4000); } };
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => {
       ready(r);
       r.addEventListener('updatefound', () => { const w = r.installing; if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') ready(r); }); });
