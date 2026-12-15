@@ -869,7 +869,7 @@ body.wxon .tlbtn, body.wxon .dmap .lychips, body.wxon .windchip { bottom: 96px !
 body.wxon #drCam { bottom: 150px; }
 
 /* ---------- BSP (drony grupy) — panel boczny mapy (12.12.2026) ---------- */
-.dbody.onemap > .dcol.r.pl.bspcol { width: 430px !important; gap: 10px; }
+.dbody.onemap > .dcol.r.pl.bspcol { width: 360px !important; gap: 10px; }   /* 15.12.2026: ta sama szerokość co inne panele */
 .dbody.onemap > .dcol.r.pl.bspcol.wide { width: min(1240px, 64vw) !important; }
 .bsptabs { gap: 6px; flex-wrap: wrap; align-items: center; }
 .bspnum { gap: 8px; flex-wrap: wrap; }
