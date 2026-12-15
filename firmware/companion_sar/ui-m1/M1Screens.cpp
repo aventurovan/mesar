@@ -74,7 +74,7 @@ static void snrText(char* d, int n, int snr_x4, bool unit) {
 }
 static void rid(char* d, int n, const Hdr& h) {
   if (!h.cfg) snprintf(d, n, "MeSAR"); else if (h.id == 0) snprintf(d, n, "DOW");
-  else if (h.sector) snprintf(d, n, "R%d·S%d", h.id, h.sector); else snprintf(d, n, "R%d", h.id);
+  else if (h.sector && h.sec && h.sec[0]) snprintf(d, n, "R%d·%s", h.id, h.sec); else if (h.sector) snprintf(d, n, "R%d·S%d", h.id, h.sector); else snprintf(d, n, "R%d", h.id);
 }
 // pasek górny ekranu głównego: R3·S2 | zasięg + SNR | satelita + liczba | bateria + %
 static void hdrHome(Adafruit_GFX& g, const Hdr& h) {
@@ -329,7 +329,7 @@ void sector2(Adafruit_GFX& g, const Hdr& h, uint8_t no, const char* team, bool i
   clear(g); hdrHome(g, h);
   char b[40];
   if (!no) { text(g, 100, 80, &M1_B16, "Brak sektora", 1); text(g, 100, 102, &M1_R12, "przydzieli dowódca", 1); bar2(g, "Wróć", "3 s · SOS"); return; }
-  snprintf(b, sizeof(b), "SEKTOR S-%02u", no); text(g, 7, 46, &M1_B16, b);
+  if (h.secl && h.secl[0]) snprintf(b, sizeof(b), "SEKTOR %s", h.secl); else snprintf(b, sizeof(b), "SEKTOR S-%02u", no); text(g, 7, 46, &M1_B16, b);
   if (team && team[0]) text(g, 193, 46, &M1_B13, team, 2);
   if (inside) { g.fillRect(0, 54, 200, 22, K); text(g, 100, 70, &M1_B13, "JESTEŚ W SEKTORZE", 1, P); }
   else { g.drawRect(0, 54, 200, 22, K); g.drawRect(1, 55, 198, 20, K); text(g, 100, 70, &M1_B13, "POZA SEKTOREM — idź", 1); }

@@ -88,7 +88,7 @@ void home(MapperGfx& g, const Hdr& h, bool action, const char* status, long dist
   char b[48]; g.color(true);
   // pasek: R3·S2 | kreski + SNR | GPS + satelity | bateria %
   if (!h.cfg) snprintf(b, sizeof(b), "MeSAR"); else if (h.id == 0) snprintf(b, sizeof(b), "DOW");
-  else if (h.sector) snprintf(b, sizeof(b), "R%d·S%d", h.id, h.sector); else snprintf(b, sizeof(b), "R%d", h.id);
+  else if (h.sector && h.sec && h.sec[0]) snprintf(b, sizeof(b), "R%d·%s", h.id, h.sec); else if (h.sector) snprintf(b, sizeof(b), "R%d·S%d", h.id, h.sector); else snprintf(b, sizeof(b), "R%d", h.id);
   int x = g.text(0, 1, b) + 3;
   bars(g, x, 9, h.bars); x += 13;
   char pc[8], st[8]; snprintf(pc, sizeof(pc), "%d%%", h.batt); if (h.tel) snprintf(st, sizeof(st), "TEL"); else snprintf(st, sizeof(st), "%d", h.sats);

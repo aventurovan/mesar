@@ -21,6 +21,8 @@ namespace m1 {
     bool cfg;            // radio skonfigurowane (rola + kanał)
     uint8_t id;          // 0 = dowódca, 1..250 ratownik
     uint8_t sector;      // 0 = brak
+    const char* sec = nullptr;    // 0.14.1: skrót sektora do paska (A1, D1); brak = S<nr>
+    const char* secl = nullptr;   // 0.14.1: pełna nazwa (A-01, DRON-01)
     int8_t bars;         // 0..4 kreski zasięgu
     bool snr_ok;         // jest świeży odczyt SNR
     int16_t snr_x4;      // SNR ostatnio słyszanego przekaźnika / pakietu, ×4

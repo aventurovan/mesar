@@ -172,7 +172,7 @@ int SarCore::listVars(char* dest, int max) {
 
 // 0.12.3: koniec akcji — sektor, obrys, zespół, zadanie, nazwa i dziennik znikają (radio jest czyste przed następną akcją)
 void SarCore::clearAction() {
-  _sector = 0; _poly_cnt = 0; _poly_no = 0; _outside = false; _out_hits = 0; _team = 0; _team_name[0] = 0;
+  _sector = 0; _sec_cls = 0; _sec_cn = 0; _poly_cnt = 0; _poly_no = 0; _outside = false; _out_hits = 0; _team = 0; _team_name[0] = 0;
   _task_no = 0; _task[0] = 0; _task_goal[0] = 0; _task_acked = false; _act_name[0] = 0; _sos.on = false; _rep.on = false;
   _msg_n = 0; _local_ms = 0; save();
 }
@@ -543,15 +543,20 @@ void SarCore::onFrame(const uint8_t* f, int n, float snr, bool local) {
     case sar::SECTOR:
       // protokół 0.2: bajt 1 = numer zespołu, któremu przydzielono sektor
       if (dl >= 2 && _team && d[1] == _team) {
-        if (_sector != d[0]) { _sector = d[0]; char t[32]; snprintf(t, sizeof(t), "Przydział: sektor %d", d[0]); event(t); logAdd(1, t); }
+        // 0.14.1: po obrysie 2 bajty: rodzaj i numer w rodzaju (A-01, DRON-01…) — starsze aplikacje ich nie wysyłają
+        int npr = dl >= 3 ? d[2] : 0, off = 3 + npr * 4;
+        uint8_t cls = 0, cn = 0; if (npr && dl >= off + 2 && d[off] <= 5) { cls = d[off]; cn = d[off + 1]; }
+        bool chg = _sector != d[0] || _sec_cls != cls || _sec_cn != cn;
+        _sector = d[0]; _sec_cls = cls; _sec_cn = cn;
+        if (chg) { char l[10], t[40]; secLabel(l, sizeof(l), false); snprintf(t, sizeof(t), "Przydział: sektor %s", l); event(t); logAdd(1, t); }
         // obrys: n punktów, każdy i16 wschód, i16 północ (jednostka 5 m) względem bazy akcji
-        int np = dl >= 3 ? d[2] : 0; if (np > 10) np = 10;
+        int np = npr; if (np > 10) np = 10;
         if (np >= 3 && dl >= 3 + np * 4) {
           for (int k = 0; k < np; k++) { const uint8_t* q = d + 3 + k * 4; _poly_e[k] = (int16_t)(q[0] | (q[1] << 8)); _poly_n[k] = (int16_t)(q[2] | (q[3] << 8)); }
           _poly_cnt = np; _poly_no = d[0]; _outside = false; _out_hits = 0;
         }
       }
-      else if (dl >= 2 && d[0] == _sector && d[1] != _team) { _sector = 0; _poly_cnt = 0; _outside = false; }
+      else if (dl >= 2 && d[0] == _sector && d[1] != _team) { _sector = 0; _sec_cls = 0; _sec_cn = 0; _poly_cnt = 0; _outside = false; }
       break;
     case sar::TEAM:   // nr, rodzaj, nawigator, k, numery[k], nazwa
       if (dl >= 4 && from == 0) {
@@ -572,6 +577,13 @@ void SarCore::onFrame(const uint8_t* f, int n, float snr, bool local) {
       }
       break;
   }
+}
+// 0.14.1: nazwa sektora jak w aplikacji (sarproto.js secLabel / secShort)
+void SarCore::secLabel(char* d, int n, bool shrt) {
+  static const char* const CLS[] = { "S", "A", "Q", "DRON", "P", "W" };
+  if (!_sector) { d[0] = 0; return; }
+  uint8_t c = _sec_cls <= 5 ? _sec_cls : 0, k = c && _sec_cn ? _sec_cn : _sector;
+  if (shrt) snprintf(d, n, "%s%u", c == 3 ? "D" : CLS[c], k); else snprintf(d, n, "%s-%02u", CLS[c], k);
 }
 // przekazywanie: w trakcie akcji tylko pakiety kanalu akcji (floodem)
 bool SarCore::shouldForward(const mesh::Packet* packet) {
@@ -678,7 +690,7 @@ void SarCore::geoLoop(unsigned long now) {
     bool out = !in && dmin > 50.0f;
     if (out) { if (_out_hits < 3) _out_hits++; } else _out_hits = 0;
     _out_m = out ? (uint16_t) (dmin > 9999 ? 9999 : dmin) : 0;
-    if (_out_hits >= 2 && (!_outside || now - _out_warn > 300000UL)) { _outside = true; _out_warn = now; char t[40]; snprintf(t, sizeof(t), "POZA SEKTOREM S%d · %d m", _sector, (int)_out_m); event(t); }
+    if (_out_hits >= 2 && (!_outside || now - _out_warn > 300000UL)) { _outside = true; _out_warn = now; char t[40]; char l[10]; secLabel(l, sizeof(l), false); snprintf(t, sizeof(t), "POZA SEKTOREM %s · %d m", l, (int)_out_m); event(t); }
     else if (!out && _outside) { _outside = false; event("Z powrotem w sektorze"); }
   }
   // 2) SOS innego ratownika: odległość i kierunek; ostrzeżenie dla bliskich (do 3 km), przypomnienie co 2 min, ważne 30 min
@@ -702,6 +714,7 @@ void SarCore::getView(SarView& v) {
   memset(&v, 0, sizeof(v));
   v.configured = _id <= SAR_MAX_ID && _ch >= 0;
   v.action = _action; v.phone = phone(); v.id = _id; v.status = _status; v.sector = _sector;
+  secLabel(v.sec_lbl, sizeof(v.sec_lbl), false); secLabel(v.sec_sh, sizeof(v.sec_sh), true); v.sec_cls = _sec_cls;
   int32_t la = 0, lo = 0; int sats; v.gps_fix = gps(la, lo, sats); v.sats = sats; v.gps_phone = v.gps_fix && _src_phone;
   v.sos = _sos.on; v.sos_acked = _sos.acked; v.sos_sent = _sos.tries;
   v.rep_pending = _rep.on; v.rep_acked = _rep.acked; v.rep_failed = _rep.failed; v.rep_code = _rep.code;

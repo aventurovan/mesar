@@ -16,7 +16,7 @@
 #include <Arduino.h>
 #include <Mesh.h>
 
-#define SAR_FW_VERSION "0.14.0"
+#define SAR_FW_VERSION "0.14.1"
 #define MESAR_DATA_TYPE 0xFF50   // 0.13.0: typy GRP_DATA ramek MeSAR: FF50–FF5F (zakres testowy MeshCore FF00–FFFF); dolne 4 bity = część numeru próby
 #define MESAR_IS_DT(t) (((t) & 0xFFF0) == MESAR_DATA_TYPE)
 #define SAR_LOG_N 16   // dziennik radia: tyle ostatnich wiadomości i rozkazów dowódcy (0.12.1: było 10)
@@ -64,6 +64,9 @@ struct SarView {
   bool sec_known, sec_in;    // obrys mojego sektora znany / jestem w środku
   uint16_t sec_dist_m;       // w środku: do najbliższej granicy; poza: do sektora
   uint16_t sec_brg;          // kierunek do najbliższego punktu granicy
+  char sec_lbl[10];          // 0.14.1: nazwa sektora jak w aplikacji: A-01, DRON-01, S-03
+  char sec_sh[6];            // 0.14.1: skrót do paska: A1, D1, S3
+  uint8_t sec_cls;
   uint8_t task_no;           // 0.11.0: zadanie dla mojego sektora (0 = brak)
   char task[40];             // „Szczegółowe · powrót 20:21”
   bool task_acked;
@@ -158,7 +161,9 @@ private:
   // zdarzenia do ekranu
   char _ev[40] = ""; bool _ev_on = false;
   // sektor (obrys z ramki SEKTOR, metry wzgledem bazy) i ostrzezenie „poza sektorem”
-  int16_t _poly_e[10] = {0}, _poly_n[10] = {0}; uint8_t _poly_cnt = 0, _poly_no = 0;   // obrys sektora do 10 narożników (0.7.0; wcześniej 5)
+  int16_t _poly_e[10] = {0}, _poly_n[10] = {0}; uint8_t _poly_cnt = 0, _poly_no = 0;
+  uint8_t _sec_cls = 0, _sec_cn = 0;   // 0.14.1: rodzaj sektora (0 S, 1 A, 2 Q, 3 DRON, 4 P, 5 W) i numer w rodzaju
+  void secLabel(char* d, int n, bool shrt);   // obrys sektora do 10 narożników (0.7.0; wcześniej 5)
   bool _outside = false; uint8_t _out_hits = 0; uint16_t _out_m = 0; unsigned long _out_warn = 0, _geo_at = 0;
   // SOS innego ratownika (kierunek dla najblizszych)
   uint8_t _sos_from = 0; int32_t _sos_lat = 0, _sos_lon = 0; unsigned long _sos_at = 0, _sos_warn = 0;

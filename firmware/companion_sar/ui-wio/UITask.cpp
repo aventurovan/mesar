@@ -280,13 +280,14 @@ void UITask::loop() {
     Alert a = currentAlert();
     if (a != _alert) { _alert = a; if (a != A_NONE) wake(); _dirty = true; _next_render = 0; }
     SarView v; sarCore.getView(v);
-    uint32_t s = v.sector | (v.status << 8) | ((uint32_t) v.action << 16) | ((uint32_t) v.gps_fix << 17) | ((uint32_t) v.sos_acked << 18) | ((uint32_t) v.phone << 19) | ((uint32_t) v.configured << 20);
+    uint32_t s = (v.sector ^ (v.sec_cls << 5)) | (v.status << 8) | ((uint32_t) v.action << 16) | ((uint32_t) v.gps_fix << 17) | ((uint32_t) v.sos_acked << 18) | ((uint32_t) v.phone << 19) | ((uint32_t) v.configured << 20);
     s = s * 31 + v.sats + (v.gps_phone ? 1000 : 0); s = s * 31 + battPct(); s = s * 31 + (v.link_ok ? v.link_snr_x4 + 200 : 0) + v.link_age_s / 60;
     s = s * 31 + (uint32_t)(v.base_dist_m < 0 ? 0 : v.base_dist_m < 1000 ? v.base_dist_m / 5 : v.base_dist_m / 100) + v.base_brg / 5;
     uint32_t nowS = rtc_clock.getCurrentTime(); s = s * 31 + (v.car_heard && nowS > v.car_heard ? (nowS - v.car_heard) / 60 : 0);
     s = s * 31 + v.outside_m / 5 + v.sos_dist_m / 5 + v.sos_sent + v.msg_n;
     s = s * 31 + (v.heading_ok ? 1 + v.heading / 10 : 0) + v.car_pos * 7 + (v.net + 1) * 131;
     s = s * 31 + v.preset * 977;   // 0.10.0
+    for (const char* c = v.sec_lbl; *c; c++) s = s * 31 + (uint8_t) *c;   // 0.14.1: nazwa sektora (rodzaj / numer)
     if (a == A_CZUWAK) s = s * 31 + v.czuwak_left;
     if (_scr == S_CONFIRM) s = s * 31 + (uint32_t)((_confirm_until - now) / 1000UL);
     if (_scr == S_DISC) { SarCore::Rpt r[3]; int n = sarCore.getRpts(r, 3); s = s * 31 + n + sarCore.discBusy(); for (int i = 0; i < n; i++) s = s * 31 + r[i].snr_x4 + r[i].pk[0]; }
@@ -314,13 +315,13 @@ void UITask::render() {
     char sub[48]; snprintf(sub, sizeof(sub), "R%d · %s", v.sos_from, wio::dirName(v.sos_brg));
     wio::nav(g, b, t, rel(v, v.sos_brg), wio::dir8(v.sos_brg), v.gps_fix ? (long) v.sos_dist_m : -1, sub, "OK idę · < zamknij");
   } else if (_alert == A_OUTSIDE) {
-    snprintf(b, sizeof(b), "S%d", v.sector); char sub[48]; snprintf(sub, sizeof(sub), "wróć na %s", wio::dirName(v.outside_brg));
+    snprintf(b, sizeof(b), "%s", v.sec_lbl); char sub[48]; snprintf(sub, sizeof(sub), "wróć na %s", wio::dirName(v.outside_brg));
     wio::nav(g, "POZA SEKTOREM", b, rel(v, v.outside_brg), wio::dir8(v.outside_brg), v.outside_m, sub, "OK wiem · < zamknij");
   } else if (_alert == A_BATT) wio::battery(g, v.id, battPct(), _batt_reported);
   else switch (_scr) {
     case S_START: wio::start(g, v.configured, v.id, SAR_FW_VERSION); break;
     case S_HOME: {
-      wio::Hdr h; h.cfg = v.configured; h.id = v.id; h.sector = v.sector; h.fix = v.gps_fix; h.sats = v.sats; h.tel = v.gps_phone; h.batt = battPct();
+      wio::Hdr h; h.cfg = v.configured; h.id = v.id; h.sector = v.sector; h.sec = v.sec_sh; h.fix = v.gps_fix; h.sats = v.sats; h.tel = v.gps_phone; h.batt = battPct();
       h.snr_ok = v.link_ok; h.snr_x4 = v.link_snr_x4;
       int bars = !v.link_ok ? 0 : v.link_snr_x4 >= 20 ? 4 : v.link_snr_x4 >= 0 ? 3 : v.link_snr_x4 >= -28 ? 2 : 1;   // +5 / 0 / -7 dB
       if (v.link_ok && v.link_age_s > 300) bars = bars > 2 ? bars - 2 : 1; else if (v.link_ok && v.link_age_s > 180 && bars > 1) bars--;
