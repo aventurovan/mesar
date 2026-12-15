@@ -4173,7 +4173,7 @@ function planP2Html(sar) {
   return `<div class="card pl1" id="plCardTheo"><b class="t12 caps">Obszar teoretyczny</b>
       ${th ? `<div class="rings" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><span>Zasięg marszu</span><b>${th.reachKm.toFixed(1).replace('.', ',')} km</b></div><div><span>Osiągalne</span><b>${fmtArea(th.ha)}</b></div></div>
         <div class="t12 muted">Model terenu (${esc(th.src)}${th.known ? '' : ', bez pokrycia terenu'}): tempo z nachylenia i rodzaju terenu, woda i bagna jako bariery. Założenia: ${Math.round(MOVE_FRAC * 100)}% czasu od zaginięcia w ruchu (max ${MOVE_MAX_H} h) = ${fmtMin(th.tm.moveMin)}, tempo ×${String(th.tm.k).replace(".", ",")} (${esc(catLabel(th.cat))}). Policzono ${hhmm(th.at)}.</div>`
-        : `<div class="t13 muted">${t ? `Od zaginięcia ${agoHM(Date.now() - t)} → ok. ${fmtMin(tm.moveMin)} w ruchu, tempo ×${String(tm.k).replace(".", ",")} dla kategorii.` : 'Potrzebna godzina ostatniego widzenia (Wywiad).'} Policzę, dokąd osoba mogła dojść z uwzględnieniem stoków i barier.</div>`}
+        : `<div class="t13 muted">${t && !tm ? '<span class="warn">Godzina ostatniego widzenia jest w przyszłości — popraw ją w wywiadzie.</span>' : t ? `Od zaginięcia ${agoHM(Date.now() - t)} → ok. ${fmtMin(tm.moveMin)} w ruchu, tempo ×${String(tm.k).replace(".", ",")} dla kategorii.` : 'Potrzebna godzina ostatniego widzenia (Wywiad).'} Policzę, dokąd osoba mogła dojść z uwzględnieniem stoków i barier.</div>`}
       ${PT.busy ? `<div class="t13 warn">${esc(PT.busy)}</div>` : PT.err ? `<div class="t13 bad">${esc(PT.err)}</div>` : ''}
       <div class="row" style="gap:6px"><button class="btn small ${th ? '' : 'acc'}" id="plTheo" ${PT.busy || !wyw.lkp || !t ? 'disabled' : ''}>${th ? 'Przelicz' : 'Policz obszar teoretyczny'}</button>${th ? `<button class="btn small ${planTheoOn() ? 'on' : ''}" id="plTheoOn">Na mapie: ${planTheoOn() ? 'tak' : 'nie'}</button>` : ''}</div></div>
     <div class="card pl1" id="plCardMarks"><b class="t12 caps">Wyznaczniki terenu</b>
@@ -6080,7 +6080,11 @@ function render(force) {
   const oldSc = app.querySelector('.scroll, .dgrid'), keepTop = oldSc && render.key === key ? oldSc.scrollTop : 0;
   render.prev = render.key; render.key = key;
   akKill();
-  app.innerHTML = (SCR[key] || SCR.mapa)();
+  let html; try { html = (SCR[key] || SCR.mapa)(); } catch (e) {   // 15.12.2026: błąd jednego ekranu nie może zostawić czarnej strony
+    console.error('[MeSAR] ekran', key, e); dlog('err', { scr: key, e: String(e && e.message || e).slice(0, 200) });
+    html = `${me.isCmd ? (() => { try { return dHeader(); } catch { return ''; } })() : ''}<div class="scroll" style="padding:24px"><div class="card bad"><b>Ten ekran się nie otworzył</b><div class="t13">${esc(String(e && e.message || e))}</div><div class="row" style="gap:8px;margin-top:10px"><button class="btn small acc" data-go="${me.isCmd ? '@mapa' : 'mapa'}">Wróć do mapy</button><button class="btn small" data-go="wywiad">Wywiad</button></div></div></div>`;
+  }
+  app.innerHTML = html;
   if (keepMap && $('map')) $('map').replaceWith(keepMap); else if (keepMap) destroyMap();
   const newSc = app.querySelector('.scroll, .dgrid'); if (newSc && keepTop) newSc.scrollTop = keepTop;
   app.classList.toggle('cmd', me.isCmd);

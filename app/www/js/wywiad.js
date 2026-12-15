@@ -115,6 +115,6 @@ export function parseKiedy(txt, now = Date.now()) {
   if (back) { d.setDate(d.getDate() - back); dayFixed = true; }
   if (!time && !dayFixed) return null;
   if (time) { const h = +time[1], m = +time[2]; if (h > 23 || m > 59) return null; d.setHours(h, m, 0, 0); } else d.setHours(12, 0, 0, 0);
-  if (!dayFixed && d.getTime() - now > 3600e3) d.setDate(d.getDate() - 1);
+  if (!dayFixed && !/dzi[sś]/.test(t) && d.getTime() - now > 5 * 60e3) d.setDate(d.getDate() - 1);   // sama godzina późniejsza niż teraz = wczoraj (15.12.2026: wcześniej dopiero > 1 h)
   return d.getTime();
 }
