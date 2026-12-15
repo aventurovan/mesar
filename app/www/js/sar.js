@@ -187,9 +187,9 @@ function keepMe() { if (pos.lat != null) { const m = member(me.id); Object.assig
 function logEntry(e) { const x = { ts: now(), ...e }; dlog('dz', { id: x.id, kind: x.kind, text: x.text, code: x.code, sector: x.sector, ack: x.ack, via: x.via }); if (x.late && x.text) x.text += ` · z kolejki, doszło ${new Date(x.late).toTimeString().slice(0, 5)}`; A.log.push(x); sar.emit('log', x); }
 
 /* ---------- akcja ---------- */
-export async function startAction({ name, lat, lon, interval = 60, clearSectors = false, clearTeams = false }) {
+export async function startAction({ name, lat, lon, interval = 60, clearSectors = false, clearTeams = false, no = '' }) {
   const id = Math.floor(Math.random() * 65535) + 1;
-  A.action = { id, name, baseLat: +lat.toFixed(6), baseLon: +lon.toFixed(6), interval, joined: true, startedAt: now() };
+  A.action = { id, name, no, baseLat: +lat.toFixed(6), baseLon: +lon.toFixed(6), interval, joined: true, startedAt: now() };   // no: numer akcji „2026/14” (15.12.2026, tylko u dowódcy)
   if (clearTeams) A.teams.clear();   // 6.12.2026: wybór przy starcie — zespoły z poprzedniej akcji / archiwum
   const planned = clearSectors ? [] : [...A.sectors.values()].filter((s) => s.planned);   // sektory narysowane przed akcją zostają i idą radiem po starcie
   A.log = []; A.gaps = []; A.sectors.clear(); A.members.clear(); A.tasks.clear(); A.clueMeta = {}; A.alarms = []; A.approved.clear(); A.pending.clear(); keepMe();

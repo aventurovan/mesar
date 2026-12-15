@@ -16,7 +16,7 @@ with sync_playwright() as p:
     cmd = b.new_context(viewport={'width': 1194, 'height': 834}).new_page(); cmd.on('pageerror', lambda e: errs.append('cmd ' + str(e)))
     cmd.add_init_script(init(0, "localStorage.setItem('mesar.dtab','\"wywiad\"');"))
     cmd.goto('http://127.0.0.1:8769/index.html'); cmd.wait_for_timeout(500)
-    cmd.wait_for_selector('.chip.ok:has-text("Internet")', timeout=10000)
+    cmd.wait_for_selector('.chip.ok:has-text("Internet"), .lkdots .lk.ok:has-text("Internet")', timeout=10000)
     cmd.fill('#acName', 'Test internet'); cmd.click('#startBtn'); cmd.wait_for_timeout(1500)
     r = b.new_context(viewport={'width': 390, 'height': 844}).new_page(); r.on('pageerror', lambda e: errs.append('r ' + str(e)))
     r.add_init_script(init(2, "localStorage.setItem('mesar.screen','\"start\"');"))

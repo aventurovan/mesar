@@ -939,6 +939,12 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - Test: `app/tests/bsp_test.py` (GL; `BSP_GL=false` — Leaflet); wtyczka: `app/tests/wtyczka_test.py` (lokalny `wrangler dev` + „wtyczka” z Pythona).
 
 
+## Nowy nagłówek (15.12.2026)
+- Laptop (lekki pasek): logo MeSAR, „Akcja 2026/14 · nazwa ✎”, pod nią czas akcji i kropki Radio / Internet (`lkDots`, `cmdLink` w app.js — u dowódcy radio = radio USB i kanał, internet = serwer api.mesar.pl). Zakładki jako przyciski, aktywna na jasnożółtym tle. Kafelki radia i internetu z prawej strony zniknęły (zostają plan, BSP, szum, DEMO); „czas akcji” nie dubluje się w kafelkach stanu.
+- Telefon dowódcy: logo, nad nazwą akcji numer, czas i kropki R / I.
+- Ratownik: w karcie akcji „MeSAR · czas akcji” (numer tylko u dowódcy).
+- Numer akcji: `nextActNo()` — licznik `actNo` {rok, n} w tym laptopie, nadawany przy starcie akcji (`startAction({ no })`).
+
 ## Poprawki po audycie (15.12.2026, raport Gemini „poprawki_po_audycie_mesar_bez_planowania”)
 - **Aktualizacja aplikacji bez przeładowania w akcji:** service worker nie przejmuje strony sam (bez `skipWaiting` przy instalacji). Poza akcją i bez radia nowa wersja wchodzi sama; w akcji albo z podłączonym radiem — pasek „Nowa wersja MeSAR — odśwież po akcji” z przyciskiem (z ostrzeżeniem o zerwaniu radia). Pliki wersji idą od razu z pamięci (bez czekania 4 s na sieć); inne pliki — sieć, bez sieci pamięć. Brakujące moduły (`dialog.js`, `archive.js`, `forest.js`, `tour.js`) dopisane; test `app/tests/sw.test.mjs` pilnuje, że każdy moduł ładowany od `app.js` jest w pamięci offline.
 - **Most internet → radio:** przy zatorze wypadają najpierw najstarsze POZYCJE; SOS, koniec SOS, meldunki (w tym ODNALEZIONO) i potwierdzenia nie wypadają nigdy.

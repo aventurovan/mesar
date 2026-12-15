@@ -96,6 +96,12 @@ Wspólne:
 - Plan: docs/PLANOWANIE.md (z porównaniem SARIA i SAR TRACK z 13.12.2026).
 - **Symulator szkoleniowy** (tryb Ćwiczenie) z zespołami AI, jak najbardziej realistyczny — osobna opcja MeSAR. Plan: docs/SYMULATOR.md. Publiczna gra odrzucona.
 
+## Nagłówek aplikacji (15.12.2026)
+- Makieta: https://claude.ai/artifact/8mKRmdkwr4G73hP7su9L15 — Paweł zaakceptował **wariant A**.
+- Po lewej logo **MeSAR** („SAR” w kolorze akcentu), dalej „Akcja 2026/14 · nazwa akcji”, pod spodem czas akcji i kropki **Radio** / **Internet** (zielona = jest, żółta = słabo / łączy, czerwona = brak). Zamiast „SF6 · kanał”.
+- Zakładki jako przyciski; aktywna: jasnożółte tło, żółty napis (noc). W motywie dziennym jasnożółte tło i ciemny napis.
+- Numer akcji: rok / kolejna akcja w tym roku, liczony w laptopie dowódcy przy „Rozpocznij akcję” (demo bez numeru). Ratownicy numeru nie dostają (nie ma go w ramkach radia) — u nich „MeSAR · czas akcji”.
+
 ## Do zrobienia później
 - **ThinkNode M5 (Elecrow) jako companion SAR**: firmware MeSAR companion (jak dla Wio Tracker L1 Pro) na ThinkNode M5 — Paweł kupuje urządzenie (1.12.2026). Sprawdzić wariant MeshCore dla M5, GPS, przycisk SOS, ekran.
 

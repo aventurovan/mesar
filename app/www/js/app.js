@@ -1497,7 +1497,7 @@ function myTeamLine() {
 function scrMapaR() {
   const act = A.action, sec = A.mySector ? A.sectors.get(A.mySector) : null;
   const head = act
-    ? `<div class="col"><div class="t12 muted">Akcja aktywna · <span data-clock="${act.startedAt}">${fmtClock(Date.now() - act.startedAt)}</span></div><div class="t17">${esc(act.name)}</div></div>`
+    ? `<div class="col"><div class="t12 muted" style="white-space:nowrap">${mLogo(1)} · ${act.no ? esc(act.no) + ' · ' : ''}<span data-clock="${act.startedAt}">${fmtClock(Date.now() - act.startedAt)}</span></div><div class="t17">${esc(act.name)}</div></div>`
     : `<div class="col"><div class="t12 muted">${A.offered ? (A.offered.back ? 'Wyszedłeś z akcji' : 'Nowa akcja od dowódcy') : 'Brak akcji'}</div><div class="t17">${A.offered ? esc(A.offered.name) : 'Menu → dołącz do akcji'}</div></div>`;
   const bat = battPct() ?? pos.bat ?? phoneBatt;
   const net = demo.on ? 'Tryb · <b>DEMO</b>' : S.connected ? `Sieć · <b>${S.self?.sf ? 'SF' + S.self.sf : 'OK'}</b>` : 'Radio · <b>brak</b>';
@@ -2026,6 +2026,7 @@ function hdrChips() {
   const noise = S.connected && C.noise != null ? `<span class="chip">Szum ${noiseTxt()}</span>` : '';
   const dchip = DR.state === 'on' ? `<span class="chip ${activeDrones(30e3).length ? 'ok' : ''}"><span class="d"></span>BSP · ${activeDrones(30e3).length}</span>` : '';
   const inet = netEnabled() ? `<span class="chip ${NS.state === 'on' ? 'ok' : 'warn'}"><span class="d"></span>${NS.state === 'on' ? 'Internet' + (NS.peers ? ' · ' + NS.peers : '') : 'Internet —'}</span>` : '';
+  if (LK() && !PH()) return `${planChip()}${dchip}${noise}${demo.on ? radio : ''}`;   // 15.12.2026: radio i internet są kropkami przy nazwie akcji
   return `${planChip()}${dchip}${noise}${inet}${radio}`;
 }
 const RIC = { cel: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>', hide: '<path d="M14 6l-6 6 6 6"/>', show: '<path d="M10 6l6 6-6 6"/>', sek: '<path d="M4 7l8-3 8 4-2 10-9 2z"/>', trop: '<path d="M4 19c4-1 3-6 7-7s4-6 9-7"/><circle cx="4" cy="19" r="1.5"/><circle cx="20" cy="5" r="1.5"/>', pok: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 14l6-6M9 20 20 9M4 20l3-3"/>', lud: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14c2 0 4 1.5 4 4"/>', log: '<path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/>' };
@@ -2115,7 +2116,7 @@ function bindTools() {
 /* pasek stanu akcji w górnym menu: czas, zachód słońca, pogoda, siły */
 function statusPills() {
   const a = A.action, c = wxPoint(), out = [];
-  if (a) out.push(`czas akcji <b data-clock="${a.startedAt}">${fmtClock(Date.now() - a.startedAt)}</b>`);
+  if (a && !LK()) out.push(`czas akcji <b data-clock="${a.startedAt}">${fmtClock(Date.now() - a.startedAt)}</b>`);
   if (c) { const noon = new Date(); noon.setHours(12, 0, 0, 0); const sun = sunInfo(c.lat, c.lon, noon), raw = sun && sun.set ? sun.set - Date.now() : null, left = raw != null && raw > 12 * 3600e3 && new Date().getHours() >= 12 ? -1 : raw;   // wieczorem obliczenie potrafi wskazać jutrzejszy zachód
     if (left != null) out.push(left > 0 ? `zachód ${hhmm(sun.set)} · za <b class="${left < 3600e3 ? 'warn' : ''}">${fmtClock(left).slice(0, 5)}</b>` : '<b class="warn">po zachodzie</b>'); }
   const st = (lastConditions() || {}).station;
@@ -2206,6 +2207,23 @@ function tlBar() {
     <div class="tlline">${sos.map((e) => `<i style="left:${Math.min(100, ((e.ts - t0) / span) * 100).toFixed(1)}%" title="SOS ${esc(label(e.id))} ${hhmm(e.ts)}"></i>`).join('')}</div><span class="t12 muted">teraz</span>${sos.length ? `<span class="chip bad" style="font-size:12px">${hhmm(sos[sos.length - 1].ts)} SOS ${esc(label(sos[sos.length - 1].id))}</span>` : ''}<button id="tlBtn" aria-label="Schowaj oś czasu" style="background:none;border:0;color:var(--muted);min-width:36px;min-height:36px;font-size:16px">✕</button></div>`;
 }
 const layersBtn = () => `<div style="position:absolute;right:12px;top:12px;z-index:601"><button class="ibtn" data-layers aria-label="Warstwy mapy">${svg(IC.layers)}</button></div>`;
+/* nagłówek (15.12.2026, makieta „nowy nagłówek”, wariant A): logo MeSAR, numer i nazwa akcji, czas akcji, kropki radio / internet */
+function nextActNo() {   // rok / kolejna akcja w tym roku (licznik w tym laptopie)
+  const y = new Date().getFullYear(), c = store.get('actNo', null), n = c && c.y === y ? (c.n || 0) + 1 : 1;
+  store.set('actNo', { y, n }); return `${y}/${n}`;
+}
+const mLogo = (sm) => `<span class="mlogo${sm ? ' sm' : ''}" aria-label="MeSAR">Me<b>SAR</b></span>`;
+function cmdLink() {   // stan łączności dowódcy: radio USB / kanał, serwer internetowy
+  if (demo.on) return { radio: 'ok', net: 'ok' };
+  const radio = !S.connected ? 'bad' : S.channelOk ? 'ok' : 'warn';
+  const net = !netEnabled() ? 'off' : NS.state === 'on' ? 'ok' : NS.state === 'connecting' ? 'warn' : 'bad';
+  return { radio, net };
+}
+function lkDots(short = false) {
+  const L = me.isCmd ? cmdLink() : linkState(), t = { ok: 'jest', warn: 'słabo', bad: 'brak', off: 'wyłączone' };
+  return `<span class="lk ${L.radio}" title="Radio: ${t[L.radio]}"><span class="d"></span>${short ? 'R' : 'Radio'}</span><span class="lk ${L.net}" title="Internet: ${t[L.net]}"><span class="d"></span>${short ? 'I' : 'Internet'}</span>`;
+}
+const actNoTxt = (act) => (act && act.no ? 'Akcja ' + esc(act.no) : 'Akcja');
 function dHeader() {
   const act = A.action;
   const sub = dtab === 'mapa' && act ? `<span data-clock="${act.startedAt}">${fmtClock(Date.now() - act.startedAt)}</span> · ${S.self?.sf ? 'SF' + S.self.sf : 'SF6'} · ${esc(channelCfg().name)} · tryb akcji` : act && dtab !== 'wywiad' ? DSUB[dtab] || '' : DSUB[dtab] || 'brak akcji';
@@ -2214,12 +2232,15 @@ function dHeader() {
   const keys = innerWidth >= 900 && keysOn() ? '<button class="ibtn" id="keysBtn" aria-label="Skróty klawiszowe" title="Skróty klawiszowe (?)" style="font-weight:800;font-size:18px">?</button>' : '';
   const tail = `${pHead() ? `<button class="btn small ${pEdit ? 'acc' : ''}" id="pEditBtn" style="min-height:44px">${pEdit ? 'Gotowe' : LK() && innerWidth < 1700 ? 'Układ' : 'Edytuj układ'}</button>` : ''}${PH() && deskView() ? '<button class="btn small acc" id="phViewBtn" style="min-height:44px">Widok telefonu</button>' : ''}`;
   if (LK()) {   // jedna listwa: nazwa · menu · stan i przyciski
-    return `<div class="dhead lk"><div class="row lkl">${name}${pHead() ? pChips() : `<span class="t12 muted" style="white-space:nowrap">${sub}</span>`}</div>
+    const l2 = act ? `<span data-clock="${act.startedAt}">${fmtClock(Date.now() - act.startedAt)}</span> w akcji ·<span class="lkdots" data-lkdots>${lkDots()}</span>` : `<span>${esc(DSUB[dtab] || 'brak akcji')}</span><span class="lkdots" data-lkdots>${lkDots()}</span>`;
+    const l1 = act ? `<span class="muted">${actNoTxt(act)} ·</span>${name}` : `<span class="muted">Brak akcji</span>`;
+    return `<div class="dhead lk"><div class="row lkl">${mLogo()}<i class="lksep" aria-hidden="true"></i><div class="lkact"><div class="l1">${l1}</div><div class="l2">${l2}</div></div>${pHead() ? pChips() : ''}</div>
       <div class="dtabs">${tabs}</div>
       <div class="row lkr">${pHead() ? '' : statusPills()}<span id="hdrChips" class="row">${hdrChips()}</span>${A.action ? chatBtn() : ''}${themeBtn()}${keys}<button class="ibtn" data-scrwin="mapa" title="Ekran sztabu — otwórz w drugim oknie (na telewizor)" aria-label="Ekran sztabu">${svg('<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>')}</button>${tail}<button class="ibtn" data-go="ustawienia" aria-label="Ustawienia" title="Ustawienia">${svg(IC.gear)}</button><button class="btn acc small" id="apelBtn">Apel</button></div></div>
       <div id="alarmBar">${alarmBar()}</div>`;
   }
-  return `<div class="dhead"><div class="row" style="gap:14px;min-width:0"><h1>${act ? `<button class="actname" id="actRename" title="Zmień nazwę akcji" aria-label="Zmień nazwę akcji: ${esc(act.name)}">${esc(act.name)} <span aria-hidden="true">✎</span></button>` : '[Nazwa akcji]'}</h1><span class="t13 muted" style="white-space:nowrap">${sub}</span>${pHead() ? pChips() : ''}</div>
+  const phl1 = act ? `${act.no ? esc(act.no) + ' · ' : ''}<span data-clock="${act.startedAt}">${fmtClock(Date.now() - act.startedAt)}</span> ·` : 'brak akcji ·';
+  return `<div class="dhead"><div class="row hl" style="gap:14px;min-width:0">${mLogo()}<div class="lkact ph"><div class="l1 t12 muted">${phl1}<span class="lkdots" data-lkdots data-short="1">${lkDots(true)}</span></div><h1>${act ? `<button class="actname" id="actRename" title="Zmień nazwę akcji" aria-label="Zmień nazwę akcji: ${esc(act.name)}">${esc(act.name)} <span aria-hidden="true">✎</span></button>` : '[Nazwa akcji]'}</h1></div>${act && dtab === 'mapa' ? '' : `<span class="t13 muted dsub" style="white-space:nowrap">${sub}</span>`}${pHead() ? pChips() : ''}</div>
     <div class="row"><span id="hdrChips" class="row">${hdrChips()}</span>${A.action ? chatBtn() : ''}${themeBtn()}${innerWidth >= 900 && keysOn() ? '<button class="ibtn" id="keysBtn" aria-label="Skróty klawiszowe" title="Skróty klawiszowe (?)" style="font-weight:800;font-size:18px">?</button>' : ''}${innerWidth >= 900 ? '<button class="btn small" data-scrwin="mapa" style="min-height:44px" title="Otwórz ekran sztabu w drugim oknie (na telewizor)">Ekran sztabu</button>' : ''}${pHead() ? `<button class="btn small ${pEdit ? 'acc' : ''}" id="pEditBtn" style="min-height:44px">${pEdit ? 'Gotowe' : 'Edytuj układ'}</button>` : ''}${PH() && deskView() ? '<button class="btn small acc" id="phViewBtn" style="min-height:44px">Widok telefonu</button>' : ''}<button class="ibtn" data-go="ustawienia" aria-label="Ustawienia">${svg(IC.gear)}</button><button class="ibtn phonly" id="phMoreBtn" aria-label="Więcej: czat, ustawienia" style="font-weight:800;font-size:20px">⋯</button><button class="btn acc small" id="apelBtn" style="min-height:44px;min-width:80px">Apel</button></div></div>
     <div class="dtabs">${DTABS.map(([k, n]) => `<button data-go="${k}" class="${dtab === k || (k === '@mapa' && MAPTABS.includes(dtab)) ? 'on' : ''}">${n}${k === 'dziennik' ? ` <span class="badge ${logUnacked() ? '' : 'hidden'}" data-railb="dziennik">${logUnacked()}</span>` : ''}</button>`).join('')}${statusPills()}</div>
     <div id="alarmBar">${alarmBar()}</div>`;
@@ -6019,6 +6040,7 @@ app.addEventListener('change', (ev) => { const i = ev.target; if (i && i.dataset
 sar.on('change', () => render());
 setInterval(() => { // zegar akcji i licznik SOS co sekundę, bez przebudowy ekranu
   document.querySelectorAll('[data-clock]').forEach((e) => { e.textContent = fmtClock(Date.now() - +e.dataset.clock); });
+  document.querySelectorAll('[data-lkdots]').forEach((e) => { const h = lkDots(!!e.dataset.short); if (e.innerHTML !== h) e.innerHTML = h; });
   const n = document.querySelector('[data-sosnext]'); if (n && A.mySos?.nextAt) n.textContent = 'za ' + Math.max(0, Math.round((A.mySos.nextAt - Date.now()) / 1000)) + ' s';
 }, 1000);
 
@@ -6237,7 +6259,7 @@ function bind() {
     const c = wyw.lkp || car || { lat: unitBase().lat, lon: unitBase().lon };
     const name = $('acName').value.trim() || 'Akcja';
     wyw.nazwa = name; store.set('wywiad', wyw);
-    await startAction({ name, ...c, interval: +$('acIv').value, clearSectors: $('acClrSec') ? $('acClrSec').checked : false, clearTeams: $('acClrTeam') ? $('acClrTeam').checked : false });
+    await startAction({ name, no: nextActNo(), ...c, interval: +$('acIv').value, clearSectors: $('acClrSec') ? $('acClrSec').checked : false, clearTeams: $('acClrTeam') ? $('acClrTeam').checked : false });
     go('mapa');
   });
   if ($('connBtn')) $('connBtn').onclick = () => act(async () => { if (ble.native) { scanList = []; await startScan(); render(true); } else await connect(); });
