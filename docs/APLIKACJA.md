@@ -958,3 +958,6 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 ## Czarny ekran 15.12.2026 — przyczyna i zabezpieczenia
 - Przyczyna: w wywiadzie była sama godzina „22:00”, a było 21:13. Godzina wypadła w przyszłości, model ruchu zwrócił null i panel Plan (zapamiętana zakładka) rzucił wyjątek w `render()`. Cała strona została pusta.
 - Poprawki: panel Plan pokazuje „Godzina ostatniego widzenia jest w przyszłości — popraw ją w wywiadzie”; `parseKiedy` — sama godzina późniejsza niż teraz o > 5 min znaczy wczoraj (wcześniej > 1 h; z „dziś” zostaje dziś); `render()` łapie błąd ekranu i pokazuje kartę „Ten ekran się nie otworzył” z przyciskami „Wróć do mapy” / „Wywiad”; `index.html` — gdy czeka nowa wersja, a ekran jest pusty, nowa wersja wchodzi po 4 s sama (stara mogła mieć błąd).
+
+## Kalendarz „Kiedy widziany” (15.12.2026)
+- Wywiad: obok pola tekstowego „Kiedy widziany” wybór daty i godziny z kalendarza (co 5 min, najpóźniej teraz). Wybór wpisuje do pola „15.12.2026 13:30”; w akcji wpis w dzienniku. Pole tekstowe działa jak dotąd („wczoraj 14:00”, „3 h temu”).

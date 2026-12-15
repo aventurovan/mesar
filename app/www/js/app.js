@@ -2334,6 +2334,8 @@ async function planSetSrc(k) {
   toast(`Źródło planu: ${PSRC[k]}${k === 'zapas' ? ` — teraz liczy ${PSRC[e.src]}` : ''}`, 3500); render(true);
 }
 const kmTxt = (m) => (m / 1000).toLocaleString('pl-PL', { maximumFractionDigits: m < 1000 ? 2 : 1 }) + ' km';
+/* kalendarz „Kiedy widziany” (15.12.2026): wartość datetime-local w czasie lokalnym; wybór wpisuje „15.12.2026 13:30” do pola tekstowego */
+const calVal = (ts) => { if (!ts) return ''; const d = new Date(ts), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
 const wf = (k, lbl, ph) => `<div class="field"><label for="w_${k}">${lbl}</label><input id="w_${k}" data-w="${k}" value="${esc(wyw[k] || '')}" placeholder="${ph}"></div>`;
 function scrWywiad() {
   const obsada = teamList().map((t) => `<b>${esc(t.name)}</b> · ${esc(TEAM_TYPE[t.kind] || '')}${t.unit ? ' · ' + esc(t.unit) : ''}: ${(t.ids || []).map((i) => esc(label(i)) + (i === t.nav ? ' ★' : '')).join(', ')}${t.extra ? `${(t.ids || []).length ? ' + ' : ''}${t.extra} os. bez radia` : ''}`).join('<br>') || 'Brak zespołów — dodaj w zakładce Zespoły';
@@ -2364,7 +2366,7 @@ function scrWywiad() {
       <div class="field"><label for="w_own">Własne promienie, km (25/50/75/95%) — puste = z profilu</label><input id="w_own" data-w="own" value="${esc(wyw.own || '')}" placeholder="np. 0,3 / 0,8 / 1,9 / 8,3" ${planEff().src === 'saria' ? 'disabled' : ''}></div>
       ${wyw.own && !parseOwn(wyw.own) ? '<div class="t12 warn">Wpisz 4 rosnące liczby, np. 0,3 / 0,8 / 1,9 / 8,3</div>' : ''}
       ${(() => { const ri = myRingInfo(); return `<div class="t12 muted" id="ringSrc" title="Odległość w linii prostej od miejsca ostatniego widzenia, w której odnaleziono 25/50/75/95% osób z tej grupy. Grampian: dane z płcią i środkiem transportu (demencja, depresja); ISRID (Koester): pozostałe kategorie, z terenem. Wartości orientacyjne — kręgi nie zastępują rozpoznania terenu.">Kręgi: <b>${esc(ri.src)}</b> — odległość, w której odnaleziono 25/50/75/95% osób z grupy, orientacyjnie.</div>${ri.note ? `<div class="t12 warn">${esc(ri.note)}</div>` : ''}`; })()}
-      <div class="row">${wf('kiedy', 'Kiedy widziany', 'dziś 08:30, wczoraj 14:00, 14.12 9:30').replace('class="field"', 'class="field grow"')}${wf('ktoWidzial', 'Kto widział', 'sąsiadka').replace('class="field"', 'class="field grow"')}</div>
+      <div class="row">${wf('kiedy', 'Kiedy widziany', 'dziś 08:30, wczoraj 14:00, 14.12 9:30').replace('class="field"', 'class="field grow"')}<div class="field" style="width:240px"><label for="kiedyCal">albo z kalendarza</label><input type="datetime-local" id="kiedyCal" value="${calVal(lkpTime())}" max="${calVal(Date.now())}" step="300"></div>${wf('ktoWidzial', 'Kto widział', 'sąsiadka').replace('class="field"', 'class="field grow"')}</div>
       ${wyw.kiedy ? `<div class="t12 ${lkpTime() ? 'muted' : 'warn'}" id="kiedyHint">${lkpTime() ? `Liczę od: <b>${new Date(lkpTime()).toLocaleString('pl-PL', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}</b> — ${shortAgo(Date.now() - lkpTime())} temu` : 'Nie rozumiem czasu — wpisz np. „wczoraj 14:00” albo „14.12 9:30”'}</div>` : ''}
       ${wf('kierunek', 'Kierunek / cel wyjścia', 'do lasu na grzyby')}
     </div>
@@ -6242,6 +6244,7 @@ function bind() {
   app.querySelectorAll('[data-gps]').forEach((b) => (b.onclick = () => { setGpsMode(b.dataset.gps); render(true); }));
   app.querySelectorAll('[data-prof]').forEach((b) => (b.onclick = () => { wyw.profile = b.dataset.prof; store.set('wywiad', wyw); drawLkp.fit = false; render(true); }));
   app.querySelectorAll('[data-w]').forEach((i) => (i.oninput = () => { wyw[i.dataset.w] = i.value; store.set('wywiad', wyw); }));
+  const kc = $('kiedyCal'); if (kc) kc.onchange = () => { const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(kc.value); if (!m) return; wyw.kiedy = `${m[3]}.${m[2]}.${m[1]} ${m[4]}:${m[5]}`; store.set('wywiad', wyw); if (A.action) addLog({ id: 0, kind: 'plan', text: `Ostatnio widziany: ${wyw.kiedy}` }); render(true); };
   if ($('teamAdd')) $('teamAdd').onclick = () => teamSheet(null);
   app.querySelectorAll('[data-tedit]').forEach((b) => (b.onclick = () => teamSheet(+b.dataset.tedit)));
   if ($('locNew')) $('locNew').onclick = () => act(async () => { const n = await askPrompt('Imię osoby (do opisu na mapie):', ''); if (n === null) return; const tl = await askPrompt('Numer telefonu sztabu na SMS awaryjny z pozycją (gdy osoba straci internet) — możesz zostawić puste:', store.get('locTel', '') || ''); if (tl === null) return; store.set('locTel', tl.trim()); const l = await newLocator(n.trim() || 'Osoba', tl.trim()); render(true); locSheet(l.lid); });
