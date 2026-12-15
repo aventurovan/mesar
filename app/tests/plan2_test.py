@@ -44,7 +44,7 @@ with sync_playwright() as p:
     assert c.evaluate("localStorage.getItem('mesar.planSrc')") in (None, '"mesar"')
     c.evaluate("[...document.querySelectorAll('[data-go]')].find(x => x.dataset.go === '@mapa' && x.offsetParent)?.click()"); c.wait_for_timeout(1200)
     c.evaluate("document.querySelector('#drCam button')?.click()")
-    c.click('.rail [data-go="plan"]'); c.wait_for_selector('#plTheo', timeout=8000)
+    c.click('.rail [data-go="plan"]'); c.wait_for_timeout(800); c.click('[data-plstep="2"]'); c.wait_for_selector('#plTheo', timeout=8000)
     assert 'Plan: MeSAR' in c.inner_text('#hdrChips')
     c.click('#plTheo')
     for _ in range(60):
@@ -59,7 +59,7 @@ with sync_playwright() as p:
     c.click('#plMarks'); c.wait_for_selector('text=Cieki', timeout=30000); c.wait_for_timeout(500)
     mk = c.inner_text('#plside'); assert 'Drogi, ścieżki' in mk
     c.screenshot(path=f'{OUT}/plan2_obszar.png')
-    c.click('[data-plbase="teo"]'); c.click('#plPropose')
+    c.click('[data-plstep="4"]'); c.wait_for_timeout(400); c.click('[data-plbase="teo"]'); c.click('#plPropose')
     c.wait_for_selector('#splitMake', timeout=60000); c.wait_for_timeout(800)
     lst = c.inner_text('.dcol.r') if c.query_selector('.dcol.r') else c.inner_text('body')
     assert 'rdzeń statystyczny' in lst, lst[:900]
@@ -103,7 +103,7 @@ with sync_playwright() as p:
     assert any('POD 72%' in t for t in logs) and any('POA zatwierdzone (ręcznie' in t for t in logs), logs[-4:]
     # ---------- P5: rekomendacja i eksport ----------
     c.evaluate("import('./js/sar.js').then(m => m.saveTeam({ no: 9, name: 'Pies P1', kind: 1, ids: [], extra: 2 }, false))")
-    c.click('.rail [data-go="mapa"]'); c.wait_for_timeout(500); c.click('.rail [data-go="plan"]'); c.wait_for_timeout(1200); side = c.inner_text('#plside')
+    c.click('.dtabs [data-go="@mapa"]'); c.wait_for_timeout(500); c.click('.rail [data-go="plan"]'); c.wait_for_timeout(1200); side = c.inner_text('#plside')
     if 'następny ruch' in side.lower():
         c.screenshot(path=f'{OUT}/plan5_ruch.png')
         c.click('[data-recgo]'); c.wait_for_timeout(1200)

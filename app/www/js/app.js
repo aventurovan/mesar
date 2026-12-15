@@ -413,7 +413,7 @@ function holdButton(el, ms, fn) {
 const TABS_R = [['mapa', 'Mapa', IC.map], ['meldunki', 'Meldunki', IC.msg], ['wiad', 'Wiadomości', IC.inbox], ['punkt', 'Punkty', IC.pin], ['start', 'Menu', IC.menu]];
 /* jedna mapa: Ludzie, Sektory, Tropy, Pokrycie i Dziennik to tryby tej samej strony (listwa z lewej), nie osobne zakładki */
 const MAPTABS = ['plan', 'mapa', 'sektory', 'znaleziska', 'pokrycie', 'cele', 'bsp', 'teren', 'pogoda'];
-const DTABS = [['pulpit', 'Pulpit'], ['akcje', 'Akcje'], ['wywiad', 'Wywiad'], ['@mapa', 'Mapa'], ['dziennik', 'Dziennik'], ['zespoly', 'Zespoły'], ['zadania', 'Zadania'], ['lacznosc', 'Łączność'], ['warunki', 'Warunki']];
+const DTABS = [['pulpit', 'Pulpit'], ['akcje', 'Akcje'], ['wywiad', 'Wywiad'], ['plan', 'Plan'], ['@mapa', 'Mapa'], ['dziennik', 'Dziennik'], ['zespoly', 'Zespoły'], ['zadania', 'Zadania'], ['lacznosc', 'Łączność'], ['warunki', 'Warunki']];
 /** współrzędne w formacie wybranym w Ustawieniach (DD / DMS / UTM / MGRS) */
 const ll = (lat, lon) => fmtLL(lat, lon, store.get('coordFmt', 'dd'));
 /* inspektor punktu: wybrany format + drugi układ (WGS 84 dla aplikacji, PUWG 1992 dla Policji, PSP, GOPR) */
@@ -485,7 +485,7 @@ async function addrSearch(q, c) {
 }
 const addrList = (list, key) => list.map((x, i) => `<button class="lkpitem" data-${key}="${i}"><b>${esc(x.label)}</b><br><span class="t12 muted">${esc(x.sub || '')}${x.d != null ? ' · ' + distTxt(x.d) : ''}</span></button>`).join('')
   + `<div class="t12 muted" style="padding:4px 10px">${[list.some((x) => x.src === 'PRG') && 'Adresy: PRG (GUGiK)', list.some((x) => x.src !== 'PRG') && 'Nazwy: © OpenStreetMap'].filter(Boolean).join(' · ')}</div>`;
-function go(s) { dlog('nav', { to: s, from: me.isCmd ? dtab : screen }); if (s === '@mapa') { const mm = store.get('mapMode', 'mapa'); s = MAPTABS.includes(dtab) || !MAPTABS.includes(mm) ? 'mapa' : mm; } if (me.isCmd && MAPTABS.includes(s)) store.set('mapMode', s); if (RP.on && s !== 'mapa') rpClose(); celFit = false; lkpFull = false; linePts = null; areaPts = null; splitPrev = null; TR.pick = ''; measPts = null; celAdd = false; presetMenu = false; if (layerDraw && $('sheet')) { $('sheet').remove(); layerDraw = null; } document.body.classList.remove('lyopen'); if (me.isCmd) { dtab = s; store.set('dtab', s); } else { screen = s; store.set('screen', s); } if (!(me.isCmd && map && MAPTABS.includes(render.key) && MAPTABS.includes(s))) destroyMap(); else { fitClues.k = clueSel; celFit = true; } render(true); }
+function go(s) { dlog('nav', { to: s, from: me.isCmd ? dtab : screen }); if (s === '@mapa') { const mm = store.get('mapMode', 'mapa'); s = MAPTABS.includes(dtab) || !MAPTABS.includes(mm) || mm === 'plan' ? 'mapa' : mm; } if (me.isCmd && MAPTABS.includes(s) && s !== 'plan') store.set('mapMode', s); if (RP.on && s !== 'mapa') rpClose(); celFit = false; lkpFull = false; linePts = null; areaPts = null; splitPrev = null; TR.pick = ''; measPts = null; celAdd = false; presetMenu = false; if (layerDraw && $('sheet')) { $('sheet').remove(); layerDraw = null; } document.body.classList.remove('lyopen'); if (me.isCmd) { dtab = s; store.set('dtab', s); } else { screen = s; store.set('screen', s); } if (!(me.isCmd && map && MAPTABS.includes(render.key) && MAPTABS.includes(s))) destroyMap(); else { fitClues.k = clueSel; celFit = true; } render(true); }
 function renderTabs() {
   // pasek dolny tylko na mapie ratownika (podstrony mają przycisk „wstecz”, jak na makiecie)
   if (ZC()) {   // dowódca na telefonie: pasek dolny jak u zastępcy
@@ -2229,7 +2229,7 @@ function dHeader() {
   const act = A.action;
   const sub = dtab === 'mapa' && act ? `<span data-clock="${act.startedAt}">${fmtClock(Date.now() - act.startedAt)}</span> · ${S.self?.sf ? 'SF' + S.self.sf : 'SF6'} · ${esc(channelCfg().name)} · tryb akcji` : act && dtab !== 'wywiad' ? DSUB[dtab] || '' : DSUB[dtab] || 'brak akcji';
   const name = `<h1>${act ? `<button class="actname" id="actRename" title="Zmień nazwę akcji" aria-label="Zmień nazwę akcji: ${esc(act.name)}">${esc(act.name)} <span aria-hidden="true">✎</span></button>` : '[Nazwa akcji]'}</h1>`;
-  const tabs = DTABS.map(([k, n]) => `<button data-go="${k}" class="${dtab === k || (k === '@mapa' && MAPTABS.includes(dtab)) ? 'on' : ''}">${n}${k === 'dziennik' ? ` <span class="badge ${logUnacked() ? '' : 'hidden'}" data-railb="dziennik">${logUnacked()}</span>` : ''}</button>`).join('');
+  const tabs = DTABS.map(([k, n]) => `<button data-go="${k}" class="${dtab === k || (k === '@mapa' && MAPTABS.includes(dtab) && dtab !== 'plan') ? 'on' : ''}">${n}${k === 'dziennik' ? ` <span class="badge ${logUnacked() ? '' : 'hidden'}" data-railb="dziennik">${logUnacked()}</span>` : ''}</button>`).join('');
   const keys = innerWidth >= 900 && keysOn() ? '<button class="ibtn" id="keysBtn" aria-label="Skróty klawiszowe" title="Skróty klawiszowe (?)" style="font-weight:800;font-size:18px">?</button>' : '';
   const tail = `${pHead() ? `<button class="btn small ${pEdit ? 'acc' : ''}" id="pEditBtn" style="min-height:44px">${pEdit ? 'Gotowe' : LK() && innerWidth < 1700 ? 'Układ' : 'Edytuj układ'}</button>` : ''}${PH() && deskView() ? '<button class="btn small acc" id="phViewBtn" style="min-height:44px">Widok telefonu</button>' : ''}`;
   if (LK()) {   // jedna listwa: nazwa · menu · stan i przyciski
@@ -2243,7 +2243,7 @@ function dHeader() {
   const phl1 = act ? `${act.no ? esc(act.no) + ' · ' : ''}<span data-clock="${act.startedAt}">${fmtClock(Date.now() - act.startedAt)}</span> ·` : 'brak akcji ·';
   return `<div class="dhead"><div class="row hl" style="gap:14px;min-width:0">${mLogo()}<div class="lkact ph"><div class="l1 t12 muted">${phl1}<span class="lkdots" data-lkdots data-short="1">${lkDots(true)}</span></div><h1>${act ? `<button class="actname" id="actRename" title="Zmień nazwę akcji" aria-label="Zmień nazwę akcji: ${esc(act.name)}">${esc(act.name)} <span aria-hidden="true">✎</span></button>` : '[Nazwa akcji]'}</h1></div>${act && dtab === 'mapa' ? '' : `<span class="t13 muted dsub" style="white-space:nowrap">${sub}</span>`}${pHead() ? pChips() : ''}</div>
     <div class="row"><span id="hdrChips" class="row">${hdrChips()}</span>${A.action ? chatBtn() : ''}${themeBtn()}${innerWidth >= 900 && keysOn() ? '<button class="ibtn" id="keysBtn" aria-label="Skróty klawiszowe" title="Skróty klawiszowe (?)" style="font-weight:800;font-size:18px">?</button>' : ''}${innerWidth >= 900 ? '<button class="btn small" data-scrwin="mapa" style="min-height:44px" title="Otwórz ekran sztabu w drugim oknie (na telewizor)">Ekran sztabu</button>' : ''}${pHead() ? `<button class="btn small ${pEdit ? 'acc' : ''}" id="pEditBtn" style="min-height:44px">${pEdit ? 'Gotowe' : 'Edytuj układ'}</button>` : ''}${PH() && deskView() ? '<button class="btn small acc" id="phViewBtn" style="min-height:44px">Widok telefonu</button>' : ''}<button class="ibtn" data-go="ustawienia" aria-label="Ustawienia">${svg(IC.gear)}</button><button class="ibtn phonly" id="phMoreBtn" aria-label="Więcej: czat, ustawienia" style="font-weight:800;font-size:20px">⋯</button><button class="btn acc small" id="apelBtn" style="min-height:44px;min-width:80px">Apel</button></div></div>
-    <div class="dtabs">${DTABS.map(([k, n]) => `<button data-go="${k}" class="${dtab === k || (k === '@mapa' && MAPTABS.includes(dtab)) ? 'on' : ''}">${n}${k === 'dziennik' ? ` <span class="badge ${logUnacked() ? '' : 'hidden'}" data-railb="dziennik">${logUnacked()}</span>` : ''}</button>`).join('')}${statusPills()}</div>
+    <div class="dtabs">${DTABS.map(([k, n]) => `<button data-go="${k}" class="${dtab === k || (k === '@mapa' && MAPTABS.includes(dtab) && dtab !== 'plan') ? 'on' : ''}">${n}${k === 'dziennik' ? ` <span class="badge ${logUnacked() ? '' : 'hidden'}" data-railb="dziennik">${logUnacked()}</span>` : ''}</button>`).join('')}${statusPills()}</div>
     <div id="alarmBar">${alarmBar()}</div>`;
 }
 /* pasek alarmów kontroli czasu: brak kontaktu z ratownikiem, spóźniony powrót */
@@ -4112,11 +4112,11 @@ function wedMixSheet() {
 }
 const wedRun = () => act(async () => { try { await wedCalc(); } catch (e) { PW.busy = ''; PW.err = e.message; } finally { updateMap(); planUi(); } });
 function bindWed(el) {
-  const g = el.querySelector('#wedGo'); if (g) g.onclick = wedRun;
+  const g = el.querySelector('#wedGo'); if (g) g.onclick = () => { PU.step = 3; wedRun(); };
   const m = el.querySelector('#wedMix'); if (m) m.onclick = wedMixSheet;
   el.querySelectorAll('[data-wedok]').forEach((b) => (b.onclick = () => act(async () => {
     const W = wedPoa(); if (!W) return toast('Brak sektorów', 2500);
-    if (b.dataset.wedok === 'w') poaApprove(W, 'model wędrówki');
+    PU.step = 5; if (b.dataset.wedok === 'w') poaApprove(W, 'model wędrówki');
     else { let M = psGet().model; if (!M) M = poaCalcModel(); poaApprove(blend(M, W), 'średnia modelu i wędrówki'); }
     updateMap(); planUi();
   })));
@@ -4379,6 +4379,44 @@ function planChip() {
   return `<button class="chip ${(e.fallback && !off) || e.stale ? 'warn' : ''}" data-go="plan" title="Źródło planu: ${PSRC[planSrc()]} — kliknij, żeby otworzyć panel Plan">${txt}</button>`;
 }
 const planSrcHtml = () => `<div class="segm" role="group" aria-label="Źródło planu">${PLAN_SRC.map(([k, n]) => `<button class="${planSrc() === k ? 'on' : ''}" data-plansrc="${k}" aria-pressed="${planSrc() === k}">${n}</button>`).join('')}</div>`;
+/* kroki planowania (wariant B): stan każdego kroku, rozwinięty jest wybrany albo pierwszy niezrobiony */
+function planSteps() {
+  const t = lkpTime(), th = PT.theo && wyw.lkp && Math.abs(PT.theo.lkp.lat - wyw.lkp.lat) < 1e-6, secs = planSecs(), F = psGet().final, w = wedOk() ? PW.res : null;
+  const sx = { M: 'M', K: 'K' }[wyw.plec] || '';
+  return [
+    { t: 'Wywiad', done: !!(wyw.lkp && t), sub: wyw.lkp && t ? `${catLabel(wyw.profile)}${sx ? ' · ' + sx : ''}${wyw.wiek ? ' ' + esc(wyw.wiek) : ''} · PLS ${hhmm(t)}` : !wyw.lkp ? 'brak ostatniego znanego miejsca' : 'brak godziny ostatniego widzenia' },
+    { t: 'Obszar', done: !!(wyw.lkp && t), sub: th ? `teoretyczny ${PT.theo.reachKm.toFixed(1).replace('.', ',')} km${PT.marks ? ' · wyznaczniki' : ''}` : 'kręgi ze statystyki · obszar teoretyczny' },
+    { t: 'Model wędrówki', done: !!w, sub: w ? `${w.n} osób · ${w.hs.length} skupiska · policzono ${hhmm(w.at)}` : 'wirtualne osoby na prawdziwym terenie' },
+    { t: 'Sektory', done: secs.length > 0, sub: secs.length ? `${secs.length} sektorów` : 'propozycja z wędrówki albo rysowanie' },
+    { t: 'POA', done: !!F, sub: F ? `zatwierdzone: ${esc(psGet().src || '')}` : 'prawdopodobieństwo w sektorach' },
+    { t: 'Zadania', done: secs.some((x) => x.team), sub: 'rekomendacje i przydział zespołów' },
+  ];
+}
+const planOpenStep = () => { if (PU.step != null && PU.step !== 0) return PU.step; const st = planSteps(); const i = st.findIndex((x) => !x.done); return i < 0 ? 6 : i + 1; };
+function planHtml() {
+  const e = planEff(), sar = e.src === 'saria';
+  const all = planSideHtml(), cut = (s, a, b) => { const i = s.indexOf(a); if (i < 0) return ''; const j = b ? s.indexOf(b, i + a.length) : -1; return j < 0 ? s.slice(i) : s.slice(i, j); };
+  const src = cut(all, '<div class="card pl1" id="plCardSrc">', '<div class="card pl1" id="wedCard"') || cut(all, '<div class="card pl1" id="plCardSrc">', '<div class="card pl1" id="plCardProf">');
+  const prof = cut(all, '<div class="card pl1" id="plCardProf">', '<div class="card pl1" id="plCardArea">'), area = cut(all, '<div class="card pl1" id="plCardArea">', '<div class="card pl1" id="plCardTheo">') || cut(all, '<div class="card pl1" id="plCardArea">', null);
+  const p2 = planP2Html(sar), ip = p2.indexOf('<div class="card pl1" id="plCardProp">'), theo = ip < 0 ? p2 : p2.slice(0, ip), prop = ip < 0 ? '' : p2.slice(ip);
+  const res = `${!sar ? planP3Html(sar) : planP3Html(sar)}${!sar ? fieldDataHtml() : ''}${!A.action && !sar ? '<button class="btn small" id="plDemo">Jak planować? Demo krok po kroku</button>' : ''}`;
+  if (sar) return { steps: `<div class="sec">Plan poszukiwań</div>${src}${prof}${area}<div class="t13 muted">Plan liczy SARIA — kroki MeSAR (obszar teoretyczny, wędrówka, propozycja sektorów, POA) są wyłączone.</div>`, res };
+  const st = planSteps(), open = planOpenStep(), nDone = st.filter((x) => x.done).length;
+  const secs = planSecs(), P = wedOk() && secs.length ? wedPoa() : null;
+  const body = {
+    1: prof,
+    2: `${area}${theo}`,
+    3: wedCardHtml(),
+    4: `${prop}<div class="row" style="gap:6px"><button class="btn small" data-go="sektory">Rysuj sektory ręcznie</button></div>`,
+    5: `<div class="t13 muted">Wybierz źródło POA w tabeli po prawej (Wędrówka, Model, Konsensus, Ręcznie) i zatwierdź.</div>${P ? '<div class="row" style="gap:6px"><button class="btn small acc" data-wedok="w">Użyj wędrówki jako POA</button><button class="btn small" data-wedok="s">Średnia z modelem</button></div>' : secs.length ? '' : '<div class="t13 warn">Najpierw sektory (krok 4).</div>'}`,
+    6: `<div class="t13 muted">„Następny ruch” po prawej podpowiada, który zespół do którego sektora. Zadania wysyłasz w zakładce Zadania.</div><button class="btn small" data-go="zadania">Zadania →</button>`,
+  };
+  const mk = (x, i) => x.done ? '<span class="plmk ok" aria-label="zrobione">✓</span>' : `<span class="plmk ${i + 1 === open ? 'now' : ''}">${i + 1}</span>`;
+  const steps = `<div class="row between"><b class="t12 caps">Kroki planowania</b><span class="t12 muted">${nDone} z 6 gotowe</span></div>
+    ${st.map((x, i) => `<div class="plstep ${i + 1 === open ? 'open' : ''} ${x.done ? 'done' : ''}"><button class="plsh" data-plstep="${i + 1}" aria-expanded="${i + 1 === open}">${mk(x, i)}<span class="col" style="gap:0;min-width:0;flex:1;text-align:left"><b>${x.t}</b><span class="t12 muted">${x.sub}</span></span><span class="t12 muted">${i + 1 === open ? 'zwiń' : x.done ? 'zmień' : 'otwórz'}</span></button>${i + 1 === open ? `<div class="plsb">${body[i + 1]}</div>` : ''}</div>`).join('')}
+    <div class="plsrc">${src}</div>`;
+  return { steps, res };
+}
 function planSideHtml() {
   const e = planEff(), sar = e.src === 'saria', u = planUrg(), sug = suggestCat(wyw), info = planInfo();
   const zones = zonesOf(curPlan()), t = lkpTime(), ago = t ? Date.now() - t : null;
@@ -4412,7 +4450,9 @@ function planSideHtml() {
 function planUi() {
   const el = $('plside'); if (!el) return;
   if (el.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;   // nie przerywaj pisania
-  el.innerHTML = planSideHtml();
+  const h = planHtml(), st = $('plsteps'), rs = $('plres'), y1 = st ? st.scrollTop : 0, y2 = rs ? rs.scrollTop : 0;
+  if (st) { st.innerHTML = h.steps; st.scrollTop = y1; } if (rs) { rs.innerHTML = h.res; rs.scrollTop = y2; }
+  el.querySelectorAll('[data-plstep]').forEach((b) => (b.onclick = () => { const n = +b.dataset.plstep; PU.step = planOpenStep() === n ? -1 : n; planUi(); }));
   el.querySelectorAll('[data-plansrc]').forEach((b) => (b.onclick = () => act(() => planSetSrc(b.dataset.plansrc))));
   el.querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => go(b.dataset.go)));
   el.querySelectorAll('[data-plcat]').forEach((b) => (b.onclick = () => { wyw.profile = b.dataset.plcat; store.set('wywiad', wyw); if (A.action) addLog({ id: 0, kind: 'plan', text: `Kategoria zachowania: ${catLabel(wyw.profile)} (z wywiadu)` }); updateMap(); planUi(); }));
@@ -4422,21 +4462,22 @@ function planUi() {
   const r = el.querySelector('#plRings'); if (r) r.onclick = () => { store.set('ringsOn', !store.get('ringsOn', true)); updateMap(); planUi(); const b = document.querySelector('[data-mt="mapa:ringsBtn"], #ringsBtn'); if (b) b.classList.toggle('on', store.get('ringsOn', true)); };
   const f = el.querySelector('#plFit'); if (f) f.onclick = () => { const z = zonesOf(curPlan()); if (map && wyw.lkp) map.fitBounds(L.latLng(wyw.lkp.lat, wyw.lkp.lon).toBounds(((z[2] || z[z.length - 1] || {}).radius_m || 1000) * 2), { padding: [20, 20] }); };
   const run = (f) => act(async () => { try { await f(); } catch (e) { PT.busy = ''; PT.err = e.message; } finally { updateMap(); planUi(); } });
-  const th = el.querySelector('#plTheo'); if (th) th.onclick = () => run(planTheoCalc);
+  const th = el.querySelector('#plTheo'); if (th) th.onclick = () => { PU.step = 2; run(planTheoCalc); };
   const to = el.querySelector('#plTheoOn'); if (to) to.onclick = () => { store.set('planTheoOn', !planTheoOn()); updateMap(); planUi(); };
-  const mk = el.querySelector('#plMarks'); if (mk) mk.onclick = () => run(planMarks);
+  const mk = el.querySelector('#plMarks'); if (mk) mk.onclick = () => { PU.step = 2; run(planMarks); };
   const mo = el.querySelector('#plMarksOn'); if (mo) mo.onclick = () => { PT.marks.show = !PT.marks.show; updateMap(); planUi(); };
   el.querySelectorAll('[data-plbase]').forEach((b) => (b.onclick = () => { PT.base = b.dataset.plbase; store.set('planBase', PT.base); planUi(); updateMap(); }));
   const pdm = el.querySelector('#plDemo'); if (pdm) pdm.onclick = () => act(startPlanDemoUI);
   bindP3(el); bindWed(el); bindFieldData(el);
   const ud = el.querySelector('.urgd'); if (ud) ud.ontoggle = () => { PU.urgOpen = ud.open; };
-  const pp = el.querySelector('#plPropose'); if (pp) pp.onclick = () => act(async () => { try { PT.err = ''; await planPropose(); } catch (e) { PT.err = e.message; planUi(); } });
+  const pp = el.querySelector('#plPropose'); if (pp) pp.onclick = () => act(async () => { PU.step = 4; try { PT.err = ''; await planPropose(); } catch (e) { PT.err = e.message; planUi(); } });
   if ($('hdrChips')) $('hdrChips').innerHTML = hdrChips();
 }
-function scrPlan() {
-  return `${dHeader()}<div class="${onemapCls()}">${rail()}
-    <div class="dcol r pl" style="width:400px" id="plside">${planSideHtml()}</div>
-    <div class="dmap"><div id="map" class="map"></div>${mapTools()}${layersBtn()}</div></div>`;
+function scrPlan() {   // 15.12.2026, makieta „układ planowania” wariant B: kroki z lewej, mapa w środku, wyniki z prawej
+  const h = planHtml();
+  return `${dHeader()}<div class="dbody plan3" id="plside"><div class="dcol plst" id="plsteps">${h.steps}</div>
+    <div class="dmap"><div id="map" class="map"></div>${mapTools()}${layersBtn()}</div>
+    <div class="dcol plres" id="plres">${h.res}</div></div>`;
 }
 saria.on('change', () => { if (me.isCmd && dtab === 'plan') planUi(); });
 function scrPogoda() {
@@ -5612,7 +5653,7 @@ async function startPlanDemoUI() {
   render(true);
   const m = await import('./plandemo.js');
   await m.startPlanDemo({
-    go, dtab: () => dtab,
+    go, dtab: () => dtab, openStep(n) { PU.step = n; planUi(); },
     st: () => ({ theo: !!(PT.theo && wyw.lkp && Math.abs(PT.theo.lkp.lat - wyw.lkp.lat) < 1e-6), marks: !!PT.marks, wed: wedOk(), prev: !!splitPrev, base: PT.base, secs: planSecs().length, poa: !!psGet().final, busy: PT.busy || PW.busy, err: PT.err || PW.err }),
     async end(restore) {
       const b = store.get('pdemoBak', null); store.set('pdemoBak', null);
@@ -6534,7 +6575,7 @@ window.__mesarMap = () => map;   // testy i makiety (rzut współrzędnych na ek
 if (window.MESAR_TOUR) {
   demo.on = true; demo.show = true; setTransport(SHOW_NOOP); stopNet();
   window.__mesar = {
-    go, render, wyw, dtab: () => dtab, map: () => map, unitBase,
+    go, render, wyw, dtab: () => dtab, map: () => map, unitBase, planStep(n) { PU.step = n; planUi(); },
     fit() { fittedAll = -1; fitAll(); },
     ext(k) { extTab = k; render(true); },
     info(lat, lon) { if (map) mapInfo(L.latLng(lat, lon), true); },

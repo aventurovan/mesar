@@ -65,7 +65,7 @@ with sync_playwright() as p:
     n0 = c.evaluate("document.querySelectorAll('.leaflet-image-layer, .terov').length")
     c.click('[data-wedl="heat"]'); c.wait_for_timeout(500)
     # inna zakładka — legenda znika
-    c.evaluate("[...document.querySelectorAll('.rail [data-go]')].find(x => x.dataset.go === 'cele').click()"); c.wait_for_timeout(800)
+    c.click('.dtabs [data-go="@mapa"]'); c.wait_for_timeout(600); c.evaluate("[...document.querySelectorAll('.rail [data-go]')].find(x => x.dataset.go === 'cele').click()"); c.wait_for_timeout(800)
     assert not c.query_selector('#wedLeg'), 'legenda została'
     print('WĘDRÓWKA UI OK', errs[:3]); assert not errs, errs
     b.close()

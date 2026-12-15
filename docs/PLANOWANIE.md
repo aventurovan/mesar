@@ -289,3 +289,10 @@ Ostrożnie z wnioskiem: odnalezienie było w zabudowie, gdzie parkingów i przys
 Wnioski: A2 wróciło do 0,986 — potwierdza, że spadek był z brakującej paczki terenu. Tryb odjazdu w A4 daje stabilnie dodatni wynik (miejsce odnalezienia w lepszej 1/6 mapy zamiast w gorszej połowie), ale obszar jest duży (miejscowości w 9 km). Kierunek odejścia nie pomógł — przy 8,8 km decyduje część „odjazdowa”, a kierunek działa tylko na osoby piesze. Przy depresji z nieznanym transportem lepiej użyć samego modelu wędrówki niż średniej z pierścieniami (0,67 wobec 0,50). Jeden przypadek — dopisywać kolejne akcje.
 
 Poprawione 14.12.2026: osoby „od węzłów” biorą węzły po kolei ciągiem złotego podziału (każda inny węzeł, równomiernie), strona walidacji liczy 5 przebiegów z różnym ziarnem i podaje średnią, minimum i maksimum MapScore.
+
+## Ekran Plan — wariant B (15.12.2026)
+Makieta: https://claude.ai/artifact/FmxFrCE8HTpijdowTggYrv — Paweł zaakceptował wariant B.
+- „Plan” to zakładka górnego menu (DTABS, między Wywiad a Mapa); w MAPTABS zostaje (warstwy planu na mapie), ale nie podświetla „Mapa” i nie zapisuje się jako `mapMode`.
+- `scrPlan()`: `#plside` = `dbody plan3`: lewa kolumna `#plsteps` (380 px, kroki), środek mapa, prawa `#plres` (520 px, `planP3Html` + `fieldDataHtml` + przycisk demo).
+- Kroki (`planSteps()`): Wywiad (PLS + godzina) · Obszar (kręgi; obszar teoretyczny i wyznaczniki w środku) · Model wędrówki · Sektory (propozycja) · POA (skróty „Użyj wędrówki jako POA”, źródła w tabeli po prawej) · Zadania. Rozwinięty: `PU.step` albo pierwszy niezrobiony; akcje ustawiają `PU.step` na swój krok (zostaje otwarty po przeliczeniu).
+- Pokaz demo i demo planowania otwierają krok przez `planStep(n)` / `openStep(n)`.

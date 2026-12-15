@@ -472,7 +472,7 @@ async function run() {
   await until(150);
 
   // 2:30 Plan — model wędrówki na „wirtualnych osobach” (14.12.2026, 30 s)
-  await click('.rail [data-go="plan"]', 700); await sleep(700);
+  await click('.rail [data-go="plan"]', 700); await sleep(700); if (api.planStep) { api.planStep(3); await sleep(300); }
   cap(6, 'Plan: model wędrówki', 'MeSAR liczy własny plan, także bez internetu. Model wędrówki wypuszcza 5000 wirtualnych osób z miejsca ostatniego widzenia: idą po prawdziwym terenie — drogami, ścieżkami, wzdłuż potoku, zatrzymują się przy wodzie — tak, jak zwykle zachowują się osoby z demencją.');
   if ($('#wedGo')) { await moveTo('#wedGo', 800); spot('#wedGo'); await sleep(1000); spot(null); await click('#wedGo', 300); }
   for (let i = 0; i < 60 && !$('#wedCard .wedhs') && !$('#wedCard .bad'); i++) await sleep(250);
@@ -484,11 +484,11 @@ async function run() {
   await until(178); spot(null);
   // 2:58 Propozycja sektorów: okrąg ze statystyki czy obszar z modelu wędrówki (15.12.2026, 20 s; podgląd, bez tworzenia)
   cap(6, 'Sektory: okrąg czy wędrówka', 'MeSAR proponuje sektory sam: dzieli obszar po drogach, ścieżkach i ciekach. Obszar może wziąć z okręgu statystyki albo z modelu wędrówki. Okrąg obejmuje też miejsca, do których nikt nie doszedł; obszar z wędrówki idzie za terenem — doliną, ścieżkami, do potoku.');
-  if (X === 1) { const pc = $('#plCardProp'); if (pc) { pc.scrollIntoView({ block: 'center' }); spot('#plCardProp'); } await sleep(1200); spot(null);   // przyspieszony test: liczenie podziału trwa prawdziwe sekundy — sprawdza je plandemo_test
+  if (X === 1) { if (api.planStep) api.planStep(4); await sleep(300); const pc = $('#plCardProp'); if (pc) { pc.scrollIntoView({ block: 'center' }); spot('#plCardProp'); } await sleep(1200); spot(null);   // przyspieszony test: liczenie podziału trwa prawdziwe sekundy — sprawdza je plandemo_test
     await click('[data-plbase="50"]', 500); await click('#plPropose', 500);
     for (let i = 0; i < 40 && !$('#splitMake'); i++) await sleep(200);
     spot('#splitMake'); await until(186); spot(null); await click('#splitCancel', 400);
-    await click('.rail [data-go="plan"]', 600); await sleep(500);
+    await click('.rail [data-go="plan"]', 600); await sleep(500); if (api.planStep) api.planStep(4); await sleep(300);
     const pc2 = $('#plCardProp'); if (pc2) pc2.scrollIntoView({ block: 'center' });
     await click('[data-plbase="wed"]', 500); await click('#plPropose', 500);
     for (let i = 0; i < 40 && !$('#splitMake'); i++) await sleep(200);

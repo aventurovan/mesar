@@ -15,13 +15,13 @@ with sync_playwright() as p:
     c.evaluate("[...document.querySelectorAll('[data-go]')].find(x => x.dataset.go === '@mapa' && x.offsetParent).click()"); c.wait_for_timeout(1200)
     c.evaluate("document.querySelector('#drCam button')?.click()")
     c.click('.rail [data-go="plan"]'); c.wait_for_selector('#plside .segm', timeout=8000)
-    side = c.inner_text('#plside')
+    side = c.inner_text('#plside'); c.click('[data-plstep="2"]'); c.wait_for_timeout(500); side += c.inner_text('#plside')
     for t in ['Źródło planu', 'Profil zaginionego', 'Pilność', 'Obszar', '25%', '95%', 'ISRID']: assert t.lower() in side.lower(), (t, side[:800])
     chip = c.inner_text('#hdrChips'); assert 'Plan: MeSAR' in chip, chip
     assert c.evaluate("document.querySelector('[data-plansrc=mesar]').classList.contains('on')")   # domyślnie MeSAR, dopóki nie ma API SARIA
     c.wait_for_timeout(500); c.screenshot(path=f'{OUT}/plan_panel.png')
     # ręczna korekta czynnika pilności
-    c.click('.urgd summary'); c.select_option('[data-urg="wypos"]', '3'); c.wait_for_timeout(300)
+    c.click('[data-plstep="1"]'); c.wait_for_timeout(400); c.click('.urgd summary'); c.select_option('[data-urg="wypos"]', '3'); c.wait_for_timeout(300)
     assert 'ustawione ręcznie' in c.evaluate("document.querySelector('#plside').textContent")
     # zmiana źródła na „SARIA z zapasem” w akcji: PIN dowódcy (prawdziwe okno), wpis w dzienniku
     c.evaluate("window.__mesarRealDialog = true")

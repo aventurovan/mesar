@@ -58,8 +58,8 @@ with sync_playwright() as p:
     assert st == 'wed', st
     n_secs = c.evaluate("import('./js/sar.js').then((M) => M.A.sectors.size)")
     assert n_secs >= 2, n_secs
-    txt = c.inner_text('#plside') if c.locator('#plside').count() else ''
-    assert 'Z wędrówki' in txt and 'POA' in txt, txt[:500]
+    txt = c.inner_text('#app')
+    assert 'POA' in txt and 'Kroki planowania'.upper() in txt.upper(), txt[:500]
     # obszar z wędrówki nie jest okręgiem: promienie gwiazdy różnią się
     c.screenshot(path=os.path.join(OUT, 'plandemo_koniec.png'))
     c.click('#pdBox [data-pd="end"]'); c.wait_for_timeout(1200)

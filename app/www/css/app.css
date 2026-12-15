@@ -943,3 +943,18 @@ body.wxon #drCam { bottom: 150px; }
 
 /* pasek nowej wersji (15.12.2026) */
 .swbar{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:9000;display:flex;gap:10px;align-items:center;background:var(--surf);border:1px solid var(--warn);color:var(--txt);border-radius:10px;padding:8px 10px 8px 14px;box-shadow:0 6px 24px rgba(0,0,0,.4);font-size:14px}
+
+/* ekran Plan (15.12.2026, wariant B): kroki | mapa | wyniki */
+.dbody.plan3 > .dcol.plst { width: 380px; border-right: 2px solid var(--bord); gap: 8px; }
+.dbody.plan3 > .dcol.plres { width: 520px; border-left: 2px solid var(--bord); gap: 10px; }
+.plstep { border: 1px solid var(--bord); border-radius: 12px; background: var(--surf2); }
+.plstep.open { border-color: var(--acc-b); background: var(--acc-t); }
+.plsh { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: none; border: 0; color: var(--text); font: inherit; cursor: pointer; min-height: 0; }
+.plsh b { font-size: 15px; } .plsh .t12 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plmk { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--bord2); color: var(--muted); font-weight: 800; font-size: 13px; display: flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box; }
+.plmk.now { background: var(--acc); border-color: var(--acc); color: var(--on-acc); } .plmk.ok { background: var(--ok, #46c37b); border-color: transparent; color: #000; }
+.plsb { padding: 0 10px 10px; display: flex; flex-direction: column; gap: 8px; }
+.plsb > .card { background: var(--surf); }
+.plsrc { margin-top: auto; padding-top: 8px; }
+@media (max-width: 1500px) { .dbody.plan3 > .dcol.plst { width: 340px; } .dbody.plan3 > .dcol.plres { width: 440px; } }
+@media (max-width: 899px) { .dbody.plan3 { flex-direction: column; overflow: auto; } .dbody.plan3 > .dmap { min-height: 60vh; } .dbody.plan3 > .dcol.plst, .dbody.plan3 > .dcol.plres { width: auto; border: 0; } }
