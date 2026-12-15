@@ -48,7 +48,9 @@ def shot(page, name, sel=None, wait=1800, tiles=False):
               page.wait_for_timeout(600)
           except Exception: pass
         path = os.path.join(OUT, name + '.png')
-        (page.locator(sel).first if sel else page).screenshot(path=path)
+        try: (page.locator(sel).first if sel else page).screenshot(path=path)
+        except Exception:   # mapa 3D na programowym GL w GitHubie bywa wolna — drugi raz z dłuższym czasem, bez animacji
+            page.wait_for_timeout(3000); (page.locator(sel).first if sel else page).screenshot(path=path, timeout=90000, animations='disabled')
         made.append(name)
     except Exception as e:
         problems.append(f'{name}: {str(e).splitlines()[0]}')
@@ -283,7 +285,7 @@ def kontrola_cele(b):
 
 
 with sync_playwright() as p:
-    b = p.chromium.launch(args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
+    b = p.chromium.launch(args=['--lang=pl-PL', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
     if ONLY in ('', 'dowodca'): dowodca(b)
     if ONLY in ('', 'ratownik'): ratownik(b)
     if ONLY in ('', 'osoba'): osoba(b)
