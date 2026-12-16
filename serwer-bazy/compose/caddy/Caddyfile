@@ -29,7 +29,8 @@
 	handle /admin/* {
 		import panel
 	}
-	handle_path /tiles/* {
+	handle /tiles/* {
+		uri strip_prefix /tiles
 		root * /srv/tiles
 		file_server
 	}
@@ -42,19 +43,21 @@
 	}
 }
 
-# zdalny dostęp przez tunel Cloudflare (Cloudflare Access + hasło): wyłącznie panel
-http://baza.mesar.pl {
-	handle /admin/* {
-		import panel
+# sieć wozu: http://10.10.0.10/ (ekrany TV, panel, aplikacja bez instalacji)
+# zdalny dostęp przez tunel Cloudflare (Host: baza.mesar.pl, Cloudflare Access + hasło): wyłącznie panel
+:80 {
+	@zdalny host baza.mesar.pl
+	handle @zdalny {
+		handle /admin/* {
+			import panel
+		}
+		handle {
+			redir /admin/ 302
+		}
 	}
 	handle {
-		redir /admin/ 302
+		import mesar
 	}
-}
-
-# sieć wozu: http://10.10.0.10/ (ekrany TV, panel, aplikacja bez instalacji)
-:80 {
-	import mesar
 }
 
 # HTTPS dla nazwy lokalnej (np. lokal.mesar.pl) — blok zapisuje `mesarctl tls`
