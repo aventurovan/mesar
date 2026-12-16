@@ -40,7 +40,7 @@ jobs:
 
       - name: Wdrożenie z repo — czeka na „Zatwierdź” w panelu
         run: |
-          (sudo -n /opt/mesar/bin/mesarctl wdroz "$GITHUB_WORKSPACE" "$GITHUB_SHA" > wdroz.log 2>&1; echo $? > wdroz.rc) &
+          (set +e; sudo -n /opt/mesar/bin/mesarctl wdroz "$GITHUB_WORKSPACE" "$GITHUB_SHA" > wdroz.log 2>&1; echo $? > wdroz.rc) &
           for i in $(seq 60); do ID=$(curl -s -u admin:$PH $P/stan | jq -r '.prosby[0].id // empty'); [ -n "$ID" ] && break; sleep 2; done
           echo "prośba: $ID"; [ -n "$ID" ]
           curl -fsS -u admin:$PH -H 'X-Mesar: 1' -H 'Content-Type: application/json' -d "{\"id\":\"$ID\",\"tak\":true}" $P/decyzja
@@ -75,7 +75,7 @@ jobs:
 
       - name: Zrzuty panelu (prośba o zgodę na ekranie, potem odrzucona)
         run: |
-          (sudo -n /opt/mesar/bin/mesarctl aktualizuj-system > akt.log 2>&1; echo $? > akt.rc) &
+          (set +e; sudo -n /opt/mesar/bin/mesarctl aktualizuj-system > akt.log 2>&1; echo $? > akt.rc) &
           for i in $(seq 30); do ID=$(curl -s -u admin:$PH $P/stan | jq -r '.prosby[0].id // empty'); [ -n "$ID" ] && break; sleep 2; done
           pip install -q playwright && python -m playwright install --with-deps chromium >/dev/null
           python - <<'PY'
