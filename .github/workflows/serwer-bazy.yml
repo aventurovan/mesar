@@ -17,7 +17,7 @@ on:
         default: caddy
       host:
         description: Nazwa HTTPS w sieci wozu (certyfikat)
-        default: lokal.mesar.pl
+        default: local.mesar.pl
       email:
         description: E-mail wpuszczany do zdalnego panelu (tunel, Cloudflare Access)
         default: ''

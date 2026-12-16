@@ -43,7 +43,7 @@ Na końcu skrypt pokaże adres panelu. Napisz w czacie, że instalacja się sko�
 
 ## 5. Router wozu
 - Rezerwacja DHCP: serwer → **10.10.0.10**.
-- DNS routera (Teltonika: Network → DNS → Hostnames): `lokal.mesar.pl` → `10.10.0.10`.
+- DNS routera (Teltonika: Network → DNS → Hostnames): `local.mesar.pl` → `10.10.0.10`.
 
 ## Gdy coś pójdzie nie tak
 Skrypt można uruchomić ponownie — pomija kroki już zrobione. Zmiana hasła panelu: `sudo rm /opt/mesar/sekrety/panel.env`, potem ponownie skrypt.

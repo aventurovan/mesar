@@ -62,19 +62,19 @@ Pakiet `https://mesar.pl/baza/serwer-bazy.tgz` buduje workflow „Wdróż na Clo
 | `cofnij` | ✅ | poprzednia wersja |
 | `aktualizuj-system` | ✅ | `apt upgrade`; panel pokaże, czy trzeba restartu |
 | `restart-serwera` | ✅ | restart komputera po 1 min |
-| `certyfikat` | — | Let's Encrypt dla `lokal.mesar.pl` przez DNS Cloudflare (sekret `CLOUDFLARE_API_TOKEN` albo węższy `CF_DNS_TOKEN`), certyfikat na 90 dni |
+| `certyfikat` | — | Let's Encrypt dla `local.mesar.pl` przez DNS Cloudflare (sekret `CLOUDFLARE_API_TOKEN` albo węższy `CF_DNS_TOKEN`), certyfikat na 90 dni |
 | `tunel` | — | Cloudflare Access dla `baza.mesar.pl` (najpierw), tunel `mesar-baza`, rekord DNS, token zapisany na serwerze |
 
 ## Kroki jednorazowe (Paweł)
 
 1. Ubuntu Server 24.04 — `INSTALACJA-UBUNTU.md`.
 2. Na serwerze: `curl -fsSL https://mesar.pl/baza/start.sh | sudo bash`. Skrypt pyta o hasło panelu, token runnera (GitHub → Settings → Actions → Runners → New self-hosted runner → Linux, ważny 1 h) i drugi dysk.
-3. Router wozu: rezerwacja DHCP 10.10.0.10 dla serwera, w DNS routera wpis `lokal.mesar.pl → 10.10.0.10`.
+3. Router wozu: rezerwacja DHCP 10.10.0.10 dla serwera, w DNS routera wpis `local.mesar.pl → 10.10.0.10`.
 4. Reszta zdalnie: `wdroz`, `certyfikat`, `tunel` (gdy token Cloudflare ma uprawnienia Access i Tunnel — inaczej tunel ręcznie w Zero Trust i wklejenie tokenu przy ponownym `instaluj.sh`).
 
 ## Otwarte sprawy
 
-- Aplikacja lokalnie (`https://lokal.mesar.pl`) jest bez bramki logowania. Chroni ją hasło Wi-Fi wozu — do decyzji.
+- Aplikacja lokalnie (`https://local.mesar.pl`) jest bez bramki logowania. Chroni ją hasło Wi-Fi wozu — do decyzji.
 - Identyfikatory USB w `99-mesar.rules` do sprawdzenia na prawdziwym sprzęcie.
 - UPS (NUT) — konfiguracja po wyborze modelu UPS.
 - Odnowienie certyfikatu — zadanie cykliczne raz w miesiącu, gdy serwer już działa.

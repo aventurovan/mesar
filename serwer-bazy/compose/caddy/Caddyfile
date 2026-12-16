@@ -60,5 +60,5 @@
 	}
 }
 
-# HTTPS dla nazwy lokalnej (np. lokal.mesar.pl) — blok zapisuje `mesarctl tls`
+# HTTPS dla nazwy lokalnej (np. local.mesar.pl) — blok zapisuje `mesarctl tls`
 import /sekrety/tls.caddy
