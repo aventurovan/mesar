@@ -1,0 +1,19 @@
+[Unit]
+Description=MeSAR — logowanie do aplikacji na serwerze bazy (127.0.0.1:9101, kopia kont z mesar.pl)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=mesar-auth
+Group=mesar-auth
+ExecStart=/usr/bin/python3 -I /opt/mesar/auth/auth.py
+Restart=always
+RestartSec=3
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/mesar/data/auth
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -23,6 +23,16 @@ Stan: przygotowane 16.12.2026, sprawdzone na wirtualnym Ubuntu 24.04 (workflow �
 - **Nieudane wdrożenie** (brak odpowiedzi `/zdrowie` po 90 s) → automatyczny powrót do poprzedniej wersji.
 - Hasła i tokeny są tylko na serwerze w `/opt/mesar/sekrety` (root 700) i `/etc/mesar`. Nie ma ich w repo ani w logach zadań.
 
+## Logowanie do aplikacji w wozie (16.12.2026)
+
+- Aplikacja na serwerze bazy (`https://local.mesar.pl`, w sieci wozu też `http://10.10.0.10`) jest za bramką: bez sesji przekierowanie na `/logowanie`.
+- Konta te same co na mesar.pl. Usługa `mesar-auth` (`serwer-bazy/auth/auth.py`, 127.0.0.1:9101) co 5 min pobiera z `api.mesar.pl/auth/sync` kopię kont: skróty haseł PBKDF2, PIN-y dowódców, kanał grupy, numery w sieci. Plik `/opt/mesar/data/auth/konta.json` (tylko użytkownik `mesar-auth`).
+- `/auth/sync` wymaga nagłówka `x-baza-token` = sekret Workera `BAZA_SYNC_TOKEN`. Token tworzy serwer bazy (`/etc/mesar/sync-token`) i zadanie „konta” w workflow „Serwer bazy” wpisuje go do Workera przez API Cloudflare — nikt go nie widzi.
+- Logowanie: z internetem decyduje serwer w chmurze (token chmury, wszystkie funkcje), bez internetu — kopia kont (sesja lokalna; funkcje wymagające internetu odpowiadają „Ta funkcja wymaga internetu”). Konto wyłączone w panelu admina przestaje działać w wozie po najbliższej synchronizacji.
+- Sesja 30 dni od ostatniego użycia: ciasteczko `mesar_l` + ten sam token w aplikacji. PIN dowódcy jak dotąd (sprawdzany w aplikacji, działa bez internetu).
+- Aplikacja wie, że działa z serwera bazy, z flagi `BAZA` w `js/config.js` (wpisuje ją `mesarctl wdroz`): logowanie i `/auth/…` przez serwer bazy, pozostałe usługi (`/guest`, `/mapy`…) wprost z `api.mesar.pl`. Worker wpuszcza origin `https://local.mesar.pl` (CORS).
+- Ekrany TV (Raspberry Pi): panel → Ekrany TV → „Dodaj ekran” daje jednorazowo adres `…/tv/<klucz>`. RPi otwiera go raz, dostaje ciasteczko na 10 lat i widzi wyłącznie `ekran.html` z plikami (bez logowania, bez reszty aplikacji). „Odbierz dostęp” unieważnia klucz. Na serwerze tylko skróty kluczy (`/etc/mesar/ekrany.json`).
+
 ## Pliki w repo (`serwer-bazy/`)
 
 | Plik | Co robi |
@@ -33,6 +43,7 @@ Stan: przygotowane 16.12.2026, sprawdzone na wirtualnym Ubuntu 24.04 (workflow �
 | `compose/docker-compose.yml` | caddy, mosquitto (1883), mediamtx (1935/8554/8888/8889), cloudflared (profil `zdalny`), readsb (profil `adsb`) |
 | `compose/caddy/Caddyfile` | `/` aplikacja MeSAR, `/admin` panel (hasło), `/tiles` mapy offline, `/zdrowie`; `baza.mesar.pl` → tylko panel |
 | `panel/agent.py`, `panel/www/` | Panel `/admin` (agent na 127.0.0.1:9100, użytkownik `mesar-panel`) |
+| `auth/auth.py`, `auth/www/logowanie.html` | Logowanie do aplikacji i bramka (127.0.0.1:9101, użytkownik `mesar-auth`) |
 | `system/` | sudoers, reguły udev (`/dev/lora`, `/dev/gps`, `/dev/sdr_adsb`, `/dev/rid`), usługa panelu, chrony z GPS |
 
 Pakiet `https://mesar.pl/baza/serwer-bazy.tgz` buduje workflow „Wdróż na Cloudflare”. Zawiera tylko `serwer-bazy/`, bez aplikacji i bez haseł. Aplikację MeSAR serwer dostaje przy pierwszym `wdroz` z GitHub.
@@ -62,6 +73,7 @@ Pakiet `https://mesar.pl/baza/serwer-bazy.tgz` buduje workflow „Wdróż na Clo
 | `cofnij` | ✅ | poprzednia wersja |
 | `aktualizuj-system` | ✅ | `apt upgrade`; panel pokaże, czy trzeba restartu |
 | `restart-serwera` | ✅ | restart komputera po 1 min |
+| `konta` | — | token synchronizacji kont → sekret Workera `BAZA_SYNC_TOKEN`, pierwsza kopia kont |
 | `certyfikat` | — | Let's Encrypt dla `local.mesar.pl` przez DNS Cloudflare (sekret `CLOUDFLARE_API_TOKEN` albo węższy `CF_DNS_TOKEN`), certyfikat na 90 dni |
 | `tunel` | — | Cloudflare Access dla `baza.mesar.pl` (najpierw), tunel `mesar-baza`, rekord DNS, token zapisany na serwerze |
 
@@ -70,11 +82,10 @@ Pakiet `https://mesar.pl/baza/serwer-bazy.tgz` buduje workflow „Wdróż na Clo
 1. Ubuntu Server 24.04 — `INSTALACJA-UBUNTU.md`.
 2. Na serwerze: `curl -fsSL https://mesar.pl/baza/start.sh | sudo bash`. Skrypt pyta o hasło panelu, token runnera (GitHub → Settings → Actions → Runners → New self-hosted runner → Linux, ważny 1 h) i drugi dysk.
 3. Router wozu: rezerwacja DHCP 10.10.0.10 dla serwera, w DNS routera wpis `local.mesar.pl → 10.10.0.10`.
-4. Reszta zdalnie: `wdroz`, `certyfikat`, `tunel` (gdy token Cloudflare ma uprawnienia Access i Tunnel — inaczej tunel ręcznie w Zero Trust i wklejenie tokenu przy ponownym `instaluj.sh`).
+4. Reszta zdalnie: `wdroz`, `konta`, `certyfikat`, `tunel` (gdy token Cloudflare ma uprawnienia Access i Tunnel — inaczej tunel ręcznie w Zero Trust i wklejenie tokenu przy ponownym `instaluj.sh`).
 
 ## Otwarte sprawy
 
-- Aplikacja lokalnie (`https://local.mesar.pl`) jest bez bramki logowania. Chroni ją hasło Wi-Fi wozu — do decyzji.
 - Identyfikatory USB w `99-mesar.rules` do sprawdzenia na prawdziwym sprzęcie.
 - UPS (NUT) — konfiguracja po wyborze modelu UPS.
 - Odnowienie certyfikatu — zadanie cykliczne raz w miesiącu, gdy serwer już działa.

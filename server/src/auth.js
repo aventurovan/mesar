@@ -18,6 +18,7 @@
  *   POST /auth/pair    {code}                        → telefon z wozu (Ratownik 1–6): kod parowania od admina, sesja bez wygasania
  *   PATCH /auth/me     {phone, holder}               → własny numer telefonu; przy telefonie z wozu — kto go teraz ma
  *   GET  /auth/roster                                → numer w sieci → imię, telefon (dowódca)
+ *   GET  /auth/sync    (nagłówek x-baza-token)       → kopia kont dla serwera bazy w wozie (logowanie bez internetu): skróty haseł, PIN-y, kanał
  *   admin: GET /auth/users · POST /auth/users {email,name,role} · PATCH /auth/users/<id> {name,role,active} · POST /auth/users/<id>/link
  *
  * Pierwszy admin: zmienna ADMIN_EMAIL (repo: MESAR_ADMIN_EMAIL). „Nie pamiętam hasła” na ten adres zakłada konto admina, jeśli go jeszcze nie ma.
@@ -44,7 +45,7 @@ function eq(a, b) { if (a.length !== b.length) return false; let d = 0; for (let
 function allowedOrigin(origin, env) {
   if (!origin) return '';
   const d = env.DOMAIN || 'mesar.pl';
-  const ok = [`https://${d}`, `https://www.${d}`, `https://app.${d}`, 'capacitor://localhost', 'https://localhost', 'http://localhost'];
+  const ok = [`https://${d}`, `https://www.${d}`, `https://app.${d}`, `https://local.${d}`, 'capacitor://localhost', 'https://localhost', 'http://localhost'];
   if (ok.includes(origin) || /^https:\/\/[a-z0-9-]+\.mesar(-www)?\.pages\.dev$/.test(origin) || /^http:\/\/localhost:\d+$/.test(origin)) return origin;
   return '';
 }
@@ -158,6 +159,16 @@ export class Accounts {
     let body = {};
     if (req.method === 'POST' || req.method === 'PATCH') { try { body = JSON.parse((await req.text()) || '{}'); } catch { return json({ error: 'bad_json' }, 400); } }
 
+    /* serwer bazy w wozie (16.12.2026): co kilka minut pobiera kopię kont, żeby logowanie na local.<domena> działało bez internetu.
+       Tylko z tokenem BAZA_SYNC_TOKEN (sekret Workera, ten sam zapisany na serwerze bazy). Hasła tylko jako skróty PBKDF2. */
+    if (p === '/sync' && req.method === 'GET') {
+      const need = this.env.BAZA_SYNC_TOKEN || '';
+      const got = req.headers.get('x-baza-token') || '';
+      if (!need || need.length < 32 || !eq(got, need)) return json({ error: 'forbidden' }, 403);
+      const users = [...this.sql.exec('SELECT * FROM users')].map((u) => ({ ...this.pub(u), pinSalt: u.pin_salt || null, pinHash: u.pin_hash || null, salt: u.salt || null, hash: u.hash || null }));
+      const r = [...this.sql.exec("SELECT v FROM settings WHERE k = 'channel'")][0];
+      return json({ ts: Date.now(), users, channel: r ? JSON.parse(r.v) : null });
+    }
     if (p === '/login' && req.method === 'POST') {
       const email = String(body.email || '').trim().toLowerCase(), pass = String(body.password || '');
       if (this.limited('l:' + email, 'i:' + ip)) return json({ error: 'too_many', message: 'Za dużo prób. Spróbuj za 15 minut.' }, 429);

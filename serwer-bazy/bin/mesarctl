@@ -20,6 +20,8 @@ Polecenia:
   decyzja <id> tak|nie          zgoda na prośbę (tylko panel / konsola)
   prosby                        lista próśb o zgodę (JSON)
   dziennik [linie]              dziennik mesarctl
+  konta-token                   token synchronizacji kont (tworzy, gdy brak; tylko dla zadania „konta”)
+  ekrany | ekran-dodaj <nazwa> | ekran-usun <nazwa>   klucze ekranów TV (panel)
 """
 import json, os, re, shutil, subprocess, sys, time, socket, glob, hashlib, tarfile, tempfile
 
@@ -28,6 +30,7 @@ ETC = '/etc/mesar'
 CONF = f'{BASE}/conf'          # docker-compose, Caddy, mosquitto, mediamtx (z repo)
 WWW = f'{BASE}/www'            # aplikacja MeSAR (z repo app/www)
 PANEL = f'{BASE}/panel'        # panel /admin (z repo)
+AUTH = f'{BASE}/auth'          # logowanie do aplikacji (z repo)
 DATA = f'{BASE}/data'          # dane usług (mosquitto, mapy, nagrania)
 SEK = f'{BASE}/sekrety'        # hasła i tokeny (root 700) — nigdy w repo
 STATE = f'{BASE}/stan'         # tryb akcji, prośby o zgodę
@@ -38,7 +41,7 @@ PROSBY = f'{STATE}/prosby'
 AKCJA = f'{STATE}/akcja'
 
 USLUGI_DOCKER = ['caddy', 'mosquitto', 'mediamtx', 'cloudflared', 'readsb']
-USLUGI_SYSTEM = {'panel': 'mesar-panel', 'gpsd': 'gpsd', 'chrony': 'chrony', 'ups': 'nut-monitor', 'docker': 'docker'}
+USLUGI_SYSTEM = {'panel': 'mesar-panel', 'auth': 'mesar-auth', 'gpsd': 'gpsd', 'chrony': 'chrony', 'ups': 'nut-monitor', 'docker': 'docker'}
 URZADZENIA = {'lora': 'Radio LoRa (XIAO / companion)', 'gps': 'GPS (VK-162)', 'sdr_adsb': 'SDR ADS-B (NESDR)', 'rid': 'Odbiornik Remote ID'}
 ZGODA_MIN = 30
 
@@ -357,7 +360,74 @@ def stan_dict():
         'kopie': [{'plik': os.path.basename(k), 'rozmiar': os.path.getsize(k)} for k in kopie[-7:]],
         'mapy': katalog_rozmiar(mapy) if os.path.isdir(mapy) else 0,
         'restart_wymagany': os.path.exists('/var/run/reboot-required'),
+        'konta': konta_stan(), 'ekrany': ekrany_lista(),
     }
+
+
+def konta_stan():
+    try:
+        with open(f'{DATA}/auth/stan.json') as f:
+            d = json.load(f)
+    except Exception:
+        d = {}
+    d['token'] = os.path.exists(f'{ETC}/sync-token')
+    return d
+
+
+def ekrany_wczytaj():
+    try:
+        with open(f'{ETC}/ekrany.json') as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def ekrany_lista():
+    return [{'nazwa': k, 'kiedy': v.get('kiedy', '')} for k, v in sorted(ekrany_wczytaj().items())]
+
+
+def ekrany_zapisz(d):
+    tmp = f'{ETC}/.ekrany.json'
+    with open(tmp, 'w') as f:
+        json.dump(d, f)
+    run(['chown', 'root:mesar-auth', tmp]); os.chmod(tmp, 0o640)
+    os.replace(tmp, f'{ETC}/ekrany.json')
+
+
+def ekran_dodaj(nazwa):
+    if not re.fullmatch(r'[a-z0-9-]{2,20}', nazwa):
+        die('Nazwa ekranu: małe litery, cyfry, myślnik (np. tv2, tv3-zewnatrz)')
+    d = ekrany_wczytaj()
+    k = secrets_hex(24)
+    d[nazwa] = {'hash': hashlib.sha256(k.encode()).hexdigest(), 'kiedy': time.strftime('%Y-%m-%d %H:%M')}
+    ekrany_zapisz(d)
+    log(f'Ekran TV dodany: {nazwa}')
+    print(json.dumps({'nazwa': nazwa, 'klucz': k}))
+
+
+def ekran_usun(nazwa):
+    d = ekrany_wczytaj()
+    if nazwa not in d:
+        die('Nie ma takiego ekranu')
+    d.pop(nazwa)
+    ekrany_zapisz(d)
+    log(f'Ekran TV usunięty: {nazwa}')
+
+
+def secrets_hex(n):
+    return os.urandom(n).hex()
+
+
+def konta_token():
+    if kto() not in ('runner', 'konsola'):
+        die('Token kont tylko dla zadania „konta”', 5)
+    p = f'{ETC}/sync-token'
+    if not os.path.exists(p):
+        with open(p, 'w') as f:
+            f.write(secrets_hex(32) + '\n')
+        log('Utworzono token synchronizacji kont')
+    run(['chown', 'root:mesar-auth', p]); os.chmod(p, 0o640)
+    print(open(p).read().strip())
 
 
 def gb(b):
@@ -418,6 +488,7 @@ def zbuduj_www(src, sha, cel):
         t = t.replace("export const NET_URL = '';", f"export const NET_URL = '{net}';")
         t = t.replace("export const APP_VERSION = 'dev';", f"export const APP_VERSION = 'baza-{sha[:7]}';")
         t = t.replace("export const APP_BUILT = '';", f"export const APP_BUILT = '{time.strftime('%Y-%m-%d')} · {sha[:7]}';")
+        t = t.replace("export const BAZA = false;", "export const BAZA = true;")
         open(cfg, 'w').write(t)
     sw = f'{cel}/sw.js'
     if os.path.exists(sw):
@@ -441,6 +512,14 @@ def zainstaluj_system(src):
     shutil.copy(f'{sb}/99-mesar.rules', '/etc/udev/rules.d/99-mesar.rules')
     run(['udevadm', 'control', '--reload-rules']); run(['udevadm', 'trigger'])
     shutil.copy(f'{sb}/mesar-panel.service', '/etc/systemd/system/mesar-panel.service')
+    if run(['id', 'mesar-auth'])[0]:
+        run(['useradd', '--system', '--no-create-home', '--shell', '/usr/sbin/nologin', 'mesar-auth'], check=True)
+    os.makedirs(f'{DATA}/auth', exist_ok=True)
+    run(['chown', 'mesar-auth:mesar-auth', f'{DATA}/auth']); os.chmod(f'{DATA}/auth', 0o700)
+    for f in (f'{ETC}/sync-token', f'{ETC}/ekrany.json'):
+        if os.path.exists(f):
+            run(['chown', 'root:mesar-auth', f]); os.chmod(f, 0o640)
+    shutil.copy(f'{sb}/mesar-auth.service', '/etc/systemd/system/mesar-auth.service')
     if os.path.isdir('/etc/chrony/conf.d'):
         shutil.copy(f'{sb}/chrony-mesar.conf', '/etc/chrony/conf.d/mesar.conf')
         run(['systemctl', 'try-restart', 'chrony'])
@@ -466,7 +545,7 @@ def zachowaj_poprzednia():
     if not os.path.exists(f'{CONF}/docker-compose.yml'):
         return
     os.makedirs(PREV, exist_ok=True)
-    for a in [CONF, WWW, PANEL]:
+    for a in [CONF, WWW, PANEL, AUTH]:
         if os.path.isdir(a):
             kopiuj_drzewo(a, f'{PREV}/{os.path.basename(a)}')
     shutil.copy2(f'{BASE}/bin/mesarctl', f'{PREV}/mesarctl')
@@ -476,8 +555,9 @@ def uruchom_wszystko():
     rc, o, e = compose('up', '-d', '--remove-orphans', '--pull', 'missing', '--force-recreate', timeout=1800)
     if rc:
         return False, (e or o)[-800:]
-    run(['systemctl', 'enable', '--now', 'mesar-panel'])
-    run(['systemctl', 'restart', 'mesar-panel'])
+    for u in ('mesar-panel', 'mesar-auth'):
+        run(['systemctl', 'enable', '--now', u])
+        run(['systemctl', 'restart', u])
     return zdrowie(), ''
 
 
@@ -500,6 +580,7 @@ def wdroz(src, sha):
             open(f'{stage}/www/index.html', 'w').write('<!doctype html><meta charset="utf-8"><title>MeSAR</title><body style="background:#000;color:#fff;font:18px system-ui;padding:40px">'
                                                        'Serwer bazy MeSAR działa. Aplikacja pojawi się po pierwszym wdrożeniu z GitHub. Panel: <a style="color:#FFD400" href="/admin/">/admin</a>')
         kopiuj_drzewo(f'{src}/serwer-bazy/panel', f'{stage}/panel')
+        kopiuj_drzewo(f'{src}/serwer-bazy/auth', f'{stage}/auth')
         fonts = f'{src}/app/www/vendor/fonts'
         if os.path.isdir(fonts):
             os.makedirs(f'{stage}/panel/www/fonts', exist_ok=True)
@@ -514,7 +595,7 @@ def wdroz(src, sha):
         if rc:
             die('docker-compose.yml z repo jest błędny: ' + (e or o)[-400:])
         zainstaluj_system(src)
-        for nazwa, cel in [('conf', CONF), ('www', WWW), ('panel', PANEL)]:
+        for nazwa, cel in [('conf', CONF), ('www', WWW), ('panel', PANEL), ('auth', AUTH)]:
             kopiuj_drzewo(f'{stage}/{nazwa}', cel)
         with open(f'{CONF}/WERSJA.json', 'w') as f:
             json.dump({'sha': sha, 'kiedy': time.strftime('%Y-%m-%d %H:%M'), 'kto': kto()}, f)
@@ -524,8 +605,8 @@ def wdroz(src, sha):
         os.replace(tmpbin, f'{BASE}/bin/mesarctl')
     finally:
         shutil.rmtree(stage, ignore_errors=True)
-    run(['chown', '-R', 'root:root', CONF, WWW, PANEL])
-    run(['chmod', '-R', 'a+rX', CONF, WWW, PANEL])
+    run(['chown', '-R', 'root:root', CONF, WWW, PANEL, AUTH])
+    run(['chmod', '-R', 'a+rX', CONF, WWW, PANEL, AUTH])
     pisz_caddy_env()
     ok, err = uruchom_wszystko()
     if ok:
@@ -539,7 +620,7 @@ def wdroz(src, sha):
 def przywroc_poprzednia():
     if not os.path.isdir(f'{PREV}/conf'):
         die('Brak poprzedniej wersji')
-    for a in ['conf', 'www', 'panel']:
+    for a in ['conf', 'www', 'panel', 'auth']:
         if os.path.isdir(f'{PREV}/{a}'):
             kopiuj_drzewo(f'{PREV}/{a}', f'{BASE}/{a}')
     if os.path.exists(f'{PREV}/mesarctl'):
@@ -595,7 +676,7 @@ def kopia():
     os.makedirs(KOPIE, mode=0o700, exist_ok=True)
     plik = f"{KOPIE}/mesar-{time.strftime('%Y%m%d-%H%M')}.tar.gz"
     with tarfile.open(plik, 'w:gz') as t:
-        for p in [ETC, SEK, STATE, f'{CONF}/WERSJA.json', f'{DATA}/mosquitto', f'{DATA}/baza']:
+        for p in [ETC, SEK, STATE, f'{CONF}/WERSJA.json', f'{DATA}/mosquitto', f'{DATA}/baza', f'{DATA}/auth']:
             if os.path.exists(p):
                 t.add(p)
     os.chmod(plik, 0o600)
@@ -737,6 +818,14 @@ def main(a):
         print(json.dumps(prosby('--wszystkie' in r), ensure_ascii=False))
     elif c == 'dziennik':
         dziennik(r[0] if r else '200')
+    elif c == 'konta-token':
+        konta_token()
+    elif c == 'ekrany':
+        print(json.dumps(ekrany_lista(), ensure_ascii=False))
+    elif c == 'ekran-dodaj' and len(r) == 1:
+        ekran_dodaj(r[0])
+    elif c == 'ekran-usun' and len(r) == 1:
+        ekran_usun(r[0])
     elif c == 'caddy-env':
         pisz_caddy_env()
     else:

@@ -12,9 +12,10 @@ const IC = {
 const NAV = [['home', 'Przegląd'], ['box', 'Usługi'], ['usb', 'Urządzenia'], ['map', 'Mapy offline'], ['tv', 'Ekrany TV'], ['net', 'Sieć i łącza'], ['save', 'Kopie i aktualizacje'], ['key', 'Zdalne zarządzanie'], ['log', 'Dziennik']];
 const OPIS = {
   caddy: 'Strona: aplikacja MeSAR i panel', mosquitto: 'MQTT dla dronów DJI', mediamtx: 'Wideo z dronów (RTMP → WebRTC)', cloudflared: 'Tunel zdalnego panelu',
-  readsb: 'ADS-B 1090 MHz', panel: 'Ten panel', gpsd: 'Odbiornik GPS', chrony: 'Czas (NTP) dla sieci wozu', ups: 'Monitor UPS', docker: 'Kontenery usług', runner: 'Zadania z GitHub',
+  readsb: 'ADS-B 1090 MHz', panel: 'Ten panel', auth: 'Logowanie do aplikacji (bez internetu)', gpsd: 'Odbiornik GPS', chrony: 'Czas (NTP) dla sieci wozu', ups: 'Monitor UPS', docker: 'Kontenery usług', runner: 'Zadania z GitHub',
 };
-let S = null, view = 'Przegląd', logU = 'caddy';
+let S = null, view = 'Przegląd', logU = 'caddy', nowyEkran = null;
+const tvUrl = (k) => `${S.tls ? 'https://' + S.tls : 'http://' + (S.siec?.adresy?.[0] || '10.10.0.10')}/tv/${k}`;
 
 async function api(path, body) {
   const r = await fetch('api/' + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Mesar': '1' }, body: JSON.stringify(body) } : { cache: 'no-store' });
@@ -67,7 +68,7 @@ function tiles() {
 }
 
 function svcTable(all) {
-  const rows = S.uslugi.filter((u) => all || u.rodzaj === 'docker' || u.nazwa === 'panel');
+  const rows = S.uslugi.filter((u) => all || u.rodzaj === 'docker' || u.nazwa === 'panel' || u.nazwa === 'auth');
   return `<table><tr><th>Usługa</th><th>Do czego</th><th>Stan</th><th>Szczegóły</th><th></th></tr>`
     + rows.map((u) => `<tr><td><b>${esc(u.nazwa)}</b></td><td class="mu">${esc(OPIS[u.nazwa] || '')}</td><td>${st(u.stan)}</td><td class="mu" style="font-size:12.5px">${esc(u.opis)}</td><td><div class="acts"><button class="btn sm" data-log="${esc(u.nazwa)}">Logi</button>${u.nazwa === 'panel' || u.nazwa === 'docker' ? '' : `<button class="btn sm" data-rs="${esc(u.nazwa)}">Restart</button>`}</div></td></tr>`).join('')
     + `</table>`;
@@ -83,11 +84,15 @@ const V = {
   'Usługi': () => `<h1>Usługi</h1><div class="card">${svcTable(true)}</div><div class="card"><div class="cap"><span>Logi: ${esc(logU)}</span><span><button class="btn sm" data-log="${esc(logU)}">Odśwież</button></span></div><pre class="log" id="logBox">Wybierz „Logi” przy usłudze.</pre></div>`,
   'Urządzenia': () => `<h1>Urządzenia</h1><div class="card">${devCard()}</div><div class="card"><div class="cap"><span>Wszystko na USB</span></div><pre class="log">${esc(S.usb.join('\n') || 'brak')}</pre></div>`,
   'Mapy offline': () => `<h1>Mapy offline</h1><div class="card"><div class="kv"><div>Katalog</div><div>/opt/mesar/data/tiles (aplikacja: /tiles/…)</div><div>Zajmuje</div><div>${S.mapy ? gb(S.mapy) : 'pusto — mapy wgram zdalnie po podłączeniu dysku 512 GB'}</div></div></div>`,
-  'Ekrany TV': () => `<h1>Ekrany TV</h1><div class="card"><div class="mu">Raspberry Pi przy telewizorach otwierają http://${esc(S.siec?.adresy?.[0] || '10.10.0.10')}/ekran.html. Lista ekranów i przełączanie widoków pojawią się tu po podłączeniu pierwszego RPi.</div></div>`,
+  'Ekrany TV': () => `<h1>Ekrany TV</h1>${nowyEkran ? `<div class="card ask"><div class="cap"><span>Adres dla ekranu ${esc(nowyEkran.nazwa)}</span><span>pokazany tylko raz — wpisz go w konfigurację Raspberry Pi</span></div><pre class="log" style="font-size:15px">${esc(tvUrl(nowyEkran.klucz))}</pre></div>` : ''}
+    <div class="card"><div class="cap"><span>Ekrany z dostępem</span><span><button class="btn sm acc" id="ekranAdd">Dodaj ekran</button></span></div>
+    <table><tr><th>Nazwa</th><th>Dodany</th><th></th></tr>${S.ekrany.map((e) => `<tr><td><b>${esc(e.nazwa)}</b></td><td class="mu">${esc(e.kiedy)}</td><td><div class="acts"><button class="btn sm bad" data-ekdel="${esc(e.nazwa)}">Odbierz dostęp</button></div></td></tr>`).join('') || '<tr><td colspan="3" class="mu">brak — dodaj ekran dla każdego Raspberry Pi przy telewizorze</td></tr>'}</table>
+    <div class="mu" style="font-size:12.5px">Ekran z kluczem widzi tylko widok ekranu (bez danych osobowych), bez logowania. Klucz działa do odebrania dostępu.</div></div>`,
   'Sieć i łącza': () => { const n = S.siec; return `<h1>Sieć i łącza</h1><div class="card"><div class="kv"><div>Adresy serwera</div><div>${esc((n.adresy || []).join(', '))}</div><div>Brama (router wozu)</div><div>${esc(n.brama || '?')} przez ${esc(n.interfejs || '?')}</div><div>Internet</div><div>${n.internet_ms != null ? n.internet_ms + ' ms do 1.1.1.1' : 'brak'}</div><div>HTTPS w sieci wozu</div><div>${S.tls ? 'https://' + esc(S.tls) : 'nie ustawiony (aplikacja tylko po http)'}</div><div>Tunel zdalny</div><div>${S.tunel ? 'ustawiony — baza.mesar.pl' : 'nie ustawiony'}</div></div></div>`; },
   'Kopie i aktualizacje': () => `<h1>Kopie i aktualizacje</h1><div class="card"><div class="cap"><span>Wersja</span></div><div class="kv"><div>Wdrożona</div><div>${esc((S.wersja.sha || '—').slice(0, 7))} · ${esc(S.wersja.kiedy || '')}</div><div>Restart systemu</div><div>${S.restart_wymagany ? 'wymagany po aktualizacji' : 'niepotrzebny'}</div></div></div><div class="card"><div class="cap"><span>Kopie (ostatnie 7)</span><span><button class="btn sm" id="kopiaBtn">Zrób kopię teraz</button></span></div><table><tr><th>Plik</th><th>Rozmiar</th></tr>${S.kopie.map((k) => `<tr><td>${esc(k.plik)}</td><td>${Math.round(k.rozmiar / 1024)} kB</td></tr>`).join('') || '<tr><td colspan="2" class="mu">brak</td></tr>'}</table></div>`,
   'Zdalne zarządzanie': () => `<h1>Zdalne zarządzanie</h1>${askCard()}<div class="card"><div class="cap"><span>Połączenia</span></div><table><tr><th>Kanał</th><th>Stan</th><th>Do czego</th></tr>
     <tr><td><b>Runner GitHub</b></td><td>${S.runner.zainstalowany ? st(S.runner.stan === 'active' ? 'dziala' : S.runner.stan) : '<span class="st off"><i></i>nie zainstalowany</span>'}</td><td class="mu">zadania „Serwer bazy”: stan, logi, wdrożenia, kopie</td></tr>
+    <tr><td><b>Konta z mesar.pl</b></td><td>${S.konta.ok ? `<span class="st ${Date.now() / 1000 - S.konta.ok < 900 ? 'ok' : 'wa'}"><i></i>${S.konta.konta} kont · ${ago(S.konta.ok)}</span>` : `<span class="st ${S.konta.token ? 'wa' : 'off'}"><i></i>${S.konta.token ? esc(S.konta.blad || 'czekam na pierwszą synchronizację') : 'nie ustawione'}</span>`}</td><td class="mu">logowanie do aplikacji w wozie bez internetu (kopia co 5 min)</td></tr>
     <tr><td><b>Tunel Cloudflare</b></td><td>${S.tunel ? st((S.uslugi.find((u) => u.nazwa === 'cloudflared') || {}).stan || 'brak') : '<span class="st off"><i></i>nie ustawiony</span>'}</td><td class="mu">ten panel z internetu: baza.mesar.pl</td></tr></table></div>
     <div class="card"><div class="cap"><span>Historia próśb</span></div><div id="hist" class="mu">…</div></div>
     <div class="card"><div class="cap"><span>Zabezpieczenia</span></div><ul class="pts"><li>Runner wykonuje tylko polecenia mesarctl z listy, jako osobny użytkownik.</li><li>Wdrożenie, cofnięcie, aktualizacja i restart komputera czekają na „Zatwierdź” tutaj.</li><li>W trybie akcji zdalne zmiany są odrzucane od razu.</li><li>Hasła i tokeny leżą tylko na serwerze (/opt/mesar/sekrety), nie w repo.</li></ul></div>`,
@@ -124,6 +129,8 @@ document.addEventListener('click', async (ev) => {
     else if (b.dataset.rs) { if (!confirm(`Zrestartować usługę ${b.dataset.rs}?`)) return; b.disabled = true; await api('restart', { u: b.dataset.rs }); toast('Zrestartowano ' + b.dataset.rs); load(); }
     else if (b.dataset.dec) { b.disabled = true; await api('decyzja', { id: b.dataset.dec, tak: b.dataset.tak === '1' }); toast(b.dataset.tak === '1' ? 'Zatwierdzone — zadanie rusza' : 'Odrzucone'); load(); }
     else if (b.id === 'akcjaBtn') { const on = !S.akcja; if (!confirm(on ? 'Włączyć tryb akcji? Zdalne wdrożenia i restarty będą odrzucane.' : 'Wyłączyć tryb akcji?')) return; await api('akcja', { on }); load(); }
+    else if (b.id === 'ekranAdd') { const n = (prompt('Nazwa ekranu (np. tv2, tv3-zewnatrz):') || '').trim().toLowerCase(); if (!n) return; nowyEkran = await api('ekran', { nazwa: n }); await load(); }
+    else if (b.dataset.ekdel) { if (!confirm(`Odebrać dostęp ekranowi ${b.dataset.ekdel}? Telewizor przestanie pokazywać MeSAR.`)) return; await api('ekran-usun', { nazwa: b.dataset.ekdel }); nowyEkran = null; toast('Dostęp odebrany'); load(); }
     else if (b.id === 'kopiaBtn') { b.disabled = true; b.textContent = 'Robię kopię…'; await api('kopia', {}); toast('Kopia zrobiona'); load(); }
   } catch (e) { toast(e.message, 1); b.disabled = false; }
 });

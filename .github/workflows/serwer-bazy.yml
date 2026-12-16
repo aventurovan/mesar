@@ -10,7 +10,7 @@ on:
       zadanie:
         description: Co zrobić
         type: choice
-        options: [stan, logi, restart, wdroz, cofnij, kopia, certyfikat, tunel, aktualizuj-system, restart-serwera, dziennik]
+        options: [stan, logi, restart, wdroz, cofnij, kopia, konta, certyfikat, tunel, aktualizuj-system, restart-serwera, dziennik]
         default: stan
       usluga:
         description: Usługa (logi, restart) — caddy, mosquitto, mediamtx, cloudflared, panel, gpsd, chrony, runner
@@ -41,9 +41,9 @@ jobs:
 
       - name: Zadanie
         env:
-          CLOUDFLARE_API_TOKEN: ${{ (inputs.zadanie == 'certyfikat' || inputs.zadanie == 'tunel') && secrets.CLOUDFLARE_API_TOKEN || '' }}
+          CLOUDFLARE_API_TOKEN: ${{ (inputs.zadanie == 'certyfikat' || inputs.zadanie == 'tunel' || inputs.zadanie == 'konta') && secrets.CLOUDFLARE_API_TOKEN || '' }}
           CF_DNS_TOKEN: ${{ inputs.zadanie == 'certyfikat' && secrets.CF_DNS_TOKEN || '' }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ inputs.zadanie == 'tunel' && secrets.CLOUDFLARE_ACCOUNT_ID || '' }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ (inputs.zadanie == 'tunel' || inputs.zadanie == 'konta') && secrets.CLOUDFLARE_ACCOUNT_ID || '' }}
         run: |
           set -euo pipefail
           case "$Z" in
@@ -56,6 +56,16 @@ jobs:
             cofnij)             $CTL cofnij ;;
             aktualizuj-system)  $CTL aktualizuj-system ;;
             restart-serwera)    $CTL restart-serwera ;;
+            konta)
+              # token synchronizacji kont: tworzy go serwer bazy, ten sam trafia jako sekret BAZA_SYNC_TOKEN do Workera mesar-api
+              TOK=$($CTL konta-token); echo "::add-mask::$TOK"
+              R=$(curl -sS -X PUT "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/mesar-api/secrets" \
+                -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'Content-Type: application/json' \
+                --data "$(jq -nc --arg t "$TOK" '{name:"BAZA_SYNC_TOKEN",text:$t,type:"secret_text"}')")
+              [ "$(echo "$R" | jq -r .success)" = true ] || { echo "::error::Cloudflare: $(echo "$R" | jq -c .errors | head -c 300)"; exit 1; }
+              unset TOK; sleep 5
+              $CTL restart auth
+              sleep 25; $CTL stan --json | jq -e '.konta.ok' >/dev/null && echo "Kopia kont pobrana" || { echo "::warning::Kopia kont jeszcze nie pobrana — sprawdź w panelu (Zdalne zarządzanie)"; } ;;
             certyfikat)
               T="${CF_DNS_TOKEN:-$CLOUDFLARE_API_TOKEN}"; [ -n "$T" ] || { echo "::error::Brak sekretu CLOUDFLARE_API_TOKEN"; exit 1; }
               printf '%s' "$T" | $CTL tls "$HOST" ;;

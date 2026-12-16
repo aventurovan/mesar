@@ -114,6 +114,19 @@ class H(BaseHTTPRequestHandler):
                 rc, o, e = ctl('akcja', 'on' if body.get('on') else 'off')
             elif p == '/admin/api/kopia':
                 rc, o, e = ctl('kopia', timeout=600)
+            elif p == '/admin/api/ekran':
+                n = str(body.get('nazwa', ''))
+                if not re.fullmatch(r'[a-z0-9-]{2,20}', n):
+                    return self.err(400, 'Nazwa: małe litery, cyfry, myślnik (np. tv2)')
+                rc, o, e = ctl('ekran-dodaj', n)
+                if rc == 0:
+                    _cache['t'] = 0
+                    return self.send(200, o.strip())
+            elif p == '/admin/api/ekran-usun':
+                n = str(body.get('nazwa', ''))
+                if not re.fullmatch(r'[a-z0-9-]{2,20}', n):
+                    return self.err(400, 'zła nazwa')
+                rc, o, e = ctl('ekran-usun', n)
             else:
                 return self.err(404, 'nie ma')
         except Exception as ex:

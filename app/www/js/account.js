@@ -3,16 +3,20 @@
  * - Aplikacja natywna (Android/iOS): logowanie w aplikacji — konto osobowe (e-mail + hasło) albo telefon z wozu
  *   „Ratownik 1–6” (kod parowania od admina). Token trzymany w telefonie (nagłówek Authorization: Bearer …),
  *   po zalogowaniu aplikacja działa też bez internetu.
+ * - Serwer bazy w wozie (local.<domena>, flaga BAZA z wdrożenia): bramkę i logowanie robi serwer bazy (/logowanie, /auth/…),
+ *   z internetem przez serwer w chmurze, bez internetu z kopii kont. Pozostałe usługi (/guest, /mapy…) wprost z api.<domena>.
  * - Otwarcie z localhost/pliku (testy, demo): bez kont. */
 import { store } from './util.js';
-import { NET_URL } from './config.js';
+import { NET_URL, BAZA } from './config.js';
 
 const host = location.hostname;
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const WEB = /^app\./.test(host);
+const LOCAL = !!BAZA;                                        // serwer bazy w wozie
 const forced = store.get('authApi', '');                  // testy: wymuszenie trybu aplikacji natywnej
 const DOMAIN = WEB ? host.replace(/^app\./, '') : (NET_URL.match(/^wss?:\/\/api\.([^/]+)/) || [])[1] || 'mesar.pl';
-const API = forced || (WEB || NATIVE ? `https://api.${DOMAIN}/auth` : '');
+const API = forced || (LOCAL ? `${location.origin}/auth` : WEB || NATIVE ? `https://api.${DOMAIN}/auth` : '');
+const ROOT = LOCAL ? `https://api.${DOMAIN}` : API.replace(/\/auth$/, '');   // usługi poza /auth
 const TOKEN_MODE = !WEB && !!API;                           // natywna: token zamiast ciasteczka
 
 export const ACC = { user: store.get('account', null), web: !!API, native: TOKEN_MODE };
@@ -25,7 +29,7 @@ export async function apiCall(path, opts = {}) { return call(path, opts, true); 
 export const apiReady = () => !!API && !needLogin();
 /** obraz z serwera (np. zdjęcie znaleziska gościa) jako adres obiektu — z nagłówkiem tokenu w aplikacji natywnej */
 export async function apiBlobUrl(path) {
-  const r = await fetch(API.replace(/\/auth$/, '') + path, { headers: TOKEN_MODE && token() ? { Authorization: 'Bearer ' + token() } : {}, credentials: TOKEN_MODE ? 'omit' : 'include' });
+  const r = await fetch(ROOT + path, { headers: TOKEN_MODE && token() ? { Authorization: 'Bearer ' + token() } : {}, credentials: TOKEN_MODE ? 'omit' : 'include' });
   if (!r.ok) throw new Error('Brak zdjęcia');
   return URL.createObjectURL(await r.blob());
 }
@@ -33,7 +37,8 @@ async function call(path, { method = 'GET', body } = {}, root = false) {
   const h = {};
   if (body) h['Content-Type'] = 'application/json';
   if (TOKEN_MODE && token()) h.Authorization = 'Bearer ' + token();
-  const r = await fetch((root ? API.replace(/\/auth$/, '') : API) + path, { method, headers: h, body: body ? JSON.stringify(body) : undefined, credentials: TOKEN_MODE ? 'omit' : 'include', cache: 'no-store' });
+  const cred = LOCAL && !root ? 'same-origin' : TOKEN_MODE ? 'omit' : 'include';
+  const r = await fetch((root ? ROOT : API) + path, { method, headers: h, body: body ? JSON.stringify(body) : undefined, credentials: cred, cache: 'no-store' });
   const j = await r.json().catch(() => ({}));
   return { ok: r.ok, status: r.status, ...j };
 }
@@ -42,7 +47,7 @@ async function call(path, { method = 'GET', body } = {}, root = false) {
 export const canCommand = () => !ACC.web || (!!ACC.user && ACC.user.role !== 'ratownik');   // 15.12.2026 (audyt 3.3): bez załadowanego konta — nie
 export const isDevice = () => !!(ACC.user && ACC.user.kind === 'device');
 /** czy trzeba się zalogować przed użyciem aplikacji (natywna bez tokenu) */
-export const needLogin = () => TOKEN_MODE && !token();
+export const needLogin = () => !LOCAL && TOKEN_MODE && !token();   // serwer bazy: bramka wpuszcza tylko zalogowanych
 /** nazwa do PRZEDSTAWIENIA: telefon z wozu — imię osoby albo „Ratownik N”, konto — imię */
 export function accountLabel() {
   const u = ACC.user; if (!u) return '';
@@ -52,16 +57,18 @@ export function accountLabel() {
 
 function signedOut() {
   store.set('account', null); store.set('authToken', '');
-  if (WEB) location.replace(`https://${DOMAIN}/?next=app`); else location.reload();
+  if (LOCAL) location.replace('/logowanie'); else if (WEB) location.replace(`https://${DOMAIN}/?next=app`); else location.reload();
 }
 
 export async function refreshAccount() {
-  if (!API || needLogin() || !navigator.onLine) return ACC.user;
+  if (!API || needLogin() || (!navigator.onLine && !LOCAL)) return ACC.user;
   try {
     const r = await call('/me');
     if (r.status === 401) { signedOut(); return null; }
     if (r.ok) {
       ACC.user = r.user; store.set('account', ACC.user);
+      if (LOCAL && r.token) store.set('authToken', r.token);
+      ACC.offline = !!r.offline;
       await refreshChannel().catch(() => {});
       if (canCommand()) await refreshRoster().catch(() => {});
       subs.forEach((f) => f(ACC.user));

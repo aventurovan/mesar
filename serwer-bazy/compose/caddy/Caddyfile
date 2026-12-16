@@ -29,12 +29,28 @@
 	handle /admin/* {
 		import panel
 	}
+	# logowanie do aplikacji (usługa mesar-auth: kopia kont z mesar.pl, działa bez internetu)
+	handle /auth/* {
+		reverse_proxy 127.0.0.1:9101
+	}
+	handle /logowanie {
+		reverse_proxy 127.0.0.1:9101
+	}
+	handle /tv/* {
+		reverse_proxy 127.0.0.1:9101
+	}
 	handle /tiles/* {
+		forward_auth 127.0.0.1:9101 {
+			uri /auth/gate
+		}
 		uri strip_prefix /tiles
 		root * /srv/tiles
 		file_server
 	}
 	handle {
+		forward_auth 127.0.0.1:9101 {
+			uri /auth/gate
+		}
 		root * /srv/www
 		@nocache path /sw.js /index.html /
 		header @nocache Cache-Control "no-cache"
