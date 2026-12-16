@@ -94,6 +94,14 @@ jobs:
           curl -fsS -u admin:$PH -H 'X-Mesar: 1' -H 'Content-Type: application/json' -d "{\"id\":\"$ID\",\"tak\":false}" $P/decyzja
           wait; cat akt.log; [ "$(cat akt.rc)" = 3 ]
 
+      - name: Diagnostyka Caddy
+        if: failure()
+        run: |
+          curl -sv -H 'Host: baza.mesar.pl' http://127.0.0.1/ -o /dev/null 2>&1 | grep -E '^[<>]' || true
+          sudo cat /opt/mesar/conf/caddy/Caddyfile | head -80
+          sudo docker exec mesar-caddy-1 caddy adapt --config /etc/caddy/Caddyfile 2>&1 | head -c 6000 || true
+          sudo docker logs mesar-caddy-1 2>&1 | tail -30
+
       - name: Raport
         if: always()
         run: |
