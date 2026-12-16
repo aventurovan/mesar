@@ -31,7 +31,7 @@ tty_read() { local __v; if [ "$TEST" = 1 ]; then __v=""; else read -r "$@" __v <
 krok "1/7 Pakiety systemowe"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
-PK="python3 python3-bcrypt gpsd gpsd-clients chrony nut-client usbutils curl jq git ca-certificates"
+PK="python3 python3-bcrypt gpsd gpsd-clients chrony nut-client usbutils curl jq git rsync ca-certificates"
 docker compose version >/dev/null 2>&1 || PK="$PK docker.io docker-compose-v2"
 apt-get install -y -q $PK
 systemctl enable --now docker

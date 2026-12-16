@@ -403,9 +403,9 @@ def sprawdz_zrodlo(src):
 
 
 def kopiuj_drzewo(a, b):
-    if os.path.exists(b):
-        shutil.rmtree(b)
-    shutil.copytree(a, b, symlinks=False)
+    """Kopia z zachowaniem katalogu docelowego (kontenery montują te katalogi — nie wolno ich usuwać)."""
+    os.makedirs(b, exist_ok=True)
+    run(['rsync', '-a', '--delete', '--no-links', a.rstrip('/') + '/', b.rstrip('/') + '/'], check=True)
 
 
 def zbuduj_www(src, sha, cel):
@@ -473,7 +473,7 @@ def zachowaj_poprzednia():
 
 
 def uruchom_wszystko():
-    rc, o, e = compose('up', '-d', '--remove-orphans', '--pull', 'missing', timeout=1800)
+    rc, o, e = compose('up', '-d', '--remove-orphans', '--pull', 'missing', '--force-recreate', timeout=1800)
     if rc:
         return False, (e or o)[-800:]
     run(['systemctl', 'enable', '--now', 'mesar-panel'])

@@ -13,7 +13,7 @@ services:
     network_mode: host
     env_file: [/opt/mesar/sekrety/panel.env]
     volumes:
-      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy:/etc/caddy:ro
       - /opt/mesar/www:/srv/www:ro
       - /opt/mesar/sekrety/caddy:/sekrety:ro
       - /opt/mesar/data/tiles:/srv/tiles:ro
@@ -30,7 +30,7 @@ services:
     restart: unless-stopped
     network_mode: host
     volumes:
-      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto:/mosquitto/config:ro
       - /opt/mesar/data/mosquitto:/mosquitto/data
     <<: *log
 
