@@ -24,7 +24,7 @@
 		respond "ok" 200
 	}
 	handle /admin {
-		redir /admin/ 301
+		redir * /admin/ 301
 	}
 	handle /admin/* {
 		import panel
@@ -52,7 +52,7 @@
 			import panel
 		}
 		handle {
-			redir /admin/ 302
+			redir * /admin/ 302
 		}
 	}
 	handle {

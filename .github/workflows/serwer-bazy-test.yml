@@ -99,7 +99,7 @@ jobs:
         run: |
           curl -sv -H 'Host: baza.mesar.pl' http://127.0.0.1/ -o /dev/null 2>&1 | grep -E '^[<>]' || true
           sudo cat /opt/mesar/conf/caddy/Caddyfile | head -80
-          sudo docker exec mesar-caddy-1 caddy adapt --config /etc/caddy/Caddyfile 2>&1 | head -c 6000 || true
+          sudo docker exec mesar-caddy-1 caddy adapt --config /etc/caddy/Caddyfile 2>&1 | sed -E "s/(password|X-Mesar-Panel)\":\[?\"[^\"]+/\1\":\"***/g" | head -c 6000 || true
           sudo docker logs mesar-caddy-1 2>&1 | tail -30
 
       - name: Raport
