@@ -1,0 +1,15 @@
+# Wideo z dronów DJI: wejście RTMP (live_start_push), wyjście WebRTC i HLS w przeglądarce.
+logLevel: info
+api: yes
+apiAddress: 127.0.0.1:9997
+rtsp: yes
+rtspAddress: :8554
+rtmp: yes
+rtmpAddress: :1935
+hls: yes
+hlsAddress: :8888
+webrtc: yes
+webrtcAddress: :8889
+srt: no
+paths:
+  all_others:

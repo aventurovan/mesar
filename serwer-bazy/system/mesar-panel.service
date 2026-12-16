@@ -1,0 +1,15 @@
+[Unit]
+Description=MeSAR — panel serwera bazy (agent /admin na 127.0.0.1:9100)
+After=network.target docker.service
+
+[Service]
+User=mesar-panel
+Group=mesar-panel
+ExecStart=/usr/bin/python3 -I /opt/mesar/panel/agent.py
+Restart=always
+RestartSec=3
+PrivateTmp=yes
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

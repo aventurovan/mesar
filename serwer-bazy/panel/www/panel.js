@@ -1,0 +1,132 @@
+// Panel serwera bazy MeSAR — czyste JS, bez zewnętrznych bibliotek (działa bez internetu).
+'use strict';
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const gb = (b) => (b / 1e9).toFixed(b > 1e11 ? 0 : 1) + ' GB';
+const IC = {
+  home: '<path d="M3 11l9-7 9 7v9H3z"/>', box: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>',
+  usb: '<path d="M12 2v14M8 6l4-4 4 4M6 12h4v4M18 10v4h-4"/><circle cx="12" cy="19" r="3"/>', map: '<path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/>',
+  tv: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8"/>', net: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+  save: '<path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h8"/>', log: '<path d="M4 6h16M4 12h16M4 18h10"/>', key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/>',
+};
+const NAV = [['home', 'Przegląd'], ['box', 'Usługi'], ['usb', 'Urządzenia'], ['map', 'Mapy offline'], ['tv', 'Ekrany TV'], ['net', 'Sieć i łącza'], ['save', 'Kopie i aktualizacje'], ['key', 'Zdalne zarządzanie'], ['log', 'Dziennik']];
+const OPIS = {
+  caddy: 'Strona: aplikacja MeSAR i panel', mosquitto: 'MQTT dla dronów DJI', mediamtx: 'Wideo z dronów (RTMP → WebRTC)', cloudflared: 'Tunel zdalnego panelu',
+  readsb: 'ADS-B 1090 MHz', panel: 'Ten panel', gpsd: 'Odbiornik GPS', chrony: 'Czas (NTP) dla sieci wozu', ups: 'Monitor UPS', docker: 'Kontenery usług', runner: 'Zadania z GitHub',
+};
+let S = null, view = location.hash.slice(1) || 'Przegląd', logU = 'caddy';
+
+async function api(path, body) {
+  const r = await fetch('api/' + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Mesar': '1' }, body: JSON.stringify(body) } : { cache: 'no-store' });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.blad || ('HTTP ' + r.status));
+  return j;
+}
+function toast(t, err) { const e = $('#toast'); e.textContent = t; e.className = 'on' + (err ? ' err' : ''); clearTimeout(toast.t); toast.t = setTimeout(() => (e.className = ''), 4000); }
+const st = (s) => { const c = s === 'dziala' ? 'ok' : s === 'uruchamia' ? 'wa' : s === 'brak' || s === 'inactive' ? 'off' : 'bad'; const t = { dziala: 'działa', uruchamia: 'uruchamia się', brak: 'nie uruchomiona', inactive: 'zatrzymana' }[s] || s; return `<span class="st ${c}"><i></i>${esc(t)}</span>`; };
+const dot = (c, t) => `<span class="dot ${c}"><i></i>${esc(t)}</span>`;
+const bar = (p, c) => `<div class="bar"><div style="width:${Math.min(100, Math.max(0, p))}%;background:${c || (p > 90 ? 'var(--bad)' : p > 75 ? 'var(--wa)' : 'var(--ok)')}"></div></div>`;
+const ago = (t) => { const s = Math.round(Date.now() / 1000 - t); return s < 90 ? s + ' s temu' : s < 5400 ? Math.round(s / 60) + ' min temu' : Math.round(s / 3600) + ' h temu'; };
+
+function nav() {
+  const n = S?.prosby?.length || 0;
+  $('#nav').innerHTML = NAV.map(([k, t]) => `<button data-v="${t}" class="${t === view ? 'on' : ''}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg><span>${t}</span>${t === 'Zdalne zarządzanie' && n ? `<b class="cnt">${n}</b>` : ''}</button>`).join('')
+    + `<div class="foot">W sieci wozu: http://${esc(S?.siec?.adresy?.[0] || '10.10.0.10')}/admin<br>Zdalnie: baza.mesar.pl</div>`;
+}
+
+function header() {
+  $('#hName').textContent = S.nazwa + ' · ' + S.host;
+  const u = (k) => S.urzadzenia.find((d) => d.nazwa === k);
+  const g = S.gps || {}, p = S.ups || {}, n = S.siec || {};
+  $('#hDots').innerHTML = esc((n.adresy || [])[0] || '') + ' · '
+    + dot(u('lora')?.jest ? 'ok' : 'off', 'LoRa')
+    + dot(u('gps')?.jest ? (g.satelity ? 'ok' : 'wa') : 'off', g.satelity != null ? `GPS ${g.satelity} sat.` : 'GPS')
+    + dot(n.internet_ms == null ? 'bad' : n.internet_ms > 400 ? 'wa' : 'ok', n.internet_ms == null ? 'Internet: brak' : `Internet ${n.internet_ms} ms`)
+    + dot(p.bateria ? (+p.bateria > 50 ? 'ok' : 'wa') : 'off', p.bateria ? `UPS ${p.bateria}%` : 'UPS');
+  const b = $('#akcjaBtn'); b.textContent = S.akcja ? 'TRWA AKCJA — zdalne zmiany wstrzymane' : 'Tryb akcji: wyłączony'; b.classList.toggle('on', S.akcja);
+  if (location.hostname.startsWith('baza.')) $('#openApp').style.display = 'none';
+}
+
+function askCard() {
+  if (!S.prosby.length) return '';
+  return `<div class="card ask"><div class="cap"><span>Prośby o zgodę</span><span>zadania z GitHub czekają na Twoją decyzję (do 30 min)</span></div>`
+    + S.prosby.map((p) => `<div class="row"><div class="t"><b>${esc(p.opis)}</b><div class="mu" style="font-size:12.5px">${ago(p.czas)}${p.run ? ' · zadanie ' + esc(p.run) : ''}</div></div><button class="btn bad sm" data-dec="${esc(p.id)}" data-tak="0">Odrzuć</button><button class="btn acc" data-dec="${esc(p.id)}" data-tak="1">Zatwierdź</button></div>`).join('') + '</div>';
+}
+
+function tiles() {
+  const ram = S.ram, d0 = S.dyski[0], dd = S.dyski[1], g = S.gps || {}, p = S.ups || {}, n = S.siec || {};
+  const t = (cap, big, sm, b) => `<div class="card tile"><div class="cap"><span>${cap}</span></div><div class="big">${big}</div>${b || ''}<div class="sm">${sm}</div></div>`;
+  return `<div class="tiles">`
+    + t('Procesor', S.cpu + '%', `${S.rdzenie} rdzenie · ${S.temp != null ? S.temp + '°C' : 'temp. ?'} · obciążenie ${S.load.toFixed(2)}`, bar(S.cpu))
+    + t('Pamięć', gb(ram.uzyte), 'z ' + gb(ram.razem), bar(100 * ram.uzyte / ram.razem))
+    + t('Dysk', d0 ? gb(d0.uzyte) : '?', d0 ? `system ${gb(d0.razem)}${dd ? ` · dane ${gb(dd.uzyte)} / ${gb(dd.razem)}` : ''}` : '', d0 ? bar(100 * d0.uzyte / d0.razem) : '')
+    + t('UPS', p.bateria ? p.bateria + '%' : '—', p.stan ? `${p.stan === 'OL' ? 'z sieci 230 V' : p.stan === 'OB' ? 'NA BATERII' : p.stan}${p.czas_s ? ' · ' + Math.round(p.czas_s / 60) + ' min' : ''}` : 'nie podłączony / nie ustawiony')
+    + t('GPS i czas', g.satelity != null ? g.satelity + ' sat.' : '—', g.stratum ? `stratum ${g.stratum} · ${g.zrodlo || ''} · ±${g.odchylka_ms} ms` : 'brak danych z chrony')
+    + t('Internet', n.internet_ms != null ? n.internet_ms + ' ms' : 'brak', `przez ${esc(n.brama || '?')} (${esc(n.interfejs || '?')})`)
+    + `</div>`;
+}
+
+function svcTable(all) {
+  const rows = S.uslugi.filter((u) => all || u.rodzaj === 'docker' || u.nazwa === 'panel');
+  return `<table><tr><th>Usługa</th><th>Do czego</th><th>Stan</th><th>Szczegóły</th><th></th></tr>`
+    + rows.map((u) => `<tr><td><b>${esc(u.nazwa)}</b></td><td class="mu">${esc(OPIS[u.nazwa] || '')}</td><td>${st(u.stan)}</td><td class="mu" style="font-size:12.5px">${esc(u.opis)}</td><td><div class="acts"><button class="btn sm" data-log="${esc(u.nazwa)}">Logi</button>${u.nazwa === 'panel' || u.nazwa === 'docker' ? '' : `<button class="btn sm" data-rs="${esc(u.nazwa)}">Restart</button>`}</div></td></tr>`).join('')
+    + `</table>`;
+}
+
+function devCard() {
+  return `<table><tr><th>Urządzenie</th><th>Opis</th><th>Stan</th></tr>`
+    + S.urzadzenia.map((d) => `<tr><td><b>/dev/${esc(d.nazwa)}</b></td><td class="mu">${esc(d.opis)}</td><td>${d.jest ? `<span class="st ok"><i></i>podłączone</span> <span class="mu" style="font-size:12px">${esc(d.cel)}</span>` : '<span class="st off"><i></i>brak</span>'}</td></tr>`).join('') + '</table>';
+}
+
+const V = {
+  'Przegląd': () => `<h1>Przegląd</h1>${askCard()}${tiles()}<div class="cols"><div class="card"><div class="cap"><span>Usługi</span><span>wersja ${esc((S.wersja.sha || '—').slice(0, 7))} · ${esc(S.wersja.kiedy || '')}</span></div>${svcTable(false)}</div><div class="card"><div class="cap"><span>Urządzenia USB</span></div>${devCard()}</div></div>`,
+  'Usługi': () => `<h1>Usługi</h1><div class="card">${svcTable(true)}</div><div class="card"><div class="cap"><span>Logi: ${esc(logU)}</span><span><button class="btn sm" data-log="${esc(logU)}">Odśwież</button></span></div><pre class="log" id="logBox">Wybierz „Logi” przy usłudze.</pre></div>`,
+  'Urządzenia': () => `<h1>Urządzenia</h1><div class="card">${devCard()}</div><div class="card"><div class="cap"><span>Wszystko na USB</span></div><pre class="log">${esc(S.usb.join('\n') || 'brak')}</pre></div>`,
+  'Mapy offline': () => `<h1>Mapy offline</h1><div class="card"><div class="kv"><div>Katalog</div><div>/opt/mesar/data/tiles (aplikacja: /tiles/…)</div><div>Zajmuje</div><div>${S.mapy ? gb(S.mapy) : 'pusto — mapy wgram zdalnie po podłączeniu dysku 512 GB'}</div></div></div>`,
+  'Ekrany TV': () => `<h1>Ekrany TV</h1><div class="card"><div class="mu">Raspberry Pi przy telewizorach otwierają http://${esc(S.siec?.adresy?.[0] || '10.10.0.10')}/ekran.html. Lista ekranów i przełączanie widoków pojawią się tu po podłączeniu pierwszego RPi.</div></div>`,
+  'Sieć i łącza': () => { const n = S.siec; return `<h1>Sieć i łącza</h1><div class="card"><div class="kv"><div>Adresy serwera</div><div>${esc((n.adresy || []).join(', '))}</div><div>Brama (router wozu)</div><div>${esc(n.brama || '?')} przez ${esc(n.interfejs || '?')}</div><div>Internet</div><div>${n.internet_ms != null ? n.internet_ms + ' ms do 1.1.1.1' : 'brak'}</div><div>HTTPS w sieci wozu</div><div>${S.tls ? 'https://' + esc(S.tls) : 'nie ustawiony (aplikacja tylko po http)'}</div><div>Tunel zdalny</div><div>${S.tunel ? 'ustawiony — baza.mesar.pl' : 'nie ustawiony'}</div></div></div>`; },
+  'Kopie i aktualizacje': () => `<h1>Kopie i aktualizacje</h1><div class="card"><div class="cap"><span>Wersja</span></div><div class="kv"><div>Wdrożona</div><div>${esc((S.wersja.sha || '—').slice(0, 7))} · ${esc(S.wersja.kiedy || '')}</div><div>Restart systemu</div><div>${S.restart_wymagany ? 'wymagany po aktualizacji' : 'niepotrzebny'}</div></div></div><div class="card"><div class="cap"><span>Kopie (ostatnie 7)</span><span><button class="btn sm" id="kopiaBtn">Zrób kopię teraz</button></span></div><table><tr><th>Plik</th><th>Rozmiar</th></tr>${S.kopie.map((k) => `<tr><td>${esc(k.plik)}</td><td>${Math.round(k.rozmiar / 1024)} kB</td></tr>`).join('') || '<tr><td colspan="2" class="mu">brak</td></tr>'}</table></div>`,
+  'Zdalne zarządzanie': () => `<h1>Zdalne zarządzanie</h1>${askCard()}<div class="card"><div class="cap"><span>Połączenia</span></div><table><tr><th>Kanał</th><th>Stan</th><th>Do czego</th></tr>
+    <tr><td><b>Runner GitHub</b></td><td>${S.runner.zainstalowany ? st(S.runner.stan === 'active' ? 'dziala' : S.runner.stan) : '<span class="st off"><i></i>nie zainstalowany</span>'}</td><td class="mu">zadania „Serwer bazy”: stan, logi, wdrożenia, kopie</td></tr>
+    <tr><td><b>Tunel Cloudflare</b></td><td>${S.tunel ? st((S.uslugi.find((u) => u.nazwa === 'cloudflared') || {}).stan || 'brak') : '<span class="st off"><i></i>nie ustawiony</span>'}</td><td class="mu">ten panel z internetu: baza.mesar.pl</td></tr></table></div>
+    <div class="card"><div class="cap"><span>Historia próśb</span></div><div id="hist" class="mu">…</div></div>
+    <div class="card"><div class="cap"><span>Zabezpieczenia</span></div><ul class="pts"><li>Runner wykonuje tylko polecenia mesarctl z listy, jako osobny użytkownik.</li><li>Wdrożenie, cofnięcie, aktualizacja i restart komputera czekają na „Zatwierdź” tutaj.</li><li>W trybie akcji zdalne zmiany są odrzucane od razu.</li><li>Hasła i tokeny leżą tylko na serwerze (/opt/mesar/sekrety), nie w repo.</li></ul></div>`,
+  'Dziennik': () => `<h1>Dziennik</h1><div class="card"><pre class="log" id="dzBox">…</pre></div>`,
+};
+
+function render() {
+  nav(); header();
+  $('#view').innerHTML = V[view] ? V[view]() : V['Przegląd']();
+  if (view === 'Dziennik') api('dziennik').then((j) => ($('#dzBox').textContent = j.tekst || '(pusto)')).catch((e) => toast(e.message, 1));
+  if (view === 'Zdalne zarządzanie') api('prosby').then((a) => ($('#hist').innerHTML = a.length ? '<table><tr><th>Kiedy</th><th>Co</th><th>Decyzja</th></tr>' + a.map((p) => `<tr><td>${new Date(p.czas * 1000).toLocaleString('pl-PL')}</td><td>${esc(p.opis)}</td><td>${esc({ tak: 'zatwierdzone', nie: 'odrzucone', czas: 'bez odpowiedzi' }[p.decyzja] || 'czeka')}</td></tr>`).join('') + '</table>' : 'brak')).catch(() => {});
+  if (view === 'Usługi' && showLog.pending) showLog(logU);
+}
+
+async function showLog(u) {
+  logU = u; showLog.pending = true;
+  if (view !== 'Usługi') { view = 'Usługi'; location.hash = view; render(); return; }
+  showLog.pending = false;
+  const box = $('#logBox'); if (!box) return;
+  box.textContent = 'Ładuję logi ' + u + '…';
+  try { const j = await api('logi?u=' + encodeURIComponent(u) + '&n=400'); box.textContent = j.tekst || '(pusto)'; box.scrollTop = box.scrollHeight; } catch (e) { box.textContent = e.message; }
+}
+
+async function load() {
+  try { S = await api('stan'); if (!document.querySelector('#view .busy')) render(); }
+  catch (e) { toast('Brak danych z serwera: ' + e.message, 1); }
+}
+
+document.addEventListener('click', async (ev) => {
+  const b = ev.target.closest('button'); if (!b) return;
+  try {
+    if (b.dataset.v) { view = b.dataset.v; location.hash = view; render(); }
+    else if (b.dataset.log) { await showLog(b.dataset.log); }
+    else if (b.dataset.rs) { if (!confirm(`Zrestartować usługę ${b.dataset.rs}?`)) return; b.disabled = true; await api('restart', { u: b.dataset.rs }); toast('Zrestartowano ' + b.dataset.rs); load(); }
+    else if (b.dataset.dec) { b.disabled = true; await api('decyzja', { id: b.dataset.dec, tak: b.dataset.tak === '1' }); toast(b.dataset.tak === '1' ? 'Zatwierdzone — zadanie rusza' : 'Odrzucone'); load(); }
+    else if (b.id === 'akcjaBtn') { const on = !S.akcja; if (!confirm(on ? 'Włączyć tryb akcji? Zdalne wdrożenia i restarty będą odrzucane.' : 'Wyłączyć tryb akcji?')) return; await api('akcja', { on }); load(); }
+    else if (b.id === 'kopiaBtn') { b.disabled = true; b.textContent = 'Robię kopię…'; await api('kopia', {}); toast('Kopia zrobiona'); load(); }
+  } catch (e) { toast(e.message, 1); b.disabled = false; }
+});
+
+load();
+setInterval(() => { if (view !== 'Usługi' && view !== 'Dziennik') load(); else api('stan').then((j) => { S = j; nav(); header(); }).catch(() => {}); }, 5000);

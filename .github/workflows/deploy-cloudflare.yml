@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['server/**', 'app/www/**', 'app/functions/**', 'site/**', 'demo/**', '.github/workflows/deploy-cloudflare.yml']
+    paths: ['server/**', 'app/www/**', 'app/functions/**', 'site/**', 'demo/**', 'serwer-bazy/**', '.github/workflows/deploy-cloudflare.yml']
 
 concurrency: { group: cloudflare, cancel-in-progress: false }
 
@@ -145,6 +145,11 @@ jobs:
           cp app/www/vendor/leaflet.js app/www/vendor/leaflet.css app/www/vendor/maplibre-gl.js app/www/vendor/maplibre-gl.css site/public/e/vendor/
           cp -r app/www/vendor/glyphs site/public/e/vendor/
           cp app/www/vendor/fonts/inter-latin-*.woff2 app/www/vendor/fonts/inter-latin-ext-*.woff2 site/public/e/vendor/fonts/
+          # pakiet instalacyjny serwera bazy (bez haseł i bez aplikacji): curl -fsSL https://<domena>/baza/start.sh | sudo bash
+          mkdir -p site/public/baza
+          tar czf site/public/baza/serwer-bazy.tgz --owner=0 --group=0 --exclude='__pycache__' serwer-bazy
+          (cd site/public/baza && sha256sum serwer-bazy.tgz > serwer-bazy.tgz.sha256)
+          cp serwer-bazy/start.sh site/public/baza/start.sh
           # z katalogu site/: pliki w public/, bramka /admin i /instrukcja w functions/_middleware.js
           cd site
           ../server/node_modules/.bin/wrangler pages project create mesar-www --production-branch main 2>/dev/null || true

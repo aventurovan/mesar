@@ -1,0 +1,66 @@
+# Usługi serwera bazy MeSAR. Wdraża je `mesarctl wdroz` (z workflow „Serwer bazy”), nie ręcznie.
+# Sieć hosta: serwer stoi w zamkniętej sieci wozu (10.10.0.0/24), usługi słuchają wprost na jego adresie.
+# Dane: /opt/mesar/data · sekrety: /opt/mesar/sekrety (poza repo).
+name: mesar
+
+x-log: &log
+  logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+
+services:
+  caddy:            # strona: aplikacja MeSAR (/), panel serwera (/admin), zdrowie (/zdrowie)
+    image: caddy:2
+    restart: unless-stopped
+    network_mode: host
+    env_file: [/opt/mesar/sekrety/panel.env]
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - /opt/mesar/www:/srv/www:ro
+      - /opt/mesar/sekrety/caddy:/sekrety:ro
+      - /opt/mesar/data/tiles:/srv/tiles:ro
+      - /opt/mesar/data/caddy:/data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/zdrowie"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+    <<: *log
+
+  mosquitto:        # MQTT dla DJI Cloud API (port 1883)
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - /opt/mesar/data/mosquitto:/mosquitto/data
+    <<: *log
+
+  mediamtx:         # wideo z dronów: RTMP 1935 → WebRTC 8889 / HLS 8888
+    image: bluenviron/mediamtx:latest
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./mediamtx/mediamtx.yml:/mediamtx.yml:ro
+    <<: *log
+
+  cloudflared:      # zdalny panel baza.mesar.pl (tylko gdy jest /opt/mesar/sekrety/tunel.env)
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    network_mode: host
+    profiles: [zdalny]
+    command: tunnel --no-autoupdate run
+    env_file:
+      - { path: /opt/mesar/sekrety/tunel.env, required: false }
+    <<: *log
+
+  readsb:           # ADS-B 1090 MHz (gdy podłączony /dev/sdr_adsb; włączane ustawieniem "adsb")
+    image: ghcr.io/sdr-enthusiasts/docker-adsb-ultrafeeder:latest
+    restart: unless-stopped
+    network_mode: host
+    profiles: [adsb]
+    devices: ["/dev/bus/usb:/dev/bus/usb"]
+    environment:
+      READSB_DEVICE_TYPE: rtlsdr
+      READSB_RTLSDR_DEVICE: "00001090"
+      READSB_NET_ENABLE: "true"
+      TAR1090_DISABLE: "true"
+    <<: *log

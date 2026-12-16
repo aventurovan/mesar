@@ -1,0 +1,88 @@
+# Zadania na serwerze bazy (ThinkCentre w wozie) przez runner GitHub zainstalowany na serwerze (etykieta mesar-baza).
+# Runner łączy się z GitHub sam (połączenie wychodzące) — działa przez LTE, bez otwierania portów.
+# Ryzykowne zadania (wdroz, cofnij, aktualizuj-system, restart-serwera) czekają na „Zatwierdź” w panelu serwera.
+# W trybie akcji (włączanym w panelu) są od razu odrzucane. Opis: docs/serwer-bazy/ZDALNE-ZARZADZANIE.md
+name: Serwer bazy
+
+on:
+  workflow_dispatch:
+    inputs:
+      zadanie:
+        description: Co zrobić
+        type: choice
+        options: [stan, logi, restart, wdroz, cofnij, kopia, certyfikat, tunel, aktualizuj-system, restart-serwera, dziennik]
+        default: stan
+      usluga:
+        description: Usługa (logi, restart) — caddy, mosquitto, mediamtx, cloudflared, panel, gpsd, chrony, runner
+        default: caddy
+      host:
+        description: Nazwa HTTPS w sieci wozu (certyfikat)
+        default: lokal.mesar.pl
+      email:
+        description: E-mail wpuszczany do zdalnego panelu (tunel, Cloudflare Access)
+        default: ''
+
+concurrency: { group: serwer-bazy, cancel-in-progress: false }
+
+jobs:
+  baza:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, mesar-baza]
+    timeout-minutes: 50
+    env:
+      Z: ${{ inputs.zadanie }}
+      U: ${{ inputs.usluga }}
+      HOST: ${{ inputs.host }}
+      MAIL: ${{ inputs.email || vars.MESAR_ADMIN_EMAIL }}
+      CTL: sudo -n /opt/mesar/bin/mesarctl
+    steps:
+      - uses: actions/checkout@v4
+        if: inputs.zadanie == 'wdroz'
+
+      - name: Zadanie
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ (inputs.zadanie == 'certyfikat' || inputs.zadanie == 'tunel') && secrets.CLOUDFLARE_API_TOKEN || '' }}
+          CF_DNS_TOKEN: ${{ inputs.zadanie == 'certyfikat' && secrets.CF_DNS_TOKEN || '' }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ inputs.zadanie == 'tunel' && secrets.CLOUDFLARE_ACCOUNT_ID || '' }}
+        run: |
+          set -euo pipefail
+          case "$Z" in
+            stan)               ;;
+            dziennik)           $CTL dziennik 300 ;;
+            logi)               $CTL logi "$U" 400 ;;
+            restart)            $CTL restart "$U" ;;
+            kopia)              $CTL kopia ;;
+            wdroz)              $CTL wdroz "$GITHUB_WORKSPACE" "$GITHUB_SHA" ;;
+            cofnij)             $CTL cofnij ;;
+            aktualizuj-system)  $CTL aktualizuj-system ;;
+            restart-serwera)    $CTL restart-serwera ;;
+            certyfikat)
+              T="${CF_DNS_TOKEN:-$CLOUDFLARE_API_TOKEN}"; [ -n "$T" ] || { echo "::error::Brak sekretu CLOUDFLARE_API_TOKEN"; exit 1; }
+              printf '%s' "$T" | $CTL tls "$HOST" ;;
+            tunel)
+              # tunel Cloudflare zarządzany z panelu Cloudflare + Cloudflare Access (najpierw Access, potem wystawienie)
+              [ -n "$MAIL" ] || { echo "::error::Podaj e-mail (pole email albo zmienna MESAR_ADMIN_EMAIL)"; exit 1; }
+              API=https://api.cloudflare.com/client/v4; H="Authorization: Bearer $CLOUDFLARE_API_TOKEN"; ACC=$CLOUDFLARE_ACCOUNT_ID; NAME=baza.mesar.pl
+              cf() { local r; r=$(curl -sS "$@" -H "$H" -H 'Content-Type: application/json'); if [ "$(echo "$r" | jq -r .success)" != true ]; then echo "::error::Cloudflare: $(echo "$r" | jq -c '.errors' | head -c 400)"; return 1; fi; echo "$r"; }
+              APP=$(cf "$API/accounts/$ACC/access/apps" | jq -r --arg d "$NAME" '.result[] | select(.domain==$d) | .id' | head -1)
+              if [ -z "$APP" ]; then
+                cf -X POST "$API/accounts/$ACC/access/apps" --data "$(jq -nc --arg d "$NAME" --arg m "$MAIL" '{name:"MeSAR serwer bazy",domain:$d,type:"self_hosted",session_duration:"24h",app_launcher_visible:false,policies:[{name:"Paweł",decision:"allow",include:[{email:{email:$m}}]}]}')" >/dev/null
+                echo "Cloudflare Access: $NAME tylko dla $MAIL"
+              else echo "Cloudflare Access dla $NAME już jest"; fi
+              TID=$(cf "$API/accounts/$ACC/cfd_tunnel?name=mesar-baza&is_deleted=false" | jq -r '.result[0].id // empty')
+              [ -n "$TID" ] || TID=$(cf -X POST "$API/accounts/$ACC/cfd_tunnel" --data '{"name":"mesar-baza","config_src":"cloudflare"}' | jq -r .result.id)
+              cf -X PUT "$API/accounts/$ACC/cfd_tunnel/$TID/configurations" --data "$(jq -nc --arg h "$NAME" '{config:{ingress:[{hostname:$h,service:"http://localhost:80"},{service:"http_status:404"}]}}')" >/dev/null
+              ZONE=$(cf "$API/zones?name=mesar.pl" | jq -r '.result[0].id')
+              REC=$(cf "$API/zones/$ZONE/dns_records?name=$NAME" | jq -r '.result[0].id // empty')
+              BODY=$(jq -nc --arg c "$TID.cfargotunnel.com" '{type:"CNAME",name:"baza",content:$c,proxied:true}')
+              if [ -n "$REC" ]; then cf -X PUT "$API/zones/$ZONE/dns_records/$REC" --data "$BODY" >/dev/null; else cf -X POST "$API/zones/$ZONE/dns_records" --data "$BODY" >/dev/null; fi
+              TOK=$(cf "$API/accounts/$ACC/cfd_tunnel/$TID/token" | jq -r .result)
+              echo "::add-mask::$TOK"
+              printf '%s' "$TOK" | $CTL tunel
+              echo "Zdalny panel: https://$NAME/admin/ (Cloudflare Access: $MAIL)" >> "$GITHUB_STEP_SUMMARY" ;;
+            *) echo "::error::Nieznane zadanie $Z"; exit 1 ;;
+          esac
+
+      - name: Stan serwera
+        if: always()
+        run: $CTL stan --md | tee -a "$GITHUB_STEP_SUMMARY"

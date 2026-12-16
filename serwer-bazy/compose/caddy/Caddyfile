@@ -1,0 +1,61 @@
+# Caddy serwera bazy. Zmienne PANEL_HASH (bcrypt hasła panelu) i PANEL_SECRET (nagłówek do agenta) z /opt/mesar/sekrety/panel.env.
+{
+	admin off
+	auto_https off
+}
+
+(panel) {
+	basic_auth {
+		admin {$PANEL_HASH}
+	}
+	reverse_proxy 127.0.0.1:9100 {
+		header_up X-Mesar-Panel {$PANEL_SECRET}
+	}
+}
+
+(mesar) {
+	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		-Server
+	}
+	handle /zdrowie {
+		respond "ok" 200
+	}
+	handle /admin {
+		redir /admin/ 301
+	}
+	handle /admin/* {
+		import panel
+	}
+	handle_path /tiles/* {
+		root * /srv/tiles
+		file_server
+	}
+	handle {
+		root * /srv/www
+		@nocache path /sw.js /index.html /
+		header @nocache Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# zdalny dostęp przez tunel Cloudflare (Cloudflare Access + hasło): wyłącznie panel
+http://baza.mesar.pl {
+	handle /admin/* {
+		import panel
+	}
+	handle {
+		redir /admin/ 302
+	}
+}
+
+# sieć wozu: http://10.10.0.10/ (ekrany TV, panel, aplikacja bez instalacji)
+:80 {
+	import mesar
+}
+
+# HTTPS dla nazwy lokalnej (np. lokal.mesar.pl) — blok zapisuje `mesarctl tls`
+import /sekrety/tls.caddy

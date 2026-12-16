@@ -1,0 +1,7 @@
+# MeSAR — uprawnienia runnera GitHub i panelu: wyłącznie wybrane polecenia mesarctl (instaluje mesarctl wdroz po visudo -c).
+Defaults:mesar-runner !requiretty, env_reset
+Defaults:mesar-panel !requiretty, env_reset
+
+mesar-runner ALL=(root) NOPASSWD: /opt/mesar/bin/mesarctl stan, /opt/mesar/bin/mesarctl stan *, /opt/mesar/bin/mesarctl logi *, /opt/mesar/bin/mesarctl restart *, /opt/mesar/bin/mesarctl wdroz *, /opt/mesar/bin/mesarctl cofnij, /opt/mesar/bin/mesarctl kopia, /opt/mesar/bin/mesarctl aktualizuj-system, /opt/mesar/bin/mesarctl restart-serwera, /opt/mesar/bin/mesarctl tls *, /opt/mesar/bin/mesarctl tunel, /opt/mesar/bin/mesarctl prosby, /opt/mesar/bin/mesarctl prosby *, /opt/mesar/bin/mesarctl dziennik, /opt/mesar/bin/mesarctl dziennik *
+
+mesar-panel ALL=(root) NOPASSWD: /opt/mesar/bin/mesarctl stan, /opt/mesar/bin/mesarctl stan *, /opt/mesar/bin/mesarctl logi *, /opt/mesar/bin/mesarctl restart *, /opt/mesar/bin/mesarctl decyzja *, /opt/mesar/bin/mesarctl akcja *, /opt/mesar/bin/mesarctl kopia, /opt/mesar/bin/mesarctl prosby, /opt/mesar/bin/mesarctl prosby *, /opt/mesar/bin/mesarctl dziennik, /opt/mesar/bin/mesarctl dziennik *

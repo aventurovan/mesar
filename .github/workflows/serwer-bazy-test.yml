@@ -1,0 +1,105 @@
+# Test konfiguracji serwera bazy na czystym, wirtualnym Ubuntu 24.04 (GitHub Actions):
+# instalacja instaluj.sh, wdrożenie z repo ze zgodą z panelu, odmowy (tryb akcji, runner sam sobie), porty usług, zrzuty panelu.
+name: Serwer bazy — test
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['serwer-bazy/**', '.github/workflows/serwer-bazy*.yml']
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      PH: test-haslo-panelu
+      P: http://127.0.0.1/admin/api
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalacja (tryb testu, bez runnera i tunelu)
+        run: sudo PANEL_HASLO="$PH" bash serwer-bazy/instaluj.sh --test --runner-user runner --runner-dir /home/runner/work
+
+      - name: Strona, panel i ochrona panelu
+        run: |
+          set -x
+          curl -fsS http://127.0.0.1/zdrowie
+          [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/admin/)" = 401 ]
+          [ "$(curl -s -o /dev/null -w '%{http_code}' -u admin:zle-haslo http://127.0.0.1/admin/)" = 401 ]
+          curl -fsS -u admin:$PH http://127.0.0.1/admin/ | grep -q 'Serwer bazy'
+          curl -fsS -u admin:$PH $P/stan | jq -e '.uslugi | map(select(.nazwa=="caddy" and .stan=="dziala")) | length == 1'
+          # agent bez sekretu z Caddy nic nie zwraca (runner na tym samym komputerze go nie zna)
+          [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:9100/admin/api/stan)" = 403 ]
+          # zapis bez nagłówka X-Mesar odrzucony (ochrona przed obcą stroną)
+          [ "$(curl -s -o /dev/null -w '%{http_code}' -u admin:$PH -X POST -d '{"on":true}' $P/akcja)" = 403 ]
+          # tunel: dla baza.mesar.pl tylko panel
+          [ "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: baza.mesar.pl' http://127.0.0.1/)" = 302 ]
+          [ "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: baza.mesar.pl' http://127.0.0.1/js/config.js)" = 302 ]
+
+      - name: Wdrożenie z repo — czeka na „Zatwierdź” w panelu
+        run: |
+          (sudo -n /opt/mesar/bin/mesarctl wdroz "$GITHUB_WORKSPACE" "$GITHUB_SHA" > wdroz.log 2>&1; echo $? > wdroz.rc) &
+          for i in $(seq 60); do ID=$(curl -s -u admin:$PH $P/stan | jq -r '.prosby[0].id // empty'); [ -n "$ID" ] && break; sleep 2; done
+          echo "prośba: $ID"; [ -n "$ID" ]
+          curl -fsS -u admin:$PH -H 'X-Mesar: 1' -H 'Content-Type: application/json' -d "{\"id\":\"$ID\",\"tak\":true}" $P/decyzja
+          wait; cat wdroz.log; [ "$(cat wdroz.rc)" = 0 ]
+          curl -fsS http://127.0.0.1/ | grep -qi mesar
+          curl -fsS http://127.0.0.1/js/config.js | grep -q "baza-${GITHUB_SHA::7}"
+          curl -fsS http://127.0.0.1/js/config.js | grep -q "wss://api.mesar.pl"
+          curl -fsS -u admin:$PH http://127.0.0.1/admin/fonts/inter-latin-800-normal.woff2 -o /dev/null
+
+      - name: Odmowy — runner sam nie zatwierdza, tryb akcji blokuje
+        run: |
+          set +e
+          sudo -n /opt/mesar/bin/mesarctl decyzja 20260101000000-abcdef tak; [ $? = 5 ] || exit 1
+          sudo -n /opt/mesar/bin/mesarctl akcja on; [ $? = 5 ] || exit 1
+          curl -fsS -u admin:$PH -H 'X-Mesar: 1' -H 'Content-Type: application/json' -d '{"on":true}' $P/akcja || exit 1
+          sudo -n /opt/mesar/bin/mesarctl cofnij; [ $? = 4 ] || exit 1
+          sudo -n /opt/mesar/bin/mesarctl restart mosquitto; [ $? = 4 ] || exit 1
+          curl -fsS -u admin:$PH -H 'X-Mesar: 1' -H 'Content-Type: application/json' -d '{"u":"mosquitto"}' $P/restart || exit 1
+          curl -fsS -u admin:$PH -H 'X-Mesar: 1' -H 'Content-Type: application/json' -d '{"on":false}' $P/akcja || exit 1
+          sudo -n /opt/mesar/bin/mesarctl restart nieistniejaca; [ $? = 2 ] || exit 1
+          echo OK
+
+      - name: Usługi, porty, logi, kopia
+        run: |
+          set -x
+          sleep 5
+          for p in 80 1883 1935 8554 8888 8889; do timeout 3 bash -c "</dev/tcp/127.0.0.1/$p" || { echo "port $p zamknięty"; exit 1; }; done
+          sudo -n /opt/mesar/bin/mesarctl logi caddy 20
+          sudo -n /opt/mesar/bin/mesarctl kopia
+          ls -la /opt/mesar/kopie || sudo ls -la /opt/mesar/kopie
+          curl -fsS -u admin:$PH "$P/logi?u=mosquitto&n=20" | jq -r .tekst | tail -5
+
+      - name: Zrzuty panelu (prośba o zgodę na ekranie, potem odrzucona)
+        run: |
+          (sudo -n /opt/mesar/bin/mesarctl aktualizuj-system > akt.log 2>&1; echo $? > akt.rc) &
+          for i in $(seq 30); do ID=$(curl -s -u admin:$PH $P/stan | jq -r '.prosby[0].id // empty'); [ -n "$ID" ] && break; sleep 2; done
+          pip install -q playwright && python -m playwright install --with-deps chromium >/dev/null
+          python - <<'PY'
+          import os
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              b = p.chromium.launch()
+              pg = b.new_page(viewport={'width': 1920, 'height': 1080}, http_credentials={'username': 'admin', 'password': os.environ['PH']})
+              for name, hash_ in [('przeglad', ''), ('uslugi', '#Usługi'), ('zdalne', '#Zdalne zarządzanie'), ('dziennik', '#Dziennik')]:
+                  pg.goto('http://127.0.0.1/admin/' + hash_); pg.wait_for_timeout(2500)
+                  if name == 'uslugi':
+                      pg.click('[data-log="caddy"]'); pg.wait_for_timeout(1500)
+                  pg.screenshot(path=f'panel-{name}.png')
+              b.close()
+          PY
+          curl -fsS -u admin:$PH -H 'X-Mesar: 1' -H 'Content-Type: application/json' -d "{\"id\":\"$ID\",\"tak\":false}" $P/decyzja
+          wait; cat akt.log; [ "$(cat akt.rc)" = 3 ]
+
+      - name: Raport
+        if: always()
+        run: |
+          sudo /opt/mesar/bin/mesarctl stan --md | tee -a "$GITHUB_STEP_SUMMARY" || true
+          sudo /opt/mesar/bin/mesarctl dziennik 100 || true
+          sudo docker compose -p mesar ps || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: panel-zrzuty, path: 'panel-*.png', if-no-files-found: ignore }

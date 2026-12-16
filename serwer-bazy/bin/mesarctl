@@ -1,0 +1,747 @@
+#!/usr/bin/python3 -I
+"""mesarctl — jedyne narzędzie, którym zdalne zadania i panel zarządzają serwerem bazy MeSAR.
+
+Działa jako root (przez sudo). Każde polecenie jest na liście dozwolonych, argumenty są sprawdzane.
+Ryzykowne polecenia wywołane przez runnera GitHub czekają na „Zatwierdź” w panelu serwera,
+a w trybie akcji są od razu odrzucane. Ustawienia instalacji: /etc/mesar/ustawienia.json (nie z repo).
+
+Polecenia:
+  stan [--json|--md]            stan serwera (panel, raport w GitHub)
+  logi <usługa> [linie]         logi usługi (docker / systemd)
+  restart <usługa>              restart jednej usługi
+  wdroz <katalog-repo> <sha>    wdrożenie konfiguracji i aplikacji z repo          [zgoda]
+  cofnij                        powrót do poprzedniej wersji                         [zgoda]
+  kopia                         kopia danych i ustawień do /opt/mesar/kopie
+  aktualizuj-system             aktualizacja pakietów Ubuntu                         [zgoda]
+  restart-serwera               ponowne uruchomienie komputera                       [zgoda]
+  tls <host>                    wydanie certyfikatu Let's Encrypt (token DNS Cloudflare na stdin)
+  tunel                         zapis tokenu tunelu Cloudflare (stdin) i start tunelu
+  akcja on|off                  tryb akcji (tylko panel / konsola)
+  decyzja <id> tak|nie          zgoda na prośbę (tylko panel / konsola)
+  prosby                        lista próśb o zgodę (JSON)
+  dziennik [linie]              dziennik mesarctl
+"""
+import json, os, re, shutil, subprocess, sys, time, socket, glob, hashlib, tarfile, tempfile
+
+BASE = '/opt/mesar'
+ETC = '/etc/mesar'
+CONF = f'{BASE}/conf'          # docker-compose, Caddy, mosquitto, mediamtx (z repo)
+WWW = f'{BASE}/www'            # aplikacja MeSAR (z repo app/www)
+PANEL = f'{BASE}/panel'        # panel /admin (z repo)
+DATA = f'{BASE}/data'          # dane usług (mosquitto, mapy, nagrania)
+SEK = f'{BASE}/sekrety'        # hasła i tokeny (root 700) — nigdy w repo
+STATE = f'{BASE}/stan'         # tryb akcji, prośby o zgodę
+PREV = f'{BASE}/poprzednia'    # poprzednia wersja do „cofnij”
+KOPIE = f'{BASE}/kopie'
+LOG = f'{BASE}/log/mesarctl.log'
+PROSBY = f'{STATE}/prosby'
+AKCJA = f'{STATE}/akcja'
+
+USLUGI_DOCKER = ['caddy', 'mosquitto', 'mediamtx', 'cloudflared', 'readsb']
+USLUGI_SYSTEM = {'panel': 'mesar-panel', 'gpsd': 'gpsd', 'chrony': 'chrony', 'ups': 'nut-monitor', 'docker': 'docker'}
+URZADZENIA = {'lora': 'Radio LoRa (XIAO / companion)', 'gps': 'GPS (VK-162)', 'sdr_adsb': 'SDR ADS-B (NESDR)', 'rid': 'Odbiornik Remote ID'}
+ZGODA_MIN = 30
+
+
+def ust():
+    try:
+        with open(f'{ETC}/ustawienia.json') as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def kto():
+    """Kto wywołał: runner, panel albo konsola (root)."""
+    u = os.environ.get('SUDO_USER') or 'root'
+    s = ust()
+    if u == s.get('runner_user', 'mesar-runner'):
+        return 'runner'
+    if u == 'mesar-panel':
+        return 'panel'
+    return 'konsola'
+
+
+def log(msg):
+    os.makedirs(os.path.dirname(LOG), exist_ok=True)
+    line = f"{time.strftime('%Y-%m-%d %H:%M:%S')} [{kto()}] {msg}"
+    with open(LOG, 'a') as f:
+        f.write(line + '\n')
+    print(line, file=sys.stderr)
+
+
+def die(msg, code=2):
+    log('BŁĄD: ' + msg)
+    sys.exit(code)
+
+
+def run(cmd, timeout=600, check=False, env=None, inp=None):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env, input=inp)
+    except FileNotFoundError:
+        return 127, '', f'brak programu {cmd[0]}'
+    except subprocess.TimeoutExpired:
+        return 124, '', 'przekroczony czas'
+    if check and r.returncode:
+        die(f"{' '.join(cmd[:4])}…: {(r.stderr or r.stdout).strip()[-400:]}")
+    return r.returncode, r.stdout, r.stderr
+
+
+def compose(*args, timeout=900):
+    env = dict(os.environ)
+    prof = []
+    if os.path.exists(f'{SEK}/tunel.env'):
+        prof.append('zdalny')
+    if ust().get('adsb'):
+        prof.append('adsb')
+    env['COMPOSE_PROFILES'] = ','.join(prof)
+    return run(['docker', 'compose', '--project-name', 'mesar', '--project-directory', CONF,
+                '-f', f'{CONF}/docker-compose.yml', *args], timeout=timeout, env=env)
+
+
+def akcja_trwa():
+    return os.path.exists(AKCJA)
+
+
+# ---------- zgody ----------
+
+def zgoda(opis):
+    """Ryzykowne polecenie. Konsola i panel — bez pytania. Runner — prośba w panelu i czekanie."""
+    if kto() != 'runner':
+        return
+    if akcja_trwa():
+        die(f'Trwa akcja — „{opis}” odrzucone. Wyłącz tryb akcji w panelu serwera, jeśli to pilne.', 4)
+    os.makedirs(PROSBY, exist_ok=True)
+    pid = time.strftime('%Y%m%d%H%M%S') + '-' + hashlib.sha1(opis.encode()).hexdigest()[:6]
+    p = f'{PROSBY}/{pid}.json'
+    with open(p, 'w') as f:
+        json.dump({'id': pid, 'opis': opis, 'czas': int(time.time()), 'run': os.environ.get('MESAR_RUN', ''), 'decyzja': None}, f)
+    log(f'Prośba o zgodę {pid}: {opis} — czekam na „Zatwierdź” w panelu (do {ZGODA_MIN} min)')
+    koniec = time.time() + ZGODA_MIN * 60
+    while time.time() < koniec:
+        time.sleep(3)
+        try:
+            with open(p) as f:
+                d = json.load(f).get('decyzja')
+        except Exception:
+            d = None
+        if d == 'tak':
+            log(f'Zgoda {pid} udzielona')
+            return
+        if d == 'nie':
+            die(f'Prośba {pid} odrzucona w panelu', 3)
+        if akcja_trwa():
+            die(f'Rozpoczęła się akcja — prośba {pid} anulowana', 4)
+    with open(p) as f:
+        d = json.load(f)
+    d['decyzja'] = 'czas'
+    with open(p, 'w') as f:
+        json.dump(d, f)
+    die(f'Brak zgody na {pid} w ciągu {ZGODA_MIN} min', 3)
+
+
+def prosby(wszystkie=False):
+    out = []
+    for p in sorted(glob.glob(f'{PROSBY}/*.json'), reverse=True)[:30]:
+        try:
+            with open(p) as f:
+                d = json.load(f)
+        except Exception:
+            continue
+        if wszystkie or d.get('decyzja') is None:
+            out.append(d)
+    return out
+
+
+def decyzja(pid, tak):
+    if kto() == 'runner':
+        die('Runner nie może sam zatwierdzać próśb', 5)
+    if not re.fullmatch(r'\d{14}-[0-9a-f]{6}', pid):
+        die('Zły identyfikator prośby')
+    p = f'{PROSBY}/{pid}.json'
+    if not os.path.exists(p):
+        die('Nie ma takiej prośby')
+    with open(p) as f:
+        d = json.load(f)
+    if d.get('decyzja') is not None:
+        die('Prośba jest już rozstrzygnięta')
+    d['decyzja'] = 'tak' if tak else 'nie'
+    d['kiedy'] = int(time.time())
+    with open(p, 'w') as f:
+        json.dump(d, f)
+    log(f"Decyzja {pid}: {d['decyzja']} ({d['opis']})")
+
+
+# ---------- stan ----------
+
+def cpu_proc():
+    def snap():
+        with open('/proc/stat') as f:
+            v = list(map(int, f.readline().split()[1:]))
+        return sum(v), v[3] + v[4]
+    t1, i1 = snap(); time.sleep(0.25); t2, i2 = snap()
+    return round(100 * (1 - (i2 - i1) / max(1, t2 - t1)))
+
+
+def temp():
+    best = None
+    for d in glob.glob('/sys/class/hwmon/hwmon*'):
+        try:
+            name = open(f'{d}/name').read().strip()
+            v = int(open(f'{d}/temp1_input').read()) / 1000
+        except Exception:
+            continue
+        if name in ('k10temp', 'coretemp', 'zenpower', 'acpitz') and (best is None or name != 'acpitz'):
+            best = round(v)
+    return best
+
+
+def mem():
+    m = {}
+    for line in open('/proc/meminfo'):
+        k, v = line.split(':')
+        m[k] = int(v.split()[0]) * 1024
+    return {'razem': m['MemTotal'], 'uzyte': m['MemTotal'] - m['MemAvailable']}
+
+
+def dyski():
+    out = []
+    for path, nazwa in [('/', 'system'), (DATA, 'dane')]:
+        if not os.path.exists(path):
+            continue
+        st = os.statvfs(path)
+        razem = st.f_blocks * st.f_frsize
+        wolne = st.f_bavail * st.f_frsize
+        dev = run(['findmnt', '-no', 'SOURCE', '--target', path])[1].strip()
+        if out and out[-1]['urz'] == dev:
+            continue
+        out.append({'nazwa': nazwa, 'sciezka': path, 'urz': dev, 'razem': razem, 'uzyte': razem - wolne})
+    return out
+
+
+def katalog_rozmiar(p):
+    rc, o, _ = run(['du', '-sb', p], timeout=20)
+    try:
+        return int(o.split()[0])
+    except Exception:
+        return 0
+
+
+def uslugi():
+    out = []
+    rc, o, e = compose('ps', '--all', '--format', 'json', timeout=30)
+    rows = []
+    if rc == 0:
+        o = o.strip()
+        try:
+            rows = json.loads(o) if o.startswith('[') else [json.loads(l) for l in o.splitlines() if l.strip()]
+        except Exception:
+            rows = []
+    by = {r.get('Service'): r for r in rows}
+    for s in USLUGI_DOCKER:
+        r = by.get(s)
+        if not r:
+            if s in ('cloudflared', 'readsb'):
+                continue
+            out.append({'nazwa': s, 'rodzaj': 'docker', 'stan': 'brak', 'opis': ''})
+            continue
+        st = r.get('State', '')
+        health = r.get('Health', '')
+        out.append({'nazwa': s, 'rodzaj': 'docker', 'stan': 'dziala' if st == 'running' and health in ('', 'healthy') else ('uruchamia' if health == 'starting' else st or '?'),
+                    'opis': r.get('Status', ''), 'obraz': r.get('Image', '')})
+    for k, unit in USLUGI_SYSTEM.items():
+        rc, o, _ = run(['systemctl', 'is-active', unit], timeout=10)
+        st = o.strip()
+        if st != 'active' and k == 'ups':
+            continue          # UPS jeszcze nieustawiony (nut) — nie pokazujemy jako awarii
+        if st in ('inactive', 'unknown', '') and k == 'gpsd':
+            rc2, o2, _ = run(['systemctl', 'list-unit-files', unit + '.service', '--no-legend'], timeout=10)
+            if not o2.strip():
+                continue
+        out.append({'nazwa': k, 'rodzaj': 'system', 'stan': 'dziala' if st == 'active' else st, 'opis': unit})
+    return out
+
+
+def urzadzenia():
+    out = []
+    for k, opis in URZADZENIA.items():
+        p = f'/dev/{k}'
+        cel = os.path.realpath(p) if os.path.exists(p) else ''
+        out.append({'nazwa': k, 'opis': opis, 'jest': bool(cel), 'cel': cel})
+    rc, o, _ = run(['lsusb'], timeout=10)
+    usb = [l.split(' ', 6)[-1] for l in o.splitlines() if 'root hub' not in l] if rc == 0 else []
+    return out, usb
+
+
+def gps():
+    rc, o, _ = run(['chronyc', '-c', 'tracking'], timeout=5)
+    d = {}
+    if rc == 0 and o:
+        f = o.strip().split(',')
+        try:
+            d = {'zrodlo': f[1], 'stratum': int(f[2]), 'odchylka_ms': round(float(f[4]) * 1000, 2)}
+        except Exception:
+            pass
+    rc, o, _ = run(['gpspipe', '-w', '-n', '8', '-x', '3'], timeout=6)
+    for line in o.splitlines():
+        try:
+            j = json.loads(line)
+        except Exception:
+            continue
+        if j.get('class') == 'SKY':
+            d['satelity'] = sum(1 for s in j.get('satellites', []) if s.get('used'))
+        if j.get('class') == 'TPV' and j.get('mode', 0) >= 2:
+            d['fix'] = j.get('mode'); d['lat'] = j.get('lat'); d['lon'] = j.get('lon')
+    return d
+
+
+def ups():
+    rc, o, _ = run(['upsc', 'ups@localhost'], timeout=5)
+    if rc:
+        return {}
+    v = dict(l.split(': ', 1) for l in o.splitlines() if ': ' in l)
+    return {'bateria': v.get('battery.charge'), 'stan': v.get('ups.status'), 'czas_s': v.get('battery.runtime'), 'obciazenie': v.get('ups.load')}
+
+
+def siec():
+    d = {}
+    rc, o, _ = run(['ip', '-j', 'route', 'show', 'default'], timeout=5)
+    try:
+        r = json.loads(o)[0]; d['brama'] = r.get('gateway'); d['interfejs'] = r.get('dev')
+    except Exception:
+        pass
+    rc, o, _ = run(['ip', '-j', '-4', 'addr'], timeout=5)
+    try:
+        d['adresy'] = [a['local'] for i in json.loads(o) for a in i.get('addr_info', []) if a.get('local') != '127.0.0.1']
+    except Exception:
+        d['adresy'] = []
+    t = time.time()
+    try:
+        socket.create_connection(('1.1.1.1', 443), timeout=3).close()
+        d['internet_ms'] = round((time.time() - t) * 1000)
+    except Exception:
+        d['internet_ms'] = None
+    return d
+
+
+def runner_stan():
+    units = glob.glob('/etc/systemd/system/actions.runner.*.service')
+    if not units:
+        return {'zainstalowany': False}
+    u = os.path.basename(units[0])
+    st = run(['systemctl', 'is-active', u], timeout=5)[1].strip()
+    return {'zainstalowany': True, 'stan': st, 'usluga': u}
+
+
+def wersja():
+    try:
+        with open(f'{CONF}/WERSJA.json') as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def stan_dict():
+    s = ust()
+    u_urz, usb = urzadzenia()
+    kopie = sorted(glob.glob(f'{KOPIE}/*.tar.gz'))
+    mapy = f'{DATA}/tiles'
+    return {
+        'host': socket.gethostname(), 'nazwa': s.get('nazwa', 'Serwer bazy'),
+        'czas': int(time.time()), 'uptime_s': int(float(open('/proc/uptime').read().split()[0])),
+        'cpu': cpu_proc(), 'load': os.getloadavg()[0], 'rdzenie': os.cpu_count(), 'temp': temp(),
+        'ram': mem(), 'dyski': dyski(), 'uslugi': uslugi(), 'urzadzenia': u_urz, 'usb': usb,
+        'gps': gps(), 'ups': ups(), 'siec': siec(), 'runner': runner_stan(),
+        'tunel': os.path.exists(f'{SEK}/tunel.env'), 'tls': s.get('tls_host') if os.path.exists(f'{SEK}/caddy/fullchain.pem') else None,
+        'akcja': akcja_trwa(), 'wersja': wersja(), 'prosby': prosby(),
+        'kopie': [{'plik': os.path.basename(k), 'rozmiar': os.path.getsize(k)} for k in kopie[-7:]],
+        'mapy': katalog_rozmiar(mapy) if os.path.isdir(mapy) else 0,
+        'restart_wymagany': os.path.exists('/var/run/reboot-required'),
+    }
+
+
+def gb(b):
+    return f'{b / 1e9:.1f} GB'
+
+
+def stan_md(d):
+    L = [f"### Serwer bazy · {d['nazwa']} ({d['host']})", '',
+         f"Wersja: `{d['wersja'].get('sha', '?')[:7]}` z {d['wersja'].get('kiedy', '?')} · działa {d['uptime_s'] // 3600} h · tryb akcji: **{'TAK' if d['akcja'] else 'nie'}**", '',
+         f"CPU {d['cpu']}% · temp. {d['temp'] or '?'}°C · RAM {gb(d['ram']['uzyte'])} / {gb(d['ram']['razem'])}"]
+    for k in d['dyski']:
+        L.append(f"Dysk {k['nazwa']}: {gb(k['uzyte'])} / {gb(k['razem'])}")
+    L += ['', '| Usługa | Stan | Opis |', '|---|---|---|']
+    for u in d['uslugi']:
+        L.append(f"| {u['nazwa']} | {'✅' if u['stan'] == 'dziala' else '⚠️ ' + u['stan']} | {u['opis']} |")
+    L += ['', 'Urządzenia: ' + ', '.join(f"{u['nazwa']} {'✅' if u['jest'] else '—'}" for u in d['urzadzenia'])]
+    n = d['siec']
+    L.append(f"Internet: {str(n.get('internet_ms')) + ' ms' if n.get('internet_ms') is not None else 'brak'} · adresy {', '.join(n.get('adresy', []))}")
+    if d['prosby']:
+        L.append(f"Czekające prośby o zgodę: {len(d['prosby'])}")
+    if d['restart_wymagany']:
+        L.append('⚠️ System prosi o ponowne uruchomienie (po aktualizacji).')
+    return '\n'.join(L)
+
+
+# ---------- wdrożenie ----------
+
+def sprawdz_zrodlo(src):
+    """Źródło: katalog repo (runner) albo rozpakowany pakiet z mesar.pl/baza (konsola, pierwsza instalacja — bez aplikacji)."""
+    src = os.path.realpath(src)
+    s = ust()
+    if kto() == 'runner':
+        dozw = os.path.realpath(s.get('runner_dir', '/home/mesar-runner'))
+        if not src.startswith(dozw + '/'):
+            die(f'Źródło poza katalogiem runnera: {src}')
+    wym = ['serwer-bazy/compose/docker-compose.yml', 'serwer-bazy/bin/mesarctl', 'serwer-bazy/panel/agent.py']
+    if kto() == 'runner':
+        wym.append('app/www/index.html')
+    for p in wym:
+        if not os.path.exists(f'{src}/{p}'):
+            die(f'W źródle brak {p}')
+    return src
+
+
+def kopiuj_drzewo(a, b):
+    if os.path.exists(b):
+        shutil.rmtree(b)
+    shutil.copytree(a, b, symlinks=False)
+
+
+def zbuduj_www(src, sha, cel):
+    kopiuj_drzewo(f'{src}/app/www', cel)
+    s = ust()
+    net = s.get('net_url', 'wss://api.mesar.pl')
+    cfg = f'{cel}/js/config.js'
+    if os.path.exists(cfg):
+        t = open(cfg).read()
+        t = t.replace("export const NET_URL = '';", f"export const NET_URL = '{net}';")
+        t = t.replace("export const APP_VERSION = 'dev';", f"export const APP_VERSION = 'baza-{sha[:7]}';")
+        t = t.replace("export const APP_BUILT = '';", f"export const APP_BUILT = '{time.strftime('%Y-%m-%d')} · {sha[:7]}';")
+        open(cfg, 'w').write(t)
+    sw = f'{cel}/sw.js'
+    if os.path.exists(sw):
+        t = open(sw).read().replace("const VERSION = 'mesar-dev';", f"const VERSION = 'mesar-baza-{sha[:7]}';")
+        open(sw, 'w').write(t)
+
+
+def zainstaluj_system(src):
+    """Pliki systemowe z repo: reguły udev, sudoers (po visudo -c), jednostki systemd, chrony."""
+    sb = f'{src}/serwer-bazy/system'
+    s = ust()
+    tmp = tempfile.mktemp()
+    t = open(f'{sb}/sudoers-mesar').read().replace('mesar-runner', s.get('runner_user', 'mesar-runner'))
+    open(tmp, 'w').write(t)
+    rc, o, e = run(['visudo', '-cf', tmp])
+    if rc:
+        os.unlink(tmp)
+        die('sudoers z repo nie przeszedł visudo -c: ' + (e or o))
+    os.chmod(tmp, 0o440)
+    shutil.move(tmp, '/etc/sudoers.d/mesar')
+    shutil.copy(f'{sb}/99-mesar.rules', '/etc/udev/rules.d/99-mesar.rules')
+    run(['udevadm', 'control', '--reload-rules']); run(['udevadm', 'trigger'])
+    shutil.copy(f'{sb}/mesar-panel.service', '/etc/systemd/system/mesar-panel.service')
+    if os.path.isdir('/etc/chrony/conf.d'):
+        shutil.copy(f'{sb}/chrony-mesar.conf', '/etc/chrony/conf.d/mesar.conf')
+        run(['systemctl', 'try-restart', 'chrony'])
+    run(['systemctl', 'daemon-reload'])
+
+
+def zdrowie(sekundy=90):
+    koniec = time.time() + sekundy
+    while time.time() < koniec:
+        try:
+            c = socket.create_connection(('127.0.0.1', 80), timeout=3)
+            c.sendall(b'GET /zdrowie HTTP/1.0\r\nHost: localhost\r\n\r\n')
+            r = c.recv(200).decode(errors='ignore'); c.close()
+            if ' 200 ' in r.split('\r\n')[0]:
+                return True
+        except Exception:
+            pass
+        time.sleep(3)
+    return False
+
+
+def zachowaj_poprzednia():
+    if not os.path.exists(f'{CONF}/docker-compose.yml'):
+        return
+    os.makedirs(PREV, exist_ok=True)
+    for a in [CONF, WWW, PANEL]:
+        if os.path.isdir(a):
+            kopiuj_drzewo(a, f'{PREV}/{os.path.basename(a)}')
+    shutil.copy2(f'{BASE}/bin/mesarctl', f'{PREV}/mesarctl')
+
+
+def uruchom_wszystko():
+    rc, o, e = compose('up', '-d', '--remove-orphans', '--pull', 'missing', timeout=1800)
+    if rc:
+        return False, (e or o)[-800:]
+    run(['systemctl', 'enable', '--now', 'mesar-panel'])
+    run(['systemctl', 'restart', 'mesar-panel'])
+    return zdrowie(), ''
+
+
+def wdroz(src, sha):
+    if not (re.fullmatch(r'[0-9a-f]{7,40}', sha) or (sha == 'pakiet' and kto() != 'runner')):
+        die('Zły identyfikator wersji (sha)')
+    src = sprawdz_zrodlo(src)
+    zgoda(f'Wdrożenie wersji {sha[:7]} na serwer bazy (konfiguracja usług, panel, aplikacja MeSAR)')
+    log(f'Wdrażam {sha[:7]}')
+    zachowaj_poprzednia()
+    stage = tempfile.mkdtemp(prefix='mesar-wdr-')
+    try:
+        kopiuj_drzewo(f'{src}/serwer-bazy/compose', f'{stage}/conf')
+        if os.path.exists(f'{src}/app/www/index.html'):
+            zbuduj_www(src, sha, f'{stage}/www')
+        elif os.path.exists(f'{WWW}/index.html'):
+            kopiuj_drzewo(WWW, f'{stage}/www')
+        else:
+            os.makedirs(f'{stage}/www')
+            open(f'{stage}/www/index.html', 'w').write('<!doctype html><meta charset="utf-8"><title>MeSAR</title><body style="background:#000;color:#fff;font:18px system-ui;padding:40px">'
+                                                       'Serwer bazy MeSAR działa. Aplikacja pojawi się po pierwszym wdrożeniu z GitHub. Panel: <a style="color:#FFD400" href="/admin/">/admin</a>')
+        kopiuj_drzewo(f'{src}/serwer-bazy/panel', f'{stage}/panel')
+        fonts = f'{src}/app/www/vendor/fonts'
+        if os.path.isdir(fonts):
+            os.makedirs(f'{stage}/panel/www/fonts', exist_ok=True)
+            for w in ('400', '700', '800'):
+                for z in ('latin', 'latin-ext'):
+                    f = f'{fonts}/inter-{z}-{w}-normal.woff2'
+                    if os.path.exists(f):
+                        shutil.copy(f, f'{stage}/panel/www/fonts/')
+        elif os.path.isdir(f'{PANEL}/www/fonts'):
+            shutil.copytree(f'{PANEL}/www/fonts', f'{stage}/panel/www/fonts')
+        rc, o, e = run(['docker', 'compose', '-f', f'{stage}/conf/docker-compose.yml', 'config', '-q'], env={**os.environ, 'COMPOSE_PROFILES': ''})
+        if rc:
+            die('docker-compose.yml z repo jest błędny: ' + (e or o)[-400:])
+        zainstaluj_system(src)
+        for nazwa, cel in [('conf', CONF), ('www', WWW), ('panel', PANEL)]:
+            kopiuj_drzewo(f'{stage}/{nazwa}', cel)
+        with open(f'{CONF}/WERSJA.json', 'w') as f:
+            json.dump({'sha': sha, 'kiedy': time.strftime('%Y-%m-%d %H:%M'), 'kto': kto()}, f)
+        tmpbin = f'{BASE}/bin/.mesarctl.new'
+        shutil.copy(f'{src}/serwer-bazy/bin/mesarctl', tmpbin)
+        os.chmod(tmpbin, 0o755)
+        os.replace(tmpbin, f'{BASE}/bin/mesarctl')
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
+    run(['chown', '-R', 'root:root', CONF, WWW, PANEL])
+    run(['chmod', '-R', 'a+rX', CONF, WWW, PANEL])
+    pisz_caddy_env()
+    ok, err = uruchom_wszystko()
+    if ok:
+        log(f'Wdrożenie {sha[:7]} — OK')
+        return
+    log(f'Wdrożenie {sha[:7]} nie wstało ({err.strip()[:300]}) — wracam do poprzedniej wersji')
+    przywroc_poprzednia()
+    die('Wdrożenie nieudane, przywrócono poprzednią wersję', 6)
+
+
+def przywroc_poprzednia():
+    if not os.path.isdir(f'{PREV}/conf'):
+        die('Brak poprzedniej wersji')
+    for a in ['conf', 'www', 'panel']:
+        if os.path.isdir(f'{PREV}/{a}'):
+            kopiuj_drzewo(f'{PREV}/{a}', f'{BASE}/{a}')
+    if os.path.exists(f'{PREV}/mesarctl'):
+        shutil.copy2(f'{PREV}/mesarctl', f'{BASE}/bin/mesarctl')
+    ok, err = uruchom_wszystko()
+    log('Poprzednia wersja ' + ('działa' if ok else 'NIE wstała: ' + err[:300]))
+    return ok
+
+
+def cofnij():
+    zgoda('Powrót do poprzedniej wersji serwera bazy')
+    if not przywroc_poprzednia():
+        die('Poprzednia wersja nie wstała', 6)
+
+
+# ---------- pozostałe ----------
+
+def nazwa_uslugi(n):
+    if n in USLUGI_DOCKER or n in USLUGI_SYSTEM or n == 'runner':
+        return n
+    die(f'Nieznana usługa: {n}')
+
+
+def logi(n, linie='200'):
+    n = nazwa_uslugi(n)
+    linie = str(min(2000, max(10, int(linie)))) if str(linie).isdigit() else '200'
+    if n in USLUGI_DOCKER:
+        rc, o, e = compose('logs', '--no-color', '--timestamps', '--tail', linie, n, timeout=30)
+        print(o + e)
+    else:
+        unit = runner_stan().get('usluga', '') if n == 'runner' else USLUGI_SYSTEM[n]
+        rc, o, e = run(['journalctl', '-u', unit, '-n', linie, '--no-pager', '-o', 'short-iso'], timeout=30)
+        print(o + e)
+
+
+def restart(n):
+    n = nazwa_uslugi(n)
+    if kto() == 'runner' and akcja_trwa():
+        die('Trwa akcja — restart z GitHub odrzucony. Zrestartuj w panelu serwera, jeśli to konieczne.', 4)
+    log(f'Restart {n}')
+    if n in USLUGI_DOCKER:
+        rc, o, e = compose('restart', n, timeout=180)
+    else:
+        unit = runner_stan().get('usluga', '') if n == 'runner' else USLUGI_SYSTEM[n]
+        if n == 'runner' and kto() == 'runner':
+            die('Runner nie restartuje sam siebie')
+        rc, o, e = run(['systemctl', 'restart', unit], timeout=180)
+    if rc:
+        die(f'Restart {n} nieudany: {(e or o)[-300:]}')
+
+
+def kopia():
+    os.makedirs(KOPIE, mode=0o700, exist_ok=True)
+    plik = f"{KOPIE}/mesar-{time.strftime('%Y%m%d-%H%M')}.tar.gz"
+    with tarfile.open(plik, 'w:gz') as t:
+        for p in [ETC, SEK, STATE, f'{CONF}/WERSJA.json', f'{DATA}/mosquitto', f'{DATA}/baza']:
+            if os.path.exists(p):
+                t.add(p)
+    os.chmod(plik, 0o600)
+    for stara in sorted(glob.glob(f'{KOPIE}/*.tar.gz'))[:-7]:
+        os.unlink(stara)
+    log(f'Kopia: {os.path.basename(plik)} ({os.path.getsize(plik) // 1024} kB)')
+
+
+def aktualizuj_system():
+    zgoda('Aktualizacja pakietów Ubuntu (apt upgrade) na serwerze bazy')
+    env = {**os.environ, 'DEBIAN_FRONTEND': 'noninteractive'}
+    run(['apt-get', 'update'], timeout=900, check=True, env=env)
+    rc, o, e = run(['apt-get', '-y', '-o', 'Dpkg::Options::=--force-confold', 'upgrade'], timeout=3600, env=env)
+    print(o[-3000:])
+    if rc:
+        die('apt upgrade nieudany: ' + e[-400:])
+    log('Aktualizacja systemu — OK' + (' (wymagany restart serwera)' if os.path.exists('/var/run/reboot-required') else ''))
+
+
+def restart_serwera():
+    zgoda('Ponowne uruchomienie komputera serwera bazy (przerwa ok. 2 min)')
+    log('Restart serwera za 1 min')
+    run(['shutdown', '-r', '+1', 'MeSAR: restart zlecony zdalnie'])
+
+
+def tls(host):
+    if not re.fullmatch(r'[a-z0-9-]+(\.[a-z0-9-]+)+', host):
+        die('Zła nazwa hosta')
+    token = sys.stdin.read().strip()
+    if not token:
+        die('Brak tokenu DNS Cloudflare na wejściu')
+    s = ust()
+    email = s.get('acme_email', 'kontakt@mesar.pl')
+    work = f'{SEK}/acme'
+    os.makedirs(work, mode=0o700, exist_ok=True)
+    have = os.path.exists(f'{work}/certificates/{host}.crt')
+    cmd = ['docker', 'run', '--rm', '-e', 'CF_DNS_API_TOKEN', '-v', f'{work}:/acme', 'goacme/lego:latest',
+           '--accept-tos', '--email', email, '--dns', 'cloudflare', '--dns.resolvers', '1.1.1.1:53',
+           '--domains', host, '--path', '/acme'] + (['renew', '--days', '30'] if have else ['run'])
+    rc, o, e = run(cmd, timeout=600, env={**os.environ, 'CF_DNS_API_TOKEN': token})
+    print((o + e)[-1500:].replace(token, '***'))
+    if rc:
+        die('Certyfikat nie został wydany')
+    os.makedirs(f'{SEK}/caddy', mode=0o700, exist_ok=True)
+    shutil.copy(f'{work}/certificates/{host}.crt', f'{SEK}/caddy/fullchain.pem')
+    shutil.copy(f'{work}/certificates/{host}.key', f'{SEK}/caddy/key.pem')
+    os.chmod(f'{SEK}/caddy/key.pem', 0o600)
+    s['tls_host'] = host
+    zapisz_ust(s)
+    pisz_caddy_env()
+    compose('up', '-d', 'caddy')
+    compose('restart', 'caddy')
+    log(f'Certyfikat {host} zainstalowany')
+
+
+def zapisz_ust(s):
+    os.makedirs(ETC, exist_ok=True)
+    with open(f'{ETC}/ustawienia.json', 'w') as f:
+        json.dump(s, f, indent=1)
+
+
+def pisz_caddy_env():
+    """Plik /opt/mesar/sekrety/caddy/tls.caddy: blok HTTPS dla nazwy lokalnej, gdy jest certyfikat (inaczej pusty)."""
+    s = ust()
+    d = f'{SEK}/caddy'
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    host = s.get('tls_host') if os.path.exists(f'{d}/fullchain.pem') else ''
+    with open(f'{d}/tls.caddy', 'w') as f:
+        if host:
+            f.write(f'{host} {{\n\ttls /sekrety/fullchain.pem /sekrety/key.pem\n\timport mesar\n}}\n')
+        else:
+            f.write('# brak certyfikatu — tylko http://<adres>/\n')
+
+
+def tunel():
+    token = sys.stdin.read().strip()
+    if not re.fullmatch(r'[A-Za-z0-9_\-=.]{40,}', token):
+        die('To nie wygląda na token tunelu Cloudflare')
+    with open(f'{SEK}/tunel.env', 'w') as f:
+        f.write(f'TUNNEL_TOKEN={token}\n')
+    os.chmod(f'{SEK}/tunel.env', 0o600)
+    rc, o, e = compose('up', '-d', 'cloudflared')
+    if rc:
+        die('Tunel nie wstał: ' + (e or o)[-300:])
+    log('Tunel Cloudflare zapisany i uruchomiony')
+
+
+def akcja(on):
+    if kto() == 'runner':
+        die('Tryb akcji przełącza tylko panel lub konsola', 5)
+    os.makedirs(STATE, exist_ok=True)
+    if on:
+        open(AKCJA, 'w').write(str(int(time.time())))
+    elif os.path.exists(AKCJA):
+        os.unlink(AKCJA)
+    log('Tryb akcji: ' + ('WŁĄCZONY' if on else 'wyłączony'))
+
+
+def dziennik(linie='200'):
+    n = min(2000, int(linie)) if str(linie).isdigit() else 200
+    try:
+        print(''.join(open(LOG).readlines()[-n:]))
+    except Exception:
+        pass
+
+
+def main(a):
+    if os.geteuid() != 0:
+        die('mesarctl musi działać jako root (sudo)')
+    if not a:
+        print(__doc__); return
+    c, r = a[0], a[1:]
+    if c == 'stan':
+        d = stan_dict()
+        print(json.dumps(d, ensure_ascii=False) if '--json' in r else stan_md(d))
+    elif c == 'logi' and r:
+        logi(r[0], r[1] if len(r) > 1 else '200')
+    elif c == 'restart' and len(r) == 1:
+        restart(r[0])
+    elif c == 'wdroz' and len(r) == 2:
+        wdroz(r[0], r[1])
+    elif c == 'cofnij':
+        cofnij()
+    elif c == 'kopia':
+        kopia()
+    elif c == 'aktualizuj-system':
+        aktualizuj_system()
+    elif c == 'restart-serwera':
+        restart_serwera()
+    elif c == 'tls' and len(r) == 1:
+        tls(r[0])
+    elif c == 'tunel':
+        tunel()
+    elif c == 'akcja' and r and r[0] in ('on', 'off'):
+        akcja(r[0] == 'on')
+    elif c == 'decyzja' and len(r) == 2 and r[1] in ('tak', 'nie'):
+        decyzja(r[0], r[1] == 'tak')
+    elif c == 'prosby':
+        print(json.dumps(prosby('--wszystkie' in r), ensure_ascii=False))
+    elif c == 'dziennik':
+        dziennik(r[0] if r else '200')
+    elif c == 'caddy-env':
+        pisz_caddy_env()
+    else:
+        die(f'Nieznane polecenie albo złe argumenty: {" ".join(a)[:80]}')
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])
