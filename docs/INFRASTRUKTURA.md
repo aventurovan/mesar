@@ -184,6 +184,7 @@ Komputer w sztabie z własnym serwerem, gdy będzie sprzęt:
 - Mapy offline (budowa na GitHubie, kopia na prywatny Dysk Google 2 TB): `docs/serwer-bazy/MAPY-OFFLINE.md`.
 - Materiały na później w `docs/serwer-bazy/`: `ARCHITEKTURA-SERWERA.md` (ThinkCentre M75q G2, Ubuntu 24.04, Docker: Caddy, PostGIS, Mosquitto, MediaMTX, readsb/ADS-B, FastAPI; sieć 10.10.0.0/24), `RPi-TV-kiosk.md` (Raspberry Pi 4 jako terminal TV w trybie kiosk), `DJI-Cloud-API-MQTT.md` (drony DJI przez MQTT). Oba z Gemini, niezweryfikowane.
 - Serwer bazy: **Lenovo ThinkCentre M75q G2** (decyzja 7.12.2026; RPi tylko przy telewizorach), obsługuje aplikację MeSAR lokalnie, zasilanie 230 V przez UPS. Planowany adres w sieci wozu: 10.10.0.10 (Caddy, FastAPI, Mosquitto, MediaMTX) — do ustalenia przy zakupie sprzętu.
+- Serwer bazy — instalacja i zdalne zarządzanie: `docs/serwer-bazy/ZDALNE-ZARZADZANIE.md` i `INSTALACJA-UBUNTU.md`. Konfiguracja w `serwer-bazy/`, pakiet instalacyjny `https://mesar.pl/baza/start.sh` (bez haseł). Zadania: workflow „Serwer bazy” przez runner GitHub na serwerze (etykieta `mesar-baza`), test: „Serwer bazy — test” na wirtualnym Ubuntu. Panel: `http://10.10.0.10/admin`, zdalnie `baza.mesar.pl` (Cloudflare Access).
 
 ## Demo z samouczkiem — demo.mesar.pl (od 9.12.2026)
 
