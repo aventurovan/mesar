@@ -38,7 +38,7 @@ nav .foot { margin-top: auto; font-size: 12px; color: var(--mu); padding: 0 8px;
 h1 { margin: 0; font-size: 22px; font-weight: 800; }
 .card { background: var(--s2); border: 1px solid var(--bd); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
 .cap { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 700; letter-spacing: .06em; color: var(--mu); text-transform: uppercase; }
-.cap span:last-child { letter-spacing: 0; font-weight: 600; text-transform: none; }
+.cap span:last-child:not(:first-child) { letter-spacing: 0; font-weight: 600; text-transform: none; }
 .tiles { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
 .tile .big { font-size: 26px; font-weight: 800; } .tile .sm { font-size: 12.5px; color: var(--mu); }
 .bar { height: 8px; border-radius: 4px; background: #000; overflow: hidden; } .bar > div { height: 100%; background: var(--ok); }
