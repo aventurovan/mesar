@@ -14,7 +14,7 @@ const OPIS = {
   caddy: 'Strona: aplikacja MeSAR i panel', mosquitto: 'MQTT dla dronów DJI', mediamtx: 'Wideo z dronów (RTMP → WebRTC)', cloudflared: 'Tunel zdalnego panelu',
   readsb: 'ADS-B 1090 MHz', panel: 'Ten panel', gpsd: 'Odbiornik GPS', chrony: 'Czas (NTP) dla sieci wozu', ups: 'Monitor UPS', docker: 'Kontenery usług', runner: 'Zadania z GitHub',
 };
-let S = null, view = location.hash.slice(1) || 'Przegląd', logU = 'caddy';
+let S = null, view = 'Przegląd', logU = 'caddy';
 
 async function api(path, body) {
   const r = await fetch('api/' + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Mesar': '1' }, body: JSON.stringify(body) } : { cache: 'no-store' });
@@ -128,5 +128,7 @@ document.addEventListener('click', async (ev) => {
   } catch (e) { toast(e.message, 1); b.disabled = false; }
 });
 
+window.addEventListener('hashchange', () => { const v = decodeURIComponent(location.hash.slice(1)) || 'Przegląd'; if (v !== view && V[v]) { view = v; if (S) render(); } });
+view = decodeURIComponent(location.hash.slice(1)) || 'Przegląd';
 load();
 setInterval(() => { if (view !== 'Usługi' && view !== 'Dziennik') load(); else api('stan').then((j) => { S = j; nav(); header(); }).catch(() => {}); }, 5000);

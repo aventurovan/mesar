@@ -282,7 +282,7 @@ def gps():
             d = {'zrodlo': f[1], 'stratum': int(f[2]), 'odchylka_ms': round(float(f[4]) * 1000, 2)}
         except Exception:
             pass
-    rc, o, _ = run(['gpspipe', '-w', '-n', '8', '-x', '3'], timeout=6)
+    o = run(['gpspipe', '-w', '-n', '8', '-x', '2'], timeout=4)[1] if os.path.exists('/dev/gps') else ''
     for line in o.splitlines():
         try:
             j = json.loads(line)

@@ -85,7 +85,7 @@ jobs:
               b = p.chromium.launch()
               pg = b.new_page(viewport={'width': 1920, 'height': 1080}, http_credentials={'username': 'admin', 'password': os.environ['PH']})
               for name, hash_ in [('przeglad', ''), ('uslugi', '#Usługi'), ('zdalne', '#Zdalne zarządzanie'), ('dziennik', '#Dziennik')]:
-                  pg.goto('http://127.0.0.1/admin/' + hash_); pg.wait_for_timeout(2500)
+                  pg.goto('http://127.0.0.1/admin/' + hash_); pg.wait_for_selector('#view h1', timeout=30000); pg.wait_for_timeout(1500)
                   if name == 'uslugi':
                       pg.click('[data-log="caddy"]'); pg.wait_for_timeout(1500)
                   pg.screenshot(path=f'panel-{name}.png')
