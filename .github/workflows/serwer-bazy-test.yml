@@ -89,10 +89,14 @@ jobs:
                   if name == 'uslugi':
                       pg.click('[data-log="caddy"]'); pg.wait_for_timeout(1500)
                   pg.screenshot(path=f'panel-{name}.png')
+                  pg.screenshot(path=f'panel-{name}.jpg', type='jpeg', quality=70)
               b.close()
           PY
           curl -fsS -u admin:$PH -H 'X-Mesar: 1' -H 'Content-Type: application/json' -d "{\"id\":\"$ID\",\"tak\":false}" $P/decyzja
-          wait; cat akt.log; [ "$(cat akt.rc)" = 3 ]
+          for i in $(seq 60); do [ -s akt.rc ] && break; sleep 1; done
+          cat akt.log; [ "$(cat akt.rc)" = 3 ]
+          # zrzuty w logu (base64) — do podglądu bez pobierania artefaktu
+          for f in panel-*.jpg; do echo "ZRZUT-START $f"; base64 -w0 "$f"; echo; echo "ZRZUT-KONIEC"; done
 
       - name: Diagnostyka Caddy
         if: failure()
