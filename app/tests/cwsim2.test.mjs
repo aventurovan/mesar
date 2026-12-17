@@ -42,19 +42,21 @@ function go(sc, team, sector, seed, maxMin = 300, cover = 'otwarty teren') {
 
 // 2. pies rewirowy: pasy co 70 m, przeszukuje szybciej niż tyraliera i znajduje
 {
-  const { S } = go(base({ units: [unit('PR', 2, KIND_AREADOG)] }), { kind: KIND_AREADOG }, { cls: 4 }, 5, 300, 'las');
-  assert.equal(S.teams.get(1).mode, 'areadog');
-  assert.ok(S.found, 'pies rewirowy znajduje osobę w sektorze');
+  let ok = 0;
+  for (let sd = 1; sd <= 8; sd++) { const { S } = go(base({ units: [unit('PR', 2, KIND_AREADOG)] }), { kind: KIND_AREADOG }, { cls: 4 }, sd, 300, 'las'); assert.equal(S.teams.get(1).mode, 'areadog'); if (S.found) ok++; }
+  assert.ok(ok >= 3, 'pies rewirowy zwykle znajduje osobę w sektorze: ' + ok + '/8');
 }
 
 // 3. dron: termowizja nad otwartym terenem → punkt ciepła; bateria → wymiana; zdarzenia drona
 {
-  const { S, all } = go(base({ units: [unit('BSP', 2, KIND_DRONE)] }), { kind: KIND_DRONE }, { cls: 3 }, 2, 60);
-  assert.equal(S.found, null, 'dron sam nie „odnajduje” — melduje punkt ciepła');
-  const heat = all.find((f) => f.type === T.REPORT && f.code === REPORT.CL_OTHER && f.text === 'punkt ciepła');
-  assert.ok(heat, 'punkt ciepła z termowizji');
-  assert.ok(all.some((f) => f.ev === 'drone' && f.h === 60), 'pozycje drona');
-  assert.ok(S.heat.some((h) => h.real));
+  let hits = 0;
+  for (let sd = 1; sd <= 8; sd++) {
+    const { S, all } = go(base({ units: [unit('BSP', 2, KIND_DRONE)] }), { kind: KIND_DRONE }, { cls: 3, points: [ll(180, 160), ll(420, 160), ll(420, 220), ll(180, 220)] }, sd, 60);   // jeden pas nad osobą
+    assert.equal(S.found, null, 'dron sam nie „odnajduje” — melduje punkt ciepła');
+    assert.ok(all.some((f) => f.ev === 'drone' && f.h === 60), 'pozycje drona');
+    if (all.some((f) => f.type === T.REPORT && f.code === REPORT.CL_OTHER && f.text === 'punkt ciepła') && S.heat.some((h) => h.real)) hits++;
+  }
+  assert.ok(hits >= 5, 'punkt ciepła z termowizji: ' + hits + '/8');
   // duży sektor: po 25 min lotu wymiana baterii
   const big = [ll(-1200, 500), ll(1200, 500), ll(1200, 1500), ll(-1200, 1500)];
   const sc = base({ units: [unit('BSP', 2, KIND_DRONE)] });

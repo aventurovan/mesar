@@ -90,7 +90,7 @@ export async function startExercise({ id = SCENARIOS[0].id, level = 'podpowiedzi
   const cov = (la, lo) => { const k = TER.idxOf(gc, la, lo); const c = k >= 0 ? gc.cover[k] : 1; return TER.COVER[c] || 'las'; };
   const spd = (la, lo) => { const k = TER.idxOf(gc, la, lo); const c = k >= 0 ? gc.cover[k] : 1; const w = TER.WALK[c]; return w ? w / 4 : 0.3; };
   Object.assign(EX, { on: true, starting: true, paused: false, speed, sc, seed, level, show: false, aar: null, last: Date.now() });
-  EX.sim = createSim(sc, { seed, path, coverAt: cov, speedAt: spd });
+  EX.sim = createSim(sc, { seed, path, coverAt: cov, speedAt: spd, terrain: g || gc });   // realizm ruchu: siatka ok. 12 m (z paczki terenu) albo płaski las
   ui.isolate();
   demo.ex = true;
   setTransport({ async send(text) { if (!EX.sim || !isSarText(text)) return; let f; try { f = fromText(text, base()); } catch { return; } EX.sim.onCmd(f); }, async sendNet() {} });
