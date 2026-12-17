@@ -108,17 +108,29 @@ if [ "$TEST" = 0 ]; then
   if ! ls /etc/systemd/system/actions.runner.*.service >/dev/null 2>&1; then
     echo "Token runnera: GitHub → repo $REPO → Settings → Actions → Runners → New self-hosted runner → Linux,"
     echo "skopiuj sam token z linii „./config.sh --url … --token XXXX” (ważny 1 godzinę)."
-    T=$(tty_read -s -p "Wklej token runnera (nie będzie widoczny): "); echo
-    if [ -n "$T" ]; then
+    OKR=0
+    for PROBA in 1 2 3; do
+      T=$(tty_read -s -p "Wklej token runnera (nie będzie widoczny, Enter = pominę): "); echo
+      [ -n "$T" ] || break
+      # wklejona cała linia „./config.sh --url … --token XXXX” albo spacje/cudzysłowy — zostaje sam token
+      case "$T" in *--token*) T=${T##*--token}; T=${T#=};; esac
+      T=$(printf "%s" "$T" | tr -d " \t\r\n\"'" )
+      if ! printf "%s" "$T" | grep -Eq '^[A-Za-z0-9]{20,60}$'; then echo "To nie wygląda na token runnera (same litery i cyfry, ok. 29 znaków). Spróbuj jeszcze raz."; continue; fi
       cd "$RUNNER_DIR"
-      U=$(curl -fsSL https://api.github.com/repos/actions/runner/releases/latest | jq -r '.assets[].browser_download_url | select(test("actions-runner-linux-x64-[0-9.]+\\.tar\\.gz$"))')
-      sudo -u "$RUNNER_USER" mkdir -p actions-runner
-      curl -fsSL "$U" | sudo -u "$RUNNER_USER" tar xz -C actions-runner
+      if [ ! -x actions-runner/config.sh ]; then
+        U=$(curl -fsSL https://api.github.com/repos/actions/runner/releases/latest | jq -r '.assets[].browser_download_url | select(test("actions-runner-linux-x64-[0-9.]+\\.tar\\.gz$"))')
+        sudo -u "$RUNNER_USER" mkdir -p actions-runner
+        curl -fsSL "$U" | sudo -u "$RUNNER_USER" tar xz -C actions-runner
+      fi
       cd actions-runner
-      sudo -u "$RUNNER_USER" ./config.sh --unattended --url "https://github.com/$REPO" --token "$T" --name "baza-$NAZWA" --labels mesar-baza --work _work --replace
-      ./svc.sh install "$RUNNER_USER"; ./svc.sh start
-      unset T; cd /
-      echo "Runner zarejestrowany."
+      if sudo -u "$RUNNER_USER" ./config.sh --unattended --url "https://github.com/$REPO" --token "$T" --name "baza-$NAZWA" --labels mesar-baza --work _work --replace; then
+        ./svc.sh install "$RUNNER_USER"; ./svc.sh start; OKR=1; cd /; break
+      fi
+      cd /
+      echo "GitHub nie przyjął tokenu (wygasł, użyty albo źle skopiowany). Odśwież stronę „New self-hosted runner” — pokaże nowy token — i wklej go jeszcze raz."
+    done
+    unset T
+    if [ "$OKR" = 1 ]; then echo "Runner zarejestrowany."
     else echo "Pominięte — runnera można dodać później, uruchamiając ten skrypt jeszcze raz."; fi
   else echo "Runner już jest."; fi
   if [ ! -f $B/sekrety/tunel.env ]; then
