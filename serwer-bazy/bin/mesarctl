@@ -23,7 +23,8 @@ Polecenia:
   konta-token                   token synchronizacji kont (tworzy, gdy brak; tylko dla zadania „konta”)
   ekrany | ekran-dodaj <nazwa> | ekran-usun <nazwa>   klucze ekranów TV (panel)
 """
-import json, os, re, shutil, subprocess, sys, time, socket, glob, hashlib, tarfile, tempfile
+import json
+import urllib.request, os, re, shutil, subprocess, sys, time, socket, glob, hashlib, tarfile, tempfile
 
 BASE = '/opt/mesar'
 ETC = '/etc/mesar'
@@ -222,6 +223,23 @@ def dyski():
     return out
 
 
+def mapy_spis(mapy):
+    """spis map z ostatniej kopii (narzedzia/mapy.py --spis) — bez przeglądania dysku przy każdym odświeżeniu panelu"""
+    try:
+        with open(f'{mapy}/.stan/spis.json') as f:
+            return json.load(f)
+    except Exception:
+        return {'razem': katalog_rozmiar(mapy) if os.path.isdir(mapy) else 0, 'warstwy': []}
+
+
+def kafle_stan():
+    try:
+        with urllib.request.urlopen('http://127.0.0.1:9102/kafle-stan', timeout=2) as r:
+            return json.load(r)
+    except Exception:
+        return None
+
+
 def katalog_rozmiar(p):
     rc, o, _ = run(['du', '-sb', p], timeout=20)
     try:
@@ -358,7 +376,7 @@ def stan_dict():
         'tunel': os.path.exists(f'{SEK}/tunel.env'), 'tls': s.get('tls_host') if os.path.exists(f'{SEK}/caddy/fullchain.pem') else None,
         'akcja': akcja_trwa(), 'wersja': wersja(), 'prosby': prosby(),
         'kopie': [{'plik': os.path.basename(k), 'rozmiar': os.path.getsize(k)} for k in kopie[-7:]],
-        'mapy': katalog_rozmiar(mapy) if os.path.isdir(mapy) else 0,
+        'mapy': mapy_spis(mapy).get('razem', 0), 'mapy_spis': mapy_spis(mapy), 'kafle': kafle_stan(),
         'restart_wymagany': os.path.exists('/var/run/reboot-required'),
         'konta': konta_stan(), 'ekrany': ekrany_lista(),
     }

@@ -79,11 +79,35 @@ function devCard() {
     + S.urzadzenia.map((d) => `<tr><td><b>/dev/${esc(d.nazwa)}</b></td><td class="mu">${esc(d.opis)}</td><td>${d.jest ? `<span class="st ok"><i></i>podłączone</span> <span class="mu" style="font-size:12px">${esc(d.cel)}</span>` : '<span class="st off"><i></i>brak</span>'}</td></tr>`).join('') + '</table>';
 }
 
+/* Mapy offline (17.12.2026): spis z ostatniej kopii (zadanie „mapy”, narzedzia/mapy.py --spis) + licznik usługi kafle */
+const mb = (b) => (b == null ? '—' : b >= 1e9 ? gb(b) : (b / 1e6).toFixed(b > 1e8 ? 0 : 1) + ' MB');
+function mapyStan(w) {
+  if (w.r2_pliki == null) return w.pliki ? '<span class="st ok"><i></i>na dysku</span>' : '<span class="st off"><i></i>brak</span>';
+  if (!w.pliki) return '<span class="st bad"><i></i>nie pobrane</span>';
+  const brak = w.r2_pliki - w.pliki;
+  return brak > 0 ? `<span class="st wa"><i></i>brakuje ${brak} z ${w.r2_pliki} plików</span>` : '<span class="st ok"><i></i>kompletna (jak w R2)</span>';
+}
+function mapyView() {
+  const sp = S.mapy_spis || {}, W = sp.warstwy || [], k = S.kafle, o = sp.ostatnia_kopia;
+  const woj = W.filter((w) => w.woj && w.woj.length);
+  return `<h1>Mapy offline</h1>
+  <div class="card"><div class="kv">
+    <div>Razem na dysku</div><div><b>${S.mapy ? gb(S.mapy) : 'pusto'}</b>${W.length ? ` · ${W.length} warstw · ${W.reduce((a, w) => a + w.pliki, 0).toLocaleString('pl-PL')} plików` : ''}</div>
+    <div>Ostatnia kopia</div><div>${o ? `${esc(o.kiedy)} — z R2 pobrane ${o.pobrane} plików, błędy ${o.bledy}` : 'jeszcze nie było'}${sp.kiedy ? ` · spis z ${esc(sp.kiedy)}` : ''}</div>
+    <div>Źródła</div><div>R2 (mesar-tiles) i Dysk Google (ortofotomapa) — kopia, oryginały zostają; nowe pliki co niedzielę w nocy (zadanie „mapy”)</div>
+    <div>Usługa kafli</div><div>${k ? `działa — z dysku ${k.local}, z internetu ${k.remote}, brak ${k.miss}${k.netDown ? ' · <span class="st wa"><i></i>bez internetu</span>' : ''}` : '<span class="st bad"><i></i>nie odpowiada</span>'}</div>
+  </div></div>
+  <div class="card"><div class="cap"><span>Warstwy</span><span class="mu">wersja = data zbudowania (ze spisu warstwy) albo najnowszego pliku</span></div>
+  <table><tr><th>Warstwa</th><th>Źródło</th><th>Pliki</th><th>Rozmiar</th><th>Wersja</th><th>Stan</th></tr>${W.map((w) => `<tr><td><b>${esc(w.nazwa)}</b><div class="mu" style="font-size:12px">${esc(w.id)}${w.strefy ? ' · ' + w.strefy.map((z) => esc(`${z.nazwa} z${z.zmax}`)).join(', ') : w.zmax ? ' · do z' + w.zmax : ''}</div></td><td>${esc(w.zrodlo)}</td><td>${w.pliki.toLocaleString('pl-PL')}</td><td>${mb(w.bajty)}</td><td>${esc(w.wersja || w.zmieniono || '—')}</td><td>${mapyStan(w)}</td></tr>`).join('') || '<tr><td colspan="6" class="mu">spis pojawi się po pierwszej kopii map</td></tr>'}</table></div>
+  ${woj.map((w) => `<div class="card"><div class="cap"><span>${esc(w.nazwa)} — województwa</span><span class="mu">${w.woj.filter((x) => x.komplet).length} z ${w.woj.length} na dysku</span></div>
+  <table><tr><th>Województwo</th><th>Zbudowane</th><th>Rozmiar</th><th>Na dysku</th></tr>${w.woj.map((x) => `<tr><td>${esc(x.nazwa)} <span class="mu">${esc(x.kod)}</span></td><td>${esc(x.zbudowane || '—')}</td><td>${mb(x.bajty)}</td><td>${x.komplet == null ? '—' : x.komplet ? '<span class="st ok"><i></i>tak</span>' : '<span class="st bad"><i></i>nie</span>'}</td></tr>`).join('')}</table></div>`).join('')}`;
+}
+
 const V = {
   'Przegląd': () => `<h1>Przegląd</h1>${askCard()}${tiles()}<div class="cols"><div class="card"><div class="cap"><span>Usługi</span><span>wersja ${esc((S.wersja.sha || '—').slice(0, 7))} · ${esc(S.wersja.kiedy || '')}</span></div>${svcTable(false)}</div><div class="card"><div class="cap"><span>Urządzenia USB</span></div>${devCard()}</div></div>`,
   'Usługi': () => `<h1>Usługi</h1><div class="card">${svcTable(true)}</div><div class="card"><div class="cap"><span>Logi: ${esc(logU)}</span><span><button class="btn sm" data-log="${esc(logU)}">Odśwież</button></span></div><pre class="log" id="logBox">Wybierz „Logi” przy usłudze.</pre></div>`,
   'Urządzenia': () => `<h1>Urządzenia</h1><div class="card">${devCard()}</div><div class="card"><div class="cap"><span>Wszystko na USB</span></div><pre class="log">${esc(S.usb.join('\n') || 'brak')}</pre></div>`,
-  'Mapy offline': () => `<h1>Mapy offline</h1><div class="card"><div class="kv"><div>Katalog</div><div>/opt/mesar/data/tiles (aplikacja: /tiles/…)</div><div>Zajmuje</div><div>${S.mapy ? gb(S.mapy) : 'pusto — mapy wgram zdalnie po podłączeniu dysku 512 GB'}</div></div></div>`,
+  'Mapy offline': () => mapyView(),
   'Ekrany TV': () => `<h1>Ekrany TV</h1>${nowyEkran ? `<div class="card ask"><div class="cap"><span>Adres dla ekranu ${esc(nowyEkran.nazwa)}</span><span>pokazany tylko raz — wpisz go w konfigurację Raspberry Pi</span></div><pre class="log" style="font-size:15px">${esc(tvUrl(nowyEkran.klucz))}</pre></div>` : ''}
     <div class="card"><div class="cap"><span>Ekrany z dostępem</span><span><button class="btn sm acc" id="ekranAdd">Dodaj ekran</button></span></div>
     <table><tr><th>Nazwa</th><th>Dodany</th><th></th></tr>${S.ekrany.map((e) => `<tr><td><b>${esc(e.nazwa)}</b></td><td class="mu">${esc(e.kiedy)}</td><td><div class="acts"><button class="btn sm bad" data-ekdel="${esc(e.nazwa)}">Odbierz dostęp</button></div></td></tr>`).join('') || '<tr><td colspan="3" class="mu">brak — dodaj ekran dla każdego Raspberry Pi przy telewizorze</td></tr>'}</table>

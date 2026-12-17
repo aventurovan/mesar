@@ -36,6 +36,9 @@ jobs:
           [ "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:9102/tiles/..%2F..%2Fetc/passwd')" != 200 ]
           C=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/tiles/teren/manifest.json); echo "/tiles bez logowania: $C"; [ "$C" != 200 ]
           curl -s http://127.0.0.1:9102/kafle-stan; echo
+          mkdir -p $D/tiles/bdot && echo '{"woj":{"24":{"nazwa":"śląskie","built":"2026-12-08","bytes":812000000,"parts":[{"file":"24-1.pmtiles"}]},"12":{"nazwa":"małopolskie","built":"2026-12-08","bytes":640000000,"parts":[{"file":"12-1.pmtiles"}]}}}' > $D/tiles/bdot/manifest.json && head -c 1000 /dev/urandom > $D/tiles/bdot/24-1.pmtiles
+          python3 serwer-bazy/narzedzia/mapy.py --cel $D --spis
+          [ -s $D/.stan/spis.json ]
 
       - name: Strona, panel i ochrona panelu
         run: |
@@ -144,7 +147,7 @@ jobs:
               pg = b.new_page(viewport={'width': 1920, 'height': 1080}, http_credentials={'username': 'admin', 'password': os.environ['PH']})
               lp = b.new_page(viewport={'width': 1920, 'height': 1080})
               lp.goto('http://127.0.0.1/logowanie'); lp.wait_for_timeout(1000); lp.screenshot(path='panel-logowanie.png'); lp.screenshot(path='panel-logowanie.jpg', type='jpeg', quality=70)
-              for name, hash_ in [('przeglad', ''), ('uslugi', '#Usługi'), ('zdalne', '#Zdalne zarządzanie'), ('dziennik', '#Dziennik')]:
+              for name, hash_ in [('przeglad', ''), ('uslugi', '#Usługi'), ('mapy', '#Mapy offline'), ('zdalne', '#Zdalne zarządzanie'), ('dziennik', '#Dziennik')]:
                   pg.goto('http://127.0.0.1/admin/' + hash_); pg.wait_for_selector('#view h1', timeout=30000); pg.wait_for_timeout(1500)
                   if name == 'uslugi':
                       pg.click('[data-log="caddy"]'); pg.wait_for_timeout(1500)

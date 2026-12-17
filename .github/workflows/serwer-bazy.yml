@@ -146,6 +146,5 @@ jobs:
         if: always()
         run: |
           echo "### Mapy na serwerze bazy" >> "$GITHUB_STEP_SUMMARY"
-          du -sh "$CEL" 2>/dev/null | tee -a "$GITHUB_STEP_SUMMARY" || true
-          du -sh "$CEL"/tiles/* "$CEL"/teren "$CEL"/osm 2>/dev/null | sed 's/^/    /' | tee -a "$GITHUB_STEP_SUMMARY" || true
+          { echo '```'; python3 serwer-bazy/narzedzia/mapy.py --cel "$CEL" --spis; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY" || true
           cat "$CEL/.stan/ostatnia-kopia.json" 2>/dev/null | tee -a "$GITHUB_STEP_SUMMARY" || true
