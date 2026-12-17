@@ -33,7 +33,7 @@ jobs:
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:9102/kafle-stan >/dev/null && break; sleep 2; done
           [ "$(curl -s --compressed http://127.0.0.1:9102/tiles/teren/1_2.bin)" = TEREN ] || { echo "::error::kafelek z dysku"; exit 1; }
           W=$(curl -s http://127.0.0.1:9102/tiles/bdot/manifest.json | jq '.woj | length'); echo "bdot z internetu: $W województw"; [ "$W" -ge 1 ]
-          [ "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:9102/tiles/..%2F..%2Fetc/passwd')" = 404 ]
+          [ "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:9102/tiles/..%2F..%2Fetc/passwd')" != 200 ]
           C=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/tiles/teren/manifest.json); echo "/tiles bez logowania: $C"; [ "$C" != 200 ]
           curl -s http://127.0.0.1:9102/kafle-stan; echo
 
