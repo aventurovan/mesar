@@ -7,7 +7,8 @@ import {
   broadcast, teamList, teamOf, teamName, teamSectors, nextTeamNo, saveTeam, removeTeam, setTeamStatus, teamStatus, hello, APEL_WAIT, resetLocal, approve, revoke, isApproved, amApproved, autoApprove, setAutoApprove,
   sendDrone, savePoint, removePoint, nextPointNo, sendTask, removeClue, removeMember, renameAction, inboxUnread, inboxSeen, inboxAck, saveTaskDraft, myTask, myClues, debrief, setClueMeta, clues, watchMin, setWatchMin, ackAlarm, activeAlarms, czuwak, czuwakOk, poke, addLog,
 } from './sar.js';
-import { flushQueue, actionKey, raiseAlarm, clearAlarm, logKey, logNeedsAck, logUnacked, ackLog, isNetOnly, netPosIv, setNetPosIv, NETPOS_OPTS, ping, BEAT_OPTS, beatMin, setBeatMin, PERM, PERM_LABEL, PERM_DEFAULT, ALL_PERMS, can, isDeputy, grantDeputy, deputyOp, approveDraft, rejectDraft, nextSectorNo, nextClsNo } from './sar.js';
+import { sigOn, hasCmdKey } from './cmdsig.js';
+import { flushQueue, actionKey, raiseAlarm, clearAlarm, logKey, logNeedsAck, logUnacked, ackLog, isNetOnly, netPosIv, setNetPosIv, NETPOS_OPTS, ping, BEAT_OPTS, beatMin, setBeatMin, sigCompat, setSigCompat, PERM, PERM_LABEL, PERM_DEFAULT, ALL_PERMS, can, isDeputy, grantDeputy, deputyOp, approveDraft, rejectDraft, nextSectorNo, nextClsNo } from './sar.js';
 import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TASK_KIND, DEBRIEF_COND, cutText, TEAM_TYPE, MAX_ID, POINT_KIND } from './sarproto.js';
 import { FOUND_STATE, FOUND_LETTER, SEC_MAX, T as FT, toText as frameText, SEC_CLS as SEC_KIND, SEC_CLS_TXT, secLabel } from './sarproto.js';
 import { rules, setRules, RULES_DEF } from './sar.js';
@@ -5100,12 +5101,13 @@ function scrLacznosc() {
       <div class="rings" style="grid-template-columns:repeat(2,1fr)">${kv('Połączenie', S.connected ? esc(radioName()) : demo.on ? 'demo' : 'brak', S.connected ? 'ok' : demo.on ? 'warn' : 'bad')}${kv('Bateria radia', batTxt(battPct()))}
         ${kv('Częstotliwość', mhz ? mhz.toLocaleString('pl-PL', { maximumFractionDigits: 3 }) + ' MHz' : '—')}${kv('SF · pasmo · CR', sf.sf ? `SF${sf.sf} · ${(sf.bwHz / 1000).toLocaleString('pl-PL')} kHz · 4/${sf.cr}` : '—')}
         ${kv('Moc nadawania', sf.txPower != null ? sf.txPower + ' dBm' : '—')}${kv('Szum', C.noise != null ? String(C.noise).replace('-', '−') + ' dBm' : '—')}
-        ${kv('Kanał akcji', cfg.name ? esc(cfg.name) + (S.channelOk ? '' : ' · nieustawiony w radiu') : 'brak', cfg.name && S.channelOk ? 'ok' : 'warn')}${kv('Ostatnia ramka', S.lastRx ? shortAgo(n - S.lastRx) + ' temu' : '—')}
+        ${kv('Kanał akcji', cfg.name ? esc(cfg.name) + (S.channelOk ? '' : ' · nieustawiony w radiu') : 'brak', cfg.name && S.channelOk ? 'ok' : 'warn')}${sigOn() ? kv('Podpis dowództwa', hasCmdKey() ? 'jest — AKCJA i zatwierdzenia podpisane' : 'brak klucza — zaloguj się z internetem', hasCmdKey() ? 'ok' : 'bad') : ''}${kv('Ostatnia ramka', S.lastRx ? shortAgo(n - S.lastRx) + ' temu' : '—')}
         ${radioMore()}</div>
       ${S.connected ? '' : '<button class="btn small acc" data-go="ustawienia">Połącz radio (Ustawienia)</button>'}</div>
     <div class="card"><div class="sec">Przekaźnik bazy i internet</div>${carLinkLine()}
       <div class="rings" style="grid-template-columns:repeat(2,1fr)">${kv('Internet akcji', { on: 'połączony', connecting: 'łączę', off: 'wyłączony', offline: 'brak sieci' }[NS.state] || NS.state, NS.state === 'on' ? 'ok' : 'warn')}${kv('Urządzeń w pokoju', NS.state === 'on' ? String(NS.peers) : '—')}</div>
       <div class="row between t13" style="align-items:center"><span>Puls bazy przez radio co</span><span class="row" style="gap:6px">${BEAT_OPTS.map((v) => `<button class="btn small ${beatMin() === v ? 'acc' : ''}" data-beat="${v}">${v} min</button>`).join('')}</span></div>
+      ${sigOn() ? `<label class="row between t13" style="align-items:center"><span>Zgodność z radiami przed 0.15.0 <span class="muted">(AKCJA także bez podpisu)</span></span><input type="checkbox" id="sigCompat" ${sigCompat() ? 'checked' : ''}></label>` : ''}
       <div class="t12 muted">Ramki SAR idą radiem i (gdy jest sieć) internetem — duplikaty odrzuca aplikacja po numerze ramki. Puls: radia ratowników wiedzą, że słyszą bazę; przez internet puls idzie co 30 s.</div></div>
     <div class="card"><div class="sec">Eter i słyszalność</div>
       <div class="rings" style="grid-template-columns:repeat(3,1fr)">${kv('do 3 min', String(ok), 'ok')}${kv('3–10 min', String(mid), mid ? 'warn' : '')}${kv('ponad 10 min', String(bad), bad ? 'bad' : '')}</div>
@@ -6349,6 +6351,7 @@ function bind() {
   document.querySelectorAll('[data-ping]').forEach((b) => (b.onclick = () => act(async () => { await ping(+b.dataset.ping); render(); })));
   if ($('pingAll')) $('pingAll').onclick = () => act(async () => { await ping(255); toast('Ping do wszystkich radiów — wynik po ok. 25 s', 3000); render(); });
   document.querySelectorAll('[data-beat]').forEach((b) => (b.onclick = () => { setBeatMin(+b.dataset.beat); render(); }));
+  { const sc = document.getElementById('sigCompat'); if (sc) sc.onchange = () => { setSigCompat(sc.checked); render(); }; }
   if ($('joinBtn')) $('joinBtn').onclick = () => { joinOffered(); restoreTracks().then(() => render()).catch(() => {}); go('mapa'); };
   if ($('endBtn')) $('endBtn').onclick = async () => {
     if (!await askConfirm(me.isCmd ? 'Zakończyć akcję dla wszystkich?\n\nZapisz najpierw „Raport + GPX” — po zakończeniu dane osoby zaginionej zostaną usunięte z telefonu.' : 'Opuścić akcję?')) return;

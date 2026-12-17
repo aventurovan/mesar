@@ -18,6 +18,7 @@
  *   POST /auth/pair    {code}                        → telefon z wozu (Ratownik 1–6): kod parowania od admina, sesja bez wygasania
  *   PATCH /auth/me     {phone, holder}               → własny numer telefonu; przy telefonie z wozu — kto go teraz ma
  *   GET  /auth/roster                                → numer w sieci → imię, telefon (dowódca)
+ *   GET  /auth/cmdkey                                → ziarno klucza dowództwa Ed25519 (podpisy ramek AKCJA / ZATWIERDZENIE; dowódca i admin)
  *   GET  /auth/sync    (nagłówek x-baza-token)       → kopia kont dla serwera bazy w wozie (logowanie bez internetu): skróty haseł, PIN-y, kanał
  *   admin: GET /auth/users · POST /auth/users {email,name,role} · PATCH /auth/users/<id> {name,role,active} · POST /auth/users/<id>/link
  *
@@ -167,7 +168,7 @@ export class Accounts {
       if (!need || need.length < 32 || !eq(got, need)) return json({ error: 'forbidden' }, 403);
       const users = [...this.sql.exec('SELECT * FROM users')].map((u) => ({ ...this.pub(u), pinSalt: u.pin_salt || null, pinHash: u.pin_hash || null, salt: u.salt || null, hash: u.hash || null }));
       const r = [...this.sql.exec("SELECT v FROM settings WHERE k = 'channel'")][0];
-      return json({ ts: Date.now(), users, channel: r ? JSON.parse(r.v) : null });
+      return json({ ts: Date.now(), users, channel: r ? JSON.parse(r.v) : null, cmdkey: this.env.CMD_SIGN_KEY ? { seed: this.env.CMD_SIGN_KEY, pub: this.env.CMD_SIGN_PUB || '' } : null });
     }
     if (p === '/login' && req.method === 'POST') {
       const email = String(body.email || '').trim().toLowerCase(), pass = String(body.password || '');
@@ -257,6 +258,15 @@ export class Accounts {
 
     /* Kanał MeshCore grupy „mesar”: zawsze prywatny, stały losowy klucz 16 B; dostają go tylko zalogowani.
        Wymiana klucza tylko awaryjnie przez admina (POST {rotate:true}). */
+    /* 17.12.2026: klucz dowództwa (Ed25519, sekret Workera CMD_SIGN_KEY z workflow „Klucz dowództwa”) — aplikacja dowódcy podpisuje nim
+       ramki AKCJA i ZATWIERDZENIE, radia 0.15.0+ i aplikacje ratowników sprawdzają podpis kluczem publicznym wbudowanym w firmware/aplikację */
+    if (p === '/cmdkey' && req.method === 'GET') {
+      const s = await this.session(req);
+      if (!s) return json({ error: 'unauthorized' }, 401);
+      if (s.u.role === 'ratownik' || s.u.kind === 'device') return json({ error: 'forbidden' }, 403);
+      if (!this.env.CMD_SIGN_KEY) return json({ error: 'no_key', message: 'Klucz dowództwa nie jest jeszcze wygenerowany.' }, 404);
+      return json({ seed: this.env.CMD_SIGN_KEY, pub: this.env.CMD_SIGN_PUB || '' });
+    }
     if (p === '/channel') {
       const s = await this.session(req);
       if (!s) return json({ error: 'unauthorized' }, 401);

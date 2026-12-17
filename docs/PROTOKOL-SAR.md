@@ -204,8 +204,8 @@ Dowódca wysyła po zatwierdzeniu (ręcznie albo automatycznie) i ponawia, gdy d
 ### Apel (protokół 0.2)
 Okno odpowiedzi: (numer mod 20) × 3 s + losowo 0–2 s. Dowódca czeka 65 s.
 
-### 0x0A AKCJA (18 B, dowódca, podpisana)
-Przy starcie i co 10 min. Nagłówek 4 + ID akcji 2 + baza lat/lon int32 1e-6 (8 B) + interwał pozycji 1 + flagi 1 (bit 0: tryb akcji, bit 1: koniec akcji) + rezerwa 2. Podpis: rozdz. 5.
+### 0x0A AKCJA (18 B + podpis 68 B, dowódca)
+Przy starcie i co 10 min. Nagłówek 4 + ID akcji 2 + baza lat/lon int32 1e-6 (8 B) + interwał pozycji 1 + flagi 1 (bit 0: tryb akcji, bit 1: koniec akcji) + rezerwa 2. Podpis dowództwa (czas 4 B + Ed25519 64 B): rozdz. 5.
 
 ---
 
@@ -233,17 +233,24 @@ Różne ścieżki są zaletą: pakiet idzie równolegle kilkoma drogami, pierwsz
 
 ---
 
-## 5. Ramki sterujące (zdalna zmiana ustawień)
+## 5. Ramki sterujące i podpisy dowództwa (17.12.2026, firmware 0.15.0)
 
-> **Stan 15.12.2026: podpisy NIE są zaimplementowane.** Radia przyjmują ramki sterujące od numeru 0 (dowódca) na kanale akcji — każdy, kto zna klucz kanału, może je nadać. Opis poniżej to plan (osobny etap: aplikacja + firmware + lista zaufanych kluczy). Po usunięciu SF9 jedyne zdalne polecenie zmieniające zachowanie radia to tryb akcji / koniec akcji.
+Ramki, które zmieniają stan radia albo telefonu ratownika, są **podpisane kluczem dowództwa Ed25519**:
 
-Companion i repeater mają wykonywać polecenia z ramek sterujących **tylko podpisanych przez dowódcę**.
+| Ramka | Kto sprawdza podpis (ramki z radia) | Skutek bez ważnego podpisu |
+|---|---|---|
+| 0x0A AKCJA (start, punkt bazowy, interwał, koniec akcji, puls) | radio companion 0.15.0+, aplikacja ratownika | radio i aplikacja ignorują ramkę (wpis „Odrzucono AKCJA bez podpisu dowództwa” w dzienniku radia, najwyżej co 10 min) |
+| 0x13 ZATWIERDZENIE (dostęp ratownika do akcji, odebranie dostępu) | aplikacja ratownika | ignorowana |
 
-### Zabezpieczenia
-- Podpis **Ed25519** kluczem prywatnym radia dowódcy (ta sama para kluczy, którą MeshCore podpisuje adverty).
-- Radia mają listę **zaufanych kluczy publicznych** (dowódca, zastępca), wgrywaną lokalnie przez BLE/USB lub z kodu QR w aplikacji.
-- Ochrona przed powtórzeniem: licznik + czas w podpisanej treści; starsze lub powtórzone ramki są odrzucane.
-- Format: treść ramki + czas 4 B + podpis 64 B.
+- **Format:** `[ramka][czas u32 LE, sekundy Unix][podpis 64 B]` — AKCJA 18 → 86 B, ZATWIERDZENIE 10 → 78 B. Podpisana treść = ramka z wyzerowanymi bitami numeru próby (bity 6–7 bajtu 0) + czas. Starsze dekodery czytają pola ramki i pomijają dopisane bajty.
+- **Ochrona przed powtórzeniem:** odrzucana ramka z czasem starszym niż ostatnio przyjęta podpisana ramka albo różniącym się o ponad 15 min od zegara radia/telefonu (radio sprawdza okno tylko przy ustawionym zegarze).
+- **Klucz:** jedna para kluczy dowództwa dla grupy (nie klucz radia dowódcy). Generuje ją workflow „Klucz dowództwa” (`.github/workflows/klucz-dowodztwa.yml`): ziarno prywatne tylko jako sekret Workera `CMD_SIGN_KEY` (+ `CMD_SIGN_PUB`), klucz publiczny w `app/www/js/cmdkey.js` i `firmware/companion_sar/CmdKey.h`. Aplikacja dowódcy pobiera ziarno z `GET /auth/cmdkey` (tylko konta dowódca/admin, nie urządzenia) i trzyma je lokalnie — podpisuje bez internetu. Serwer bazy ma kopię w kopii kont (`/auth/sync`). Wylogowanie albo konto ratownika usuwa ziarno z urządzenia.
+- **Wymiana klucza:** workflow z polem „nowy” = WYMIEŃ → nowe ziarno, nowy klucz publiczny w aplikacji i firmware; radia trzeba przeflashować.
+- **Ramki z internetu** (serwer z kontami, most bazy) i ramki od własnego telefonu przez Bluetooth (`sar_frame`, `sar_act`) nie wymagają podpisu.
+- **Puls przez internet** (AKCJA z `NET_BEAT`) nie jest podpisywany.
+- **Zgodność:** radia przed 0.15.0 odrzucają ramki > 64 B. Dopóki nie wszystkie radia mają 0.15.0, aplikacja dowódcy (Łączność → „Zgodność z radiami przed 0.15.0”, domyślnie włączone) nadaje obok podpisanej AKCJI kopię bez podpisu (+21 B na puls). Nowe radia i aplikacje kopię odrzucają. Po wgraniu 0.15.0 wszędzie — wyłączyć.
+- Bez klucza publicznego w aplikacji/firmware (`CMD_PUB` puste, `MESAR_CMD_KEY_ON 0`) wszystko działa jak przed 0.15.0.
+- **Bez podpisu zostają** (świadomie): SEKTOR, ZADANIE, ZESPÓŁ, PUNKT, NAZWA, PING, wiadomości — częste lub długie, a ich podrobienie nie zmienia działania radia. Chroni je prywatny klucz kanału akcji.
 
 ### Zamknięta lista poleceń
 

@@ -208,3 +208,10 @@ Komputer w sztabie z własnym serwerem, gdy będzie sprzęt:
   Parser logów: `app/www/vendor/dji-log-parser.js` (dji-log-parser-js 0.7.0, MIT), ładowany dopiero przy wgrywaniu logów.
 - Misje: plik KMZ (DJI WPML 1.0.2, `wpmz/template.kml` + `wpmz/waylines.wpml`, wysokość `relativeToStartPoint` z NMT) — do wgrania w Pilot 2.
   Wysyłanie prosto do Docka 3 / Pilot 2 przez DJI Cloud API — z serwerem bazy (docs/serwer-bazy/DJI-Cloud-API-MQTT.md), do zrobienia.
+
+
+## Klucz dowództwa (17.12.2026)
+
+- Para kluczy Ed25519 do podpisów ramek AKCJA i ZATWIERDZENIE (`docs/PROTOKOL-SAR.md` rozdz. 5). Workflow „Klucz dowództwa” (`klucz-dowodztwa.yml`, ręcznie) generuje ją w runnerze: ziarno prywatne → sekrety Workera `mesar-api` `CMD_SIGN_KEY` i `CMD_SIGN_PUB` (przez API Cloudflare, bez logu), klucz publiczny → commit `app/www/js/cmdkey.js` + `firmware/companion_sar/CmdKey.h`, potem wdrożenie aplikacji i budowa firmware.
+- Aplikacja dowódcy pobiera ziarno z `GET /auth/cmdkey` (dowódca/admin), serwer bazy dostaje je w `/auth/sync` i podaje offline.
+- Wymiana: uruchomić workflow z polem „nowy” = WYMIEŃ i przeflashować radia.

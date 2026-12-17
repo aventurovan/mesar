@@ -1,6 +1,7 @@
 /* MeSAR — logika akcji: pozycje, meldunki z potwierdzeniem, SOS, apel, sektory (docs/PROTOKOL-SAR.md).
  * Transport podawany z zewnątrz (radio albo tryb demo): setTransport({send(text)}); odbiór: onText(from, text, meta). */
-import { T, REPORT, REPORT_LABEL, isStatus, isClue, toText, fromText, isSarText, ACTION_FLAG, POS_FLAG, inRange, TASK_KIND, DEBRIEF_COND, MAX_ID, cutText, POINT_KIND, POINT_DEL, SOS_REASON, SECTOR_STATUS, secLabel } from './sarproto.js';
+import { SIGNED, sigOn, hasCmdKey, signFrame, verifyFrame } from './cmdsig.js';
+import { T, REPORT, REPORT_LABEL, isStatus, isClue, toText, fromText, encode, b64u, unb64u, PREFIX, isSarText, ACTION_FLAG, POS_FLAG, inRange, TASK_KIND, DEBRIEF_COND, MAX_ID, cutText, POINT_KIND, POINT_DEL, SOS_REASON, SECTOR_STATUS, secLabel } from './sarproto.js';
 import { Emitter, store } from './util.js';
 import { dlog } from './diag.js';
 const TN = Object.fromEntries(Object.entries(T).map(([k, v]) => [v, k]));   // numer ramki → nazwa (dziennik diagnostyczny)
@@ -78,17 +79,30 @@ export async function flushQueue() {
 setInterval(() => { if (transport) flushQueue(); }, 15000);
 let seq = store.get('seq', Math.floor(Math.random() * 60000));
 const nextSeq = () => { seq = (seq + 1) & 0xffff; store.set('seq', seq); return seq; };
+let sigWarned = false;
+/* zgodność ze starymi radiami (firmware < 0.15.0): obok podpisanej AKCJI także kopia bez podpisu; wyłączyć po wgraniu 0.15.0 wszędzie */
+export const sigCompat = () => store.get('sigCompat', true);
+export const setSigCompat = (v) => { store.set('sigCompat', !!v); sar.emit('change'); };
 async function tx(frame) {
   if (!transport && !QUEUE_TYPES.has(frame.type)) throw new Error('Brak połączenia z radiem');
   const f = { id: me.id, seq: nextSeq(), ...frame };
-  const text = toText(f, base());
+  let text = toText(f, base()), compat = null;
+  // 17.12.2026: AKCJA i ZATWIERDZENIE od dowódcy z podpisem dowództwa (radia 0.15.0+ i aplikacje ratowników sprawdzają go dla ramek z radia)
+  if (me.isCmd && sigOn() && SIGNED.has(f.type) && !(f.type === T.ACTION && (f.flags & ACTION_FLAG.NET_BEAT))) {
+    const s = await signFrame(encode(f, base()));
+    if (s) { if (f.type === T.ACTION && sigCompat()) compat = text; text = PREFIX + b64u(s); }
+    else if (!sigWarned) { sigWarned = true; sar.emit('alert', 'Brak klucza dowództwa na tym urządzeniu — radia nie przyjmą AKCJI. Zaloguj się z internetem, żeby go pobrać.'); }
+  }
   for (const h of txHooks) { try { h(f, text); } catch { /* pokaz */ } }
   dlog('tx', { ...fd(f), raw: text, act: A.action ? A.action.id : null });
   if (QUEUE_TYPES.has(f.type)) {
     let sent = false;
     if (transport) { try { await transport.send(text); sent = true; } catch { /* do kolejki */ } }
     if (!sent) { await qAdd(text, { seq: f.seq, type: f.type }); f.queued = true; dlog('tx', { q: 1, seq: f.seq, ty: TN[f.type] }); sar.emit('change'); return f; }
-  } else await transport.send(text);
+  } else {
+    await transport.send(text);
+    if (compat) { await transport.send(compat).catch(() => {}); A.air.push({ ts: now(), bytes: compat.length + 20 }); }   // radia < 0.15.0 nie czytają ramek > 64 B
+  }
   A.air.push({ ts: now(), bytes: text.length + 20 });
   A.air = A.air.filter((x) => now() - x.ts < 3600e3);
   return f;
@@ -766,6 +780,15 @@ export function onText(fromName, text, meta = {}) {
     // AKCJA nie potrzebuje bazy — pozostałe ramki dekodujemy względem bazy znanej akcji
     f = fromText(text, base());
   } catch (e) { dlog('rxerr', { via: meta.via, from: fromName, raw: text, err: e.message }); return false; }
+  // 17.12.2026: AKCJA / ZATWIERDZENIE od dowódcy z radia — tylko z ważnym podpisem dowództwa (z internetu ufamy serwerowi z kontami)
+  if (sigOn() && !me.isCmd && f.id === 0 && SIGNED.has(f.type) && meta.via !== 'net' && !meta.sigOk) {
+    let bytes; try { bytes = unb64u(text.slice(PREFIX.length)); } catch { return false; }
+    verifyFrame(bytes).then((ok) => {
+      if (ok) onText(fromName, text, { ...meta, sigOk: true });
+      else dlog('rxsig', { via: meta.via || 'radio', raw: text, ty: TN[f.type], why: 'brak lub zły podpis dowództwa' });
+    }).catch(() => {});
+    return true;
+  }
   dlog('rx', { via: meta.via || 'radio', from: fromName, snr: meta.snr, hops: meta.hops, raw: text, dup: seen.has(f.id + ':' + f.seq) ? 1 : 0, own: f.id === me.id ? 1 : 0, ...(f.type === T.POS ? { ty: 'POS', id: f.id, seq: f.seq, lat: f.lat != null ? +f.lat.toFixed(5) : null, lon: f.lon != null ? +f.lon.toFixed(5) : null, bat: f.bat, fl: f.flags } : fd(f)) });
   if (f.type === T.HELLO && f.id === me.id && !me.isCmd && f.tag !== me.tag && store.get('fixedId', false)) { // numer z konta jest stały — tylko ostrzeżenie
     sar.emit('alert', `Uwaga: inne urządzenie używa Twojego numeru ${me.id} — zgłoś dowódcy`);

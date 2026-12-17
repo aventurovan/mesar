@@ -8,6 +8,7 @@
  * - Otwarcie z localhost/pliku (testy, demo): bez kont. */
 import { store } from './util.js';
 import { NET_URL, BAZA } from './config.js';
+import { sigOn, setCmdSeed, clearCmdSeed } from './cmdsig.js';
 
 const host = location.hostname;
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
@@ -56,7 +57,7 @@ export function accountLabel() {
 }
 
 function signedOut() {
-  store.set('account', null); store.set('authToken', '');
+  store.set('account', null); store.set('authToken', ''); clearCmdSeed();
   if (LOCAL) location.replace('/logowanie'); else if (WEB) location.replace(`https://${DOMAIN}/?next=app`); else location.reload();
 }
 
@@ -70,7 +71,8 @@ export async function refreshAccount() {
       if (LOCAL && r.token) store.set('authToken', r.token);
       ACC.offline = !!r.offline;
       await refreshChannel().catch(() => {});
-      if (canCommand()) await refreshRoster().catch(() => {});
+      if (canCommand()) { await refreshRoster().catch(() => {}); await refreshCmdKey().catch(() => {}); }
+      else clearCmdSeed();   // konto bez uprawnień dowódcy nie trzyma klucza dowództwa
       subs.forEach((f) => f(ACC.user));
     }
   } catch { /* offline — zostaje ostatnio znane konto */ }
@@ -139,6 +141,14 @@ export async function refreshChannel() {
   if (!r.ok) throw new Error(r.message || 'Nie udało się pobrać kanału grupy');
   store.set('groupChannel', r.channel);
   return r.channel;
+}
+
+/* ---------- klucz dowództwa (podpisy ramek AKCJA / ZATWIERDZENIE, 17.12.2026) — tylko dowódca i admin ---------- */
+export async function refreshCmdKey() {
+  if (!API || !sigOn()) return false;
+  const r = await call('/cmdkey');
+  if (!r.ok || !r.seed) return false;
+  return setCmdSeed(r.seed);
 }
 
 /* ---------- książka grupy dla dowódcy: numer w sieci → imię, telefon (zapamiętana na akcje bez internetu) ---------- */

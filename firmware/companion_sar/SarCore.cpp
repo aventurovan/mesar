@@ -6,6 +6,8 @@
 #include <math.h>
 #include <stdlib.h>
 #include <InternalFileSystem.h>
+#include <ed_25519.h>
+#include "CmdKey.h"
 
 using namespace Adafruit_LittleFS_Namespace;
 
@@ -455,7 +457,7 @@ bool SarCore::onChannelText(int idx, const char* text, float snr) {
   _link_snr = (int8_t)(snr * 4); _link_ms = millis();   // łącze: SNR ostatniego pakietu SAR (ostatni skok)
   _p_heard = millis();   // 0.10.0: cisza na SF9 liczona od ostatniego pakietu akcji
   p += 2;
-  uint8_t f[64]; int n = 0; uint32_t acc = 0; int bits = 0;
+  uint8_t f[128]; int n = 0; uint32_t acc = 0; int bits = 0;
   for (; *p && n < (int) sizeof(f); p++) {
     const char* q = strchr(B64, *p); if (!q || !*q) return true;
     acc = (acc << 6) | (uint32_t)(q - B64); bits += 6;
@@ -466,17 +468,35 @@ bool SarCore::onChannelText(int idx, const char* text, float snr) {
 }
 bool SarCore::onChannelData(int idx, uint16_t dt, const uint8_t* data, int len, float snr) {
   if (!MESAR_IS_DT(dt)) return false;
-  if (idx != _ch || len < 4 || len > 64) return true;
+  if (idx != _ch || len < 4 || len > 128) return true;   // 0.15.0: do 128 B — podpisana AKCJA ma 86 B
   _link_snr = (int8_t)(snr * 4); _link_ms = millis();   // łącze: SNR ostatniego pakietu SAR (ostatni skok)
   _p_heard = millis();   // cisza na SF9 liczona od ostatniego pakietu akcji
-  uint8_t f[64]; memcpy(f, data, len); f[0] &= 0x3F;   // bez numeru próby
+  uint8_t f[128]; memcpy(f, data, len); f[0] &= 0x3F;   // bez numeru próby
   onFrame(f, len, snr);
+  return true;
+}
+// 0.15.0: podpis Ed25519 dowództwa: [ramka][czas u32 LE][podpis 64 B]; podpisana treść = ramka (bity próby wyzerowane) + czas.
+// Odrzuca: zły podpis, czas starszy niż ostatnia przyjęta ramka (powtórka), czas ±15 min od zegara radia (gdy zegar jest ustawiony).
+bool SarCore::cmdVerify(const uint8_t* f, int n) {
+  if (n < 4 + 4 + 64) return false;
+  int m = n - 64;
+  if (!ed25519_verify(f + m, f, m, MESAR_CMD_PUB)) return false;
+  uint32_t t = (uint32_t) f[m - 4] | ((uint32_t) f[m - 3] << 8) | ((uint32_t) f[m - 2] << 16) | ((uint32_t) f[m - 1] << 24);
+  uint32_t now = the_mesh.getRTCClock()->getCurrentTime();
+  if (now > 1735689600UL && (t + 900UL < now || t > now + 900UL)) return false;
+  if (t < _cmd_t) return false;
+  _cmd_t = t;
   return true;
 }
 void SarCore::onFrame(const uint8_t* f, int n, float snr, bool local) {
   uint8_t type = f[0], from = f[1]; uint16_t seq = f[2] | (f[3] << 8);
   if (!local) { _rx_type = type & 0x3F; _rx_type_ms = millis(); }   // 0.14.0: dla bezpiecznika przekazywania (ta sama ramka zaraz idzie do shouldForward)
   if (from == _id && type != sar::ACTION) return;                 // wlasne echo
+  // 0.15.0: AKCJA z eteru (start, punkt bazowy, koniec) tylko z ważnym podpisem dowództwa; z telefonu (Bluetooth) bez podpisu
+  if (type == sar::ACTION && !local && MESAR_CMD_KEY_ON && !cmdVerify(f, n)) {
+    if (!_cmd_rej_ms || millis() - _cmd_rej_ms > 600000UL) { _cmd_rej_ms = millis(); logAdd(1, "Odrzucono AKCJA bez podpisu dowództwa"); }
+    return;
+  }
   uint32_t key = ((uint32_t) from << 16) | seq | ((uint32_t) type << 24);
   for (int i = 0; i < 32; i++) if (_seen[i] == key) return;
   _seen[_seen_i++ & 31] = key;

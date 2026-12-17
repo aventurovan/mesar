@@ -255,6 +255,13 @@ class H(BaseHTTPRequestHandler):
                 return {'roster': sorted([{'netno': v.get('netno'), 'name': v.get('name'), 'holder': v.get('holder', ''), 'phone': v.get('phone', ''), 'kind': v.get('kind'), 'role': v.get('role')}
                                           for v in konta()['users'] if v.get('active') and v.get('netno') is not None], key=lambda r: r['netno'])}
             return self.proxy_or(lok)
+        if p == '/auth/cmdkey':
+            def lok(x, us):
+                ck = konta().get('cmdkey')
+                if not ck or us.get('role') == 'ratownik' or us.get('kind') == 'device':
+                    return None
+                return {'seed': ck.get('seed'), 'pub': ck.get('pub', '')}
+            return self.proxy_or(lok)
         if p.startswith('/auth/'):
             return self.proxy_or(None)
         return self.send(404, {'error': 'not_found'})

@@ -42,7 +42,7 @@ Stan na 30.11.2026.
 
 ## Bezpieczeństwo
 - Prywatny kanał akcji.
-- Ramki sterujące podpisane Ed25519 przez dowódcę, zamknięta lista poleceń.
+- Ramki sterujące podpisane Ed25519 przez dowódcę, zamknięta lista poleceń. Zrobione 17.12.2026 (firmware 0.15.0): podpisane AKCJA i ZATWIERDZENIE, jeden klucz dowództwa grupy (nie klucz radia), szczegóły w PROTOKOL-SAR.md rozdz. 5.
 - Dane osobowe zaginionego usuwane po zamknięciu akcji. Do radiów idzie tylko punkt bazowy i nazwa akcji.
 
 ## Do ustalenia z OSP

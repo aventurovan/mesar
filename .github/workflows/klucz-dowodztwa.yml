@@ -1,0 +1,70 @@
+# Klucz dowództwa MeSAR (Ed25519) do podpisywania ramek AKCJA i ZATWIERDZENIE (PROTOKOL-SAR.md rozdz. 5).
+# Generuje parę kluczy w runnerze: prywatna część (ziarno) idzie tylko jako sekret Workera mesar-api (CMD_SIGN_KEY) — nie trafia
+# do logu ani do repo; publiczna jest zapisywana w app/www/js/cmdkey.js i firmware/companion_sar/CmdKey.h.
+# Potem uruchamia wdrożenie aplikacji i budowę firmware. Nowy klucz unieważnia stary: radia trzeba przeflashować.
+name: Klucz dowództwa
+
+on:
+  workflow_dispatch:
+    inputs:
+      nowy:
+        description: Wpisz WYMIEŃ, żeby zastąpić istniejący klucz (radia ze starym kluczem przestaną przyjmować AKCJĘ)
+        default: ''
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  klucz:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sprawdź, czy klucz już jest
+        run: |
+          if grep -q "CMD_PUB = '[0-9a-f]\{64\}'" app/www/js/cmdkey.js && [ "${{ inputs.nowy }}" != "WYMIEŃ" ]; then
+            echo "::error::Klucz dowództwa już istnieje. Żeby go wymienić, uruchom z polem „nowy” = WYMIEŃ."; exit 1; fi
+      - name: Generuj parę kluczy i zapisz sekret Workera
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          umask 077
+          node -e '
+            const c = require("crypto"); const { privateKey, publicKey } = c.generateKeyPairSync("ed25519");
+            const j = privateKey.export({ format: "jwk" }); const p = publicKey.export({ format: "jwk" });
+            const h = (s) => Buffer.from(s, "base64url").toString("hex");
+            require("fs").writeFileSync("/tmp/seed", h(j.d)); require("fs").writeFileSync("pub.txt", h(p.x));'
+          SEED=$(cat /tmp/seed); echo "::add-mask::$SEED"; PUB=$(cat pub.txt)
+          [ ${#SEED} = 64 ] && [ ${#PUB} = 64 ]
+          put() { R=$(curl -sS -X PUT "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/mesar-api/secrets" \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'Content-Type: application/json' \
+            --data "$(jq -nc --arg n "$1" --arg t "$2" '{name:$n,text:$t,type:"secret_text"}')")
+            [ "$(echo "$R" | jq -r .success)" = true ] || { echo "::error::Cloudflare ($1): $(echo "$R" | jq -c .errors | head -c 300)"; exit 1; }; }
+          put CMD_SIGN_KEY "$SEED"
+          put CMD_SIGN_PUB "$PUB"
+          rm -f /tmp/seed; unset SEED
+          echo "Klucz publiczny dowództwa: $PUB" >> "$GITHUB_STEP_SUMMARY"
+      - name: Zapisz klucz publiczny w aplikacji i firmware
+        run: |
+          PUB=$(cat pub.txt); rm -f pub.txt
+          printf "/* Klucz publiczny dowództwa (Ed25519, hex) — zapisuje workflow „Klucz dowództwa”. Pusty = podpisy ramek wyłączone. */\nexport const CMD_PUB = '%s';\n" "$PUB" > app/www/js/cmdkey.js
+          BYTES=$(echo "$PUB" | sed 's/../0x&, /g; s/, $//')
+          cat > firmware/companion_sar/CmdKey.h <<EOF
+          // MeSAR — klucz publiczny dowództwa (Ed25519) do sprawdzania podpisanych ramek AKCJA.
+          // Plik zapisuje workflow „Klucz dowództwa” (.github/workflows/klucz-dowodztwa.yml). Klucz prywatny jest tylko na serwerze.
+          #pragma once
+          #define MESAR_CMD_KEY_ON 1
+          static const uint8_t MESAR_CMD_PUB[32] = { $BYTES };
+          EOF
+          sed -i 's/^          //' firmware/companion_sar/CmdKey.h
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/www/js/cmdkey.js firmware/companion_sar/CmdKey.h
+          git commit -m "Klucz publiczny dowództwa (automat)" && git push
+      - name: Wdróż aplikację i zbuduj firmware
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh workflow run deploy-cloudflare.yml --ref main
+          gh workflow run firmware.yml --ref main

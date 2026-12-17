@@ -58,6 +58,8 @@ Podgląd ekranów bez urządzenia: `sh firmware/tools/m1sim/run.sh` → `out/ekr
 
 ## Companion SAR (Elecrow ThinkNode M1) — firmware 0.10.0
 
+**0.15.0 (17.12.2026):** podpisy dowództwa — ramka AKCJA z eteru (start, punkt bazowy, koniec akcji, puls) przyjmowana tylko z ważnym podpisem Ed25519 kluczem dowództwa (`CmdKey.h`, zapisuje workflow „Klucz dowództwa”; bez klucza jak dawniej), ochrona przed powtórzeniem (czas, okno ±15 min), odrzucenia w dzienniku radia; ramki z eteru do 128 B. Z telefonu przez Bluetooth bez zmian. Opis: `docs/PROTOKOL-SAR.md` rozdz. 5.
+
 **0.14.1 (15.12.2026):** krótkie nazwy sektorów na ekranach M1 i Wio jak w aplikacji — pasek „R3·A1” (D = dron), ekran „SEKTOR A-01”, alarm „POZA SEKTOREM DRON-01”, dziennik „Przydział: sektor Q-02”. Bez zmian w protokole (bajty rodzaju i numeru aplikacja wysyła od 14.12.2026).
 
 **0.14.0 / RPT 0.5.0 (15.12.2026):** tryb SF9 usunięty (zawsze SF6; zapisany SF9 kasowany przy starcie, z ramki/telefonu przyjmowany tylko powrót na SF6); poprawki z audytu: bateria 3,3–4,2 V, SOS (przyczyna, czas z czuwaka), `cat` porcjami, długości ramek z telefonu, PIN BLE z `fast_rng`, bez mappera SF6 (`MESAR_SAR`), bezpiecznik 6%/h dla cudzych pozycji, Wio: dziennik budzi ekran, „ZNALEZISKO”; z ustawień M1 i Wio zniknęła pozycja „Preset”. Remote ID: bufor BLE 416 B, dane ODID z właściwego miejsca beaconu.
