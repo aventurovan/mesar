@@ -96,4 +96,5 @@ Pakiet `https://mesar.pl/baza/serwer-bazy.tgz` buduje workflow „Wdróż na Clo
 - Karta sieciowa Realtek `enp1s0f1`: po pierwszym podłączeniu nie było łącza (dioda na switchu nie świeciła) — pomogło odłączenie zasilania na ok. minutę. Jeśli wróci: BIOS → Power → Enhanced Power Saving Mode: Disabled. Karty Wi-Fi brak.
 - Na razie w sieci domowej: adres z DHCP 192.168.1.13 (w wozie docelowo 10.10.0.10).
 - Runner `baza-…` (etykieta `mesar-baza`) działa; kopia kont z mesar.pl pobrana; certyfikat `local.mesar.pl` wydany (lego przypięte do v4.35.2 — v5 zmieniło flagi).
-- Do zrobienia: tunel `baza.mesar.pl` (zadanie „tunel” z e-mailem do Cloudflare Access), DNS `local.mesar.pl` → serwer w routerze.
+- Tunel `baza.mesar.pl` działa (17.12.2026): Cloudflare Zero Trust Free (zespół `super-scene-ba63`, logowanie `super-scene-ba63.cloudflareaccess.com`), aplikacja Access „MeSAR serwer bazy” tylko dla kontakt@mesar.pl (kod na e-mail), tunel `mesar-baza`. Klucz Cloudflare „MeSAR GitHub deploy” (sekret CLOUDFLARE_API_TOKEN) dostał uprawnienia Access: Apps and Policies Edit i Cloudflare Tunnel Edit.
+- Do zrobienia: w wozie rezerwacja 10.10.0.10 i DNS `local.mesar.pl` → serwer w routerze.
