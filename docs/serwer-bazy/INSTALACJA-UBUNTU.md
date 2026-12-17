@@ -1,9 +1,9 @@
 # Instalacja Ubuntu na serwerze bazy (ThinkCentre M75q)
 
-Jednorazowo, ok. 30–40 min. Potrzebne: pendrive min. 4 GB, monitor, klawiatura, kabel LAN do routera wozu (z internetem).
+Jednorazowo, ok. 30–40 min. Potrzebne: pendrive min. 8 GB, monitor, klawiatura, kabel LAN do routera wozu (z internetem).
 
 ## 1. Pendrive
-1. Pobierz **Ubuntu Server 24.04 LTS** ze strony ubuntu.com/download/server.
+1. Pobierz **Ubuntu Server 24.04 LTS** (amd64): https://releases.ubuntu.com/24.04/ → plik `ubuntu-24.04.5-live-server-amd64.iso` (ok. 3,8 GB; stan 17.12.2026, nowsza poprawka 24.04.x też dobra). Nie 26.04 — skrypt MeSAR i test serwera bazy są sprawdzane na 24.04.
 2. Nagraj na pendrive programem **balenaEtcher** albo **Rufus** (Windows).
 
 ## 2. BIOS (F1 przy starcie)
