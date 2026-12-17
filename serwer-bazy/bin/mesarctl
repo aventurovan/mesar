@@ -40,7 +40,7 @@ LOG = f'{BASE}/log/mesarctl.log'
 PROSBY = f'{STATE}/prosby'
 AKCJA = f'{STATE}/akcja'
 
-USLUGI_DOCKER = ['caddy', 'mosquitto', 'mediamtx', 'cloudflared', 'readsb']
+USLUGI_DOCKER = ['caddy', 'kafle', 'mosquitto', 'mediamtx', 'cloudflared', 'readsb']
 USLUGI_SYSTEM = {'panel': 'mesar-panel', 'auth': 'mesar-auth', 'gpsd': 'gpsd', 'chrony': 'chrony', 'ups': 'nut-monitor', 'docker': 'docker'}
 URZADZENIA = {'lora': 'Radio LoRa (XIAO / companion)', 'gps': 'GPS (VK-162)', 'sdr_adsb': 'SDR ADS-B (NESDR)', 'rid': 'Odbiornik Remote ID'}
 ZGODA_MIN = 30
