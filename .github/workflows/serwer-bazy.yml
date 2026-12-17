@@ -73,7 +73,7 @@ jobs:
               # tunel Cloudflare zarządzany z panelu Cloudflare + Cloudflare Access (najpierw Access, potem wystawienie)
               [ -n "$MAIL" ] || { echo "::error::Podaj e-mail (pole email albo zmienna MESAR_ADMIN_EMAIL)"; exit 1; }
               API=https://api.cloudflare.com/client/v4; H="Authorization: Bearer $CLOUDFLARE_API_TOKEN"; ACC=$CLOUDFLARE_ACCOUNT_ID; NAME=baza.mesar.pl
-              cf() { local r; r=$(curl -sS "$@" -H "$H" -H 'Content-Type: application/json'); if [ "$(echo "$r" | jq -r .success)" != true ]; then echo "::error::Cloudflare: $(echo "$r" | jq -c '.errors' | head -c 400)"; return 1; fi; echo "$r"; }
+              cf() { local r; r=$(curl -sS "$@" -H "$H" -H 'Content-Type: application/json'); if [ "$(echo "$r" | jq -r .success)" != true ]; then echo "::error::Cloudflare ($*): $(echo "$r" | jq -c '.errors' 2>/dev/null | head -c 400)" >&2; return 1; fi; echo "$r"; }
               APP=$(cf "$API/accounts/$ACC/access/apps" | jq -r --arg d "$NAME" '.result[] | select(.domain==$d) | .id' | head -1)
               if [ -z "$APP" ]; then
                 cf -X POST "$API/accounts/$ACC/access/apps" --data "$(jq -nc --arg d "$NAME" --arg m "$MAIL" '{name:"MeSAR serwer bazy",domain:$d,type:"self_hosted",session_duration:"24h",app_launcher_visible:false,policies:[{name:"Paweł",decision:"allow",include:[{email:{email:$m}}]}]}')" >/dev/null
