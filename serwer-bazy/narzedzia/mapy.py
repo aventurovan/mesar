@@ -16,7 +16,7 @@ API = 'https://api.cloudflare.com/client/v4'
 BUCKET = 'mesar-tiles'
 
 
-def req(url, tok, raw=False, tries=4):
+def req(url, tok, raw=False, tries=8):
     for i in range(tries):
         try:
             r = urllib.request.urlopen(urllib.request.Request(url, headers={'Authorization': f'Bearer {tok}', 'User-Agent': 'mesar-baza-mapy'}), timeout=300)
@@ -24,6 +24,9 @@ def req(url, tok, raw=False, tries=4):
         except urllib.error.HTTPError as e:
             if e.code == 404 or i == tries - 1:
                 raise
+            if e.code == 429:   # limit API Cloudflare (ok. 1200 zapytań / 5 min) — odczekaj, ile każe, albo coraz dłużej
+                time.sleep(min(120, int(e.headers.get('Retry-After') or 0) or 20 * (i + 1)))
+                continue
         except Exception:
             if i == tries - 1:
                 raise
@@ -133,7 +136,7 @@ def pobierz(acc, tok, key, cel):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--cel', required=True)
-    ap.add_argument('--rownolegle', type=int, default=8)
+    ap.add_argument('--rownolegle', type=int, default=4)
     ap.add_argument('--prefiks', default='')
     ap.add_argument('--spis', action='store_true', help='tylko spis map na dysku (bez pobierania)')
     a = ap.parse_args()

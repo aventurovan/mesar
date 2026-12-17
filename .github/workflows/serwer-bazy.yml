@@ -122,9 +122,9 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: python3 serwer-bazy/narzedzia/mapy.py --cel "$CEL" --rownolegle 8
+        run: python3 serwer-bazy/narzedzia/mapy.py --cel "$CEL" --rownolegle 4
       - name: Dysk Google → serwer (ortofotomapa)
-        if: env.POMIN != '1'
+        if: always() && env.POMIN != '1'
         env:
           GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
           GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
