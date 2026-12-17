@@ -718,7 +718,7 @@ def tls(host):
     work = f'{SEK}/acme'
     os.makedirs(work, mode=0o700, exist_ok=True)
     have = os.path.exists(f'{work}/certificates/{host}.crt')
-    cmd = ['docker', 'run', '--rm', '-e', 'CF_DNS_API_TOKEN', '-v', f'{work}:/acme', 'goacme/lego:latest',
+    cmd = ['docker', 'run', '--rm', '-e', 'CF_DNS_API_TOKEN', '-v', f'{work}:/acme', 'goacme/lego:v4.35.2',
            '--accept-tos', '--email', email, '--dns', 'cloudflare', '--dns.resolvers', '1.1.1.1:53',
            '--domains', host, '--path', '/acme'] + (['renew', '--days', '30'] if have else ['run'])
     rc, o, e = run(cmd, timeout=600, env={**os.environ, 'CF_DNS_API_TOKEN': token})
