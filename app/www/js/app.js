@@ -3509,7 +3509,7 @@ function terSideHtml() {
     ${TR.busy ? `<div class="t13 muted">${esc(TR.busy)}</div>` : ''}${TR.err ? `<div class="t13 bad">${esc(TR.err)}</div>` : ''}
     <div class="card" style="padding:10px 12px"><div class="row between"><b>Zagrożenia terenu</b><label class="vischk"><input type="checkbox" id="terHaz" ${TR.haz ? 'checked' : ''}> na mapie</label></div>
       <div class="t12 muted">Stoki od ${R.hazSlope}° (próg w Regułach akcji), woda i bagna — dla obszaru akcji. <span style="color:${MK.rd}">■</span> stromo · <span style="color:${MK.bl}">■</span> woda · <span style="color:#00c8aa">■</span> bagno</div>
-      ${R.hazOn ? `<div class="t12 muted">Alarm, gdy ratownik jest bliżej niż ${R.hazM} m.</div>` : ''}</div>
+      ${R.hazOn ? `<div class="t12 muted">Wpis w dzienniku, gdy ratownik jest bliżej niż ${R.hazM} m.</div>` : ''}</div>
     <div class="card" style="padding:10px 12px"><b>Czas dojścia ratowników</b>
       <div class="t12 muted">Pieszo z wybranego punktu: 15 / 30 / 60 min. Prędkość z nachylenia (funkcja Toblera) i rodzaju terenu. To czas ratownika, nie model zaginionego.</div>
       <div class="row" style="gap:6px;flex-wrap:wrap">${pickBtn('iso', 'Wskaż punkt startu')}${A.action ? `<button class="btn small" data-teriso="base" ${busy}>Od bazy</button>` : ''}${TR.iso ? '<button class="btn small" data-terclr="iso">Ukryj</button>' : ''}</div>
@@ -4564,6 +4564,7 @@ function splitSide(el) {
 const TYPE_CLS = { rdzen: 1, teren: 1, droga: 2, cel: 2, woda: 5 };
 /* ---------- alarmy z modelu terenu: zbliżanie do zagrożenia, przekroczony czas pracy (co 20 s) ---------- */
 let terTickBusy = false;
+const terNear = new Set();   // ratownicy, przy których już jest wpis o zagrożeniu terenu
 async function terTick() {
   if (!me.isCmd || !A.action || terTickBusy) return;
   terTickBusy = true;
@@ -4574,10 +4575,12 @@ async function terTick() {
       if (g) {
         const hz = TER.hazards(g, R.hazSlope);
         for (const m of A.members.values()) {
-          if (!m.id || m.lat == null || !m.heard || t - m.heard > watchMin() * 60e3 || m.status === REPORT.ST_DONE) { clearAlarm('teren', m.id); continue; }
+          clearAlarm('teren', m.id);   // dawne alarmy terenu (przed 17.12.2026) — bez dymków
+          if (!m.id || m.lat == null || !m.heard || t - m.heard > watchMin() * 60e3 || m.status === REPORT.ST_DONE) { terNear.delete(m.id); continue; }
           const h = TER.nearestHazard(g, hz, m.lat, m.lon, R.hazM * 1.5);
-          if (h && h.d <= R.hazM) raiseAlarm('teren', m.id, `Zagrożenie terenu: ${label(m.id)} ${Math.round(h.d)} m od: ${TER.hazName(h)}`, { what: `${Math.round(h.d)} m do: ${TER.hazName(h)} (model terenu)` });
-          else if (!h) clearAlarm('teren', m.id);
+          /* tylko wpis w dzienniku (bez dymka, dźwięku i „Wymaga uwagi”), raz na zbliżenie; znowu po oddaleniu */
+          if (h && h.d <= R.hazM) { if (!terNear.has(m.id)) { terNear.add(m.id); addLog({ id: 0, kind: 'sys', text: `Teren: ${label(m.id)} ${Math.round(h.d)} m od: ${TER.hazName(h)} (model terenu)` }); } }
+          else if (!h) terNear.delete(m.id);
         }
       }
     }
@@ -5224,7 +5227,7 @@ function rulesCard() {
     ${chk('stillOn', 'Alarm, gdy ratownik ze statusem „Szuka” stoi w miejscu (pozycje dochodzą, ale się nie zmieniają)')}
     <div class="rulegrid">${num('stillMin', 'Bezruch — alarm po', 'min', 2, 30)}</div>
     <div class="t12 muted">Bezruch liczy się z pozycji, które naprawdę doszły. Przez radio pozycja przychodzi co interwał akcji, przez internet co kilka sekund — z internetem alarm jest pewniejszy. Ruch poniżej 25 m (albo 1,5 × dokładność GPS) to szum GPS, nie ruch.</div>
-    ${chk('hazOn', 'Alarm, gdy ratownik zbliża się do stromego stoku albo wody (warstwa „Zagrożenia terenu”)')}
+    ${chk('hazOn', 'Wpis w dzienniku, gdy ratownik zbliża się do stromego stoku albo wody (warstwa „Zagrożenia terenu”) — bez dymków i dźwięku')}
     <div class="rulegrid">${num('hazSlope', 'Stromy stok od', '°', 20, 45)}${num('hazM', 'Ostrzegaj z odległości', 'm', 20, 300, 10)}</div>
     ${chk('workOn', 'Alarm, gdy zespół pracuje w sektorze dłużej niż szacowany czas')}
     <div class="rulegrid">${num('workPct', 'Zapas ponad szacunek', '%', 0, 200, 5)}</div>
