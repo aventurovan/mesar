@@ -90,3 +90,10 @@ Pakiet `https://mesar.pl/baza/serwer-bazy.tgz` buduje workflow „Wdróż na Clo
 - UPS (NUT) — konfiguracja po wyborze modelu UPS.
 - Odnowienie certyfikatu — zadanie cykliczne raz w miesiącu, gdy serwer już działa.
 - Kolejne usługi z `ARCHITEKTURA-SERWERA.md` (most radia `/dev/lora`, PostGIS, backend DJI, ADS-B, ekrany TV) dochodzą jako nowe wpisy w `docker-compose.yml` i wdrażają się tym samym `wdroz`.
+
+## Stan 17.12.2026 — serwer zainstalowany
+- ThinkCentre M75q, Ubuntu Server 24.04 (z obrazu 24.04.4), nazwa `mesar-baza`, system na NVMe SK Hynix 256 GB (bez LVM), dane na SSDPR 512 GB (`/opt/mesar/data`, etykieta `mesar-dane`).
+- Karta sieciowa Realtek `enp1s0f1`: po pierwszym podłączeniu nie było łącza (dioda na switchu nie świeciła) — pomogło odłączenie zasilania na ok. minutę. Jeśli wróci: BIOS → Power → Enhanced Power Saving Mode: Disabled. Karty Wi-Fi brak.
+- Na razie w sieci domowej: adres z DHCP 192.168.1.13 (w wozie docelowo 10.10.0.10).
+- Runner `baza-…` (etykieta `mesar-baza`) działa; kopia kont z mesar.pl pobrana; certyfikat `local.mesar.pl` wydany (lego przypięte do v4.35.2 — v5 zmieniło flagi).
+- Do zrobienia: tunel `baza.mesar.pl` (zadanie „tunel” z e-mailem do Cloudflare Access), DNS `local.mesar.pl` → serwer w routerze.
