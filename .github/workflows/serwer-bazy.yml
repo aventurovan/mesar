@@ -10,7 +10,7 @@ on:
       zadanie:
         description: Co zrobić
         type: choice
-        options: [stan, logi, restart, wdroz, cofnij, kopia, konta, certyfikat, tunel, aktualizuj-system, restart-serwera, dziennik]
+        options: [stan, logi, restart, wdroz, cofnij, kopia, konta, certyfikat, tunel, mapy, aktualizuj-system, restart-serwera, dziennik]
         default: stan
       usluga:
         description: Usługa (logi, restart) — caddy, mosquitto, mediamtx, cloudflared, panel, gpsd, chrony, runner
@@ -21,12 +21,14 @@ on:
       email:
         description: E-mail wpuszczany do zdalnego panelu (tunel, Cloudflare Access)
         default: ''
+  schedule:
+    - cron: '41 1 * * 0'   # mapy: w niedzielę ok. 2:41 (zimą) dociąga nowe i zmienione paczki z R2 i Dysku (17.12.2026)
 
 concurrency: { group: serwer-bazy, cancel-in-progress: false }
 
 jobs:
   baza:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.zadanie != 'mapy'
     runs-on: [self-hosted, mesar-baza]
     timeout-minutes: 50
     env:
@@ -96,3 +98,54 @@ jobs:
       - name: Stan serwera
         if: always()
         run: $CTL stan --md | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Mapy na dysk serwera (kopia — R2 i Dysk Google zostają; aplikacja przez internet działa dalej z api.mesar.pl).
+  # Klucze (Cloudflare, Dysk Google) są tylko w czasie zadania: zmienne środowiska i plik w katalogu tymczasowym runnera, usuwany na końcu.
+  # Runner wykonuje jedno zadanie naraz — w czasie pierwszej kopii (kilka godzin) inne zadania serwera czekają w kolejce.
+  mapy:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.zadanie == 'mapy')
+    runs-on: [self-hosted, mesar-baza]
+    timeout-minutes: 1440
+    env:
+      CTL: sudo -n /opt/mesar/bin/mesarctl
+      CEL: /opt/mesar/data/tiles
+    steps:
+      - uses: actions/checkout@v4
+      - name: Czy można (tryb akcji, katalog map)
+        run: |
+          set -euo pipefail
+          if [ "$($CTL stan --json | jq -r .akcja)" = "true" ]; then echo "::warning::Trwa akcja — kopia map odłożona (łącze jest potrzebne akcji)"; echo "POMIN=1" >> "$GITHUB_ENV"; exit 0; fi
+          [ -w "$CEL" ] || { echo "::error::Brak zapisu do $CEL — najpierw zadanie „wdroz” (nadaje runnerowi katalog map)"; exit 1; }
+          df -h "$CEL" | tail -1
+      - name: R2 → serwer (cały kosz mesar-tiles)
+        if: env.POMIN != '1'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: python3 serwer-bazy/narzedzia/mapy.py --cel "$CEL" --rownolegle 8
+      - name: Dysk Google → serwer (ortofotomapa)
+        if: env.POMIN != '1'
+        env:
+          GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+          GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+          GDRIVE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+        run: |
+          set -euo pipefail
+          export RCLONE_CONFIG="$RUNNER_TEMP/rclone.conf"; trap 'rm -f "$RCLONE_CONFIG"' EXIT
+          if ! command -v rclone >/dev/null; then
+            curl -fsSL -o "$RUNNER_TEMP/rc.zip" https://downloads.rclone.org/rclone-current-linux-amd64.zip
+            (cd "$RUNNER_TEMP" && python3 -m zipfile -e rc.zip . && mkdir -p bin && cp rclone-*-linux-amd64/rclone bin/ && chmod +x bin/rclone)
+            export PATH="$RUNNER_TEMP/bin:$PATH"
+          fi
+          T=$(printf '%s' "$GDRIVE_REFRESH_TOKEN" | tr -d '[:space:]"'); I=$(printf '%s' "$GDRIVE_CLIENT_ID" | tr -d '[:space:]"'); S=$(printf '%s' "$GDRIVE_CLIENT_SECRET" | tr -d '[:space:]"')
+          umask 077
+          printf '[gdrive]\ntype = drive\nscope = drive.file\nclient_id = %s\nclient_secret = %s\ntoken = {"access_token":"x","token_type":"Bearer","refresh_token":"%s","expiry":"2000-01-01T00:00:00Z"}\n' "$I" "$S" "$T" > "$RCLONE_CONFIG"
+          unset T S
+          rclone copy gdrive:MeSAR-mapy/orto "$CEL/tiles/orto" --transfers 4 --checkers 8 --size-only --stats 5m --stats-one-line -v 2>&1 | grep -v DEBUG | tail -40
+      - name: Stan
+        if: always()
+        run: |
+          echo "### Mapy na serwerze bazy" >> "$GITHUB_STEP_SUMMARY"
+          du -sh "$CEL" 2>/dev/null | tee -a "$GITHUB_STEP_SUMMARY" || true
+          du -sh "$CEL"/tiles/* "$CEL"/teren "$CEL"/osm 2>/dev/null | sed 's/^/    /' | tee -a "$GITHUB_STEP_SUMMARY" || true
+          cat "$CEL/.stan/ostatnia-kopia.json" 2>/dev/null | tee -a "$GITHUB_STEP_SUMMARY" || true

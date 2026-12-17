@@ -56,3 +56,14 @@ Skrypty: `tools/drive/rclone-setup.sh` (logowanie rclone), `tools/drive/r2_to_dr
 - Źródła: PRG — paczka zbiorcza `https://opendata.geoportal.gov.pl/prg/adresy/PunktyAdresowe/POLSKA.zip` (SHP, PUWG 1992, pliki spakowane Deflate64 — rozpakowuje 7-Zip); OSM — `https://download.geofabrik.de/europe/poland-latest.osm.pbf`. Pola adresu rozpoznaje `tools/geo/adresy.py` po nazwach (wypisuje je do logu).
 - Nazwy geograficzne pochodzą z OSM (PRNG z GUGiK nie ma stałego adresu pliku do pobrania przez automat).
 - **Trasy**: w aplikacji trasy piesze do celów liczy przeglądarka z sieci dróg (`drogi_*`) — teraz dla całej Polski, także bez zasięgu. Dla serwera bazy graf Valhalla (`trasy/valhalla_tiles.tar` + `valhalla.json`): na serwerze kontener `ghcr.io/valhalla/valhalla` z tym plikiem w `/custom_files` (ścieżki w `valhalla.json` już na `/custom_files/`); da dojazd samochodem z remizy i izochrony bez internetu.
+
+## Na serwerze bazy (17.12.2026)
+- **Kopia, nie przeniesienie:** R2 (`mesar-tiles`) i Dysk Google zostają bez zmian — aplikacja przez internet (app.mesar.pl, telefony) dalej bierze mapy z `api.mesar.pl/tiles`, także gdy serwer bazy nie działa.
+- **Pobieranie:** workflow „Serwer bazy”, zadanie **`mapy`** (ręcznie) i co niedzielę ok. 2:41 (`schedule`). Na runnerze serwera:
+  1. `serwer-bazy/narzedzia/mapy.py` — cały kosz R2 przez REST API Cloudflare (lista + pobieranie obiektów, 8 naraz) do `/opt/mesar/data/tiles/<klucz R2>`; tylko nowe i zmienione (spis etagów `/opt/mesar/data/tiles/.stan/r2.json`, wynik `.stan/ostatnia-kopia.json`). Plików usuniętych z R2 nie kasuje.
+  2. rclone (pobierany do katalogu tymczasowego, gdy go nie ma): `gdrive:MeSAR-mapy/orto` → `/opt/mesar/data/tiles/tiles/orto` (ok. 30 GB).
+  - Klucze Cloudflare i Dysku są tylko w czasie zadania (zmienne + plik w `$RUNNER_TEMP`, kasowany). W trybie akcji kopia jest odkładana.
+  - Runner robi jedno zadanie naraz — w czasie kopii inne zadania serwera czekają.
+- **Serwowanie:** kontener `kafle` (node:22-alpine, 127.0.0.1:9102, `serwer-bazy/compose/kafle/serwer.mjs`) z tym samym kodem co Worker (`worker-tiles.mjs` = `server/src/tiles.js` + `bdot.js` + pmtiles, budowany przez `serwer-bazy/compose/kafle/zbuduj.sh` — test sprawdza, że plik jest aktualny). Czyta paczki z dysku zamiast z R2; warstwy, której nie ma na dysku, albo kafelka poza paczkami szuka w `api.mesar.pl` (gdy jest internet; po nieudanej próbie 60 s przerwy). Caddy: `/tiles/*` za logowaniem → `kafle`.
+- **Aplikacja z serwera bazy** (`BAZA`): `MESAR_TILES = <adres serwera>/tiles`; dodatkowy podkład „Ortofotomapa (serwer bazy)” (`orto`, z16 Polska, z18 powiat bielski; poza paczkami — GUGiK online).
+- Do zrobienia: graf tras Valhalla na serwerze (`trasy/valhalla_tiles.tar` z Dysku + kontener), mapa OSM wektorowa z Dysku.

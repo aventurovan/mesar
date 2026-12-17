@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['serwer-bazy/**', '.github/workflows/serwer-bazy*.yml']
+    paths: ['serwer-bazy/**', '.github/workflows/serwer-bazy*.yml', 'server/src/tiles.js', 'server/src/bdot.js', 'server/src/r2src.js', 'server/package*.json']
 
 jobs:
   test:
@@ -20,6 +20,22 @@ jobs:
 
       - name: Instalacja (tryb testu, bez runnera i tunelu)
         run: sudo PANEL_HASLO="$PH" bash serwer-bazy/instaluj.sh --test --runner-user runner --runner-dir /home/runner/work
+
+      - name: Mapy — kafle z dysku, zapas z internetu, kod jak na api.mesar.pl
+        run: |
+          set -euo pipefail
+          (cd server && npm ci --silent)
+          serwer-bazy/compose/kafle/zbuduj.sh
+          git diff --exit-code serwer-bazy/compose/kafle/worker-tiles.mjs || { echo "::error::worker-tiles.mjs nieaktualny — uruchom serwer-bazy/compose/kafle/zbuduj.sh i dodaj plik"; exit 1; }
+          D=/opt/mesar/data/tiles
+          [ "$(stat -c %U $D)" = runner ] || { echo "::error::katalog map nie należy do runnera"; exit 1; }
+          mkdir -p $D/teren && echo '{"v":1}' > $D/teren/manifest.json && printf 'TEREN' | gzip > $D/teren/1_2.bin.gz
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:9102/kafle-stan >/dev/null && break; sleep 2; done
+          [ "$(curl -s --compressed http://127.0.0.1:9102/tiles/teren/1_2.bin)" = TEREN ] || { echo "::error::kafelek z dysku"; exit 1; }
+          W=$(curl -s http://127.0.0.1:9102/tiles/bdot/manifest.json | jq '.woj | length'); echo "bdot z internetu: $W województw"; [ "$W" -ge 1 ]
+          [ "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:9102/tiles/..%2F..%2Fetc/passwd')" = 404 ]
+          C=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/tiles/teren/manifest.json); echo "/tiles bez logowania: $C"; [ "$C" != 200 ]
+          curl -s http://127.0.0.1:9102/kafle-stan; echo
 
       - name: Strona, panel i ochrona panelu
         run: |

@@ -16,13 +16,31 @@ services:
       - ./caddy:/etc/caddy:ro
       - /opt/mesar/www:/srv/www:ro
       - /opt/mesar/sekrety/caddy:/sekrety:ro
-      - /opt/mesar/data/tiles:/srv/tiles:ro
       - /opt/mesar/data/caddy:/data
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/zdrowie"]
       interval: 30s
       timeout: 5s
       start_period: 10s
+    <<: *log
+
+  kafle:            # mapy z dysku (kopia kosza R2 + ortofoto) — ten sam kod co api.mesar.pl/tiles; czego brak, bierze z internetu (17.12.2026)
+    image: node:22-alpine
+    restart: unless-stopped
+    network_mode: host
+    working_dir: /app
+    command: ["node", "serwer.mjs"]
+    environment:
+      KAFLE_DIR: /data
+      KAFLE_PORT: "9102"
+      KAFLE_API: https://api.mesar.pl
+    volumes:
+      - ./kafle:/app:ro
+      - /opt/mesar/data/tiles:/data:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9102/kafle-stan"]
+      interval: 30s
+      timeout: 5s
     <<: *log
 
   mosquitto:        # MQTT dla DJI Cloud API (port 1883)

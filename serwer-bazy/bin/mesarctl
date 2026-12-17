@@ -515,6 +515,11 @@ def zainstaluj_system(src):
     if run(['id', 'mesar-auth'])[0]:
         run(['useradd', '--system', '--no-create-home', '--shell', '/usr/sbin/nologin', 'mesar-auth'], check=True)
     os.makedirs(f'{DATA}/auth', exist_ok=True)
+    # mapy: zapisuje je runner (zadanie „mapy”), czyta kontener kafle (tylko do odczytu) — 17.12.2026
+    ru = s.get('runner_user', 'mesar-runner')
+    os.makedirs(f'{DATA}/tiles', exist_ok=True)
+    if not run(['id', ru])[0]:
+        run(['chown', f'{ru}:{ru}', f'{DATA}/tiles']); os.chmod(f'{DATA}/tiles', 0o755)
     run(['chown', 'mesar-auth:mesar-auth', f'{DATA}/auth']); os.chmod(f'{DATA}/auth', 0o700)
     for f in (f'{ETC}/sync-token', f'{ETC}/ekrany.json'):
         if os.path.exists(f):
