@@ -30,7 +30,7 @@ const extActive = (ms) => extActAll(ms).filter((x) => x.kind !== 'dji');
 import { outbox, OB, qList, phList as obPhotos, trkPending, count as countOutbox } from './outbox.js';
 import { fmtLL, parseGrid, toUTM, fromUTM, COORD_FMTS, corridorSectors, areaHa as areaHaM, lineLen, bearing, sampleLine, profileStats, distM } from './maptools.js';
 import { demo, startDemo, stopDemo, DEMO_BASE, show, startShow, stopShow, showStep, SHOW_LEN } from './demo.js';
-import { EX, SCENARIOS, startExercise, stopExercise, setPaused, setSpeed, exClock, exElapsed, aar as exAarNow } from './cwiczenie.js';
+import { EX, SCENARIOS, startExercise, stopExercise, setPaused, setSpeed, exClock, exElapsed, exEnv, STATE_TXT as EX_STATE, modeTxt as exModeTxt, aar as exAarNow } from './cwiczenie.js';
 import { gps, G, startPhone, setMode as setGpsMode, enableWioGps, openSettings, status as gpsStatus } from './gps.js';
 import { store, esc, ago, distBearing, fmtDist } from './util.js';
 import { exportMyGpx, exportAllGpx, exportReport, exportTaskCard, exportTeamCard, saveFile, gpx } from './export.js';
@@ -5744,8 +5744,8 @@ function exStartDialog() {
 function exBar() {
   if (!EX.on) { $('exBar')?.remove(); return; }
   let el = $('exBar'); if (!el) { el = document.createElement('div'); el.id = 'exBar'; el.className = 'showbar exbar'; document.body.appendChild(el); }
-  const sig = `${exClock()}|${EX.paused}|${EX.speed}|${EX.show}`; if (el.dataset.sig === sig) return; el.dataset.sig = sig;
-  el.innerHTML = `<div class="row between" style="gap:8px;flex-wrap:wrap"><b>ĆWICZENIE · ${exClock()} <span class="muted t13">(ćw. ${exElapsed()}, ×${EX.speed}${EX.paused ? ', pauza' : ''})</span></b>
+  const env = exEnv(), sig = `${exClock()}|${EX.paused}|${EX.speed}|${EX.show}|${env ? env.text : ''}`; if (el.dataset.sig === sig) return; el.dataset.sig = sig;
+  el.innerHTML = `<div class="row between" style="gap:8px;flex-wrap:wrap"><b>ĆWICZENIE · ${exClock()} <span class="muted t13">(ćw. ${exElapsed()}, ×${EX.speed}${EX.paused ? ', pauza' : ''})</span> <span class="t13" style="font-weight:400">${env ? esc(env.text) : ''}</span></b>
     <span class="row" style="gap:6px;flex-wrap:wrap"><button class="btn small" data-ex="pause">${EX.paused ? 'Wznów' : 'Pauza'}</button><button class="btn small" data-ex="speed">×${EX.speed === 1 ? 2 : EX.speed === 2 ? 5 : 1}</button><button class="btn small" data-ex="brief">Zgłoszenie</button><button class="btn small ${EX.show ? 'acc' : ''}" data-ex="lead">Prowadzący</button><button class="btn small" data-ex="end">Zakończ</button></span></div>`;
   el.querySelectorAll('[data-ex]').forEach((b) => (b.onclick = () => {
     const k = b.dataset.ex;
@@ -5781,17 +5781,21 @@ async function exEnd() {
 }
 const exFmtMin = (m) => (m == null ? '—' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`);
 function exAarDialog(r, ended) {
-  const st = ['', 'przytomna', 'nieprzytomna — pilna pomoc', 'bez funkcji życiowych'];
-  const res = r.found ? `<div class="big ok">Odnaleziony po ${exFmtMin(r.found.min)} ćwiczenia</div><div class="t13">Znalazł zespół ${esc((r.teams.find((t) => t.no === r.found.team) || {}).name || r.found.team)} · stan: ${st[r.found.state] || '?'} · ${r.personDistM} m od miejsca ostatniego widzenia</div>`
-    : `<div class="big warn">Nie odnaleziony</div><div class="t13">Zaginiony był ${r.personDistM} m od miejsca ostatniego widzenia, ${r.personSector ? 'w sektorze ' + esc(secName(r.personSector)) : 'poza wszystkimi sektorami'} (${exFmtMin(r.sinceLastSeenMin)} od ostatniego widzenia).</div>`;
+  const res = r.found ? `<div class="big ok">Odnaleziony po ${exFmtMin(r.found.min)} ćwiczenia</div><div class="t13">Znalazł zespół ${esc((r.teams.find((t) => t.no === r.found.team) || {}).name || r.found.team)} (${esc(exModeTxt(r.found.mode))}) · stan: ${EX_STATE[r.found.state] || '?'} · ${r.personDistM} m od miejsca ostatniego widzenia</div>`
+    : `<div class="big warn">Nie odnaleziony</div><div class="t13">Zaginiony był ${r.personDistM} m od miejsca ostatniego widzenia, ${r.personSector ? 'w sektorze ' + esc(secName(r.personSector)) : 'poza wszystkimi sektorami'} (${exFmtMin(r.sinceLastSeenMin)} od ostatniego widzenia), stan: ${EX_STATE[r.state] || '?'}.</div>`;
+  const heatOk = (r.heat || []).find((h) => h.real), heatFalse = (r.heat || []).filter((h) => !h.real).length;
   exDialog(`<h3>Odprawa po ćwiczeniu</h3>${res}
     <table><tr><td>Pierwszy zespół wysłany do sektora</td><td><b>${exFmtMin(r.firstDispatchMin)}</b> od zgłoszenia</td></tr>
       <tr><td>Znalezisko (${esc(SCENARIOS[0].clue.text)})</td><td>${r.clue != null ? 'znalezione po ' + exFmtMin(r.clue) : 'nie znalezione'}</td></tr>
+      <tr><td>Szansa wykrycia w miejscu, gdzie był zaginiony (łączne POD z przejść zespołów)</td><td><b>${r.podAtPerson ?? '—'}%</b></td></tr>
+      <tr><td>Termowizja z drona</td><td>${heatOk ? 'punkt ciepła na zaginionym po ' + exFmtMin(heatOk.min) : 'nie wykryła zaginionego'}${heatFalse ? ` · fałszywe punkty ciepła: ${heatFalse}` : ''}</td></tr>
+      ${r.falseClues ? `<tr><td>Fałszywe znaleziska</td><td>${r.falseClues}</td></tr>` : ''}
+      <tr><td>Zmierzch</td><td>${r.nightMin != null ? 'po ' + exFmtMin(r.nightMin) + ' ćwiczenia' : 'przed zmrokiem'}</td></tr>
       <tr><td>Czas ćwiczenia</td><td>${exFmtMin(Math.round(r.t / 60))}</td></tr>
       <tr><td>Scenariusz</td><td>${esc(r.sc)} · ziarno ${r.seed} · ${r.level === 'realizm' ? 'pełny realizm' : 'z podpowiedziami'}</td></tr>
       <tr><td>Teren</td><td>${esc(r.terrain)}</td></tr></table>
-    <div class="t13"><b>Zespoły</b></div><table><tr><th>Zespół</th><th>Sposób</th><th>W ruchu</th><th>Czekał</th></tr>${r.teams.map((t) => `<tr><td>${esc(t.name)}</td><td>${{ line: 'tyraliera', hasty: 'szybkie', foot: 'pieszy' }[t.mode] || '—'}</td><td>${exFmtMin(t.busyMin)}</td><td>${exFmtMin(t.idleMin)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">żaden zespół nie dostał sektora</td></tr>'}</table>
-    <details><summary class="t13">Przebieg (${r.log.length} zdarzeń)</summary>${r.log.map((e) => `<div class="t12"><span class="muted">${exFmtMin(Math.round(e.t / 60))}</span> · ${esc(e.text)}</div>`).join('')}</details>
+    <div class="t13"><b>Zespoły</b></div><table><tr><th>Zespół</th><th>Sposób</th><th>W ruchu</th><th>Czekał</th><th>Pokrycie</th></tr>${r.teams.map((t) => `<tr><td>${esc(t.name)}</td><td>${esc(exModeTxt(t.mode))}${t.trackOk === false ? ' (nie podjął tropu)' : ''}</td><td>${exFmtMin(t.busyMin)}</td><td>${exFmtMin(t.idleMin)}</td><td>${t.pct != null ? t.pct + '%' : t.sector ? 'w trakcie' : '—'}${t.drift ? ' · zszedł z sektora' : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">żaden zespół nie dostał sektora</td></tr>'}</table>
+    <details><summary class="t13">Przebieg (${r.log.length} zdarzeń; <i>kursywą</i> — czego dowódca w trakcie nie wiedział)</summary>${r.log.map((e) => `<div class="t12"${e.hidden ? ' style="font-style:italic"' : ''}><span class="muted">${exFmtMin(Math.round(e.t / 60))}</span> · ${esc(e.text)}</div>`).join('')}</details>
     <div class="foot"><button class="btn" id="exMap">${store.get('exAarMap', false) ? 'Ukryj na mapie' : 'Pokaż na mapie drogę zaginionego i ślady'}</button>${!ended ? '<button class="btn" id="exEndNow">Zakończ ćwiczenie</button>' : ''}<button class="btn acc" data-close>${ended ? 'Zamknij' : 'Ćwiczymy dalej'}</button></div>`, (el, close) => {
     el.querySelector('#exMap').onclick = () => { EX.aarShow = r; store.set('exAarMap', !store.get('exAarMap', false)); close(); go('mapa'); updateMap(); };
     const e2 = el.querySelector('#exEndNow'); if (e2) e2.onclick = () => { close(); act(exEnd); };
@@ -6287,7 +6291,7 @@ app.addEventListener('input', (ev) => { const i = ev.target; if (i && i.dataset 
 app.addEventListener('change', (ev) => { const i = ev.target; if (i && i.dataset && i.dataset.rc) rcDraft[i.dataset.rc] = i.value; });
 app.addEventListener('input', (ev) => { const i = ev.target; if (i && i.dataset && i.dataset.rule) setRules({ [i.dataset.rule]: ruleVal(i) }, true); });
 app.addEventListener('change', (ev) => { const i = ev.target; if (i && i.dataset && i.dataset.rule) { const v = ruleVal(i); i.value = v; setRules({ [i.dataset.rule]: v }); } });
-sar.on('change', () => render());
+sar.on('change', () => { if (EX.batch) { EX.dirty = true; return; } render(); });   // ćwiczenie: paczka ramek z jednego kroku = jedno odświeżenie
 setInterval(() => { // zegar akcji i licznik SOS co sekundę, bez przebudowy ekranu
   document.querySelectorAll('[data-clock]').forEach((e) => { e.textContent = fmtClock(Date.now() - +e.dataset.clock); });
   document.querySelectorAll('[data-lkdots]').forEach((e) => { const h = lkDots(!!e.dataset.short); if (e.innerHTML !== h) e.innerHTML = h; });

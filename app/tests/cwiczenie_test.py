@@ -63,15 +63,22 @@ with sync_playwright() as p:
     assert n >= 4, f'zespoły z grup: {n}'
     # dowódca: sektor wokół prawdziwego miejsca zaginionego (test podgląda silnik) dla pierwszej tyraliery
     c.evaluate("""async () => { const X = await import('./js/cwiczenie.js'); const S = await import('./js/sar.js'); X.setSpeed(5);
+      X.EX.sc.dusk = 24 * 60; X.EX.sc.weather = [{ at: 0, temp: 6, wind: 4, rain: false }];   // test przepływu: dzień i sucho (noc i deszcz sprawdza cwsim2.test.mjs)
       const q = X.EX.sim.personNow(), d = 0.0016, k = 1 / Math.cos(q.lat * Math.PI / 180);
       const t = [...S.A.teams.values()].find((x) => x.kind === 8);
       await S.sendSector({ no: 1, team: t.no, cls: 1, points: [{ lat: q.lat - d * 0.6, lon: q.lon - d * k }, { lat: q.lat + d * 0.6, lon: q.lon - d * k }, { lat: q.lat + d * 0.6, lon: q.lon + d * k }, { lat: q.lat - d * 0.6, lon: q.lon + d * k }] });
+      const dr = [...S.A.teams.values()].find((x) => x.kind === 2);
+      if (dr) await S.sendSector({ no: 2, team: dr.no, cls: 3, points: [{ lat: q.lat - d, lon: q.lon - 3 * d * k }, { lat: q.lat + d, lon: q.lon - 3 * d * k }, { lat: q.lat + d, lon: q.lon - 1.2 * d * k }, { lat: q.lat - d, lon: q.lon - 1.2 * d * k }] });
       X.setSpeed(60); }""")
-    for i in range(90):
+    c.wait_for_timeout(4000)
+    nd = c.evaluate("async () => { const D = await import('./js/drones.js'); return [...D.DR.list.values()].filter((d) => String(d.id).startsWith('ĆW-BSP')).length; }")
+    assert nd >= 1, 'dron ćwiczenia w podglądzie BSP'
+    for i in range(200):
         c.wait_for_timeout(1000)
         if c.query_selector('#exDlg h3') and 'Odprawa' in c.inner_text('#exDlg h3'): break
     log = c.evaluate("async () => { const X = await import('./js/cwiczenie.js'); return X.EX.sim ? X.EX.sim.log.slice(-8) : []; }")
     print(log)
+    print(c.evaluate("async () => { const X = await import('./js/cwiczenie.js'); if (!X.EX.sim) return 'koniec'; const s = X.EX.sim.summary(); return JSON.stringify({ t: s.t, sec: s.personSector, pod: s.podAtPerson, teams: s.teams.filter((x) => x.sector).map((x) => [x.name, x.mode, x.sector]) }); }"))
     c.screenshot(path=os.path.join(OUT, 'cw_odprawa.png'))
     txt = c.inner_text('#exDlg') if c.query_selector('#exDlg') else ''
     assert 'Odprawa' in txt, 'odprawa po odnalezieniu'
