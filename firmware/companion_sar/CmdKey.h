@@ -1,6 +1,5 @@
 // MeSAR — klucz publiczny dowództwa (Ed25519) do sprawdzania podpisanych ramek AKCJA.
 // Plik zapisuje workflow „Klucz dowództwa” (.github/workflows/klucz-dowodztwa.yml). Klucz prywatny jest tylko na serwerze.
-// MESAR_CMD_KEY_ON 0 = klucza jeszcze nie ma: radio przyjmuje AKCJA bez podpisu (jak firmware do 0.14).
 #pragma once
-#define MESAR_CMD_KEY_ON 0
-static const uint8_t MESAR_CMD_PUB[32] = { 0 };
+#define MESAR_CMD_KEY_ON 1
+static const uint8_t MESAR_CMD_PUB[32] = { 0xef, 0xf2, 0x6d, 0x02, 0x44, 0x84, 0x1c, 0x59, 0x17, 0x71, 0x6a, 0x1c, 0x44, 0x86, 0xb3, 0xed, 0x99, 0x55, 0x42, 0x54, 0x69, 0x8f, 0x55, 0xb4, 0x7f, 0x10, 0x99, 0x5c, 0x60, 0xd1, 0x65, 0x35 };
