@@ -1,6 +1,6 @@
 # MeSAR — plan symulatora szkoleniowego z AI
 
-Stan na 12.12.2026. Dokument roboczy: https://claude.ai/artifact/N8tGUmfA1qwuoZ9n6diBPY
+Stan na 17.12.2026: **etap S1 zrobiony** (opis na końcu). Dokument roboczy: https://claude.ai/artifact/N8tGUmfA1qwuoZ9n6diBPY
 
 ## Cel i założenia
 
@@ -172,3 +172,18 @@ Progi zaliczeń to propozycja do ustalenia z dowódcami grupy.
 - [Koester, Stooksbury — zachowanie zaginionych osób z chorobą Alzheimera](https://dbs-sar.com/SAR_Research/WEM_article.htm)
 - [Sweep Width Estimation for Ground Search and Rescue (DTIC)](https://apps.dtic.mil/sti/pdfs/ADA511593.pdf)
 - [Szacowanie szerokości przeszukania z zasięgu wzroku — 10 eksperymentów](https://katalog.lib.cas.cz/KNAV/EdsRecord/edsair,edsair.doi.dedup.....9da8182edf4c5ed701d84c31a3a09da4)
+
+## Etap S1 — zrobione 17.12.2026
+
+**Gdzie:** Ustawienia → Demo i pokaz → „Ćwiczenie dowódcy — symulator z zespołami AI” (tylko dowódca, bez trwającej akcji).
+Kod: `app/www/js/cwsim.js` (silnik, bez DOM — test `app/tests/cwsim.test.mjs`), `app/www/js/cwiczenie.js` (scenariusz, izolacja, zegar), interfejs w `app.js` (sekcja „ĆWICZENIE”), test przeglądarkowy `app/tests/cwiczenie_test.py`.
+
+- **Scenariusz:** „Senior z demencją — zapora Wapienica” (postać fikcyjna), zgłoszenie 15:00, ostatnio widziany 95 min wcześniej, zmrok 15:45, 6°C. Okno „Zgłoszenie” z faktami; w trybie z podpowiedziami przycisk „Wpisz zgłoszenie do wywiadu”.
+- **Zaginiony:** droga z modelu wędrówki (`wedrowka.js`, nowa opcja `onStep`) na terenie z NMT i BDOT10k (paczka „Teren” / internet), bez terenu — teren uproszczony (las, płasko). Spośród 24 wirtualnych osób wybierana ta, która odeszła 350 m – 2,6 km (ziarno → powtarzalnie). Na drodze leży znalezisko (szary kaszkiet). Stan przy odnalezieniu: przytomna do 6 h, potem coraz gorzej.
+- **Siły:** 4 grupy przyjeżdżają w 0., 12., 24. i 35. minucie (szybkie trójki GPR OSP i GOPR, tyraliery OSP Jaworze i JRG 1 PSP), każda z przedstawieniem (do zatwierdzenia) i wpisem w dzienniku. Z podpowiedziami — zatwierdzone i ułożone w zespoły od razu; pełny realizm — dowódca robi to sam, a zespoły czasem zgłaszają 100% pokrycia sektora, którego nie przeszły całego.
+- **Zespoły AI:** po przydziale sektora (ramka SEKTOR z zespołem) idą do sektora (3,5 km/h × teren), meldują „Sprawdzanie sektora”, przeszukują: tyraliera (rodzaj 8 albo sektor obszarowy) pasami co (ludzie × 20 m) z prędkością 1,1 km/h, szybka trójka (rodzaj 7 albo sektor szybki) obwodem 15 m od granicy i przekątną z prędkością 2,6 km/h. Potem „Sektor zakończony”, „Powrót”, raport po powrocie (procent pokrycia) i „W gotowości” w bazie. Zmęczenie zwalnia marsz i obniża wykrywalność. Potwierdzają zadania i wiadomości, odpowiadają na apel. Pozycje co minutę czasu ćwiczenia.
+- **Wykrycie:** krzywa zasięgu bocznego p(d) = exp(−π·d²/W²), W z `plan.js sweepW` (pokrycie terenu w miejscu osoby, noc, kategoria — demencja nie reaguje na wołanie), losowane raz na przejście ratownika w chwili największego zbliżenia. Sprawdzenie: jedno przejście tyraliery 6 os. co 20 m przez las → POD ok. 0,5 (teoria 1 − e^(−W/S) = 0,47).
+- **Izolacja:** jak demo (atrapa transportu, łącze internetowe wyłączone na czas ćwiczenia, nic w eterze — sprawdza test), akcja „ĆWICZENIE — …” (w archiwum jako ćwiczenie). Wywiad i plan dowódcy odkładane na bok i przywracane po ćwiczeniu. Ramki ćwiczenia omijają sprawdzanie podpisu dowództwa (tworzy je aplikacja).
+- **Czas:** pasek ĆWICZENIE (zegar scenariusza, czas od zgłoszenia, tempo ×1/×2/×5, pauza, Zgłoszenie, Prowadzący, Zakończ). „Prowadzący” po potwierdzeniu pokazuje na mapie zaginionego, jego drogę i znalezisko.
+- **Odprawa:** po odnalezieniu (albo „Zakończ”): wynik, czas do pierwszego zespołu w sektorze, znalezisko, praca i czekanie zespołów, przebieg; „Pokaż na mapie” — droga zaginionego, ślady wszystkich ratowników, miejsce odnalezienia.
+- **Poza S1 (następne etapy):** łączność z modelem zasięgu (S4), pies, dron, pogoda i noc (S2), AI językowa w wywiadzie i meldunkach (S3), panel prowadzącego, wstrzykiwanie zdarzeń i momenty kluczowe (S5), tryb mieszany z prawdziwymi ratownikami i biblioteka scenariuszy (S6). Stan ćwiczenia nie przeżywa odświeżenia strony. Ekrany TV pokazują „ĆWICZENIE” tylko w nazwie akcji.

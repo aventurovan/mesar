@@ -669,6 +669,7 @@ body.zc.phfull .dmap { height: calc(100dvh - 64px - 72px - env(safe-area-inset-t
 body.zc.phfull .phstat { display: none !important; }
 .zpt { width: 30px; height: 30px; border-radius: 50%; border: 3px solid #fff; color: #04121f; font: 800 13px/24px Inter, sans-serif; text-align: center; box-shadow: 0 1px 6px rgba(0, 0, 0, .5); }
 @media (min-width: 900px) { .zdrawbar { left: 50%; right: auto; transform: translateX(-50%); width: 560px; bottom: 24px; } }
+
 .showbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: 18px; z-index: 950; width: min(620px, calc(100vw - 24px)); background: var(--surf); border: 2px solid var(--acc); border-radius: 14px; padding: 10px 14px; display: flex; flex-direction: column; gap: 4px; box-shadow: 0 4px 18px rgba(0, 0, 0, .5); }
 /* skrót SOS z widżetu iOS: przycisk SOS pulsuje kilka sekund */
 .btn.sos.flash { animation: sosflash 0.6s ease-in-out 6; box-shadow: 0 0 0 4px var(--red); }
@@ -958,3 +959,5 @@ body.wxon #drCam { bottom: 150px; }
 .plsrc { margin-top: auto; padding-top: 8px; }
 @media (max-width: 1500px) { .dbody.plan3 > .dcol.plst { width: 340px; } .dbody.plan3 > .dcol.plres { width: 440px; } }
 @media (max-width: 899px) { .dbody.plan3 { flex-direction: column; overflow: auto; } .dbody.plan3 > .dmap { min-height: 60vh; } .dbody.plan3 > .dcol.plst, .dbody.plan3 > .dcol.plres { width: auto; border: 0; } }
+
+.showbar.exbar { bottom: 74px; border-color: #ff2bd6; }

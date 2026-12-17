@@ -16,7 +16,7 @@ let timer = null, t0 = 0, seqs = {};
 const sims = [];
 const nseq = (id) => (seqs[id] = ((seqs[id] || 100) + 1) & 0xffff);
 const base = () => (A.action ? { lat: A.action.baseLat, lon: A.action.baseLon } : BASE);
-export const inject = (f) => onText('demo', toText({ seq: nseq(f.id), ...f }, base()), { hops: 1 + (f.id % 3), snr: 4 - f.id });
+export const inject = (f) => onText('demo', toText({ seq: nseq(f.id), ...f }, base()), { hops: 1 + (f.id % 3), snr: 4 - f.id, sigOk: true });   // demo: ramki tworzone w aplikacji — bez sprawdzania podpisu dowództwa
 
 export const demo = { on: false, full: false };
 const done = new Set();

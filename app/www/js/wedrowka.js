@@ -82,7 +82,7 @@ const flat = Math.exp(-3.5 * 0.05);
 /* symulacja agentów [from, to) — kroki po komórkach, czas z prędkości (Tobler × pokrycie × tempo kategorii) */
 /** liczba wirtualnych osób: 5000, a w trybie odjazdu tyle, żeby każdy parking i przystanek dostał co najmniej jedną osobę (najwyżej 20 000) — inaczej wynik zależy od losowania węzłów */
 export const agentsFor = (cx) => (cx.odj && cx.nd && cx.nd.length ? Math.min(20000, Math.max(5000, Math.ceil(cx.nd.length / cx.odj))) : 5000);
-export function simulate(cx, from, to, { seed = 1, trailEvery = 125 } = {}) {
+export function simulate(cx, from, to, { seed = 1, trailEvery = 125, onStep = null } = {}) {   // onStep(a, k, min) — każdy krok osoby a (symulator ćwiczeń, 17.12.2026)
   const { W, H, v, line, bar, nxt, g } = cx;
   for (let a = from; a < to; a++) {
     const r = rng(seed * 7919 + a * 104729 + 1);
@@ -92,7 +92,8 @@ export function simulate(cx, from, to, { seed = 1, trailEvery = 125 } = {}) {
       left *= 0.5; h = r() * 2 * Math.PI; if (st === 'zawraca') st = 'bladzi'; }   // odjazd: wysiadł / zaparkował przy węźle, dalej pieszo
     cx.starts.push(k); cx.od.push(k !== cx.s0);
     const tr = a % trailEvery === 0 ? [k] : null, tgt = cx.tg.length ? cx.tg[Math.floor(r() * cx.tg.length)] : null;
-    const back = st === 'zawraca' ? left * (0.35 + 0.3 * r()) : 0;
+    const back = st === 'zawraca' ? left * (0.35 + 0.3 * r()) : 0; let el = 0;
+    if (onStep) onStep(a, k, 0);
     while (!done && left > 0 && stepN < 4000) {
       stepN++;
       if (r() < 0.02) { st = pick(cx, r); if (st === 'zostaje') break; }
@@ -123,6 +124,7 @@ export function simulate(cx, from, to, { seed = 1, trailEvery = 125 } = {}) {
       const a2 = i + DIR[d][0], b2 = j + DIR[d][1], t = b2 * W + a2, dm = (d % 2 ? Math.SQRT2 : 1) * g.m, dh = (g.elev[t] - g.elev[k]) || 0;
       const sp = Math.max(0.2, v[t] * Math.exp(-3.5 * Math.abs(dh / dm + 0.05)) / flat * cx.spd);
       left -= (dm / 1000 / sp) * 60; out += (dm / 1000 / sp) * 60; k = t; lastDir = d; if (d >= 0) h = Math.atan2(DIR[d][1], DIR[d][0]) * 0.5 + h * 0.5;
+      if (onStep) onStep(a, k, (el += (dm / 1000 / sp) * 60));
       if (tr && stepN % 3 === 0) tr.push(k);
     }
     cx.agents.push(k);

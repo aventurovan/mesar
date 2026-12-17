@@ -961,3 +961,8 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 
 ## Kalendarz „Kiedy widziany” (15.12.2026)
 - Wywiad: obok pola tekstowego „Kiedy widziany” wybór daty i godziny z kalendarza (co 5 min, najpóźniej teraz). Wybór wpisuje do pola „15.12.2026 13:30”; w akcji wpis w dzienniku. Pole tekstowe działa jak dotąd („wczoraj 14:00”, „3 h temu”).
+
+
+## Ćwiczenie dowódcy — symulator S1 (17.12.2026)
+
+Ustawienia → „Ćwiczenie dowódcy — symulator z zespołami AI”: akcja ćwiczeniowa na zwykłym interfejsie, zespoły w terenie odgrywa silnik (przyjazd grup, przeszukanie sektorów, meldunki, znalezisko, odnalezienie), pasek ĆWICZENIE z zegarem i tempem, podgląd prowadzącego, odprawa z mapą. Nic nie idzie radiem ani internetem. Szczegóły: `docs/SYMULATOR.md` → Etap S1.

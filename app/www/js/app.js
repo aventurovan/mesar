@@ -30,6 +30,7 @@ const extActive = (ms) => extActAll(ms).filter((x) => x.kind !== 'dji');
 import { outbox, OB, qList, phList as obPhotos, trkPending, count as countOutbox } from './outbox.js';
 import { fmtLL, parseGrid, toUTM, fromUTM, COORD_FMTS, corridorSectors, areaHa as areaHaM, lineLen, bearing, sampleLine, profileStats, distM } from './maptools.js';
 import { demo, startDemo, stopDemo, DEMO_BASE, show, startShow, stopShow, showStep, SHOW_LEN } from './demo.js';
+import { EX, SCENARIOS, startExercise, stopExercise, setPaused, setSpeed, exClock, exElapsed, aar as exAarNow } from './cwiczenie.js';
 import { gps, G, startPhone, setMode as setGpsMode, enableWioGps, openSettings, status as gpsStatus } from './gps.js';
 import { store, esc, ago, distBearing, fmtDist } from './util.js';
 import { exportMyGpx, exportAllGpx, exportReport, exportTaskCard, exportTeamCard, saveFile, gpx } from './export.js';
@@ -1388,6 +1389,7 @@ function updateMap() {
   if (oneMap()) drawPlanTheo();
   if (visOn('sektory')) drawSectors(!me.isCmd);
   if (oneMap() && visOn('pokrycie') && !RP.on) drawCovTracks();
+  if (me.isCmd) drawExercise();
   if (me.isCmd && dtab === 'mapa' && RP.on) { drawReplay(); return; }
   if (me.isCmd && visMapTab() && visOn('luki')) drawGaps(Date.now());
   const cut = trackCut();
@@ -1817,6 +1819,7 @@ function settingsBody() {
     <div class="card"><div class="sec">Demo i pokaz</div>
       <div class="row"><button class="btn small grow ${demo.full ? '' : 'acc'}" id="fullDemoBtn">${demo.full ? 'Zakończ demo akcji' : 'Demo akcji — ćwiczenie ze wszystkim'}</button>${demo.full ? '' : `<button class="btn small grow" id="demoBtn">${demo.on ? 'Wyłącz demo' : 'Tryb demo (bez radia)'}</button>`}</div>
       ${me.isCmd && !demo.full ? '<button class="btn small" id="planDemoBtn">Demo planowania — krok po kroku (wywiad → wędrówka → sektory → POA)</button>' : ''}
+      ${me.isCmd && !demo.full && !show.on ? `<button class="btn small ${EX.on ? '' : 'acc'}" id="exBtn">${EX.on ? 'Zakończ ćwiczenie' : 'Ćwiczenie dowódcy — symulator z zespołami AI'}</button>` : ''}
       <div class="t12 muted">Demo akcji działa tylko w tym urządzeniu: symulowani ratownicy, zespoły, sektory, zgłoszenia do zatwierdzenia, znaleziska, dron, SOS, raport z sektora, goście. Nic nie idzie radiem ani internetem.</div>
       ${me.isCmd ? `<button class="btn small ${show.on ? '' : 'acc'}" id="showBtn" style="width:100%">${show.on ? 'Zakończ pokaz' : 'POKAZ 10 min — symulowani ratownicy + prawdziwe radio'}</button>
       <div class="t12 muted">Pokaz: akcja idzie normalnie radiem (prawdziwy ratownik z radiem dołącza i dostaje sektor), a obok niej 6 symulowanych ratowników w trzech kierunkach, dron, znaleziska, SOS i odnalezienie — tylko na tym ekranie, bez zajmowania eteru.</div>` : ''}
@@ -2024,7 +2027,7 @@ function scrUstawienia() { return `${subHeader('Ustawienia', '', 'start')}<div c
 const DSUB = { pulpit: 'własny układ okien', lacznosc: 'radio dowódcy, przekaźnik bazy, eter, słyszalność ratowników', warunki: 'pogoda IMGW, warunki BSP, prognoza, słońce, ostrzeżenia', wywiad: 'przygotowanie akcji', zespoly: 'zespoły i kontrola czasu', sektory: 'rysowanie sektora', zadania: 'karty zadań i raporty po powrocie', znaleziska: 'rejestr znalezisk', pokrycie: 'pokrycie terenu ze śladów', ustawienia: 'ustawienia' };
 /* znaczki stanu w nagłówku (Internet, Radio, BSP, szum) — odświeżane także wtedy, gdy reszta ekranu się nie przerysowuje */
 function hdrChips() {
-  const radio = demo.on ? '<span class="chip acc">DEMO</span>' : S.connected ? `<span class="chip ${S.channelOk ? 'ok' : 'warn'}"><span class="d"></span>${esc(radioName())} · ${S.channelOk ? 'kanał OK' : 'brak kanału'}</span>` : '<span class="chip bad"><span class="d"></span>Radio rozłączone</span>';
+  const radio = demo.on ? `<span class="chip acc">${demo.ex ? 'ĆWICZENIE' : 'DEMO'}</span>` : S.connected ? `<span class="chip ${S.channelOk ? 'ok' : 'warn'}"><span class="d"></span>${esc(radioName())} · ${S.channelOk ? 'kanał OK' : 'brak kanału'}</span>` : '<span class="chip bad"><span class="d"></span>Radio rozłączone</span>';
   const noise = S.connected && C.noise != null ? `<span class="chip">Szum ${noiseTxt()}</span>` : '';
   const dchip = DR.state === 'on' ? `<span class="chip ${activeDrones(30e3).length ? 'ok' : ''}"><span class="d"></span>BSP · ${activeDrones(30e3).length}</span>` : '';
   const inet = netEnabled() ? `<span class="chip ${NS.state === 'on' ? 'ok' : 'warn'}"><span class="d"></span>${NS.state === 'on' ? 'Internet' + (NS.peers ? ' · ' + NS.peers : '') : 'Internet —'}</span>` : '';
@@ -5673,6 +5676,140 @@ async function startPlanDemoUI() {
     },
   });
 }
+/* ---------- ĆWICZENIE: symulator dowódcy z zespołami AI (S1, 17.12.2026; cwiczenie.js, cwsim.js, docs/SYMULATOR.md) ---------- */
+const exCtx = {
+  isolate() {
+    if (!store.get('exBak', null)) store.set('exBak', { wyw: JSON.parse(JSON.stringify(wyw)) });
+    for (const k of Object.keys(wyw)) delete wyw[k];
+    wyw.profile = 'demencja'; store.set('wywiad', wyw); wywPlacesSync();
+    PT.theo = null; PT.marks = null; PW.res = null;
+    demo.on = true; stopNet();
+  },
+  restore() {
+    demo.on = false; demo.ex = false;
+    const b = store.get('exBak', null); store.set('exBak', null);
+    for (const k of Object.keys(wyw)) delete wyw[k];
+    Object.assign(wyw, (b && b.wyw) || { profile: 'demencja' }); store.set('wywiad', wyw); wywPlacesSync();
+    PT.theo = null; PT.marks = null; PW.res = null;
+    $('exBar')?.remove();
+    updTransport(); startNet(channelCfg().secret);
+    render(true);
+  },
+  log(text) { addLog({ id: 0, kind: 'akcja', text }); },
+  busy(text) { toast(text, 3000); },
+  changed() { exBar(); },
+  found(r) { setTimeout(() => exAarDialog(r, false), 1800); },
+};
+const exDlgCss = () => { if ($('exdlgcss')) return; const s = document.createElement('style'); s.id = 'exdlgcss'; s.textContent = `.exdlg{position:fixed;inset:0;z-index:19000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.6)}
+.exdlg .box{width:100%;max-width:640px;max-height:calc(100vh - 40px);overflow:auto;display:flex;flex-direction:column;gap:10px;padding:20px;border-radius:18px;background:var(--surf);border:1px solid var(--bord2);color:var(--text)}
+.exdlg h3{margin:0;font-size:19px}.exdlg .opts{display:flex;gap:6px;flex-wrap:wrap}.exdlg table{width:100%;border-collapse:collapse;font-size:13.5px}.exdlg td,.exdlg th{padding:5px 6px;border-bottom:1px solid var(--bord);text-align:left}
+.exdlg .big{font-size:22px;font-weight:800}.exdlg .foot{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:6px}`; document.head.appendChild(s); };
+function exDialog(html, bind) {
+  exDlgCss(); $('exDlg')?.remove();
+  const el = document.createElement('div'); el.id = 'exDlg'; el.className = 'exdlg'; el.innerHTML = `<div class="box">${html}</div>`;
+  document.body.appendChild(el);
+  const close = () => el.remove();
+  el.onclick = (e) => { if (e.target === el) close(); };
+  el.querySelectorAll('[data-close]').forEach((b) => (b.onclick = close));
+  bind && bind(el, close);
+  return el;
+}
+function exStartDialog() {
+  if (!me.isCmd) return;
+  if (A.action) return showInfo('Ćwiczenie zakłada własną akcję.\n\nZakończ bieżącą akcję (albo demo) i uruchom ćwiczenie jeszcze raz.');
+  const sc = SCENARIOS[0]; let level = 'podpowiedzi', speed = 2;
+  exDialog(`<h3>Ćwiczenie dowódcy — symulator</h3>
+    <div class="t13 muted">Prowadzisz akcję na zwykłym MeSAR, a zespoły w terenie odgrywa symulator: przyjeżdżają grupami, idą do sektorów, przeszukują, meldują i mogą znaleźć zaginionego. <b>Nic nie idzie radiem ani internetem</b> — łącze internetowe jest na czas ćwiczenia wyłączone.</div>
+    <div class="card" style="padding:10px 12px"><b>${esc(sc.name)}</b><div class="t13 muted">${esc(sc.brief[0])}</div></div>
+    <div class="t13"><b>Poziom</b></div><div class="opts">${[['podpowiedzi', 'Z podpowiedziami — grupy zatwierdzone i w zespołach od razu'], ['realizm', 'Pełny realizm — zatwierdzasz i układasz zespoły sam, zespoły czasem się mylą']].map(([k, n]) => `<button class="btn small ${k === level ? 'acc' : ''}" data-lv="${k}">${n}</button>`).join('')}</div>
+    <div class="t13"><b>Tempo czasu</b></div><div class="opts">${[1, 2, 5].map((v) => `<button class="btn small ${v === speed ? 'acc' : ''}" data-sp="${v}">×${v}</button>`).join('')}</div>
+    <label class="t13">Ziarno losowania (puste = losowe; to samo ziarno = ta sama droga zaginionego, do porównań między dowódcami)<input id="exSeed" inputmode="numeric" placeholder="np. 4821" style="width:100%;margin-top:4px"></label>
+    <div class="t12 muted">Twój wywiad i plan zostaną odłożone na bok i wrócą po ćwiczeniu. Etap S1: jeden scenariusz, zespoły piesze (szybka trójka, tyraliera), łączność bez zakłóceń.</div>
+    <div class="foot"><button class="btn" data-close>Anuluj</button><button class="btn acc" id="exGo">Rozpocznij ćwiczenie</button></div>`, (el, close) => {
+    const sel = (a, v) => el.querySelectorAll(`[data-${a}]`).forEach((b) => b.classList.toggle('acc', b.dataset[a] === String(v)));
+    el.querySelectorAll('[data-lv]').forEach((b) => (b.onclick = () => { level = b.dataset.lv; sel('lv', level); }));
+    el.querySelectorAll('[data-sp]').forEach((b) => (b.onclick = () => { speed = +b.dataset.sp; sel('sp', speed); }));
+    el.querySelector('#exGo').onclick = async () => {
+      const sd = parseInt(el.querySelector('#exSeed').value, 10);
+      el.querySelector('#exGo').disabled = true; el.querySelector('#exGo').textContent = 'Przygotowuję teren i drogę zaginionego…';
+      try {
+        if (demo.on && !demo.ex) { stopDemo(); }
+        await startExercise({ id: sc.id, level, speed, ...(sd > 0 ? { seed: sd } : {}) }, exCtx);
+        close(); go('mapa'); if (map) map.setView([sc.base.lat, sc.base.lon], 15);
+        exBar(); exBrief();
+      } catch (e) { close(); demo.ex = false; showInfo('Nie udało się uruchomić ćwiczenia.\n\n' + (e.message || e)); }
+    };
+  });
+}
+function exBar() {
+  if (!EX.on) { $('exBar')?.remove(); return; }
+  let el = $('exBar'); if (!el) { el = document.createElement('div'); el.id = 'exBar'; el.className = 'showbar exbar'; document.body.appendChild(el); }
+  const sig = `${exClock()}|${EX.paused}|${EX.speed}|${EX.show}`; if (el.dataset.sig === sig) return; el.dataset.sig = sig;
+  el.innerHTML = `<div class="row between" style="gap:8px;flex-wrap:wrap"><b>ĆWICZENIE · ${exClock()} <span class="muted t13">(ćw. ${exElapsed()}, ×${EX.speed}${EX.paused ? ', pauza' : ''})</span></b>
+    <span class="row" style="gap:6px;flex-wrap:wrap"><button class="btn small" data-ex="pause">${EX.paused ? 'Wznów' : 'Pauza'}</button><button class="btn small" data-ex="speed">×${EX.speed === 1 ? 2 : EX.speed === 2 ? 5 : 1}</button><button class="btn small" data-ex="brief">Zgłoszenie</button><button class="btn small ${EX.show ? 'acc' : ''}" data-ex="lead">Prowadzący</button><button class="btn small" data-ex="end">Zakończ</button></span></div>`;
+  el.querySelectorAll('[data-ex]').forEach((b) => (b.onclick = () => {
+    const k = b.dataset.ex;
+    if (k === 'pause') setPaused(!EX.paused);
+    else if (k === 'speed') setSpeed(EX.speed === 1 ? 2 : EX.speed === 2 ? 5 : 1);
+    else if (k === 'brief') exBrief();
+    else if (k === 'lead') act(exLead);
+    else if (k === 'end') act(exEnd);
+    el.dataset.sig = ''; exBar();
+  }));
+}
+function exBrief() {
+  const sc = EX.sc; if (!sc) return;
+  const seen = new Date(Date.now() - (sc.lastSeenMin * 60 + (EX.sim ? EX.sim.t : 0)) * 1000), hm = String(seen.getHours()).padStart(2, '0') + ':' + String(seen.getMinutes()).padStart(2, '0');
+  exDialog(`<h3>Zgłoszenie</h3>${sc.brief.map((l) => `<div class="t13">${esc(l)}</div>`).join('')}
+    <div class="t12 muted">Czas ćwiczenia: ${exClock()}. W wywiadzie MeSAR godzinę ostatniego widzenia wpisz według zegara komputera: <b>dziś ${hm}</b> (to samo co ${sc.lastSeenMin} min przed zgłoszeniem).</div>
+    <div class="foot">${EX.level !== 'realizm' ? '<button class="btn" id="exWyw">Wpisz zgłoszenie do wywiadu</button>' : ''}<button class="btn acc" data-close>Rozumiem</button></div>`, (el, close) => {
+    const b = el.querySelector('#exWyw');
+    if (b) b.onclick = () => { Object.assign(wyw, { profile: sc.cat, kto: sc.person.name, wiek: String(sc.person.age), plec: sc.person.sex, ubior: sc.person.look, transport: 'pieszo', kiedy: 'dziś ' + hm, nazwa: A.action ? A.action.name : '', lkp: { ...sc.lkp } }); store.set('wywiad', wyw); wywPlacesSync(); PT.theo = null; close(); toast('Zgłoszenie wpisane do wywiadu — sprawdź je w zakładce Wywiad', 4000); render(true); };
+  });
+}
+async function exLead() {
+  if (!EX.show && !await askConfirm('Podgląd prowadzącego pokazuje na mapie, gdzie naprawdę jest zaginiony i jego drogę.\n\nWłączyć? (dowódca ćwiczący nie powinien go widzieć)')) return;
+  EX.show = !EX.show; updateMap();
+}
+async function exEnd() {
+  if (!EX.on) return;
+  if (!await askConfirm('Zakończyć ćwiczenie? Akcja ćwiczenia zostanie zamknięta i zobaczysz odprawę.')) return;
+  const r = exAarNow();
+  if (A.action) { await archiveNow({ ended: true, lkp: wyw.lkp, coverage }).catch(() => {}); await endAction().catch(() => {}); }
+  stopExercise(); clearChat();
+  exAarDialog(r, true);
+}
+const exFmtMin = (m) => (m == null ? '—' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`);
+function exAarDialog(r, ended) {
+  const st = ['', 'przytomna', 'nieprzytomna — pilna pomoc', 'bez funkcji życiowych'];
+  const res = r.found ? `<div class="big ok">Odnaleziony po ${exFmtMin(r.found.min)} ćwiczenia</div><div class="t13">Znalazł zespół ${esc((r.teams.find((t) => t.no === r.found.team) || {}).name || r.found.team)} · stan: ${st[r.found.state] || '?'} · ${r.personDistM} m od miejsca ostatniego widzenia</div>`
+    : `<div class="big warn">Nie odnaleziony</div><div class="t13">Zaginiony był ${r.personDistM} m od miejsca ostatniego widzenia, ${r.personSector ? 'w sektorze ' + esc(secName(r.personSector)) : 'poza wszystkimi sektorami'} (${exFmtMin(r.sinceLastSeenMin)} od ostatniego widzenia).</div>`;
+  exDialog(`<h3>Odprawa po ćwiczeniu</h3>${res}
+    <table><tr><td>Pierwszy zespół wysłany do sektora</td><td><b>${exFmtMin(r.firstDispatchMin)}</b> od zgłoszenia</td></tr>
+      <tr><td>Znalezisko (${esc(SCENARIOS[0].clue.text)})</td><td>${r.clue != null ? 'znalezione po ' + exFmtMin(r.clue) : 'nie znalezione'}</td></tr>
+      <tr><td>Czas ćwiczenia</td><td>${exFmtMin(Math.round(r.t / 60))}</td></tr>
+      <tr><td>Scenariusz</td><td>${esc(r.sc)} · ziarno ${r.seed} · ${r.level === 'realizm' ? 'pełny realizm' : 'z podpowiedziami'}</td></tr>
+      <tr><td>Teren</td><td>${esc(r.terrain)}</td></tr></table>
+    <div class="t13"><b>Zespoły</b></div><table><tr><th>Zespół</th><th>Sposób</th><th>W ruchu</th><th>Czekał</th></tr>${r.teams.map((t) => `<tr><td>${esc(t.name)}</td><td>${{ line: 'tyraliera', hasty: 'szybkie', foot: 'pieszy' }[t.mode] || '—'}</td><td>${exFmtMin(t.busyMin)}</td><td>${exFmtMin(t.idleMin)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">żaden zespół nie dostał sektora</td></tr>'}</table>
+    <details><summary class="t13">Przebieg (${r.log.length} zdarzeń)</summary>${r.log.map((e) => `<div class="t12"><span class="muted">${exFmtMin(Math.round(e.t / 60))}</span> · ${esc(e.text)}</div>`).join('')}</details>
+    <div class="foot"><button class="btn" id="exMap">${store.get('exAarMap', false) ? 'Ukryj na mapie' : 'Pokaż na mapie drogę zaginionego i ślady'}</button>${!ended ? '<button class="btn" id="exEndNow">Zakończ ćwiczenie</button>' : ''}<button class="btn acc" data-close>${ended ? 'Zamknij' : 'Ćwiczymy dalej'}</button></div>`, (el, close) => {
+    el.querySelector('#exMap').onclick = () => { EX.aarShow = r; store.set('exAarMap', !store.get('exAarMap', false)); close(); go('mapa'); updateMap(); };
+    const e2 = el.querySelector('#exEndNow'); if (e2) e2.onclick = () => { close(); act(exEnd); };
+  });
+}
+/* mapa: podgląd prowadzącego (w trakcie) i odprawa (droga zaginionego, ślady zespołów, miejsce odnalezienia) */
+function drawExercise() {
+  const live = EX.on && EX.sim && EX.show, r = !EX.on && store.get('exAarMap', false) ? EX.aarShow || EX.last_aar : null;
+  if (!live && !r) return;
+  const path = live ? EX.sim.personPath() : r.path, mg = '#ff2bd6';
+  if (r) for (const tr of r.tracks) if (tr.pts.length > 1) L.polyline(tr.pts.map((p) => [p.lat, p.lon]), { color: cssv('--muted'), weight: 2, opacity: 0.55, interactive: false }).addTo(layers);
+  if (path.length > 1) L.polyline(path.map((p) => [p.lat, p.lon]), { color: mg, weight: 3, dashArray: '6 6', opacity: 0.9, interactive: false }).addTo(layers);
+  const end = live ? EX.sim.personNow() : path[path.length - 1], lkp = live ? EX.sc.lkp : r.lkp, clue = live ? EX.sim.clueLL() : r.clueLL;
+  L.circleMarker([lkp.lat, lkp.lon], { radius: 6, color: mg, weight: 2, fillOpacity: 0, interactive: false }).addTo(layers);
+  L.circleMarker([clue.lat, clue.lon], { radius: 5, color: '#fff', weight: 2, fillColor: mg, fillOpacity: 0.6, interactive: false }).bindTooltip('znalezisko (kaszkiet)').addTo(layers);
+  L.marker([end.lat, end.lon], { interactive: false, icon: L.divIcon({ className: 'wedlab', html: `<span style="border-color:${mg}">${live ? 'ZAGINIONY (prowadzący)' : r.found ? 'odnaleziony' : 'zaginiony — tu był'}</span>`, iconSize: null }) }).addTo(layers);
+}
+
 /* ---------- POKAZ 10 min z prawdziwym radiem (demo.js startShow) ---------- */
 async function startShowUI() {
   if (show.on) return stopShowUI();
@@ -6408,6 +6545,7 @@ function bind() {
   if ($('showBtn')) $('showBtn').onclick = () => act(startShowUI);
   if ($('fullDemoBtn')) $('fullDemoBtn').onclick = () => act(() => (demo.full ? stopFullDemo() : startFullDemo()));
   if ($('planDemoBtn')) $('planDemoBtn').onclick = () => act(startPlanDemoUI);
+  if ($('exBtn')) $('exBtn').onclick = () => act(EX.on ? exEnd : exStartDialog);
   if ($('demoBtn')) $('demoBtn').onclick = () => { if (demo.on) { stopDemo(); updTransport(); } else startDemo(); render(true); };
   if ($('logoutBtn')) $('logoutBtn').onclick = async () => { if (await askConfirm(isDevice() ? 'Odłączyć ten telefon? Ponowne użycie wymaga kodu parowania od admina.' : 'Wylogować?')) logout(); };
   if ($('accPhone')) $('accPhone').onclick = () => askPhone(true);
