@@ -123,7 +123,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: python3 serwer-bazy/narzedzia/mapy.py --cel "$CEL" --rownolegle 4
-      - name: Dysk Google → serwer (ortofotomapa, trasy Valhalla)
+      - name: Dysk Google → serwer (ortofotomapa, trasy Valhalla, OSM wektorowa, NMT 5 m)
         if: always() && env.POMIN != '1'
         env:
           GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
@@ -144,6 +144,9 @@ jobs:
           rclone copy gdrive:MeSAR-mapy/orto "$CEL/tiles/orto" --transfers 4 --checkers 8 --size-only --stats 5m --stats-one-line -v 2>&1 | grep -v DEBUG | tail -40
           # trasy dojazdu (Valhalla): graf + konfiguracja; kontener valhalla czeka na te pliki
           rclone copy gdrive:MeSAR-mapy/trasy "$CEL/trasy" --include 'valhalla_tiles.tar' --include 'valhalla.json' --include 'stan.txt' --transfers 2 --stats 5m --stats-one-line -v 2>&1 | grep -v DEBUG | tee trasy.log | tail -10
+          # OSM wektorowa (Protomaps, cała Polska) i NMT 5 m (dla drona: stożek kamery, misje) — gotowe pliki województw, bez kawałków tmp-* (18.12.2026)
+          rclone copy gdrive:MeSAR-mapy/osm "$CEL/osmv" --include 'polska.pmtiles' --include 'build.txt' --transfers 2 --stats 5m --stats-one-line -v 2>&1 | grep -v DEBUG | tail -5
+          rclone copy gdrive:MeSAR-mapy/nmt5 "$CEL/nmt5" --include '/*.tif' --transfers 2 --stats 5m --stats-one-line -v 2>&1 | grep -v DEBUG | tail -10
           # nowy graf → przeładuj usługę tras
           if grep -qE "valhalla_tiles.tar: .*Copied" trasy.log; then $CTL restart valhalla || echo "::warning::restart valhalla nie wyszedł — zrobi się przy następnym wdrożeniu"; fi
       - name: Stan
