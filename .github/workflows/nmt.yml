@@ -50,11 +50,14 @@ jobs:
     needs: shard
     if: always() && needs.shard.result != 'cancelled'
     runs-on: ubuntu-latest
+    # jeden zapis spisu naraz (kilka województw równolegle nie nadpisze sobie wpisów) — 18.12.2026
+    concurrency: { group: nmt-spis, cancel-in-progress: false }
     steps:
       - uses: actions/checkout@v4
       - name: Spis województw z wysokością
         run: |
-          curl -sf "https://api.${{ vars.MESAR_DOMAIN }}/tiles/nmt/manifest.json" -o old.json || echo '{}' > old.json
+          # prosto z R2 (nie przez api — tam spis może być w pamięci podręcznej i stary)
+          npx --yes wrangler@4 r2 object get "mesar-tiles/tiles/nmt/manifest.json" --file old.json --remote >/dev/null 2>&1 || echo '{}' > old.json
           python3 - "${{ inputs.woj }}" "${{ inputs.zmax }}" "${{ needs.shard.result }}" <<'PY'
           import json, sys, time
           w, z, res = sys.argv[1], int(sys.argv[2]), sys.argv[3]

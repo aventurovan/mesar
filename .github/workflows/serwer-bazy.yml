@@ -13,7 +13,7 @@ on:
         options: [stan, logi, restart, wdroz, cofnij, kopia, konta, certyfikat, tunel, mapy, aktualizuj-system, restart-serwera, dziennik]
         default: stan
       usluga:
-        description: Usługa (logi, restart) — caddy, kafle, mosquitto, mediamtx, cloudflared, panel, gpsd, chrony, runner
+        description: Usługa (logi, restart) — caddy, kafle, valhalla, mosquitto, mediamtx, cloudflared, panel, gpsd, chrony, runner
         default: caddy
       host:
         description: Nazwa HTTPS w sieci wozu (certyfikat)
@@ -123,7 +123,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: python3 serwer-bazy/narzedzia/mapy.py --cel "$CEL" --rownolegle 4
-      - name: Dysk Google → serwer (ortofotomapa)
+      - name: Dysk Google → serwer (ortofotomapa, trasy Valhalla)
         if: always() && env.POMIN != '1'
         env:
           GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
@@ -142,6 +142,10 @@ jobs:
           printf '[gdrive]\ntype = drive\nscope = drive.file\nclient_id = %s\nclient_secret = %s\ntoken = {"access_token":"x","token_type":"Bearer","refresh_token":"%s","expiry":"2000-01-01T00:00:00Z"}\n' "$I" "$S" "$T" > "$RCLONE_CONFIG"
           unset T S
           rclone copy gdrive:MeSAR-mapy/orto "$CEL/tiles/orto" --transfers 4 --checkers 8 --size-only --stats 5m --stats-one-line -v 2>&1 | grep -v DEBUG | tail -40
+          # trasy dojazdu (Valhalla): graf + konfiguracja; kontener valhalla czeka na te pliki
+          rclone copy gdrive:MeSAR-mapy/trasy "$CEL/trasy" --include 'valhalla_tiles.tar' --include 'valhalla.json' --include 'stan.txt' --transfers 2 --stats 5m --stats-one-line -v 2>&1 | grep -v DEBUG | tee trasy.log | tail -10
+          # nowy graf → przeładuj usługę tras
+          if grep -q "valhalla_tiles.tar: Copied" trasy.log; then $CTL restart valhalla || echo "::warning::restart valhalla nie wyszedł — zrobi się przy następnym wdrożeniu"; fi
       - name: Stan
         if: always()
         run: |

@@ -43,6 +43,17 @@ services:
       timeout: 5s
     <<: *log
 
+  valhalla:         # trasy dojazdu bez internetu: graf dróg całej Polski (Dysk: MeSAR-mapy/trasy, zadanie „mapy”) — 18.12.2026
+    image: ghcr.io/valhalla/valhalla:latest
+    restart: unless-stopped
+    ports: ["127.0.0.1:8002:8002"]
+    volumes:
+      - /opt/mesar/data/tiles/trasy:/custom_files:ro
+    entrypoint: ["/bin/sh", "-c"]
+    # czeka na plik grafu (pierwsza kopia map), potem serwer tras z 2 wątkami
+    command: ["while [ ! -s /custom_files/valhalla_tiles.tar ] || [ ! -s /custom_files/valhalla.json ]; do sleep 60; done; exec valhalla_service /custom_files/valhalla.json 2"]
+    <<: *log
+
   mosquitto:        # MQTT dla DJI Cloud API (port 1883)
     image: eclipse-mosquitto:2
     restart: unless-stopped

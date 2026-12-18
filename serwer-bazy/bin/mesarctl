@@ -41,7 +41,7 @@ LOG = f'{BASE}/log/mesarctl.log'
 PROSBY = f'{STATE}/prosby'
 AKCJA = f'{STATE}/akcja'
 
-USLUGI_DOCKER = ['caddy', 'kafle', 'mosquitto', 'mediamtx', 'cloudflared', 'readsb']
+USLUGI_DOCKER = ['caddy', 'kafle', 'valhalla', 'mosquitto', 'mediamtx', 'cloudflared', 'readsb']
 USLUGI_SYSTEM = {'panel': 'mesar-panel', 'auth': 'mesar-auth', 'gpsd': 'gpsd', 'chrony': 'chrony', 'ups': 'nut-monitor', 'docker': 'docker'}
 URZADZENIA = {'lora': 'Radio LoRa (XIAO / companion)', 'gps': 'GPS (VK-162)', 'sdr_adsb': 'SDR ADS-B (NESDR)', 'rid': 'Odbiornik Remote ID'}
 ZGODA_MIN = 30
@@ -535,9 +535,10 @@ def zainstaluj_system(src):
     os.makedirs(f'{DATA}/auth', exist_ok=True)
     # mapy: zapisuje je runner (zadanie „mapy”), czyta kontener kafle (tylko do odczytu) — 17.12.2026
     ru = s.get('runner_user', 'mesar-runner')
-    os.makedirs(f'{DATA}/tiles', exist_ok=True)
+    os.makedirs(f'{DATA}/tiles/trasy', exist_ok=True)   # trasy: graf Valhalla (kontener valhalla, tylko odczyt)
     if not run(['id', ru])[0]:
-        run(['chown', f'{ru}:{ru}', f'{DATA}/tiles']); os.chmod(f'{DATA}/tiles', 0o755)
+        for d in (f'{DATA}/tiles', f'{DATA}/tiles/trasy'):
+            run(['chown', f'{ru}:{ru}', d]); os.chmod(d, 0o755)
     run(['chown', 'mesar-auth:mesar-auth', f'{DATA}/auth']); os.chmod(f'{DATA}/auth', 0o700)
     for f in (f'{ETC}/sync-token', f'{ETC}/ekrany.json'):
         if os.path.exists(f):
@@ -631,6 +632,11 @@ def wdroz(src, sha):
         shutil.copy(f'{src}/serwer-bazy/bin/mesarctl', tmpbin)
         os.chmod(tmpbin, 0o755)
         os.replace(tmpbin, f'{BASE}/bin/mesarctl')
+        # ustawienia systemu jeszcze raz — już nową wersją mesarctl (nowe katalogi, uprawnienia, usługi działają od razu, nie od następnego wdrożenia)
+        env = {k: v for k, v in os.environ.items() if k != 'SUDO_USER'}
+        rc, o, e = run(['/usr/bin/python3', '-I', f'{BASE}/bin/mesarctl', '_system', src], env=env)
+        if rc:
+            log(f'Ustawienia systemu nową wersją: błąd {(e or o)[-300:]}')
     finally:
         shutil.rmtree(stage, ignore_errors=True)
     run(['chown', '-R', 'root:root', CONF, WWW, PANEL, AUTH])
@@ -856,6 +862,8 @@ def main(a):
         ekran_usun(r[0])
     elif c == 'caddy-env':
         pisz_caddy_env()
+    elif c == '_system' and len(r) == 1 and not os.environ.get('SUDO_USER'):   # tylko z wdroz (nie przez sudo — runner i panel tego nie wywołają)
+        zainstaluj_system(sprawdz_zrodlo(r[0]))
     else:
         die(f'Nieznane polecenie albo złe argumenty: {" ".join(a)[:80]}')
 

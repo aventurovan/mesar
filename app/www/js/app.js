@@ -39,7 +39,7 @@ import { baseDark, baseTileLayer, setRescVec, rescVecOn, bdotCovers, baseForThem
 import { askConfirm, askPrompt, showInfo } from './dialog.js';
 import { PRESETS, styleOpts, setStyleOpts, legendItems, variantFor, BLDG_COLORS, BLDG3D_DEFAULT } from './mapstyle.js';
 import { archiveNow, listArchive, getArchive, delArchive, withArchived, snapshot as akSnap, kpis as akKpis } from './archive.js';
-import { APP_VERSION, APP_BUILT } from './config.js';
+import { APP_VERSION, APP_BUILT, BAZA } from './config.js';
 import { dlog, diagOn, setDiagOn, diagInfo, diagClear, diagText } from './diag.js';
 import { net, NS, netSend, netOn, startNet, stopNet, setNet, netUrl, netEnabled } from './net.js';
 import { loadConditions, lastConditions, windChill, dirName, sunInfo } from './imgw.js';
@@ -2281,6 +2281,21 @@ function driveEst(from, to) {
   const line = distBearing(from, to).dist / 1000;
   const est = { km: line * 1.35, min: Math.round((line * 1.35) / 45 * 60 + 2), line, src: 'szac' }; // drogą ~1,35 × prosta, średnio 45 km/h + wyjazd
   driveCache.set(k, est);
+  const done = (r) => { driveCache.set(k, { ...r, line }); const el = document.getElementById('driveInfo'); if (el) el.outerHTML = driveLine(); };
+  /* serwer bazy w wozie: trasa z jego grafu Valhalla (cała Polska, bez internetu, 18.12.2026), a jak nie odpowie — OSRM w internecie */
+  const osrm = () => {
+    if (navigator.onLine === false) return;
+    fetch(`https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}?overview=false`)
+      .then((r) => (r.ok ? r.json() : null)).then((j) => { const rt = j && j.routes && j.routes[0]; if (rt) done({ km: rt.distance / 1000, min: Math.round(rt.duration / 60), src: 'osrm' }); })
+      .catch(() => {});
+  };
+  if (BAZA) {
+    const q = { locations: [{ lat: from.lat, lon: from.lon }, { lat: to.lat, lon: to.lon }], costing: 'auto', units: 'kilometers', directions_type: 'none' };
+    fetch(`${location.origin}/trasy/route?json=${encodeURIComponent(JSON.stringify(q))}`, { credentials: 'same-origin', signal: AbortSignal.timeout(8000) })
+      .then((r) => (r.ok ? r.json() : null)).then((j) => { const s = j && j.trip && j.trip.summary; if (s) done({ km: s.length, min: Math.round(s.time / 60), src: 'osrm' }); else osrm(); })
+      .catch(osrm);
+    return est;
+  }
   if (navigator.onLine !== false) {
     fetch(`https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}?overview=false`)
       .then((r) => (r.ok ? r.json() : null)).then((j) => { const rt = j && j.routes && j.routes[0]; if (rt) { driveCache.set(k, { km: rt.distance / 1000, min: Math.round(rt.duration / 60), line, src: 'osrm' }); const el = document.getElementById('driveInfo'); if (el) el.outerHTML = driveLine(); } })
@@ -2292,7 +2307,7 @@ function driveLine() {
   if (!wyw.lkp) return '';
   const u = unitBase(), d = driveEst(u, wyw.lkp);
   const nav = `https://www.google.com/maps/dir/?api=1&origin=${u.lat},${u.lon}&destination=${wyw.lkp.lat},${wyw.lkp.lon}&travelmode=driving`;
-  return `<div class="t13" id="driveInfo" title="Dojazd z remizy ${esc(u.name)} — ${d.src === 'osrm' ? 'trasa drogowa OSRM, bez korków' : 'szacunek: 1,35 × linia prosta (' + nf1(d.line) + ' km), 45 km/h'}">🚒 Z remizy: <b>${nf1(d.km)} km · ~${d.min} min</b> ${d.src === 'osrm' ? 'drogą' : '(szacunek)'} · <a href="${nav}" target="_blank" rel="noopener">trasa</a></div>`;
+  return `<div class="t13" id="driveInfo" title="Dojazd z remizy ${esc(u.name)} — ${d.src === 'osrm' ? (BAZA ? 'trasa drogowa (serwer bazy: Valhalla, w razie braku OSRM), bez korków' : 'trasa drogowa OSRM, bez korków') : 'szacunek: 1,35 × linia prosta (' + nf1(d.line) + ' km), 45 km/h'}">🚒 Z remizy: <b>${nf1(d.km)} km · ~${d.min} min</b> ${d.src === 'osrm' ? 'drogą' : '(szacunek)'} · <a href="${nav}" target="_blank" rel="noopener">trasa</a></div>`;
 }
 wyw.profile = normProfile(wyw.profile); wyw.teren ||= 'gory';
 const myRingInfo = () => ringInfo(wyw.profile, wyw.teren, wyw.own, { plec: wyw.plec, transport: wyw.transport });

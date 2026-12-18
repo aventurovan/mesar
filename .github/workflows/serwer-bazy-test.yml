@@ -29,6 +29,8 @@ jobs:
           git diff --exit-code serwer-bazy/compose/kafle/worker-tiles.mjs || { echo "::error::worker-tiles.mjs nieaktualny — uruchom serwer-bazy/compose/kafle/zbuduj.sh i dodaj plik"; exit 1; }
           D=/opt/mesar/data/tiles
           [ "$(stat -c %U $D)" = runner ] || { echo "::error::katalog map nie należy do runnera"; exit 1; }
+          [ "$(stat -c %U $D/trasy)" = runner ] || { echo "::error::katalog tras nie należy do runnera"; exit 1; }
+          [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/trasy/status)" != 200 ] || { echo "::error::/trasy bez logowania"; exit 1; }
           mkdir -p $D/teren && echo '{"v":1}' > $D/teren/manifest.json && printf 'TEREN' | gzip > $D/teren/1_2.bin.gz
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:9102/kafle-stan >/dev/null && break; sleep 2; done
           [ "$(curl -s --compressed http://127.0.0.1:9102/tiles/teren/1_2.bin)" = TEREN ] || { echo "::error::kafelek z dysku"; exit 1; }

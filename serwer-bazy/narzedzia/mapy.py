@@ -53,9 +53,9 @@ def lista(acc, tok, prefiks):
 NAZWY = {
     'tiles/bdot': 'BDOT10k z lasami — mapa wektorowa', 'tiles/nmt': 'Wysokość NMT — cieniowanie i 3D', 'tiles/cop': 'Wysokość Copernicus',
     'tiles/mapa': 'Mapa OSM (rastrowa)', 'tiles/topo': 'Mapa topograficzna GUGiK', 'tiles/orto': 'Ortofotomapa GUGiK', 'tiles/doly': 'Zagłębienia terenu',
-    'teren': 'Teren — model ruchu i zagrożeń', 'osm': 'Obiekty i drogi OSM, adresy PRG, nazwy',
+    'teren': 'Teren — model ruchu i zagrożeń', 'osm': 'Obiekty i drogi OSM, adresy PRG, nazwy', 'trasy': 'Trasy dojazdu — graf Valhalla (cała Polska)',
 }
-ZRODLO = {'tiles/orto': 'Dysk Google'}
+ZRODLO = {'tiles/orto': 'Dysk Google', 'trasy': 'Dysk Google'}
 
 
 def grupa(key):

@@ -45,6 +45,14 @@
 		}
 		reverse_proxy 127.0.0.1:9102
 	}
+	# trasy dojazdu (Valhalla, cała Polska bez internetu) — 18.12.2026
+	handle /trasy/* {
+		forward_auth 127.0.0.1:9101 {
+			uri /auth/gate
+		}
+		uri strip_prefix /trasy
+		reverse_proxy 127.0.0.1:8002
+	}
 	handle {
 		forward_auth 127.0.0.1:9101 {
 			uri /auth/gate
