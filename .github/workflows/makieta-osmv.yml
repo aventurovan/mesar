@@ -1,0 +1,36 @@
+# Makieta (zrzuty Full HD): OSM wektorowa Protomaps w trzech odmianach obok obecnej mapy „Miasto (OSM MeSAR)”. 18.12.2026, jednorazowe.
+# Wycinek Bielsko-Biała + Szczyrk z najnowszego buildu Protomaps; zrzuty jako base64 w logu (ZRZUT-START <nazwa>).
+name: Makieta — OSM wektorowa
+on: workflow_dispatch
+jobs:
+  makieta:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wycinek z Protomaps
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release download -R protomaps/go-pmtiles -p '*Linux_x86_64.tar.gz' -O pm.tgz && tar xzf pm.tgz pmtiles && sudo mv pmtiles /usr/local/bin/
+          B=$(curl -sf https://build-metadata.protomaps.dev/builds.json | python3 -c "import json,sys;b=json.load(sys.stdin);print(sorted(x['key'] for x in b)[-1])")
+          cd tools/osmv && pmtiles extract "https://build.protomaps.com/$B" wycinek.pmtiles --bbox=18.85,49.62,19.25,49.92 --maxzoom=15 && ls -lh wycinek.pmtiles
+      - name: Zrzuty
+        run: |
+          cd tools/osmv
+          npm init -y >/dev/null && npm i --silent maplibre-gl@4 pmtiles@4 @protomaps/basemaps@5 playwright@1
+          npx playwright install --with-deps chromium >/dev/null
+          python3 -m http.server 8811 >/dev/null 2>&1 &
+          sleep 1
+          cat > zrzut.mjs <<'JS'
+          import { chromium } from 'playwright';
+          const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+          const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });
+          for (const [n, c, z] of [['bielsko-z15', '19.045,49.8225', 15], ['bielsko-z13', '19.04,49.81', 13], ['szczyrk-z14', '19.03,49.715', 14]]) {
+            await p.goto(`http://127.0.0.1:8811/makieta.html?c=${c}&z=${z}`);
+            await p.waitForFunction(() => document.title === 'GOTOWE', null, { timeout: 120000 }).catch(() => console.log('nie doczekano', n));
+            const buf = await p.screenshot({ type: 'jpeg', quality: 82 });
+            console.log(`ZRZUT-START makieta-osmv-${n}.jpg\n${buf.toString('base64')}\nZRZUT-KONIEC`);
+          }
+          await b.close();
+          JS
+          node zrzut.mjs

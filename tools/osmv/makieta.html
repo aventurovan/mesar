@@ -1,0 +1,35 @@
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><title>Makieta — OSM wektorowa</title>
+<link rel="stylesheet" href="node_modules/maplibre-gl/dist/maplibre-gl.css">
+<style>
+  html,body{margin:0;background:#0b0f14;color:#e6edf3;font:14px system-ui,sans-serif}
+  .g{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:6px;width:1920px;height:1080px;box-sizing:border-box;padding:6px}
+  .c{position:relative;border-radius:8px;overflow:hidden;background:#222}
+  .c .m{position:absolute;inset:0}
+  .lab{position:absolute;left:10px;top:10px;z-index:5;background:rgba(11,15,20,.82);padding:6px 10px;border-radius:6px;font-weight:600}
+  .lab small{display:block;font-weight:400;opacity:.8}
+</style></head><body>
+<div class="g" id="g"></div>
+<script src="node_modules/maplibre-gl/dist/maplibre-gl.js"></script>
+<script src="node_modules/pmtiles/dist/pmtiles.js"></script>
+<script src="node_modules/@protomaps/basemaps/dist/basemaps.js"></script>
+<script>
+const q = new URLSearchParams(location.search), center = q.get('c').split(',').map(Number), zoom = +q.get('z');
+const proto = new pmtiles.Protocol(); maplibregl.addProtocol('pmtiles', proto.tile);
+const glyphs = 'https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf';
+const vec = (flavor) => ({ version: 8, glyphs, sprite: `https://protomaps.github.io/basemaps-assets/sprites/v4/${flavor}`,
+  sources: { protomaps: { type: 'vector', url: 'pmtiles://' + location.origin + '/wycinek.pmtiles', attribution: '© OpenStreetMap' } },
+  layers: basemaps.layers('protomaps', basemaps.namedFlavor(flavor), { lang: 'pl' }) });
+const ras = (url, max) => ({ version: 8, sources: { r: { type: 'raster', tiles: [url], tileSize: 256, maxzoom: max } }, layers: [{ id: 'r', type: 'raster', source: 'r' }] });
+const P = [
+  ['Obecna: „Miasto (OSM MeSAR)”', 'rastrowa, z R2 / serwera bazy', ras('https://api.mesar.pl/tiles/mapa/{z}/{x}/{y}.png', 17)],
+  ['OSM wektorowa — jasna', 'Protomaps „light”, podpisy po polsku', vec('light')],
+  ['OSM wektorowa — ciemna', 'Protomaps „dark” (noc, ekran w wozie)', vec('dark')],
+  ['OSM wektorowa — szara', 'Protomaps „grayscale” (pod nakładki: sektory, ślady)', vec('grayscale')],
+];
+let left = P.length;
+for (const [t, s, style] of P) {
+  const c = document.createElement('div'); c.className = 'c'; c.innerHTML = `<div class="lab">${t}<small>${s}</small></div><div class="m"></div>`; g.appendChild(c);
+  const m = new maplibregl.Map({ container: c.querySelector('.m'), style, center, zoom, attributionControl: false, fadeDuration: 0, canvasContextAttributes: { preserveDrawingBuffer: true } });
+  m.once('idle', () => { if (--left === 0) setTimeout(() => (document.title = 'GOTOWE'), 1500); });
+}
+</script></body></html>
