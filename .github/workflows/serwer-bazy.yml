@@ -145,7 +145,7 @@ jobs:
           # trasy dojazdu (Valhalla): graf + konfiguracja; kontener valhalla czeka na te pliki
           rclone copy gdrive:MeSAR-mapy/trasy "$CEL/trasy" --include 'valhalla_tiles.tar' --include 'valhalla.json' --include 'stan.txt' --transfers 2 --stats 5m --stats-one-line -v 2>&1 | grep -v DEBUG | tee trasy.log | tail -10
           # nowy graf → przeładuj usługę tras
-          if grep -q "valhalla_tiles.tar: Copied" trasy.log; then $CTL restart valhalla || echo "::warning::restart valhalla nie wyszedł — zrobi się przy następnym wdrożeniu"; fi
+          if grep -qE "valhalla_tiles.tar: .*Copied" trasy.log; then $CTL restart valhalla || echo "::warning::restart valhalla nie wyszedł — zrobi się przy następnym wdrożeniu"; fi
       - name: Stan
         if: always()
         run: |
