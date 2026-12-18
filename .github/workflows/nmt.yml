@@ -50,15 +50,18 @@ jobs:
     needs: shard
     if: always() && needs.shard.result != 'cancelled'
     runs-on: ubuntu-latest
-    # jeden zapis spisu naraz (kilka województw równolegle nie nadpisze sobie wpisów) — 18.12.2026
-    concurrency: { group: nmt-spis, cancel-in-progress: false }
+    # Bez „concurrency”: GitHub trzyma tylko jedno oczekujące zadanie w grupie, kolejne ANULUJE (tak zginęły spisy 26 i 08, 18.12.2026).
+    # Zamiast tego: dopisz swoje województwo, zapisz, a potem kilka razy sprawdź, czy wpis przetrwał (inny zapis mógł go nadpisać) — jak nie, dopisz znowu.
     steps:
       - uses: actions/checkout@v4
       - name: Spis województw z wysokością
         run: |
-          # prosto z R2 (nie przez api — tam spis może być w pamięci podręcznej i stary)
-          npx --yes wrangler@4 r2 object get "mesar-tiles/tiles/nmt/manifest.json" --file old.json --remote >/dev/null 2>&1 || echo '{}' > old.json
-          python3 - "${{ inputs.woj }}" "${{ inputs.zmax }}" "${{ needs.shard.result }}" <<'PY'
+          set -euo pipefail
+          W="${{ inputs.woj }}" Z="${{ inputs.zmax }}" RES="${{ needs.shard.result }}"
+          R2=mesar-tiles/tiles/nmt/manifest.json
+          dopisz() {
+            npx --yes wrangler@4 r2 object get "$R2" --file old.json --remote >/dev/null 2>&1 || echo '{}' > old.json
+            python3 - "$W" "$Z" "$RES" <<'PY'
           import json, sys, time
           w, z, res = sys.argv[1], int(sys.argv[2]), sys.argv[3]
           try: m = json.load(open('old.json'))
@@ -67,4 +70,13 @@ jobs:
           m['woj'][w] = {'built': time.strftime('%Y-%m-%d'), 'zmax': z, 'complete': res == 'success'}
           json.dump(m, open('manifest.json', 'w'))
           PY
-          npx --yes wrangler@4 r2 object put "mesar-tiles/tiles/nmt/manifest.json" --file manifest.json --content-type application/json --remote
+            npx --yes wrangler@4 r2 object put "$R2" --file manifest.json --content-type application/json --remote >/dev/null
+          }
+          jest() { npx --yes wrangler@4 r2 object get "$R2" --file chk.json --remote >/dev/null 2>&1 && python3 -c "import json,sys; sys.exit(0 if sys.argv[1] in json.load(open('chk.json')).get('woj',{}) else 1)" "$W"; }
+          dopisz
+          for i in 1 2 3 4 5 6; do
+            sleep $((20 + RANDOM % 40))
+            if jest; then echo "spis: $W jest (sprawdzenie $i)"; else echo "spis: $W zniknął (inny zapis) — dopisuję znowu"; dopisz; fi
+          done
+          jest || { echo "::error::Nie udało się utrwalić województwa $W w spisie"; exit 1; }
+          python3 -c "import json; print('w spisie:', ' '.join(sorted(json.load(open('chk.json'))['woj'])))"
