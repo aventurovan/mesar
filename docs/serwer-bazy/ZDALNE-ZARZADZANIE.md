@@ -97,5 +97,7 @@ Pakiet `https://mesar.pl/baza/serwer-bazy.tgz` buduje workflow „Wdróż na Clo
 - Na razie w sieci domowej: adres z DHCP 192.168.1.13 (w wozie docelowo 10.10.0.10).
 - Runner `baza-…` (etykieta `mesar-baza`) działa; kopia kont z mesar.pl pobrana; certyfikat `local.mesar.pl` wydany (lego przypięte do v4.35.2 — v5 zmieniło flagi).
 - Tunel `baza.mesar.pl` działa (17.12.2026): Cloudflare Zero Trust Free (zespół `super-scene-ba63`, logowanie `super-scene-ba63.cloudflareaccess.com`), aplikacja Access „MeSAR serwer bazy” tylko dla kontakt@mesar.pl (kod na e-mail), tunel `mesar-baza`. Klucz Cloudflare „MeSAR GitHub deploy” (sekret CLOUDFLARE_API_TOKEN) dostał uprawnienia Access: Apps and Policies Edit i Cloudflare Tunnel Edit.
+- Mapy na dysku od 18.12.2026: cały kosz R2 (14 334 pliki, 13,2 GB, wszystkie warstwy kompletne) + ortofotomapa z Dysku (9015 plików, 29,6 GB) — razem ok. 42,8 GB. Pierwsza kopia: R2 57 min (397 plików odrzucił limit API Cloudflare 429 → poprawione: czekanie i 4 naraz), dociągnięcie 1 min.
+- Logowanie Cloudflare Access na telefonie: błąd „Failed to fetch user/group information…” zniknął po odświeżeniu — kod z maila wpisywać w tej samej przeglądarce.
 - Mapy: zadanie „mapy” (opis w MAPY-OFFLINE.md → „Na serwerze bazy”), usługa `kafle` (127.0.0.1:9102).
 - Do zrobienia: w wozie rezerwacja 10.10.0.10 i DNS `local.mesar.pl` → serwer w routerze.
