@@ -27,7 +27,7 @@ def main():
     ap.add_argument('--woj', required=True, help='kod TERYT województwa, np. 24'); ap.add_argument('--bbox', default='', help='lon_min,lat_min,lon_max,lat_max (domyślnie całe województwo)')
     ap.add_argument('--res', type=float, default=5.0, help='rozdzielczość w metrach'); ap.add_argument('--chunk', type=float, default=10000, help='kawałek w metrach')
     ap.add_argument('--out', default='out'); ap.add_argument('--budget', type=float, default=0, help='minuty; potem przerwij (wznowienie przy następnym uruchomieniu)')
-    a = ap.parse_args(); t0 = time.time()
+    a = ap.parse_args(); t0 = time.time()   # 19.12.2026: gdalwarp do pliku .part potrzebuje -of GTiff (bez tego każdy kawałek „Cannot guess driver”)
     w, s, e, n = [float(v) for v in a.bbox.split(',')] if a.bbox else WOJ_BBOX[a.woj]
     xs = [to2180(lo, la) for lo, la in [(w, s), (w, n), (e, s), (e, n)]]
     x0, x1 = min(p[0] for p in xs), max(p[0] for p in xs); y0, y1 = min(p[1] for p in xs), max(p[1] for p in xs)
@@ -42,7 +42,7 @@ def main():
             total += 1; f = os.path.join(tmp, f'{int(xx)}_{int(yy)}.tif'); parts.append(f)
             if not os.path.exists(f):
                 if a.budget and (time.time() - t0) / 60 > a.budget: print('budżet czasu — przerywam, uruchom ponownie', flush=True); return 2
-                ok = run(['gdalwarp', '-q', '-overwrite', '-t_srs', 'EPSG:2180', '-te', str(xx), str(yy), str(xx + c), str(yy + c), '-ts', str(px), str(px),
+                ok = run(['gdalwarp', '-q', '-overwrite', '-of', 'GTiff', '-t_srs', 'EPSG:2180', '-te', str(xx), str(yy), str(xx + c), str(yy + c), '-ts', str(px), str(px),
                           '-r', 'average', '-ot', 'Float32', '-dstnodata', '-9999', '-co', 'COMPRESS=LZW', '-co', 'PREDICTOR=3', svc, f + '.part'])
                 if ok: os.replace(f + '.part', f); done += 1
                 print(f'  {len(parts)}/? {os.path.basename(f)} {"OK" if ok else "BŁĄD"}', flush=True)
