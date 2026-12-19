@@ -25,7 +25,7 @@ async function openFile(p) {
   const fd = await fsp.open(p, 'r'), st = await fd.stat();
   h = { fd, size: st.size, etag: `${st.size}-${Math.floor(st.mtimeMs)}` };
   fds.set(p, h);
-  if (fds.size > 300) { const [k, v] = fds.entries().next().value; fds.delete(k); v.fd.close().catch(() => {}); }
+  if (fds.size > 300) { const [k, v] = fds.entries().next().value; fds.delete(k); setTimeout(() => v.fd.close().catch(() => {}), 30e3); }   // zamknięcie z opóźnieniem — trwające odczyty nie dostają „bad file descriptor”
   return h;
 }
 const safe = (key) => { const p = path.resolve(DIR, key); return p.startsWith(DIR + path.sep) ? p : null; };
@@ -36,7 +36,7 @@ const bucket = {
     let h; try { h = await openFile(p); } catch { return null; }
     const st = await fsp.stat(p).catch(() => null);
     if (!st) { fds.delete(p); return null; }
-    if (`${st.size}-${Math.floor(st.mtimeMs)}` !== h.etag) { fds.delete(p); h.fd.close().catch(() => {}); h = await openFile(p); }   // plik podmieniony przez kopię
+    if (`${st.size}-${Math.floor(st.mtimeMs)}` !== h.etag) { fds.delete(p); const old = h.fd; setTimeout(() => old.close().catch(() => {}), 30e3); h = await openFile(p); }   // plik podmieniony przez kopię
     const off = opts.range ? opts.range.offset || 0 : 0, len = opts.range ? Math.min(opts.range.length ?? h.size, h.size - off) : h.size;
     const buf = Buffer.alloc(Math.max(0, len));
     if (len > 0) await h.fd.read(buf, 0, len, off);
@@ -172,5 +172,7 @@ async function handle(req, res) {
   send(res, 404, { 'content-type': 'text/plain; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'no-store' }, 'nie ma (brak na dysku serwera bazy i brak internetu)', 'brak', t0, p);
 }
 
-http.createServer((req, res) => { handle(req, res).catch((e) => { if (!res.headersSent) res.writeHead(500); res.end(String(e && e.message || e)); }); })
+http.createServer((req, res) => { handle(req, res).catch((e) => {
+  stats.bledy = (stats.bledy || 0) + 1; ostatnieBraki.unshift({ p: req.url, kiedy: new Date().toISOString(), blad: String(e && e.message || e) }); ostatnieBraki.length = Math.min(ostatnieBraki.length, 20);
+  if (!res.headersSent) res.writeHead(500, { 'x-mesar-zrodlo': 'blad' }); res.end(String(e && e.message || e)); }); })
   .listen(PORT, '127.0.0.1', () => console.log(`kafle: ${DIR} → http://127.0.0.1:${PORT} (zapas: ${API})`));

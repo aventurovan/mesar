@@ -258,7 +258,11 @@ async function fetchBin(url, signal) {
     const bin = atob(r.data), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
     return u8.buffer;
   }
-  const r = await fetch(url, { signal });
+  const t0 = performance.now(), same = url.startsWith(location.origin + '/');
+  let r;
+  try { r = await fetch(url, { signal, credentials: same ? 'same-origin' : 'omit' }); }
+  catch (e) { if (!(signal && signal.aborted)) diagNote(url, 'siec', performance.now() - t0, String(e && e.message || e)); throw e; }
+  diagNote(url, r.ok || r.status === 404 ? (r.headers.get('x-mesar-zrodlo') || (r.status === 404 ? 'brak' : same ? 'serwer' : 'internet')) : 'http' + r.status, performance.now() - t0, r.ok || r.status === 404 || r.status === 204 ? '' : 'HTTP ' + r.status);
   if (r.status === 204 || r.status === 404) return new ArrayBuffer(0);
   if (!r.ok) throw new Error('HTTP ' + r.status);
   return r.arrayBuffer();
@@ -300,7 +304,8 @@ export function glUrls() {
 }
 function glProtocol() {
   if (glProto || !window.maplibregl) return; glProto = true;
-  maplibregl.addProtocol('mesar', async (p, ctl) => ({ data: await glTile(p.url.replace(/^mesar:/, 'https:'), ctl && ctl.signal) }));
+  const own = location.origin.replace(/^https?:/, 'mesar:');   // serwer bazy po http (adres IP): kafle też po http, nie https
+  maplibregl.addProtocol('mesar', async (p, ctl) => ({ data: await glTile(p.url.startsWith(own + '/') ? location.origin + p.url.slice(own.length) : p.url.replace(/^mesar:/, 'https:'), ctl && ctl.signal) }));
 }
 function glBase(def) {
   const outer = L.layerGroup(); let inner = null, alive = false;
