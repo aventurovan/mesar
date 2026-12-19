@@ -82,6 +82,7 @@ textarea{min-height:80px;resize:vertical}
 <div class="wrap hidden" id="vWait">
   <div class="logo"><img src="/icon-192.png" alt=""><h1 id="wAct">Akcja</h1></div>
   <div class="card" style="text-align:center"><div class="spin"></div><b>Czekasz na zatwierdzenie dowódcy</b><p class="muted">Zostaw tę stronę otwartą. Gdy dowódca Cię zatwierdzi, zobaczysz mapę i swój sektor.</p></div>
+  <div class="card"><b>Jak to działa — przeczytaj, czekając (1 minuta)</b><ol style="margin:8px 0 0;padding-left:20px;text-align:left;line-height:1.45"><li><b>Zezwól na lokalizację</b>, gdy telefon zapyta.</li><li><b>Trzymaj tę stronę na ekranie.</b> Gdy ekran zgaśnie albo przełączysz się na inną aplikację, dowódca przestaje widzieć, gdzie jesteś.</li><li>Chowasz telefon? Naciśnij <b>„Chowam telefon do kieszeni”</b> — ekran zostaje, dotyk jest zablokowany.</li><li>Na mapie żółty obrys to <b>Twój sektor</b>, żółta kropka to Ty.</li><li><b>Meldunek</b> i <b>Znalezisko</b> idą do dowódcy z Twoją pozycją. <b>SOS</b>: przytrzymaj 2 s.</li><li>Ściemnij ekran i miej powerbank — włączony ekran zużywa baterię.</li></ol></div>
   <button class="btn sec" id="wSos" style="background:var(--sos);border-color:var(--sos);color:#fff;font-weight:800">SOS — potrzebuję pomocy</button>
 </div>
 
@@ -92,7 +93,7 @@ textarea{min-height:80px;resize:vertical}
 <div id="field" class="hidden">
   <div id="map"></div>
   <div class="top">
-    <div class="bar"><div class="muted" style="font-size:12px" id="fAct"></div><div><b id="fTeam"></b> <span id="fSector"></span></div><div class="muted" id="fTask"></div></div>
+    <div class="bar"><button id="bHelp" aria-label="Jak to działa" style="float:right;width:34px;height:34px;border-radius:50%;border:1px solid var(--bord);background:var(--surf);color:#fff;font:800 16px Inter,system-ui,sans-serif">?</button><div class="muted" style="font-size:12px" id="fAct"></div><div><b id="fTeam"></b> <span id="fSector"></span></div><div class="muted" id="fTask"></div></div>
     <div class="bar muted" id="fGps" style="font-size:13px">GPS…</div>
     <button class="bar" id="bPocket" style="color:#fff;font:700 14px Inter,system-ui,sans-serif;text-align:center">Chowam telefon do kieszeni — zablokuj dotyk, ekran zostaje</button>
   </div>
@@ -123,6 +124,7 @@ textarea{min-height:80px;resize:vertical}
     const r = await fetch(`${API}/${code}${path}`, { method: body ? 'POST' : 'GET', headers: h, body: body ? JSON.stringify(body) : undefined, cache: 'no-store', keepalive: !!keepalive });
     const j = await r.json().catch(() => ({})); return { ok: r.ok, status: r.status, ...j };
   };
+  const HELP = '<ol style="margin:8px 0 0;padding-left:20px;text-align:left;line-height:1.45"><li><b>Zezwól na lokalizację</b>, gdy telefon zapyta.</li><li><b>Trzymaj tę stronę na ekranie.</b> Gdy ekran zgaśnie albo przełączysz się na inną aplikację, dowódca przestaje widzieć, gdzie jesteś.</li><li>Chowasz telefon? Naciśnij <b>„Chowam telefon do kieszeni”</b> — ekran zostaje, dotyk jest zablokowany.</li><li>Na mapie żółty obrys to <b>Twój sektor</b>, żółta kropka to Ty.</li><li><b>Meldunek</b> i <b>Znalezisko</b> idą do dowódcy z Twoją pozycją. <b>SOS</b>: przytrzymaj 2 s.</li><li>Ściemnij ekran i miej powerbank — włączony ekran zużywa baterię.</li></ol>';
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   /* ---------- zgłoszenie ---------- */
@@ -224,6 +226,7 @@ textarea{min-height:80px;resize:vertical}
     if (gap >= 1 && st && st.status === 'approved') toast(`Strona była poza ekranem ${gap} min — w tym czasie dowódca nie widział Twojej pozycji`);
     poll();
   });
+  $('bHelp').onclick = () => { const el = sheet(`<b>Jak to działa</b>${HELP}<button class="btn" style="margin-top:12px">Rozumiem</button>`); el.querySelector('button').onclick = () => el.remove(); };
   $('bPocket').onclick = () => { $('pocket').classList.remove('hidden'); keepAwake(); gpsLine(); };
   hold($('pkOff'), 2000, () => $('pocket').classList.add('hidden'));
 
