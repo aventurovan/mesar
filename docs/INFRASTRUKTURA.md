@@ -215,3 +215,14 @@ Komputer w sztabie z własnym serwerem, gdy będzie sprzęt:
 - Para kluczy Ed25519 do podpisów ramek AKCJA i ZATWIERDZENIE (`docs/PROTOKOL-SAR.md` rozdz. 5). Workflow „Klucz dowództwa” (`klucz-dowodztwa.yml`, ręcznie) generuje ją w runnerze: ziarno prywatne → sekrety Workera `mesar-api` `CMD_SIGN_KEY` i `CMD_SIGN_PUB` (przez API Cloudflare, bez logu), klucz publiczny → commit `app/www/js/cmdkey.js` + `firmware/companion_sar/CmdKey.h`, potem wdrożenie aplikacji i budowa firmware.
 - Aplikacja dowódcy pobiera ziarno z `GET /auth/cmdkey` (dowódca/admin), serwer bazy dostaje je w `/auth/sync` i podaje offline.
 - Wymiana: uruchomić workflow z polem „nowy” = WYMIEŃ i przeflashować radia.
+
+## Goście przez QR — śledzenie pozycji w przeglądarce (19.12.2026)
+
+Strona `site/public/g/index.html` (mesar.pl/g/?k=KOD). Przeglądarka — także zainstalowana PWA, na Androidzie i iOS — daje pozycję tylko, gdy strona jest na ekranie i ekran jest włączony; śledzenia w tle w sieci WWW nie ma (jest tylko w aplikacji natywnej MeSAR: usługa pierwszoplanowa na Androidzie, tryb „location” na iOS). Zabezpieczenia na stronie gościa:
+- blokada wygaszania ekranu (Wake Lock) ponawiana przy dotyku, co 15 s i po powrocie na stronę; gdy się nie uda — podpowiedź (iOS: Autoblokada → Nigdy),
+- pilnowanie GPS: brak pozycji przez 25 s → nowe `watchPosition`,
+- wysyłka co 30 s albo po 25 m ruchu (nie częściej niż co 8 s), pierwsza od razu po zatwierdzeniu, ponowienie po błędzie sieci i po zdarzeniu `online`,
+- przy zejściu strony z ekranu ostatnia pozycja idzie jeszcze z `keepalive`; po powrocie komunikat, ile minut pozycja nie szła,
+- tryb kieszeniowy: czarny ekran z blokadą dotyku (odblokowanie przytrzymaniem 2 s) — ekran zostaje włączony, dotyk w kieszeni nic nie zrobi,
+- pasek stanu: dokładność, godzina ostatniej wysyłki, ostrzeżenia (brak zgody z instrukcją dla iOS/Androida, słaba dokładność, brak internetu, bateria ≤ 20%),
+- pytanie przeglądarki przed zamknięciem karty.

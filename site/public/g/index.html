@@ -52,6 +52,9 @@ textarea{min-height:80px;resize:vertical}
 .chip{padding:9px 12px;border-radius:99px;border:1px solid var(--bord);background:#0c0c0c;color:#fff;font:600 14px Inter,system-ui,sans-serif}
 .chip.on{background:var(--acc);color:#000;border-color:var(--acc)}
 #sosOn{position:fixed;inset:0;z-index:1100;background:#2a0000;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px}
+#pocket{position:fixed;inset:0;z-index:1050;background:#000;color:#777;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;gap:14px;touch-action:none;user-select:none;-webkit-user-select:none}
+#pocket b{color:#aaa;font-size:20px}
+#pocket button{padding:16px 22px;border-radius:14px;border:1px solid #333;background:#111;color:#aaa;font:700 16px Inter,system-ui,sans-serif}
 #sosOn h2{font-size:42px;color:var(--sos);margin:0}
 .arrow{font-size:64px;line-height:1;text-align:center;transition:transform .3s}
 .leaflet-container{background:#0b0b0b}
@@ -91,12 +94,14 @@ textarea{min-height:80px;resize:vertical}
   <div class="top">
     <div class="bar"><div class="muted" style="font-size:12px" id="fAct"></div><div><b id="fTeam"></b> <span id="fSector"></span></div><div class="muted" id="fTask"></div></div>
     <div class="bar muted" id="fGps" style="font-size:13px">GPS…</div>
+    <button class="bar" id="bPocket" style="color:#fff;font:700 14px Inter,system-ui,sans-serif;text-align:center">Chowam telefon do kieszeni — zablokuj dotyk, ekran zostaje</button>
   </div>
   <div class="bottom">
     <button id="bMeld">Meldunek</button><button id="bClue">Znalezisko</button><button id="bGo">Prowadź</button>
     <button class="sos" id="bSos" style="grid-column:1/4">SOS (przytrzymaj 2 s)</button>
   </div>
 </div>
+<div id="pocket" class="hidden"><b>MeSAR wysyła pozycję</b><div id="pkSt">—</div><div>Ekran musi zostać włączony — przeglądarka nie wysyła pozycji przy wygaszonym ekranie ani z innej aplikacji.<br>Ściemnij ekran, żeby oszczędzać baterię.</div><button id="pkOff">Odblokuj (przytrzymaj 2 s)</button></div>
 <div id="sosOn" class="hidden"><h2>SOS</h2><p>Dowódca dostał alarm z Twoją pozycją.<br>Zostań na miejscu, jeśli możesz.</p><button class="btn sec" id="sosOff" style="max-width:320px">Odwołaj SOS (przytrzymaj 3 s)</button></div>
 
 <script src="leaflet.js"></script>
@@ -113,9 +118,9 @@ textarea{min-height:80px;resize:vertical}
   const views = ['vJoin', 'vWait', 'vMsg', 'field'];
   const show = (v) => views.forEach((x) => $(x).classList.toggle('hidden', x !== v));
   const msg = (t, d) => { $('mTitle').textContent = t; $('mText').textContent = d || ''; show('vMsg'); };
-  const call = async (path, body) => {
+  const call = async (path, body, keepalive) => {
     const h = {}; if (body) h['Content-Type'] = 'application/json'; if (me) h.Authorization = 'Bearer ' + me.token;
-    const r = await fetch(`${API}/${code}${path}`, { method: body ? 'POST' : 'GET', headers: h, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
+    const r = await fetch(`${API}/${code}${path}`, { method: body ? 'POST' : 'GET', headers: h, body: body ? JSON.stringify(body) : undefined, cache: 'no-store', keepalive: !!keepalive });
     const j = await r.json().catch(() => ({})); return { ok: r.ok, status: r.status, ...j };
   };
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -147,25 +152,80 @@ textarea{min-height:80px;resize:vertical}
         if (r.status === 'pending') show('vWait');
         else if (r.status === 'rejected') return msg('Zgłoszenie odrzucone', 'Dowódca nie przyjął zgłoszenia. W razie pytań zadzwoń do dowódcy akcji.');
         else if (r.status === 'revoked') { localStorage.removeItem(KEY); return msg('Dostęp zakończony', 'Dowódca zakończył Twój udział w akcji. Dziękujemy!'); }
-        else { show('field'); drawField(); }
+        else { show('field'); drawField(); if (!sentOk) sendPos(true); }   // pierwsza pozycja od razu po zatwierdzeniu
       }
     } catch { /* bez sieci — spróbuj za chwilę */ }
     pollT = setTimeout(poll, st && st.status === 'approved' ? 15000 : 5000);
   }
 
-  /* ---------- GPS ---------- */
-  let lastSent = 0, wake = null;
-  function startGps() {
-    if (!navigator.geolocation) { $('fGps').textContent = 'Telefon nie udostępnia GPS w przeglądarce.'; return; }
-    navigator.geolocation.watchPosition((p) => {
-      pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: Math.round(p.coords.accuracy) };
-      $('fGps').textContent = `GPS ±${pos.acc} m · nie wygaszaj ekranu, inaczej przeglądarka przestanie wysyłać pozycję`;
-      if (st && st.status === 'approved' && Date.now() - lastSent > 30000) { lastSent = Date.now(); call('/pos', pos).catch(() => {}); }
-      if (map) drawMe(); if (target) guide();
-    }, (e) => { $('fGps').textContent = 'Brak GPS: ' + (e.code === 1 ? 'zezwól przeglądarce na lokalizację' : e.message); }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
-    try { navigator.wakeLock && navigator.wakeLock.request('screen').then((w) => { wake = w; }).catch(() => {}); } catch { /* brak */ }
+  /* ---------- GPS (19.12.2026: zabezpieczenia śledzenia w przeglądarce, Android i iOS) ----------
+   * Przeglądarka (także zainstalowana PWA) daje pozycję tylko, gdy strona jest na ekranie, a ekran włączony. Dlatego:
+   * blokada wygaszania (Wake Lock) ponawiana przy dotyku, co 15 s i po powrocie; pilnowanie GPS (brak pozycji 25 s → nowe śledzenie);
+   * wysyłka co 30 s albo po 25 m ruchu, ponowienie po błędzie sieci; ostatnia pozycja wysyłana w chwili zejścia strony z ekranu;
+   * po powrocie informacja, ile minut pozycja nie szła; tryb kieszeniowy (czarny ekran z blokadą dotyku); ostrzeżenie przed zamknięciem karty. */
+  let lastSent = 0, sentOk = 0, lastFix = 0, lastPos = null, wake = null, watchId = null, hiddenAt = 0, sendFail = 0, gpsErr = '', batt = null;
+  const iOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const visible = () => document.visibilityState === 'visible';
+  const distM = (a, b) => Math.hypot((a.lat - b.lat) * 111320, (a.lon - b.lon) * 111320 * Math.cos(a.lat * Math.PI / 180));
+  const hms = (t) => new Date(t).toLocaleTimeString('pl-PL');
+  async function sendPos(force, keepalive) {
+    if (!pos || !st || st.status !== 'approved') return;
+    const age = Date.now() - lastSent, moved = lastPos ? distM(pos, lastPos) : 1e9;
+    if (!force && !(age > 30000 || (moved > 25 && age > 8000))) return;
+    lastSent = Date.now(); const p = { ...pos };
+    try { const r = await call('/pos', p, keepalive); if (r.ok) { lastPos = p; sendFail = 0; sentOk = Date.now(); } else sendFail++; }
+    catch { sendFail++; lastSent = Date.now() - 22000; }   // bez sieci: następna próba za ok. 8 s
+    gpsLine();
   }
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && navigator.wakeLock) navigator.wakeLock.request('screen').then((w) => { wake = w; }).catch(() => {}); });
+  function gpsLine() {
+    const w = [];
+    if (gpsErr) w.push(gpsErr);
+    else if (!pos) w.push('Szukam GPS…');
+    if (pos && Date.now() - lastFix > 25000) w.push('GPS nie odpowiada — wyjdź na otwartą przestrzeń');
+    if (pos && pos.acc > 100) w.push(iOS ? 'słaba dokładność — Ustawienia → Prywatność → Usługi lokalizacji → przeglądarka → „Dokładna lokalizacja”' : 'słaba dokładność — włącz w telefonie dokładną lokalizację');
+    if (sendFail >= 2) w.push('brak internetu — wyślę pozycję, gdy wróci zasięg');
+    if (!wake) w.push(iOS ? 'ekran może zgasnąć — Ustawienia → Ekran i jasność → Autoblokada → Nigdy' : 'ekran może zgasnąć — dotknij ekranu albo wydłuż wygaszanie w ustawieniach');
+    if (batt != null && batt <= 20) w.push(`bateria ${batt}% — podłącz powerbank`);
+    const ok = pos && !gpsErr ? `GPS ±${pos.acc} m${sentOk ? ' · wysłano ' + hms(sentOk) : ''}` : '';
+    $('fGps').innerHTML = (ok ? esc(ok) : '') + (w.length ? `${ok ? '<br>' : ''}<b style="color:var(--sos)">${esc(w.join(' · '))}</b>` : (ok ? ' · trzymaj tę stronę na ekranie' : ''));
+    const pk = $('pkSt'); if (pk) pk.textContent = (sentOk ? 'ostatnio wysłano ' + hms(sentOk) : 'jeszcze nie wysłano') + (pos ? ` · GPS ±${pos.acc} m` : '') + (w.length ? ' · ' + w[0] : '');
+  }
+  function watch() {
+    if (watchId != null) navigator.geolocation.clearWatch(watchId);
+    watchId = navigator.geolocation.watchPosition((p) => {
+      pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: Math.round(p.coords.accuracy) }; lastFix = Date.now(); gpsErr = '';
+      sendPos(); gpsLine();
+      if (map) drawMe(); if (target) guide();
+    }, (e) => {
+      gpsErr = e.code === 1 ? (iOS ? 'Brak zgody na lokalizację — Ustawienia → Prywatność → Usługi lokalizacji → przeglądarka → „Przy używaniu”, potem odśwież stronę' : 'Brak zgody na lokalizację — dotknij kłódki przy adresie → Uprawnienia → Lokalizacja → Zezwól, potem odśwież stronę') : 'Brak GPS: ' + e.message;
+      gpsLine();
+    }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+  }
+  async function keepAwake() {
+    if (!('wakeLock' in navigator) || wake || !visible()) return;
+    try { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; gpsLine(); }); gpsLine(); } catch { /* oszczędzanie baterii albo brak gestu — ponowimy */ }
+  }
+  let gpsOn = false;
+  function startGps() {
+    if (gpsOn) return; gpsOn = true;
+    if (!navigator.geolocation) { $('fGps').textContent = 'Telefon nie udostępnia GPS w przeglądarce.'; return; }
+    watch(); keepAwake();
+    setInterval(() => { keepAwake(); if (visible() && Date.now() - (lastFix || 0) > 25000) watch(); if (visible()) sendPos(); gpsLine(); }, 15000);   // pilnowanie: blokada ekranu, GPS, wysyłka
+    for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, keepAwake, { passive: true, capture: true });
+    if (navigator.getBattery) navigator.getBattery().then((b) => { const f = () => { batt = Math.round(b.level * 100); }; f(); b.onlevelchange = f; }).catch(() => {});
+    window.addEventListener('online', () => { lastSent = 0; sendPos(); });
+    window.addEventListener('beforeunload', (e) => { if (st && st.status === 'approved') { e.preventDefault(); e.returnValue = ''; } });   // przypadkowe zamknięcie karty
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!gpsOn) return;
+    if (!visible()) { hiddenAt = Date.now(); sendPos(true, true); return; }   // strona schodzi z ekranu: ostatnia pozycja jeszcze idzie (keepalive)
+    keepAwake(); watch(); lastSent = 0;
+    const gap = hiddenAt ? Math.round((Date.now() - hiddenAt) / 60000) : 0; hiddenAt = 0;
+    if (gap >= 1 && st && st.status === 'approved') toast(`Strona była poza ekranem ${gap} min — w tym czasie dowódca nie widział Twojej pozycji`);
+    poll();
+  });
+  $('bPocket').onclick = () => { $('pocket').classList.remove('hidden'); keepAwake(); gpsLine(); };
+  hold($('pkOff'), 2000, () => $('pocket').classList.add('hidden'));
 
   /* ---------- mapa ---------- */
   function drawField() {
