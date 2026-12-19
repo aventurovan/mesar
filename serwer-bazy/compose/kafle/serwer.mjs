@@ -14,8 +14,27 @@ const DIR = path.resolve(process.env.KAFLE_DIR || '/data');
 const PORT = +(process.env.KAFLE_PORT || 9102);
 const API = (process.env.KAFLE_API || 'https://api.mesar.pl').replace(/\/$/, '');
 
-// Worker używa caches.default (pamięć Cloudflare) — tu bez pamięci, dysk jest szybki
-globalThis.caches = { default: { match: async () => undefined, put: async () => {} } };
+/* Worker używa caches.default (pamięć Cloudflare) — tu pamięć w RAM (LRU do ~256 MB): gotowe kafelki BDOT (sklejone z części
+ * województw) i katalogi paczek PMTiles. Bez niej każdy kafelek BDOT był składany od nowa (diagnostyka 19.12.2026: średnio 1,6 s). */
+const MEM_MAX = +(process.env.KAFLE_MEM_MB || 256) * 1024 * 1024;
+const mem = new Map(); let memB = 0;
+const memKey = (r) => (typeof r === 'string' ? r : r.url);
+globalThis.caches = { default: {
+  async match(r) {
+    const k = memKey(r), e = mem.get(k);
+    if (!e) return undefined;
+    mem.delete(k); mem.set(k, e);   // na koniec kolejki (ostatnio użyty)
+    return new Response(e.status === 204 ? null : e.body.slice(), { status: e.status, headers: e.headers });
+  },
+  async put(r, res) {
+    const k = memKey(r), body = new Uint8Array(await res.arrayBuffer());
+    const old = mem.get(k); if (old) { memB -= old.body.byteLength; mem.delete(k); }
+    if (body.byteLength > MEM_MAX / 8) return;
+    const headers = {}; res.headers.forEach((v, n) => { headers[n] = v; });
+    mem.set(k, { body, status: res.status, headers }); memB += body.byteLength;
+    while (memB > MEM_MAX && mem.size) { const [k0, e0] = mem.entries().next().value; mem.delete(k0); memB -= e0.body.byteLength; }
+  },
+} };
 
 /* kosz „R2” na dysku: get(klucz, { range }) → obiekt jak w R2 (body, arrayBuffer, json, text, etag) */
 const fds = new Map();   // otwarte pliki (paczki PMTiles czytane wiele razy)
@@ -72,7 +91,7 @@ async function remote(p, accept) {
  * Przeglądarka z adresu w sieci lokalnej dostaje od OSM 403, serwer z poprawnym User-Agent — nie. */
 const CACHE = path.resolve(process.env.KAFLE_CACHE || '/cache');
 const UA = 'MeSAR-serwer-bazy/1.0 (+https://mesar.pl; kontakt@mesar.pl)';
-const TILE_RE = /^\/tiles\/(orto|topo|mapa)\/(\d{1,2})\/(\d{1,7})\/(\d{1,7})\.(jpg|png)$/;
+const TILE_RE = /^\/tiles\/(orto|topo|mapa|nmt)\/(\d{1,2})\/(\d{1,7})\/(\d{1,7})\.(jpg|png)$/;
 const GUGIK = 'https://mapy.geoportal.gov.pl/wss/service';
 function wmsUrl(base, z, x, y, fmt) {
   const O = 20037508.342789244, size = 2 * O / 2 ** z, minx = -O + x * size, maxy = O - y * size;
@@ -81,6 +100,7 @@ function wmsUrl(base, z, x, y, fmt) {
 const ZRODLA = {
   mapa: (z, x, y) => z <= 19 && `https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
   orto: (z, x, y) => z <= 19 && wmsUrl(`${GUGIK}/PZGIK/ORTO/WMS/StandardResolution`, z, x, y, 'image/jpeg'),
+  nmt: (z, x, y) => z <= 15 && `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`,   // wysokość poza paczkami NMT (np. z ≤ 10): Mapzen Terrarium (AWS), ten sam zapas co w aplikacji
   topo: (z, x, y) => z <= 18 && wmsUrl(`${GUGIK}/img/guest/TOPO/MapServer/WMSServer`, z, x, y, 'image/jpeg'),
 };
 let srcDownUntil = {}, srcErr = {};
@@ -130,7 +150,7 @@ function send(res, status, hd, body, zr, t0, p) {
 
 function stan() {
   const w = {}; for (const [k, v] of Object.entries(warstwy)) w[k] = { ...v, ms: v.n ? Math.round(v.ms / v.n) : 0 };
-  return { ...stats, dir: DIR, cacheDir: CACHE, cacheOk, netDown: Date.now() < netDownUntil, netErr, srcErr, srcDown: Object.fromEntries(Object.entries(srcDownUntil).filter(([, t]) => t > Date.now()).map(([k, t]) => [k, Math.round((t - Date.now()) / 1000)])), warstwy: w, ostatnieBraki };
+  return { ...stats, ram: { kafle: mem.size, mb: Math.round(memB / 1048576) }, dir: DIR, cacheDir: CACHE, cacheOk, netDown: Date.now() < netDownUntil, netErr, srcErr, srcDown: Object.fromEntries(Object.entries(srcDownUntil).filter(([, t]) => t > Date.now()).map(([k, t]) => [k, Math.round((t - Date.now()) / 1000)])), warstwy: w, ostatnieBraki };
 }
 
 async function handle(req, res) {
@@ -189,4 +209,20 @@ async function handle(req, res) {
 http.createServer((req, res) => { handle(req, res).catch((e) => {
   stats.bledy = (stats.bledy || 0) + 1; ostatnieBraki.unshift({ p: req.url, kiedy: new Date().toISOString(), blad: String(e && e.message || e) }); ostatnieBraki.length = Math.min(ostatnieBraki.length, 20);
   if (!res.headersSent) res.writeHead(500, { 'x-mesar-zrodlo': 'blad' }); res.end(String(e && e.message || e)); }); })
-  .listen(PORT, '127.0.0.1', () => console.log(`kafle: ${DIR} → http://127.0.0.1:${PORT} (zapas: ${API})`));
+  .listen(PORT, '127.0.0.1', () => { console.log(`kafle: ${DIR} → http://127.0.0.1:${PORT} (zapas: ${API})`); rozgrzej().catch(() => {}); });
+
+/* po starcie: nagłówki i katalogi wszystkich paczek BDOT do pamięci (pierwszy kafelek po restarcie nie czeka sekund) */
+async function rozgrzej() {
+  if (!has('tiles/bdot/manifest.json')) return;
+  const t0 = Date.now();
+  const M = JSON.parse(await (await bucket.get('tiles/bdot/manifest.json')).text());
+  let n = 0;
+  for (const w of Object.values(M.woj || {})) for (const part of w.parts || []) {
+    if (!part.bounds) continue;
+    const [a, b, c, d] = part.bounds, lon = (a + c) / 2, lat = (b + d) / 2, z = 12;
+    const x = Math.floor((lon + 180) / 360 * 2 ** z), r = lat * Math.PI / 180, y = Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 2 ** z);
+    try { await tilesRoute(new Request(`https://baza/tiles/bdot/${z}/${x}/${y}.pbf`, { headers: { 'accept-encoding': 'gzip' } }), { TILES: bucket }, new URL(`https://baza/tiles/bdot/${z}/${x}/${y}.pbf`), { waitUntil() {} }); n++; } catch { /* dalej */ }
+  }
+  stats.rozgrzane = { czesci: n, ms: Date.now() - t0 };
+  console.log(`kafle: rozgrzane ${n} części BDOT w ${Date.now() - t0} ms`);
+}

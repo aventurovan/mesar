@@ -82,3 +82,5 @@ Skrypty: `tools/drive/rclone-setup.sh` (logowanie rclone), `tools/drive/r2_to_dr
 - Nagłówek odpowiedzi `x-mesar-zrodlo`: `dysk` | `pamiec` | `api` | `zrodlo` | `brak`; `Server-Timing` z czasem.
 - Stan usługi: `GET /tiles/_stan` (za logowaniem) i `http://127.0.0.1:9102/kafle-stan` — liczniki per warstwa, błędy źródeł, ostatnie braki.
 - W aplikacji: **Warstwy → Diagnostyka map** — kafle w tej przeglądarce (skąd, ile ms, błędy) i stan usługi kafli; „Kopiuj do schowka” daje JSON do wklejenia.
+- **Pamięć RAM usługi kafli (19.12.2026):** `caches.default` z kodu Workera jest na serwerze bazy pamięcią LRU w RAM (`KAFLE_MEM_MB`, domyślnie 256 MB) — gotowe kafelki BDOT i katalogi paczek. Po starcie usługa „rozgrzewa” wszystkie części BDOT (`stan.rozgrzane`). Wcześniej każdy kafelek BDOT był składany od nowa (diagnostyka: średnio 1,6 s, do 7 s w przeglądarce).
+- **Wysokość poza paczkami NMT** (np. z ≤ 10, za granicą): serwer bierze Terrarium z AWS (`s3.amazonaws.com/elevation-tiles-prod`) i zapisuje w `/cache/nmt` — potem bez internetu.
