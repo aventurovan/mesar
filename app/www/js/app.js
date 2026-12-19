@@ -1408,6 +1408,7 @@ function forestRings(box) {
   return out;
 }
 /* najbliższy narożnik sektora, potem bok sektora, potem droga / ciek / grzbiet / wydzielenie w promieniu 22 px; inaczej punkt kliknięcia */
+const snapInfo = () => { const c = {}; for (const w of snapWays || []) c[w.kind || 'droga'] = (c[w.kind || 'droga'] || 0) + 1; const t = [['droga', 'dróg'], ['ciek', 'cieków'], ['grzbiet', 'grzbietów'], ['las', 'wydzieleń']].filter(([k]) => c[k]).map(([k, n]) => `${n} ${c[k]}`).join(', '); return t || 'brak linii w tym widoku — przybliż'; };   // co wczytano do przyciągania (diagnostyka)
 let snapLast = '';   // do czego przyciągnął ostatni punkt (napis na przycisku „Przyciąganie”)
 const SNAP_NAME = { rog: 'narożnik sektora', bok: 'bok sektora', droga: 'droga', ciek: 'ciek', grzbiet: 'grzbiet', las: 'wydzielenie' };
 function snapLL(ll) {
@@ -2105,7 +2106,7 @@ function mapToolsInner() {
   const b = (to, t, on = false, key = '') => `<button class="btn small ${on ? 'on' : ''}" data-mt="${to}">${key && keysOn() ? `<kbd>${key}</kbd>` : ''}${t}</button>`;
   return b('sektory:drawBtn', drawPts ? `Rysuję… ${drawPts.length}/${SEC_MAX}` : 'Nowy sektor', !!drawPts, 'N') + (drawPts && drawPts.length ? b('sektory:undoBtn', 'Cofnij punkt') : '')
     + (drawPts ? '' : b('sektory:lineBtn', linePts ? 'Rysuję linię…' : 'Pas wzdłuż linii', !!linePts)) + (linePts && linePts.length ? b('sektory:lineUndo', 'Cofnij punkt') : '')
-    + (drawPts || linePts || areaPts ? `<button class="btn small ${snapOn() ? 'on' : ''}" id="snapBtn" title="Punkt kliknięty do 22 px od narożnika lub boku sektora, drogi, ścieżki, cieku, grzbietu albo granicy wydzielenia trafia dokładnie na nią. Kropkowane linie na mapie pokazują, do czego przyciąga.">Przyciąganie: ${snapOn() ? 'wł.' + (snapLast ? ' · ' + SNAP_NAME[snapLast] : '') : 'wył.'}</button>` : '')
+    + (drawPts || linePts || areaPts ? `<button class="btn small ${snapOn() ? 'on' : ''}" id="snapBtn" title="Punkt kliknięty do 22 px od narożnika lub boku sektora, drogi, ścieżki, cieku, grzbietu albo granicy wydzielenia trafia dokładnie na nią. Kropkowane linie na mapie pokazują, do czego przyciąga.">Przyciąganie: ${snapOn() ? 'wł.' + (snapLast ? ' · ' + SNAP_NAME[snapLast] : '') + (snapBusy ? ' · wczytuję…' : snapWays ? ` · ${snapInfo()}` : '') : 'wył.'}</button>` : '')
     + b('mapa:ptBtn', pointMode ? 'Dotknij mapy…' : 'Punkt', pointMode) + b('znaleziska:tropBtn', tropMode ? 'Dotknij mapy…' : 'Trop', tropMode) + b('cele:celAddBtn', celAdd ? 'Dotknij mapy…' : 'Cel', celAdd)
     + b('mapa:measBtn', 'Pomiar', !!measPts, 'P') + b('mapa:osmBtn', 'Obiekty OSM' + (OS.on && OS.list.length ? ' · ' + OS.list.length : ''), OS.on && OS.list.length > 0)
     + (wyw.lkp ? b('mapa:ringsBtn', 'Kręgi', store.get('ringsOn', true)) : '') + b('mapa:printBtn', 'Drukuj') + (A.action && RP.on ? b('mapa:rpBtn', 'Odtwarzanie', true) : '');

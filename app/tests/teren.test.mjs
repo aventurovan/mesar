@@ -74,4 +74,10 @@ ok(rl.length >= 1 && rl.some((l) => l.length >= 2 && l.every((p) => Math.abs(p.l
 const flat = T.ridges({ ...gr, elev: new Float32Array(Wr * Hr).fill(300) });
 ok(flat.length === 0, 'na płaskim nie ma grzbietów');
 
+// 19.12.2026: sieć pocięta na odcinki 100 m (jak BDOT10k) — cięcia idą po sieci, nie prostą
+const mk = (x, y) => T.pxToLl(px0 + 80 + x / m + 0.5, py0 + 80 + y / m + 0.5), net = [];
+for (let k = 1; k <= 3; k++) for (let y = -200; y < 1200; y += 100) net.push(Object.assign([mk(k * 250 + 30 * Math.sin(y / 200), y), mk(k * 250 + 30 * Math.sin((y + 100) / 200), y + 100)], { kind: 'droga' }));
+const p4 = T.splitArea(g, sq(80, 80, side), net, { people: 6, spacing: 15, target: 150 });
+ok(p4.length >= 2 && p4.every((q) => (q.by || []).includes('droga')), 'cięcia po sieci dróg z krótkich odcinków: ' + p4.map((q) => q.by.join('+')));
+
 console.log(`teren: ${n} sprawdzeń OK`);

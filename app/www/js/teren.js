@@ -399,6 +399,55 @@ export function splitArea(g, area, lines, { people = 6, spacing = 15, target = 6
   /* cięcia wzdłuż linii (19.12.2026): kawałek linii między dwoma kolejnymi przecięciami z brzegiem (cała droga, ciek albo grzbiet
    * w środku obszaru) — cięcie idzie po linii (do 3 punktów załamania), nie prostą między jej końcami */
   const BONUS = { ciek: 0.3, grzbiet: 0.3, droga: 0.25 };   // granica w terenie wygrywa z prostą, jeśli dzieli co najmniej 20/80 (dalsze cięcia wyrównują czas)
+  const simp3 = (a, inner, b) => { for (let tl = 15; inner.length > 3 && tl < 400; tl *= 1.6) inner = dp([a, ...inner, b], tl).slice(1, -1); return inner.length > 3 ? inner.filter((_, i, q) => i % Math.ceil(q.length / 3) === 0).slice(0, 3) : inner; };
+  /* sieć linii jako graf (19.12.2026): drogi i cieki z BDOT10k są pocięte na krótkie odcinki między skrzyżowaniami — żaden pojedynczy
+   * odcinek nie przecina obszaru, więc cięcie szuka DROGI PO SIECI od brzegu do brzegu, w pasie wokół prostej dzielącej czas na pół */
+  let G = null;
+  const graph = () => {
+    if (G) return G;
+    const xs = ring0.map((p) => p[0]), ys = ring0.map((p) => p[1]), x0 = Math.min(...xs) - 80, x1 = Math.max(...xs) + 80, y0 = Math.min(...ys) - 80, y1 = Math.max(...ys) + 80;
+    const id = new Map(), X = [], Y = [], adj = [];
+    const node = (p) => { const k = Math.round(p[0] / 3) + ',' + Math.round(p[1] / 3); let n = id.get(k); if (n === undefined) { n = X.length; id.set(k, n); X.push(p[0]); Y.push(p[1]); adj.push([]); } return n; };
+    for (const l of L) {
+      if (!l.some((p) => p[0] >= x0 && p[0] <= x1 && p[1] >= y0 && p[1] <= y1)) continue;
+      let a = node(l[0]);
+      for (let i = 1; i < l.length; i++) { const b = node(l[i]); if (a !== b) { const d = Math.hypot(X[a] - X[b], Y[a] - Y[b]); adj[a].push([b, d, l.kind || 'droga']); adj[b].push([a, d, l.kind || 'droga']); } a = b; }
+    }
+    return (G = { X, Y, adj });
+  };
+  const netCuts = (ring) => {
+    const { X, Y, adj } = graph(), n = X.length, out = []; if (n < 2) return out;
+    const rx = ring.map((p) => p[0]), ry = ring.map((p) => p[1]), bx0 = Math.min(...rx), bx1 = Math.max(...rx), by0 = Math.min(...ry), by1 = Math.max(...ry);
+    const ins = new Uint8Array(n); for (let i = 0; i < n; i++) if (X[i] >= bx0 && X[i] <= bx1 && Y[i] >= by0 && Y[i] <= by1 && inRing([X[i], Y[i]], ring)) ins[i] = 1;
+    const hits = [];   // miejsca, gdzie sieć wychodzi poza kawałek: { p, e (krawędź brzegu), node (węzeł w środku) }
+    for (let a = 0; a < n; a++) { if (!ins[a]) continue; for (const [b] of adj[a]) { if (ins[b]) continue; for (let e = 0; e < ring.length; e++) { const x = segX([X[a], Y[a]], [X[b], Y[b]], ring[e], ring[(e + 1) % ring.length]); if (x) { hits.push({ p: [x[0], x[1]], e, node: a }); break; } } } }
+    if (hits.length < 2) return out;
+    for (const [A, B] of axisCuts(ring)) {
+      const len = Math.hypot(B[0] - A[0], B[1] - A[1]), ux = (B[0] - A[0]) / len, uy = (B[1] - A[1]) / len;
+      const sgn = (x, y) => (x - A[0]) * uy - (y - A[1]) * ux, off = (x, y) => Math.abs(sgn(x, y)), along = (x, y) => (x - A[0]) * ux + (y - A[1]) * uy;
+      const so = ring.map((p) => sgn(p[0], p[1])), sa = ring.map((p) => along(p[0], p[1])), c = Math.max(60, 0.2 * (Math.max(...so) - Math.min(...so))), mid = (Math.min(...sa) + Math.max(...sa)) / 2;
+      const near = hits.filter((h) => off(h.p[0], h.p[1]) < c), S = near.filter((h) => along(h.p[0], h.p[1]) < mid), E = new Map();
+      for (const h of near) if (along(h.p[0], h.p[1]) >= mid && !E.has(h.node)) E.set(h.node, h);
+      if (!S.length || !E.size) continue;
+      const dist = new Map(), prev = new Map(), first = new Map(), heap = [];
+      const push = (k, d) => { heap.push([d, k]); let i = heap.length - 1; while (i) { const q = (i - 1) >> 1; if (heap[q][0] <= heap[i][0]) break; [heap[q], heap[i]] = [heap[i], heap[q]]; i = q; } };
+      const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+      for (const h of S) { const d = Math.hypot(h.p[0] - X[h.node], h.p[1] - Y[h.node]) + off(h.p[0], h.p[1]); if (!dist.has(h.node) || d < dist.get(h.node)) { dist.set(h.node, d); first.set(h.node, h); prev.set(h.node, -1); push(h.node, d); } }
+      let end = -1;
+      while (heap.length) {
+        const [d, u] = pop(); if (d > dist.get(u)) continue;
+        if (E.has(u) && !first.has(u)) { end = u; break; }
+        for (const [v, w] of adj[u]) { if (!ins[v]) continue; const o = off(X[v], Y[v]); if (o > c) continue; const nd = d + w * (1 + (2 * o) / c); if (!dist.has(v) || nd < dist.get(v)) { dist.set(v, nd); prev.set(v, u); push(v, nd); } }
+      }
+      if (end < 0) continue;
+      const nodes = []; let u = end; while (u !== -1) { nodes.push(u); u = prev.get(u); } nodes.reverse();
+      const hS = first.get(nodes[0]), hE = E.get(end); if (!hS || hS.e === hE.e) continue;
+      const kinds = {}; for (let i = 0; i + 1 < nodes.length; i++) { const ed = adj[nodes[i]].find((x) => x[0] === nodes[i + 1]); if (ed) kinds[ed[2]] = (kinds[ed[2]] || 0) + ed[1]; }
+      const kind = Object.entries(kinds).sort((a, b) => b[1] - a[1])[0]?.[0] || 'droga';
+      out.push({ path: [hS.p, ...simp3(hS.p, nodes.map((k) => [X[k], Y[k]]), hE.p), hE.p], ea: hS.e, eb: hE.e, kind });
+    }
+    return out;
+  };
   const lineCuts = (ring) => {
     const out = [];
     for (const l of L) {
@@ -411,8 +460,7 @@ export function splitArea(g, area, lines, { people = 6, spacing = 15, target = 6
         if (!inRing([m0[0] + (mp[0] - m0[0]) * mt, m0[1] + (mp[1] - m0[1]) * mt], ring)) continue;
         let inner = l.slice(Math.floor(A.t) + 1, Math.floor(B.t) + 1).filter((p) => inRing(p, ring));
         if (Math.hypot(B.p[0] - A.p[0], B.p[1] - A.p[1]) < 30 && inner.length < 2) continue;
-        for (let tl = 15; inner.length > 3 && tl < 400; tl *= 1.6) inner = dp([A.p, ...inner, B.p], tl).slice(1, -1);
-        if (inner.length > 3) inner = inner.filter((_, i, a) => i % Math.ceil(a.length / 3) === 0).slice(0, 3);
+        inner = simp3(A.p, inner, B.p);
         const len = [A.p, ...inner, B.p].reduce((a2, p, i, arr) => a2 + (i ? Math.hypot(p[0] - arr[i - 1][0], p[1] - arr[i - 1][1]) : 0), 0);
         out.push({ path: [A.p, ...inner, B.p], ea: A.e, eb: B.e, kind: l.kind || 'droga', len });
       }
@@ -435,10 +483,11 @@ export function splitArea(g, area, lines, { people = 6, spacing = 15, target = 6
   // zawsze dzielimy kawałek o najdłuższym czasie — przy limicie „max” sektory wychodzą wyrównane, a nie kilka małych i jeden ogromny
   const best = (ring) => {
     let out = null;
-    const cands = [...lineCuts(ring).map((c) => [c, c.kind]), ...axisCuts(ring).map(([A, B, kind]) => [[A, B], kind])];
+    const cands = [...lineCuts(ring).map((c) => [c, c.kind]), ...netCuts(ring).map((c) => [c, c.kind]), ...axisCuts(ring).map(([A, B, kind]) => [[A, B], kind])];
     for (const [c, kind] of cands) {
       const [r1, r2] = c.path ? splitBy(ring, c) : [clipHalf(ring, c[0], c[1], 1), clipHalf(ring, c[0], c[1], -1)];
       if (r1.length < 3 || r2.length < 3 || areaXY(r1) < 5000 || areaXY(r2) < 5000) continue;
+      if (c.path && Math.abs(areaXY(r1) + areaXY(r2) - areaXY(ring)) > 0.03 * areaXY(ring)) continue;   // linia wyszła poza kawałek albo się przecina — odrzucamy
       const t1 = est(r1), t2 = est(r2); if (!t1 || !t2) continue;
       const bal = Math.min(t1.min, t2.min) / Math.max(1, t1.min + t2.min);   // 0,5 = równo
       const score = bal + (BONUS[kind] || 0);                                  // granica naturalna (ciek, grzbiet) albo droga wygrywa, jeśli dzieli w miarę równo
