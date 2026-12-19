@@ -218,12 +218,21 @@ export const PRESETS = {
   tur: { name: 'Turystyczna', dark: 'TURD', light: 'TUR' },
   kontrast: { name: 'Kontrast / druk', dark: 'C', light: 'C' },
 };
-export const DEFAULT_OPTS = { preset: 'mesar', roads: 45, minorZoom: 14, lineW: 1, shade: 55, forest: 75, sciezki: true, chodniki: false, lesne: true, budynki: true, bud3d: true, bagna: true, punkty: true, wydzielenia: true, mniejNazw: true, nazwyUlic: true, bldg: '', bldg3d: '', bld3dOp: 0, pitch3d: 60 };   // bld3dOp: przezroczystość budynków 3D w %, pitch3d: maks. nachylenie kamery 3D
+export const DEFAULT_OPTS = { preset: 'mesar', roads: 45, minorZoom: 14, lineW: 1, shade: 0, forest: 75, sciezki: true, chodniki: false, lesne: true, budynki: true, bud3d: true, bagna: true, punkty: true, wydzielenia: true, mniejNazw: true, nazwyUlic: true, bldg: '', bldg3d: '', bld3dOp: 0, pitch3d: 60 };   // bld3dOp: przezroczystość budynków 3D w %, pitch3d: maks. nachylenie kamery 3D
 /* kolory budynków do wyboru (2D i 3D osobno); '' = kolor stylu */
 export const BLDG_COLORS = [['', 'Styl'], ['#9aa0a6', 'Szary'], ['#5b6068', 'Grafit'], ['#d9c9b0', 'Beż'], ['#c8735a', 'Cegła'], ['#e9e6df', 'Biały'], ['#7d6aa8', 'Fiolet'], ['#3d7fbf', 'Niebieski']];
 export const BLDG3D_DEFAULT = '#b9b2a8';
 const ST_KEY = 'mesar.bdotSt';
 const themeNow = () => (typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dzien' ? 'dzien' : 'noc');
+/* 19.12.2026: cieniowanie terenu na mapie wektorowej domyślnie wyłączone (przycinało mapę) — zapisane stare domyślne 55% też na 0;
+ * kto chce, włączy suwakiem „Cieniowanie terenu” w stylu mapy */
+try {
+  if (typeof localStorage !== 'undefined' && !localStorage.getItem(ST_KEY + '.shade0')) {
+    const all = JSON.parse(localStorage.getItem(ST_KEY) || '{}') || {};
+    for (const t of Object.keys(all)) if (all[t] && all[t].shade === 55) all[t].shade = 0;
+    localStorage.setItem(ST_KEY, JSON.stringify(all)); localStorage.setItem(ST_KEY + '.shade0', '1');
+  }
+} catch { /* brak pamięci */ }
 export function styleOpts(t = themeNow()) {
   let all = {}; try { all = JSON.parse(localStorage.getItem(ST_KEY) || '{}') || {}; } catch { /* brak */ }
   return { ...DEFAULT_OPTS, roads: t === 'dzien' ? 85 : 50, ...(all[t] || {}) };   // jasność dróg: w dzień pełne kolory, w nocy przygaszone
@@ -255,12 +264,12 @@ const mix = (a, b, f) => '#' + hex(a).map((x, i) => Math.round(x + (hex(b)[i] - 
 function applyOpts(st, c, o) {
   const f = Math.max(0, Math.min(1, (o.forest ?? 60) / 100));
   const st2 = hierRoads(st, c, o);
-  const off = new Set([...(o.budynki === false ? ['budynki', 'budynki-obrys'] : []), ...(o.bagna === false ? ['bagna'] : []), ...(o.punkty === false ? ['punkty', 'punkty-opis'] : []), ...(o.wydzielenia === false ? ['lasy-mlodnik', 'lasy-granice', 'lasy-opis'] : [])]);
+  const off = new Set([...(!(o.shade > 0) ? ['cieniowanie'] : []), ...(o.budynki === false ? ['budynki', 'budynki-obrys'] : []), ...(o.bagna === false ? ['bagna'] : []), ...(o.punkty === false ? ['punkty', 'punkty-opis'] : []), ...(o.wydzielenia === false ? ['lasy-mlodnik', 'lasy-granice', 'lasy-opis'] : [])]);
   st2.layers = st2.layers.filter((l) => !off.has(l.id)).map((l) => {
     if (o.bldg && l.id === 'budynki') return { ...l, paint: { ...l.paint, 'fill-color': o.bldg } };
     if (o.bldg && l.id === 'budynki-obrys') return { ...l, paint: { ...l.paint, 'line-color': mix(o.bldg, '#000000', 0.25) } };
     if (l.id === 'las') return { ...l, paint: { ...l.paint, 'fill-color': ['case', YOUNG, mix(c.bg, c.young, f), mix(c.bg, c.forest, f)] } };
-    if (l.id === 'cieniowanie') return { ...l, paint: { ...l.paint, 'hillshade-exaggeration': +(((o.shade ?? 55) / 100) * 0.9).toFixed(2) } };
+    if (l.id === 'cieniowanie') return { ...l, paint: { ...l.paint, 'hillshade-exaggeration': +(((o.shade ?? 0) / 100) * 0.9).toFixed(2) } };
     return l;
   });
   return st2;
