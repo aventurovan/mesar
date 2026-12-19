@@ -3168,8 +3168,27 @@ function guestAssignSheet(gid) {
   box.querySelector('[data-x]').onclick = () => el.remove();
   box.querySelector('#gaSave').onclick = () => act(async () => { await guestDecide(gid, guestFields(box.querySelector('#gaTeam').value, box.querySelector('#gaSec').value, box.querySelector('#gaTask').value)); el.remove(); render(true); });
 }
+/* sektor zespołu o tej nazwie (19.12.2026): gość dodany do zespołu dostaje sektor zespołu, jeśli dowódca nie wybrał mu innego */
+const teamSectorByName = (name) => { const t = name ? teamList().find((x) => x.name === name) : null; return t ? [...A.sectors.values()].find((x) => x.team === t.no && x.points && x.points.length > 2) || null : null; };
+/* goście idą za zespołem: gdy zespół dostanie albo zmieni sektor, zatwierdzeni goście z tego zespołu dostają go na telefon */
+let gSyncT = 0, gSyncBusy = false; const gSyncSent = new Map();
+function guestSectorSync() {
+  if (!me.isCmd || !GS.act) return;
+  clearTimeout(gSyncT); gSyncT = setTimeout(async () => {
+    if (gSyncBusy) return; gSyncBusy = true;
+    try {
+      for (const g of GS.list.filter((x) => x.status === 'approved' && x.team)) {
+        const x = teamSectorByName(g.team); if (!x) continue;
+        const want = { name: secName(x.no), points: x.points };
+        if (g.sector && g.sector.name === want.name && JSON.stringify(g.sector.points) === JSON.stringify(want.points)) continue;
+        const sig = g.team + '|' + want.name + '|' + JSON.stringify(want.points); if (gSyncSent.get(g.gid) === sig) continue;   // serwer może zaokrąglić punkty — to samo wysyłamy raz
+        gSyncSent.set(g.gid, sig); await guestDecide(g.gid, { ok: true, team: g.team, sector: want }).catch(() => { gSyncSent.delete(g.gid); });
+      }
+    } finally { gSyncBusy = false; }
+  }, 1500);
+}
 function guestFields(team, secNo, task) {
-  const x = secNo ? A.sectors.get(+secNo) : null;
+  const x = secNo ? A.sectors.get(+secNo) : teamSectorByName(team);
   return { ok: true, team: team || '', sector: x ? { name: secName(x.no), points: x.points } : null, task: task ?? undefined };
 }
 async function approveTo(id, teamV, secV) {
@@ -6832,7 +6851,8 @@ sar.on('debrief', (d) => {
 const typing = () => { const a = document.activeElement; return !!a && ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName) && app.contains(a); };
 /* ustawienia: przebuduj stronę, bo zmieniło się coś, co na niej widać (radio, internet, przekaźnik, SARIA) — ale nie w trakcie pisania */
 const setForce = () => (me.isCmd ? dtab : screen) === 'ustawienia' && !typing();
-guests.on('change', () => { if (me.isCmd && ['zespoly', 'mapa'].includes(dtab)) render(dtab === 'zespoly' && !typing()); });
+sar.on('change', guestSectorSync);
+guests.on('change', () => { guestSectorSync(); if (me.isCmd && ['zespoly', 'mapa'].includes(dtab)) render(dtab === 'zespoly' && !typing()); });
 guests.on('pending', (gid) => { if (me.isCmd) { toast(`Zgłoszenie gościa: ${guestName(gid)} — zatwierdź w Zespołach`, 6000); beep(1); } });
 guests.on('event', (e) => { if (me.isCmd) toast(`Gość ${guestName(e.gid)}: ${e.kind === 'znalezisko' ? 'ZNALEZISKO ' : ''}${e.text || ''}`, 6000); });
 if (me.isCmd && guestsOn()) guestPoll();
