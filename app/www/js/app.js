@@ -572,11 +572,13 @@ function ensureMap(el) {
 }
 /* ---------- wybór warstw: szybki przełącznik podkładu i zestawy na mapie, pełna lista w panelu z boku (telefon: arkusz od dołu) ---------- */
 const PRINT_LIGHT = { className: 'baselight', dark: false };
-const BASE_SHORT = { bdot: 'Mapa', bdotd: 'Mapa', osmm: 'Miasto', topom: 'Topo', osm: 'OSM', topo: 'Topo GUGiK', orto: 'Lotnicza', ortohr: 'Lotnicza HR', otm: 'Turyst.', mapycz: 'Turyst.', mapyzima: 'Zima', esri: 'Lotnicza', esritopo: 'Esri Topo', cyclosm: 'CyclOSM', hot: 'HOT', none: 'Brak' };
+const BASE_SHORT = { ortom: 'Lotnicza', bdot: 'Mapa', bdotd: 'Mapa', osmm: 'Miasto', topom: 'Topo', osm: 'OSM', topo: 'Topo GUGiK', orto: 'Lotnicza', ortohr: 'Lotnicza HR', otm: 'Turyst.', mapycz: 'Turyst.', mapyzima: 'Zima', esri: 'Lotnicza', esritopo: 'Esri Topo', cyclosm: 'CyclOSM', hot: 'HOT', none: 'Brak' };
 /* 9.12.2026 (makieta docs/makiety/mapy/A): 6 podstawowych podkładów z podglądem; reszta w „Inne źródła” */
 const MAIN_BASES = [   // 9.12.2026: 4 podkłady z podglądem (Turystyczna i Bez podkładu przeniesione do „Inne źródła”); w opisie źródło
   { id: 'mesar', name: 'Mapa wektorowa', sub: 'z BDOT10k GUGiK · noc i dzień', keys: ['bdot', 'bdotd'], thumb: 'bdot' },
-  { id: 'zdj', name: 'Lotnicza', sub: 'zdjęcia Esri / GUGiK', keys: ['esri', 'orto', 'ortohr'], thumb: 'photo', src: [['esri', 'Esri'], ['orto', 'GUGiK'], ['ortohr', 'GUGiK HR']] },
+  BAZA   // 19.12.2026: serwer bazy — najpierw ortofotomapa z jego dysku (bez internetu)
+    ? { id: 'zdj', name: 'Lotnicza', sub: 'ortofotomapa z serwera bazy · Esri / GUGiK', keys: ['ortom', 'esri', 'orto', 'ortohr'], thumb: 'photo', src: [['ortom', 'Serwer bazy'], ['esri', 'Esri'], ['orto', 'GUGiK'], ['ortohr', 'GUGiK HR']] }
+    : { id: 'zdj', name: 'Lotnicza', sub: 'zdjęcia Esri / GUGiK', keys: ['esri', 'orto', 'ortohr'], thumb: 'photo', src: [['esri', 'Esri'], ['orto', 'GUGiK'], ['ortohr', 'GUGiK HR']] },
   { id: 'miasto', name: 'Miasto', sub: 'z OpenStreetMap · ulice, numery', keys: ['osmm', 'osmmL', 'osmmD'], thumb: 'osm' },
   { id: 'topo', name: 'Topograficzna', sub: 'z GUGiK · poziomice', keys: ['topom'], thumb: 'topo' },
 ];
@@ -598,8 +600,8 @@ const LYIC = { tree: '<path d="M12 3 6 12h4l-4 6h12l-4-6h4z"/><path d="M12 18v3"
   moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>', sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>', road: '<path d="M8 3 4 21M16 3l4 18M12 5v2M12 11v2M12 17v2"/>', cloud: '<path d="M7 18a5 5 0 0 1 0-10 6 6 0 0 1 11 2 4 4 0 0 1 0 8z"/>', star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>' };
 const lyi = (k, sz = 16) => `<svg class="lyi" viewBox="0 0 24 24" width="${sz}" height="${sz}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${LYIC[k] || ''}</svg>`;
 const GRP_IC = { Teren: 'mount', Las: 'tree', 'Drogi, adresy, szlaki': 'road', 'Woda i ogień': 'drop', 'Dron i lotnictwo': 'drone', 'Pogoda i łączność': 'cloud' };
-const FAV0 = ['bdot', 'esri', 'osmm'];   // Mapa, Lotnicza, Miasto
-const favBases = () => { const f = (mapCfg().fav || FAV0).filter((k) => BASES[k]); return f.length ? f.slice(0, 3) : FAV0; };
+const FAV0 = ['bdot', BAZA ? 'ortom' : 'esri', 'osmm'];   // Mapa, Lotnicza (serwer bazy: z jego dysku), Miasto
+const favBases = () => { const f = (mapCfg().fav || FAV0).filter((k) => BASES[k] && !(BAZA && BASES[k].hidden && !mainOf(k))); return f.length ? f.slice(0, 3) : FAV0; };
 /* zestawy: podkład + nakładki pod typ działań; własne zestawy dowódcy w store 'mapPresets' */
 const MAP_PRESETS = [   // 9.12.2026: 6 zestawów „do czego” (makieta A), na naszych mapach offline tam, gdzie się da
   { id: 'las', ic: 'tree', name: 'Las', base: 'bdot', over: ['hike'], sub: 'Mapa wektorowa (BDOT) z granicami wydzieleń i młodnikami · szlaki' },

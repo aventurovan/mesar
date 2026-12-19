@@ -45,6 +45,15 @@ export const BASES = {
   bdotd: { name: 'Mapa wektorowa BDOT (dzień)', kind: 'maplibre', variant: 'A', max: 20, offline: true, dark: false, light: true, attr: 'BDOT10k © GUGiK, wysokość © Mapzen' },
   none: { name: 'Bez podkładu', kind: 'none' },
 };
+/* 19.12.2026: serwer bazy — kafle tile.openstreetmap.org / openstreetmap.fr odpowiadają 403 „Access blocked” (aplikacja z adresu w sieci lokalnej),
+ * a w wozie i tak nie ma internetu: te podkłady chowamy, a mapy z serwera nie sięgają po nie zastępczo (brakujące kafle serwer bazy bierze sam z api.<domena>) */
+export const BAZA_BEZ = ['osm', 'hot', 'cyclosm'];
+if (BAZA) {
+  for (const k of BAZA_BEZ) BASES[k].hidden = true;
+  for (const d of Object.values(BASES)) if (BAZA_BEZ.includes(d.fallback)) delete d.fallback;
+}
+/* domyślny podkład: w wersji z serwera bazy mapa z jego dysku */
+export const BASE_DEF = BAZA ? 'osmm' : 'osm';
 const wms3 = (url, layers, extra = {}) => ({ kind: 'wms', url, opts: { layers, format: 'image/png', transparent: true, version: '1.1.1', crs: L.CRS.EPSG3857, ...extra } });
 const GEXT = 'https://mapy.geoportal.gov.pl/wss/ext', PLK = 'https://mapa.plk-sa.pl/geoserver/wektory/ows', PANSA = 'https://maps-mp.uav.pansa.pl/utm/wms';
 /* grp = sekcja w arkuszu warstw; cmd = tylko dla dowódcy (ratownik ma krótką listę) */
@@ -105,8 +114,8 @@ export async function bdotCovers(lat, lon) {
   return Object.values(m.woj).some((w) => (w.parts || []).some(({ bounds: b }) => b && lon >= b[0] && lat >= b[1] && lon <= b[2] && lat <= b[3]));
 }
 /* ortofotomapa MeSAR (ortom) usunięta z serwera 4.12.2026 — zapisane ustawienia przenosimy na ortofotomapę Geoportalu */
-const OLD_BASE = { ortom: 'orto', bdotn: 'bdot', bdotc: 'bdot' };   // bdotn/bdotc: od 12.2026 ciemny wariant wektorowy; jasny = bdotd
-export const mapCfg = () => { const c = store.get('mapcfg', { base: 'osm', over: [] }); if (OLD_BASE[c.base]) c.base = OLD_BASE[c.base]; if (c.fav) c.fav = c.fav.map((k) => OLD_BASE[k] || k); if (c.over) c.over = c.over.filter((k) => OVERLAYS[k] || String(k).startsWith('user:')); return c; };   // usunięte nakładki (np. „Repeatery SF6”, 9.12.2026) znikają z zapisanych ustawień
+const OLD_BASE = { ...(BAZA ? Object.fromEntries(BAZA_BEZ.map((k) => [k, BASE_DEF])) : { ortom: 'orto' }), bdotn: 'bdot', bdotc: 'bdot' };   // serwer bazy: ortom zostaje, podkłady OSM online → mapa z serwera   // bdotn/bdotc: od 12.2026 ciemny wariant wektorowy; jasny = bdotd
+export const mapCfg = () => { const c = store.get('mapcfg', { base: BASE_DEF, over: [] }); if (OLD_BASE[c.base]) c.base = OLD_BASE[c.base]; if (c.fav) c.fav = c.fav.map((k) => OLD_BASE[k] || k); if (c.over) c.over = c.over.filter((k) => OVERLAYS[k] || String(k).startsWith('user:')); return c; };   // usunięte nakładki (np. „Repeatery SF6”, 9.12.2026) znikają z zapisanych ustawień
 /* podkład pamiętany osobno dla motywu dziennego i nocnego (od 5.12.2026): wybór w dzień nie przechodzi na noc */
 const themeKey = () => (typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dzien' ? 'dzien' : 'noc');
 export const setMapCfg = (c) => {
@@ -117,7 +126,7 @@ export const setMapCfg = (c) => {
 /** po zmianie motywu: podkład zapamiętany dla nowego motywu; w nocy bez zapamiętanego — jasny BDOT zamienia się na ciemny */
 export function baseForTheme(t, cur) {
   const want = store.get('baseBy', {})[t];
-  if (want && BASES[want]) return want;
+  if (want && BASES[want]) return OLD_BASE[want] || want;
   if (t === 'noc' && BASES[cur] && BASES[cur].light) return 'bdot';
   return cur;
 }
