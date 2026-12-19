@@ -3067,6 +3067,12 @@ function guestsCard() {
   return `<div class="card" style="grid-column:1/3"><div class="row between" style="flex-wrap:wrap"><div class="sec">Goście · kod ${esc(GS.act.code)}${pend.length ? ` · <span class="bad">${pend.length} czeka</span>` : ''} · zatwierdzonych ${ok.length}</div>
       <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn small acc" id="gQr">Pokaż QR</button><button class="btn small" id="gPrint">Drukuj</button><button class="btn small" id="gShare">Wyślij link</button><button class="btn small" id="gClose">Zakończ dostęp gości</button></div></div>
     ${GS.err ? `<div class="t13 warn">${esc(GS.err)}</div>` : ''}
+    ${pend.length ? '<div class="t12 muted">Czekający: wybierz zespół (i sektor) przy osobie i kliknij „Zatwierdź”. Zespół i sektor zmienisz potem przyciskiem „Zmień” w tabeli.</div>' : ''}
+    ${pend.length >= 2 ? `<div class="row" style="flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--bord);padding-top:8px">
+        <span class="t13 grow"><b>Wszyscy czekający (${pend.length})</b> — do jednego zespołu</span>
+        <select id="gAllTm" style="max-width:170px"><option value="">— zespół —</option>${teams.map((t) => `<option>${esc(t.name)}</option>`).join('')}<option value="__">+ wpisz nazwę</option></select>
+        <select id="gAllSec" style="max-width:150px"><option value="">— sektor —</option>${secs.map((x) => `<option value="${x.no}">${secName(x.no)}</option>`).join('')}</select>
+        <button class="btn acc small" id="gAllOk">Zatwierdź wszystkich</button></div>` : ''}
     ${pend.map((g) => `<div class="row" style="flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--bord);padding-top:8px">
         <span class="t13 grow"><b>${esc(g.name)}</b> · ${esc(g.unit || '—')} · ${tel(g.phone)}</span>
         <select data-gtm="${g.gid}" style="max-width:170px"><option value="">— zespół —</option>${teams.map((t) => `<option>${esc(t.name)}</option>`).join('')}<option value="__">+ wpisz nazwę</option></select>
@@ -6574,6 +6580,14 @@ function bind() {
     if (team === '__') { team = await askPrompt('Nazwa zespołu gościa', '') || ''; }
     await guestDecide(gid, guestFields(team, (app.querySelector(`[data-gsec="${gid}"]`) || {}).value, undefined)); toast(`Zatwierdzono gościa ${guestName(gid)}`, 2000); render(true);
   })));
+  if ($('gAllOk')) $('gAllOk').onclick = () => act(async () => {   // 19.12.2026: zatwierdzanie hurtem — np. 10 policjantów naraz do jednego zespołu
+    const pend = GS.list.filter((g) => g.status === 'pending'); if (!pend.length) return;
+    let team = $('gAllTm').value || ''; const sec = $('gAllSec').value;
+    if (team === '__') team = await askPrompt('Nazwa zespołu gości', '') || '';
+    if (!await askConfirm(`Zatwierdzić ${pend.length} czekających${team ? ' do zespołu „' + team + '”' : ' (bez zespołu)'}?`, { sub: pend.map((g) => `${g.name} · ${g.unit || '—'}`).join('\n') })) return;
+    let n = 0, bad = 0; for (const g of pend) { try { await guestDecide(g.gid, guestFields(team, sec, undefined)); n++; } catch { bad++; } }
+    toast(`Zatwierdzono ${n} gości${team ? ' → ' + team : ''}${bad ? ` · nie udało się: ${bad}` : ''}`, 4000); render(true);
+  });
   app.querySelectorAll('[data-gno]').forEach((b) => (b.onclick = () => act(async () => { await guestDecide(+b.dataset.gno, { ok: false }); render(true); })));
   app.querySelectorAll('[data-grev]').forEach((b) => (b.onclick = async () => { if (await askConfirm(`Odebrać dostęp ${guestName(+b.dataset.grev)}?`)) act(async () => { await guestDecide(+b.dataset.grev, { ok: false }); render(true); }); }));
   app.querySelectorAll('[data-gedit]').forEach((b) => (b.onclick = () => guestAssignSheet(+b.dataset.gedit)));
