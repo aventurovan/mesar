@@ -54,7 +54,7 @@ with sync_playwright() as p:
     if REAL:
         import base64
         c.evaluate("document.querySelector('.rail')?.scrollIntoView()")
-        print('LISTA', [l for l in side.split('\n') if 'granice' in l])
+        print('LISTA', [l.split('granice: ')[1] for l in side.split('\n') if 'granice: ' in l]); print('ZRODLO', c.evaluate("document.body.innerText.match(/grzbiety: \\d+/)?.[0] || 'brak napisu o grzbietach'"))
         print('ZRZUT-START sektory-real.jpg'); print(base64.b64encode(c.screenshot(type='jpeg', quality=80)).decode()); print('ZRZUT-KONIEC')
     print('GRANICE OK', errs[:3]); assert not errs, errs
     b.close()

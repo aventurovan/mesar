@@ -398,7 +398,7 @@ export function splitArea(g, area, lines, { people = 6, spacing = 15, target = 6
   const est = (ring) => sweepTime(g, ring.map(P.back), people, spacing);
   /* cięcia wzdłuż linii (19.12.2026): kawałek linii między dwoma kolejnymi przecięciami z brzegiem (cała droga, ciek albo grzbiet
    * w środku obszaru) — cięcie idzie po linii (do 3 punktów załamania), nie prostą między jej końcami */
-  const BONUS = { ciek: 0.3, grzbiet: 0.3, droga: 0.25 };   // granica w terenie wygrywa z prostą, jeśli dzieli co najmniej 20/80 (dalsze cięcia wyrównują czas)
+  const BONUS = { ciek: 0.15, grzbiet: 0.15, droga: 0.12 }, KCOST = { ciek: 0.6, grzbiet: 0.6, droga: 1, lacznik: 2.5 };   // 19.12.2026 (decyzja: równy czas pracy ważniejszy): granica w terenie wygrywa z prostą tylko przy podobnie równym podziale; w sieci ciek i grzbiet tańsze od drogi
   const simp3 = (a, inner, b) => { for (let tl = 15; inner.length > 3 && tl < 400; tl *= 1.6) inner = dp([a, ...inner, b], tl).slice(1, -1); return inner.length > 3 ? inner.filter((_, i, q) => i % Math.ceil(q.length / 3) === 0).slice(0, 3) : inner; };
   /* sieć linii jako graf (19.12.2026): drogi i cieki z BDOT10k są pocięte na krótkie odcinki między skrzyżowaniami — żaden pojedynczy
    * odcinek nie przecina obszaru, więc cięcie szuka DROGI PO SIECI od brzegu do brzegu, w pasie wokół prostej dzielącej czas na pół */
@@ -408,10 +408,26 @@ export function splitArea(g, area, lines, { people = 6, spacing = 15, target = 6
     const xs = ring0.map((p) => p[0]), ys = ring0.map((p) => p[1]), x0 = Math.min(...xs) - 80, x1 = Math.max(...xs) + 80, y0 = Math.min(...ys) - 80, y1 = Math.max(...ys) + 80;
     const id = new Map(), X = [], Y = [], adj = [];
     const node = (p) => { const k = Math.round(p[0] / 3) + ',' + Math.round(p[1] / 3); let n = id.get(k); if (n === undefined) { n = X.length; id.set(k, n); X.push(p[0]); Y.push(p[1]); adj.push([]); } return n; };
-    for (const l of L) {
-      if (!l.some((p) => p[0] >= x0 && p[0] <= x1 && p[1] >= y0 && p[1] <= y1)) continue;
-      let a = node(l[0]);
-      for (let i = 1; i < l.length; i++) { const b = node(l[i]); if (a !== b) { const d = Math.hypot(X[a] - X[b], Y[a] - Y[b]); adj[a].push([b, d, l.kind || 'droga']); adj[b].push([a, d, l.kind || 'droga']); } a = b; }
+    const own = [], nat = [];   // own: numer linii węzła; nat: węzeł cieku albo grzbietu
+    const link = (a, b, k) => { if (a === b) return; const d = Math.hypot(X[a] - X[b], Y[a] - Y[b]); adj[a].push([b, d, k]); adj[b].push([a, d, k]); };
+    L.forEach((l, li) => {
+      if (!l.some((p) => p[0] >= x0 && p[0] <= x1 && p[1] >= y0 && p[1] <= y1)) return;
+      const k = l.kind || 'droga', isNat = k === 'ciek' || k === 'grzbiet';
+      let a = node(l[0]); own[a] ??= li; if (isNat) nat[a] = 1;
+      for (let i = 1; i < l.length; i++) {
+        const seg = Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]), n = isNat ? Math.max(1, Math.ceil(seg / 40)) : 1;   // cieki i grzbiety co ≤ 40 m — mają się gdzie łączyć z siecią
+        for (let t = 1; t <= n; t++) { const b = node([l[i - 1][0] + (l[i][0] - l[i - 1][0]) * t / n, l[i - 1][1] + (l[i][1] - l[i - 1][1]) * t / n]); own[b] ??= li; if (isNat) nat[b] = 1; link(a, b, k); a = b; }
+      }
+    });
+    /* łączniki: ciek i grzbiet rzadko mają wspólny punkt z drogą (potok zaczyna się w lesie, grzbiet kończy na stoku) — węzły cieków, grzbietów
+     * i ślepe końce dróg łączymy z najbliższym węzłem INNEJ linii do 50 m, żeby granica mogła przejść z potoku na ścieżkę albo grzbiet */
+    const C = 50, cells = new Map(), ck = (x, y) => Math.floor(x / C) + ',' + Math.floor(y / C), n0 = X.length;
+    for (let i = 0; i < n0; i++) { const k = ck(X[i], Y[i]); let c = cells.get(k); if (!c) cells.set(k, (c = [])); c.push(i); }
+    for (let i = 0; i < n0; i++) {
+      if (!nat[i] && adj[i].length !== 1) continue;
+      let bj = -1, bd = C; const cx = Math.floor(X[i] / C), cy = Math.floor(Y[i] / C);
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const j of cells.get((cx + dx) + ',' + (cy + dy)) || []) { if (j === i || own[j] === own[i]) continue; const d = Math.hypot(X[i] - X[j], Y[i] - Y[j]); if (d < bd) { bd = d; bj = j; } }
+      if (bj >= 0 && !adj[i].some((e) => e[0] === bj)) link(i, bj, 'lacznik');
     }
     return (G = { X, Y, adj });
   };
@@ -437,12 +453,12 @@ export function splitArea(g, area, lines, { people = 6, spacing = 15, target = 6
       while (heap.length) {
         const [d, u] = pop(); if (d > dist.get(u)) continue;
         if (E.has(u) && !first.has(u)) { end = u; break; }
-        for (const [v, w] of adj[u]) { if (!ins[v]) continue; const o = off(X[v], Y[v]); if (o > c) continue; const nd = d + w * (1 + (2 * o) / c); if (!dist.has(v) || nd < dist.get(v)) { dist.set(v, nd); prev.set(v, u); push(v, nd); } }
+        for (const [v, w, kd] of adj[u]) { if (!ins[v]) continue; const o = off(X[v], Y[v]); if (o > c) continue; const nd = d + w * (KCOST[kd] || 1) * (1 + (2 * o) / c); if (!dist.has(v) || nd < dist.get(v)) { dist.set(v, nd); prev.set(v, u); push(v, nd); } }
       }
       if (end < 0) continue;
       const nodes = []; let u = end; while (u !== -1) { nodes.push(u); u = prev.get(u); } nodes.reverse();
       const hS = first.get(nodes[0]), hE = E.get(end); if (!hS || hS.e === hE.e) continue;
-      const kinds = {}; for (let i = 0; i + 1 < nodes.length; i++) { const ed = adj[nodes[i]].find((x) => x[0] === nodes[i + 1]); if (ed) kinds[ed[2]] = (kinds[ed[2]] || 0) + ed[1]; }
+      const kinds = {}; for (let i = 0; i + 1 < nodes.length; i++) { const ed = adj[nodes[i]].find((x) => x[0] === nodes[i + 1]); if (ed && ed[2] !== 'lacznik') kinds[ed[2]] = (kinds[ed[2]] || 0) + ed[1]; }
       const kind = Object.entries(kinds).sort((a, b) => b[1] - a[1])[0]?.[0] || 'droga';
       out.push({ path: [hS.p, ...simp3(hS.p, nodes.map((k) => [X[k], Y[k]]), hE.p), hE.p], ea: hS.e, eb: hE.e, kind });
     }
