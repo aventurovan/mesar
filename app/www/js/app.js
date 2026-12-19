@@ -4220,7 +4220,8 @@ async function snapNatural(poly, q) {
   const la = poly.map((p) => p.lat), lo = poly.map((p) => p.lon), dl = (Math.max(...la) - Math.min(...la)) * 0.2, dn = (Math.max(...lo) - Math.min(...lo)) * 0.2;
   const b = { w: Math.min(...lo) - dn, e: Math.max(...lo) + dn, s: Math.min(...la) - dl, n: Math.max(...la) + dl };
   const bar = await barriersFor(b).catch(() => ({ lines: [] }));
-  let rl = []; try { const g = await TER.grid(b, 30); if (g) rl = TER.ridges(g, b); } catch { /* bez grzbietów */ }
+  let rl = [], g = null; try { g = await TER.grid(b, 30); if (g) rl = TER.ridges(g, b); } catch { /* bez grzbietów */ }
+  const wet = (p) => { if (!g) return false; const k = TER.idxOf(g, p.lat, p.lon); return k >= 0 && (g.cover[k] === 3 || g.cover[k] === 4); };   // woda albo bagno
   const km = Math.cos((q.lat * Math.PI) / 180), X = (p) => [(p.lon - q.lon) * 111320 * km, (p.lat - q.lat) * 111320], BACK = ([x, y]) => ({ lat: q.lat + y / 111320, lon: q.lon + x / (111320 * km) });
   const segs = []; for (const l of [...bar.lines, ...rl]) { const xy = l.map(X); for (let i = 0; i + 1 < xy.length; i++) segs.push([xy[i], xy[i + 1], l.kind]); }
   const PREF = { ciek: 0.1, grzbiet: 0.1, droga: 0.05 };
@@ -4234,7 +4235,10 @@ async function snapNatural(poly, q) {
       const sc = Math.abs(t - d) / d - (PREF[kind] || 0);
       if (!best || sc < best.sc) best = { sc, t };
     }
-    return best ? BACK([ux * best.t, uy * best.t]) : p;
+    let out = best ? BACK([ux * best.t, uy * best.t]) : p;
+    /* narożnik na wodzie (zalew, staw): cofamy go po promieniu do brzegu — sektory nie wchodzą na wodę */
+    if (wet(out)) { const t0 = best ? best.t : d; for (let t = t0 - 15; t > 30; t -= 15) { const q2 = BACK([ux * t, uy * t]); if (!wet(q2)) { out = q2; break; } } }
+    return out;
   });
 }
 function planArea(base) {
