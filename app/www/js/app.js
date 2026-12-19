@@ -1148,7 +1148,13 @@ function drawOsm() {
 const ZR_NAZWA = { dysk: 'dysk serwera', pamiec: 'pamięć serwera (pobrane wcześniej)', api: 'api.mesar.pl przez serwer', zrodlo: 'źródło (OSM/GUGiK) przez serwer', brak: 'brak', serwer: 'serwer MeSAR', internet: 'internet', siec: 'błąd sieci' };
 function mapDiagSheet() {
   let srv = null, srvErr = '';
-  openSheet('', (el, close) => {
+  /* własne okno (#diagSheet), nie openSheet — openSheet zamyka panel warstw, z którego diagnostykę otwarto */
+  document.getElementById('diagSheet')?.remove();
+  const el = document.createElement('div'); el.id = 'diagSheet'; el.innerHTML = '<div class="sheetbox"></div>';
+  const close = () => el.remove();
+  el.onclick = (e) => { if (e.target === el) close(); };
+  document.body.appendChild(el);
+  {
     const box = el.querySelector('.sheetbox');
     const draw = () => {
       const D = TILE_DIAG, c = mapCfg(), b = BASES[c.base] || {};
@@ -1179,7 +1185,7 @@ function mapDiagSheet() {
       if (el.isConnected) draw();
     };
     load();
-  });
+  }
 }
 function osmSheet() {
   openSheet('', (el, close) => {
