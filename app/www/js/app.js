@@ -1464,6 +1464,7 @@ function updateMap() {
   if (me.isCmd && A.drafts.length) for (const d of A.drafts.filter((x) => x.key !== zDrawDraft)) L.polygon(d.points.map((p) => [p.lat, p.lon]), { color: '#ff9f1a', weight: 3, dashArray: '8 6', fillColor: '#ff9f1a', fillOpacity: 0.1, interactive: false }).addTo(layers).bindTooltip(`Projekt: ${esc(label(d.from))}`, { permanent: true, direction: 'center', className: 'seclab' });
   if (areaPts && areaPts.length) {   // obszar do automatycznego podziału i podgląd sektorów z czasem pracy
     const c = cssv('--text');
+    if (splitPrev && splitPrev.ridges) for (const r of splitPrev.ridges) L.polyline(r.map((p) => [p.lat, p.lon]), { color: '#a0522d', weight: 2, opacity: 0.85, dashArray: '2 5', interactive: false }).addTo(layers);   // grzbiety z modelu terenu — granice do podziału
     if (splitPrev) splitPrev.forEach((q, i) => { const col = q.est && q.est.min > splitOpt.target * 1.5 ? MK.rd : q.est && q.est.min > splitOpt.target * 1.15 ? MK.am : MK.gr; L.polygon(q.points.map((p) => [p.lat, p.lon]), { color: col, weight: 2, fillColor: col, fillOpacity: 0.16, interactive: false }).addTo(layers).bindTooltip(`${i + 1} · ${q.est ? fmtMin(q.est.min) : '?'}`, { permanent: true, direction: 'center', className: 'seclab' }); });
     L.polygon(areaPts.map((p) => [p.lat, p.lon]), { color: c, weight: 2, dashArray: '3 6', fill: !splitPrev, fillColor: c, fillOpacity: 0.05, interactive: false }).addTo(layers);
     areaPts.forEach((p) => L.circleMarker([p.lat, p.lon], { radius: 5, color: '#fff', weight: 2, fillColor: c, fillOpacity: 1, interactive: false }).addTo(layers));
@@ -4201,6 +4202,29 @@ function wedArea(N = 20) {
   const inside = r.pts.reduce((a, p, i) => a + (inPolyLL(p, poly) ? r.w[i] : 0), 0);
   return { poly, mass: inside };
 }
+/* 19.12.2026: obszar z wędrówki po granicach w terenie — każdy narożnik (promień od PLS) przesunięty na najbliższy ciek, grzbiet albo drogę
+ * w przedziale 75–130% jego odległości; gdzie nic nie ma, zostaje jak był */
+async function snapNatural(poly, q) {
+  const la = poly.map((p) => p.lat), lo = poly.map((p) => p.lon), dl = (Math.max(...la) - Math.min(...la)) * 0.2, dn = (Math.max(...lo) - Math.min(...lo)) * 0.2;
+  const b = { w: Math.min(...lo) - dn, e: Math.max(...lo) + dn, s: Math.min(...la) - dl, n: Math.max(...la) + dl };
+  const bar = await barriersFor(b).catch(() => ({ lines: [] }));
+  let rl = []; try { const g = await TER.grid(b, 30); if (g) rl = TER.ridges(g, b); } catch { /* bez grzbietów */ }
+  const km = Math.cos((q.lat * Math.PI) / 180), X = (p) => [(p.lon - q.lon) * 111320 * km, (p.lat - q.lat) * 111320], BACK = ([x, y]) => ({ lat: q.lat + y / 111320, lon: q.lon + x / (111320 * km) });
+  const segs = []; for (const l of [...bar.lines, ...rl]) { const xy = l.map(X); for (let i = 0; i + 1 < xy.length; i++) segs.push([xy[i], xy[i + 1], l.kind]); }
+  const PREF = { ciek: 0.1, grzbiet: 0.1, droga: 0.05 };
+  return poly.map((p) => {
+    const v = X(p), d = Math.hypot(v[0], v[1]); if (d < 50) return p;
+    const ux = v[0] / d, uy = v[1] / d; let best = null;
+    for (const [a, c, kind] of segs) {
+      const ex = c[0] - a[0], ey = c[1] - a[1], den = ux * ey - uy * ex; if (Math.abs(den) < 1e-9) continue;
+      const t = (a[0] * ey - a[1] * ex) / den, u = (a[0] * uy - a[1] * ux) / den;   // promień: t·u_dir; odcinek: a + u·(c − a)
+      if (u < 0 || u > 1 || t < d * 0.75 || t > d * 1.3) continue;
+      const sc = Math.abs(t - d) / d - (PREF[kind] || 0);
+      if (!best || sc < best.sc) best = { sc, t };
+    }
+    return best ? BACK([ux * best.t, uy * best.t]) : p;
+  });
+}
 function planArea(base) {
   const q = wyw.lkp, R = myRings(); if (!q) return null;
   if (base === 'wed') { const w = wedArea(); return w ? w.poly : null; }
@@ -4222,7 +4246,8 @@ async function planMarks() {
 const inPolyLL = (p, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], q = poly[j]; if ((a.lat > p.lat) !== (q.lat > p.lat) && p.lon < ((q.lon - a.lon) * (p.lat - a.lat)) / (q.lat - a.lat) + a.lon) c = !c; } return c; };
 async function planPropose() {
   if (PT.base === 'wed' && !wedOk()) throw new Error('Najpierw policz model wędrówki (karta wyżej).');
-  const poly = planArea(PT.base); if (!poly) throw new Error('Najpierw ustaw ostatnie znane miejsce (Wywiad).');
+  let poly = planArea(PT.base); if (!poly) throw new Error('Najpierw ustaw ostatnie znane miejsce (Wywiad).');
+  if (PT.base === 'wed') { PT.busy = 'dopasowuję obszar do granic w terenie…'; planUi(); try { poly = await snapNatural(poly, wyw.lkp); } catch (e) { dlog('granice', { err: String(e && e.message || e) }); } PT.busy = ''; }
   go('sektory');   // go() czyści tryby rysowania — obszar ustawiamy dopiero po przejściu
   drawPts = null; linePts = null; selSector = null; areaPts = poly.slice(0, 20); splitPrev = null; render(true);
   await splitGo();
@@ -4230,7 +4255,7 @@ async function planPropose() {
   toast(`Propozycja: ${splitPrev.length} sektorów — sprawdź i kliknij „Utwórz”`, 4000);
 }
 function planBaseTxt(th) {
-  if (PT.base === 'wed') { const w = wedArea(); return w ? `Obszar z modelu wędrówki: w każdym kierunku tak daleko, jak doszło 80% wirtualnych osób — razem ${pct(w.mass)} osób. Kształt wynika z terenu, dróg i barier, nie z okręgu.` : 'Najpierw policz model wędrówki (karta wyżej) — obszar weźmie się z miejsc, do których doszły wirtualne osoby.'; }
+  if (PT.base === 'wed') { const w = wedArea(); return w ? `Obszar z modelu wędrówki: w każdym kierunku tak daleko, jak doszło 80% wirtualnych osób — razem ${pct(w.mass)} osób. Brzeg i podział idą po granicach w terenie: ciekach, grzbietach, drogach i ścieżkach.` : 'Najpierw policz model wędrówki (karta wyżej) — obszar weźmie się z miejsc, do których doszły wirtualne osoby.'; }
   if (PT.base === 'teo') return th ? 'Zasięg marszu z modelu terenu, przycięty okręgiem 50% ze statystyki.' : 'Najpierw policz obszar teoretyczny (karta wyżej).';
   return `Okrąg ${PT.base}% ze statystyki ISRID wokół ostatniego znanego miejsca — nie patrzy na teren.`;
 }
@@ -4590,7 +4615,8 @@ async function splitGo() {
   const la = areaPts.map((q) => q.lat), lo = areaPts.map((q) => q.lon), b = { w: Math.min(...lo) - 0.002, e: Math.max(...lo) + 0.002, s: Math.min(...la) - 0.0015, n: Math.max(...la) + 0.0015 };
   const g = await TER.grid(b, 16); if (!g) throw new Error('Brak modelu terenu dla tego obszaru.');
   const bar = await barriersFor(b);
-  splitPrev = TER.splitArea(g, areaPts, bar.lines, splitOpt); splitPrev.src = g.src + ' · bariery: ' + bar.src; splitPrev.known = g.hasCover;
+  let rl = []; try { rl = TER.ridges(g, b); } catch (e) { dlog('grzbiety', { err: String(e && e.message || e) }); }   // grzbiety z modelu terenu (19.12.2026)
+  splitPrev = TER.splitArea(g, areaPts, [...bar.lines, ...rl], splitOpt); splitPrev.src = g.src + ' · bariery: ' + bar.src + (rl.length ? ` · grzbiety: ${rl.length}` : ''); splitPrev.known = g.hasCover; splitPrev.ridges = rl;
   const cele = [...store.get('celeOwn', []), ...((SP.plan && planCele()) || [])].filter((c) => c && c.lat != null);
   for (const q of splitPrev) q.type = secType(q.points, { lkp: wyw.lkp, lines: bar.lines, cele, ha: q.est && q.est.ha });   // planowanie P2: powód sektora
   updateMap(); renderSide();
@@ -4599,10 +4625,10 @@ function splitSide(el) {
   const n = splitPrev ? splitPrev.length : 0, tot = splitPrev ? splitPrev.reduce((a, q) => a + (q.est ? q.est.min : 0), 0) : 0;
   const num = (k, lab, unit, min, max, step) => `<label class="rule"><span>${lab}</span><span class="row" style="gap:6px"><input type="number" data-splitopt="${k}" value="${splitOpt[k]}" min="${min}" max="${max}" step="${step}" inputmode="numeric"><i>${unit}</i></span></label>`;
   el.innerHTML = `<div class="sec">Podziel obszar na sektory</div>
-    <div class="t13 muted">Dotknij mapy 3–20 razy, żeby obrysować obszar. Podział idzie wzdłuż dróg, ścieżek i cieków; sektory mają podobny czas pracy.</div>
+    <div class="t13 muted">Dotknij mapy 3–20 razy, żeby obrysować obszar. Podział idzie po granicach w terenie: cieki, grzbiety (brązowa kropkowana linia), drogi i ścieżki; sektory mają podobny czas pracy.</div>
     <div class="row"><div class="kpi grow"><span>Punkty</span><b>${areaPts.length} / 20</b></div><div class="kpi grow"><span>Powierzchnia</span><b>${areaPts.length >= 3 ? fmtArea(areaHa(areaPts)) : '—'}</b></div></div>
     <div class="rulegrid">${num('people', 'Ludzi w zespole', 'os.', 1, 40, 1)}${num('spacing', 'Odstęp w tyralierze', 'm', 3, 100, 1)}${num('target', 'Cel na sektor', 'min', 15, 240, 5)}</div>
-    ${splitPrev ? `<div class="list">${splitPrev.map((q, i) => `<div class="item"><span class="col"><b>${i + 1} · ${q.est ? fmtArea(q.est.ha) : ''}${q.type ? ` · <span style="color:${SEC_TYPE_COL[q.type]}">${SEC_TYPE[q.type]}</span>` : ''}</b><span class="s">${q.est ? esc(q.est.main) + ' · stok ' + Math.round(q.est.slope) + '°' + (q.est.water > 0.05 ? ' · woda ' + fmtArea(q.est.water) : '') : ''}</span></span><b style="color:${q.est && q.est.min > splitOpt.target * 1.5 ? 'var(--sos)' : q.est && q.est.min > splitOpt.target * 1.15 ? 'var(--warn)' : 'var(--ok)'}">${q.est ? fmtMin(q.est.min) : '?'}</b></div>`).join('')}</div>
+    ${splitPrev ? `<div class="list">${splitPrev.map((q, i) => `<div class="item"><span class="col"><b>${i + 1} · ${q.est ? fmtArea(q.est.ha) : ''}${q.type ? ` · <span style="color:${SEC_TYPE_COL[q.type]}">${SEC_TYPE[q.type]}</span>` : ''}</b><span class="s">${q.est ? esc(q.est.main) + ' · stok ' + Math.round(q.est.slope) + '°' + (q.est.water > 0.05 ? ' · woda ' + fmtArea(q.est.water) : '') : ''}${(q.by || []).length ? ' · granice: ' + q.by.map((k) => ({ ciek: 'ciek', grzbiet: 'grzbiet', droga: 'droga', prosta: 'prosta' }[k] || k)).join(', ') : ''}</span></span><b style="color:${q.est && q.est.min > splitOpt.target * 1.5 ? 'var(--sos)' : q.est && q.est.min > splitOpt.target * 1.15 ? 'var(--warn)' : 'var(--ok)'}">${q.est ? fmtMin(q.est.min) : '?'}</b></div>`).join('')}</div>
       <div class="t12 muted">${splitPrev.full ? '<b class="warn">Limit 20 sektorów — obszar za duży na ten cel: zwiększ cel albo liczbę ludzi.</b> ' : ''}${n} sektorów · razem ${fmtMin(tot)} pracy jednego zespołu. Każdy sektor ma najwyżej 5 narożników (ramka radiowa). ${splitPrev.known ? '' : '<span class="warn">Brak pokrycia terenu — czas tylko ze stoków.</span>'} Źródło: ${esc(splitPrev.src || '')}.</div>` : ''}
     <div class="row"><button class="btn small" id="splitCancel">Anuluj</button>${areaPts.length ? '<button class="btn small" id="splitUndo">Cofnij punkt</button>' : ''}<button class="btn small ${splitPrev ? '' : 'acc'} grow" id="splitCalc" ${areaPts.length >= 3 ? '' : 'disabled'}>${splitPrev ? 'Przelicz' : 'Podziel'}</button></div>
     ${splitPrev ? `<button class="btn acc" id="splitMake">Utwórz ${n} sektorów${A.action ? '' : ' (plan)'}</button>` : ''}`;

@@ -58,4 +58,20 @@ const road = [ll(80 + side / 2 + 3, 60), ll(80 + side / 2 - 3, 80 + side + 20)];
 const p2 = T.splitArea(g, sq(80, 80, side), [road], { people: 6, spacing: 15, target: 200 });
 ok(p2.length === 2, 'jedno cięcie po drodze: ' + p2.length);
 
+// 19.12.2026: cięcie po linii łamanej — potok z zakolem dzieli obszar wzdłuż koryta, nie prostą
+const bend = Object.assign([ll(80 + side / 2, 60), ll(80 + side / 2 + 8, 80 + side / 2), ll(80 + side / 2, 80 + side + 20)], { kind: 'ciek' });
+const p3 = T.splitArea(g, sq(80, 80, side), [bend], { people: 6, spacing: 15, target: 200 });
+const bp = bend[1], hasBend = p3.filter((q) => q.points.some((p) => Math.hypot((p.lat - bp.lat) * 111320, (p.lon - bp.lon) * 111320 * Math.cos(lat0 * Math.PI / 180)) < 5));
+ok(p3.length === 2 && hasBend.length === 2, 'cięcie po zakolu potoku w obu sektorach: ' + p3.length + '/' + hasBend.length);
+ok(p3.every((q) => (q.by || []).includes('ciek')), 'sektor wie, że granicą jest ciek');
+// grzbiety: siatka z grzbietem N–S (stoki ok. 9°) — linia grzbietu blisko środka
+const Wr = 240, Hr = 240, er = new Float32Array(Wr * Hr), cr = new Uint8Array(Wr * Hr);
+for (let j = 0; j < Hr; j++) for (let i = 0; i < Wr; i++) er[j * Wr + i] = 400 + 240 - Math.abs(i - 120) * 2 + j * 0.05;
+const gr = { px0, py0, W: Wr, H: Hr, elev: er, cover: cr, m, src: 'test', hasCover: true };
+const rl = T.ridges(gr);
+const cxr = T.pxToLl(px0 + 120, py0 + 120).lon, km0 = 111320 * Math.cos(lat0 * Math.PI / 180);
+ok(rl.length >= 1 && rl.some((l) => l.length >= 2 && l.every((p) => Math.abs(p.lon - cxr) * km0 < 40)), 'grzbiet wzdłuż osi: ' + rl.length + ' linii');
+const flat = T.ridges({ ...gr, elev: new Float32Array(Wr * Hr).fill(300) });
+ok(flat.length === 0, 'na płaskim nie ma grzbietów');
+
 console.log(`teren: ${n} sprawdzeń OK`);

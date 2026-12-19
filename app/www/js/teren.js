@@ -282,8 +282,88 @@ export function overlay(g, colorOf) {
   return { url: cv.toDataURL(), bounds: [[se.lat, nw.lon], [nw.lat, se.lon]] };
 }
 
+/* ---------- grzbiety z modelu terenu (19.12.2026: sektory po naturalnych granicach) ----------
+ * Spływ D8 na ODWRÓCONYM terenie: „woda” płynie pod górę i zbiera się na grzbietach (jak w dolinach na zwykłym terenie).
+ * Grzbiet = komórka z dużym spływem, wyżej od otoczenia (TPI) i w terenie z wyraźną rzeźbą — bez fałszywych grzbietów na płaskich polach.
+ * box (opcjonalnie) przycina obliczenia; zwraca linie [{lat, lon}…] z kind = 'grzbiet'. */
+export function ridges(g0, box = null, { minLen = 300, tol = 20 } = {}) {
+  const g = g0.m < 20 ? coarsen(g0, Math.max(2, Math.round(25 / g0.m))) : g0, f = g.f || 1, m = g.m;
+  let i0 = 0, j0 = 0, i1 = g.W - 1, j1 = g.H - 1;
+  if (box) {
+    const a = llToPx(box.n, box.w), b = llToPx(box.s, box.e);
+    i0 = Math.max(0, Math.floor(a[0] / f - g.px0) - 2); j0 = Math.max(0, Math.floor(a[1] / f - g.py0) - 2);
+    i1 = Math.min(g.W - 1, Math.ceil(b[0] / f - g.px0) + 2); j1 = Math.min(g.H - 1, Math.ceil(b[1] / f - g.py0) + 2);
+  }
+  const W = i1 - i0 + 1, H = j1 - j0 + 1; if (W < 8 || H < 8) return [];
+  const E = new Float32Array(W * H);
+  /* drobny szum (do 2 cm) rozbija płaskie odcinki grzbietu (wysokość w decymetrach, równe sąsiednie komórki) — inaczej linia rwie się co kilka komórek */
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const h = Math.sin((i + i0) * 12.9898 + (j + j0) * 78.233) * 43758.5453; E[j * W + i] = g.elev[(j + j0) * g.W + i + i0] + (h - Math.floor(h)) * 0.02; }
+  const NB = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
+  const rcv = new Int32Array(W * H).fill(-1);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {   // najbardziej stromo pod górę
+    const k = j * W + i, e = E[k]; if (Number.isNaN(e)) continue;
+    let best = 0, bk = -1;
+    for (const [dx, dy, d] of NB) { const a = i + dx, b = j + dy; if (a < 0 || b < 0 || a >= W || b >= H) continue; const n = b * W + a, s2 = (E[n] - e) / d; if (s2 > best) { best = s2; bk = n; } }
+    rcv[k] = bk;
+  }
+  const ord = [...Array(W * H).keys()].filter((k) => !Number.isNaN(E[k])).sort((a, b) => E[a] - E[b]);
+  const acc = new Float32Array(W * H).fill(1);
+  for (const k of ord) if (rcv[k] >= 0) acc[rcv[k]] += acc[k];
+  /* TPI (wyżej od średniej w promieniu ~120 m) i rzeźba (max − min w promieniu ~250 m) z sum/okien na siatce zgrubnej */
+  const r1 = Math.max(2, Math.round(120 / m)), r2 = Math.max(3, Math.round(250 / m));
+  const win = (k, r, fn) => { const i = k % W, j = (k - i) / W; for (let b = Math.max(0, j - r); b <= Math.min(H - 1, j + r); b += r > 6 ? 2 : 1) for (let a = Math.max(0, i - r); a <= Math.min(W - 1, i + r); a += r > 6 ? 2 : 1) { const e = E[b * W + a]; if (!Number.isNaN(e)) fn(e); } };
+  const T = Math.max(12, Math.round(15000 / (m * m)));   // ok. 1,5 ha „spływu pod górę”
+  const ridge = new Uint8Array(W * H);
+  for (const k of ord) {
+    if (acc[k] < T) continue;
+    let s1 = 0, n1 = 0; win(k, r1, (e) => { s1 += e; n1++; });
+    if (!n1 || E[k] - s1 / n1 < 4) continue;
+    let lo = Infinity, hi = -Infinity; win(k, r2, (e) => { if (e < lo) lo = e; if (e > hi) hi = e; });
+    if (hi - lo < 25) continue;
+    ridge[k] = 1;
+  }
+  /* linie: spójne kawałki maski grzbietów (8 sąsiadów); w każdym najdłuższa droga („kręgosłup”), potem odgałęzienia ≥ minLen.
+   * Nie po kierunku spływu — na płaskim wierzchu grzbietu kierunek skacze i linia rwała się na krótkie kawałki. */
+  const out = [], comp = new Int32Array(W * H).fill(-1), N8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  const ll = (k) => { const i = k % W, j = (k - i) / W; return pxToLl((i + i0 + g.px0 + 0.5) * f, (j + j0 + g.py0 + 0.5) * f); };
+  const nbrs = (k, fn) => { const i = k % W, j = (k - i) / W; for (const [dx, dy] of N8) { const a2 = i + dx, b2 = j + dy; if (a2 >= 0 && b2 >= 0 && a2 < W && b2 < H) fn(b2 * W + a2); } };
+  const bfs = (src, id) => { const dist = new Map(), par = new Map(), q = [...src]; for (const k of src) { dist.set(k, 0); par.set(k, -1); } let far = src[0];
+    for (let h = 0; h < q.length; h++) { const k = q[h]; if (dist.get(k) > dist.get(far)) far = k; nbrs(k, (n) => { if (comp[n] === id && !dist.has(n)) { dist.set(n, dist.get(k) + 1); par.set(n, k); q.push(n); } }); }
+    return { far, dist, par }; };
+  const back = (par, k) => { const p2 = []; for (let c = k; c !== -1 && c !== undefined; c = par.get(c)) p2.push(c); return p2; };
+  let id = 0;
+  for (let k = 0; k < W * H; k++) {
+    if (!ridge[k] || comp[k] >= 0) continue;
+    const cells = [k]; comp[k] = id;
+    for (let h = 0; h < cells.length; h++) nbrs(cells[h], (n) => { if (ridge[n] && comp[n] < 0) { comp[n] = id; cells.push(n); } });
+    if (cells.length * m >= minLen) {
+      const A = bfs([k], id).far, r2b = bfs([A], id), spine = back(r2b.par, r2b.far), chosen = [spine];
+      if (spine.length * m >= minLen) {
+        for (let t = 0; t < 4; t++) {   // odgałęzienia
+          const r = bfs(chosen.flat(), id); if (r.dist.get(r.far) * m < minLen) break;
+          chosen.push(back(r.par, r.far));
+        }
+        for (const path of chosen) {
+          const xy = path.map((q) => { const i = q % W; return [i * m, ((q - i) / W) * m, q]; });
+          out.push(Object.assign(dp(xy, tol).map((p) => ll(p[2])), { kind: 'grzbiet' }));
+        }
+      }
+    }
+    id++;
+  }
+  return out;
+}
+/* Douglas–Peucker na punktach [x, y, …] */
+function dp(pts, tol) {
+  if (pts.length < 3) return pts;
+  const [a, b] = [pts[0], pts[pts.length - 1]], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  let bi = 0, bd = 0;
+  for (let i = 1; i < pts.length - 1; i++) { const p = pts[i], d = Math.abs((b[0] - a[0]) * (a[1] - p[1]) - (a[0] - p[0]) * (b[1] - a[1])) / L; if (d > bd) { bd = d; bi = i; } }
+  return bd > tol ? [...dp(pts.slice(0, bi + 1), tol).slice(0, -1), ...dp(pts.slice(bi), tol)] : [a, b];
+}
+
 /* ---------- automatyczny podział obszaru na sektory o podobnym czasie pracy ----------
- * Cięcia proste: najpierw wzdłuż barier (drogi, ścieżki, cieki — cięciwa między wejściem i wyjściem bariery z obszaru),
+ * Cięcia: najpierw wzdłuż granic w terenie (cieki, grzbiety, drogi i ścieżki — po linii, między jej wejściem i wyjściem z obszaru; od 19.12.2026),
  * a gdy żadna bariera nie dzieli obszaru sensownie — prostopadle do dłuższej osi, w miejscu wyrównującym czas.
  * Każdy kawałek ma najwyżej SEC_MAX (10) narożników (ramka SEKTOR w radiu). Zwraca [{ points, est }]. */
 const proj = (pts) => { const la0 = pts.reduce((a, p) => a + p.lat, 0) / pts.length, lo0 = pts.reduce((a, p) => a + p.lon, 0) / pts.length, k = Math.cos(la0 * rad);
@@ -307,25 +387,42 @@ function to5(ring, max = SEC_MAX) {
   }
   return out;
 }
+const inRing = (p, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i], b = r[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
 function segX(p1, p2, q1, q2) {   // punkt przecięcia odcinków albo null
   const d = (p2[0] - p1[0]) * (q2[1] - q1[1]) - (p2[1] - p1[1]) * (q2[0] - q1[0]); if (!d) return null;
   const t = ((q1[0] - p1[0]) * (q2[1] - q1[1]) - (q1[1] - p1[1]) * (q2[0] - q1[0])) / d, u = ((q1[0] - p1[0]) * (p2[1] - p1[1]) - (q1[1] - p1[1]) * (p2[0] - p1[0])) / d;
   return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? [p1[0] + (p2[0] - p1[0]) * t, p1[1] + (p2[1] - p1[1]) * t, t] : null;
 }
 export function splitArea(g, area, lines, { people = 6, spacing = 15, target = 60, max = 20 } = {}) {
-  const P = proj(area), ring0 = area.map(P.to), L = lines.map((l) => l.map(P.to)).filter((l) => l.length > 1);
+  const P = proj(area), ring0 = area.map(P.to), L = lines.map((l) => Object.assign(l.map(P.to), { kind: l.kind })).filter((l) => l.length > 1);
   const est = (ring) => sweepTime(g, ring.map(P.back), people, spacing);
-  const chords = (ring) => {   // cięciwy z barier: pierwsze i ostatnie przecięcie linii z brzegiem obszaru
+  /* cięcia wzdłuż linii (19.12.2026): kawałek linii między dwoma kolejnymi przecięciami z brzegiem (cała droga, ciek albo grzbiet
+   * w środku obszaru) — cięcie idzie po linii (do 3 punktów załamania), nie prostą między jej końcami */
+  const BONUS = { ciek: 0.3, grzbiet: 0.3, droga: 0.25 };   // granica w terenie wygrywa z prostą, jeśli dzieli co najmniej 20/80 (dalsze cięcia wyrównują czas)
+  const lineCuts = (ring) => {
     const out = [];
     for (const l of L) {
       const hits = [];
-      for (let s = 0; s + 1 < l.length; s++) for (let e = 0; e < ring.length; e++) { const x = segX(l[s], l[s + 1], ring[e], ring[(e + 1) % ring.length]); if (x) hits.push([x[0], x[1], s + x[2]]); }
-      if (hits.length < 2) continue;
-      hits.sort((a, b) => a[2] - b[2]);
-      const A = hits[0], B = hits[hits.length - 1];
-      if (Math.hypot(B[0] - A[0], B[1] - A[1]) > 30) out.push([A, B, 'bariera']);
+      for (let s = 0; s + 1 < l.length; s++) for (let e = 0; e < ring.length; e++) { const x = segX(l[s], l[s + 1], ring[e], ring[(e + 1) % ring.length]); if (x) hits.push({ p: [x[0], x[1]], t: s + x[2], e }); }
+      hits.sort((a, b) => a.t - b.t);
+      for (let h = 0; h + 1 < hits.length; h++) {
+        const A = hits[h], B = hits[h + 1]; if (A.e === B.e || B.t - A.t < 1e-6) continue;
+        const mid = (A.t + B.t) / 2, ms = Math.floor(mid), mp = l[Math.min(ms + 1, l.length - 1)], m0 = l[ms], mt = mid - ms;
+        if (!inRing([m0[0] + (mp[0] - m0[0]) * mt, m0[1] + (mp[1] - m0[1]) * mt], ring)) continue;
+        let inner = l.slice(Math.floor(A.t) + 1, Math.floor(B.t) + 1).filter((p) => inRing(p, ring));
+        if (Math.hypot(B.p[0] - A.p[0], B.p[1] - A.p[1]) < 30 && inner.length < 2) continue;
+        for (let tl = 15; inner.length > 3 && tl < 400; tl *= 1.6) inner = dp([A.p, ...inner, B.p], tl).slice(1, -1);
+        if (inner.length > 3) inner = inner.filter((_, i, a) => i % Math.ceil(a.length / 3) === 0).slice(0, 3);
+        const len = [A.p, ...inner, B.p].reduce((a2, p, i, arr) => a2 + (i ? Math.hypot(p[0] - arr[i - 1][0], p[1] - arr[i - 1][1]) : 0), 0);
+        out.push({ path: [A.p, ...inner, B.p], ea: A.e, eb: B.e, kind: l.kind || 'droga', len });
+      }
     }
-    return out;
+    return out.sort((a, b) => b.len - a.len).slice(0, 40);
+  };
+  /* podział wielokąta linią łamaną od brzegu (krawędź ea) do brzegu (krawędź eb) */
+  const splitBy = (ring, c) => {
+    const n = ring.length, walk = (from, to) => { const o = []; for (let i = (from + 1) % n; ; i = (i + 1) % n) { o.push(ring[i]); if (i === to) break; } return o; };
+    return [[...c.path, ...walk(c.eb, c.ea)], [...c.path.slice().reverse(), ...walk(c.ea, c.eb)]];
   };
   const axisCuts = (ring) => {   // prostopadle do dłuższej osi, w 30–70% długości
     const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]), wx = Math.max(...xs) - Math.min(...xs), wy = Math.max(...ys) - Math.min(...ys), out = [];
@@ -338,13 +435,14 @@ export function splitArea(g, area, lines, { people = 6, spacing = 15, target = 6
   // zawsze dzielimy kawałek o najdłuższym czasie — przy limicie „max” sektory wychodzą wyrównane, a nie kilka małych i jeden ogromny
   const best = (ring) => {
     let out = null;
-    for (const [A, B, kind] of [...chords(ring), ...axisCuts(ring)]) {
-      const r1 = clipHalf(ring, A, B, 1), r2 = clipHalf(ring, A, B, -1);
+    const cands = [...lineCuts(ring).map((c) => [c, c.kind]), ...axisCuts(ring).map(([A, B, kind]) => [[A, B], kind])];
+    for (const [c, kind] of cands) {
+      const [r1, r2] = c.path ? splitBy(ring, c) : [clipHalf(ring, c[0], c[1], 1), clipHalf(ring, c[0], c[1], -1)];
       if (r1.length < 3 || r2.length < 3 || areaXY(r1) < 5000 || areaXY(r2) < 5000) continue;
       const t1 = est(r1), t2 = est(r2); if (!t1 || !t2) continue;
       const bal = Math.min(t1.min, t2.min) / Math.max(1, t1.min + t2.min);   // 0,5 = równo
-      const score = bal + (kind === 'bariera' ? 0.15 : 0);                     // bariera wygrywa, jeśli dzieli w miarę równo
-      if (bal >= 0.2 && (!out || score > out.score)) out = { parts: [[r1, t1], [r2, t2]], score };
+      const score = bal + (BONUS[kind] || 0);                                  // granica naturalna (ciek, grzbiet) albo droga wygrywa, jeśli dzieli w miarę równo
+      if (bal >= 0.2 && (!out || score > out.score)) out = { parts: [[r1, t1], [r2, t2]], score, kind };
     }
     return out;
   };
@@ -355,9 +453,9 @@ export function splitArea(g, area, lines, { people = 6, spacing = 15, target = 6
     if (!open.length) break;
     const l = open.sort((x, y) => y.t.min - x.t.min)[0], cut = best(l.ring);
     if (!cut) { l.done = true; continue; }
-    leaves.splice(leaves.indexOf(l), 1, ...cut.parts.map(([ring, t]) => ({ ring, t, done: false })));
+    leaves.splice(leaves.indexOf(l), 1, ...cut.parts.map(([ring, t]) => ({ ring, t, done: false, by: [...(l.by || []), cut.kind] })));
   }
-  const out = leaves.map(({ ring }) => { const r = to5(ring), pts = r.map(P.back); return { points: pts, est: sweepTime(g, pts, people, spacing) }; });
+  const out = leaves.map(({ ring, by }) => { const r = to5(ring), pts = r.map(P.back); return { points: pts, est: sweepTime(g, pts, people, spacing), by: [...new Set(by || [])] }; });
   out.full = leaves.length >= max && leaves.some((l) => l.t.min > target * 1.3);   // limit sektorów — obszar za duży na ten cel
   return out;
 }
