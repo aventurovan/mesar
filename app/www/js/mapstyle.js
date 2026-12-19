@@ -251,6 +251,9 @@ export function variantFor(def = {}, t = themeNow(), o = styleOpts(t)) {
 /** styl podkładu BDOT wg motywu i ustawień użytkownika (maps.js glBase, glmap.js) */
 export function bdotStyleFor(def, urls, t = themeNow()) {
   const o = styleOpts(t), v = variantFor(def, t, o);
+  /* 19.12.2026: nakładka „Cieniowanie terenu” na mapie wektorowej = jej własne cieniowanie z kafelków wysokości (działa bez internetu);
+   * siła = przezroczystość nakładki (100% = pełne), suwak w stylu mapy nadal działa, wygrywa większa wartość */
+  if (!def.only) { try { const c = JSON.parse(localStorage.getItem('mesar.mapcfg') || 'null'); if (c && (c.over || []).includes('relief')) o.shade = Math.max(o.shade || 0, Math.round(((c.op && c.op.relief) ?? 0.45) * 100)); } catch { /* brak */ } }
   let style = bdotStyle(v, { ...urls, o });
   if (def.only) {   // nakładka z jednej grupy warstw (np. „lasy” nad zdjęciem Esri, 8.12.2026): bez tła, rzeźby i reszty mapy
     const layers = style.layers.filter((l) => l.id.startsWith(def.only + '-')), used = new Set(layers.map((l) => l.source));
