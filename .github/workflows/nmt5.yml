@@ -33,4 +33,4 @@ jobs:
         run: |
           rclone copy out/nmt5/tmp-${{ inputs.woj }} gdrive:MeSAR-mapy/nmt5/tmp-${{ inputs.woj }} --include '*.tif'
           [ -f out/nmt5/${{ inputs.woj }}.tif ] && rclone copyto out/nmt5/${{ inputs.woj }}.tif gdrive:MeSAR-mapy/nmt5/${{ inputs.woj }}.tif || true
-          ls -lh out/nmt5/ >> $GITHUB_STEP_SUMMARY || true
+          echo "kawałki: $(ls out/nmt5/tmp-${{ inputs.woj }}/*.tif 2>/dev/null | wc -l)" >> $GITHUB_STEP_SUMMARY; ls -lh out/nmt5/ >> $GITHUB_STEP_SUMMARY || true

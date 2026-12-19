@@ -55,8 +55,9 @@ NAZWY = {
     'tiles/mapa': 'Mapa OSM (rastrowa)', 'tiles/topo': 'Mapa topograficzna GUGiK', 'tiles/orto': 'Ortofotomapa GUGiK', 'tiles/doly': 'Zagłębienia terenu',
     'teren': 'Teren — model ruchu i zagrożeń', 'osm': 'Obiekty i drogi OSM, adresy PRG, nazwy', 'trasy': 'Trasy dojazdu — graf Valhalla (cała Polska)',
     'osmv': 'OSM wektorowa — Protomaps (cała Polska, próba)', 'nmt5': 'NMT co 5 m — dla drona (stożek kamery, misje)',
+    'nmt1': 'NMT co 1 m — powiat bielski z górami',
 }
-ZRODLO = {'tiles/orto': 'Dysk Google', 'trasy': 'Dysk Google', 'osmv': 'Dysk Google', 'nmt5': 'Dysk Google'}
+ZRODLO = {'tiles/orto': 'Dysk Google', 'trasy': 'Dysk Google', 'osmv': 'Dysk Google', 'nmt5': 'Dysk Google', 'nmt1': 'Dysk Google'}
 
 
 def grupa(key):

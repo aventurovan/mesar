@@ -149,6 +149,9 @@ jobs:
           if rclone lsf gdrive:MeSAR-mapy --dirs-only 2>/dev/null | grep -qx 'nmt5/'; then   # folder powstaje po pierwszym województwie
             rclone copy gdrive:MeSAR-mapy/nmt5 "$CEL/nmt5" --include '/*.tif' --transfers 2 --stats 5m --stats-one-line -v 2>&1 | grep -v DEBUG | tail -10
           else echo "NMT 5 m: na Dysku jeszcze nic"; fi
+          if rclone lsf gdrive:MeSAR-mapy --dirs-only 2>/dev/null | grep -qx 'nmt1/'; then   # NMT 1 m — powiat bielski z górami (19.12.2026)
+            rclone copy gdrive:MeSAR-mapy/nmt1 "$CEL/nmt1" --include '/*.tif' --transfers 2 --stats 5m --stats-one-line -v 2>&1 | grep -v DEBUG | tail -5
+          fi
           # nowy graf → przeładuj usługę tras
           if grep -qE "valhalla_tiles.tar: .*Copied" trasy.log; then $CTL restart valhalla || echo "::warning::restart valhalla nie wyszedł — zrobi się przy następnym wdrożeniu"; fi
       - name: Stan

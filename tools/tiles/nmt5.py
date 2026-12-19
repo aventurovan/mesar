@@ -26,12 +26,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--woj', required=True, help='kod TERYT województwa, np. 24'); ap.add_argument('--bbox', default='', help='lon_min,lat_min,lon_max,lat_max (domyślnie całe województwo)')
     ap.add_argument('--res', type=float, default=5.0, help='rozdzielczość w metrach'); ap.add_argument('--chunk', type=float, default=10000, help='kawałek w metrach')
-    ap.add_argument('--out', default='out'); ap.add_argument('--budget', type=float, default=0, help='minuty; potem przerwij (wznowienie przy następnym uruchomieniu)')
+    ap.add_argument('--out', default='out'); ap.add_argument('--nazwa', default='', help='nazwa pliku i kawałków (domyślnie kod województwa)'); ap.add_argument('--folder', default='nmt5', help='podkatalog wyniku (nmt5 albo nmt1)'); ap.add_argument('--budget', type=float, default=0, help='minuty; potem przerwij (wznowienie przy następnym uruchomieniu)')
     a = ap.parse_args(); t0 = time.time()   # 19.12.2026: gdalwarp do pliku .part potrzebuje -of GTiff (bez tego każdy kawałek „Cannot guess driver”)
     w, s, e, n = [float(v) for v in a.bbox.split(',')] if a.bbox else WOJ_BBOX[a.woj]
     xs = [to2180(lo, la) for lo, la in [(w, s), (w, n), (e, s), (e, n)]]
     x0, x1 = min(p[0] for p in xs), max(p[0] for p in xs); y0, y1 = min(p[1] for p in xs), max(p[1] for p in xs)
-    tmp = os.path.join(a.out, 'nmt5', f'tmp-{a.woj}'); os.makedirs(tmp, exist_ok=True)
+    nazwa = a.nazwa or a.woj
+    tmp = os.path.join(a.out, a.folder, f'tmp-{nazwa}'); os.makedirs(tmp, exist_ok=True)
     svc = os.path.join(tmp, 'wcs.xml')
     open(svc, 'w').write(f'<WCS_GDAL><ServiceURL>{WCS}?</ServiceURL><CoverageName>{COVERAGE}</CoverageName><Timeout>600</Timeout><BlockXSize>2048</BlockXSize><BlockYSize>2048</BlockYSize></WCS_GDAL>')
     c = a.chunk; px = int(c / a.res); parts = []; done = 0; total = 0
@@ -51,7 +52,7 @@ def main():
     have = [p for p in parts if os.path.exists(p)]
     print(f'kawałki: {len(have)}/{total} (nowe {done})', flush=True)
     vrt = os.path.join(tmp, 'all.vrt'); run(['gdalbuildvrt', '-q', vrt, *have], 1)
-    out = os.path.join(a.out, 'nmt5', f'{a.woj}.tif')
+    out = os.path.join(a.out, a.folder, f'{nazwa}.tif')
     run(['gdal_translate', '-q', '-of', 'COG', '-co', 'COMPRESS=LZW', '-co', 'PREDICTOR=FLOATING_POINT', '-co', 'BLOCKSIZE=512', '-co', 'BIGTIFF=YES', '-co', 'OVERVIEWS=AUTO', vrt, out], 1)
     print(f'{out}: {os.path.getsize(out) / 1e6:.0f} MB, {(time.time() - t0) / 60:.0f} min', flush=True)
     return 0 if len(have) == total else 2
