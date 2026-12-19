@@ -7,7 +7,7 @@ import { apiCall, apiReady, apiBlobUrl } from './account.js';
 import { A, raiseAlarm, clearAlarm, addLog } from './sar.js';
 
 export const guests = new Emitter();
-export const GS = { act: store.get('guestAction', null), list: [], events: [], locs: [], last: 0, err: '', polling: false };
+export const GS = { act: store.get('guestAction', null), list: [], events: [], sent: [], locs: [], last: 0, err: '', polling: false };
 const changed = () => guests.emit('change');
 
 export const guestsOn = () => !!GS.act;
@@ -63,11 +63,26 @@ export async function decide(gid, fields) {
   changed(); return r.guest;
 }
 /** punkty akcji (sztab, dom, …) dla gości */
-export async function pushPoints() {
+/** wiadomość do gościa (gid) albo komunikat do wszystkich gości (gid = 0) — 19.12.2026 */
+export async function say(gid, text) {
+  GS.sent.push({ gid, ts: Date.now(), text }); if (GS.sent.length > 100) GS.sent.shift();
+  if (GS.act && GS.act.demo) { changed(); return; }
+  const r = await apiCall(`/guest/${GS.act.code}/say`, { method: 'POST', body: { gid, text } });
+  if (!r.ok) { GS.sent.pop(); throw new Error(r.message || 'Nie wysłano — sprawdź internet'); }
+  changed();
+}
+/** dowódca potwierdza odbiór SOS — gość widzi to na telefonie */
+export async function sosAck(gid) {
+  const g = GS.list.find((x) => x.gid === gid); if (!g || !g.sos || g.sosAck) return;
+  g.sosAck = Date.now();
+  if (!GS.act.demo) await apiCall(`/guest/${GS.act.code}/sosack`, { method: 'POST', body: { gid } }).catch(() => {});
+  changed();
+}
+export async function pushPoints(sectors) {
   if (!GS.act || GS.act.demo) return;
   const pts = [...A.points.values()].map((p) => ({ name: p.name || 'Punkt', kind: String(p.kind), lat: p.lat, lon: p.lon, radius: p.radius || 0 }));
   if (A.action) pts.unshift({ name: 'Baza / sztab', kind: 'baza', lat: A.action.baseLat, lon: A.action.baseLon, radius: 0 });
-  await apiCall(`/guest/${GS.act.code}/points`, { method: 'POST', body: { points: pts } });
+  await apiCall(`/guest/${GS.act.code}/points`, { method: 'POST', body: { points: pts, ...(sectors ? { sectors } : {}) } });
 }
 export const photoUrl = (eid) => GS.act.demo ? Promise.reject(new Error('Demo bez zdjęć')) : apiBlobUrl(`/guest/${GS.act.code}/photo/${eid}`);
 export const guestName = (gid) => { const g = GS.list.find((x) => x.gid === gid); return g ? g.name : 'Gość ' + gid; };
@@ -130,6 +145,8 @@ async function poll() {
         if (e.kind === 'zgloszenie') guests.emit('pending', e.gid);
         else if (e.kind === 'sos') raiseAlarm('gsos', e.gid, `SOS — gość ${nm}`);
         else if (e.kind === 'sos_end') clearAlarm('gsos', e.gid, `Odwołanie SOS — gość ${nm}`);
+        if (e.kind === 'ack') { const m = GS.sent.filter((x) => !x.gid).pop(); addLog({ id: 0, kind: 'gość', text: `Gość ${nm} potwierdził odbiór komunikatu${m ? ' „' + m.text.slice(0, 40) + '”' : ''}`, guest: e.gid }); continue; }
+        if (e.kind === 'koniec') { addLog({ id: 0, kind: 'gość', text: `Gość ${nm} zakończył udział w akcji`, guest: e.gid }); guests.emit('event', { ...e, text: 'zakończył udział w akcji' }); continue; }
         if (e.kind !== 'zgloszenie') addLog({ id: 0, kind: 'gość', text: `Gość ${nm}: ${e.kind === 'znalezisko' ? 'ZNALEZISKO ' : e.kind === 'sos' ? 'SOS ' : ''}${e.text || ''}`, lat: e.lat, lon: e.lon, guest: e.gid, eid: e.id, photo: e.hasPhoto });
         if (e.kind === 'znalezisko' || e.kind === 'meldunek') guests.emit('event', e);
       }

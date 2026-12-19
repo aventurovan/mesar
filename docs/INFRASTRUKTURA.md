@@ -226,3 +226,12 @@ Strona `site/public/g/index.html` (mesar.pl/g/?k=KOD). Przeglądarka — także 
 - tryb kieszeniowy: czarny ekran z blokadą dotyku (odblokowanie przytrzymaniem 2 s) — ekran zostaje włączony, dotyk w kieszeni nic nie zrobi,
 - pasek stanu: dokładność, godzina ostatniej wysyłki, ostrzeżenia (brak zgody z instrukcją dla iOS/Androida, słaba dokładność, brak internetu, bateria ≤ 20%),
 - pytanie przeglądarki przed zamknięciem karty.
+
+### Goście przez QR — wersja rozbudowana, etap 1 (19.12.2026)
+
+Decyzje: gość widzi swój sektor na żółto i wszystkie inne na szaro (same nazwy i obrysy, bez osób); SOS = 3 dotknięcia; etap 3 (ten sam QR w aplikacji natywnej, praca w tle) — do zrobienia; bez ustawień dla gościa.
+- **Strona** (`site/public/g/index.html`): nagłówek z SOS (lewy górny róg), zespół · sektor, GPS, współrzędne i azymut; zakładki **Mapa** (podkłady Topograficzna/Lotnicza z `api.<domena>/tiles`, Miasto z OSM; skala; przyciski MAPA/JA/SEKTOR/DO…; strzałka kierunku telefonu z azymutem przy własnej pozycji — `deviceorientationabsolute` / `webkitCompassHeading`, na iOS zgoda z dotknięcia, bez kompasu kierunek marszu z GPS), **Wiadomości** (rozmowa z dowódcą, komunikat do wszystkich z „Potwierdzam odbiór”, gotowe odpowiedzi, FOTO = znalezisko; dźwięk i wibracja przy nowej wiadomości), **Stan** (lista kontrolna zamiast ustawień, tryb kieszeniowy, instrukcja, „Kończę udział”).
+- **Serwer** (`server/src/guests.js`): tabela `gmsg`, kolumna `g.sos_ack`, meta `sectors`; `POST /guest/<kod>/say {gid|0, text}`, `POST /guest/<kod>/sosack {gid}`, `POST /points {points, sectors}`; `/me` zwraca `others`, `msgs`, `sos`, `sosAck`; zdarzenia gościa `ack` (text = id komunikatu) i `koniec` (status → revoked).
+- **Dowódca** (Zespoły → Goście QR): „Napisz” przy gościu, „Komunikat do wszystkich”, „Potwierdź SOS” (także przy potwierdzeniu alarmu), obrysy wszystkich sektorów idą na telefony gości przy każdej zmianie i co minutę; potwierdzenia odbioru i „zakończył udział” w dzienniku.
+- Testy: `app/tests/gosc_strona_test.py` (strona z udawanym serwerem), `app/tests/guests_api_test.py` (API na `wrangler dev`). `guests_e2e.py` jest nieaktualny (stary układ aplikacji dowódcy i strony).
+- Etap 2 (do zrobienia): zapis śladu z GPX i profilem, osoby z własnego zespołu, mapa sektora w telefonie i kolejka wysyłki bez zasięgu.

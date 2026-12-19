@@ -37,7 +37,7 @@ textarea{min-height:80px;resize:vertical}
 .spin{width:38px;height:38px;border:4px solid #333;border-top-color:var(--acc);border-radius:50%;animation:s 1s linear infinite;margin:18px auto}
 @keyframes s{to{transform:rotate(360deg)}}
 /* widok w terenie */
-#field{position:fixed;inset:0;display:flex;flex-direction:column}
+#field{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg)}
 #map{flex:1;background:#0b0b0b}
 .top{position:absolute;top:calc(8px + env(safe-area-inset-top));left:8px;right:8px;z-index:500;display:flex;flex-direction:column;gap:6px;pointer-events:none}
 .top>*{pointer-events:auto}
@@ -51,6 +51,30 @@ textarea{min-height:80px;resize:vertical}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .chip{padding:9px 12px;border-radius:99px;border:1px solid var(--bord);background:#0c0c0c;color:#fff;font:600 14px Inter,system-ui,sans-serif}
 .chip.on{background:var(--acc);color:#000;border-color:var(--acc)}
+/* 19.12.2026: wersja rozbudowana — nagłówek z SOS, zakładki Mapa / Wiadomości / Stan */
+.hd{display:flex;gap:8px;align-items:stretch;padding:calc(8px + env(safe-area-inset-top)) 8px 8px;border-bottom:1px solid var(--bord);background:var(--bg)}
+.sosb{background:var(--sos);color:#fff;border:0;border-radius:12px;padding:0 16px;font:800 19px Inter,system-ui,sans-serif;min-height:52px}
+.ht{flex:1;min-width:0;font-size:12px;line-height:1.35}.ht b{color:var(--acc);font-size:16px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ht div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pane{flex:1;position:relative;min-height:0;display:flex;flex-direction:column}
+.pane .top{top:8px}
+.fabs{position:absolute;right:8px;top:8px;z-index:500;display:flex;flex-direction:column;gap:8px}
+.fabs button{width:46px;height:46px;border-radius:12px;border:1px solid var(--bord);background:rgba(10,10,10,.92);color:var(--acc);font:800 10.5px Inter,system-ui,sans-serif;padding:0;letter-spacing:-.2px}
+.tabs{display:grid;grid-template-columns:1fr 1fr 1fr;background:#0a0a0a;border-top:1px solid var(--bord);padding-bottom:env(safe-area-inset-bottom)}
+.tabs button{position:relative;padding:14px 4px;border:0;background:none;color:var(--muted);font:700 14px Inter,system-ui,sans-serif}.tabs button.on{color:var(--acc);box-shadow:inset 0 3px 0 var(--acc)}
+.bdg{position:absolute;top:4px;right:6%;background:var(--sos);color:#fff;border-radius:10px;font-size:11px;padding:1px 6px;font-weight:800}
+#msgList{flex:1;overflow:auto;padding:8px;display:flex;flex-direction:column;gap:6px}
+.m{max-width:86%;border-radius:12px;padding:8px 10px;font-size:15px;border:1px solid var(--bord);background:var(--surf);overflow-wrap:anywhere}.m small{display:block;color:var(--muted);font-size:11px}
+.m.me{align-self:flex-end;background:#3a3200;border-color:#6b5c00}.m.all{max-width:none;background:var(--acc);color:#000;font-weight:600;border-color:var(--acc)}.m.all small{color:#333;font-weight:800}
+.m.all button{display:block;margin-top:6px;width:100%;padding:10px;border-radius:10px;border:0;background:#000;color:var(--acc);font:800 15px Inter,system-ui,sans-serif}
+.quick{padding:6px 8px 0;display:flex;flex-wrap:wrap;gap:6px;border-top:1px solid var(--bord)}
+.msgIn{display:flex;gap:6px;padding:8px}.msgIn input{flex:1}.msgIn button{width:50px;border-radius:10px;border:1px solid var(--bord);background:var(--surf);color:var(--acc);font:800 13px Inter,system-ui,sans-serif}.msgIn #mSendB{background:var(--acc);color:#000;border-color:var(--acc)}
+#pSt{overflow:auto;padding:0 12px 12px}
+.li{display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:12px 2px;border-bottom:1px solid #222}.li span{color:#7fe0a8;font-weight:600;text-align:right;white-space:nowrap}.li span.bad{color:var(--sos)}.li small{display:block;color:var(--muted);font-weight:400;text-align:left}
+#sosAsk{position:fixed;inset:0;z-index:1090;background:#1a0000;display:flex;flex-direction:column;align-items:stretch;justify-content:center;text-align:center;padding:20px;gap:14px}
+#sosTap,#sosOffTap{background:var(--sos);color:#fff;border:0;border-radius:20px;padding:38px 10px;font:800 24px Inter,system-ui,sans-serif;touch-action:manipulation}
+.dots{font-size:34px;letter-spacing:12px;display:block;margin-top:8px}
+.meic{display:flex;flex-direction:column;align-items:center;pointer-events:none}.meic i{font-style:normal;margin-top:1px;background:rgba(0,0,0,.8);color:#ffd400;font:800 12px Inter,system-ui,sans-serif;border-radius:6px;padding:0 5px;white-space:nowrap}
+.sl{background:none;border:0;box-shadow:none;color:#ddd;font:800 13px Inter,system-ui,sans-serif;text-shadow:0 0 3px #000,0 0 3px #000}.sl.mine{color:#ffd400;font-size:15px}.sl:before{display:none}
 #sosOn{position:fixed;inset:0;z-index:1100;background:#2a0000;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px}
 #pocket{position:fixed;inset:0;z-index:1050;background:#000;color:#777;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;gap:14px;touch-action:none;user-select:none;-webkit-user-select:none}
 #pocket b{color:#aaa;font-size:20px}
@@ -83,7 +107,7 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
 <div class="wrap hidden" id="vWait">
   <div class="logo"><img src="/icon-192.png" alt=""><h1 id="wAct">Akcja</h1></div>
   <div class="card" style="text-align:center"><div class="spin"></div><b>Czekasz na zatwierdzenie dowódcy</b><p class="muted">Zostaw tę stronę otwartą. Gdy dowódca Cię zatwierdzi, zobaczysz mapę i swój sektor.</p></div>
-  <div class="card"><b>Jak to działa — przeczytaj, czekając (1 minuta)</b><ol style="margin:8px 0 0;padding-left:20px;text-align:left;line-height:1.45"><li><b>Zezwól na lokalizację</b>, gdy telefon zapyta.</li><li><b>Trzymaj tę stronę na ekranie.</b> Gdy ekran zgaśnie albo przełączysz się na inną aplikację, dowódca przestaje widzieć, gdzie jesteś.</li><li>Chowasz telefon? Naciśnij <b>„Chowam telefon do kieszeni”</b> — ekran zostaje, dotyk jest zablokowany.</li><li>Na mapie żółty obrys to <b>Twój sektor</b>, żółta kropka to Ty.</li><li><b>Meldunek</b> i <b>Znalezisko</b> idą do dowódcy z Twoją pozycją. <b>SOS</b>: przytrzymaj 2 s.</li><li>Ściemnij ekran i miej powerbank — włączony ekran zużywa baterię.</li></ol></div>
+  <div class="card"><b>Jak to działa — przeczytaj, czekając (1 minuta)</b><ol style="margin:8px 0 0;padding-left:20px;text-align:left;line-height:1.45"><li><b>Zezwól na lokalizację</b>, gdy telefon zapyta.</li><li><b>Trzymaj tę stronę na ekranie.</b> Gdy ekran zgaśnie albo przełączysz się na inną aplikację, dowódca przestaje widzieć, gdzie jesteś.</li><li>Chowasz telefon? W zakładce Stan naciśnij <b>„Chowam telefon do kieszeni”</b> — ekran zostaje, dotyk jest zablokowany.</li><li>Na mapie żółty obrys to <b>Twój sektor</b>, szare to sektory innych. Strzałka pokazuje, w którą stronę trzymasz telefon.</li><li>W zakładce <b>Wiadomości</b> piszesz do dowódcy i dostajesz jego polecenia. <b>SOS</b> (lewy górny róg): dotknij, potem 3 razy duży przycisk.</li><li>Ściemnij ekran i miej powerbank — włączony ekran zużywa baterię.</li></ol></div>
   <button class="btn sec" id="wSos" style="background:var(--sos);border-color:var(--sos);color:#fff;font-weight:800">SOS — potrzebuję pomocy</button>
 </div>
 
@@ -92,19 +116,29 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
 
 <!-- 4. w terenie -->
 <div id="field" class="hidden">
-  <div id="map"></div>
-  <div class="top">
-    <div class="bar"><button id="bHelp" aria-label="Jak to działa" style="float:right;width:34px;height:34px;border-radius:50%;border:1px solid var(--bord);background:var(--surf);color:#fff;font:800 16px Inter,system-ui,sans-serif">?</button><div class="muted" style="font-size:12px" id="fAct"></div><div><b id="fTeam"></b> <span id="fSector"></span></div><div class="muted" id="fTask"></div></div>
-    <div class="bar muted" id="fGps" style="font-size:13px">GPS…</div>
-    <button class="bar" id="bPocket" style="color:#fff;font:700 14px Inter,system-ui,sans-serif;text-align:center">Chowam telefon do kieszeni — zablokuj dotyk, ekran zostaje</button>
+  <div class="hd"><button class="sosb" id="bSos">SOS</button><div class="ht"><b id="fTeam"></b><div id="fGps" class="muted">GPS…</div><div id="fCoord" class="muted"></div></div></div>
+  <div class="pane" id="pMap">
+    <div id="map"></div>
+    <div class="top" style="right:62px"><div class="bar hidden" id="fTask" style="font-size:13px"></div></div>
+    <div class="fabs"><button id="bLayers" aria-label="Wybór mapy">MAPA</button><button id="bCenter" aria-label="Pokaż moją pozycję">JA</button><button id="bSec" aria-label="Pokaż mój sektor">SEKTOR</button><button id="bGo" aria-label="Prowadź do punktu">DO…</button></div>
   </div>
-  <div class="bottom">
-    <button id="bMeld">Meldunek</button><button id="bClue">Znalezisko</button><button id="bGo">Prowadź</button>
-    <button class="sos" id="bSos" style="grid-column:1/4">SOS (przytrzymaj 2 s)</button>
+  <div class="pane hidden" id="pMsg">
+    <div id="msgList"></div>
+    <div class="quick" id="msgQuick"></div>
+    <div class="msgIn"><button id="bClue" aria-label="Znalezisko ze zdjęciem">FOTO</button><input id="mIn" maxlength="200" placeholder="Napisz do dowódcy…" enterkeyhint="send"><button id="mSendB" aria-label="Wyślij">➤</button></div>
   </div>
+  <div class="pane hidden" id="pSt">
+    <div class="muted" id="fAct" style="padding:10px 2px 0;font-size:13px"></div>
+    <div id="stList"></div>
+    <button class="btn" id="bPocket">Chowam telefon do kieszeni</button>
+    <button class="btn sec" id="bHelp">Jak to działa (1 minuta)</button>
+    <button class="btn sec" id="bLeave" style="color:var(--sos)">Kończę udział w akcji</button>
+  </div>
+  <div class="tabs"><button data-tab="pMap" class="on">Mapa</button><button data-tab="pMsg">Wiadomości<span class="bdg hidden" id="msgBdg"></span></button><button data-tab="pSt">Stan</button></div>
 </div>
 <div id="pocket" class="hidden"><b>MeSAR wysyła pozycję</b><div id="pkSt">—</div><div>Ekran musi zostać włączony — przeglądarka nie wysyła pozycji przy wygaszonym ekranie ani z innej aplikacji.<br>Ściemnij ekran, żeby oszczędzać baterię.</div><button id="pkOff">Odblokuj (przytrzymaj 2 s)</button></div>
-<div id="sosOn" class="hidden"><h2>SOS</h2><p>Dowódca dostał alarm z Twoją pozycją.<br>Zostań na miejscu, jeśli możesz.</p><button class="btn sec" id="sosOff" style="max-width:320px">Odwołaj SOS (przytrzymaj 3 s)</button></div>
+<div id="sosAsk" class="hidden"><div style="font-size:28px;font-weight:800;color:var(--sos)">Wzywasz pomocy?</div><div class="muted">Dowódca dostanie alarm z Twoją pozycją i numerem telefonu.</div><button id="sosTap">DOTKNIJ 3 RAZY<span class="dots" id="sosDots">○ ○ ○</span></button><button class="btn sec" id="sosNo">Anuluj</button></div>
+<div id="sosOn" class="hidden"><h2>SOS</h2><p id="sosSt">Wysyłam alarm do dowódcy…</p><p>Zostań na miejscu, jeśli możesz.</p><button id="sosOffTap" style="background:#222;border:1px solid var(--bord);font-size:17px;padding:22px 10px;width:100%;max-width:340px">Odwołaj SOS — dotknij 3 razy<span class="dots" id="sosOffDots" style="font-size:22px">○ ○ ○</span></button></div>
 
 <script src="leaflet.js"></script>
 <script>
@@ -125,7 +159,7 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
     const r = await fetch(`${API}/${code}${path}`, { method: body ? 'POST' : 'GET', headers: h, body: body ? JSON.stringify(body) : undefined, cache: 'no-store', keepalive: !!keepalive });
     const j = await r.json().catch(() => ({})); return { ok: r.ok, status: r.status, ...j };
   };
-  const HELP = '<ol style="margin:8px 0 0;padding-left:20px;text-align:left;line-height:1.45"><li><b>Zezwól na lokalizację</b>, gdy telefon zapyta.</li><li><b>Trzymaj tę stronę na ekranie.</b> Gdy ekran zgaśnie albo przełączysz się na inną aplikację, dowódca przestaje widzieć, gdzie jesteś.</li><li>Chowasz telefon? Naciśnij <b>„Chowam telefon do kieszeni”</b> — ekran zostaje, dotyk jest zablokowany.</li><li>Na mapie żółty obrys to <b>Twój sektor</b>, żółta kropka to Ty.</li><li><b>Meldunek</b> i <b>Znalezisko</b> idą do dowódcy z Twoją pozycją. <b>SOS</b>: przytrzymaj 2 s.</li><li>Ściemnij ekran i miej powerbank — włączony ekran zużywa baterię.</li></ol>';
+  const HELP = '<ol style="margin:8px 0 0;padding-left:20px;text-align:left;line-height:1.45"><li><b>Zezwól na lokalizację</b>, gdy telefon zapyta.</li><li><b>Trzymaj tę stronę na ekranie.</b> Gdy ekran zgaśnie albo przełączysz się na inną aplikację, dowódca przestaje widzieć, gdzie jesteś.</li><li>Chowasz telefon? W zakładce Stan naciśnij <b>„Chowam telefon do kieszeni”</b> — ekran zostaje, dotyk jest zablokowany.</li><li>Na mapie żółty obrys to <b>Twój sektor</b>, szare to sektory innych. Strzałka pokazuje, w którą stronę trzymasz telefon.</li><li>W zakładce <b>Wiadomości</b> piszesz do dowódcy i dostajesz jego polecenia. <b>SOS</b> (lewy górny róg): dotknij, potem 3 razy duży przycisk.</li><li>Ściemnij ekran i miej powerbank — włączony ekran zużywa baterię.</li></ol>';
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   /* ---------- zgłoszenie ---------- */
@@ -155,7 +189,7 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
         if (r.status === 'pending') show('vWait');
         else if (r.status === 'rejected') return msg('Zgłoszenie odrzucone', 'Dowódca nie przyjął zgłoszenia. W razie pytań zadzwoń do dowódcy akcji.');
         else if (r.status === 'revoked') { localStorage.removeItem(KEY); return msg('Dostęp zakończony', 'Dowódca zakończył Twój udział w akcji. Dziękujemy!'); }
-        else { show('field'); drawField(); if (!sentOk) sendPos(true); }   // pierwsza pozycja od razu po zatwierdzeniu
+        else { show('field'); drawField(); drawMsgs(); sosState(); if (!sentOk) sendPos(true); }   // pierwsza pozycja od razu po zatwierdzeniu
       }
     } catch { /* bez sieci — spróbuj za chwilę */ }
     pollT = setTimeout(poll, st && st.status === 'approved' ? 15000 : 5000);
@@ -167,6 +201,21 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
    * wysyłka co 30 s albo po 25 m ruchu, ponowienie po błędzie sieci; ostatnia pozycja wysyłana w chwili zejścia strony z ekranu;
    * po powrocie informacja, ile minut pozycja nie szła; tryb kieszeniowy (czarny ekran z blokadą dotyku); ostrzeżenie przed zamknięciem karty. */
   let lastSent = 0, sentOk = 0, lastFix = 0, lastPos = null, wake = null, watchId = null, hiddenAt = 0, sendFail = 0, gpsErr = '', batt = null;
+  let heading = null, compassOn = false, compassGot = false, lastHeadDraw = 0;
+  /* kierunek telefonu (19.12.2026): strzałka przy mojej pozycji i azymut w nagłówku. iOS: webkitCompassHeading (po zgodzie na „Ruch i orientację”,
+   * prośba musi wyjść z dotknięcia); Android: deviceorientationabsolute. Bez kompasu — kierunek marszu z GPS. */
+  function onOri(e) {
+    let h = typeof e.webkitCompassHeading === 'number' ? e.webkitCompassHeading : (e.absolute && e.alpha != null ? 360 - e.alpha : null);
+    if (h == null || Number.isNaN(h)) return;
+    compassGot = true; h += (screen.orientation && screen.orientation.angle) || 0; heading = ((h % 360) + 360) % 360;
+    if (Date.now() - lastHeadDraw > 250) { lastHeadDraw = Date.now(); drawMe(); $('fCoord').textContent = pos ? `N${pos.lat.toFixed(5)} E${pos.lon.toFixed(5)} · azymut ${Math.round(heading)}° ${ROSE[Math.round(heading / 45) % 8]}` : ''; }
+  }
+  let oriAsked = false;
+  function startCompass() {
+    if (!compassOn) { compassOn = true; window.addEventListener('deviceorientationabsolute', onOri); window.addEventListener('deviceorientation', onOri); }   // nasłuch zawsze; na iOS zdarzenia ruszą dopiero po zgodzie
+    if (oriAsked || !(window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function')) return;
+    oriAsked = true; DeviceOrientationEvent.requestPermission().then((r) => { if (r !== 'granted') oriAsked = r === 'denied'; }).catch(() => { oriAsked = false; });   // bez dotknięcia iOS odrzuca — ponowimy przy następnym
+  }
   const iOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const visible = () => document.visibilityState === 'visible';
   const distM = (a, b) => Math.hypot((a.lat - b.lat) * 111320, (a.lon - b.lon) * 111320 * Math.cos(a.lat * Math.PI / 180));
@@ -180,23 +229,37 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
     catch { sendFail++; lastSent = Date.now() - 22000; }   // bez sieci: następna próba za ok. 8 s
     gpsLine();
   }
+  const ROSE = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
   function gpsLine() {
-    const w = [];
+    const w = [], stale = pos && Date.now() - lastFix > 25000;
     if (gpsErr) w.push(gpsErr);
     else if (!pos) w.push('Szukam GPS…');
-    if (pos && Date.now() - lastFix > 25000) w.push('GPS nie odpowiada — wyjdź na otwartą przestrzeń');
+    if (stale) w.push('GPS nie odpowiada — wyjdź na otwartą przestrzeń');
     if (pos && pos.acc > 100) w.push(iOS ? 'słaba dokładność — Ustawienia → Prywatność → Usługi lokalizacji → przeglądarka → „Dokładna lokalizacja”' : 'słaba dokładność — włącz w telefonie dokładną lokalizację');
     if (sendFail >= 2) w.push('brak internetu — wyślę pozycję, gdy wróci zasięg');
-    if (!wake) w.push(iOS ? 'ekran może zgasnąć — Ustawienia → Ekran i jasność → Autoblokada → Nigdy' : 'ekran może zgasnąć — dotknij ekranu albo wydłuż wygaszanie w ustawieniach');
+    const wakeHint = iOS ? 'Ustawienia → Ekran i jasność → Autoblokada → Nigdy' : 'dotknij ekranu albo wydłuż wygaszanie w ustawieniach telefonu';
+    if (!wake) w.push('ekran może zgasnąć — ' + wakeHint);
     if (batt != null && batt <= 20) w.push(`bateria ${batt}% — podłącz powerbank`);
     const ok = pos && !gpsErr ? `GPS ±${pos.acc} m${sentOk ? ' · wysłano ' + hms(sentOk) : ''}` : '';
-    $('fGps').innerHTML = (ok ? esc(ok) : '') + (w.length ? `${ok ? '<br>' : ''}<b style="color:var(--sos)">${esc(w.join(' · '))}</b>` : (ok ? ' · trzymaj tę stronę na ekranie' : ''));
+    $('fGps').innerHTML = w.length ? `<b style="color:var(--sos);font-size:12px;display:inline">${esc(w[0].split(' — ')[0])}</b>${ok ? ' · ' + esc(ok) : ''}` : esc(ok);
+    $('fCoord').textContent = pos ? `N${pos.lat.toFixed(5)} E${pos.lon.toFixed(5)}${heading != null ? ` · azymut ${Math.round(heading)}° ${ROSE[Math.round(heading / 45) % 8]}` : ''}` : '';
     const pk = $('pkSt'); if (pk) pk.textContent = (sentOk ? 'ostatnio wysłano ' + hms(sentOk) : 'jeszcze nie wysłano') + (pos ? ` · GPS ±${pos.acc} m` : '') + (w.length ? ' · ' + w[0] : '');
+    /* zakładka Stan: lista kontrolna zamiast ustawień */
+    const row = (name, good, val, hint) => `<div class="li"><b>${name}${!good && hint ? `<small>${esc(hint)}</small>` : ''}</b><span class="${good ? '' : 'bad'}">${esc(val)}</span></div>`;
+    $('stList').innerHTML = [
+      row('Lokalizacja', pos && !gpsErr && !stale, gpsErr ? 'brak zgody' : !pos ? 'szukam…' : stale ? 'nie odpowiada' : `działa · ±${pos.acc} m`, gpsErr || 'Wyjdź na otwartą przestrzeń i poczekaj chwilę.'),
+      row('Wysyłka do dowódcy', sentOk && sendFail < 2, sentOk ? (sendFail >= 2 ? 'przerwana · ostatnio ' : '') + hms(sentOk) : 'jeszcze nie', 'Brak internetu — pozycja wyśle się, gdy wróci zasięg.'),
+      row('Internet', navigator.onLine !== false && sendFail < 2, navigator.onLine !== false && sendFail < 2 ? 'jest' : 'brak', 'Bez zasięgu mapa i pozycja działają dalej, ale dowódca Cię nie widzi.'),
+      row('Ekran nie gaśnie', !!wake, wake ? 'działa' : 'nie działa', 'Gdy ekran zgaśnie, dowódca przestaje Cię widzieć: ' + wakeHint + '.'),
+      row('Kompas', heading != null, heading != null ? `${Math.round(heading)}° ${ROSE[Math.round(heading / 45) % 8]}` : 'brak', iOS ? 'Dotknij ekranu i zezwól na „Ruch i orientację”.' : 'Ten telefon nie podaje kierunku — strzałka pokaże kierunek marszu.'),
+      batt != null ? row('Bateria', batt > 20, batt + '%', 'Podłącz powerbank i ściemnij ekran.') : '',
+    ].join('');
   }
   function watch() {
     if (watchId != null) navigator.geolocation.clearWatch(watchId);
     watchId = navigator.geolocation.watchPosition((p) => {
       pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: Math.round(p.coords.accuracy) }; lastFix = Date.now(); gpsErr = '';
+      if (!compassGot && p.coords.heading != null && !Number.isNaN(p.coords.heading) && p.coords.speed > 0.5) heading = p.coords.heading;   // bez kompasu: kierunek marszu
       sendPos(); gpsLine();
       if (map) drawMe(); if (target) guide();
     }, (e) => {
@@ -215,6 +278,7 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
     watch(); keepAwake();
     setInterval(() => { keepAwake(); if (visible() && Date.now() - (lastFix || 0) > 25000) watch(); if (visible()) sendPos(); gpsLine(); }, 15000);   // pilnowanie: blokada ekranu, GPS, wysyłka
     for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, keepAwake, { passive: true, capture: true });
+    startCompass(); document.addEventListener('click', startCompass, { capture: true });   // iOS: zgoda tylko z dotknięcia — pierwsza próba od razu, ponowienie przy każdym dotknięciu, aż się uda
     if (navigator.getBattery) navigator.getBattery().then((b) => { const f = () => { batt = Math.round(b.level * 100); }; f(); b.onlevelchange = f; }).catch(() => {});
     window.addEventListener('online', () => { lastSent = 0; sendPos(); });
     window.addEventListener('beforeunload', (e) => { if (st && st.status === 'approved') { e.preventDefault(); e.returnValue = ''; } });   // przypadkowe zamknięcie karty
@@ -231,20 +295,31 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
   $('bPocket').onclick = () => { $('pocket').classList.remove('hidden'); keepAwake(); gpsLine(); };
   hold($('pkOff'), 2000, () => $('pocket').classList.add('hidden'));
 
-  /* ---------- mapa ---------- */
+  /* ---------- mapa (19.12.2026: wybór podkładu, inne sektory na szaro, strzałka kierunku z azymutem, skala) ---------- */
+  const TILES = API.replace(/\/guest$/, '/tiles');
+  const BASES = { topo: ['Topograficzna', 'poziomice, ścieżki, potoki', `${TILES}/topo/{z}/{x}/{y}.jpg`, 17], orto: ['Lotnicza', 'ortofotomapa', `${TILES}/orto/{z}/{x}/{y}.jpg`, 18], osm: ['Miasto', 'ulice i adresy', 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', 19] };
+  let baseKey = localStorage.getItem('mesar.guest.base') || 'topo', baseLayer = null, secBounds = null, drawnSig = '';
+  function setBase(k) {
+    baseKey = BASES[k] ? k : 'topo'; localStorage.setItem('mesar.guest.base', baseKey);
+    if (baseLayer) baseLayer.remove();
+    baseLayer = L.tileLayer(BASES[baseKey][2], { maxNativeZoom: BASES[baseKey][3], maxZoom: 20 }).addTo(map); baseLayer.bringToBack();
+  }
   function drawField() {
-    $('fTeam').textContent = st.team || 'Zespół jeszcze nieprzydzielony';
-    $('fSector').textContent = st.sector ? '· sektor ' + st.sector.name : '';
-    $('fTask').textContent = st.task || '';
+    $('fTeam').textContent = (st.team || 'Bez zespołu') + (st.sector ? ' · sektor ' + st.sector.name : '');
+    $('fAct').textContent = `${st.action} · ${st.name || ''}${st.unit ? ' · ' + st.unit : ''}`;
+    $('fTask').classList.toggle('hidden', !st.task); $('fTask').innerHTML = st.task ? `<b>Zadanie:</b> ${esc(st.task)}` : '';
     if (!map) {
       map = L.map('map', { zoomControl: false, attributionControl: false }).setView(pos ? [pos.lat, pos.lon] : [49.8, 19.05], 15);
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+      setBase(baseKey); L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
       layers = L.layerGroup().addTo(map);
     }
-    layers.clearLayers();
+    const sig = JSON.stringify([st.sector, st.others, st.points]); if (sig === drawnSig) { drawMe(); return; } drawnSig = sig;   // bez przerysowywania co 15 s
+    layers.clearLayers(); secBounds = null;
+    for (const o of st.others || []) if (o.points.length > 2) L.polygon(o.points.map((p) => [p.lat, p.lon]), { color: '#a0a0a0', weight: 1.5, dashArray: '6 5', fillColor: '#a0a0a0', fillOpacity: 0.08, interactive: false }).addTo(layers).bindTooltip(esc(o.name), { permanent: true, direction: 'center', className: 'sl' });
     if (st.sector && st.sector.points.length > 2) {
-      const pg = L.polygon(st.sector.points.map((p) => [p.lat, p.lon]), { color: '#ffd400', weight: 3, fillOpacity: 0.12 }).addTo(layers);
-      if (!fitted) { map.fitBounds(pg.getBounds(), { padding: [30, 30] }); fitted = true; }
+      const pg = L.polygon(st.sector.points.map((p) => [p.lat, p.lon]), { color: '#ffd400', weight: 3.5, fillOpacity: 0.14, interactive: false }).addTo(layers).bindTooltip(esc(st.sector.name), { permanent: true, direction: 'center', className: 'sl mine' });
+      secBounds = pg.getBounds();
+      if (!fitted) { map.fitBounds(secBounds, { padding: [30, 30] }); fitted = true; }
     }
     for (const p of st.points || []) {
       if (p.radius) L.circle([p.lat, p.lon], { radius: p.radius, color: '#5aa9ff', weight: 2, fillOpacity: 0.08 }).addTo(layers);
@@ -254,10 +329,61 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
   }
   function drawMe() {
     if (!pos || !map) return;
-    if (!meMk) meMk = L.circleMarker([pos.lat, pos.lon], { radius: 9, color: '#000', weight: 3, fillColor: '#ffd400', fillOpacity: 1 }).addTo(map);
-    else meMk.setLatLng([pos.lat, pos.lon]);
+    const h = heading, html = h == null
+      ? '<div class="meic"><svg width="26" height="26"><circle cx="13" cy="13" r="9" fill="#ffd400" stroke="#000" stroke-width="3"/></svg></div>'
+      : `<div class="meic"><svg width="44" height="44" style="transform:rotate(${Math.round(h)}deg)"><circle cx="22" cy="22" r="20" fill="rgba(255,212,0,.18)"/><path d="M22 3 L33 34 L22 27 L11 34 Z" fill="#ffd400" stroke="#000" stroke-width="2" stroke-linejoin="round"/></svg><i>${Math.round(h)}°</i></div>`;
+    const icon = L.divIcon({ className: '', html, iconSize: [44, 62], iconAnchor: [22, h == null ? 13 : 22] });
+    if (!meMk) meMk = L.marker([pos.lat, pos.lon], { icon, interactive: false, zIndexOffset: 1000 }).addTo(map);
+    else { meMk.setLatLng([pos.lat, pos.lon]); meMk.setIcon(icon); }
     if (!fitted && !(st && st.sector)) { map.setView([pos.lat, pos.lon], 16); fitted = true; }
   }
+  $('bCenter').onclick = () => { if (pos && map) map.setView([pos.lat, pos.lon], Math.max(map.getZoom(), 16)); else toast('Jeszcze nie mam pozycji GPS'); };
+  $('bSec').onclick = () => { if (secBounds && map) map.fitBounds(secBounds, { padding: [30, 30] }); else toast('Dowódca nie przydzielił jeszcze sektora'); };
+  $('bLayers').onclick = () => {
+    const el = sheet(`<b>Podkład mapy</b>${Object.entries(BASES).map(([k, b]) => `<button class="btn ${k === baseKey ? '' : 'sec'}" data-b="${k}">${b[0]} <span style="font-weight:400;font-size:13px">· ${b[1]}</span></button>`).join('')}<p class="muted" style="font-size:13px">Żółty obrys — Twój sektor. Szare przerywane — sektory innych zespołów. Niebieskie punkty — miejsca wyznaczone przez dowódcę.</p>`);
+    el.querySelectorAll('[data-b]').forEach((b) => (b.onclick = () => { setBase(b.dataset.b); el.remove(); }));
+  };
+  /* ---------- zakładki ---------- */
+  let tab = 'pMap';
+  document.querySelectorAll('.tabs [data-tab]').forEach((b) => (b.onclick = () => {
+    tab = b.dataset.tab; document.querySelectorAll('.tabs [data-tab]').forEach((x) => x.classList.toggle('on', x === b));
+    for (const p of ['pMap', 'pMsg', 'pSt']) $(p).classList.toggle('hidden', p !== tab);
+    if (tab === 'pMap' && map) map.invalidateSize();
+    if (tab === 'pMsg') { seenTs = Date.now(); localStorage.setItem(KEY + '.seen', seenTs); drawMsgs(true); }
+    if (tab === 'pSt') gpsLine();
+  }));
+  /* ---------- wiadomości: rozmowa z dowódcą, komunikat do wszystkich z potwierdzeniem, gotowe odpowiedzi ---------- */
+  let seenTs = +localStorage.getItem(KEY + '.seen') || 0, msgSig = '', knownCmd = null;
+  function beep() { try { const C = window.AudioContext || window.webkitAudioContext, c = beep.c || (beep.c = new C()); for (const [f, t] of [[880, 0], [1175, 0.18]]) { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0.25, c.currentTime + t); g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + t + 0.16); o.connect(g).connect(c.destination); o.start(c.currentTime + t); o.stop(c.currentTime + t + 0.17); } } catch { /* bez dźwięku */ } navigator.vibrate && navigator.vibrate([200, 80, 200]); }
+  function drawMsgs(force) {
+    const ms = (st && st.msgs) || [], cmd = ms.filter((m) => m.dir === 'cmd');
+    if (knownCmd != null) { const fresh = cmd.filter((m) => !knownCmd.has(m.id)); if (fresh.length) { beep(); if (tab !== 'pMsg') toast((fresh[fresh.length - 1].all ? 'Komunikat: ' : 'Dowódca: ') + fresh[fresh.length - 1].text.slice(0, 80)); } }
+    knownCmd = new Set(cmd.map((m) => m.id));
+    if (tab === 'pMsg') { seenTs = Date.now(); localStorage.setItem(KEY + '.seen', seenTs); }
+    const unread = cmd.filter((m) => m.ts > seenTs || (m.all && !m.acked)).length;
+    $('msgBdg').textContent = unread; $('msgBdg').classList.toggle('hidden', !unread);
+    const sig = JSON.stringify(ms); if (sig === msgSig && !force) return; msgSig = sig;
+    const KIND = { znalezisko: 'znalezisko', sos: 'SOS', sos_end: 'odwołanie SOS' };
+    $('msgList').innerHTML = ms.length ? ms.map((m) => m.dir === 'cmd'
+      ? `<div class="m ${m.all ? 'all' : ''}"><small>${m.all ? 'KOMUNIKAT DO WSZYSTKICH' : 'Dowódca'} · ${hms(m.ts).slice(0, 5)}</small>${esc(m.text)}${m.all ? (m.acked ? '<small>✓ potwierdzono odbiór</small>' : `<button data-ack="${m.mid}">Potwierdzam odbiór</button>`) : ''}</div>`
+      : `<div class="m me"><small>Ja · ${hms(m.ts).slice(0, 5)}${KIND[m.kind] ? ' · ' + KIND[m.kind] : ''}${m.photo ? ' · ze zdjęciem' : ''}</small>${esc(m.text || '')}</div>`).join('')
+      : '<p class="muted" style="text-align:center;margin-top:30px">Tu zobaczysz polecenia dowódcy i swoje meldunki.</p>';
+    $('msgList').querySelectorAll('[data-ack]').forEach((b) => (b.onclick = async () => { b.disabled = true; try { await sendEvent('ack', b.dataset.ack); poll(); } catch (e) { toast(e.message); b.disabled = false; } }));
+    $('msgList').scrollTop = $('msgList').scrollHeight;
+  }
+  async function sendMsg(t) {
+    t = (t || '').trim(); if (!t) return;
+    try { await sendEvent('meldunek', t); $('mIn').value = ''; poll(); } catch (e) { toast(e.message); }
+  }
+  $('msgQuick').innerHTML = ['Przyjąłem', 'Wchodzę do sektora', 'Sektor sprawdzony', 'Potrzebuję wsparcia', 'Wracam'].map((o) => `<button class="chip" data-o="${o}">${o}</button>`).join('');
+  $('msgQuick').querySelectorAll('[data-o]').forEach((b) => (b.onclick = () => sendMsg(b.dataset.o)));
+  $('mSendB').onclick = () => sendMsg($('mIn').value);
+  $('mIn').onkeydown = (e) => { if (e.key === 'Enter') sendMsg($('mIn').value); };
+  $('bLeave').onclick = () => {
+    const el = sheet('<b>Kończysz udział w akcji?</b><p class="muted">Dowódca dostanie informację, a Twoja pozycja przestanie być wysyłana. Powiedz też o tym swojemu zespołowi.</p><button class="btn" id="lvYes" style="background:var(--sos);color:#fff">Tak, kończę</button><button class="btn sec" id="lvNo">Zostaję</button>');
+    el.querySelector('#lvNo').onclick = () => el.remove();
+    el.querySelector('#lvYes').onclick = async () => { try { await sendEvent('koniec', 'Kończę udział w akcji'); } catch (e) { return toast(e.message); } el.remove(); localStorage.removeItem(KEY); if (watchId != null) navigator.geolocation.clearWatch(watchId); clearTimeout(pollT); st = null; msg('Dziękujemy za pomoc!', 'Twój udział w akcji został zakończony. Możesz zamknąć tę stronę.'); };
+  };
 
   /* ---------- arkusze ---------- */
   function sheet(html) {
@@ -269,18 +395,6 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
     const r = await call('/event', { kind, text, lat: pos && pos.lat, lon: pos && pos.lon, photo });
     if (!r.ok) throw new Error(r.message || 'Nie wysłano — sprawdź internet');
   }
-  $('bMeld').onclick = () => {
-    const opts = ['Wchodzę do sektora', 'Sektor sprawdzony', 'Wracam', 'Potrzebuję wsparcia', 'Teren nieprzejezdny', 'Bateria słaba'];
-    let pick = '';
-    const el = sheet(`<b>Meldunek do dowódcy</b><div class="chips">${opts.map((o) => `<button class="chip" data-o="${esc(o)}">${esc(o)}</button>`).join('')}</div>
-      <label for="mText">Opis (opcjonalnie)</label><textarea id="mText" maxlength="200"></textarea><button class="btn" id="mSend">Wyślij</button><div class="err" id="mErr"></div>`);
-    el.querySelectorAll('[data-o]').forEach((b) => (b.onclick = () => { pick = b.dataset.o; el.querySelectorAll('[data-o]').forEach((x) => x.classList.toggle('on', x === b)); }));
-    el.querySelector('#mSend').onclick = async () => {
-      const t = [pick, el.querySelector('#mText').value.trim()].filter(Boolean).join(' — ');
-      if (!t) return (el.querySelector('#mErr').textContent = 'Wybierz albo wpisz meldunek');
-      try { await sendEvent('meldunek', t); el.remove(); toast('Meldunek wysłany'); } catch (e) { el.querySelector('#mErr').textContent = e.message; }
-    };
-  };
   $('bClue').onclick = () => {
     const kinds = ['Odzież', 'Przedmiot', 'Ślady stóp', 'Świadek', 'Ślady pobytu', 'Inne'];
     let pick = 'Inne', photo = null;
@@ -292,7 +406,7 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
     el.querySelector('#cPhoto').onchange = async (e) => { const f = e.target.files[0]; if (f) photo = await shrink(f); };
     el.querySelector('#cSend').onclick = async (e) => {
       e.target.disabled = true;
-      try { await sendEvent('znalezisko', `${pick}: ${el.querySelector('#cText').value.trim()}`, photo); el.remove(); toast('Znalezisko wysłane'); }
+      try { await sendEvent('znalezisko', `${pick}: ${el.querySelector('#cText').value.trim()}`, photo); el.remove(); toast('Znalezisko wysłane'); poll(); }
       catch (x) { el.querySelector('#cErr').textContent = x.message; e.target.disabled = false; }
     };
   };
@@ -312,7 +426,7 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
   let guideEl = null;
   function guide() {
     if (!target) { if (guideEl) guideEl.remove(); guideEl = null; return; }
-    if (!guideEl) { guideEl = document.createElement('div'); guideEl.className = 'bar'; document.querySelector('.top').appendChild(guideEl); }
+    if (!guideEl) { guideEl = document.createElement('div'); guideEl.className = 'bar'; document.querySelector('#pMap .top').appendChild(guideEl); }
     if (!pos) { guideEl.textContent = `Do: ${target.name} — czekam na GPS`; return; }
     const R = 6371000, r = Math.PI / 180, dLat = (target.lat - pos.lat) * r, dLon = (target.lon - pos.lon) * r;
     const a = Math.sin(dLat / 2) ** 2 + Math.cos(pos.lat * r) * Math.cos(target.lat * r) * Math.sin(dLon / 2) ** 2;
@@ -334,12 +448,28 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
     btn.addEventListener('mousedown', start); ['mouseup', 'mouseleave'].forEach((x) => btn.addEventListener(x, stop));
     btn.addEventListener('contextmenu', (e) => e.preventDefault());
   }
-  async function sos() {
-    $('sosOn').classList.remove('hidden'); navigator.vibrate && navigator.vibrate([300, 100, 300]);
-    for (let i = 0; i < 5; i++) { try { await sendEvent('sos', 'SOS'); break; } catch { await new Promise((r) => setTimeout(r, 4000)); } }
+  /* SOS (19.12.2026): przycisk zawsze w lewym górnym rogu → potwierdzenie trzema dotknięciami dużego przycisku (pewne na iOS, w rękawicach);
+   * odwołanie też trzy dotknięcia; gość widzi, kiedy dowódca potwierdził odbiór */
+  function taps(btn, dots, fn) {
+    let n = 0, t = 0; const paint = () => { dots.textContent = [0, 1, 2].map((i) => (i < n ? '●' : '○')).join(' '); };
+    btn.addEventListener('click', () => { n++; paint(); clearTimeout(t); if (n >= 3) { n = 0; setTimeout(paint, 300); fn(); } else t = setTimeout(() => { n = 0; paint(); }, 4000); });
+    return () => { n = 0; clearTimeout(t); paint(); };
   }
-  hold($('bSos'), 2000, sos); hold($('wSos'), 2000, sos);
-  hold($('sosOff'), 3000, async () => { $('sosOn').classList.add('hidden'); try { await sendEvent('sos_end', 'Odwołanie SOS'); } catch { /* */ } });
+  let sosLocal = false;
+  async function sos() {
+    sosLocal = true; $('sosAsk').classList.add('hidden'); $('sosSt').textContent = 'Wysyłam alarm do dowódcy…'; $('sosOn').classList.remove('hidden'); navigator.vibrate && navigator.vibrate([300, 100, 300]);
+    for (let i = 0; i < 5; i++) { try { await sendEvent('sos', 'SOS'); $('sosSt').textContent = 'Alarm wysłany z Twoją pozycją. Czekam na potwierdzenie dowódcy…'; poll(); break; } catch { $('sosSt').textContent = 'Nie mogę wysłać — brak internetu. Próbuję dalej… Jeśli możesz, dzwoń 112.'; await new Promise((r) => setTimeout(r, 4000)); } }
+  }
+  function sosState() {   // po odświeżeniu strony i po potwierdzeniu dowódcy
+    if (!st) return;
+    if (st.sos && $('sosOn').classList.contains('hidden')) $('sosOn').classList.remove('hidden');
+    if (!st.sos && !sosLocal) return;
+    if (st.sos) { sosLocal = false; if (st.sosAck) { if (!sosState.acked) { sosState.acked = true; beep(); } $('sosSt').innerHTML = `<b style="color:#7fe0a8">Dowódca potwierdził odbiór ${hms(st.sosAck).slice(0, 5)}.</b> Pomoc jest w drodze.`; } else { sosState.acked = false; $('sosSt').textContent = 'Alarm wysłany z Twoją pozycją. Czekam na potwierdzenie dowódcy…'; } }
+  }
+  const resetAsk = taps($('sosTap'), $('sosDots'), sos);
+  const openAsk = () => { resetAsk(); $('sosAsk').classList.remove('hidden'); };
+  $('bSos').onclick = openAsk; $('wSos').onclick = openAsk; $('sosNo').onclick = () => $('sosAsk').classList.add('hidden');
+  taps($('sosOffTap'), $('sosOffDots'), async () => { sosLocal = false; $('sosOn').classList.add('hidden'); try { await sendEvent('sos_end', 'Odwołanie SOS'); poll(); } catch { /* */ } });
 
   let toastT = 0;
   function toast(t) { let el = $('toast'); if (!el) { el = document.createElement('div'); el.id = 'toast'; el.style.cssText = 'position:fixed;left:50%;bottom:120px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;z-index:1200;font-weight:600'; document.body.appendChild(el); } el.textContent = t; el.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => (el.style.display = 'none'), 2500); }
