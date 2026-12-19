@@ -43,6 +43,8 @@ export const BASES = {
   bdot: { name: 'Mapa wektorowa BDOT (noc)', kind: 'maplibre', variant: 'B', max: 20, offline: true, dark: true, attr: 'BDOT10k © GUGiK, wysokość © Mapzen' },
   /* jedyny jasny podkład (od 5.12.2026): mapa dzienna BDOT — u ratownika sama w motywie dziennym, u dowódcy do wyboru */
   bdotd: { name: 'Mapa wektorowa BDOT (dzień)', kind: 'maplibre', variant: 'A', max: 20, offline: true, dark: false, light: true, attr: 'BDOT10k © GUGiK, wysokość © Mapzen' },
+  // 19.12.2026: OSM wektorowa (Protomaps, cała Polska z dysku serwera bazy) — do oceny; tylko w wersji z serwera bazy
+  osmv: { name: 'OSM wektorowa (Protomaps, test)', kind: 'maplibre', osmv: true, max: 20, offline: true, dark: false, light: true, hidden: !BAZA, attr: '© OpenStreetMap, Protomaps' },
   none: { name: 'Bez podkładu', kind: 'none' },
 };
 /* 19.12.2026: serwer bazy — kafle tile.openstreetmap.org / openstreetmap.fr odpowiadają 403 „Access blocked” (aplikacja z adresu w sieci lokalnej),
@@ -307,12 +309,23 @@ function glProtocol() {
   const own = location.origin.replace(/^https?:/, 'mesar:');   // serwer bazy po http (adres IP): kafle też po http, nie https
   maplibregl.addProtocol('mesar', async (p, ctl) => ({ data: await glTile(p.url.startsWith(own + '/') ? location.origin + p.url.slice(own.length) : p.url.replace(/^mesar:/, 'https:'), ctl && ctl.signal) }));
 }
+/* OSM wektorowa (Protomaps): biblioteki pmtiles + style Protomaps dopiero, gdy ktoś wybierze ten podkład */
+let osmvLibs = null, pmProto = null;
+export function osmvReady() {
+  osmvLibs ||= (async () => {
+    if (!window.pmtiles) await loadScript('vendor/pmtiles.js');
+    if (!window.basemaps) await loadScript('vendor/protomaps-basemaps.js');
+    if (window.maplibregl && !pmProto) { pmProto = new pmtiles.Protocol(); maplibregl.addProtocol('pmtiles', pmProto.tile); }
+  })().catch((e) => { osmvLibs = null; throw e; });
+  return osmvLibs;
+}
+export const OSMV_URL = () => `${MESAR_TILES}/osmv/polska.pmtiles`;
 function glBase(def) {
   const outer = L.layerGroup(); let inner = null, alive = false;
   outer.__glBaseDef = def;   // nowa mapa (glmap.js) rysuje ten podkład sama, bez warstwy Leaflet
   outer.onAdd = function (m) {
     L.LayerGroup.prototype.onAdd.call(this, m); alive = true;
-    glLoad().then((S) => {
+    glLoad().then(async (S) => { if (def.osmv) await osmvReady(); return S; }).then((S) => {
       if (!alive) return;
       const style = S.bdotStyleFor(def, { tiles: GL_TILES(), dem: GL_DEM(), glyphs: GLYPHS() }).style;
       inner = L.maplibreGL({ style, interactive: false, attribution: def.attr });

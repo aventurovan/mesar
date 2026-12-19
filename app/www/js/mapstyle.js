@@ -251,6 +251,15 @@ export function variantFor(def = {}, t = themeNow(), o = styleOpts(t)) {
 /** styl podkładu BDOT wg motywu i ustawień użytkownika (maps.js glBase, glmap.js) */
 export function bdotStyleFor(def, urls, t = themeNow()) {
   const o = styleOpts(t), v = variantFor(def, t, o);
+  /* 19.12.2026: OSM wektorowa (Protomaps) — styl Protomaps, jasny w dzień, ciemny w nocy; plik polska.pmtiles z serwera bazy (zapytania Range) */
+  if (def.osmv && typeof window !== 'undefined' && window.basemaps) {
+    const fl = t === 'dzien' ? 'light' : 'dark', B = window.basemaps;
+    const src = (urls.tiles || '').replace(/\/bdot\/.*$/, '/osmv/polska.pmtiles').replace(/^mesar:/, location.protocol);
+    const style = { version: 8, glyphs: urls.glyphs, sprite: `https://protomaps.github.io/basemaps-assets/sprites/v4/${fl}`,
+      sources: { protomaps: { type: 'vector', url: 'pmtiles://' + src, attribution: '© OpenStreetMap, Protomaps' } },
+      layers: B.layers('protomaps', B.namedFlavor(fl), { lang: 'pl' }) };
+    return { style, v: 'osmv', o };
+  }
   /* 19.12.2026: nakładka „Cieniowanie terenu” na mapie wektorowej = jej własne cieniowanie z kafelków wysokości (działa bez internetu);
    * siła = przezroczystość nakładki (100% = pełne), suwak w stylu mapy nadal działa, wygrywa większa wartość */
   if (!def.only) { try { const c = JSON.parse(localStorage.getItem('mesar.mapcfg') || 'null'); if (c && (c.over || []).includes('relief')) o.shade = Math.max(o.shade || 0, Math.round(((c.op && c.op.relief) ?? 0.45) * 100)); } catch { /* brak */ } }

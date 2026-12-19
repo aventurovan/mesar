@@ -9,7 +9,7 @@
  * Poziom przybliżenia: jak w Leaflet (kafelki 256 px) — MapLibre liczy o 1 mniej, przeliczamy tutaj.
  * Podkład i nakładki z maps.js (BASES / OVERLAYS) → źródła rastrowe (kafelki XYZ i WMS przez protokół mesar:// z pamięcią offline)
  * albo mapa wektorowa BDOT10k (mapstyle.js). Wymaga window.maplibregl (index.html wczytuje go przy włączonej nowej mapie). */
-import { BASES, applyLayers as mapsApplyLayers, glSetup, glUrls } from './maps.js';
+import { BASES, applyLayers as mapsApplyLayers, glSetup, glUrls, osmvReady } from './maps.js';
 import { bdotStyleFor, styleOpts, marshPattern, BLDG3D_DEFAULT } from './mapstyle.js';
 
 const Z = 1;   // Leaflet z = MapLibre z + 1
@@ -157,10 +157,13 @@ export class GLMap {
   _before() { return this.gl.getLayer('s-fill') ? 's-fill' : undefined; }
   /* podkład i nakładki rastrowe idą POD bryły 3D — inaczej po zmianie stylu albo podkładu w trakcie 3D nowe warstwy (tło, lasy) przykrywały budynki */
   _baseBefore() { return this.gl.getLayer('s-fill') ? 's-fill' : this.gl.getLayer('bud3d') ? 'bud3d' : undefined; }   // podkład zawsze na samym dole: pod kształtami aplikacji i pod bryłami 3D
-  _dropGpu(l) { for (const id of (l.__glIds || []).slice().reverse()) if (this.gl.getLayer(id)) this.gl.removeLayer(id); for (const id of l.__glSrc || []) if (this.gl.getSource(id)) this.gl.removeSource(id); l.__glIds = []; l.__glSrc = []; }
+  _dropGpu(l) { l.__dropped = true; for (const id of (l.__glIds || []).slice().reverse()) if (this.gl.getLayer(id)) this.gl.removeLayer(id); for (const id of l.__glSrc || []) if (this.gl.getSource(id)) this.gl.removeSource(id); l.__glIds = []; l.__glSrc = []; }
   _vectorBase(l) {
+    if (l.__glBaseDef.osmv && !window.basemaps) { l.__dropped = false; osmvReady().then(() => { if (!l.__dropped && this.gl) this._vectorBase(l); }).catch((e) => console.warn('[MeSAR] OSM wektorowa:', e.message)); return; }   // biblioteki Protomaps dopiero przy pierwszym użyciu
+    if (l.__glBaseDef.osmv) osmvReady();   // protokół pmtiles:// (nowa mapa mogła wczytać MapLibre po bibliotekach)
     const U = glUrls(), st = bdotStyleFor(l.__glBaseDef, { tiles: U.bdot, dem: U.dem, glyphs: U.glyphs }).style, p = 'v' + (l.__glId ||= ++seq) + '-';
     l.__glIds = []; l.__glSrc = [];
+    if (st.sprite && this.gl.setSprite && this._sprite !== st.sprite) { try { this.gl.setSprite(st.sprite); this._sprite = st.sprite; } catch { /* bez ikon */ } }   // ikony stylu Protomaps (z internetu)
     for (const [k, src] of Object.entries(st.sources)) { this.gl.addSource(p + k, src); l.__glSrc.push(p + k); }
     for (const x of st.layers) { const id = p + x.id; this.gl.addLayer({ ...x, id, ...(x.source ? { source: p + x.source } : {}) }, x.type === 'symbol' ? this._before() : this._baseBefore()); l.__glIds.push(id); }   // napisy nad bryłami
     if (this._3d) this._flatBld(true);   // nowy styl podkładu w trakcie 3D

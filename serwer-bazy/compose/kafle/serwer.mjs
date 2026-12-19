@@ -138,6 +138,20 @@ async function handle(req, res) {
   const p = url.pathname, t0 = Date.now();
   if (p === '/kafle-stan' || p === '/tiles/_stan') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(stan())); return; }
   if (!p.startsWith('/tiles/') || req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(404); res.end(); return; }
+  /* 19.12.2026: OSM wektorowa (Protomaps) — cały plik PMTiles z dysku, przeglądarka czyta kawałki zapytaniami Range */
+  const pm = p.match(/^\/tiles\/osmv\/([a-z0-9_-]{1,40}\.pmtiles)$/);
+  if (pm) {
+    const f = safe('osmv/' + pm[1]); let h;
+    try { h = f && await openFile(f); } catch { h = null; }
+    if (!h) return send(res, 404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }, 'nie ma pliku OSM wektorowej na dysku serwera bazy (zadanie „mapy”)', 'brak', t0, p);
+    const rg = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '');
+    const base = { 'content-type': 'application/octet-stream', 'accept-ranges': 'bytes', etag: `"${h.etag}"`, 'cache-control': 'public, max-age=3600' };
+    if (!rg) { if (req.method === 'HEAD') return send(res, 200, { ...base, 'content-length': h.size }, undefined, 'dysk', t0, p); return send(res, 416, base, 'tylko zapytania Range', 'brak', t0, p); }
+    const a = +rg[1], b = Math.min(rg[2] ? +rg[2] : h.size - 1, h.size - 1, a + 16 * 1024 * 1024 - 1);
+    if (a >= h.size || b < a) return send(res, 416, { ...base, 'content-range': `bytes */${h.size}` }, undefined, 'brak', t0, p);
+    const o = await bucket.get('osmv/' + pm[1], { range: { offset: a, length: b - a + 1 } });
+    return send(res, 206, { ...base, 'content-range': `bytes ${a}-${b}/${h.size}`, 'content-length': b - a + 1 }, Buffer.from(o.body.buffer, o.body.byteOffset, o.body.byteLength), 'dysk', t0, p);
+  }
   const lok = localLayer(p);
   if (lok) {
     const h = new Headers(); for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string') h.set(k, v);
