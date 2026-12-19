@@ -88,6 +88,8 @@ export async function disconnectDrones() {
   port = reader = null; bleId = webDev = null; DR.state = 'off'; changed();
 }
 export function clearDrones() { DR.list.clear(); nextNo = 1; changed(); }
+/* usuń wybrane drony z listy (np. drony ćwiczenia po jego zakończeniu, 19.12.2026) */
+export function removeDrones(fn) { let n = 0; for (const [k, d] of DR.list) if (fn(d)) { DR.list.delete(k); n++; } if (n) changed(); return n; }
 
 /* ---------- ocena: wysokość względem limitu kategorii otwartej (120 m nad terenem) ---------- */
 export const tooHigh = (d) => isFinite(d.h) && d.h > 120;

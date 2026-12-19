@@ -1371,7 +1371,7 @@ function secNeighbours(s) {
   }
   return out;
 }
-/* ---------- przyciąganie rysowania do dróg i ścieżek (OSM) oraz narożników istniejących sektorów ---------- */
+/* ---------- przyciąganie rysowania: narożniki i boki sektorów, drogi i ścieżki, cieki, grzbiety, wydzielenia leśne ---------- */
 let snapWays = null, snapKey = '', snapBusy = false, snapErr = '';
 const snapOn = () => store.get('snapOn', true);
 async function loadSnap() {
@@ -1379,17 +1379,24 @@ async function loadSnap() {
   const b = map.getBounds().pad(0.15), box = { w: b.getWest(), e: b.getEast(), s: b.getSouth(), n: b.getNorth() }, key = [box.w, box.s, box.e, box.n].map((x) => x.toFixed(3)).join();
   if (key === snapKey) return;
   snapBusy = true;
-  try { const rd = await loadRoads(box, { localJson, getText }); snapWays = rd.ways.map((w) => { const g = w[2], o = []; for (let i = 0; i + 1 < g.length; i += 2) o.push([g[i + 1] / 1e6, g[i] / 1e6]); return o; }).filter((o) => o.length > 1); snapErr = ''; }
-  catch (e) { snapWays = snapWays || []; if (snapErr !== e.message) { snapErr = e.message; toast('Przyciąganie do dróg niedostępne w tym miejscu — działa do narożników sektorów. Przybliż mapę.', 5000); } }
-  snapWays = (snapWays || []).filter((w) => !w.forest).concat(forestRings(box));
+  /* 19.12.2026: przyciąganie także do cieków (paczki barier BDOT10k) i grzbietów (model terenu), nie tylko do dróg i wydzieleń */
+  const ways = [], small = (box.e - box.w) * (box.n - box.s) < 0.004;   // ok. 4 × 6 km — większy widok: tylko drogi i wydzielenia
+  try { const rd = await loadRoads(box, { localJson, getText }); for (const w of rd.ways) { const g = w[2], o = []; for (let i = 0; i + 1 < g.length; i += 2) o.push([g[i + 1] / 1e6, g[i] / 1e6]); if (o.length > 1) ways.push(Object.assign(o, { kind: 'droga' })); } snapErr = ''; }
+  catch (e) { if (snapErr !== e.message) { snapErr = e.message; toast('Przyciąganie do dróg niedostępne w tym widoku — przybliż mapę. Działa dalej do narożników i boków sektorów' + (small ? ', cieków i grzbietów.' : '.'), 5000); } }
+  if (small) {
+    try { const bar = await barriersFor(box); for (const l of bar.lines) if (l.kind === 'ciek') ways.push(Object.assign(l.map((p) => [p.lat, p.lon]), { kind: 'ciek' })); } catch { /* bez cieków */ }
+    try { const g = await TER.grid(box, 9); if (g) for (const l of TER.ridges(g, box)) ways.push(Object.assign(l.map((p) => [p.lat, p.lon]), { kind: 'grzbiet' })); } catch { /* bez grzbietów */ }
+  }
+  snapWays = ways.concat(forestRings(box).map((r) => Object.assign(r, { kind: 'las' })));
   snapKey = key; snapBusy = false; updateMap();
 }
 /* granice wydzieleń leśnych (BDL) z kafelków mapy — przyciąganie sektora do linii oddziałów i wydzieleń (od 7.12.2026) */
 function forestRings(box) {
   const out = [];
   try {
-    const gl = map && map.gl; if (!gl || !gl.getSource('bdot') || styleOpts().wydzielenia === false) return out;
-    for (const f of gl.querySourceFeatures('bdot', { sourceLayer: 'lasy' })) {
+    const gl = map && map.gl, sid = gl && Object.keys(gl.getStyle().sources || {}).find((k) => k === 'bdot' || /-bdot$/.test(k));   // nowa mapa: źródło podkładu ma przedrostek (v1-bdot)
+    if (!gl || !sid || styleOpts().wydzielenia === false) return out;
+    for (const f of gl.querySourceFeatures(sid, { sourceLayer: 'lasy' })) {
       const g = f.geometry, polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
       for (const p of polys) for (const ring of p) {
         if (!ring.some(([x, y]) => x >= box.w && x <= box.e && y >= box.s && y <= box.n)) continue;
@@ -1400,24 +1407,29 @@ function forestRings(box) {
   } catch { /* mapa bez kafelków lasów */ }
   return out;
 }
-/* najbliższy punkt na drodze albo narożnik sektora w promieniu 14 px; inaczej punkt kliknięcia */
+/* najbliższy narożnik sektora, potem bok sektora, potem droga / ciek / grzbiet / wydzielenie w promieniu 22 px; inaczej punkt kliknięcia */
+let snapLast = '';   // do czego przyciągnął ostatni punkt (napis na przycisku „Przyciąganie”)
+const SNAP_NAME = { rog: 'narożnik sektora', bok: 'bok sektora', droga: 'droga', ciek: 'ciek', grzbiet: 'grzbiet', las: 'wydzielenie' };
 function snapLL(ll) {
   const raw = { lat: ll.lat, lon: ll.lng };
-  if (!snapOn() || !map) return raw;
-  const P = map.latLngToLayerPoint(ll); let best = 14, out = null;
-  for (const s of A.sectors.values()) for (const p of s.points || []) { const d = P.distanceTo(map.latLngToLayerPoint([p.lat, p.lon])); if (d < best) { best = d; out = { lat: p.lat, lon: p.lon }; } }
-  if (out) return out;   // narożnik ma pierwszeństwo — sektory przylegają bez szpar
-  const pad = 0.002;
-  for (const w of snapWays || []) {
-    if (!w.some((q) => Math.abs(q[0] - ll.lat) < pad && Math.abs(q[1] - ll.lng) < pad * 1.6)) continue;
+  if (!snapOn() || !map) { snapLast = ''; return raw; }
+  const P = map.latLngToLayerPoint(ll); let best = 22, out = null, kind = '';
+  for (const s of A.sectors.values()) for (const p of s.points || []) { const d = P.distanceTo(map.latLngToLayerPoint([p.lat, p.lon])); if (d < best) { best = d; out = { lat: p.lat, lon: p.lon }; kind = 'rog'; } }
+  if (out) { snapLast = kind; return out; }   // narożnik ma pierwszeństwo — sektory przylegają bez szpar
+  const onSeg = (w, k) => {   // najbliższy punkt na łamanej w (pary [lat, lon])
     let a = map.latLngToLayerPoint(w[0]);
     for (let i = 1; i < w.length; i++) {
       const b = map.latLngToLayerPoint(w[i]), dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
       const t = l2 ? Math.max(0, Math.min(1, ((P.x - a.x) * dx + (P.y - a.y) * dy) / l2)) : 0, q = L.point(a.x + t * dx, a.y + t * dy), d = P.distanceTo(q);
-      if (d < best) { best = d; const g = map.layerPointToLatLng(q); out = { lat: g.lat, lon: g.lng }; }
+      if (d < best) { best = d; const g = map.layerPointToLatLng(q); out = { lat: g.lat, lon: g.lng }; kind = k; }
       a = b;
     }
-  }
+  };
+  for (const s of A.sectors.values()) { const pts = (s.points || []).map((p) => [p.lat, p.lon]); if (pts.length > 2) onSeg([...pts, pts[0]], 'bok'); }   // bok sąsiedniego sektora — wspólna granica
+  if (out) { snapLast = kind; return out; }
+  const pad = 0.003;
+  for (const w of snapWays || []) { if (w.some((q) => Math.abs(q[0] - ll.lat) < pad && Math.abs(q[1] - ll.lng) < pad * 1.6)) onSeg(w, w.kind || 'droga'); }
+  snapLast = out ? kind : '';
   return out || raw;
 }
 function refreshTools() { const mt = $('mtools'); if (mt) { const h = mapToolsInner(); if (h !== mt.dataset.h) { mt.dataset.h = h; mt.innerHTML = h; bindTools(); } } }
@@ -1448,7 +1460,7 @@ function updateMap() {
       L.polyline(m.track.map((x) => [x[0], x[1]]), { color: c, weight: own ? 3 : 2, opacity: own ? 0.6 : 0.3, dashArray: own ? null : '4 6', lineJoin: 'round' }).addTo(layers);
     }
   }
-  if (me.isCmd && (drawPts || linePts || areaPts) && snapOn()) { loadSnap(); if (snapWays && snapWays.length) L.polyline(snapWays, { color: cssv('--text'), weight: 1.5, opacity: 0.45, dashArray: '2 5', interactive: false }).addTo(layers); }   // podpowiedź: do czego przyciąga
+  if (me.isCmd && (drawPts || linePts || areaPts) && snapOn()) { loadSnap(); if (snapWays && snapWays.length) for (const k of ['las', 'droga', 'ciek', 'grzbiet']) { const ws = snapWays.filter((w) => (w.kind || 'droga') === k); if (ws.length) L.polyline(ws, { color: { las: '#3c8c3c', droga: cssv('--text'), ciek: '#2f8fff', grzbiet: '#a0522d' }[k], weight: k === 'las' ? 1.2 : 2, opacity: k === 'las' ? 0.35 : 0.6, dashArray: '2 5', interactive: false }).addTo(layers); } }   // podpowiedź: do czego przyciąga (kolor = rodzaj granicy)
   if (drawPts && drawPts.length) {
     const c = cssv('--text');
     L.polygon(drawPts.map((p) => [p.lat, p.lon]), { color: c, weight: 2, fillColor: cssv('--red'), fillOpacity: 0.15 }).addTo(layers);
@@ -2093,7 +2105,7 @@ function mapToolsInner() {
   const b = (to, t, on = false, key = '') => `<button class="btn small ${on ? 'on' : ''}" data-mt="${to}">${key && keysOn() ? `<kbd>${key}</kbd>` : ''}${t}</button>`;
   return b('sektory:drawBtn', drawPts ? `Rysuję… ${drawPts.length}/${SEC_MAX}` : 'Nowy sektor', !!drawPts, 'N') + (drawPts && drawPts.length ? b('sektory:undoBtn', 'Cofnij punkt') : '')
     + (drawPts ? '' : b('sektory:lineBtn', linePts ? 'Rysuję linię…' : 'Pas wzdłuż linii', !!linePts)) + (linePts && linePts.length ? b('sektory:lineUndo', 'Cofnij punkt') : '')
-    + (drawPts || linePts ? `<button class="btn small ${snapOn() ? 'on' : ''}" id="snapBtn" title="Przyciąganie do dróg, ścieżek i narożników sektorów">Przyciąganie: ${snapOn() ? 'wł.' : 'wył.'}</button>` : '')
+    + (drawPts || linePts || areaPts ? `<button class="btn small ${snapOn() ? 'on' : ''}" id="snapBtn" title="Punkt kliknięty do 22 px od narożnika lub boku sektora, drogi, ścieżki, cieku, grzbietu albo granicy wydzielenia trafia dokładnie na nią. Kropkowane linie na mapie pokazują, do czego przyciąga.">Przyciąganie: ${snapOn() ? 'wł.' + (snapLast ? ' · ' + SNAP_NAME[snapLast] : '') : 'wył.'}</button>` : '')
     + b('mapa:ptBtn', pointMode ? 'Dotknij mapy…' : 'Punkt', pointMode) + b('znaleziska:tropBtn', tropMode ? 'Dotknij mapy…' : 'Trop', tropMode) + b('cele:celAddBtn', celAdd ? 'Dotknij mapy…' : 'Cel', celAdd)
     + b('mapa:measBtn', 'Pomiar', !!measPts, 'P') + b('mapa:osmBtn', 'Obiekty OSM' + (OS.on && OS.list.length ? ' · ' + OS.list.length : ''), OS.on && OS.list.length > 0)
     + (wyw.lkp ? b('mapa:ringsBtn', 'Kręgi', store.get('ringsOn', true)) : '') + b('mapa:printBtn', 'Drukuj') + (A.action && RP.on ? b('mapa:rpBtn', 'Odtwarzanie', true) : '');
@@ -5894,7 +5906,15 @@ function exAarDialog(r, ended) {
 }
 /* mapa: podgląd prowadzącego (w trakcie) i odprawa (droga zaginionego, ślady zespołów, miejsce odnalezienia) */
 function drawExercise() {
+  if (A.action && !EX.on && store.get('exAarMap', false)) { store.set('exAarMap', false); EX.aarShow = null; }   // nowa akcja — odprawa ćwiczenia schodzi z mapy
   const live = EX.on && EX.sim && EX.show, r = !EX.on && store.get('exAarMap', false) ? EX.aarShow || EX.last_aar : null;
+  /* 19.12.2026: odprawa na mapie ma przycisk „Ukryj” — po ćwiczeniu dane ćwiczenia nie zostają na mapie bez końca */
+  const box = map && map.getContainer && map.getContainer().parentElement; let chip = box && box.querySelector('#exAarChip');
+  if (!r) { if (chip) chip.remove(); } else if (box) {
+    if (!chip) { chip = document.createElement('div'); chip.id = 'exAarChip'; chip.className = 'wedleg'; chip.style.cssText = 'left:50%;bottom:70px;transform:translateX(-50%);width:auto;flex-direction:row;gap:12px;align-items:center'; box.appendChild(chip); }
+    chip.innerHTML = '<b>Odprawa ćwiczenia na mapie</b><span class="muted">droga zaginionego i ślady zespołów</span><button class="btn small acc" id="exAarHide">Ukryj</button>';
+    chip.querySelector('#exAarHide').onclick = () => { store.set('exAarMap', false); EX.aarShow = null; chip.remove(); updateMap(); };
+  }
   if (!live && !r) return;
   const path = live ? EX.sim.personPath() : r.path, mg = '#ff2bd6';
   if (r) for (const tr of r.tracks) if (tr.pts.length > 1) L.polyline(tr.pts.map((p) => [p.lat, p.lon]), { color: cssv('--muted'), weight: 2, opacity: 0.55, interactive: false }).addTo(layers);

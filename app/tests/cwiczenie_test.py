@@ -93,6 +93,11 @@ with sync_playwright() as p:
     after = c.evaluate("async () => { const S = await import('./js/sar.js'); const X = await import('./js/cwiczenie.js'); return { act: !!S.A.action, on: X.EX.on, wyw: JSON.parse(localStorage.getItem('mesar.wywiad')).kto || '' }; }")
     print(after)
     assert not after['act'] and not after['on'] and after['wyw'] == 'MOJ WYWIAD'
+    nd2 = c.evaluate("async () => { const D = await import('./js/drones.js'); return [...D.DR.list.values()].filter((d) => String(d.id).startsWith('ĆW-')).length; }")
+    assert nd2 == 0, f'drony ćwiczenia zostały po zakończeniu: {nd2}'
+    assert c.query_selector('#exAarChip'), 'przycisk „Ukryj” odprawy na mapie'
+    c.click('#exAarHide'); c.wait_for_timeout(800)
+    assert not c.query_selector('#exAarChip') and not c.evaluate("localStorage.getItem('mesar.exAarMap') === 'true'"), 'odprawa schowana'
     assert not sent, 'ćwiczenie nic nie wysyła (łącze internetowe, ramki): ' + str(sent[:5])
     assert not errs, errs
     b.close()

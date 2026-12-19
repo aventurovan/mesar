@@ -8,7 +8,7 @@
 import { T, toText, fromText, isSarText } from './sarproto.js';
 import { A, me, onText, setTransport, startAction, saveTeam, approve, sar } from './sar.js';
 import { createSim, KIND_HASTY, KIND_LINE, KIND_DRONE, KIND_TRACK, KIND_AREADOG, modeTxt } from './cwsim.js';
-import { onLine as droneLine } from './drones.js';
+import { onLine as droneLine, removeDrones } from './drones.js';
 import { camState } from './dronview.js';
 import * as TER from './teren.js';
 import * as WED from './wedrowka.js';
@@ -171,6 +171,7 @@ export function stopExercise() {
   clearInterval(EX.timer); EX.timer = null; EX.on = false; EX.paused = false;
   demo.ex = false;
   camState.heat = [];
+  removeDrones((d) => String(d.id || '').startsWith('ĆW-'));   // drony ćwiczenia (ślad, stożek kamery) znikają razem z ćwiczeniem
   if (EX.ui) EX.ui.restore();
   EX.last_aar = r; EX.sim = null; seqs = {};
   return r;
