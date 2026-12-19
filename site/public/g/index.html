@@ -60,6 +60,7 @@ textarea{min-height:80px;resize:vertical}
 .leaflet-container{background:#0b0b0b}
 .ml{background:rgba(0,0,0,.75);color:#fff;border:0;box-shadow:none;font:700 12px Inter,sans-serif;padding:2px 6px}
 .ml:before{display:none}
+button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 </style>
 </head>
 <body>
@@ -322,11 +323,16 @@ textarea{min-height:80px;resize:vertical}
   }
 
   /* ---------- SOS: przytrzymanie ---------- */
+  /* przytrzymanie przycisku (SOS, odblokowanie). 19.12.2026: na iOS długie dotknięcie zaznaczało tekst i przerywało przytrzymanie (pointercancel) —
+   * teraz zdarzenia dotyku z preventDefault, bez zaznaczania i menu kontekstowego; mysz osobno */
   function hold(btn, ms, fn) {
-    let t = 0;
-    const start = (e) => { e.preventDefault(); btn.style.opacity = .6; t = setTimeout(() => { btn.style.opacity = 1; fn(); }, ms); };
-    const stop = () => { clearTimeout(t); btn.style.opacity = 1; };
-    btn.addEventListener('pointerdown', start); ['pointerup', 'pointerleave', 'pointercancel'].forEach((x) => btn.addEventListener(x, stop));
+    let t = 0, on = false;
+    btn.style.webkitUserSelect = 'none'; btn.style.userSelect = 'none'; btn.style.webkitTouchCallout = 'none'; btn.style.touchAction = 'none';
+    const start = (e) => { if (e.cancelable) e.preventDefault(); if (on) return; on = true; btn.style.opacity = .6; t = setTimeout(() => { on = false; btn.style.opacity = 1; fn(); }, ms); };
+    const stop = () => { on = false; clearTimeout(t); btn.style.opacity = 1; };
+    btn.addEventListener('touchstart', start, { passive: false }); ['touchend', 'touchcancel'].forEach((x) => btn.addEventListener(x, stop));
+    btn.addEventListener('mousedown', start); ['mouseup', 'mouseleave'].forEach((x) => btn.addEventListener(x, stop));
+    btn.addEventListener('contextmenu', (e) => e.preventDefault());
   }
   async function sos() {
     $('sosOn').classList.remove('hidden'); navigator.vibrate && navigator.vibrate([300, 100, 300]);
