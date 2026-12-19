@@ -56,7 +56,7 @@ function localLayer(p) {
 }
 
 /* internet: po nieudanej próbie 60 s przerwy (w wozie bez zasięgu nie czekamy przy każdym kafelku) */
-let netDownUntil = 0;
+let netDownUntil = 0, netErr = '';
 async function remote(p, accept) {
   if (Date.now() < netDownUntil) return null;
   try {
@@ -64,31 +64,112 @@ async function remote(p, accept) {
     const body = new Uint8Array(await r.arrayBuffer());
     const h = {}; for (const k of ['content-type', 'cache-control']) { const v = r.headers.get(k); if (v) h[k] = v; }
     return { status: r.status, headers: h, body };
-  } catch { netDownUntil = Date.now() + 60e3; return null; }
+  } catch (e) { netDownUntil = Date.now() + 60e3; netErr = `${API}: ${e && e.message || e}`; return null; }
 }
 
-const stats = { local: 0, remote: 0, miss: 0 };
+/* 19.12.2026: kafelek poza naszymi paczkami (np. mapa „Miasto” poza powiatem) — serwer bazy sam bierze go ze źródła
+ * (OpenStreetMap z nagłówkiem aplikacji, GUGiK WMS) i zapisuje w pamięci na dysku (/cache), żeby potem był też bez internetu.
+ * Przeglądarka z adresu w sieci lokalnej dostaje od OSM 403, serwer z poprawnym User-Agent — nie. */
+const CACHE = path.resolve(process.env.KAFLE_CACHE || '/cache');
+const UA = 'MeSAR-serwer-bazy/1.0 (+https://mesar.pl; kontakt@mesar.pl)';
+const TILE_RE = /^\/tiles\/(orto|topo|mapa)\/(\d{1,2})\/(\d{1,7})\/(\d{1,7})\.(jpg|png)$/;
+const GUGIK = 'https://mapy.geoportal.gov.pl/wss/service';
+function wmsUrl(base, z, x, y, fmt) {
+  const O = 20037508.342789244, size = 2 * O / 2 ** z, minx = -O + x * size, maxy = O - y * size;
+  return `${base}?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&LAYERS=Raster&STYLES=&CRS=EPSG:3857&BBOX=${minx},${maxy - size},${minx + size},${maxy}&WIDTH=256&HEIGHT=256&FORMAT=${fmt}`;
+}
+const ZRODLA = {
+  mapa: (z, x, y) => z <= 19 && `https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
+  orto: (z, x, y) => z <= 19 && wmsUrl(`${GUGIK}/PZGIK/ORTO/WMS/StandardResolution`, z, x, y, 'image/jpeg'),
+  topo: (z, x, y) => z <= 18 && wmsUrl(`${GUGIK}/img/guest/TOPO/MapServer/WMSServer`, z, x, y, 'image/jpeg'),
+};
+let srcDownUntil = {}, srcErr = {};
+let srcN = 0; const srcQ = [];   // najwyżej 4 pobrania ze źródła naraz (zasady OSM: bez masowego pobierania)
+async function source(layer, z, x, y) {
+  if (srcN >= 4) await new Promise((r) => srcQ.push(r));
+  srcN++;
+  try { return await source1(layer, z, x, y); } finally { srcN--; const n = srcQ.shift(); if (n) n(); }
+}
+async function source1(layer, z, x, y) {
+  const u = ZRODLA[layer] && ZRODLA[layer](z, x, y);
+  if (!u || Date.now() < (srcDownUntil[layer] || 0) || Date.now() < netDownUntil) return null;
+  try {
+    const r = await fetch(u, { headers: { 'user-agent': UA, accept: 'image/*' }, signal: AbortSignal.timeout(8000) });
+    const ct = r.headers.get('content-type') || '';
+    if (!r.ok || !/^image\//.test(ct)) { srcErr[layer] = `HTTP ${r.status} ${ct}`.trim(); if (r.status === 403 || r.status === 429) srcDownUntil[layer] = Date.now() + 300e3; return null; }
+    const body = new Uint8Array(await r.arrayBuffer());
+    if (body.byteLength < 80) return null;
+    return { ct, body };
+  } catch (e) { srcErr[layer] = String(e && e.message || e); srcDownUntil[layer] = Date.now() + 60e3; return null; }
+}
+const cachePath = (layer, z, x, y, ext) => path.join(CACHE, layer, String(z), String(x), `${y}.${ext}`);
+async function cacheGet(f) { try { return await fsp.readFile(f); } catch { return null; } }
+let cacheOk = true;
+async function cachePut(f, body) {
+  if (!cacheOk) return;
+  try { await fsp.mkdir(path.dirname(f), { recursive: true }); await fsp.writeFile(f + '.tmp', body); await fsp.rename(f + '.tmp', f); stats.zapisane++; }
+  catch (e) { cacheOk = false; srcErr.cache = String(e && e.message || e); }
+}
+
+/* statystyki do diagnostyki (panel serwera, aplikacja: Warstwy → Diagnostyka map) */
+const stats = { local: 0, cache: 0, remote: 0, zrodlo: 0, miss: 0, zapisane: 0, start: Date.now() };
+const warstwy = {};   // warstwa → { dysk, pamiec, api, zrodlo, brak, ms }
+const ostatnieBraki = [];
+function licz(p, co, ms) {
+  const w = (p.match(/^\/tiles\/([a-z0-9_]+)\//) || [])[1] || '?';
+  const s = warstwy[w] ||= { dysk: 0, pamiec: 0, api: 0, zrodlo: 0, brak: 0, ms: 0, n: 0 };
+  s[co]++; s.ms += ms; s.n++;
+  if (co === 'brak') { ostatnieBraki.unshift({ p, kiedy: new Date().toISOString() }); ostatnieBraki.length = Math.min(ostatnieBraki.length, 20); }
+}
+function send(res, status, hd, body, zr, t0, p) {
+  const ms = Date.now() - t0;
+  res.writeHead(status, { ...hd, 'x-mesar-zrodlo': zr, 'server-timing': `kafle;dur=${ms};desc="${zr}"`, 'access-control-expose-headers': 'x-mesar-zrodlo, server-timing' });
+  res.end(body);
+  licz(p, zr, ms);
+}
+
+function stan() {
+  const w = {}; for (const [k, v] of Object.entries(warstwy)) w[k] = { ...v, ms: v.n ? Math.round(v.ms / v.n) : 0 };
+  return { ...stats, dir: DIR, cacheDir: CACHE, cacheOk, netDown: Date.now() < netDownUntil, netErr, srcErr, srcDown: Object.fromEntries(Object.entries(srcDownUntil).filter(([, t]) => t > Date.now()).map(([k, t]) => [k, Math.round((t - Date.now()) / 1000)])), warstwy: w, ostatnieBraki };
+}
+
 async function handle(req, res) {
   const url = new URL(req.url, 'http://baza');
-  const p = url.pathname;
-  if (p === '/kafle-stan') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ...stats, dir: DIR, netDown: Date.now() < netDownUntil })); return; }
+  const p = url.pathname, t0 = Date.now();
+  if (p === '/kafle-stan' || p === '/tiles/_stan') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(stan())); return; }
   if (!p.startsWith('/tiles/') || req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(404); res.end(); return; }
-  if (localLayer(p)) {
+  const lok = localLayer(p);
+  if (lok) {
     const h = new Headers(); for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string') h.set(k, v);
     const r = await tilesRoute(new Request('https://baza' + p + url.search, { headers: h }), { TILES: bucket }, url, { waitUntil() {} });
     if (r.status !== 404) {
       stats.local++;
       const hd = {}; r.headers.forEach((v, k) => { hd[k] = v; });
-      res.writeHead(r.status, hd);
-      res.end(r.body ? Buffer.from(await r.arrayBuffer()) : undefined);
-      return;
+      return send(res, r.status, hd, r.body ? Buffer.from(await r.arrayBuffer()) : undefined, 'dysk', t0, p);
     }
   }
-  const x = await remote(p, req.headers.accept);
-  if (x && x.status !== 404 && x.status < 500) { stats.remote++; res.writeHead(x.status, { ...x.headers, 'access-control-allow-origin': '*' }); res.end(Buffer.from(x.body)); return; }
+  const m = p.match(TILE_RE);
+  const cf = m && cachePath(m[1], +m[2], +m[3], +m[4], m[5]);
+  if (cf) {
+    const b = await cacheGet(cf);
+    if (b) { stats.cache++; return send(res, 200, { 'content-type': m[5] === 'png' ? 'image/png' : 'image/jpeg', 'cache-control': 'public, max-age=604800', 'access-control-allow-origin': '*' }, b, 'pamiec', t0, p); }
+  }
+  const x = lok && m ? null : await remote(p, req.headers.accept);   // warstwa jest na dysku = ta sama co w R2 — api.mesar.pl też jej tu nie ma
+  if (x && x.status !== 404 && x.status < 500) {
+    stats.remote++;
+    if (cf && x.status === 200 && /^image\//.test(x.headers['content-type'] || '')) cachePut(cf, x.body);
+    return send(res, x.status, { ...x.headers, 'access-control-allow-origin': '*' }, Buffer.from(x.body), 'api', t0, p);
+  }
+  if (m) {
+    const s = await source(m[1], +m[2], +m[3], +m[4]);
+    if (s) {
+      stats.zrodlo++;
+      if (cf) cachePut(cf, s.body);
+      return send(res, 200, { 'content-type': s.ct, 'cache-control': 'public, max-age=604800', 'access-control-allow-origin': '*' }, Buffer.from(s.body), 'zrodlo', t0, p);
+    }
+  }
   stats.miss++;
-  res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'no-store' });
-  res.end('nie ma (brak na dysku serwera bazy i brak internetu)');
+  send(res, 404, { 'content-type': 'text/plain; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'no-store' }, 'nie ma (brak na dysku serwera bazy i brak internetu)', 'brak', t0, p);
 }
 
 http.createServer((req, res) => { handle(req, res).catch((e) => { if (!res.headersSent) res.writeHead(500); res.end(String(e && e.message || e)); }); })

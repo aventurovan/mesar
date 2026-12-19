@@ -143,6 +143,14 @@ export const tileCount = () => tx('readonly', (s) => s.count()).catch(() => 0);
 export const tileClear = () => tx('readwrite', (s) => s.clear());
 const keyOf = (url) => url.replace(/apikey=[^&]+/i, 'apikey=');
 const natHttp = () => window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins?.CapacitorHttp;
+/* ---------- diagnostyka map (Warstwy → Diagnostyka map, 19.12.2026): skąd i jak szybko przychodzą kafelki ---------- */
+export const TILE_DIAG = { start: Date.now(), warstwy: {}, bledy: [], zPamieci: 0, zapas: 0 };
+const diagLayer = (url) => { try { const u = new URL(url); const m = u.pathname.match(/\/tiles\/([a-z0-9_]+)\//); return m ? (u.origin === location.origin ? '' : 'api:') + m[1] : u.hostname; } catch { return '?'; } };
+export function diagNote(url, co, ms, err) {
+  const k = diagLayer(url), w = TILE_DIAG.warstwy[k] ||= { n: 0, ms: 0, max: 0, co: {} };
+  w.n++; w.ms += ms; w.max = Math.max(w.max, ms); w.co[co] = (w.co[co] || 0) + 1;
+  if (err) { TILE_DIAG.bledy.unshift({ at: Date.now(), url: url.replace(/apikey=[^&]+/i, 'apikey=…'), err }); TILE_DIAG.bledy.length = Math.min(TILE_DIAG.bledy.length, 30); }
+}
 async function fetchTile(url) {
   if (natHttp()) { // w aplikacji natywnej: pobranie przez warstwę natywną (bez ograniczeń CORS serwerów map)
     const r = await natHttp().get({ url, responseType: 'blob' });
@@ -152,8 +160,15 @@ async function fetchTile(url) {
     const bin = atob(r.data), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
     return new Blob([u8], { type: ct });
   }
-  const r = await fetch(url, { mode: 'cors', credentials: 'omit' });
-  if (!r.ok) throw new Error('HTTP ' + r.status);
+  /* 19.12.2026: własny serwer (serwer bazy: /tiles za logowaniem) — z ciasteczkiem sesji; bez niego 401, dwie próby z przerwą 2 s
+   * i dopiero zwykły obrazek (wolno, bez zapisu offline) */
+  const same = url.startsWith(location.origin + '/');
+  const t0 = performance.now();
+  let r;
+  try { r = await fetch(url, { mode: same ? 'same-origin' : 'cors', credentials: same ? 'same-origin' : 'omit' }); }
+  catch (e) { diagNote(url, 'siec', performance.now() - t0, String(e && e.message || e)); throw e; }
+  diagNote(url, r.ok ? (r.headers.get('x-mesar-zrodlo') || (same ? 'serwer' : 'internet')) : 'http' + r.status, performance.now() - t0, r.ok ? '' : 'HTTP ' + r.status);
+  if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status });
   const b = await r.blob();
   if (!/^image\//.test(b.type) || b.size < 80) throw new Error('to nie obraz');
   return b;
@@ -176,15 +191,19 @@ function cachedCreateTile(coords, done) {
   const url = this.getTileUrl(coords), k = keyOf(url);
   (async () => {
     let b = await tileGet(k);
+    if (b) TILE_DIAG.zPamieci++;
+    let st = 0;
     for (let i = 0; !b && navigator.onLine !== false && i < 2; i++) {
-      try { b = await limited(url, () => fetchTile(url)); tilePut(k, b); } catch { b = null; if (i === 0) await new Promise((r) => setTimeout(r, 2000)); }
+      try { b = await limited(url, () => fetchTile(url)); tilePut(k, b); } catch (e) { b = null; st = e && e.status || 0; if (st === 404 || st === 401) break; if (i === 0) await new Promise((r) => setTimeout(r, 2000)); }   // 404 = nie ma takiego kafelka — bez ponawiania
     }
     if (b) { img.onload = () => { URL.revokeObjectURL(img.src); done(null, img); }; img.onerror = () => done(new Error('kafelek'), img); img.src = URL.createObjectURL(b); }
     else if (this.options.fallback) { // poza obszarem własnego serwera — kafelek ze źródła (GUGiK / publiczny OSM)
+      TILE_DIAG.zapas++;
       const fd = BASES[this.options.fallback], fb = fd.kind === 'xyz' ? L.Util.template(fd.url, { x: coords.x, y: coords.y, z: coords.z }) : wmsTileUrl(fd, coords);
       img.onload = () => done(null, img); img.onerror = () => done(new Error('kafelek'), img);
       img.src = (await tileGet(keyOf(fb))) ? URL.createObjectURL(await tileGet(keyOf(fb))) : fb;
     }
+    else if (st === 404 && url.startsWith(location.origin + '/')) done(new Error('brak kafelka'), img);   // serwer już powiedział „nie ma” — nie pytamy drugi raz
     else { img.onload = () => done(null, img); img.onerror = () => done(new Error('kafelek'), img); img.src = url; }
   })();
   return img;

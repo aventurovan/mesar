@@ -37,6 +37,7 @@ services:
     volumes:
       - ./kafle:/app:ro
       - /opt/mesar/data/tiles:/data:ro
+      - /opt/mesar/data/kafle-cache:/cache   # kafle spoza paczek pobrane ze źródła (OSM, GUGiK) — potem dostępne bez internetu (19.12.2026)
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9102/kafle-stan"]
       interval: 30s

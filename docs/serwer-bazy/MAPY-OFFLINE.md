@@ -72,3 +72,13 @@ Skrypty: `tools/drive/rclone-setup.sh` (logowanie rclone), `tools/drive/r2_to_dr
 - **OSM wektorowa i NMT 5 m (18.12.2026):** zadanie „mapy” kopiuje `gdrive:MeSAR-mapy/osm/polska.pmtiles` → `/opt/mesar/data/tiles/osmv/` i gotowe pliki województw `gdrive:MeSAR-mapy/nmt5/<woj>.tif` → `/opt/mesar/data/tiles/nmt5/` (bez `tmp-*`). Aplikacja jeszcze ich nie używa — OSM wektorowa do oceny jako podkład, NMT 5 m dla stożka kamery drona / misji na laptopie dowódcy.
 - **NMT 1 m — powiat bielski z górami (19.12.2026):** workflow „NMT 1 m — powiat bielski” (`nmt1.yml`, `nmt5.py --res 1 --chunk 5000 --folder nmt1`), zasięg 18.78,49.62,19.33,49.98 (Bielsko-Biała, Czechowice, Szczyrk–Skrzyczne, Klimczok, Magurka, Porąbka), ok. 1600 km², 2–4 GB → `gdrive:MeSAR-mapy/nmt1/bielski.tif` → serwer `/opt/mesar/data/tiles/nmt1/`. NMT 5 m: 19.12.2026 poprawka `gdalwarp -of GTiff` (wcześniej każdy kawałek „Cannot guess driver for …part”).
 - Do zrobienia: podanie OSM wektorowej i NMT 5 m przez usługę `kafle`, jeśli zdecydujemy, że się przydadzą.
+
+## Kafle spoza paczek i diagnostyka (19.12.2026)
+
+- Kolejność w usłudze `kafle`: **dysk** (kopia R2) → **pamięć** (`/opt/mesar/data/kafle-cache`, w kontenerze `/cache`) → **api.mesar.pl** (tylko gdy warstwy nie ma na dysku) → **źródło** (orto/topo: GUGiK WMS, mapa: tile.openstreetmap.org z nagłówkiem `User-Agent: MeSAR-serwer-bazy/1.0`, najwyżej 4 pobrania naraz) → 404.
+- Każdy kafel pobrany z api albo ze źródła zapisuje się w pamięci na dysku — przy następnym razie jest też bez internetu.
+- Przeglądarka z `local.mesar.pl` / adresu IP dostaje od OSM 403 „Access blocked” — dlatego w wersji z serwera bazy podkłady OSM online (osm, hot, cyclosm) są ukryte, a „Miasto” bierze brakujące kafle przez serwer.
+- Aplikacja pobiera `/tiles/*` z ciasteczkiem sesji (`credentials: same-origin`) — wcześniej `omit` dawał 401, dwie próby po 2 s i wolne wczytywanie bez zapisu offline. 404 z własnego serwera nie jest ponawiany.
+- Nagłówek odpowiedzi `x-mesar-zrodlo`: `dysk` | `pamiec` | `api` | `zrodlo` | `brak`; `Server-Timing` z czasem.
+- Stan usługi: `GET /tiles/_stan` (za logowaniem) i `http://127.0.0.1:9102/kafle-stan` — liczniki per warstwa, błędy źródeł, ostatnie braki.
+- W aplikacji: **Warstwy → Diagnostyka map** — kafle w tej przeglądarce (skąd, ile ms, błędy) i stan usługi kafli; „Kopiuj do schowka” daje JSON do wklejenia.

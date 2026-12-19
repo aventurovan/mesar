@@ -35,7 +35,7 @@ import { gps, G, startPhone, setMode as setGpsMode, enableWioGps, openSettings, 
 import { store, esc, ago, distBearing, fmtDist } from './util.js';
 import { exportMyGpx, exportAllGpx, exportReport, exportTaskCard, exportTeamCard, saveFile, gpx } from './export.js';
 import { glMap } from './glmap.js';
-import { baseDark, baseTileLayer, setRescVec, rescVecOn, bdotCovers, baseForTheme, BASES, makeTileLayer, OVERLAYS, mapCfg, setMapCfg, mapyKey, applyLayers, setSimpleMaps, overlaysFor, overlayOpacity, overlayHasOpacity, OVERLAY_GROUPS, ASPECT_LEGEND, DOLY_LEGEND, elevAt, tileCount, tileClear, downloadArea, estimateTiles, OFFLINE_KEYS, SLOPE_LEGEND, userLayers, addUserLayer, removeUserLayer, parseGeoFile , getText } from './maps.js';
+import { TILE_DIAG, baseDark, baseTileLayer, setRescVec, rescVecOn, bdotCovers, baseForTheme, BASES, makeTileLayer, OVERLAYS, mapCfg, setMapCfg, mapyKey, applyLayers, setSimpleMaps, overlaysFor, overlayOpacity, overlayHasOpacity, OVERLAY_GROUPS, ASPECT_LEGEND, DOLY_LEGEND, elevAt, tileCount, tileClear, downloadArea, estimateTiles, OFFLINE_KEYS, SLOPE_LEGEND, userLayers, addUserLayer, removeUserLayer, parseGeoFile , getText } from './maps.js';
 import { askConfirm, askPrompt, showInfo } from './dialog.js';
 import { PRESETS, styleOpts, setStyleOpts, legendItems, variantFor, BLDG_COLORS, BLDG3D_DEFAULT } from './mapstyle.js';
 import { archiveNow, listArchive, getArchive, delArchive, withArchived, snapshot as akSnap, kpis as akKpis } from './archive.js';
@@ -781,7 +781,8 @@ function layerSheet() {
         ${BASES[c.base] && BASES[c.base].kind === 'maplibre' ? `<button class="stbtn" style="font-size:13px;width:100%" id="lyStyle">🎨 Styl mapy wektorowej… <span class="muted">${(PRESETS[styleOpts().preset] || PRESETS.mesar).name}</span></button>` : ''}
         <button class="lyoth" id="${lyMoreBases ? 'lyLess' : 'lyMore'}" aria-expanded="${lyMoreBases}"><span>Inne źródła (${otherBases().length})${otherBases().includes(c.base) ? ` · teraz: ${esc(BASES[c.base].name)}` : ''}</span><span>${lyMoreBases ? '▾' : '▸'}</span></button>
         ${lyMoreBases ? `<div class="grid2" style="gap:8px">${otherBases().map((k) => baseBtn([k, BASES[k]])).join('')}</div>` : ''}
-        ${onList}`;
+        ${onList}
+        <button class="lyoth" id="lyDiag"><span>Diagnostyka map — skąd i jak szybko idą kafelki</span><span>▸</span></button>`;
       const nak = `<input id="lyQ" value="${esc(lySearch)}" placeholder="Szukaj: kolej, pansa, adresy…" aria-label="Szukaj warstwy" autocomplete="off">
         ${q ? `<div class="grid2" style="gap:8px">${overlaysFor(true).filter(([, o]) => has(o.name) || has(o.grp)).map(ovBtn).join('') || '<span class="t13 muted">Nic nie pasuje.</span>'}</div>`
           : `${onList}<div class="sec">Grupy</div>${OVERLAY_GROUPS.map((g) => { const items = overlaysFor(true).filter(([, o]) => o.grp === g), n = items.filter(([k]) => (c.over || []).includes(k)).length, op = lyOpen.has(g); return items.length ? `<button class="lygrp" data-grp="${g}" aria-expanded="${op}"><span class="row" style="gap:9px;align-items:center">${lyi(GRP_IC[g] || 'mount', 17)}${g}</span><span class="row" style="gap:8px">${n ? `<span class="lycount">${n}</span>` : `<span class="t12 muted">${items.length}</span>`}<span class="muted">${op ? '▾' : '▸'}</span></span></button>${op ? `<div class="grid2" style="gap:8px">${items.map(ovBtn).join('')}</div>` : ''}` : ''; }).join('')}`}
@@ -792,6 +793,7 @@ function layerSheet() {
         <div class="lytabs" role="tablist">${tabsL.map(([k, n]) => `<button role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-lytab="${k}">${n}</button>`).join('')}</div>
         ${tab === 'baza' ? baza : tab === 'nak' ? nak : visSection()}</div>`;
       el.querySelectorAll('[data-lytab]').forEach((b) => (b.onclick = () => { lyTab = b.dataset.lytab; lySearch = ''; draw(); }));
+      if (el.querySelector('#lyDiag')) el.querySelector('#lyDiag').onclick = () => mapDiagSheet();
       el.querySelectorAll('.lyzs [data-preset]').forEach((b) => (b.onclick = () => applyPreset(allPresets()[+b.dataset.preset])));
       if (el.querySelector('#lyPresetSave2')) el.querySelector('#lyPresetSave2').onclick = () => { presetMenu = true; mountLayerUi(); document.getElementById('lyPresetSave')?.click(); };
       if (el.querySelector('#lyPresetDel2')) el.querySelector('#lyPresetDel2').onclick = () => { presetMenu = true; mountLayerUi(); document.getElementById('lyPresetDel')?.click(); };
@@ -1141,6 +1143,43 @@ function drawOsm() {
     mk.on('click', () => osmObjSheet(o));
     mk.bindTooltip(esc(osmTitle(o)), { className: 'mlbox', direction: 'top', offset: [0, -10] });
   }
+}
+/* 19.12.2026: diagnostyka map — kafelki w tej przeglądarce (źródło, czas, błędy) i stan usługi kafli na serwerze bazy */
+const ZR_NAZWA = { dysk: 'dysk serwera', pamiec: 'pamięć serwera (pobrane wcześniej)', api: 'api.mesar.pl przez serwer', zrodlo: 'źródło (OSM/GUGiK) przez serwer', brak: 'brak', serwer: 'serwer MeSAR', internet: 'internet', siec: 'błąd sieci' };
+function mapDiagSheet() {
+  let srv = null, srvErr = '';
+  openSheet('', (el, close) => {
+    const box = el.querySelector('.sheetbox');
+    const draw = () => {
+      const D = TILE_DIAG, c = mapCfg(), b = BASES[c.base] || {};
+      const rows = Object.entries(D.warstwy).sort((a, x) => x[1].n - a[1].n).map(([k, w]) => `<tr><td><b>${esc(k)}</b></td><td>${w.n}</td><td>${Math.round(w.ms / w.n)} ms</td><td>${Math.round(w.max)} ms</td><td class="t12">${Object.entries(w.co).map(([z, n]) => `${esc(ZR_NAZWA[z] || z)}: ${n}`).join(' · ')}</td></tr>`).join('');
+      const sw = srv && srv.warstwy ? Object.entries(srv.warstwy).map(([k, w]) => `<tr><td><b>${esc(k)}</b></td><td>${w.dysk}</td><td>${w.pamiec}</td><td>${w.api}</td><td>${w.zrodlo}</td><td>${w.brak ? `<span class="bad">${w.brak}</span>` : 0}</td><td>${w.ms} ms</td></tr>`).join('') : '';
+      box.innerHTML = `<div class="row between"><div class="t17">Diagnostyka map</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+        <div class="t13">Adres: <b>${esc(location.origin)}</b>${BAZA ? ' · wersja z serwera bazy' : ''} · ${navigator.onLine ? 'przeglądarka: online' : '<span class="warn">przeglądarka: offline</span>'}${location.protocol !== 'https:' ? ' · <span class="warn">bez HTTPS — część funkcji wyłączona, otwórz https://local.mesar.pl</span>' : ''}</div>
+        <div class="t13">Podkład: <b>${esc(b.name || c.base)}</b> <span class="muted">${esc(c.base)}</span>${b.url ? `<div class="t12 muted" style="word-break:break-all">${esc(b.url)}</div>` : ''}</div>
+        <div class="sec">W tej przeglądarce · od ${new Date(D.start).toLocaleTimeString('pl-PL')}</div>
+        <div class="t13">Z pamięci urządzenia: <b>${D.zPamieci}</b> · zapasowe źródło: <b>${D.zapas}</b></div>
+        ${rows ? `<div style="overflow:auto"><table class="t13" style="width:100%"><tr><th align="left">Warstwa</th><th>Pobrane</th><th>Średnio</th><th>Najdłużej</th><th align="left">Skąd</th></tr>${rows}</table></div>` : '<div class="t13 muted">Jeszcze nic nie pobrano z sieci (wszystko z pamięci urządzenia).</div>'}
+        ${D.bledy.length ? `<div class="sec">Ostatnie błędy</div><div class="t12" style="max-height:160px;overflow:auto;word-break:break-all">${D.bledy.slice(0, 15).map((e) => `${new Date(e.at).toLocaleTimeString('pl-PL')} · <b>${esc(e.err)}</b> · ${esc(e.url)}`).join('<br>')}</div>` : ''}
+        ${BAZA ? `<div class="sec">Usługa kafli na serwerze bazy</div>${srvErr ? `<div class="t13 bad">${esc(srvErr)}</div>` : !srv ? '<div class="t13 muted">Pobieram…</div>' : `
+          <div class="t13">Internet z serwera: ${srv.netDown ? `<span class="warn">brak</span> <span class="t12 muted">${esc(srv.netErr || '')}</span>` : '<b>jest</b>'} · pamięć na dysku: ${srv.cacheOk ? `<b>działa</b> (zapisane ${srv.zapisane})` : `<span class="bad">nie działa</span> <span class="t12">${esc(srv.srcErr && srv.srcErr.cache || '')}</span>`}</div>
+          ${Object.keys(srv.srcErr || {}).filter((k) => k !== 'cache').length ? `<div class="t12 warn">Błędy źródeł: ${Object.entries(srv.srcErr).filter(([k]) => k !== 'cache').map(([k, v]) => `${esc(k)}: ${esc(v)}${srv.srcDown && srv.srcDown[k] ? ` (przerwa ${srv.srcDown[k]} s)` : ''}`).join(' · ')}</div>` : ''}
+          ${sw ? `<div style="overflow:auto"><table class="t13" style="width:100%"><tr><th align="left">Warstwa</th><th>Dysk</th><th>Pamięć</th><th>api</th><th>Źródło</th><th>Brak</th><th>Średnio</th></tr>${sw}</table></div>` : '<div class="t13 muted">Serwer jeszcze nie podawał kafli.</div>'}
+          ${(srv.ostatnieBraki || []).length ? `<div class="t12 muted" style="max-height:100px;overflow:auto">Ostatnie braki: ${srv.ostatnieBraki.slice(0, 10).map((x) => esc(x.p)).join(', ')}</div>` : ''}`}` : ''}
+        <div class="row" style="gap:8px"><button class="btn small" id="dgRef">Odśwież</button><button class="btn small" id="dgCopy">Kopiuj do schowka</button></div>`;
+      box.querySelector('[data-x]').onclick = close;
+      box.querySelector('#dgRef').onclick = load;
+      box.querySelector('#dgCopy').onclick = () => { navigator.clipboard?.writeText(JSON.stringify({ adres: location.origin, baza: BAZA, podklad: c.base, przegladarka: D, serwer: srv }, null, 1)).then(() => toast('Skopiowane', 1500), () => toast('Nie udało się skopiować', 2000)); };
+    };
+    const load = async () => {
+      draw();
+      if (!BAZA) return;
+      try { const r = await fetch(`${location.origin}/tiles/_stan`, { cache: 'no-store', credentials: 'same-origin' }); if (!r.ok) throw new Error('HTTP ' + r.status); srv = await r.json(); srvErr = ''; }
+      catch (e) { srvErr = 'Usługa kafli nie odpowiada: ' + (e && e.message || e); }
+      if (el.isConnected) draw();
+    };
+    load();
+  });
 }
 function osmSheet() {
   openSheet('', (el, close) => {
