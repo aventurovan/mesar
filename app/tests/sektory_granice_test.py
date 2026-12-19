@@ -7,7 +7,8 @@ from playwright.sync_api import sync_playwright
 HERE = os.path.dirname(os.path.abspath(__file__)); WWW = os.path.join(HERE, '..', 'www'); OUT = os.path.join(HERE, 'out')
 srv = http.server.ThreadingHTTPServer(('127.0.0.1', 8799), functools.partial(http.server.SimpleHTTPRequestHandler, directory=WWW))
 threading.Thread(target=srv.serve_forever, daemon=True).start()
-LAT, LON = 49.785, 19.0513
+REAL = bool(os.environ.get('REAL'))   # REAL=1: prawdziwy teren i sieć z api.mesar.pl (workflow „Sektory — prawdziwy teren”), PLS przy zaporze w Wapienicy
+LAT, LON = (49.77335, 18.97189) if REAL else (49.785, 19.0513)
 K = math.cos(math.radians(LAT)); STREAM_LON = LON + 600 / (111320 * K)
 N, WORLD = 512, 256 * 2 ** 13
 def shard(x, y):
@@ -32,7 +33,7 @@ def route(r):
 
 with sync_playwright() as p:
     b = p.chromium.launch(args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']); errs = []
-    c = b.new_page(viewport={'width': 1920, 'height': 1080}); c.route('**/*', route); c.on('pageerror', lambda e: errs.append(str(e)))
+    c = b.new_page(viewport={'width': 1920, 'height': 1080}); (None if REAL else c.route('**/*', route)); c.on('pageerror', lambda e: errs.append(str(e)))
     c.add_init_script("if(!sessionStorage.getItem('x')){sessionStorage.setItem('x','1');localStorage.clear(); localStorage.setItem('mesar.roleChosen','true'); localStorage.setItem('mesar.myId','0'); localStorage.setItem('mesar.dtab','\"ustawienia\"');}")
     c.goto('http://127.0.0.1:8799/index.html'); c.wait_for_timeout(800)
     c.evaluate("(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()")
@@ -48,8 +49,13 @@ with sync_playwright() as p:
     c.click('#plPropose'); c.wait_for_selector('#splitMake', timeout=90000); c.wait_for_timeout(1500)
     side = c.inner_text('#side') if c.query_selector('#side') else c.inner_text('body')
     print([l for l in side.split('\n') if 'granice' in l or 'grzbiety' in l][:12])
-    assert 'granice: ' in side and ('grzbiet' in side or 'ciek' in side), side[:2000]
+    assert REAL or ('granice: ' in side and ('grzbiet' in side or 'ciek' in side)), side[:2000]
     c.screenshot(path=f'{OUT}/sektory_granice.png')
+    if REAL:
+        import base64
+        c.evaluate("document.querySelector('.rail')?.scrollIntoView()")
+        print('LISTA', [l for l in side.split('\n') if 'granice' in l])
+        print('ZRZUT-START sektory-real.jpg'); print(base64.b64encode(c.screenshot(type='jpeg', quality=80)).decode()); print('ZRZUT-KONIEC')
     print('GRANICE OK', errs[:3]); assert not errs, errs
     b.close()
 srv.shutdown()

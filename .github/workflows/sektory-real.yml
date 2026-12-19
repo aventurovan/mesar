@@ -1,0 +1,12 @@
+# Propozycja sektorów z wędrówki na PRAWDZIWYM terenie i sieci dróg (api.mesar.pl) — zrzut w logu (ZRZUT-START). 19.12.2026, do strojenia podziału.
+name: Sektory — prawdziwy teren
+on: workflow_dispatch
+jobs:
+  sektory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip install -q playwright numpy && python3 -m playwright install --with-deps chromium >/dev/null
+          cd app/tests && mkdir -p out && REAL=1 python3 sektory_granice_test.py 2>&1 | grep -v '"GET \|code 404'
