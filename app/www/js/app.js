@@ -3165,6 +3165,10 @@ function guestAssignSheet(gid) {
     <div class="field"><label for="gaSec">Sektor</label><select id="gaSec"><option value="">— brak —</option>${[...A.sectors.values()].map((x) => `<option value="${x.no}" ${g.sector && g.sector.name === secName(x.no) ? 'selected' : ''}>${secName(x.no)}</option>`).join('')}</select></div>
     <div class="field"><label for="gaTask">Zadanie</label><input id="gaTask" maxlength="200" value="${esc(g.task || '')}" placeholder="np. przeszukaj brzeg potoku do mostu"></div>
     <button class="btn acc big" id="gaSave">Zapisz</button>`;
+  /* 19.12.2026: zespół z sektorem — sektor gościa bierze się z zespołu (pole zablokowane, z wyjaśnieniem); ręcznie tylko bez sektora zespołu */
+  const secSel = box.querySelector('#gaSec'), note = document.createElement('div'); note.className = 't12 muted'; secSel.parentElement.appendChild(note);
+  const syncSec = () => { const x = teamSectorByName(box.querySelector('#gaTeam').value.trim()); secSel.disabled = !!x; if (x) secSel.value = String(x.no); note.textContent = x ? `Sektor zespołu: ${secName(x.no)} — gość dostaje go automatycznie i idzie za zmianami zespołu.` : 'Ten zespół nie ma sektora — możesz wybrać sektor tylko dla tego gościa.'; };
+  box.querySelector('#gaTeam').addEventListener('input', syncSec); syncSec();
   box.querySelector('[data-x]').onclick = () => el.remove();
   box.querySelector('#gaSave').onclick = () => act(async () => { await guestDecide(gid, guestFields(box.querySelector('#gaTeam').value, box.querySelector('#gaSec').value, box.querySelector('#gaTask').value)); el.remove(); render(true); });
 }
@@ -3188,7 +3192,7 @@ function guestSectorSync() {
   }, 1500);
 }
 function guestFields(team, secNo, task) {
-  const x = secNo ? A.sectors.get(+secNo) : teamSectorByName(team);
+  const x = teamSectorByName(team) || (secNo ? A.sectors.get(+secNo) : null);   // zespół z sektorem: gość ma sektor zespołu; ręczny wybór tylko, gdy zespół sektora nie ma
   return { ok: true, team: team || '', sector: x ? { name: secName(x.no), points: x.points } : null, task: task ?? undefined };
 }
 async function approveTo(id, teamV, secV) {
