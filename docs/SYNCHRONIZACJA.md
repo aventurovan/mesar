@@ -124,3 +124,8 @@ Test: `app/tests/archiwum_konta_e2e.py`.
 ## Etap 4 — kilku dowódców
 Wspólna akcja między różnymi kontami (dowódca, zastępca, drugi dowódca): do zrobienia. Wymaga klucza akcji dzielonego między kontami
 i uprawnień na serwerze; dziś każde konto ma własny stan.
+
+## Dwie karty tej samej przeglądarki (20.12.2026, noc)
+
+Dwie karty pod tym samym adresem dzielą `localStorage`, identyfikator urządzenia (`stanDev`) i cień synchronizacji, ale każda ma własny stan w pamięci. Karta ze starym stanem nadpisywała zmiany drugiej: zakończona akcja „wracała”, nowo utworzona znikała w karcie, w której ją utworzono.
+Poprawka (`app.js`): nasłuch zdarzenia `storage` — zmianę zapisaną przez inną kartę wczytujemy tą samą drogą co zmianę z innego urządzenia konta (`zmApplied`; start / koniec akcji → przeładowanie tej karty). Klucze tylko tego urządzenia (`zmIsLocal`) są pomijane. Test: `app/tests/dwie_karty_test.py`.

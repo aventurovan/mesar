@@ -22,6 +22,8 @@ const MAPS = new Set(['sectors', 'teams', 'tasks', 'points', 'approved', 'txq'])
 const OBJS = new Set(['wywiad', 'clueMeta', 'rules', 'roster', 'celePts', 'secTypes', 'wedMix', 'wtCfg', 'unitBase', 'droneNames']);
 const SEP = '\u0001';
 // celeOwn to lista (nie obiekt pól) — 20.12.2026: była tu przez pomyłkę i synchronizacja zamieniała ją w „{}” („store.get(…).filter is not a function” przy końcu akcji)
+/** klucz tylko tego urządzenia (nie jest synchronizowany) */
+export const zmIsLocal = (k) => LOCAL.test(k);
 const isMap = (k) => MAPS.has(k) || k.startsWith('wt:');          // czas pracy: jeden rekord na zespół
 const isList = (k) => k.startsWith('chat:');                        // komunikator: jeden rekord na wiadomość
 const msgId = (e) => String(e.id || `${e.ts}:${e.f}`);

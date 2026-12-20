@@ -14,7 +14,7 @@ import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TA
 import { FOUND_STATE, FOUND_LETTER, SEC_MAX, T as FT, toText as frameText, SEC_CLS as SEC_KIND, SEC_CLS_TXT, secLabel } from './sarproto.js';
 import { PINGR, pingRadios } from './sar.js';
 import { rules, setRules, RULES_DEF, setTxGate, setTxRelay, txRelayed, reloadState, bumpSeq, setAutoGate, setSeqSlot } from './sar.js';
-import { ZM, zmSetup, zmSync, zmReady, zmKnown, zmDirty, zmNote, zmLive, zmLiveOn, zmPoke } from './zmiany.js';
+import { ZM, zmSetup, zmSync, zmReady, zmKnown, zmDirty, zmNote, zmLive, zmLiveOn, zmPoke, zmIsLocal } from './zmiany.js';
 import { questions as wywQuestions, answered as wywAnswered, PLACE_TYPES, placeType, placeTargets, PLACE_SHARE, warnings as wywWarnings, parseKiedy } from './wywiad.js';
 import { PROFILES, HINTS, rings, ringInfo, parseOwn, normProfile, RING_PCT, TRANSPORT } from './isrid.js';
 import { PLAN_SRC, SRC_TXT as PSRC, effSrc, mesarPlan, zonesOf, suggestCat, urgency, URG_F, URG_TXT, EQUIP, catLabel, theoMove, SPEED_K, MOVE_FRAC, MOVE_MAX_H, lenIn, secType, SEC_TYPE, poaModel, mattson, setOne, blend, sweepW, podCalc, cumPod, bayes, rank, trackLenIn, POD_NEXT, EARLY_H, earlyBoost, SWEEP_W, NOREACT, CLUE, clueUpdate, poaDensity } from './plan.js';
@@ -2247,11 +2247,24 @@ zmSetup({
   hasContent: () => stanHasContent(),
   seedOk: () => !ST.on || !ST.cloud || ST.ver >= ST.cloud,   // najpierw migawka z etapu 1, potem rekordy
   status: () => { setSeqSlot(zmMode() && ZM.devs.length > 1 ? parseInt(stanDev().slice(0, 6), 36) % 8 : null); stanHdr(); },
-  applied(touched, info) {
+  applied: zmApplied,
+});
+/* 20.12.2026 (noc): druga karta tej samej przeglądarki pod tym samym adresem dzieli z tą kartą pamięć (localStorage), ale nie stan w pamięci.
+   Bez tego karta ze starym stanem nadpisywała zmiany drugiej: zakończona akcja „wracała”, nowa akcja znikała. Zmianę z innej karty wczytujemy
+   tak samo jak zmianę z innego urządzenia konta (start / koniec akcji → czyste przeładowanie tej karty). */
+let tabKeys = new Set(), tabT = 0;
+addEventListener('storage', (e) => {
+  if (e.storageArea !== localStorage || !e.key || !e.key.startsWith('mesar.')) return;
+  const k = e.key.slice(6);
+  if (zmIsLocal(k) || /^(stan|zm|acct|account|authToken|cmdSeed|pack|bdot|wms|water|wxGrid|net)/.test(k)) return;
+  tabKeys.add(k); clearTimeout(tabT);
+  tabT = setTimeout(() => { const t = tabKeys; tabKeys = new Set(); if (me.isCmd && !demo.on) zmApplied(t, { first: false, tab: true }); }, 400);
+});
+function zmApplied(touched, info) {
     const act = store.get('action', null), structural = (touched.has('action') && ((A.action && A.action.id) || 0) !== ((act && act.id) || 0)) || touched.has('channel');
     if (info.first || structural) {   // nowe urządzenie albo start / koniec akcji gdzie indziej: czysty start aplikacji
       if (!touched.size) { render(true); return; }
-      toast(info.first ? 'Wczytuję akcję z konta…' : act ? 'Akcja wystartowała na innym urządzeniu — odświeżam' : 'Akcja zakończona na innym urządzeniu — odświeżam', 2500);
+      toast(info.first ? 'Wczytuję akcję z konta…' : act ? `Akcja wystartowała ${info.tab ? 'w innej karcie' : 'na innym urządzeniu'} — odświeżam` : `Akcja zakończona ${info.tab ? 'w innej karcie' : 'na innym urządzeniu'} — odświeżam`, 2500);
       (info.first && act ? zmTracks() : Promise.resolve()).finally(() => setTimeout(() => location.reload(), 600));
       return;
     }
@@ -2263,8 +2276,7 @@ zmSetup({
       if (touched.has('wywiad') && dtab === 'wywiad') zmRefresh();
     }
     if (touched.has('txq') || info.leadChanged) txqDrain();
-  },
-});
+}
 setTxRelay((frame) => { const q = store.get('txq', []); q.push([`${stanDev()}:${Date.now().toString(36)}:${zmQn++}`, { f: frame, at: Date.now(), from: stanDev() }]); store.set('txq', q); stanHdr(); setTimeout(zmTick, 30); });
 /* urządzenie nadające wysyła polecenia odłożone przez pozostałe (najwyżej 10 min stare) */
 async function txqDrain() {
