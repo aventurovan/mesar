@@ -246,3 +246,17 @@ Decyzje: gość widzi swój sektor na żółto i wszystkie inne na szaro (same n
   - `localStorage mesar.guestMode` = kod akcji: aplikacja otwarta ponownie wraca na stronę gościa; po „Kończę udział w akcji” (albo zamknięciu akcji) przycisk wraca do logowania i zatrzymuje wtyczkę;
   - uprawnienia: Android `CAMERA` w manifeście, iOS `NSCameraUsageDescription`. Ekran logowania podniesiony nad paski mapy (z-index 2200).
 - Testy: `app/tests/gosc_strona_test.py` (strona, etap 1–2), `app/tests/gosc_aplikacja_test.py` (etap 3, udawany aparat i wtyczka), `app/tests/guests_api_test.py` (serwer; `wrangler dev --port 8788 --var DEBUG_LINKS:1 --var ADMIN_EMAIL:boss@mesar.pl`).
+
+## Gdzie leży stan akcji dowódcy (stan na 20.12.2026)
+- Stan dowódcy (akcja, sektory, zespoły, dziennik, wywiad, zadania, ustawienia, motyw) leży w przeglądarce: `localStorage` (klucze `mesar.*`) i IndexedDB (ślady, archiwum akcji `mesar-archive`, kolejka wysyłki). Żaden serwer go nie trzyma — chmura (`api.mesar.pl`) i serwer bazy tylko przekazują ramki i trzymają gości QR, zdjęcia, trackery, ekrany.
+- Przeglądarka dzieli dane według adresu: `https://local.mesar.pl` i `https://app.mesar.pl` to dwa osobne zestawy danych, także na tym samym komputerze. Akcja założona pod jednym adresem nie jest widoczna pod drugim.
+- Ratownicy i goście dołączają do akcji przez radio i pokój akcji na serwerze — dla nich nie ma znaczenia, pod którym adresem pracuje dowódca.
+- Przeniesienie akcji na inny komputer albo adres: „Przekaż akcję” → plik zaszyfrowany hasłem (`handover.js`) → „Przejmij akcję z pliku”.
+- Zasada: jedną akcję prowadzimy z jednego adresu (w bazie i w wozie `local.mesar.pl`; `app.mesar.pl` jako zapas).
+- Do decyzji: wspólny stan akcji na serwerze bazy z kopią w chmurze (dane osobowe z wywiadu i klucz kanału — tylko zaszyfrowane).
+
+## Zakładka Zespoły — lista i szczegóły (20.12.2026)
+- `scrZespoly()` w `app.js`: po lewej lista (`zesRow`, sortowanie `zesSorted`: problem → w terenie → baza, filtry), po prawej szczegóły wybranego zespołu (`zesDetail`: kontakt, czas pracy, powrót, pokrycie, skład z „Wywołaj”, goście QR zespołu, zadanie, historia z dziennika, szkic sektorów `zesSketch`).
+- „Narzędzia ▾” (`#zTools`, `zesToolsMenu`): zgłoszenia, goście QR, lokalizator SMS, trackery, paczka misji, ekrany, zastępca — panel otwiera się w prawej części; „← Wróć do zespołu”. Czekające zgłoszenia z radia otwierają panel same (raz, do zamknięcia).
+- „Progi alarmów” (`zesLimitsSheet`): brak kontaktu i czas pracy. „Do przydziału”: zgłoszenia z radia, goście QR i osoby w sieci bez zespołu (`zesAssignSheet`), oraz sektory bez zespołu.
+- Karty „Status sektorów” i „Sektory nieprzypisane” usunięte z tej zakładki (są w zakładce Sektory). Test: `app/tests/zespoly_b_test.py`.

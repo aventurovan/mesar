@@ -962,3 +962,34 @@ body.wxon #drCam { bottom: 150px; }
 @media (max-width: 899px) { .dbody.plan3 { flex-direction: column; overflow: auto; } .dbody.plan3 > .dmap { min-height: 60vh; } .dbody.plan3 > .dcol.plst, .dbody.plan3 > .dcol.plres { width: auto; border: 0; } }
 
 .showbar.exbar { bottom: 74px; border-color: #ff2bd6; }
+/* Zespoły — lista i szczegóły (makieta B, 20.12.2026) */
+.dgrid.zes2 { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
+.zes2 .zbar { grid-column: 1 / 3; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.zes2 .zleft { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.zes2 .zlist { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 2px; }
+.zes2 .zright { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+.zes2 .zdet { display: flex; flex-direction: column; gap: 12px; flex: 1; }
+.zl { display: grid; grid-template-columns: 40px minmax(0, 1.4fr) minmax(0, .9fr) 150px 104px 92px; align-items: center; gap: 10px; text-align: left; width: 100%; min-height: 56px; padding: 8px 12px; border-radius: 13px; background: var(--surf); border: 1px solid var(--bord); border-left-width: 6px; color: var(--text); font: inherit; cursor: pointer; }
+.zl.warn { border-left-color: var(--warn); } .zl.bad { border-left-color: var(--red); }
+.zl.sel { background: var(--bg); border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
+.zl .zn { display: flex; flex-direction: column; min-width: 0; } .zl .zn b { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .zl .zn span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.zl .zs { white-space: nowrap; overflow: hidden; } .zl .zst { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .zl .zc { white-space: nowrap; } .zl .zw { text-align: right; white-space: nowrap; }
+.zic { width: 38px; height: 38px; flex: none; border-radius: 11px; background: var(--bg); border: 1px solid var(--bord); display: inline-flex; align-items: center; justify-content: center; font-size: 19px; }
+.zic.big { width: 54px; height: 54px; font-size: 27px; border-radius: 14px; }
+.zes2 .dot, #sheet .zmem .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; background: var(--muted); }
+.zes2 .dot.ok { background: var(--ok); } .zes2 .dot.warn { background: var(--warn); } .zes2 .dot.bad { background: var(--red); } .zes2 .dot.off { background: var(--bord); }
+.zpill { display: inline-flex; align-items: center; border-radius: 99px; padding: 3px 12px; font-size: 13px; font-weight: 800; white-space: nowrap; border: 1px solid var(--bord); }
+.zpill.bad { background: var(--red); border-color: var(--red); color: #fff; } .zpill.warn { background: var(--warn-bg); border-color: var(--warn); color: var(--warn); }
+.ztiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.ztile { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-radius: 14px; background: var(--bg); border: 1px solid var(--bord); min-width: 0; }
+.ztile b { font-size: 24px; line-height: 1.15; white-space: nowrap; }
+.zcols { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; flex: 1; min-height: 0; }
+.zmem { display: grid; grid-template-columns: 9px minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr) auto; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--bord); }
+.zmem b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.zev { display: grid; grid-template-columns: 44px 9px minmax(0, 1fr); gap: 10px; align-items: baseline; }
+.zmap { display: block; width: 100%; flex: 1; min-height: 240px; padding: 0; border-radius: 13px; border: 1px solid var(--bord); background: var(--bg); color: var(--text); cursor: pointer; overflow: hidden; }
+.zmap svg { width: 100%; height: 100%; display: block; }
+.zmenu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 700; width: 290px; display: flex; flex-direction: column; gap: 6px; padding: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+.zwait { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; }
+.zwait button.chip { cursor: pointer; font: inherit; font-size: 13px; font-weight: 700; }
+@media (max-width: 1150px) { .dgrid.zes2 { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; overflow: auto; } .zes2 .zbar { grid-column: 1; } .zes2 .zlist { max-height: 46vh; } .ztiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .zcols { grid-template-columns: minmax(0, 1fr); } .zl { grid-template-columns: 40px minmax(0, 1fr) 96px 80px; } .zl .zs, .zl .zc { display: none; } }

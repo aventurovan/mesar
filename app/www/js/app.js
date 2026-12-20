@@ -2701,28 +2701,131 @@ const ST_ORDER = [REPORT.ST_READY, REPORT.ST_SEARCHING, REPORT.ST_RETURN, REPORT
 const teamsOfSec = (s) => (s && s.team ? [teamName(s.team)] : []);
 /* ratownicy słyszani w akcji, którzy nie są w żadnym zespole */
 const freeRescuers = () => membersList().filter((m) => m.id && !teamOf(m.id));
-function teamRow(t) {
-  const ids = t.ids || [], mesh = ids.length > 0;
-  const ms = ids.map((i) => A.members.get(i)).filter(Boolean);
+/* 20.12.2026 — Zespoły od nowa (makieta B): po lewej krótka lista sortowana od najpilniejszych, po prawej pełny obraz wybranego zespołu.
+ * Narzędzia (zgłoszenia, lokalizator, goście, trackery, paczka, ekrany, zastępca) pod jednym przyciskiem, progi alarmów w osobnym oknie. */
+let zesSel = 0, zesFilter = 'all', zesTools = false, zesDismiss = false;
+function teamInfo(t) {
+  const ids = t.ids || [], ms = ids.map((i) => A.members.get(i)).filter(Boolean);
   const heard = ms.filter((m) => m.heard).map((m) => silentFor(m));
   const minAgo = heard.length ? Math.min(...heard) : null;
-  const lost = ms.find((m) => A.alarms.some((x) => x.kind === 'kontakt' && x.id === m.id));
-  const st = teamStatus(t);
-  const secs = teamSectors(t.no);
+  const lost = ms.find((m) => A.alarms.some((x) => x.kind === 'kontakt' && x.id === m.id)), sos = ms.find((m) => m.sos);
+  const st = teamStatus(t), secs = teamSectors(t.no);
   const task = secs.map((x) => A.tasks.get(x.no)).find((k) => k && k.sentAt && !k.debrief);
-  const late = task && task.due && Date.now() > task.due;
-  const stCls = st.status === REPORT.ST_SEARCHING ? 'color:var(--acc)' : st.status === REPORT.ST_DONE ? 'color:var(--muted)' : 'color:var(--ok-t)';
-  const persons = ids.length + (t.extra || 0);
-  return `<tr><td style="font-size:20px" title="${esc(TEAM_TYPE[t.kind] || '')}">${TEAM_IC[t.kind] || '•'}</td>
-    <td><b>${esc(t.name)}</b><div class="t12 muted">${esc(t.unit || '')}${mesh ? ' · radio' : ' · bez radia'}</div></td>
-    <td>${secs.map((x) => `<span class="stag" style="border-color:${secCol(x.status)}">${secName(x.no)}</span>`).join(' ') || '—'}</td>
-    <td>${t.nav ? esc(label(t.nav)) : '—'}</td><td>${persons}</td><td class="t13">${t.phone ? `<a href="tel:${esc(t.phone)}">${esc(t.phone)}</a>` : '—'}</td>
-    <td><div class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn small" style="min-height:34px;padding:0 8px" data-tst="${t.no}:-1" aria-label="Poprzedni status">‹</button><b style="${stCls};white-space:nowrap;font-size:13px">${esc(REPORT_LABEL[st.status] || '')}</b><button class="btn small" style="min-height:34px;padding:0 8px" data-tst="${t.no}:1" aria-label="Następny status">›</button></div><div class="t12 muted">${st.at ? shortAgo(Date.now() - st.at) : ''}</div></td>
-    <td>${(() => { const w = teamWork(t.no), cls = w.level === 'alarm' || w.level === 'total' ? 'bad' : w.level === 'warn' ? 'warn' : ''; return `<b class="${cls}" style="white-space:nowrap" title="Ciągła praca bez przerwy dłuższej niż ${wtCfg().minBreak} min">${w.inField ? '⏱ ' + wtHm(w.cont) : w.brk ? 'przerwa ' + wtHm(w.brk) : '—'}</b><div class="t12 muted" style="white-space:nowrap">łącznie ${wtHm(w.total)}${w.level === 'total' ? ' · do zmiany' : ''}</div>`; })()}</td>
-    <td class="${lost ? 'bad' : minAgo != null && minAgo > 3 * 60e3 ? 'warn' : ''}" style="font-weight:700">${mesh ? (minAgo == null ? '—' : shortAgo(minAgo)) : '<span class="muted t12">ręcznie</span>'}</td>
-    <td>${task ? `<span class="${late ? 'bad' : ''}" style="font-weight:700">${task.due ? hhmm(task.due) + (late ? ' · po czasie' : '') : 'bez godz.'}</span>` : '—'}</td>
-    <td class="t13 ${lost ? 'bad' : ''}">${lost ? esc(label(lost.id)) + ': BRAK KONTAKTU' : esc(t.comment || '')}</td>
-    <td><button class="btn small" data-tedit="${t.no}">Edycja</button></td></tr>`;
+  const late = !!(task && task.due && Date.now() > task.due);
+  const w = teamWork(t.no), wBad = w.level === 'alarm' || w.level === 'total', quiet = minAgo != null && minAgo > 3 * 60e3;
+  const level = sos || lost || late || wBad ? 2 : quiet || w.level === 'warn' ? 1 : 0;
+  const why = sos ? `SOS · ${label(sos.id)}` : lost ? `BRAK KONTAKTU · ${label(lost.id)}` : late ? `po czasie powrotu ${shortAgo(Date.now() - task.due)}` : wBad ? (w.level === 'total' ? 'do zmiany — czas łączny' : `${wtHm(w.cont)} bez przerwy`) : quiet ? `cisza ${shortAgo(minAgo)}` : w.level === 'warn' ? `${wtHm(w.cont)} bez przerwy` : '';
+  const inField = st.status === REPORT.ST_SEARCHING || st.status === REPORT.ST_RETURN;
+  return { t, ids, ms, minAgo, lost, sos, st, secs, task, late, w, level, why, inField, mesh: ids.length > 0, persons: ids.length + (t.extra || 0) };
+}
+const zesSorted = () => teamList().map(teamInfo).sort((a, b) => b.level - a.level || (b.inField - a.inField) || a.t.no - b.t.no);
+const ST_COL = (s) => (s === REPORT.ST_SEARCHING ? 'var(--acc)' : s === REPORT.ST_RETURN ? 'var(--blue)' : s === REPORT.ST_DONE ? 'var(--muted)' : 'var(--ok-t)');
+const wtTxt = (w) => (w.inField ? wtHm(w.cont) : w.brk ? 'przerwa ' + wtHm(w.brk) : '—');
+const secTag = (x) => `<span class="stag" style="border-color:${secCol(x.status)}">${secName(x.no)}</span>`;
+function zesRow(i) {
+  const t = i.t, edge = i.level === 2 ? 'bad' : i.level === 1 ? 'warn' : '';
+  return `<button class="zl ${edge} ${t.no === zesSel ? 'sel' : ''}" data-zsel="${t.no}" aria-pressed="${t.no === zesSel}">
+    <span class="zic" title="${esc(TEAM_TYPE[t.kind] || '')}">${TEAM_IC[t.kind] || '•'}</span>
+    <span class="zn"><b>${esc(t.name)}</b><span class="t12 ${i.level === 2 ? 'bad' : i.level === 1 ? 'warn' : 'muted'}">${esc(i.why || [t.unit, i.persons + ' os.'].filter(Boolean).join(' · '))}</span></span>
+    <span class="zs">${i.secs.slice(0, 2).map(secTag).join(' ')}${i.secs.length > 2 ? ` <span class="t12 muted">+${i.secs.length - 2}</span>` : ''}${i.secs.length ? '' : '<span class="t12 muted">bez sektora</span>'}</span>
+    <b class="zst" style="color:${ST_COL(i.st.status)}">${esc(REPORT_LABEL[i.st.status] || '')}</b>
+    <span class="zc t13">${i.mesh ? `<span class="dot ${i.lost || i.sos ? 'bad' : i.minAgo != null && i.minAgo > 3 * 60e3 ? 'warn' : i.minAgo == null ? 'off' : 'ok'}"></span> ${i.minAgo == null ? 'nie słyszany' : shortAgo(i.minAgo)}` : '<span class="muted">bez radia</span>'}</span>
+    <b class="zw t13 ${i.w.level === 'alarm' || i.w.level === 'total' ? 'bad' : i.w.level === 'warn' ? 'warn' : ''}">${wtTxt(i.w)}</b></button>`;
+}
+/* szkic: obrysy sektorów zespołu, końcówki śladów i ostatnie pozycje — bez podkładu, kliknięcie otwiera mapę */
+function zesSketch(i) {
+  const polys = i.secs.filter((x) => x.points && x.points.length > 2).map((x) => ({ x, pts: x.points.map((p) => [p.lat, p.lon]) }));
+  const tracks = i.ms.map((m) => (m.track || []).slice(-80).map((q) => [q[0], q[1]])).filter((q) => q.length > 1);
+  const here = i.ms.filter((m) => m.lat != null).map((m) => ({ m, p: [m.lat, m.lon] }));
+  const all = [...polys.flatMap((q) => q.pts), ...tracks.flat(), ...here.map((h) => h.p)];
+  if (!all.length) return '<div class="t13 muted" style="padding:14px">Zespół nie ma jeszcze sektora ani pozycji.</div>';
+  const la = all.map((p) => p[0]), lo = all.map((p) => p[1]), k = Math.cos((Math.min(...la) + Math.max(...la)) / 2 * Math.PI / 180);
+  const W = 400, H = 300, pad = 26, w = Math.max((Math.max(...lo) - Math.min(...lo)) * k, 1e-4), h = Math.max(Math.max(...la) - Math.min(...la), 1e-4), sc = Math.min((W - 2 * pad) / w, (H - 2 * pad) / h);
+  const X = (p) => (W / 2 + ((p[1] - (Math.min(...lo) + Math.max(...lo)) / 2) * k) * sc).toFixed(1), Y = (p) => (H / 2 - (p[0] - (Math.min(...la) + Math.max(...la)) / 2) * sc).toFixed(1);
+  const mid = (pts) => [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length];
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Szkic sektorów i pozycji zespołu">
+    ${polys.map((q) => `<polygon points="${q.pts.map((p) => X(p) + ',' + Y(p)).join(' ')}" fill="${secCol(q.x.status)}" fill-opacity=".14" stroke="${secCol(q.x.status)}" stroke-width="2.5"/><text x="${X(mid(q.pts))}" y="${Y(mid(q.pts))}" text-anchor="middle" font-size="15" font-weight="800" fill="currentColor">${secName(q.x.no)}</text>`).join('')}
+    ${tracks.map((q) => `<polyline points="${q.map((p) => X(p) + ',' + Y(p)).join(' ')}" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="1 5" stroke-linecap="round"/>`).join('')}
+    ${here.map((hh) => { const bad = hh.m.sos || A.alarms.some((x) => x.kind === 'kontakt' && x.id === hh.m.id); return `<circle cx="${X(hh.p)}" cy="${Y(hh.p)}" r="7" fill="var(${bad ? '--red' : '--ok'})" stroke="var(--bg)" stroke-width="2.5"/><text x="${+X(hh.p) + 11}" y="${+Y(hh.p) + 4}" font-size="12" font-weight="700" fill="currentColor">${esc(label(hh.m.id))}</text>`; }).join('')}</svg>`;
+}
+function zesDetail(i) {
+  const t = i.t, callId = (i.sos || i.lost || i.ms.find((m) => m.id === t.nav) || i.ms[0] || {}).id;
+  const guests = GS.list.filter((g) => g.status === 'approved' && g.team && g.team === t.name);
+  const secNos = i.secs.map((x) => x.no);
+  const hist = A.log.filter((e) => (e.id && i.ids.includes(e.id)) || (e.sector && secNos.includes(e.sector)) || (e.text && e.text.includes(t.name))).slice(-8).reverse();
+  const cov = i.secs.length ? Math.round(i.secs.reduce((a, x) => a + coverage(x), 0) / i.secs.length) : null;
+  const ha = i.secs.reduce((a, x) => a + areaHa(x.points), 0);
+  const tile = (l, v, sub, cls = '') => `<div class="ztile"><span class="t12 muted">${l}</span><b class="${cls}">${v}</b><span class="t12 muted">${sub}</span></div>`;
+  const alarm = i.level === 2 ? `<span class="zpill bad">${esc(i.why)}</span>` : i.level === 1 ? `<span class="zpill warn">${esc(i.why)}</span>` : '';
+  return `<div class="row" style="gap:12px;flex-wrap:nowrap"><span class="zic big">${TEAM_IC[t.kind] || '•'}</span>
+      <div class="col grow" style="gap:0;min-width:0"><b style="font-size:26px;line-height:1.15">${esc(t.name)}</b><span class="t13 muted">${esc([TEAM_TYPE[t.kind], t.unit, i.persons + (i.persons === 1 ? ' osoba' : ' os.'), t.nav ? 'nawigator ' + label(t.nav) : '', i.mesh ? '' : 'bez radia'].filter(Boolean).join(' · '))}${t.phone ? ` · <a href="tel:${esc(t.phone.replace(/\s/g, ''))}">${esc(t.phone)}</a>` : ''}</span></div>${alarm}</div>
+    <div class="row" style="gap:8px;flex-wrap:wrap">
+      ${callId ? `<button class="btn acc small" data-call="${callId}">Wywołaj zespół</button>` : t.phone ? `<a class="btn acc small" href="tel:${esc(t.phone.replace(/\s/g, ''))}">Zadzwoń</a>` : ''}
+      <button class="btn small" data-zmap="${t.no}">Pokaż na mapie</button><span class="grow"></span>
+      <span class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn small" style="padding:0 10px" data-tst="${t.no}:-1" aria-label="Poprzedni status">‹</button><b style="color:${ST_COL(i.st.status)};white-space:nowrap;min-width:96px;text-align:center">${esc(REPORT_LABEL[i.st.status] || '')}</b><button class="btn small" style="padding:0 10px" data-tst="${t.no}:1" aria-label="Następny status">›</button></span>
+      <button class="btn small" data-zcard="${t.no}">Karta zadania</button><button class="btn small" data-tedit="${t.no}">Edycja</button></div>
+    <div class="ztiles">
+      ${tile('Kontakt', i.mesh ? (i.minAgo == null ? '—' : shortAgo(i.minAgo)) : 'ręcznie', i.mesh ? `alarm po ${watchMin()} min ciszy` : 'zespół bez radia — status strzałkami', i.lost || i.sos ? 'bad' : i.minAgo != null && i.minAgo > 3 * 60e3 ? 'warn' : '')}
+      ${tile('Czas pracy', wtTxt(i.w), `łącznie ${wtHm(i.w.total)}${i.w.level === 'total' ? ' · do zmiany' : ''}`, i.w.level === 'alarm' || i.w.level === 'total' ? 'bad' : i.w.level === 'warn' ? 'warn' : '')}
+      ${tile('Powrót', i.task ? (i.task.due ? hhmm(i.task.due) : 'bez godz.') : '—', i.task ? (i.late ? 'po czasie ' + shortAgo(Date.now() - i.task.due) : i.task.due ? 'za ' + shortAgo(i.task.due - Date.now()) : 'zadanie wysłane') : 'brak wysłanego zadania', i.late ? 'bad' : '')}
+      ${tile('Pokrycie śladem', cov == null ? '—' : cov + '%', i.secs.length ? `${i.secs.map((x) => secName(x.no)).join(', ')} · ${ha.toFixed(1).replace('.', ',')} ha` : 'bez sektora')}</div>
+    <div class="zcols"><div class="col" style="gap:6px;min-width:0">
+      <div class="sec">Skład</div>
+      ${i.ms.map((m) => { const bad = m.sos || A.alarms.some((x) => x.kind === 'kontakt' && x.id === m.id); return `<div class="zmem"><span class="dot ${bad ? 'bad' : isSilent(m) ? 'warn' : m.heard ? 'ok' : 'off'}"></span><b>${esc(label(m.id))} · nr ${m.id}</b><span class="t13 muted">${m.id === t.nav ? 'nawigator' : 'ratownik'}${A.deputies.has(m.id) ? ' · zastępca' : ''}</span><span class="t13 ${bad ? 'bad' : ''}">${m.sos ? 'SOS' : m.heard ? heardTxt(m) + ' temu' : 'nie słyszany'}</span><span class="t13 muted">${bat2(m)}</span><button class="btn small" style="min-height:32px" data-call="${m.id}">Wywołaj</button></div>`; }).join('')}
+      ${i.ids.filter((id) => !A.members.has(id)).map((id) => `<div class="zmem"><span class="dot off"></span><b>${esc(label(id))} · nr ${id}</b><span class="t13 muted">nie słyszany w tej akcji</span></div>`).join('')}
+      ${guests.map((g) => `<div class="zmem"><span class="dot ${g.sos ? 'bad' : g.posAt && Date.now() - g.posAt < 180e3 ? 'ok' : 'off'}"></span><b>${esc(g.name)}</b><span class="t13 muted">gość QR${g.unit ? ' · ' + esc(g.unit) : ''}</span><span class="t13">${g.posAt ? shortAgo(Date.now() - g.posAt) + ' temu' : 'bez pozycji'}</span>${g.phone ? `<a class="t13" href="tel:${esc(String(g.phone).replace(/\s/g, ''))}">${esc(g.phone)}</a>` : ''}</div>`).join('')}
+      ${t.extra ? `<div class="zmem"><span class="dot off"></span><b>+ ${t.extra} ${t.extra === 1 ? 'osoba' : 'os.'} bez radia</b></div>` : ''}
+      ${i.persons + guests.length ? '' : '<div class="t13 muted">Zespół nie ma jeszcze ludzi — dodaj ich w „Edycja” albo przydziel z listy „Do przydziału”.</div>'}
+      <div class="sec" style="margin-top:8px">Zadanie</div>
+      <div class="t13">${i.secs.length ? i.secs.map(secTag).join(' ') : '<span class="muted">Bez sektora.</span>'}${i.task ? ` · ${esc(i.task.goal || 'przeszukanie sektora')} · wysłane ${hhmm(i.task.sentAt)}${(i.task.acks || []).length ? ', przyjęte' : ', bez potwierdzenia'}` : i.secs.length ? ' <span class="muted">· zadanie jeszcze nie wysłane (zakładka Zadania)</span>' : ''}</div>
+      ${t.comment ? `<div class="t13"><span class="muted">Uwagi:</span> ${esc(t.comment)}</div>` : ''}
+      <div class="sec" style="margin-top:8px">Historia zespołu</div>
+      ${hist.map((e) => `<div class="zev t13"><span class="muted">${hhmm(e.ts)}</span><span class="dot ${e.kind === 'sos' || e.kind === 'kontakt' || e.kind === 'alarm' ? 'bad' : isClue(e.code) ? 'warn' : 'ok'}"></span><span>${e.id ? esc(label(e.id)) + ': ' : ''}${esc(e.text || '')}</span></div>`).join('') || '<div class="t13 muted">Brak wpisów w dzienniku.</div>'}
+    </div>
+    <div class="col" style="gap:6px;min-width:0"><div class="sec">Sektor i ostatnie pozycje</div><button class="zmap" data-zmap="${t.no}" title="Pokaż na mapie">${zesSketch(i)}</button></div></div>`;
+}
+function zesToolsMenu() {
+  const pend = A.pending.size, gp = GS.list.filter((g) => g.status === 'pending').length, gok = GS.list.filter((g) => g.status === 'approved').length;
+  const locOn = GS.locs.map(locView).filter((l) => !l.stopped), locPos = locOn.some((l) => l.posAt);
+  const it = (k, name, sub, cls = 'muted') => `<button class="btn small ${extTab === k ? 'on' : ''}" data-ext="${k}" style="justify-content:space-between;width:100%">${name}<span class="t12 ${cls}" style="font-weight:600">${sub || ''}</span></button>`;
+  return `<div class="zmenu card" role="menu">
+    ${it('zgl', 'Zgłoszenia z radia', pend ? pend + ' czeka' : `zatwierdzonych ${A.approved.size}`, pend ? 'bad' : 'muted')}
+    ${it('gos', 'Goście QR', GS.act ? (gp ? gp + ' czeka' : gok ? gok + ' w akcji' : 'otwarte') : 'zamknięte', gp ? 'bad' : GS.act ? 'ok' : 'muted')}
+    ${it('lok', 'Lokalizator SMS', locOn.length ? (locPos ? 'pozycja' : locOn.length + ' link') : '', locPos ? 'ok' : 'warn')}
+    ${it('trk', 'Trackery', extDevs().length ? extActive().length + '/' + extDevs().length : '', 'ok')}
+    ${it('pak', 'Paczka misji', A.action ? packInfo().r + ' km' : '', 'ok')}
+    ${it('ekr', 'Ekrany', SCR.links.length ? SCR.links.length + (SCR.links.length === 1 ? ' link' : ' linki') : '', 'ok')}
+    ${A.action ? it('zas', 'Zastępca dowódcy', A.deputies.size ? String(A.deputies.size) : 'brak') : ''}</div>`;
+}
+/* progi alarmów: brak kontaktu i czas pracy — w oknie, nie na ekranie zespołów */
+function zesLimitsSheet() {
+  const el = openSheet('', () => {});
+  const draw = () => {
+    const box = el.querySelector('.sheetbox'), c = wtCfg(), ch = (key, vals, cur, fmt) => vals.map((v) => `<button class="chipsel ${cur === v ? 'on' : ''}" data-zl="${key}:${v}">${fmt(v)}</button>`).join('');
+    box.innerHTML = `<div class="row between"><div class="t17">Progi alarmów</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+      <div class="sec">Brak kontaktu</div><div class="row" style="flex-wrap:wrap;gap:6px">${ch('watch', [5, 10, 15, 20, 30], watchMin(), (v) => v + ' min')}</div>
+      <div class="t12 muted">Po tylu minutach bez żadnej ramki od ratownika — alarm. Zespoły bez radia prowadzisz ręcznie (status strzałkami).</div>
+      <div class="sec">Czas pracy bez przerwy — ostrzeżenie</div><div class="row" style="flex-wrap:wrap;gap:6px">${ch('warn', [120, 180, 240], c.warn, (v) => v / 60 + ' h')}</div>
+      <div class="sec">Czas pracy bez przerwy — alarm</div><div class="row" style="flex-wrap:wrap;gap:6px">${ch('alarm', [180, 240, 300], c.alarm, (v) => v / 60 + ' h')}</div>
+      <div class="sec">Do zmiany po łącznym czasie w terenie</div><div class="row" style="flex-wrap:wrap;gap:6px">${ch('total', [480, 600, 720], c.total, (v) => v / 60 + ' h')}</div>
+      <div class="t12 muted">Przerwa liczy się od ${c.minBreak} min. Skład zespołu z radiem idzie do telefonów i radiów ramką ZESPÓŁ.</div>`;
+    box.querySelector('[data-x]').onclick = () => el.remove();
+    box.querySelectorAll('[data-zl]').forEach((b) => (b.onclick = () => { const [k, v] = b.dataset.zl.split(':'); if (k === 'watch') setWatchMin(+v); else { setWtCfg(k, +v); if (wtCfg().alarm <= wtCfg().warn) setWtCfg('alarm', wtCfg().warn + 60); } draw(); render(true); }));
+  };
+  draw();
+}
+/* osoba z sieci bez zespołu → wybór zespołu */
+function zesAssignSheet(id) {
+  const teams = teamList();
+  const el = openSheet(`<div class="row between"><div class="t17">${esc(label(id))} · nr ${id}</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+    <div class="t13 muted">Wybierz zespół. Sektor i zadanie osoba przejmuje z zespołu.</div>
+    <div class="col" style="gap:6px">${teams.map((t) => `<button class="btn" data-zas="${t.no}" style="justify-content:space-between">${esc(t.name)}<span class="t12 muted">${teamSectors(t.no).map((x) => secName(x.no)).join(', ') || 'bez sektora'}</span></button>`).join('') || '<div class="t13 muted">Nie ma jeszcze zespołów.</div>'}
+    <button class="btn acc" data-zas="new">+ Nowy zespół</button></div>`, () => {});
+  el.querySelectorAll('[data-zas]').forEach((b) => (b.onclick = () => act(async () => {
+    if (b.dataset.zas === 'new') { el.remove(); return teamSheet(null); }
+    const t = A.teams.get(+b.dataset.zas); await saveTeam({ ...t, ids: [...new Set([...(t.ids || []), id])], nav: t.nav || id });
+    el.remove(); zesSel = t.no; toast(`${label(id)} → ${t.name}`, 1800); render(true);
+  })));
 }
 /* zastępca dowódcy na komputerze: lista zastępców, nadanie roli */
 function deputyCard() {
@@ -2732,48 +2835,39 @@ function deputyCard() {
     ${deps.length ? `<div class="row" style="flex-wrap:wrap;gap:8px">${deps.map(([id, p]) => `<button class="btn small" data-zdep="${id}"><span class="ztag">ZASTĘPCA</span> ${esc(label(id))} · ${permCount(p)}/${PERM_LABEL.length} ✎</button>`).join('')}</div>` : '<div class="t13 muted">Brak. Zastępca pracuje na telefonie — najpierw ustal przez radio, potem nadaj uprawnienia. Jego polecenia wykonuje ten komputer; projekty sektorów trafiają do „Wymaga uwagi”.</div>'}</div>`;
 }
 function scrZespoly() {
-  const teams = teamList(), free = freeRescuers();
-  const freeSec = [...A.sectors.values()].filter((s) => !s.team);
-  const groups = [[[2], 'przeszukane', '--ok'], [[1], 'do ponownego', '--warn'], [[0], 'do przeszukania', '--red'], [[6], 'w trakcie', '--acc'], [[3, 4, 5], 'dron / woda / zakaz', '--blue']];
-  const persons = teams.reduce((n, t) => n + (t.ids || []).length + (t.extra || 0), 0);
-  return `${dHeader()}<div class="dgrid" style="grid-template-columns:minmax(0,1fr) minmax(0,2fr);grid-template-rows:auto auto 1fr">
-    ${zesBar()}
-    ${A.pending.size || extTab === 'zgl' ? approvalCard() : ''}
-    ${A.action ? deputyCard() : ''}
-    ${extTab === 'lok' ? locatorCard() : extTab === 'gos' ? guestsCard() : extTab === 'ekr' ? screensCard() : extTab === 'pak' ? packCard() : extTab === 'trk' ? extCard() : ''}
-    <div class="card" style="grid-column:1/3"><div class="row between" style="flex-wrap:wrap"><div class="row" style="gap:12px"><div class="sec">Zespoły · ${teams.length} · osób ${persons}</div><button class="btn acc small" id="teamAdd">+ Nowy zespół</button></div>
-        <div class="row" style="gap:6px;flex-wrap:wrap"><span class="t13 muted">Alarm braku kontaktu po</span>${[5, 10, 15, 20, 30].map((v) => `<button class="chipsel ${watchMin() === v ? 'on' : ''}" data-watch="${v}">${v} min</button>`).join('')}</div></div>
-      <div style="overflow-x:auto"><table class="tbl"><tr><th></th><th>Kryptonim</th><th>Sektory</th><th>Nawigator</th><th>Osób</th><th>Tel.</th><th>Status</th><th>Czas pracy</th><th>Słyszany</th><th>Powrót</th><th>Komentarz</th><th></th></tr>${teams.map(teamRow).join('') || '<tr><td colspan="11" class="muted">Brak zespołów. Dodaj zespół i przypisz do niego ratowników słyszanych w sieci albo podaj liczbę osób bez radia (np. PSP, policja).</td></tr>'}</table></div>
-      ${free.length ? `<div class="row" style="flex-wrap:wrap;gap:8px;align-items:center"><span class="t13"><b>W sieci bez zespołu:</b></span>${free.map((m) => `<span class="chip warn">${esc(label(m.id))} · nr ${m.id}</span>`).join('')}<span class="t12 muted">— dodaj ich w edycji zespołu</span></div>` : ''}
-      <div class="row t12" style="gap:6px;align-items:center;flex-wrap:wrap"><span class="muted">Czas pracy: ostrzeżenie po</span>${[120, 180, 240].map((v) => `<button class="chipsel ${wtCfg().warn === v ? 'on' : ''}" data-wt="warn:${v}">${v / 60} h</button>`).join('')}<span class="muted">alarm po</span>${[180, 240, 300].map((v) => `<button class="chipsel ${wtCfg().alarm === v ? 'on' : ''}" data-wt="alarm:${v}">${v / 60} h</button>`).join('')}<span class="muted">bez przerwy · do zmiany po</span>${[480, 600, 720].map((v) => `<button class="chipsel ${wtCfg().total === v ? 'on' : ''}" data-wt="total:${v}">${v / 60} h</button>`).join('')}<span class="muted">w terenie łącznie · przerwa liczy się od ${wtCfg().minBreak} min</span></div>
-      <div class="t12 muted">Kontrola czasu: po ${watchMin()} min bez żadnej ramki od ratownika — alarm. Zespoły bez radia prowadzisz ręcznie (status strzałkami). Skład zespołu z radiem idzie do telefonów i radiów ramką ZESPÓŁ.</div></div>
-    <div class="card"><div class="sec">Sektory nieprzypisane</div>
-      <div class="row" style="flex-wrap:wrap">${freeSec.map((x) => `<span class="stag" style="padding:8px 12px">${secName(x.no)}</span>`).join('') || '<span class="t13 muted">Brak</span>'}</div>
-      <div class="t13 muted">Sektory przydzielasz w edycji zespołu albo w zakładce Sektory.</div></div>
-    <div class="card"><div class="sec">Status sektorów</div>
-      <div class="scols">${groups.map(([sts, name, v]) => `<div class="scol" style="border-color:var(${v});color:var(--text)"><div>${[...A.sectors.values()].filter((x) => sts.includes(x.status)).map((x) => `<div>${secName(x.no)}${x.team ? ' · ' + esc(teamName(x.team)) : ''}</div>`).join('')}</div><div class="f" style="color:var(${v})">${name}</div></div>`).join('')}</div></div>
+  const list = zesSorted(), free = freeRescuers().filter((m) => !A.pending.has(m.id)), freeSec = [...A.sectors.values()].filter((s) => !s.team);
+  const persons = list.reduce((n, i) => n + i.persons, 0), inField = list.filter((i) => i.inField).length;
+  const groups = { all: list, uw: list.filter((i) => i.level > 0), ter: list.filter((i) => i.inField), baz: list.filter((i) => !i.inField), br: list.filter((i) => !i.mesh) };
+  if (!groups[zesFilter]) zesFilter = 'all';
+  const shown = groups[zesFilter];
+  if (!A.pending.size) zesDismiss = false; else if (!extTab && !zesDismiss) extTab = 'zgl';   // czekające zgłoszenia otwierają się same — raz, do zamknięcia
+  if (!list.some((i) => i.t.no === zesSel)) zesSel = list.length ? list[0].t.no : 0;
+  const cur = list.find((i) => i.t.no === zesSel);
+  const gPend = GS.list.filter((g) => g.status === 'pending'), wait = A.pending.size + gPend.length + free.length;
+  const panel = extTab === 'zgl' ? approvalCard() : extTab === 'lok' ? locatorCard() : extTab === 'gos' ? guestsCard() : extTab === 'ekr' ? screensCard() : extTab === 'pak' ? packCard() : extTab === 'trk' ? extCard() : extTab === 'zas' && A.action ? deputyCard() : '';
+  const fch = (k, name, cls = '') => `<button class="chipsel ${zesFilter === k ? 'on' : ''}" data-zf="${k}">${name} <b class="${cls}">${groups[k].length}</b></button>`;
+  return `${dHeader()}<div class="dgrid zes2">
+    <div class="zbar"><b style="font-size:22px">Zespoły</b><span class="t13 muted">${list.length} · osób ${persons} · w terenie ${inField}</span><span class="grow"></span>
+      <button class="btn acc small" id="teamAdd">+ Nowy zespół</button>
+      <span style="position:relative"><button class="btn small ${zesTools ? 'on' : ''}" id="zTools" aria-expanded="${zesTools}">Narzędzia ▾</button>${zesTools ? zesToolsMenu() : ''}</span>
+      <button class="btn small" id="zLimits">Progi alarmów</button></div>
+    <div class="zleft">
+      <div class="row" style="gap:6px;flex-wrap:wrap">${fch('all', 'Wszystkie')}${fch('uw', 'Wymaga uwagi', groups.uw.length ? 'bad' : '')}${fch('ter', 'W terenie')}${fch('baz', 'W bazie')}${groups.br.length ? fch('br', 'Bez radia') : ''}</div>
+      <div class="zlist">${shown.map(zesRow).join('') || `<div class="t13 muted" style="padding:10px 2px">${list.length ? 'Żaden zespół nie pasuje do tego filtra.' : 'Brak zespołów. Dodaj zespół i przypisz do niego ratowników słyszanych w sieci albo podaj liczbę osób bez radia (np. PSP, policja).'}</div>`}</div>
+      <div class="card zwait"><div class="row" style="gap:8px"><div class="sec">Do przydziału</div>${wait ? `<span class="zpill bad">${wait}</span>` : ''}<span class="grow"></span>
+          <label class="row" style="gap:6px;align-items:center" title="Zatwierdzanie zgłoszeń z radia automatycznie (duże akcje)"><input type="checkbox" id="autoAppr" ${autoApprove() ? 'checked' : ''} style="width:20px;height:20px;min-height:0"><span class="t12">auto</span></label></div>
+        <div class="row" style="flex-wrap:wrap;gap:6px">
+          ${[...A.pending.keys()].map((id) => `<button class="chip bad" data-ext="zgl" data-keep="1">Radio · ${esc(label(id))} nr ${id}</button>`).join('')}
+          ${gPend.map((g) => `<button class="chip bad" data-ext="gos" data-keep="1">QR · ${esc(g.name)}${g.unit ? ', ' + esc(g.unit) : ''}</button>`).join('')}
+          ${free.map((m) => `<button class="chip warn" data-zfree="${m.id}">W sieci · ${esc(label(m.id))} nr ${m.id}</button>`).join('')}
+          ${wait ? '' : '<span class="t13 muted">Nikt nie czeka.</span>'}</div>
+        ${freeSec.length ? `<div class="row" style="flex-wrap:wrap;gap:6px;align-items:center"><span class="t12 muted">Sektory bez zespołu:</span>${freeSec.slice(0, 12).map((x) => `<span class="stag">${secName(x.no)}</span>`).join('')}${freeSec.length > 12 ? `<span class="t12 muted">+${freeSec.length - 12}</span>` : ''}</div>` : ''}</div>
+    </div>
+    <div class="zright">${panel ? `<div class="row"><button class="btn small" id="zBack">← Wróć do zespołu</button></div>${panel}` : cur ? `<div class="card zdet">${zesDetail(cur)}</div>` : '<div class="card zdet"><div class="t13 muted">Wybierz zespół z listy albo dodaj nowy.</div></div>'}</div>
   </div>`;
 }
-/* zgłoszenia do akcji: oczekujący z przydziałem zespołu i sektora, zatwierdzeni z możliwością odebrania dostępu */
 let showApproved = false;
-/* Zespoły: jeden wąski pasek zamiast kart — zgłoszenia, lokalizator (SMS), goście (QR), ekrany; panel otwiera się na żądanie */
 let extTab = '';
-function zesBar() {
-  const pend = A.pending.size, appr = A.approved.size;
-  const gp = GS.list.filter((g) => g.status === 'pending').length, gok = GS.list.filter((g) => g.status === 'approved').length;
-  const locOn = GS.locs.map(locView).filter((l) => !l.stopped), locPos = locOn.some((l) => l.posAt);
-  const tab = (k, label, sub, cls = '') => `<button class="btn small ${extTab === k ? 'on' : ''}" data-ext="${k}" aria-expanded="${extTab === k}" style="min-height:36px">${label}${sub ? ` <span class="t12 ${cls}" style="font-weight:600">${sub}</span>` : ''}</button>`;
-  return `<div class="card" style="grid-column:1/3;padding:10px 14px"><div class="row" style="flex-wrap:wrap;gap:8px;align-items:center">
-    ${tab('zgl', 'Zgłoszenia', pend ? pend + ' czeka' : `zatwierdzonych ${appr}`, pend ? 'bad' : 'muted')}
-    <label class="row" style="gap:6px;align-items:center"><input type="checkbox" id="autoAppr" ${autoApprove() ? 'checked' : ''} style="width:20px;height:20px;min-height:0"><span class="t12">auto</span></label>
-    <span class="grow"></span>
-    ${tab('lok', 'Lokalizator SMS', locOn.length ? (locPos ? 'pozycja' : locOn.length + ' link') : '', locPos ? 'ok' : 'warn')}
-    ${tab('gos', 'Goście QR', GS.act ? (gp ? gp + ' czeka' : gok ? gok + ' w akcji' : 'otwarte') : '', gp ? 'bad' : 'ok')}
-    ${tab('trk', 'Trackery', extDevs().length ? String(extActive().length) + '/' + extDevs().length : '', 'ok')}
-    ${tab('pak', 'Paczka misji', A.action ? packInfo().r + ' km' : '', 'ok')}
-    ${tab('ekr', 'Ekrany', SCR.links.length ? SCR.links.length + (SCR.links.length === 1 ? ' link' : ' linki') : '', 'ok')}
-  </div></div>`;
-}
 /* ---------- kierunek marszu, Course-Up, stromizna, tryb kieszeniowy (od 5.12.2026) ---------- */
 const myTrack = () => (A.members && A.members.get(me.id) ? A.members.get(me.id).track : []);
 const curHeading = () => myHeading(myTrack());
@@ -6613,7 +6707,16 @@ function bind() {
   app.querySelectorAll('[data-wt]').forEach((b) => (b.onclick = () => { const [k, v] = b.dataset.wt.split(':'); setWtCfg(k, +v); if (wtCfg().alarm <= wtCfg().warn) setWtCfg('alarm', wtCfg().warn + 60); render(true); }));
   if ($('keysBtn')) $('keysBtn').onclick = () => keysSheet();
   if ($('keysSet')) $('keysSet').onclick = () => keysSheet();
-  app.querySelectorAll('[data-ext]').forEach((b) => (b.onclick = () => { extTab = extTab === b.dataset.ext ? '' : b.dataset.ext; render(true); }));
+  app.querySelectorAll('[data-ext]').forEach((b) => (b.onclick = () => { extTab = extTab === b.dataset.ext && !b.dataset.keep ? '' : b.dataset.ext; zesTools = false; if (!extTab) zesDismiss = true; render(true); }));
+  /* Zespoły (makieta B): wybór zespołu, filtr, narzędzia, progi, mapa, karta, przydział osoby z sieci */
+  app.querySelectorAll('[data-zsel]').forEach((b) => (b.onclick = () => { zesSel = +b.dataset.zsel; if (extTab) { extTab = ''; zesDismiss = true; } zesTools = false; render(true); }));
+  app.querySelectorAll('[data-zf]').forEach((b) => (b.onclick = () => { zesFilter = b.dataset.zf; render(true); }));
+  if ($('zTools')) $('zTools').onclick = () => { zesTools = !zesTools; render(true); };
+  if ($('zLimits')) $('zLimits').onclick = () => zesLimitsSheet();
+  if ($('zBack')) $('zBack').onclick = () => { extTab = ''; zesDismiss = true; render(true); };
+  app.querySelectorAll('[data-zfree]').forEach((b) => (b.onclick = () => zesAssignSheet(+b.dataset.zfree)));
+  app.querySelectorAll('[data-zcard]').forEach((b) => (b.onclick = () => act(() => printTeamCard(+b.dataset.zcard))));
+  app.querySelectorAll('[data-zmap]').forEach((b) => (b.onclick = () => { const i = teamInfo(A.teams.get(+b.dataset.zmap)); const pts = [...i.ms.filter((m) => m.lat != null).map((m) => [m.lat, m.lon]), ...i.secs.flatMap((x) => (x.points || []).map((q) => [q.lat, q.lon]))]; if (!showOnMap(pts, 16)) toast('Zespół nie ma jeszcze sektora ani pozycji', 2500); }));
   bindExt();
   if ($('scrNew')) $('scrNew').onclick = () => screenNewSheet();
   app.querySelectorAll('[data-scrqr]').forEach((b) => (b.onclick = () => screenLinkSheet(SCR.links.find((l) => l.id === b.dataset.scrqr))));

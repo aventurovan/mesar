@@ -21,7 +21,7 @@ with sync_playwright() as p:
     c.add_init_script(INIT); c.goto('http://127.0.0.1:8772/index.html'); c.wait_for_selector('.chip.ok:has-text("Internet")', timeout=10000)
     c.fill('#acName', 'Test trackerów'); c.click('#startBtn'); c.wait_for_timeout(1500)
     lat, lon = c.evaluate("import('./js/sar.js').then((s) => [s.A.action.baseLat, s.A.action.baseLon])")
-    c.click('[data-go=zespoly]'); c.wait_for_timeout(500); c.click('[data-ext=trk]'); c.wait_for_selector('#extAddBtn')
+    c.click('[data-go=zespoly]'); c.wait_for_timeout(500); c.click('#zTools'); c.click('.zmenu [data-ext=trk]'); c.wait_for_selector('#extAddBtn')
     c.fill('#extN', 'Quad OSP'); c.click('#extAddBtn'); c.wait_for_timeout(1500)
     t = c.evaluate("JSON.parse(localStorage.getItem('mesar.extDev'))[0].t"); assert re.fullmatch(r'[0-9a-f]{16}', t), t
     assert t in c.inner_text('body')
@@ -37,7 +37,7 @@ with sync_playwright() as p:
     assert c.evaluate("import('./js/maptools.js').then((m) => m.fmtLL(49.7805, 18.9752, 'puwg'))") == 'x 212572  y 498215'
     # usunięcie: serwer zapomina kod
     c.click('[data-go=zespoly]'); c.wait_for_timeout(500)
-    if c.locator(f'[data-extdel="{t}"]').count() == 0: c.click('[data-ext=trk]'); c.wait_for_timeout(400)
+    if c.locator(f'[data-extdel="{t}"]').count() == 0: c.click('#zTools'); c.click('.zmenu [data-ext=trk]'); c.wait_for_timeout(400)
     c.click(f'[data-extdel="{t}"]'); c.wait_for_timeout(800)
     assert osmand(t, lat, lon) == 404
     assert not errs, errs

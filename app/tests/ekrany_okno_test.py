@@ -25,9 +25,9 @@ with sync_playwright() as p:
     c.wait_for_timeout(500); c.evaluate("(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()"); c.wait_for_timeout(9000)
     # zespoły → karta ekranów
     c.click('[data-go=zespoly]'); c.wait_for_timeout(16000)
-    assert c.locator('[data-ext=ekr]').count() == 1
+    c.click('#zTools'); assert c.locator('.zmenu [data-ext=ekr]').count() == 1; c.click('#zTools')
     secret = c.evaluate("JSON.parse(localStorage.getItem('mesar.roster')||'{}')")
-    c.click('[data-ext=ekr]'); c.wait_for_timeout(300)
+    c.click('#zTools'); c.click('.zmenu [data-ext=ekr]'); c.wait_for_timeout(300)
     with ctx.expect_page() as pi: c.click('[data-scrwin="tablica"]')
     e = pi.value; e.on('pageerror', lambda x: errs.append('ekran ' + str(x)))
     e.set_viewport_size({'width': 1920, 'height': 1080})
