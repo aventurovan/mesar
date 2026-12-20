@@ -41,16 +41,16 @@ with sync_playwright() as p:
     c.evaluate("import('./js/geosearch.js').then((G) => G.prefetchGeo({ lat: 49.80, lon: 19.00 }))"); c.wait_for_timeout(800)
     assert 'nazwy' in asked and 'adr' in asked and any(a.startswith('adr_') for a in asked), asked
     ctx.set_offline(True)
-    c.fill('#lkpQ', 'tartaczna 12 bielsko'); c.click('#lkpGo'); c.wait_for_timeout(800)
+    c.fill('#lkpQ', 'tartaczna 12 bielsko'); c.wait_for_timeout(900)   # podpowiedzi w trakcie pisania — bez klikania
     t = c.inner_text('#lkpRes'); assert 'Tartaczna 12, Bielsko-Biała' in t and 'PRG' in t, t
     c.screenshot(path=f'{OUT}/adresy_offline_wywiad.png')
-    c.locator('#lkpRes [data-i]').first.click(); c.wait_for_timeout(400)
+    c.locator('#lkpRes [data-i]').first.click(); c.wait_for_timeout(400); assert 'Wybrano' in c.inner_text('#wyPickInfo'); c.click('#lkpGo'); c.wait_for_timeout(600)   # trafienie → „Ostatnie znane miejsce”
     lkp = c.evaluate("JSON.parse(localStorage.getItem('mesar.wywiad')).lkp"); assert abs(lkp['lat'] - 49.80) < 0.001 and abs(lkp['lon'] - 19.00022) < 0.001, lkp
-    c.fill('#lkpQ', 'blatnia'); c.click('#lkpGo'); c.wait_for_timeout(600)
+    c.fill('#lkpQ', 'blatnia'); c.wait_for_timeout(900)
     t = c.inner_text('#lkpRes'); assert 'Błatnia' in t and 'szczyt' in t, t
-    c.fill('#lkpQ', 'Jaworze 123'); c.click('#lkpGo'); c.wait_for_timeout(600)
+    c.fill('#lkpQ', 'Jaworze 123'); c.wait_for_timeout(900)
     assert '123, Jaworze' in c.inner_text('#lkpRes'), c.inner_text('#lkpRes')
-    c.fill('#lkpQ', 'Floriańska 12'); c.click('#lkpGo'); c.wait_for_timeout(600)   # Kraków — poza pobraną okolicą
+    c.fill('#lkpQ', 'Floriańska 12'); c.wait_for_timeout(900)   # Kraków — poza pobraną okolicą
     assert 'Floriańska' not in c.inner_text('#lkpRes'), c.inner_text('#lkpRes')
     ctx.set_offline(False)
     # obiekty OSM w kaflach (cała Polska): ten sam kod co „Obiekty OSM” na mapie

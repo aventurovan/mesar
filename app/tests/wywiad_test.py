@@ -25,8 +25,8 @@ with sync_playwright() as p:
     c.fill('#wq_okres', 'lata 70., praca w hucie'); c.wait_for_timeout(200)
     assert 'odpowiedzi 1/' in c.inner_text('#wqCount')
     # miejsce z wywiadu ze współrzędnych → cel
-    c.select_option('#wpTyp', 'dom'); c.fill('#wpQ', '49.7812 18.9712'); c.click('#wpGo'); c.wait_for_timeout(600)
-    assert 'Dom' in c.inner_text('#wywQ') and 'od PLS' in c.inner_text('#wywQ'), c.inner_text('#wywQ')[-600:]
+    c.select_option('#wpTyp', 'dom'); c.fill('#lkpQ', '49.7812 18.9712'); c.click('#wpGo'); c.wait_for_timeout(600)
+    assert 'Dom' in c.inner_text('#wyPlaces') and 'od PLS' in c.inner_text('#wyPlaces'), c.inner_text('#wyPlaces')[-600:]
     own = c.evaluate("JSON.parse(localStorage.getItem('mesar.celeOwn')||'[]')"); assert any(x['id'].startswith('wyw:') and x.get('wyw') for x in own), own
     c.screenshot(path=f'{OUT}/wywiad_pytania.png')
     # depresja: kategoria i pytania

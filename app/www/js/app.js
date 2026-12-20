@@ -52,7 +52,7 @@ import { routeBetween, simplify as simplifyLine, loadRoads } from './routes.js';
 import { ACC, apiCall, apiReady, canCommand, refreshAccount, logout, onAccount, hasAccountPin, verifyAccountPin, setAccountPin, groupChannel, needLogin, isDevice, accountLabel, loginPassword, pairDevice, forgotPassword, updateMe, whoIs } from './account.js';
 import { guests, GS, startGuestDemo, guestsOn, guestsAvailable, openGuests, closeGuests, decide as guestDecide, pushPoints as guestPoints, say as guestSay, sosAck as guestSosAck, photoUrl as guestPhoto, guestName, startPolling as guestPoll, newLocator, locSay, locStop, locName, LOC_STATE } from './guests.js';
 import QR from '../vendor/qrcode.js';
-import { offlineSearch, prefetchGeo, distTxt } from './geosearch.js';
+import { offlineSearch, prefetchGeo, distTxt, norm as normGeo } from './geosearch.js';
 import { exportState, importState } from './handover.js';
 import { ST, stanReady, stanMeta, stanPush, stanPull, stanDirty, stanHasContent, stanDev, stanOpen } from './stan.js';
 import { voiceSupported, voiceStart, voiceStop, classify as voiceClassify } from './voice.js';
@@ -467,17 +467,6 @@ function okLL(a, b) {
   if (!isFinite(a) || !isFinite(b)) return null;
   if (Math.abs(a) > 90 || (a < 30 && b > 40 && b <= 90)) [a, b] = [b, a];   // podane odwrotnie (długość, szerokość)
   return Math.abs(a) <= 90 && Math.abs(b) <= 180 ? { lat: a, lon: b } : null;
-}
-async function lkpSearch() {
-  const q = ($('lkpQ') || {}).value || '', res = $('lkpRes'); if (!q.trim() || !res) return;
-  const c = parseCoords(q);
-  if (c) { res.classList.add('hidden'); setLkp(c.lat, c.lon, 15); toast(`Ustawiono ${ll(c.lat, c.lon)}`, 2500); return; }
-  res.classList.remove('hidden'); res.innerHTML = '<div class="t13 muted" style="padding:8px 10px">Szukam adresu…</div>';
-  const m = map ? map.getCenter() : { lat: 49.8, lng: 19.05 };
-  const list = await addrSearch(q, { lat: m.lat, lon: m.lng });
-  if (!list.length) { res.innerHTML = `<div class="t13 muted" style="padding:8px 10px">${navigator.onLine === false ? 'Bez internetu szukam w adresach pobranych dla okolicy remizy i akcji — tu nic nie znalazłem. Współrzędne działają zawsze.' : 'Nie znalazłem takiego adresu. Spróbuj z nazwą miejscowości albo wpisz współrzędne.'}</div>`; return; }
-  res.innerHTML = addrList(list, 'i');
-  res.querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => { const x = list[+b.dataset.i]; res.classList.add('hidden'); setLkp(x.lat, x.lon, 16); }));
 }
 /* adresy i nazwy: najpierw z pamięci (PRG, OSM — działa bez internetu), potem Nominatim, gdy jest internet (10.12.2026) */
 async function addrSearch(q, c) {
@@ -2619,70 +2608,150 @@ const kmTxt = (m) => (m / 1000).toLocaleString('pl-PL', { maximumFractionDigits:
 /* kalendarz „Kiedy widziany” (15.12.2026): wartość datetime-local w czasie lokalnym; wybór wpisuje „15.12.2026 13:30” do pola tekstowego */
 const calVal = (ts) => { if (!ts) return ''; const d = new Date(ts), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
 const wf = (k, lbl, ph) => `<div class="field"><label for="w_${k}">${lbl}</label><input id="w_${k}" data-w="${k}" value="${esc(wyw[k] || '')}" placeholder="${ph}"></div>`;
-function scrWywiad() {
-  const obsada = teamList().map((t) => `<b>${esc(t.name)}</b> · ${esc(TEAM_TYPE[t.kind] || '')}${t.unit ? ' · ' + esc(t.unit) : ''}: ${(t.ids || []).map((i) => esc(label(i)) + (i === t.nav ? ' ★' : '')).join(', ')}${t.extra ? `${(t.ids || []).length ? ' + ' : ''}${t.extra} os. bez radia` : ''}`).join('<br>') || 'Brak zespołów — dodaj w zakładce Zespoły';
-  return `${dHeader()}<div class="dgrid c3">
-    <div class="card"><div class="sec">Osoba zaginiona</div>
-      <div class="row" style="align-items:flex-end">${wf('kto', 'Imię lub kryptonim', 'np. Pan Jan').replace('class="field"', 'class="field grow"')}${wf('wiek', 'Wiek', 'np. 78').replace('class="field"', 'class="field" style="width:40%"')}</div>
-      ${wf('ubior', 'Ubiór i wygląd', 'kurtka czerwona, czapka, laska')}${wf('zdrowie', 'Zdrowie, leki, ograniczenia', 'np. demencja, cukrzyca')}${wf('tel', 'Telefon zaginionego', 'przekazać Policji (lokalizacja)')}
-      <div class="row" style="gap:8px;align-items:flex-end"><div class="field" style="width:30%"><label for="w_plec">Płeć</label><select id="w_plec" data-w="plec"><option value="">—</option><option value="M" ${wyw.plec === 'M' ? 'selected' : ''}>mężczyzna</option><option value="K" ${wyw.plec === 'K' ? 'selected' : ''}>kobieta</option></select></div>
-        <div class="field grow"><label for="w_transport">Środek transportu</label><select id="w_transport" data-w="transport">${TRANSPORT.map((t) => `<option ${(wyw.transport || 'nie wiadomo') === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-        <div class="field" style="width:34%"><label for="w_dot">Znany kierunek odejścia</label><select id="w_dot" data-w="dot"><option value="">nie wiadomo</option>${DOT_DIRS.map(([d, n]) => `<option value="${d}" ${String(wyw.dot ?? '') === String(d) ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
-      <div class="field"><div class="t12 muted" style="margin-bottom:4px">Wyposażenie i teren (do oceny pilności)</div><div class="row" style="flex-wrap:wrap;gap:6px">${EQUIP.map(([k, n]) => `<button class="chipsel ${(wyw.wypos || []).includes(k) ? 'on' : ''}" data-wyp="${k}">${n}</button>`).join('')}<button class="chipsel ${wyw.zagrozenia ? 'on' : ''}" data-wzag="1">zagrożenia w terenie (woda, urwiska)</button></div></div>
-      ${(() => { const u = planUrg(); return `<div class="ditem" style="flex-direction:column;align-items:stretch;gap:2px"><b class="${{ wysoka: 'bad', średnia: 'warn', niska: 'ok' }[u.level]}">Pilność ${u.level} · ${u.score}/${u.max}</b><span class="t12 muted">${u.reasons.length ? 'Podnosi: ' + esc(u.reasons.join('; ')) : esc(URG_TXT[u.level])} · szczegóły i ręczna korekta: mapa → Plan</span></div>`; })()}
-      ${(() => { const g = suggestCat(wyw); return g && g.cat !== wyw.profile ? `<div class="ditem" style="gap:8px;border-color:var(--acc-b)"><span class="t13" style="flex:1">Wywiad wskazuje kategorię <b>${esc(g.label)}</b> (${esc(g.why)})</span><button class="btn small" data-prof="${g.cat}">Przyjmij</button></div>` : ''; })()}
-      <div class="sec" style="margin-top:4px">Kategoria zachowania (statystyki ISRID i Grampian)</div>
-      <div class="row" style="flex-wrap:wrap;gap:6px">${PROFILES.map(([k, n]) => `<button class="chipsel ${wyw.profile === k ? 'on' : ''}" data-prof="${k}">${n}</button>`).join('')}</div>
-      <div class="sec" style="margin-top:4px">Gdzie szukać · ${esc((PROFILES.find((x) => x[0] === wyw.profile) || [])[1] || '')}</div>
-      <ul class="hints">${(HINTS[wyw.profile] || []).map((h) => `<li>${esc(h)}</li>`).join('')}</ul>
-    </div>
-    <div class="card"><div class="sec">Ostatnie znane miejsce</div>
-      <div id="lkpBox" class="lkpbox ${lkpFull ? 'full' : ''}"><div id="map" class="map"></div>
-        <div class="lkptop"><input id="lkpQ" placeholder="współrzędne (także UTM, MGRS, PUWG 1992) albo adres, np. 49.7805 18.9752 · Tartaczna, Bielsko-Biała" autocomplete="off" aria-label="Współrzędne albo adres"><button class="btn small" id="lkpGo">Pokaż</button><button class="btn small" id="lkpFull" aria-label="Mapa na cały ekran">${lkpFull ? 'Gotowe' : 'Cały ekran'}</button>${wyw.lkp ? '<button class="btn small" id="lkpDel" aria-label="Usuń ostatnie znane miejsce">Usuń punkt</button>' : ''}</div>
-        <div id="lkpRes" class="lkpres hidden"></div>
-        <div style="position:absolute;left:10px;bottom:10px;z-index:600" class="chip" id="lkpHint">${lkpHint()}</div></div>
-      <div class="row" style="gap:6px">${[['gory', 'Teren górzysty'], ['plaski', 'Teren płaski']].map(([k, n]) => `<button class="chipsel ${wyw.teren === k ? 'on' : ''}" data-teren="${k}" ${planEff().src === 'saria' ? 'disabled' : ''}>${n}</button>`).join('')}</div>
-      ${planEff().src === 'saria' ? '<div class="t12 warn">Źródło planu: SARIA — pierścienie i strefy pochodzą z planu SARIA (niżej). Zmiana źródła: mapa → Plan.</div>' : ''}
-      ${driveLine()}
-      <div class="rings">${myRings().map((r, i) => `<div><span>${RING_PCT[i]}%</span><b>${kmTxt(r)}</b></div>`).join('')}</div>
-      <div class="field"><label for="w_own">Własne promienie, km (25/50/75/95%) — puste = z profilu</label><input id="w_own" data-w="own" value="${esc(wyw.own || '')}" placeholder="np. 0,3 / 0,8 / 1,9 / 8,3" ${planEff().src === 'saria' ? 'disabled' : ''}></div>
-      ${wyw.own && !parseOwn(wyw.own) ? '<div class="t12 warn">Wpisz 4 rosnące liczby, np. 0,3 / 0,8 / 1,9 / 8,3</div>' : ''}
-      ${(() => { const ri = myRingInfo(); return `<div class="t12 muted" id="ringSrc" title="Odległość w linii prostej od miejsca ostatniego widzenia, w której odnaleziono 25/50/75/95% osób z tej grupy. Grampian: dane z płcią i środkiem transportu (demencja, depresja); ISRID (Koester): pozostałe kategorie, z terenem. Wartości orientacyjne — kręgi nie zastępują rozpoznania terenu.">Kręgi: <b>${esc(ri.src)}</b> — odległość, w której odnaleziono 25/50/75/95% osób z grupy, orientacyjnie.</div>${ri.note ? `<div class="t12 warn">${esc(ri.note)}</div>` : ''}`; })()}
-      <div class="row"><div class="field grow"><label for="kiedyCal">Kiedy widziany — dzień i godzina</label><input type="datetime-local" id="kiedyCal" value="${calVal(lkpTime())}" max="${calVal(Date.now())}" step="300"></div>${wf('ktoWidzial', 'Kto widział', 'sąsiadka').replace('class="field"', 'class="field grow"')}</div>
-      ${wyw.kiedy ? `<div class="t12 ${lkpTime() ? 'muted' : 'warn'}" id="kiedyHint">${lkpTime() ? `Liczę od: <b>${new Date(lkpTime()).toLocaleString('pl-PL', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}</b> — ${shortAgo(Date.now() - lkpTime())} temu` : 'Wybierz dzień i godzinę z kalendarza — wcześniejszy wpis nie jest datą.'}</div>` : ''}
-      ${wf('kierunek', 'Kierunek / cel wyjścia', 'do lasu na grzyby')}
-    </div>
-    <div class="card"><div class="sec">Zgłoszenie i start</div>
-      ${wf('zglaszajacy', 'Zgłaszający', 'imię, telefon')}${wf('swd', 'Nr zdarzenia / SWD', 'z dyspozytorni')}
-      <div class="sec" style="margin-top:4px">Zespoły</div><div class="t13" style="line-height:1.7">${obsada}</div>
-      <div style="flex:1"></div>
-      ${A.action ? `<div class="note-ok">Akcja „${esc(A.action.name)}” trwa od ${hhmm(A.action.startedAt)}.</div><button class="btn big" data-go="mapa">Przejdź do mapy</button>`
-        : `<div class="row"><div class="field grow"><label for="acName">Nazwa akcji</label><input id="acName" placeholder="[Nazwa akcji]" value="${esc(wyw.nazwa || '')}"></div><div class="field" style="width:34%"><label for="acIv">Pozycja co</label><select id="acIv"><option value="30">30 s</option><option value="60" selected>60 s</option><option value="120">120 s</option></select></div></div>
-        <div class="t12 muted">Dane osobowe usuwane po zamknięciu akcji. Do radiów idzie tylko punkt bazowy${wyw.lkp ? ' (ostatnie znane miejsce)' : ' (pozycja bazy)'} i numer akcji.</div>
-        ${leftoversBox()}
-        <button class="btn acc big" id="startBtn" style="font-size:17px">Utwórz akcję i wyślij do zespołów</button>
-        <div class="t12 muted">Demo akcji i pokaz: Ustawienia → Akcja i alarmy.</div>`}
-    </div>${wywQCard()}${sariaCard()}</div>`;
-}
-/* znany kierunek odejścia (świadek, kamera) — zawęża model wędrówki */
 const DOT_DIRS = [[0, 'północ'], [45, 'północny wschód'], [90, 'wschód'], [135, 'południowy wschód'], [180, 'południe'], [225, 'południowy zachód'], [270, 'zachód'], [315, 'północny zachód']];
-/* ---------- wywiad: pytania wg kategorii, ostrzeżenia, miejsca z wywiadu → Cele (14.12.2026) ---------- */
-let wpRes = null;
-function wywQCard() {
-  const qs = wywQuestions(wyw.profile), odp = wyw.odp || {}, a = wywAnswered(wyw.profile, odp), places = wyw.miejsca || [], st = wyw.lkp;
-  const warn = wywWarnings(wyw, wyw.profile);
-  return `<div class="card" style="grid-column:1/-1" id="wywQ"><div class="row between" style="flex-wrap:wrap"><div class="sec">Pytania do wywiadu · ${esc(catLabel(wyw.profile))}</div><span class="t12 muted" id="wqCount">odpowiedzi ${a.n}/${a.of}${a.star ? ` · <b class="warn">★ bez odpowiedzi: ${a.star}</b>` : ''}</span></div>
-    ${warn.map((x) => `<div class="ditem" data-wwarn="${x.k}" style="flex-direction:column;align-items:stretch;gap:2px;border-color:var(${x.k === 'pilne' ? '--sos' : '--warn'})"><b class="${x.k === 'pilne' ? 'bad' : 'warn'}">${esc(x.t)}</b><span class="t13">${esc(x.b)}</span></div>`).join('')}
-    <div class="wq2"><div class="col" style="gap:6px">${qs.map((q) => `<div class="field wq"><label for="wq_${q.id}">${q.star ? '<b class="acc">★</b> ' : ''}${esc(q.t)}</label><input id="wq_${q.id}" data-wq="${q.id}" value="${esc(odp[q.id] || '')}" placeholder="odpowiedź"></div>`).join('')}
-      <div class="t12 muted">Pytania zmieniają się z kategorią zachowania. Odpowiedzi zapisują się same i zostają w akcji (dane osobowe usuwane po jej zamknięciu).</div></div>
-    <div class="col" style="gap:6px"><div class="sec">Miejsca z wywiadu → Cele</div>
-      ${places.map((p) => `<div class="ditem" style="gap:8px"><span class="sq" style="background:#c06bff"></span><span style="flex:1;min-width:0"><b>${esc(placeType(p.typ)[1])}</b>${placeType(p.typ)[2] > 1 ? ' <span class="t12 muted">· waga ×2</span>' : ''}<span class="t12 muted" style="display:block">${esc(p.opis || '')}${p.lat != null ? ' · ' + ll(p.lat, p.lon) + (st ? ' · ' + fmtDist(distM(st, p)) + ' od PLS' : '') : ' · <span class="warn">bez położenia</span>'}</span></span><button class="ibtn" data-wpdel="${p.id}" aria-label="Usuń miejsce">✕</button></div>`).join('') || '<div class="t13 muted">Brak miejsc. Dodaj dom, dawne adresy, pracę, działkę, kościół, groby bliskich, miejsce poprzedniego odnalezienia.</div>'}
-      <div class="row" style="gap:6px;align-items:flex-end;flex-wrap:wrap"><div class="field" style="width:42%"><label for="wpTyp">Rodzaj</label><select id="wpTyp">${PLACE_TYPES.map(([k, n]) => `<option value="${k}" ${wyw.wpTyp === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
-        <div class="field grow"><label for="wpQ">Adres albo współrzędne</label><input id="wpQ" placeholder="np. Lajkonika 7, Bielsko-Biała" autocomplete="off"></div><button class="btn small" id="wpGo">Dodaj</button></div>
-      <div id="wpRes">${wpRes ? wpRes : ''}</div>
-      <div class="t12 muted">Każde miejsce z położeniem jest od razu Celem (mapa → Cele: trasa, punkt dla zespołów) i w planie MeSAR dostaje razem ${Math.round(PLACE_SHARE * 100)}% POA w promieniu 200 m (dom, cel wyjścia i poprzednie odnalezienie podwójnie).</div></div></div></div>`;
+/* 20.12.2026 — układ W2: po lewej pola w krótkich grupach, po prawej duża mapa z jednym polem szukania (podpowiedzi w trakcie pisania),
+   na dole stały pasek z pilnością i startem akcji. */
+function scrWywiad() {
+  const tl = teamList(), people = tl.reduce((n, t) => n + (t.ids || []).length + (t.extra || 0), 0);
+  const obsada = tl.map((t) => `<b>${esc(t.name)}</b> · ${esc(TEAM_TYPE[t.kind] || '')}${t.unit ? ' · ' + esc(t.unit) : ''}: ${(t.ids || []).map((i) => esc(label(i)) + (i === t.nav ? ' ★' : '')).join(', ')}${t.extra ? `${(t.ids || []).length ? ' + ' : ''}${t.extra} os. bez radia` : ''}`).join('<br>') || 'Brak zespołów — dodaj w zakładce Zespoły';
+  const saria = planEff().src === 'saria', u = planUrg(), g = suggestCat(wyw), w = (k, lbl, ph, st) => wf(k, lbl, ph).replace('class="field"', `class="field" style="${st}"`);
+  const qs = wywQuestions(wyw.profile), odp = wyw.odp || {}, a = wywAnswered(wyw.profile, odp), warn = wywWarnings(wyw, wyw.profile), places = wyw.miejsca || [], st = wyw.lkp;
+  const catName = (PROFILES.find((x) => x[0] === wyw.profile) || [])[1] || '';
+  return `${dHeader()}<div class="dgrid wy2">
+    <div class="wy2l">
+      <div class="card"><div class="sec">Zgłoszenie</div><div class="wrow">${w('zglaszajacy', 'Zgłaszający', 'imię, telefon', 'flex:1.6')}${w('swd', 'Nr zdarzenia / SWD', 'z dyspozytorni', 'flex:1')}</div></div>
+      <div class="card"><div class="sec">Osoba zaginiona</div>
+        <div class="wrow">${w('kto', 'Imię lub kryptonim', 'np. Pan Jan', 'flex:1.5')}${w('wiek', 'Wiek', 'np. 78', 'width:84px;flex:none')}<div class="field" style="width:150px;flex:none"><label for="w_plec">Płeć</label><select id="w_plec" data-w="plec"><option value="">—</option><option value="M" ${wyw.plec === 'M' ? 'selected' : ''}>mężczyzna</option><option value="K" ${wyw.plec === 'K' ? 'selected' : ''}>kobieta</option></select></div>${w('tel', 'Telefon zaginionego', 'przekazać Policji (lokalizacja)', 'flex:1.3')}</div>
+        <div class="wrow">${w('ubior', 'Ubiór i wygląd', 'kurtka czerwona, czapka, laska', 'flex:1')}${w('zdrowie', 'Zdrowie, leki, ograniczenia', 'np. demencja, cukrzyca', 'flex:1')}</div>
+        <div class="row" style="flex-wrap:wrap;gap:6px"><span class="t12 muted">Ma przy sobie (do oceny pilności):</span>${EQUIP.map(([k, n]) => `<button class="chipsel ${(wyw.wypos || []).includes(k) ? 'on' : ''}" data-wyp="${k}">${n}</button>`).join('')}<button class="chipsel ${wyw.zagrozenia ? 'on' : ''}" data-wzag="1">zagrożenia w terenie (woda, urwiska)</button></div></div>
+      <div class="card"><div class="sec">Okoliczności</div>
+        <div class="wrow"><div class="field" style="flex:1.1"><label for="kiedyCal">Kiedy widziany — dzień i godzina</label><input type="datetime-local" id="kiedyCal" value="${calVal(lkpTime())}" max="${calVal(Date.now())}" step="300"></div>${w('ktoWidzial', 'Kto widział', 'sąsiadka', 'flex:1')}${w('kierunek', 'Kierunek / cel wyjścia', 'do lasu na grzyby', 'flex:1.3')}</div>
+        ${wyw.kiedy ? `<div class="t12 ${lkpTime() ? 'muted' : 'warn'}" id="kiedyHint">${lkpTime() ? `Liczę od: <b>${new Date(lkpTime()).toLocaleString('pl-PL', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}</b> — ${shortAgo(Date.now() - lkpTime())} temu` : 'Wybierz dzień i godzinę z kalendarza — wcześniejszy wpis nie jest datą.'}</div>` : ''}
+        <div class="wrow"><div class="field" style="flex:1"><label for="w_transport">Środek transportu</label><select id="w_transport" data-w="transport">${TRANSPORT.map((t) => `<option ${(wyw.transport || 'nie wiadomo') === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+          <div class="field" style="flex:1"><label for="w_dot">Znany kierunek odejścia</label><select id="w_dot" data-w="dot"><option value="">nie wiadomo</option>${DOT_DIRS.map(([d, n]) => `<option value="${d}" ${String(wyw.dot ?? '') === String(d) ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+          <div class="field" style="flex:1.2"><label>Teren</label><div class="row" style="gap:6px">${[['gory', 'górzysty'], ['plaski', 'płaski']].map(([k, n]) => `<button class="chipsel ${wyw.teren === k ? 'on' : ''}" data-teren="${k}" ${saria ? 'disabled' : ''}>${n}</button>`).join('')}</div></div></div></div>
+      <div class="card"><div class="row between" style="flex-wrap:wrap"><div class="sec">Kategoria zachowania</div><span class="t12 muted">statystyki ISRID i Grampian</span></div>
+        ${g && g.cat !== wyw.profile ? `<div class="ditem" style="gap:8px;border-color:var(--acc-b)"><span class="t13" style="flex:1">Wywiad wskazuje kategorię <b>${esc(g.label)}</b> (${esc(g.why)})</span><button class="btn small" data-prof="${g.cat}">Przyjmij</button></div>` : ''}
+        <div class="row" style="flex-wrap:wrap;gap:6px">${PROFILES.map(([k, n]) => `<button class="chipsel ${wyw.profile === k ? 'on' : ''}" data-prof="${k}">${n}</button>`).join('')}</div>
+        <details class="wyhint"><summary class="t13">Gdzie szukać · ${esc(catName)}</summary><ul class="hints">${(HINTS[wyw.profile] || []).map((h) => `<li>${esc(h)}</li>`).join('')}</ul></details></div>
+      <div class="card" id="wywQ"><div class="row between" style="flex-wrap:wrap"><div class="sec">Pytania do wywiadu · ${esc(catLabel(wyw.profile))}</div><span class="t12 muted" id="wqCount">odpowiedzi ${a.n}/${a.of}${a.star ? ` · <b class="warn">★ bez odpowiedzi: ${a.star}</b>` : ''}</span></div>
+        ${warn.map((x) => `<div class="ditem" data-wwarn="${x.k}" style="flex-direction:column;align-items:stretch;gap:2px;border-color:var(${x.k === 'pilne' ? '--sos' : '--warn'})"><b class="${x.k === 'pilne' ? 'bad' : 'warn'}">${esc(x.t)}</b><span class="t13">${esc(x.b)}</span></div>`).join('')}
+        <div class="wqgrid">${[...qs].sort((x, y) => (y.star ? 1 : 0) - (x.star ? 1 : 0)).map((q) => `<div class="field wq"><label for="wq_${q.id}">${q.star ? '<b class="acc">★</b> ' : ''}${esc(q.t)}</label><input id="wq_${q.id}" data-wq="${q.id}" value="${esc(odp[q.id] || '')}" placeholder="odpowiedź"></div>`).join('')}</div>
+        <div class="t12 muted">Pytania zmieniają się z kategorią; ważne (★) są na górze. Odpowiedzi zapisują się same.</div></div>
+      <div class="card"><div class="sec">Zespoły i start</div><div class="t13" style="line-height:1.7">${obsada}</div>
+        ${A.action ? '' : `${leftoversBox()}<div class="t12 muted">Dane osobowe usuwane po zamknięciu akcji. Do radiów idzie tylko punkt bazowy${wyw.lkp ? ' (ostatnie znane miejsce)' : ' (pozycja bazy)'} i numer akcji. Demo akcji i pokaz: Ustawienia → Akcja i alarmy.</div>`}</div>
+    </div>
+    <div class="wy2r">
+      <div class="card wymap"><div class="wyfind"><div class="field grow" style="position:relative;margin:0"><label for="lkpQ">Szukaj miejsca — adres, nazwa albo współrzędne (także UTM, MGRS, PUWG 1992)</label>
+          <input id="lkpQ" placeholder="np. Lajkonika 7, Bielsko-Biała · Błatnia · 49.7805 18.9752" autocomplete="off" aria-label="Adres, nazwa albo współrzędne" role="combobox" aria-expanded="false" aria-controls="lkpRes">
+          <div id="lkpRes" class="wysug hidden" role="listbox"></div></div>
+          <button class="btn ${wyw.lkp ? '' : 'acc'}" id="lkpGo" title="Ustawia wyszukane miejsce (albo wpisane współrzędne) jako ostatnie znane miejsce osoby">Ostatnie znane miejsce</button>
+          <div class="field" style="width:170px;margin:0"><label for="wpTyp">Miejsce z wywiadu</label><select id="wpTyp">${PLACE_TYPES.map(([k, n]) => `<option value="${k}" ${wyw.wpTyp === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
+          <button class="btn ${wyw.lkp ? 'acc' : ''}" id="wpGo" title="Dodaje wyszukane miejsce jako miejsce z wywiadu (od razu Cel na mapie)">+ Dodaj</button></div>
+        <div class="t12 muted" id="wyPickInfo">${wyPickTxt()}</div>
+        <div id="lkpBox" class="lkpbox ${lkpFull ? 'full' : ''}"><div id="map" class="map"></div>
+          <div style="position:absolute;right:10px;top:10px;z-index:601;display:flex;gap:6px"><button class="btn small" id="lkpFull" aria-label="Mapa na cały ekran">${lkpFull ? 'Gotowe' : 'Cały ekran'}</button>${wyw.lkp ? '<button class="btn small" id="lkpDel" aria-label="Usuń ostatnie znane miejsce">Usuń punkt</button>' : ''}</div>
+          <div style="position:absolute;left:10px;bottom:10px;z-index:600" class="chip" id="lkpHint">${lkpHint()}</div></div></div>
+      <div class="wy2b">
+        <div class="card" id="wyPlaces"><div class="sec">Miejsca z wywiadu → Cele · ${places.length}</div>
+          ${places.map((p) => `<div class="ditem" style="gap:8px"><span class="sq" style="background:#c06bff"></span><span style="flex:1;min-width:0"><b>${esc(placeType(p.typ)[1])}</b>${placeType(p.typ)[2] > 1 ? ' <span class="t12 muted">· waga ×2</span>' : ''}<span class="t12 muted" style="display:block">${esc(p.opis || '')}${p.lat != null ? ' · ' + ll(p.lat, p.lon) + (st ? ' · ' + fmtDist(distM(st, p)) + ' od PLS' : '') : ' · <span class="warn">bez położenia</span>'}</span></span><button class="ibtn" data-wpdel="${p.id}" aria-label="Usuń miejsce">✕</button></div>`).join('') || '<div class="t13 muted">Brak miejsc. Wyszukaj wyżej dom, dawne adresy, pracę, działkę, kościół, groby bliskich, miejsce poprzedniego odnalezienia i kliknij „+ Dodaj”.</div>'}
+          <div class="t12 muted">Każde miejsce z położeniem jest od razu Celem i w planie MeSAR dostaje razem ${Math.round(PLACE_SHARE * 100)}% POA w promieniu 200 m (dom, cel wyjścia i poprzednie odnalezienie podwójnie).</div></div>
+        <div class="card"><div class="sec">Kręgi</div>
+          ${saria ? '<div class="t12 warn">Źródło planu: SARIA — pierścienie i strefy pochodzą z planu SARIA (niżej). Zmiana źródła: mapa → Plan.</div>' : ''}
+          <div class="rings">${myRings().map((r, i) => `<div><span>${RING_PCT[i]}%</span><b>${kmTxt(r)}</b></div>`).join('')}</div>
+          ${(() => { const ri = myRingInfo(); return `<div class="t12 muted" id="ringSrc" title="Odległość w linii prostej od miejsca ostatniego widzenia, w której odnaleziono 25/50/75/95% osób z tej grupy. Grampian: dane z płcią i środkiem transportu (demencja, depresja); ISRID (Koester): pozostałe kategorie, z terenem. Wartości orientacyjne — kręgi nie zastępują rozpoznania terenu.">Kręgi: <b>${esc(ri.src)}</b> — odległość, w której odnaleziono 25/50/75/95% osób z grupy, orientacyjnie.</div>${ri.note ? `<div class="t12 warn">${esc(ri.note)}</div>` : ''}`; })()}
+          <div class="field"><label for="w_own">Własne promienie, km (25/50/75/95%) — puste = z profilu</label><input id="w_own" data-w="own" value="${esc(wyw.own || '')}" placeholder="np. 0,3 / 0,8 / 1,9 / 8,3" ${saria ? 'disabled' : ''}></div>
+          ${wyw.own && !parseOwn(wyw.own) ? '<div class="t12 warn">Wpisz 4 rosnące liczby, np. 0,3 / 0,8 / 1,9 / 8,3</div>' : ''}
+          ${driveLine()}</div>
+      </div>
+    </div>
+    ${sariaCard()}
+    <div class="wybar"><div class="wyurg ${{ wysoka: 'bad', średnia: 'warn', niska: 'ok' }[u.level]}" title="${esc(u.reasons.join('; '))} · szczegóły i ręczna korekta: mapa → Plan"><b>Pilność ${u.level} · ${u.score}/${u.max}</b><span class="t12">${u.reasons.length ? esc(u.reasons.join(' · ')) : esc(URG_TXT[u.level])}</span></div>
+      <div class="wykv"><span>Kategoria</span><b>${esc(catName)}</b></div>
+      <div class="wykv"><span>Od zaginięcia</span><b>${lkpTime() ? shortAgo(Date.now() - lkpTime()) : '—'}</b></div>
+      <div class="wykv"><span>Zespoły</span><b>${tl.length}${people ? ' · ' + people + ' os.' : ''}</b></div>
+      <div class="wykv"><span>Braki</span><b class="${a.star || !wyw.lkp ? 'warn' : 'ok'}">${[!wyw.lkp ? 'brak miejsca' : '', a.star ? `★ ${a.star} ${a.star === 1 ? 'pytanie' : a.star < 5 ? 'pytania' : 'pytań'}` : ''].filter(Boolean).join(' · ') || 'komplet'}</b></div>
+      <span style="flex:1"></span>
+      ${A.action ? `<div class="note-ok" style="margin:0">Akcja „${esc(A.action.name)}” trwa od ${hhmm(A.action.startedAt)}.</div><button class="btn big" data-go="mapa">Przejdź do mapy</button>`
+        : `<div class="field" style="width:250px;margin:0"><label for="acName">Nazwa akcji</label><input id="acName" placeholder="[Nazwa akcji]" value="${esc(wyw.nazwa || '')}"></div><div class="field" style="width:100px;margin:0"><label for="acIv">Pozycja co</label><select id="acIv"><option value="30">30 s</option><option value="60" selected>60 s</option><option value="120">120 s</option></select></div>
+        <button class="btn acc big" id="startBtn" style="font-size:16px">Utwórz akcję i wyślij do zespołów</button>`}
+    </div></div>`;
 }
-/* miejsca z wywiadu → własne cele (id „wyw:…”), bez ruszania celów dodanych z mapy */
+/* ---------- szukanie miejsca z podpowiedziami w trakcie pisania (wywiad) ---------- */
+let wpRes = null, wyPick = null, wySug = [], wySel = 0, wySeq = 0, wyT1 = 0, wyT2 = 0, wyPickL = null;
+const wyFold = (ch) => (ch === 'ł' || ch === 'Ł' ? 'l' : ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase() || ch);
+function wyHl(label, q) {   // pogrubia w trafieniu to, co wpisano (bez względu na polskie znaki)
+  const flat = [...label].map(wyFold).join(''), marks = new Array(label.length).fill(false);
+  for (const t of normGeo(q).split(' ').filter((x) => x.length > 1)) { let i = flat.indexOf(t); while (i >= 0) { for (let k = i; k < i + t.length; k++) marks[k] = true; i = flat.indexOf(t, i + t.length); } }
+  let out = '', on = false; [...label].forEach((ch, i) => { if (marks[i] !== on) { out += marks[i] ? '<mark>' : '</mark>'; on = marks[i]; } out += esc(ch); }); return out + (on ? '</mark>' : '');
+}
+const wyTag = (x) => (x.coords ? 'WSPÓŁRZ.' : /adres/.test(x.sub || '') ? 'ADRES' : /ulica/.test(x.sub || '') ? 'ULICA' : x.src === 'Nominatim' ? 'INTERNET' : 'MIEJSCE');
+const wyDist = (x) => (wyw.lkp ? fmtDist(distM(wyw.lkp, x)) + ' od PLS' : x.d != null ? distTxt(x.d) : '');
+const wyPickTxt = () => (wyPick ? `Wybrano: ${wyPick.label}${wyDist(wyPick) ? ' · ' + wyDist(wyPick) : ''} — kliknij „Ostatnie znane miejsce” albo wybierz rodzaj i „+ Dodaj”.` : 'Wpisz co najmniej 3 litery — trafienia pojawią się pod polem. Najbliższe są na górze.');
+function wySugDraw(q, busy) {
+  const box = $('lkpRes'), inp = $('lkpQ'); if (!box) return;
+  const open = q.length >= 3; box.classList.toggle('hidden', !open); if (inp) inp.setAttribute('aria-expanded', open ? 'true' : 'false'); if (!open) return;
+  box.innerHTML = (wySug.map((x, i) => `<button class="wysi ${i === wySel ? 'on' : ''}" data-i="${i}" role="option" aria-selected="${i === wySel}"><span class="tg">${wyTag(x)}</span><span class="g">${wyHl(x.label, q)}${x.sub ? ` <span class="t12 muted">· ${esc(x.sub)}</span>` : ''}</span><span class="t12 muted">${esc(wyDist(x))}</span></button>`).join('')
+    || `<div class="t13 muted" style="padding:9px 12px">${busy ? 'Szukam…' : navigator.onLine === false ? 'Bez internetu szukam w adresach pobranych dla okolicy remizy i akcji — tu nic nie znalazłem. Współrzędne działają zawsze.' : `Nie znalazłem. Dopisz miejscowość albo <button class="lnk" data-wpnoloc="1">dodaj „${esc(q.slice(0, 40))}” jako miejsce bez położenia</button>.`}</div>`)
+    + '<div class="wysh">↑ ↓ wybór · Enter = pokaż na mapie · potem „Ostatnie znane miejsce” albo „+ Dodaj” jako miejsce z wywiadu</div>';
+  box.querySelectorAll('[data-i]').forEach((b) => (b.onmousedown = (e) => { e.preventDefault(); wyChoose(+b.dataset.i); }));
+  box.querySelectorAll('[data-wpnoloc]').forEach((b) => (b.onmousedown = (e) => { e.preventDefault(); wywPlaceAdd(($('wpTyp') || {}).value || 'inne', q, null, null); }));
+}
+async function wySuggest(q, web) {
+  const id = ++wySeq, c = parseCoords(q);
+  if (c) { wySug = [{ label: ll(c.lat, c.lon), sub: 'wpisane współrzędne', lat: c.lat, lon: c.lon, coords: true }]; wySel = 0; return wySugDraw(q); }
+  const m = wyw.lkp || (map ? { lat: map.getCenter().lat, lon: map.getCenter().lng } : unitBase());
+  if (!wySug.length) wySugDraw(q, true);
+  const list = await (web ? addrSearch(q, m) : offlineSearch(q.trim(), m, 7).catch(() => []));
+  if (id !== wySeq) return;   // w międzyczasie wpisano coś nowego
+  if (web && !list.length && wySug.length) return;
+  wySug = list; wySel = 0; wySugDraw(q);
+}
+function wyChoose(i) {
+  const x = wySug[i]; if (!x) return;
+  wyPick = { lat: x.lat, lon: x.lon, label: x.coords ? x.label : x.label.split(',').slice(0, 2).join(',') };
+  if ($('lkpQ')) $('lkpQ').value = x.label; if ($('lkpRes')) $('lkpRes').classList.add('hidden'); if ($('wyPickInfo')) $('wyPickInfo').textContent = wyPickTxt();
+  wyPickShow();
+}
+function wyPickShow() {   // podgląd wybranego trafienia na mapie — przerywany znacznik „?”
+  if (wyPickL) { try { wyPickL.remove(); } catch { /* mapa przebudowana */ } wyPickL = null; }
+  if (!wyPick || !map || !window.L) return;
+  try { wyPickL = L.marker([wyPick.lat, wyPick.lon], { interactive: false, icon: L.divIcon({ className: '', iconSize: [26, 26], iconAnchor: [13, 13], html: '<div class="wypin">?</div>' }) }).addTo(map); } catch { wyPickL = null; }
+  try { map.setView([wyPick.lat, wyPick.lon], Math.max(map.getZoom(), 15)); } catch { /* mapa w budowie */ }
+}
+/* cel dla przycisków: wpisane współrzędne albo wybrane trafienie; gdy nic nie wybrano — pełne szukanie i lista */
+async function wyTarget() {
+  const q = (($('lkpQ') || {}).value || '').trim(), c = parseCoords(q);
+  if (c) return { lat: c.lat, lon: c.lon, label: '' };
+  if (wyPick) return wyPick;
+  if (q.length < 3) { toast('Wpisz adres, nazwę albo współrzędne', 2500); return null; }
+  await wySuggest(q, true);
+  if (wySug.length === 1) { wyChoose(0); return wyPick; }
+  toast(wySug.length ? 'Wybierz trafienie z listy' : 'Nie znalazłem takiego miejsca', 2500); return null;
+}
+async function wyAsLkp() { const t = await wyTarget(); if (!t) return; wyPick = null; setLkp(t.lat, t.lon, 15); toast(`Ostatnie znane miejsce: ${t.label || ll(t.lat, t.lon)}`, 2500); render(true); }
+async function wyAsPlace() {
+  const typ = ($('wpTyp') || {}).value || 'inne'; wyw.wpTyp = typ; store.set('wywiad', wyw);
+  const t = await wyTarget(); if (!t) return; wyPick = null; await wywPlaceAdd(typ, t.label, t.lat, t.lon);
+}
+function wyBind() {
+  const inp = $('lkpQ'); if (!inp) return;
+  inp.oninput = () => { const q = inp.value.trim(); wyPick = null; if ($('wyPickInfo')) $('wyPickInfo').textContent = wyPickTxt(); if (wyPickL) { try { wyPickL.remove(); } catch { /* nic */ } wyPickL = null; }
+    clearTimeout(wyT1); clearTimeout(wyT2); if (q.length < 3) { wySeq++; wySug = []; return wySugDraw(q); }
+    wyT1 = setTimeout(() => wySuggest(q, false), 120);                                                         // od razu: adresy i nazwy z pamięci urządzenia
+    wyT2 = setTimeout(() => { if (inp.value.trim() === q && wySug.length < 5 && navigator.onLine !== false && !parseCoords(q)) wySuggest(q, true); }, 800); };   // po chwili: także internet
+  inp.onkeydown = (e) => {
+    const open = $('lkpRes') && !$('lkpRes').classList.contains('hidden');
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (!wySug.length) return; e.preventDefault(); wySel = (wySel + (e.key === 'ArrowDown' ? 1 : wySug.length - 1)) % wySug.length; wySugDraw(inp.value.trim()); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (open && wySug.length) wyChoose(wySel); else act(async () => { const t = await wyTarget(); if (t && !wyPick) { wyPick = { ...t, label: t.label || ll(t.lat, t.lon) }; if ($('wyPickInfo')) $('wyPickInfo').textContent = wyPickTxt(); wyPickShow(); } }); }
+    else if (e.key === 'Escape') { if ($('lkpRes')) $('lkpRes').classList.add('hidden'); }
+  };
+  inp.onblur = () => setTimeout(() => { if ($('lkpRes')) $('lkpRes').classList.add('hidden'); }, 150);
+  inp.onfocus = () => { if (wySug.length && inp.value.trim().length >= 3 && !wyPick) wySugDraw(inp.value.trim()); };
+  if ($('lkpGo')) $('lkpGo').onclick = () => act(wyAsLkp);
+  if ($('wpGo')) $('wpGo').onclick = () => act(wyAsPlace);
+  if (wyPick) setTimeout(wyPickShow, 300);
+}
 function wywPlacesSync() {
   const own = store.get('celeOwn', []).filter((c) => !String(c.id).startsWith('wyw:'));
   const fromW = (wyw.miejsca || []).filter((p) => p.lat != null).map((p) => ({ id: 'wyw:' + p.id, name: `${placeType(p.typ)[1]}${p.opis ? ': ' + p.opis : ''}`.slice(0, 48), lat: p.lat, lon: p.lon, wyw: true }));
@@ -2692,23 +2761,6 @@ async function wywPlaceAdd(typ, opis, lat, lon) {
   wyw.miejsca = [...(wyw.miejsca || []), { id: Date.now().toString(36), typ, opis: String(opis || '').slice(0, 80), lat, lon }];
   store.set('wywiad', wyw); wywPlacesSync(); wpRes = null; dlog('wywiad', { miejsce: typ });
   toast(`Dodano: ${placeType(typ)[1]} — także jako Cel`, 2200); render(true);
-}
-async function wywPlaceSearch() {
-  const q = ($('wpQ') || {}).value || '', typ = ($('wpTyp') || {}).value || 'inne'; if (!q.trim()) return;
-  wyw.wpTyp = typ; store.set('wywiad', wyw);
-  const c = parseCoords(q); if (c) return wywPlaceAdd(typ, '', c.lat, c.lon);
-  const box = $('wpRes'); if (box) box.innerHTML = '<div class="t13 muted">Szukam adresu…</div>';
-  const m = wyw.lkp || (map ? { lat: map.getCenter().lat, lon: map.getCenter().lng } : unitBase());
-  const list = await addrSearch(q, { lat: m.lat, lon: m.lon });
-  if (!list.length) { wpRes = `<div class="t13 muted">Nie znalazłem adresu. Możesz <button class="lnk" data-wpnoloc="1">dodać bez położenia</button> albo wpisać współrzędne.</div>`; }
-  else wpRes = addrList(list, 'wpi');
-  if (box) box.innerHTML = wpRes;
-  wywPlaceBind(list, typ, q.trim());
-}
-function wywPlaceBind(list, typ, q) {
-  const box = $('wpRes'); if (!box) return;
-  box.querySelectorAll('[data-wpi]').forEach((b) => (b.onclick = () => { const x = list[+b.dataset.wpi]; wywPlaceAdd(typ, x.label.split(',').slice(0, 2).join(','), x.lat, x.lon); }));
-  box.querySelectorAll('[data-wpnoloc]').forEach((b) => (b.onclick = () => wywPlaceAdd(typ, q, null, null)));
 }
 /* ---------- plan z SARIA (strefy-okręgi, klin, punkty, zadania) ---------- */
 const ZONE_COL = { 25: '--red', 50: '--warn', 75: '--acc', 95: '--blue' };
@@ -6975,7 +7027,6 @@ function bind() {
   if ($('lkpDel')) $('lkpDel').onclick = () => { wyw.lkp = null; store.set('wywiad', wyw); drawLkp.fit = false; toast('Usunięto ostatnie znane miejsce', 2000); render(true); };
   app.querySelectorAll('[data-wq]').forEach((i) => (i.oninput = () => { wyw.odp = { ...(wyw.odp || {}), [i.dataset.wq]: i.value }; store.set('wywiad', wyw); const a = wywAnswered(wyw.profile, wyw.odp), c = $('wqCount'); if (c) c.innerHTML = `odpowiedzi ${a.n}/${a.of}${a.star ? ` · <b class="warn">★ bez odpowiedzi: ${a.star}</b>` : ''}`; }));
   app.querySelectorAll('[data-wq]').forEach((i) => (i.onchange = () => { if (i.dataset.wq === 'smierc') render(true); }));
-  if ($('wpGo')) { $('wpGo').onclick = () => act(wywPlaceSearch); $('wpQ').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); act(wywPlaceSearch); } }; }
   if ($('wpTyp')) $('wpTyp').onchange = () => { wyw.wpTyp = $('wpTyp').value; store.set('wywiad', wyw); };
   app.querySelectorAll('[data-wpdel]').forEach((b) => (b.onclick = () => act(async () => {
     const id = b.dataset.wpdel, no = celPtOf('wyw:' + id);
@@ -6983,7 +7034,7 @@ function bind() {
     if (no != null) celUnlinkPt(no);
     wyw.miejsca = (wyw.miejsca || []).filter((p) => p.id !== id); store.set('wywiad', wyw); wywPlacesSync(); if (celSel && celSel.id === 'wyw:' + id) celSel = null; render(true);
   })));
-  if ($('lkpGo')) { $('lkpGo').onclick = () => lkpSearch(); $('lkpQ').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); lkpSearch(); } }; }
+  wyBind();
   app.querySelectorAll('[data-teren]').forEach((b) => (b.onclick = () => { wyw.teren = b.dataset.teren; store.set('wywiad', wyw); render(true); }));
   app.querySelectorAll('[data-wyp]').forEach((b) => (b.onclick = () => { const s = new Set(wyw.wypos || []); s.has(b.dataset.wyp) ? s.delete(b.dataset.wyp) : s.add(b.dataset.wyp); wyw.wypos = [...s]; store.set('wywiad', wyw); render(true); }));
   app.querySelectorAll('[data-wzag]').forEach((b) => (b.onclick = () => { wyw.zagrozenia = !wyw.zagrozenia; store.set('wywiad', wyw); render(true); }));

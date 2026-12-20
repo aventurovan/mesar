@@ -9,7 +9,7 @@ with sync_playwright() as p:
     c.goto('http://127.0.0.1:8795/index.html'); c.wait_for_timeout(1200)
     c.fill('#lkpQ', "49°46.830' N 18°58.512' E"); c.click('#lkpGo'); c.wait_for_timeout(500)
     l1 = c.evaluate("JSON.parse(localStorage.getItem('mesar.wywiad')).lkp"); assert abs(l1['lat'] - 49.7805) < 1e-3 and abs(l1['lon'] - 18.9752) < 1e-3, l1
-    c.fill('#lkpQ', 'Tartaczna Bielsko'); c.press('#lkpQ', 'Enter'); c.wait_for_selector('.lkpitem'); c.screenshot(path='/tmp/lkp1.png'); c.click('.lkpitem'); c.wait_for_timeout(400)
+    c.fill('#lkpQ', 'Tartaczna Bielsko'); c.wait_for_selector('#lkpRes [data-i]', timeout=8000); c.screenshot(path='/tmp/lkp1.png'); c.press('#lkpQ', 'Enter'); c.wait_for_timeout(300); c.click('#lkpGo'); c.wait_for_timeout(500)   # podpowiedź (po chwili także z internetu) → Enter wybiera → „Ostatnie znane miejsce”
     l2 = c.evaluate("JSON.parse(localStorage.getItem('mesar.wywiad')).lkp"); assert abs(l2['lat'] - 49.785) < 1e-6, l2
     c.click('#lkpFull'); c.wait_for_timeout(500)
     box = c.locator('#lkpBox').bounding_box(); assert box['width'] == 1280 and box['height'] == 800, box
