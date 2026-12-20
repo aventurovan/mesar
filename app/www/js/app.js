@@ -11,6 +11,7 @@ import { sigOn, hasCmdKey } from './cmdsig.js';
 import { flushQueue, actionKey, raiseAlarm, clearAlarm, logKey, logNeedsAck, logUnacked, ackLog, isNetOnly, netPosIv, setNetPosIv, NETPOS_OPTS, ping, BEAT_OPTS, beatMin, setBeatMin, sigCompat, setSigCompat, PERM, PERM_LABEL, PERM_DEFAULT, ALL_PERMS, can, isDeputy, grantDeputy, deputyOp, approveDraft, rejectDraft, nextSectorNo, nextClsNo } from './sar.js';
 import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TASK_KIND, DEBRIEF_COND, cutText, TEAM_TYPE, MAX_ID, POINT_KIND } from './sarproto.js';
 import { FOUND_STATE, FOUND_LETTER, SEC_MAX, T as FT, toText as frameText, SEC_CLS as SEC_KIND, SEC_CLS_TXT, secLabel } from './sarproto.js';
+import { PINGR, pingRadios } from './sar.js';
 import { rules, setRules, RULES_DEF, setTxGate, setTxRelay, txRelayed, reloadState, bumpSeq, setAutoGate, setSeqSlot } from './sar.js';
 import { ZM, zmSetup, zmSync, zmReady, zmKnown, zmDirty, zmNote, zmLive, zmLiveOn, zmPoke } from './zmiany.js';
 import { questions as wywQuestions, answered as wywAnswered, PLACE_TYPES, placeType, placeTargets, PLACE_SHARE, warnings as wywWarnings, parseKiedy } from './wywiad.js';
@@ -1803,6 +1804,9 @@ async function bzTick() {
   }
   BZ.at = Date.now(); BZ.stan = j; BZ.zdalny = zdalny; BZ.wiek = wiek; if (j) BZ.baza = true;
   if (j && !zdalny && j.companion.jest && ble.state === 'off') { try { await connectBaza(); } catch (e) { console.warn('Radio bazy:', (e && e.message) || e); } }
+  // pozycja wozu (dowódcy) z GPS przekaźnika w wozie — gdy to urządzenie nie ma własnej pozycji (laptop / tablet w sztabie)
+  const g = j && j.rpt && j.rpt.gps;
+  if (g && g.fix && !G.src && wiek < 120e3) setMyPos({ lat: g.lat, lon: g.lon, alt: g.wys || 0, acc: 10, src: 'woz', bat: battPct() ?? phoneBatt, pbat: phoneBatt, batRadio: battPct() != null });
   const key = j ? [j.companion.jest, j.rpt.jest, S.connected].join() : '';
   if (dtab === 'lacznosc' && BZ.baza) render(true);
   else if (dtab === 'ustawienia' && key !== BZ.key && !(document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))) render(true);
@@ -5751,6 +5755,13 @@ function pingCell(m) {
   if (p.state === 'err') return `${btn} <span class="bad">${esc(p.err || 'błąd')}</span>`;
   return `${btn} <span class="bad" title="Radio nie odpowiedziało — poza zasięgiem, wyłączone albo firmware starszy niż 0.8.0">brak odpowiedzi radiem${ago}</span>`;
 }
+/* ping radiów LoRa bez akcji (Łączność): kto w zasięgu odpowiada */
+function pingRadiaBox() {
+  const n = Date.now(), run = PINGR.until > n, rs = [...PINGR.res.entries()].sort((a, b) => a[0] - b[0]);
+  if (!PINGR.nonce) return '';
+  return `<div class="t13" style="margin:6px 0"><b>Ping radiów${run ? ' — czekam na odpowiedzi (' + Math.ceil((PINGR.until - n) / 1000) + ' s)' : ' ' + hhmm(PINGR.at)}:</b> ${PINGR.err ? `<span class="bad">${esc(PINGR.err)}</span>` : rs.length ? rs.map(([id, r]) => `<span style="white-space:nowrap;margin-right:14px"><b>${id}</b> ${esc(label(id))} · <span class="${snrClass(r.snrDown)}">↓ ${fmtDb(r.snrDown)} dB</span> <span class="${snrClass(r.snrUp)}">↑ ${fmtDb(r.snrUp)} dB</span>${r.hops ? ' · ' + r.hops + ' skok.' : ' · bezpośr.'}${r.bat != null ? ' · ' + batTxt(r.bat) : ''}</span>`).join('') : run ? '<span class="muted">jeszcze nikt</span>' : '<span class="warn">żadne radio nie odpowiedziało</span>'}</div>`;
+}
+const pingRadiaBtn = () => `<button class="btn small acc" id="pingRadia" ${S.connected && !(PINGR.until > Date.now()) ? '' : 'disabled'} title="Odpowiada samo radio — bez akcji i bez potwierdzania przez ratownika">Ping radiów LoRa</button>`;
 function scrLacznosc() {
   const sf = S.self || {}, n = Date.now(), air = myAirPct(), cfg = channelCfg();
   const ms = membersList().filter((m) => m.id), heard = (m) => (m.heard ? n - m.heard : Infinity);
@@ -5793,7 +5804,7 @@ function scrLacznosc() {
       <div style="overflow:auto;min-height:0;flex:1"><table class="tbl"><tr><th>Radio</th><th>Nr</th><th>SNR</th><th>RSSI</th><th>Ostatnio</th></tr>${hrows || `<tr><td colspan="5" class="muted">${p.jest ? 'Przekaźnik nie słyszał jeszcze bezpośrednio żadnego radia z kanału akcji.' : 'Brak danych z przekaźnika.'}</td></tr>`}
       ${ns.map((a) => `<tr><td><b>${esc(a[0])}</b> <span class="muted">przekaźnik</span></td><td>—</td><td class="${snrClass(+a[2] / 4)}" style="font-weight:700">${fmtDb(+a[2] / 4)} dB</td><td>—</td><td>${wiek(+a[1] || 0)}</td></tr>`).join('')}</table></div>
       <div class="t12 muted">Sygnał radia ratownika zmierzony przez przekaźnik wozu (pakiet bez pośredników). Odczyt co 30 s.</div></div>
-    <div class="card" style="grid-column:span 2;min-height:0;display:flex;flex-direction:column"><div class="row between"><div class="sec">Ratownicy w sieci · ${ms.length}</div><span class="row" style="gap:10px;align-items:center"><span class="t12 muted">najdłużej niesłyszani na górze · SNR i skoki z ostatniej ramki u dowódcy</span><button class="btn small" id="pingAll" ${A.action && S.connected ? '' : 'disabled'} title="Każde radio odpowiada samo (firmware 0.8.0) — wynik po ok. 25 s">Ping wszystkich</button></span></div>
+    <div class="card" style="grid-column:span 2;min-height:0;display:flex;flex-direction:column"><div class="row between"><div class="sec">Ratownicy w sieci · ${ms.length}</div><span class="row" style="gap:10px;align-items:center"><span class="t12 muted">najdłużej niesłyszani na górze · SNR i skoki z ostatniej ramki u dowódcy</span>${pingRadiaBtn()}<button class="btn small" id="pingAll" ${A.action && S.connected ? '' : 'disabled'} title="Każde radio odpowiada samo (firmware 0.8.0) — wynik po ok. 25 s">Ping wszystkich</button></span></div>${pingRadiaBox()}
       <div style="overflow:auto;min-height:0;flex:1"><table class="tbl"><tr><th>Nr</th><th>Kto</th><th>Zespół</th><th>Ostatnio słyszany</th><th>Skoki</th><th>SNR</th><th>Bateria</th><th>Sektor</th><th>Ping radia</th></tr>${rows || '<tr><td colspan="9" class="muted">Nikt jeszcze nie odezwał się w sieci akcji.</td></tr>'}</table></div></div>
   </div>`;
   }
@@ -5814,7 +5825,7 @@ function scrLacznosc() {
       <div class="rings" style="grid-template-columns:repeat(3,1fr)">${kv('do 3 min', String(ok), 'ok')}${kv('3–10 min', String(mid), mid ? 'warn' : '')}${kv('ponad 10 min', String(bad), bad ? 'bad' : '')}</div>
       <div><div class="row between t13"><span>Nadawanie dowódcy · ostatnia godzina</span><b class="${air > 8 ? 'bad' : air > 5 ? 'warn' : ''}">${air.toLocaleString('pl-PL', { maximumFractionDigits: 1 })}%</b></div><div class="bar"><div style="width:${Math.min(100, air * 10)}%;background:${air > 8 ? 'var(--red)' : air > 5 ? 'var(--warn)' : 'var(--ok)'}"></div></div>
       <div class="t12 muted">${tenPct ? 'Pasmo 869,4–869,65 MHz: limit 10% czasu nadawania.' : 'Sprawdź limit czasu nadawania dla używanego pasma.'} Interwał pozycji w akcji: ${A.action ? A.action.interval + ' s' : '—'}.</div></div></div>
-    <div class="card" style="grid-column:1/-1;min-height:0;display:flex;flex-direction:column"><div class="row between"><div class="sec">Ratownicy w sieci · ${ms.length}</div><span class="row" style="gap:10px;align-items:center"><span class="t12 muted">najdłużej niesłyszani na górze · SNR i skoki z ostatniej ramki</span><button class="btn small" id="pingAll" ${A.action && S.connected ? '' : 'disabled'} title="Każde radio odpowiada samo (firmware 0.8.0) — wynik po ok. 25 s">Ping wszystkich</button></span></div>
+    <div class="card" style="grid-column:1/-1;min-height:0;display:flex;flex-direction:column"><div class="row between"><div class="sec">Ratownicy w sieci · ${ms.length}</div><span class="row" style="gap:10px;align-items:center"><span class="t12 muted">najdłużej niesłyszani na górze · SNR i skoki z ostatniej ramki</span>${pingRadiaBtn()}<button class="btn small" id="pingAll" ${A.action && S.connected ? '' : 'disabled'} title="Każde radio odpowiada samo (firmware 0.8.0) — wynik po ok. 25 s">Ping wszystkich</button></span></div>${pingRadiaBox()}
       <div style="overflow:auto;min-height:0;flex:1"><table class="tbl"><tr><th>Nr</th><th>Kto</th><th>Zespół</th><th>Ostatnio słyszany</th><th>Skoki</th><th>SNR</th><th>Bateria</th><th>Sektor</th><th>Ping radia</th></tr>${rows || '<tr><td colspan="9" class="muted">Nikt jeszcze nie odezwał się w sieci akcji.</td></tr>'}</table></div></div>
   </div>`;
 }
@@ -7227,6 +7238,7 @@ function bind() {
   if ($('pkHide')) $('pkHide').onclick = () => { pkShow = false; render(true); };
   if ($('pkCopy')) $('pkCopy').onclick = () => { navigator.clipboard.writeText(S.self.pubKey.toUpperCase()).then(() => toast('Skopiowano klucz', 2000), () => toast('Nie udało się skopiować — zaznacz klucz ręcznie', 3000)); };
   document.querySelectorAll('[data-ping]').forEach((b) => (b.onclick = () => act(async () => { await ping(+b.dataset.ping); render(); })));
+  if ($('pingRadia')) $('pingRadia').onclick = () => act(async () => { await pingRadios(); if (PINGR.err) throw new Error(PINGR.err); toast('Ping do radiów LoRa — odpowiedzi do ok. 25 s', 3000); render(); });
   if ($('pingAll')) $('pingAll').onclick = () => act(async () => { await ping(255); toast('Ping do wszystkich radiów — wynik po ok. 25 s', 3000); render(); });
   document.querySelectorAll('[data-beat]').forEach((b) => (b.onclick = () => { setBeatMin(+b.dataset.beat); render(); }));
   { const sc = document.getElementById('sigCompat'); if (sc) sc.onchange = () => { setSigCompat(sc.checked); render(); }; }

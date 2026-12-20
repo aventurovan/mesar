@@ -360,6 +360,16 @@ const pings = new Map();   // nonce → {target, ids:Set, at, tries, timer}
 let pingNo = Math.floor(Math.random() * 60000);
 const PING_TRIES = 3, PING_EVERY = 10e3, PING_ALL_WAIT = 25e3;
 export const pingTargets = () => [...A.members.values()].filter((m) => m.id >= 1 && m.id <= MAX_ID && m.heard && now() - m.heard < 30 * 60e3).map((m) => m.id);
+/* 20.12.2026 — ping radiów bez akcji: każde radio MeSAR w zasięgu (firmware 0.8.0+) odpowiada samo, także gdy nie ma akcji i nikt nic nie potwierdza.
+   Wynik: PINGR.res (nr radia → SNR w obie strony, skoki, bateria, czas odpowiedzi). Radia odpowiadają po kolei wg numeru (do ok. 20 s). */
+export const PINGR = { nonce: null, at: 0, until: 0, res: new Map(), err: '' };
+export async function pingRadios() {
+  const nonce = (pingNo = (pingNo + 1) & 0xffff);
+  Object.assign(PINGR, { nonce, at: now(), until: now() + PING_ALL_WAIT, res: new Map(), err: '' });
+  try { await tx({ type: T.PING, target: 255, nonce }); } catch (e) { PINGR.err = e.message; PINGR.until = 0; }
+  changed();
+  setTimeout(() => changed(), PING_ALL_WAIT + 200);
+}
 export async function ping(target) {
   if (!A.action) return;
   const nonce = (pingNo = (pingNo + 1) & 0xffff), ids = new Set(target === 255 ? pingTargets() : [target]);
@@ -830,6 +840,7 @@ function onTextIn(fromName, text, meta = {}) {
     return true;
   }
   if (f.id === me.id && f.type !== T.ACTION) return true; // własna ramka (echo)
+  if (f.type === T.PONG && me.isCmd && meta.via !== 'net' && PINGR.nonce === f.nonce && !PINGR.res.has(f.id)) { PINGR.res.set(f.id, { at: now(), rtt: now() - PINGR.at, snrUp: f.snr, snrDown: meta.snr ?? null, hops: meta.hops ?? null, bat: f.bat }); changed(); }   // ping bez akcji
   const key = f.id + ':' + f.seq;
   if (seen.has(key)) { inboxVia(key, meta.via); const d = A.action && A.members.get(f.id); if (d) d[meta.via === 'net' ? 'rxNet' : 'rxRadio'] = now(); return true; }   // ta sama ramka drugą drogą: ta droga też żyje
   seen.add(key); if (seen.size > 3000) seen.clear();

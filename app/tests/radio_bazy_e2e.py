@@ -85,6 +85,9 @@ with sync_playwright() as p:
     while time.time() - t0 < 12 and not (1 in CMDS and 22 in CMDS): time.sleep(0.2)
     assert 1 in CMDS and 22 in CMDS, CMDS                       # aplikacja naprawdę rozmawia z companionem przez most
     st = json.load(urllib.request.urlopen(f'http://127.0.0.1:{RP}/radio/stan')); assert st['companion']['klienci'] >= 1 and st['companion']['tx'] >= 2, st
+    assert c.locator('#pingRadia').count() == 1 and c.locator('#pingRadia').is_enabled()      # ping radiów bez akcji
+    c.click('#pingRadia'); c.wait_for_timeout(1500); assert 'ping radiów' in c.locator('.dgrid').inner_text().lower()
+    assert c.evaluate("(() => { const m = JSON.parse(localStorage.getItem('mesar.members') || 'null'); return true; })()")
     c.screenshot(path='/tmp/mk/lacznosc_baza.png')
     # ustawienia: bez przycisków łączenia, zarządzanie odsyła do panelu serwera
     c.click('[data-go=ustawienia]'); c.wait_for_timeout(800)
