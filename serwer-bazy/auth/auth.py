@@ -8,12 +8,19 @@ Użytkownik mesar-auth, 127.0.0.1:9101, za Caddy.
 - Sesja 30 dni (od ostatniego użycia): ciasteczko mesar_l + ten sam token w aplikacji (nagłówek Authorization).
 - Bramka (Caddy forward_auth → /auth/gate): bez sesji przekierowanie na /logowanie.
 - Ekrany TV: stały klucz (/etc/mesar/ekrany.json, tylko skróty), wpuszcza wyłącznie do widoku ekranu.
+- Wspólna edycja akcji (POST /auth/rec): własna kopia rekordów stanu w rekordy.db + lustro z chmurą (rekordy.py) — działa bez internetu.
 """
-import hashlib, hmac, json, os, secrets, threading, time, urllib.request, urllib.error
+import hashlib, hmac, json, os, secrets, sys, threading, time, urllib.request, urllib.error
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, quote
 
 DIR = '/opt/mesar/data/auth'
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # uruchamiane z -I: katalog skryptu nie jest na ścieżce
+try:
+    import rekordy
+except Exception:      # bez modułu zostaje logowanie; /auth/rec idzie wtedy do chmury
+    rekordy = None
+REKORDY = f'{DIR}/rekordy.db'
 KONTA = f'{DIR}/konta.json'
 SESJE = f'{DIR}/sesje.json'
 STAN = f'{DIR}/stan.json'
@@ -227,10 +234,12 @@ class H(BaseHTTPRequestHandler):
         sec = '; Secure' if self.https() else ''
         return ('Set-Cookie', f'{name}={val}; Path=/; HttpOnly; SameSite=Lax; Max-Age={age}{sec}')
 
-    def body(self):
+    def body(self, limit=65536):
         n = int(self.headers.get('Content-Length') or 0)
+        if n > limit:
+            return None
         try:
-            return json.loads(self.rfile.read(min(n, 65536)) or b'{}')
+            return json.loads(self.rfile.read(n) or b'{}')
         except Exception:
             return None
 
@@ -324,9 +333,11 @@ class H(BaseHTTPRequestHandler):
     # --- POST / PATCH ---
     def do_POST(self):
         p = urlparse(self.path).path
-        b = self.body()
+        b = self.body(4000000 if p in ('/auth/rec', '/auth/state') else 65536)   # stan akcji i paczki rekordów są większe niż formularze
         if b is None:
             return self.send(400, {'error': 'bad_json'})
+        if p == '/auth/rec' and rekordy:
+            return self.rec(b)
         if p == '/auth/login':
             return self.login(b)
         if p == '/auth/logout':
@@ -339,6 +350,18 @@ class H(BaseHTTPRequestHandler):
         if p.startswith('/auth/'):
             return self.proxy_or(None, 'POST', b)
         return self.send(404, {'error': 'not_found'})
+
+    def rec(self, b):
+        x, us = sesja(self.token())
+        if not x:
+            return self.send(401, {'error': 'unauthorized'})
+        if us.get('role') == 'ratownik' or us.get('kind') == 'device' or not isinstance(us.get('id'), int):
+            return self.send(403, {'error': 'forbidden'})
+        try:
+            st, j = rekordy.rec(REKORDY, us['id'], b)
+        except Exception:
+            return self.send(500, {'error': 'server', 'message': 'Błąd zapisu rekordów na serwerze bazy.'})
+        return self.send(st, j)
 
     def do_PATCH(self):
         b = self.body()
@@ -373,4 +396,6 @@ class H(BaseHTTPRequestHandler):
 if __name__ == '__main__':
     os.makedirs(DIR, exist_ok=True)
     threading.Thread(target=sync_petla, daemon=True).start()
+    if rekordy:
+        threading.Thread(target=rekordy.lustro_petla, args=(REKORDY, api_base, TOKEN_FILE, lambda: konta()['users']), daemon=True).start()
     ThreadingHTTPServer(('127.0.0.1', 9101), H).serve_forever()

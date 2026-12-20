@@ -17,10 +17,13 @@ import { collectState } from './handover.js';
 import { stanDev, stanLabel } from './stan.js';
 
 /* klucze tylko tego urządzenia: widok, liczniki ramek, role w akcji, kopie pokazów */
-const LOCAL = /^(dtab|screen|deskView|panelHid|legendOn|mapVis|ringsOn|poaTab|bspTab|trackMin|orient|gl3d|rescVec.*|coordFmt|device|gpsMode|notifOn|keepOn|myStatus|mySector|myName|myTeam|myId|myApproval|seq|cmdLastT|stPrev|exBak|exAarMap|pdemoBak|demo.*|leftAct|goingTo|czuwak.*|printOpt|measArea|split.*|sweepSpacing|covR|covT|wx.*|setCat|terHaz|terEye|steep.*|netOn|netUrl|rescuerId|fixedId|scr.*|pulpity|preset|quick|phAuto|wed_.*|planTheoOn|mapMode|mapyKey|openaipKey|userLayers|meteo|conditions|water:.*|inbox|guestLast|cmdSeed|acctRoster|groupChannel|bsp.*|osm.*|droneRelay|planEffLast)$/;
+const LOCAL = /^(dtab|screen|deskView|panelHid|legendOn|mapVis|ringsOn|poaTab|bspTab|trackMin|orient|gl3d|rescVec.*|coordFmt|device|gpsMode|notifOn|keepOn|myStatus|mySector|myName|myTeam|myId|myApproval|seq|cmdLastT|stPrev|exBak|exAarMap|pdemoBak|demo.*|leftAct|goingTo|czuwak.*|printOpt|measArea|split.*|sweepSpacing|covR|covT|wx.*|setCat|terHaz|terEye|steep.*|netOn|netUrl|rescuerId|fixedId|scr.*|pulpity|preset|quick|phAuto|wed_.*|planTheoOn|mapMode|mapyKey|openaipKey|userLayers|meteo|conditions|water:.*|inbox|guestLast|cmdSeed|acctRoster|groupChannel|bsp.*|osm.*|droneRelay|planEffLast|bdotSt.*)$/;
 const MAPS = new Set(['sectors', 'teams', 'tasks', 'points', 'approved', 'txq']);
 const OBJS = new Set(['wywiad', 'clueMeta', 'rules', 'roster', 'celePts', 'celeOwn', 'secTypes', 'wedMix', 'wtCfg', 'unitBase', 'droneNames']);
 const SEP = '\u0001';
+const isMap = (k) => MAPS.has(k) || k.startsWith('wt:');          // czas pracy: jeden rekord na zespół
+const isList = (k) => k.startsWith('chat:');                        // komunikator: jeden rekord na wiadomość
+const msgId = (e) => String(e.id || `${e.ts}:${e.f}`);
 const enc = new TextEncoder(), dec = new TextDecoder();
 const b64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192)); return btoa(s); };
 const unb64 = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
@@ -43,7 +46,8 @@ export function flatten(data = collectState()) {
   for (const [k, raw] of Object.entries(data)) {
     if (LOCAL.test(k)) continue;
     const v = parse(raw);
-    if (MAPS.has(k) && Array.isArray(v)) { for (const e of v) if (Array.isArray(e)) out.set(k + SEP + JSON.stringify(e[0]), JSON.stringify(e[1])); }
+    if (isMap(k) && Array.isArray(v)) { for (const e of v) if (Array.isArray(e)) out.set(k + SEP + JSON.stringify(e[0]), JSON.stringify(e[1])); }
+    else if (isList(k) && Array.isArray(v)) { for (const e of v) if (e && typeof e === 'object') out.set(k + SEP + msgId(e), JSON.stringify(e)); }
     else if (k === 'log' && Array.isArray(v)) { const seen = new Set(); for (const e of v) if (e && typeof e === 'object') out.set(k + SEP + logId(e, seen), JSON.stringify(e)); }
     else if (OBJS.has(k) && v && typeof v === 'object' && !Array.isArray(v)) { out.set(k, '{}'); for (const f of Object.keys(v)) out.set(k + SEP + f, JSON.stringify(v[f])); }
     else out.set(k, raw);
@@ -68,7 +72,11 @@ function writeBack(recs) {
   for (const [b, list] of groups) {
     const cur = localStorage.getItem('mesar.' + b), cv = cur == null ? undefined : parse(cur);
     let next;
-    if (MAPS.has(b)) {
+    if (isList(b)) {
+      const m = new Map((Array.isArray(cv) ? cv : []).filter((e) => e && typeof e === 'object').map((e) => [msgId(e), e]));
+      for (const [rk, v] of list) { const id = rk.slice(b.length + 1); if (v == null) m.delete(id); else m.set(id, parse(v)); }
+      next = JSON.stringify([...m.values()].filter((e) => e && typeof e === 'object').sort((x, y) => (x.ts || 0) - (y.ts || 0)).slice(-400));
+    } else if (isMap(b)) {
       const m = new Map(Array.isArray(cv) ? cv.filter(Array.isArray).map((e) => [JSON.stringify(e[0]), e]) : []);
       for (const [rk, v] of list) { const id = rk.slice(b.length + 1); if (v == null) m.delete(id); else m.set(id, [parse(id), parse(v)]); }
       next = JSON.stringify([...m.values()].sort((x, y) => (typeof x[0] === 'number' && typeof y[0] === 'number' ? x[0] - y[0] : 0)));
@@ -103,7 +111,7 @@ function differs(local, remote) {
 function meta(r) {
   const was = ZM.on ? ZM.lead : null;
   ZM.on = true; ZM.err = ''; ZM.okAt = Date.now(); ZM.leadDev = r.lead.dev; ZM.leadLabel = r.lead.label; ZM.lead = r.lead.dev === stanDev(); ZM.devs = r.devs || []; ZM.count = r.count || 0;
-  offset = r.now - Date.now();
+  offset = r.now - Date.now(); ZM.baza = !!r.baza; ZM.mirrorOk = r.mirror ? r.mirror.ok : 0; ZM.mirrorErr = r.mirror ? r.mirror.blad || '' : '';
   return was !== null && was !== ZM.lead;
 }
 const call = (extra) => apiCall('/auth/rec', { method: 'POST', body: { dev: stanDev(), label: stanLabel(), radio: !!hooks.radio(), since: SH.since, epoch: SH.epoch, ops: [], ...extra } });
@@ -151,12 +159,12 @@ export async function zmSync({ take = false, mode = '' } = {}) {
       const recs = [...rv]; if (mode === 'adopt') for (const rk of local.keys()) if (!rv.has(rk)) recs.push([rk, null]);
       touched = writeBack(recs);
       SH = { since: r.seq, epoch: r.epoch, t: SH.t, r: {} };
-      for (const [rk, a] of remote) SH.r[rk] = [a[1], a[0] == null ? '' : hash(a[0])];
+      for (const [rk, a] of remote) { SH.r[rk] = [a[1], a[0] == null ? '' : hash(a[0])]; if (a[1] > SH.t) SH.t = a[1]; }
       if (mode !== 'adopt') again = true;   // to, co jest tylko tutaj, idzie na konto w następnym kroku
       ZM.conflict = false;
     } else {
       for (const [rk, t, h] of pushed) { SH.r[rk] = [t, h]; if (SH.p) delete SH.p[rk]; }
-      const recs = []; for (const [rk, a] of remote) { recs.push([rk, a[0]]); SH.r[rk] = [a[1], a[0] == null ? '' : hash(a[0])]; }
+      const recs = []; for (const [rk, a] of remote) { recs.push([rk, a[0]]); SH.r[rk] = [a[1], a[0] == null ? '' : hash(a[0])]; if (a[1] > SH.t) SH.t = a[1]; if (SH.p) delete SH.p[rk]; }
       if (recs.length) touched = writeBack(recs);
       SH.since = r.seq; ZM.sent += pushed.length;
       /* po zapisie stan mógł się ułożyć inaczej niż rekord (np. usunięty podwójny wpis dziennika) — cień bierze to, co faktycznie zostało */

@@ -16,6 +16,8 @@ const key = () => 'chat:' + (A.action ? A.action.id : 'x');
 let list = [], loadedFor = null;
 const load = () => { if (loadedFor === key()) return; loadedFor = key(); list = store.get(key(), []); };
 const save = () => store.set(key(), list.slice(-MAX));
+/** po wpisaniu wiadomości z innego urządzenia konta (zmiany.js): lista czytana od nowa */
+export const chatReload = () => { loadedFor = null; };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 /* czy wiadomość dotyczy mnie (co widzę) */

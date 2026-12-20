@@ -56,8 +56,8 @@ import { exportState, importState } from './handover.js';
 import { ST, stanReady, stanMeta, stanPush, stanPull, stanDirty, stanHasContent, stanDev, stanOpen } from './stan.js';
 import { voiceSupported, voiceStart, voiceStop, classify as voiceClassify } from './voice.js';
 import { replay, RP, rpOpen, rpClose, rpSet, rpStart, posAt, trackTo, restoreTracks, saveTracks } from './replay.js';
-import { worktime, teamWork, tiredTeams, wtCfg, setWtCfg, WT_DEF, hm as wtHm } from './worktime.js';
-import { chat, messages as chatMsgs, unread as chatUnread, markSeen as chatSeen, sendChat, convOf as chatConvOf, pendingOut as chatPending, clearChat, chatPhotoKey } from './chat.js';
+import { worktime, teamWork, tiredTeams, wtCfg, setWtCfg, WT_DEF, hm as wtHm, wtReload } from './worktime.js';
+import { chat, messages as chatMsgs, unread as chatUnread, markSeen as chatSeen, sendChat, convOf as chatConvOf, pendingOut as chatPending, clearChat, chatPhotoKey, chatReload } from './chat.js';
 import { screens, SCR, initScreens, addLink, removeLink, screenUrl, pairScreen, endScreens, OUR_LINK } from './screens.js';
 import { osm, OS, OSM_CATS, OSM_PRESETS, presetFor, catOf, setOsmCats, setOsmOn, clearOsm, loadOsm, localJson, osmPoints, osmTitle, TAG_PL, osmUrl, osmEditUrl } from './osm.js';
 import { notify, N as NT, notifCfg, setNotifCfg, initNotify, askNotify, push as pushNote, keepScreen, refreshKeep } from './notify.js';
@@ -2137,8 +2137,9 @@ function stanChip() {
   if (ZM.conflict) return '<button class="chip warn" data-stan="conflict" title="Na koncie i na tym urządzeniu są różne dane akcji. Kliknij i wybierz, które zostają.">Konto: wybierz dane</button>';
   if (zmMode()) {
     const n = ZM.devs.length, gone = !ZM.lead && !ZM.devs.some((d) => d.dev === ZM.leadDev), q = txqLen();
-    const live = ZM.err ? 'Konto: brak połączenia' : 'Na żywo';
-    const tip = `Akcja jest wspólna dla wszystkich urządzeń Twojego konta — zmiany widać na każdym od razu.${n > 1 ? ' Teraz: ' + ZM.devs.map((d) => d.label + (d.radio ? ' (radio)' : '')).join(', ') + '.' : ''}`;
+    const solo = ZM.baza && Date.now() + 0 - (ZM.mirrorOk || 0) > 30000;   // serwer bazy bez łączności z chmurą
+    const live = ZM.err ? 'Konto: brak połączenia' : solo ? 'Na żywo · tylko w wozie' : 'Na żywo';
+    const tip = `${solo ? 'Serwer bazy nie ma teraz łączności z chmurą' + (ZM.mirrorErr ? ' (' + ZM.mirrorErr + ')' : '') + ' — urządzenia w sieci wozu synchronizują się ze sobą; z urządzeniami przez internet wyrównają się po powrocie łącza. ' : ''}Akcja jest wspólna dla wszystkich urządzeń Twojego konta — zmiany widać na każdym od razu.${n > 1 ? ' Teraz: ' + ZM.devs.map((d) => d.label + (d.radio ? ' (radio)' : '')).join(', ') + '.' : ''}`;
     if (ZM.lead) return `<span class="chip ${ZM.err ? 'warn' : 'ok'}" title="${esc(tip)} To urządzenie nadaje ramki."><span class="d"></span>${live}${n > 1 ? ` · ${n} urządz. · nadajesz` : ''}</span>`;
     return `<button class="chip ${ZM.err || gone ? 'warn' : 'ok'}" data-stan="take" title="${esc(tip)} Ramki w eter wysyła jedno urządzenie; polecenia stąd idą przez nie. Kliknij, żeby nadawać stąd."><span class="d"></span>${live} · nadaje: ${esc(ZM.leadLabel || 'inne urządzenie')}${gone ? ' (nie odpowiada)' : ''}${q ? ` · czeka: ${q}` : ''} · <b>Przejmij</b></button>`;
   }
@@ -2230,6 +2231,7 @@ zmSetup({
       return;
     }
     if (touched.size) {
+      for (const k of touched) { if (k.startsWith('chat:')) chatReload(); if (k.startsWith('wt:')) wtReload(); }
       reloadState();
       if (touched.has('wywiad')) { const w = store.get('wywiad', { profile: 'demencja' }); for (const k of Object.keys(wyw)) delete wyw[k]; Object.assign(wyw, w); }
       zmRefresh();
@@ -2280,7 +2282,7 @@ async function zmTick() {
   if (!r) { stanHdr(); return; }
   if (r.conflict) { zmConflictSheet(); stanHdr(); return; }
   if (r.sent) zmPoke();
-  zmLive(netUrl(), () => { zmPoked = true; setTimeout(zmTick, 120); }).catch(() => {});
+  zmLive(netUrl(), () => { zmPoked = true; setTimeout(zmTick, 120); setTimeout(() => { zmPoked = true; zmTick(); }, 2600); }).catch(() => {});   // drugi raz: zmiana idąca przez serwer bazy dociera do chmury z opóźnieniem lustra
   /* radio podłączone tutaj, a urządzenie nadające go nie ma — nadawanie przechodzi do radia */
   if (zmMode() && !ZM.lead && S.connected && !(ZM.devs.find((d) => d.dev === ZM.leadDev) || {}).radio) { try { await zmTake(); } catch { /* przy następnej próbie */ } }
   if (zmMode() && ZM.lead) txqDrain();

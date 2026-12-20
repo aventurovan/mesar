@@ -337,6 +337,48 @@ export class Accounts {
       const count = [...this.sql.exec("SELECT COUNT(*) AS c FROM urec WHERE uid = ? AND body != ''", uid)][0].c;
       return json({ ok: true, now, seq, epoch: lead.epoch, stale, key, count, applied: n, lead: { dev: lead.dev, label: lead.label, at: lead.at }, devs, recs });
     }
+    /* 20.12.2026, etap 3 — lustro rekordów dla serwera bazy (nagłówek x-baza-token, jak /sync): baza trzyma własną kopię rekordów, żeby
+       urządzenia w wozie pracowały bez internetu; po powrocie sieci obie strony wymieniają rekordy z oryginalnym czasem i urządzeniem.
+       POST /rec/mirror { users: [{ uid, epoch, lead, since, recs: [{ rk, t, dev, body }], devs }] } → { now, users: [{ uid, key, epoch, lead, seq, recs, devs, wipe }] } */
+    if (p === '/rec/mirror' && req.method === 'POST') {
+      const need = this.env.BAZA_SYNC_TOKEN || '', got = req.headers.get('x-baza-token') || '';
+      if (!need || need.length < 32 || !eq(got, need)) return json({ error: 'forbidden' }, 403);
+      const now = Date.now(), out = [];
+      for (const U of (Array.isArray(body.users) ? body.users : []).slice(0, 40)) {
+        const uid = +U.uid, u = uid && this.user('id = ?', uid);
+        if (!u || u.role === 'ratownik' || u.kind === 'device') continue;
+        let key = ([...this.sql.exec('SELECT k FROM ukey WHERE uid = ?', uid)][0] || {}).k;
+        if (!key) { key = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))); this.sql.exec('INSERT INTO ukey (uid, k) VALUES (?, ?)', uid, key); }
+        let lead = [...this.sql.exec('SELECT dev, label, at, epoch FROM ulead WHERE uid = ?', uid)][0] || null;
+        const bl = U.lead && typeof U.lead.dev === 'string' ? { dev: U.lead.dev.slice(0, 40), label: String(U.lead.label || '').slice(0, 60), at: +U.lead.at || 0 } : null, be = +U.epoch || 0, ce = lead ? lead.epoch : 0;
+        let since = Math.max(0, +U.since || 0), wipe = false, take = true;
+        if (be > ce && bl) { this.sql.exec('DELETE FROM urec WHERE uid = ?', uid); lead = { ...bl, epoch: be }; since = 0; }   // baza zastąpiła stan konta
+        else if (be < ce) { wipe = true; take = false; since = 0; }                                                        // chmura ma nowszą epokę — baza bierze wszystko od zera
+        else if (lead && bl && bl.at > lead.at) lead = { ...bl, epoch: ce };
+        if (lead) this.sql.exec('INSERT OR REPLACE INTO ulead (uid, dev, label, at, epoch) VALUES (?, ?, ?, ?, ?)', uid, lead.dev, lead.label, lead.at, lead.epoch);
+        let seq = [...this.sql.exec('SELECT COALESCE(MAX(seq), 0) AS m FROM urec WHERE uid = ?', uid)][0].m; const mine = new Set();
+        if (take) for (const o of (Array.isArray(U.recs) ? U.recs : []).slice(0, 3000)) {
+          const rk = typeof o.rk === 'string' ? o.rk : '', b = o.body == null ? '' : o.body, dev = String(o.dev || '').slice(0, 40);
+          if (!rk || rk.length > 240 || !dev || typeof b !== 'string' || b.length > 400000 || !/^[A-Za-z0-9+/=]*$/.test(b)) continue;
+          const t = Math.min(Math.max(0, Math.floor(+o.t || 0)), now + 2000);
+          const cur = [...this.sql.exec('SELECT t, dev FROM urec WHERE uid = ? AND rk = ?', uid, rk)][0];
+          if (cur && cur.t === t && cur.dev === dev) { mine.add(rk); continue; }   // baza ma już dokładnie ten rekord
+          if (cur && (cur.t > t || (cur.t === t && cur.dev >= dev))) continue;      // chmura ma nowszy — wróci do bazy w odpowiedzi
+          this.sql.exec('INSERT OR REPLACE INTO urec (uid, rk, t, dev, seq, body) VALUES (?, ?, ?, ?, ?, ?)', uid, rk, t, dev, ++seq, b); mine.add(rk);
+        }
+        if (take) for (const d of (Array.isArray(U.devs) ? U.devs : []).slice(0, 12)) {
+          const dev = String(d.dev || '').slice(0, 40), at = Math.min(+d.at || 0, now); if (!dev || at < now - 90000) continue;
+          const cur = [...this.sql.exec('SELECT at FROM udev WHERE uid = ? AND dev = ?', uid, dev)][0];
+          if (!cur || cur.at < at) this.sql.exec('INSERT OR REPLACE INTO udev (uid, dev, label, radio, at) VALUES (?, ?, ?, ?, ?)', uid, dev, String(d.label || '').slice(0, 60), d.radio ? 1 : 0, at);
+        }
+        const rows = [...this.sql.exec('SELECT rk, t, dev, seq, body FROM urec WHERE uid = ? AND seq > ? ORDER BY seq LIMIT 3000', uid, since)];
+        const last = rows.length ? rows[rows.length - 1].seq : Math.max(since, 0);
+        out.push({ uid, key, epoch: lead ? lead.epoch : 0, lead: lead ? { dev: lead.dev, label: lead.label, at: lead.at } : null, seq: rows.length === 3000 ? last : seq, wipe,
+          recs: rows.filter((r) => !mine.has(r.rk) && !(wipe && r.body === '')).map((r) => ({ rk: r.rk, t: r.t, dev: r.dev, body: r.body })),
+          devs: [...this.sql.exec('SELECT dev, label, radio, at FROM udev WHERE uid = ? AND at > ? ORDER BY at DESC LIMIT 12', uid, now - 90000)] });
+      }
+      return json({ ok: true, now, users: out });
+    }
     if (p === '/cmdkey' && req.method === 'GET') {
       const s = await this.session(req);
       if (!s) return json({ error: 'unauthorized' }, 401);

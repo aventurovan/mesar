@@ -15,6 +15,8 @@ const hkey = () => 'wt:' + (A.action ? A.action.id : 'x');
 let hist = null, hfor = null; // no → [{st, at}]
 const load = () => { if (hfor === hkey()) return; hfor = hkey(); hist = new Map(store.get(hkey(), [])); };
 const save = () => store.set(hkey(), [...hist]);
+/** po wpisaniu czasu pracy z innego urządzenia konta (zmiany.js) */
+export const wtReload = () => { hfor = null; };
 
 function observe() {
   if (!A.action) return; load();

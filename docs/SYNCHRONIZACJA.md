@@ -29,18 +29,63 @@ Dwa równocześnie nadające urządzenia dowódcy (oba z numerem 0) wysyłałyby
 potwierdzenia meldunków, podwójne ponowienia zadań, ten sam licznik ramek. Stan jest też zapisywany całymi kluczami (np. wszystkie sektory
 razem), więc dwie edycje naraz nadpisywałyby się. Etap 1 daje bezpieczne przesiadanie się i podgląd na żywo; równoczesną edycję — etap 2.
 
-## Etap 2 — równoczesna edycja (do zrobienia)
-1. Zmiany jako operacje na rekordach (sektor, zespół, zadanie, punkt, wpis dziennika, pole wywiadu) z czasem i urządzeniem; łączenie
-   „ostatni zapis rekordu wygrywa”, dziennik jako suma wpisów. Serwer: Durable Object konta z WebSocketem (jak pokój akcji).
-2. Wpisywanie zmian bez przeładowania strony: funkcje „odśwież z magazynu” dla `sar.js` (A.*), wywiadu i planu.
-3. Nadawanie: urządzenia bez radia wysyłają polecenia przez urządzenie prowadzące (jak dziś zastępca dowódcy, `deputyOp`); automaty
-   (alarmy, auto-zatwierdzanie, ponowienia, goście) działają tylko na prowadzącym. Prowadzenie = urządzenie z radiem; przejęcie automatyczne
-   po podłączeniu radia.
-4. Pozycje i ślady na urządzeniach bez radia: z pokoju akcji (internet) albo przekazywane przez prowadzącego.
+## Etap 2 — zrobiony 20.12.2026: równoczesna edycja z kilku urządzeń konta
+Pliki: `app/www/js/zmiany.js` (rekordy, cień, łączenie), sekcja „etap 2” w `app.js`, `sar.js` (`reloadState`, `setTxRelay`, `txRelayed`, `auto`),
+serwer `POST /auth/rec` w `server/src/auth.js` (tabele `urec`, `udev`, `ulead`). Test: `app/tests/zmiany_e2e.py`.
 
-## Etap 3 — serwer bazy bez internetu (do zrobienia)
-Kopia stanu konta na serwerze bazy (`/auth/state` lokalnie, w kopii kont), praca w sieci wozu bez internetu, wyrównanie z chmurą po
-powrocie sieci (wersje + operacje z etapu 2).
+- **Rekordy.** Stan dowódcy (te same klucze `mesar.*` co w etapie 1) jest dzielony na rekordy: mapy (`sectors`, `teams`, `tasks`, `points`,
+  `approved`, `txq`, `wt:<akcja>`) → rekord na pozycję; `log` → rekord na wpis; `chat:<akcja>` → rekord na wiadomość; obiekty (`wywiad`, `rules`,
+  `roster`, `clueMeta`, `celePts`…) → rekord na pole; reszta → rekord na klucz. Ustawienia widoku (zakładka, warstwy, układ pulpitu, styl mapy,
+  liczniki ramek — lista `LOCAL` w `zmiany.js`) zostają na urządzeniu.
+- **Cień.** Urządzenie trzyma w `mesar.stanSh` skróty rekordów uzgodnionych z serwerem (`r`), kursor (`since`), epokę i czasy zmian lokalnych
+  (`p` — zapamiętywane także bez sieci). Wysyła tylko rekordy, które różnią się od cienia.
+- **Łączenie.** Ostatni zapis rekordu wygrywa (czas z urządzenia skorygowany do zegara serwera; serwer przycina czas do „teraz + 2 s”). Dwie osoby
+  zmieniające różne sektory / zespoły / pola wywiadu nie nadpisują się; ten sam rekord — zostaje późniejsza zmiana. Zmiana zrobiona bez sieci
+  wchodzi po powrocie sieci ze swoim czasem, więc nie cofa nowszych zmian innych urządzeń.
+- **Na żywo.** Po zapisie urządzenie „szturcha” pozostałe przez pokój WebSocket (`/ws?room=SHA-256('mesar-konto-rec:' + klucz konta)`, treść
+  bez danych); te od razu pobierają rekordy. Bez WebSocketu — odpytywanie co 5 s (z WebSocketem kontrolnie co 20 s). Zmiany wchodzą do pamięci
+  bez przeładowania strony (`reloadState`, odświeżenie wywiadu, czatu, czasu pracy); ekran przerysowuje się, gdy nikt akurat nie pisze w polu.
+  Start albo koniec akcji na innym urządzeniu i zmiana kanału = przeładowanie aplikacji (czysty start).
+- **Dziennik.** Każde urządzenie, które słyszy ramki, zapisuje własne wpisy; przy łączeniu ten sam wpis (ten sam nadawca, rodzaj, kod, treść
+  w odstępie do 2 min) zostaje raz — wcześniejszy.
+- **Nadawanie.** Ramki w eter wysyła jedno urządzenie („nadaje”, `ulead` na serwerze). Pozostałe wykonują polecenia dowódcy lokalnie (stan
+  od razu widać), a ramkę odkładają do kolejki `txq` (rekord stanu); urządzenie nadające wysyła ją raz (`txRelayed`: zadanie dostaje numer
+  ramki i ponowienia, apel — licznik odpowiedzi). Typy przekazywane: SEKTOR, STATUS SEKTORA, ZADANIE, ZESPÓŁ, PUNKT, ZATWIERDZENIE, APEL,
+  UPRAWNIENIA, PING, NAZWA, KONIEC SOS, DRON. Polecenie starsze niż 10 min nie jest nadawane (wpis w dzienniku).
+  Automaty (potwierdzenia meldunków, auto-zatwierdzanie, puls, ogłoszenia, ponowienia zadań, automatyczny apel, polecenia zastępców) działają
+  tylko na nadającym — w `sar.js` oznaczone `auto(...)` i `follower()`.
+  Start akcji z urządzenia, które nie nadaje = to urządzenie przejmuje nadawanie. Koniec akcji — tylko z nadającego.
+  Przejęcie: przycisk „Przejmij” w nagłówku; samo, gdy do urządzenia podłączono radio, a nadające go nie ma. Przy przejęciu licznik ramek +1000.
+- **Nagłówek.** „Na żywo · N urządz. · nadajesz” albo „Na żywo · nadaje: … · Przejmij” (+ „czeka: n” dla poleceń w kolejce, „nie odpowiada”,
+  gdy nadające milczy ponad 90 s); „Konto: brak połączenia” bez sieci (edycja działa dalej, zmiany wejdą po powrocie).
+- **Pierwsze spotkanie urządzenia z kontem.** Puste urządzenie wczytuje konto samo. Urządzenie z innymi danymi akcji niż na koncie pyta:
+  „Wczytaj z konta” albo „Zostaw to, co tutaj” (to drugie zastępuje stan konta — nowa epoka, pozostałe urządzenia wczytują od zera).
+- **Migawka z etapu 1** (`/auth/state`) zostaje jako kopia zapasowa i nośnik śladów: zapisuje ją tylko urządzenie nadające, co minutę.
+- **Szyfrowanie.** Treść każdego rekordu szyfruje przeglądarka kluczem konta (AES-GCM). Serwer widzi nazwy rekordów (np. `sectors␁3`,
+  `wywiad␁opis`, znaczniki czasu wpisów dziennika) i szyfrogram; klucz konta leży na serwerze (decyzja „samo konto dowódcy”).
+
+### Ograniczenia etapu 2
+- Pozycje ratowników, alarmy i lista oczekujących na zatwierdzenie nie są rekordami — urządzenie widzi je, gdy samo słyszy ramki (radio albo
+  internetowy pokój akcji). Urządzenie bez radia i bez internetu do pokoju akcji widzi plan, zespoły, dziennik, ale nie ruch na mapie.
+- Archiwum zakończonych akcji (IndexedDB) i warstwy użytkownika zostają na urządzeniu, na którym powstały.
+- Dwie osoby piszące jednocześnie w TYM SAMYM polu wywiadu: zostaje późniejszy zapis całego pola.
+- Stara wersja aplikacji na którymś urządzeniu (nieodświeżona) działa po staremu (migawka) i nie widzi zmian na żywo.
+
+## Etap 3 — zrobiony 20.12.2026: serwer bazy bez internetu
+Pliki: `serwer-bazy/auth/rekordy.py` (kopia rekordów w SQLite `/opt/mesar/data/auth/rekordy.db`, ten sam algorytm co w chmurze),
+`serwer-bazy/auth/auth.py` (`POST /auth/rec` obsługiwany lokalnie), chmura `POST /auth/rec/mirror` (nagłówek `x-baza-token`, ten sam token co
+kopia kont). Test: `app/tests/lustro_bazy_test.py`.
+
+- Urządzenia otwarte pod `local.mesar.pl` synchronizują się ZAWSZE przez serwer bazy (własna numeracja zmian), także bez internetu.
+- Wątek „lustro” w `mesar-auth` wymienia rekordy z chmurą: co 2 s, gdy ktoś w wozie pracuje (i od razu po zmianie), inaczej co 15 s.
+  Rekordy idą z oryginalnym czasem i urządzeniem, więc wynik łączenia jest ten sam po obu stronach; tak samo „kto nadaje” i lista urządzeń.
+- Klucz konta baza dostaje z chmury przy pierwszym lustrze (leży w `rekordy.db`). Zanim to nastąpi, `/auth/rec` w bazie odpowiada 503.
+- Zastąpienie stanu („Zostaw to, co tutaj”) to nowa epoka: strona z wyższą epoką wygrywa, druga czyści swoje rekordy i bierze całość.
+- Aplikacja pokazuje „Na żywo · tylko w wozie”, gdy baza od ponad 30 s nie wymieniła się z chmurą.
+- Przy okazji poprawka: `auth.py` obcinał treść żądań do 64 kB, więc zapis większej migawki (`/auth/state`) z `local.mesar.pl` kończył się
+  błędem — limit dla `/auth/rec` i `/auth/state` to teraz 4 MB.
+- Migawka `/auth/state` i ślady nadal idą tylko przez chmurę (bez internetu nowe urządzenie w wozie dostanie plan i dziennik, bez śladów).
 
 ## Etap 4 — kilku dowódców
-Podgląd i przejmowanie prowadzenia między różnymi kontami (dowódca, zastępca) — po etapie 2.
+Wspólna akcja między różnymi kontami (dowódca, zastępca, drugi dowódca): do zrobienia. Wymaga klucza akcji dzielonego między kontami
+i uprawnień na serwerze; dziś każde konto ma własny stan.
