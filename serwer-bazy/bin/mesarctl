@@ -563,11 +563,17 @@ def radio_czytaj(u):
                            ('stat_rdzen', 'stats-core'), ('stat_radio', 'stats-radio'), ('stat_pakiety', 'stats-packets')):
                 v = rpt_pytaj(fd, cmd)
                 if v is not None and not v.lower().startswith(('unknown', 'err')):
-                    r[k] = v[:600]
+                    r[k] = (v[1:].strip() if cmd.startswith('get ') and v.startswith('>') else v)[:600]   # odpowiedź na „get” zaczyna się od „>”
             if r.get('radio'):                                # „869.618,62.5,6,5” → częstotliwość MHz, pasmo kHz, SF, CR
                 p = r['radio'].replace(' ', '').split(',')
                 if len(p) >= 4:
+                    try:
+                        p[0] = f'{float(p[0]):.3f}'
+                    except ValueError:
+                        pass
                     r.update(freq=p[0], bw=p[1], sf=p[2], cr=p[3])
+            if r.get('moc') and r['moc'].lstrip('-').isdigit():
+                r['moc'] += ' dBm'
             return r
 
         def ramka(payload, sekundy=1.5):
