@@ -680,6 +680,8 @@ void SarCore::loop() {
   // discover: po 5 min bez pakietów od dowódcy pytamy o przekaźniki, co 5 min, aż łączność wróci
   if (_disc_tag && now - _disc_ms > 60000UL) _disc_tag = 0;
   if (_id >= 1 && now - _car_ms > 300000UL && (!_disc_ms || now - _disc_ms > 300000UL)) discover();
+  // 0.15.3: po włączeniu radio samo zgłasza się bazie (PONG z numerem 0xFFFF = „jestem włączony”) — baza widzi je bez akcji i bez telefonu
+  if (!_boot_hi && now > 20000UL && _id >= 1 && _id <= SAR_MAX_ID) { _boot_hi = true; if (!_pong_at) { _pong_nonce = 0xFFFF; _pong_snr = 0; _pong_at = now + (unsigned long)(_id % 20) * 500UL + random(0, 2000) + 1; } }
   // odpowiedź na PING (0.8.0): numer pingu, SNR pingu u nas, bateria
   if (_pong_at && (long)(now - _pong_at) >= 0) {
     _pong_at = 0;

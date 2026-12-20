@@ -5758,8 +5758,10 @@ function pingCell(m) {
 /* ping radiów LoRa bez akcji (Łączność): kto w zasięgu odpowiada */
 function pingRadiaBox() {
   const n = Date.now(), run = PINGR.until > n, rs = [...PINGR.res.entries()].sort((a, b) => a[0] - b[0]);
-  if (!PINGR.nonce) return '';
-  return `<div class="t13" style="margin:6px 0"><b>Ping radiów${run ? ' — czekam na odpowiedzi (' + Math.ceil((PINGR.until - n) / 1000) + ' s)' : ' ' + hhmm(PINGR.at)}:</b> ${PINGR.err ? `<span class="bad">${esc(PINGR.err)}</span>` : rs.length ? rs.map(([id, r]) => `<span style="white-space:nowrap;margin-right:14px"><b>${id}</b> ${esc(label(id))} · <span class="${snrClass(r.snrDown)}">↓ ${fmtDb(r.snrDown)} dB</span> <span class="${snrClass(r.snrUp)}">↑ ${fmtDb(r.snrUp)} dB</span>${r.hops ? ' · ' + r.hops + ' skok.' : ' · bezpośr.'}${r.bat != null ? ' · ' + batTxt(r.bat) : ''}</span>`).join('') : run ? '<span class="muted">jeszcze nikt</span>' : '<span class="warn">żadne radio nie odpowiedziało</span>'}</div>`;
+  const on = [...PINGR.on.entries()].sort((a, b) => b[1].at - a[1].at);
+  const onTxt = on.length ? `<div class="t13" style="margin:6px 0"><b>Zgłosiły się po włączeniu:</b> ${on.map(([id, r]) => `<span style="white-space:nowrap;margin-right:14px"><b>${id}</b> ${esc(label(id))} · ${hhmm(r.at)} · <span class="${snrClass(r.snrDown)}">↓ ${fmtDb(r.snrDown)} dB</span>${r.hops ? ' · ' + r.hops + ' skok.' : ' · bezpośr.'}${r.bat != null ? ' · ' + batTxt(r.bat) : ''}</span>`).join('')}</div>` : '';
+  if (!PINGR.nonce) return onTxt;
+  return `${onTxt}<div class="t13" style="margin:6px 0"><b>Ping radiów${run ? ' — czekam na odpowiedzi (' + Math.ceil((PINGR.until - n) / 1000) + ' s)' : ' ' + hhmm(PINGR.at)}:</b> ${PINGR.err ? `<span class="bad">${esc(PINGR.err)}</span>` : rs.length ? rs.map(([id, r]) => `<span style="white-space:nowrap;margin-right:14px"><b>${id}</b> ${esc(label(id))} · <span class="${snrClass(r.snrDown)}">↓ ${fmtDb(r.snrDown)} dB</span> <span class="${snrClass(r.snrUp)}">↑ ${fmtDb(r.snrUp)} dB</span>${r.hops ? ' · ' + r.hops + ' skok.' : ' · bezpośr.'}${r.bat != null ? ' · ' + batTxt(r.bat) : ''}</span>`).join('') : run ? '<span class="muted">jeszcze nikt</span>' : '<span class="warn">żadne radio nie odpowiedziało</span>'}</div>`;
 }
 const pingRadiaBtn = () => `<button class="btn small acc" id="pingRadia" ${S.connected && !(PINGR.until > Date.now()) ? '' : 'disabled'} title="Odpowiada samo radio — bez akcji i bez potwierdzania przez ratownika">Ping radiów LoRa</button>`;
 function scrLacznosc() {
