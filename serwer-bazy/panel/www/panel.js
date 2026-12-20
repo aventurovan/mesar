@@ -174,9 +174,24 @@ async function showLog(u) {
   try { const j = await api('logi?u=' + encodeURIComponent(u) + '&n=400'); box.textContent = j.tekst || '(pusto)'; box.scrollTop = box.scrollHeight; } catch (e) { box.textContent = e.message; }
 }
 
+/* Odświeżanie stanu. W czasie wdrożenia usługi serwera i tunel restartują się na kilkanaście sekund (HTTP 502 / 530) — to nie jest błąd,
+   więc komunikat pojawia się dopiero po trzech nieudanych próbach z rzędu. Po wdrożeniu nowej wersji panel sam się przeładowuje. */
+let loadFail = 0, sha0 = null;
 async function load() {
-  try { S = await api('stan'); if (!document.querySelector('#view .busy')) render(); }
-  catch (e) { toast('Brak danych z serwera: ' + e.message, 1); }
+  try {
+    S = await api('stan');
+    if (loadFail >= 3) toast('Serwer znów odpowiada');
+    loadFail = 0;
+    const sha = (S.wersja || {}).sha || '';
+    if (sha0 && sha && sha !== sha0 && !document.querySelector('#view .busy')) { location.reload(); return; }   // nowa wersja panelu po wdrożeniu
+    sha0 = sha0 || sha;
+    if (!document.querySelector('#view .busy')) render();
+  } catch (e) {
+    loadFail++;
+    const chwilowe = /HTTP (502|503|504|52\d|530)|Failed to fetch|NetworkError|Load failed/i.test(e.message);
+    if (!chwilowe && loadFail === 1) toast('Brak danych z serwera: ' + e.message, 1);
+    else if (loadFail === 3 || (loadFail > 3 && loadFail % 12 === 0)) toast(chwilowe ? 'Serwer chwilowo nie odpowiada (aktualizacja albo restart usług) — ponawiam' : 'Brak danych z serwera: ' + e.message, 1);
+  }
 }
 
 document.addEventListener('click', async (ev) => {
