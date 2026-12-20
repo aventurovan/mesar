@@ -20,6 +20,12 @@ assert call('/auth/arch').get('http') == 401
 INIT = ("if(!sessionStorage.getItem('x')){sessionStorage.setItem('x','1');localStorage.clear();" +
     f"localStorage.setItem('mesar.authApi', JSON.stringify('{API}/auth')); localStorage.setItem('mesar.authToken', JSON.stringify('{TK}')); localStorage.setItem('mesar.netOn', 'false');" +
     f"localStorage.setItem('mesar.account', JSON.stringify({json.dumps(user)})); localStorage.setItem('mesar.roleChosen','true'); localStorage.setItem('mesar.myId','0'); localStorage.setItem('mesar.dtab','\"akcje\"');" + "}")
+def wf(pg, expr, arg=None, timeout=20000):   # wait_for_function nie czeka na obietnice — funkcje async sprawdzamy przez evaluate
+    import time; t0 = time.time()
+    while True:
+        if pg.evaluate(expr, arg) if arg is not None else pg.evaluate(expr): return
+        if (time.time() - t0) * 1000 > timeout: raise TimeoutError('wf: ' + expr[:120])
+        pg.wait_for_timeout(300)
 TRACK = [[49.77 + i * 0.0001, 18.97 + i * 0.00012] for i in range(400)]
 MK = """async ([key, name, ended, demo, track]) => { const a = await import('./js/archive.js'); const t0 = Date.now() - 3 * 3600e3;
   await a.putArchive({ key, demo, drill: demo, action: { id: 7, name, startedAt: t0, baseLat: 49.77, baseLon: 18.97 }, name, startedAt: t0, endedAt: ended ? t0 + 7200e3 : null, savedAt: t0 + 7200e3, lkp: { lat: 49.77, lon: 18.97 },
@@ -48,7 +54,7 @@ with sync_playwright() as p:
         if call('/auth/arch', tok=TK)['items'][0]['del'] == 1: break
         B_.wait_for_timeout(500)
     assert call('/auth/arch', tok=TK)['items'][0]['del'] == 1 and call('/auth/arch/item?k=a7-1', tok=TK).get('http') == 404
-    A_.wait_for_function("async () => { const s = await import('./js/archsync.js'); return !s.AS.busy; }"); A_.evaluate(SYNC); assert A_.evaluate(KEYS) == ['a8-2', 'demo'], A_.evaluate(KEYS)
+    wf(A_, "async () => { const s = await import('./js/archsync.js'); return !s.AS.busy; }"); A_.evaluate(SYNC); assert A_.evaluate(KEYS) == ['a8-2', 'demo'], A_.evaluate(KEYS)
     A_.evaluate(SYNC); assert [x['k'] for x in call('/auth/arch', tok=TK)['items']] == ['a7-1']
     assert not errs, errs
     print('ARCHIWUM KONTA OK', len(raw)); b.close()

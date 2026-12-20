@@ -357,6 +357,10 @@ class H(BaseHTTPRequestHandler):
             return self.send(401, {'error': 'unauthorized'})
         if us.get('role') == 'ratownik' or us.get('kind') == 'device' or not isinstance(us.get('id'), int):
             return self.send(403, {'error': 'forbidden'})
+        if x['typ'] == 'chmura':      # jest internet → prosto do chmury (baza to zapas na czas bez łącza; lustro dociąga rekordy w tle)
+            st, j = chmura('POST', '/auth/rec', self.token(), b, timeout=4)
+            if st is not None and st < 500:
+                return self.send(st, j)
         try:
             st, j = rekordy.rec(REKORDY, us['id'], b)
         except Exception:

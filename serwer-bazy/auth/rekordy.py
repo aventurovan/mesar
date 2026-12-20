@@ -70,8 +70,10 @@ def rec(path, uid, body):
                 d.execute('DELETE FROM urec WHERE uid = ?', (uid,))
                 d.execute('INSERT OR REPLACE INTO umir (uid, since, pushed) VALUES (?, 0, 0)', (uid,))
                 lead = {'dev': dev, 'label': label, 'at': now, 'epoch': lead['epoch'] + 1}
-            elif body.get('take') and lead['dev'] != dev:
-                lead = {'dev': dev, 'label': label, 'at': now, 'epoch': lead['epoch']}
+            elif lead['dev'] != dev:      # urządzenie z automatami: milczy ponad 25 s albo nie ma radia, a pytające ma → zmiana
+                ld = _jeden(d, 'SELECT radio, at FROM udev WHERE uid = ? AND dev = ?', uid, lead['dev'])
+                if body.get('take') or not ld or ld[1] < now - 25000 or (body.get('radio') and not ld[0]):
+                    lead = {'dev': dev, 'label': label, 'at': now, 'epoch': lead['epoch']}
             if lead['dev'] == dev:
                 lead['label'] = label
             d.execute('INSERT OR REPLACE INTO ulead (uid, dev, label, at, epoch) VALUES (?, ?, ?, ?, ?)', (uid, lead['dev'], lead['label'], lead['at'], lead['epoch']))
@@ -101,11 +103,11 @@ def rec(path, uid, body):
             if n:
                 d.execute("DELETE FROM urec WHERE uid = ? AND body = '' AND t < ?", (uid, now - 7 * 24 * 3600000))
             try:
-                since = 0 if stale else max(0, int(body.get('since') or 0))
+                since = 0 if stale else max(0, int((body.get('sinceB') if 'sinceB' in body else body.get('since')) or 0))   # sinceB: kursor tej bazy (since = kursor chmury)
             except Exception:
                 since = 0
             rows = d.execute('SELECT rk, t, dev, seq, body FROM urec WHERE uid = ? AND seq > ? ORDER BY seq LIMIT 3000', (uid, since)).fetchall()
-            recs = [{'rk': r[0], 't': r[1], 'dev': r[2], 'seq': r[3], 'body': None if r[4] == '' else r[4]} for r in rows if (r[4] != '' if not since else r[2] != dev)]
+            recs = [{'rk': r[0], 't': r[1], 'dev': r[2], 'seq': r[3], 'body': None if r[4] == '' else r[4]} for r in rows if (r[2] != dev if since else (r[4] != '' if stale else True))]
             devs = [{'dev': r[0], 'label': r[1], 'radio': r[2], 'at': r[3]} for r in d.execute('SELECT dev, label, radio, at FROM udev WHERE uid = ? AND at > ? ORDER BY at DESC LIMIT 12', (uid, now - 90000))]
             count = _jeden(d, "SELECT COUNT(*) FROM urec WHERE uid = ? AND body != ''", uid)[0]
             d.execute('COMMIT')
@@ -119,7 +121,7 @@ def rec(path, uid, body):
             d.close()
     if n or body.get('take') or body.get('reset'):
         BUDZIK.set()
-    return 200, {'ok': True, 'now': now, 'seq': seq, 'epoch': lead['epoch'], 'stale': stale, 'key': k[0], 'count': count, 'applied': n, 'baza': True,
+    return 200, {'ok': True, 'now': now, 'seq': seq, 'epoch': lead['epoch'], 'stale': stale, 'key': k[0], 'count': count, 'applied': n, 'baza': True, 'src': 'baza',
                  'mirror': {'ok': STAN['ok'], 'blad': STAN['blad']}, 'lead': {'dev': lead['dev'], 'label': lead['label'], 'at': lead['at']}, 'devs': devs, 'recs': recs}
 
 

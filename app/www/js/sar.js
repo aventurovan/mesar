@@ -69,7 +69,15 @@ export const setTxGate = (f) => { txGate = f; };
 let txRelay = null, autoDepth = 0;
 export const setTxRelay = (f) => { txRelay = f; };
 const auto = (fn) => (...a) => { autoDepth++; try { return fn(...a); } finally { autoDepth--; } };
-const follower = () => !!(txGate && txGate());
+/* 20.12.2026 (poprawka): każde urządzenie konta wysyła polecenia dowódcy SAMO, swoim łączem (radio albo internet). Tylko automaty działają
+ * na jednym, wybieranym przez serwer bez udziału dowódcy (autoOnly = „automaty robi inne urządzenie”). Kolejka txq zostaje jako zapas dla
+ * urządzenia, które nie ma żadnego łącza. */
+let autoOnly = null;
+export const setAutoGate = (f) => { autoOnly = f; };
+const follower = () => !!(txGate && txGate()) || !!(autoOnly && autoOnly());
+/* numery ramek: każde urządzenie konta ma własną „ścieżkę” (reszta z dzielenia przez 8), żeby dwa urządzenia dowódcy nie użyły tego samego numeru */
+let seqSlot = null;
+export const setSeqSlot = (n) => { seqSlot = n == null ? null : n & 7; };
 const RELAY = new Set([T.SECTOR, T.SECTOR_STATUS, T.TASK, T.TEAM, T.POINT, T.APPROVE, T.APEL, T.GRANT, T.PING, T.NAME, T.SOS_END, T.DRONE]);
 export const bumpSeq = (n = 1000) => { seq = (seq + n) & 0xffff; store.set('seq', seq); };
 const gated = (t) => t && new Proxy(t, { get(o, k) { const v = o[k]; if (typeof v === 'function' && /^send/.test(String(k))) return (...a) => { const why = txGate && txGate(); return why ? Promise.reject(new Error(why)) : v.apply(o, a); }; return v; } });
@@ -90,16 +98,17 @@ export async function flushQueue() {
 }
 setInterval(auto(() => { if (transport) flushQueue(); }), 15000);
 let seq = store.get('seq', Math.floor(Math.random() * 60000));
-const nextSeq = () => { seq = (seq + 1) & 0xffff; store.set('seq', seq); return seq; };
+const nextSeq = () => { seq = seqSlot == null ? (seq + 1) & 0xffff : ((((seq >> 3) + 1) << 3) | seqSlot) & 0xffff; store.set('seq', seq); return seq; };
 let sigWarned = false;
 /* zgodność ze starymi radiami (firmware < 0.15.0): obok podpisanej AKCJI także kopia bez podpisu; wyłączyć po wgraniu 0.15.0 wszędzie */
 export const sigCompat = () => store.get('sigCompat', true);
 export const setSigCompat = (v) => { store.set('sigCompat', !!v); sar.emit('change'); };
 async function tx(frame) {
-  { const why = txGate && txGate(); if (why) {   // to urządzenie nie nadaje: polecenie idzie do nadającego, automaty milczą
-    if (txRelay && !autoDepth && me.isCmd && RELAY.has(frame.type)) { txRelay(JSON.parse(JSON.stringify(frame))); return { id: me.id, seq: 0, ...frame, relayed: true }; }
-    throw new Error(why);
-  } }
+  { const why = txGate && txGate(); if (why) throw new Error(why); }   // etap 1 (podgląd): bez nadawania
+  if (autoOnly && autoOnly()) {
+    if (autoDepth) throw new Error('automaty działają na innym urządzeniu konta');
+    if (!transport && txRelay && me.isCmd && RELAY.has(frame.type)) { txRelay(JSON.parse(JSON.stringify(frame))); return { id: me.id, seq: 0, ...frame, relayed: true }; }   // bez żadnego łącza: przez inne urządzenie konta
+  }
   if (!transport && !QUEUE_TYPES.has(frame.type)) throw new Error('Brak połączenia z radiem');
   const f = { id: me.id, seq: nextSeq(), ...frame };
   let text = toText(f, base()), compat = null;
@@ -393,7 +402,6 @@ export function joinOffered() {
   setTimeout(() => maybeSendPos(true), 3000);
 }
 export async function endAction() {
-  if (me.isCmd) { const why = txGate && txGate(); if (why) throw new Error('Akcję kończy urządzenie, które nadaje. ' + why); }
   if (A.preset) { A.preset = 0; store.set('preset', 0); }   // koniec akcji: radia same wracają na SF6
   if (me.isCmd) await announce(true).catch(() => {});
   if (!me.isCmd && A.action) {
@@ -1052,6 +1060,8 @@ export function reloadState() {
   map(A.sectors, 'sectors'); map(A.tasks, 'tasks'); map(A.teams, 'teams'); map(A.points, 'points'); map(A.approved, 'approved');
   A.clueMeta = store.get('clueMeta', {});
   for (const id of A.approved.keys()) A.pending.delete(id);
+  /* zadanie wysłane z innego urządzenia konta: ponowienia przy braku potwierdzenia robi urządzenie z automatami */
+  if (me.isCmd && A.action && !follower()) for (const t of A.tasks.values()) if (t.sentAt && now() - t.sentAt < 4 * 60e3 && !(t.acks || []).length && !t.debrief && !taskTimers.has(t.no)) taskRetry(t.no, 0);
   sar.emit('change');
 }
 /** urządzenie nadające: wysyła polecenie odłożone przez inne urządzenie konta */

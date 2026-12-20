@@ -32,7 +32,9 @@ const hash = (s) => fnv(s, 0x811c9dc5) + fnv(s, 0x9747b28c) + s.length.toString(
 const parse = (v) => { try { return JSON.parse(v); } catch { return undefined; } };
 
 export const ZM = { on: false, lead: true, leadDev: '', leadLabel: '', devs: [], err: '', busy: false, okAt: 0, conflict: false, count: 0, sent: 0, got: 0 };
-let SH = store.get('stanSh', null) || { since: 0, epoch: 0, t: 0, r: {} };   // cień: r[rk] = [t, skrót] (skrót '' = usunięty)
+let SH = store.get('stanSh', null) || { cur: {}, src: '', epoch: 0, t: 0, r: {} };
+if (SH.since && !SH.cur) { SH.cur = { chmura: SH.since }; SH.src = 'chmura'; delete SH.since; }   // cień z pierwszej wersji (jeden kursor)
+if (!SH.cur) SH.cur = {};   // cień: r[rk] = [t, skrót] (skrót '' = usunięty)
 let key = null, keyRaw = '', offset = 0, hooks = { applied: () => {}, radio: () => false, status: () => {}, seedOk: () => true, hasContent: () => true };
 const saveSh = () => store.set('stanSh', SH);
 export const zmReady = () => apiReady() && canCommand() && navigator.onLine !== false;
@@ -110,64 +112,79 @@ function differs(local, remote) {
 }
 function meta(r) {
   const was = ZM.on ? ZM.lead : null;
-  ZM.on = true; ZM.err = ''; ZM.okAt = Date.now(); ZM.leadDev = r.lead.dev; ZM.leadLabel = r.lead.label; ZM.lead = r.lead.dev === stanDev(); ZM.devs = r.devs || []; ZM.count = r.count || 0;
+  ZM.on = true; ZM.err = ''; ZM.okAt = Date.now(); ZM.src = r.src || 'chmura'; ZM.leadDev = r.lead.dev; ZM.leadLabel = r.lead.label; ZM.lead = r.lead.dev === stanDev(); ZM.devs = r.devs || []; ZM.count = r.count || 0;
   offset = r.now - Date.now(); ZM.baza = !!r.baza; ZM.mirrorOk = r.mirror ? r.mirror.ok : 0; ZM.mirrorErr = r.mirror ? r.mirror.blad || '' : '';
   return was !== null && was !== ZM.lead;
 }
-const call = (extra) => apiCall('/auth/rec', { method: 'POST', body: { dev: stanDev(), label: stanLabel(), radio: !!hooks.radio(), since: SH.since, epoch: SH.epoch, ops: [], ...extra } });
+const cur = (src) => (SH.cur && SH.cur[src]) || 0;
+const call = (extra) => apiCall('/auth/rec', { method: 'POST', body: { dev: stanDev(), label: stanLabel(), radio: !!hooks.radio(), since: cur('chmura'), sinceB: cur('baza'), epoch: SH.epoch, ops: [], ...extra } });
+const fresh = () => ({ cur: {}, src: '', epoch: 0, t: SH.t || 0, r: {} });
+/* rekord z serwera wchodzi tylko, gdy jest nowszy niż to, co urządzenie już uzgodniło albo samo zmieniło (to samo pobrane drugi raz nic nie psuje) */
+function newer(rk, t, h) { const s = SH.r[rk], p = SH.p && SH.p[rk]; if (p && p[0] > t) return false; if (!s) return true; return s[0] < t || (s[0] === t && s[1] !== h); }
 
-/** jedno uzgodnienie z serwerem. take = to urządzenie nadaje; mode: 'adopt' = wczytaj konto zamiast stanu tutaj, 'reset' = zastąp konto stanem stąd */
+/** jedno uzgodnienie z serwerem. mode: 'adopt' = wczytaj konto zamiast stanu tutaj, 'reset' = zastąp konto stanem stąd.
+ *  Serwer odpowiada jako „chmura” albo — gdy serwer bazy nie ma internetu — jako „baza” (własna numeracja zmian, osobny kursor). */
 export async function zmSync({ take = false, mode = '' } = {}) {
   if (ZM.busy) { again = true; return null; }
   ZM.busy = true;
   try {
-    if (!key) { const r0 = await call({ since: 1e15 }); if (!r0.ok) return fail(r0); await useKey(r0.key); }
+    if (!key) { const r0 = await call({ since: 1e15, sinceB: 1e15 }); if (!r0.ok) return fail(r0); await useKey(r0.key); }
     let first = !SH.epoch || mode === 'adopt', r;
     if (mode === 'reset') {
-      const local = flatten(); SH = { since: 0, epoch: 0, t: SH.t, r: {} };
+      const local = flatten(); SH = fresh();
       const ops = []; for (const [rk, v] of local) { const t = tick(); ops.push({ rk, t, body: await seal(v) }); SH.r[rk] = [t, hash(v)]; }
-      for (let i = 0; i === 0 || i < ops.length; i += 150) { r = await call({ ops: ops.slice(i, i + 150), reset: i === 0, take: true, epoch: i === 0 ? 0 : SH.epoch, since: 1e15 }); if (!r.ok) return fail(r); SH.epoch = r.epoch; }
-      SH.since = r.seq; saveSh(); ZM.conflict = false; ZM.sent += ops.length; meta(r); hooks.status(true); return { ok: true, touched: new Set() };
+      for (let i = 0; i === 0 || i < ops.length; i += 150) { r = await call({ ops: ops.slice(i, i + 150), reset: i === 0, take: true, epoch: i === 0 ? 0 : SH.epoch, since: 1e15, sinceB: 1e15 }); if (!r.ok) return fail(r); SH.epoch = r.epoch; }
+      SH.src = r.src || 'chmura'; SH.cur[SH.src] = r.seq; saveSh(); ZM.conflict = false; ZM.sent += ops.length; meta(r); hooks.status(true); return { ok: true, touched: new Set() };
     }
     let ops = [], pushed = [];
     if (!first) {
-      const local = flatten();
-      let bytes = 0;
-      const P = SH.p || {};
+      const local = flatten(), P = SH.p || {}; let bytes = 0;
       for (const rk of Object.keys(SH.r)) if (SH.r[rk][1] !== '' && !local.has(rk)) { const n = P[rk], t = n && n[1] === '' ? n[0] : tick(); ops.push({ rk, t, body: null }); pushed.push([rk, t, '']); }
       for (const [rk, v] of local) {
-        const h = hash(v), s = SH.r[rk]; if (s && s[1] === h) continue;
+        const h = hash(v), sh = SH.r[rk]; if (sh && sh[1] === h) continue;
         if (ops.length >= 400 || bytes > 700000) { again = true; break; }   // reszta w następnym kroku
         const n = P[rk], t = n && n[1] === h ? n[0] : tick(), body = await seal(v); bytes += body.length; ops.push({ rk, t, body }); pushed.push([rk, t, h]);
       }
     }
-    r = await call(first ? { since: 0, epoch: -1, take } : { ops, take });
+    r = await call(first ? { since: 0, sinceB: 0, epoch: -1, take } : { ops, take });
     if (!r.ok) return fail(r);
     await useKey(r.key);
-    if (r.stale && !first) { SH = { since: 0, epoch: 0, t: SH.t, r: {} }; first = true; mode = 'adopt'; r = await call({ since: 0, epoch: -1, take }); if (!r.ok) return fail(r); }   // inne urządzenie zastąpiło stan konta
+    let src = r.src || 'chmura';
+    if (r.stale && !first) {
+      if (r.epoch < SH.epoch) { meta(r); ZM.err = 'serwer bazy ma starszy stan konta — czeka na wyrównanie z chmurą'; hooks.status(false); return null; }   // zapasowa kopia jeszcze nie nadąża: nic stąd nie bierzemy
+      SH = fresh(); first = true; mode = 'adopt'; r = await call({ since: 0, sinceB: 0, epoch: -1, take }); if (!r.ok) return fail(r); src = r.src || 'chmura';   // inne urządzenie zastąpiło stan konta
+    }
+    const recsIn = [...r.recs];
+    /* zmiana serwera (chmura ↔ baza bez internetu): nowy serwer dostaje od tego urządzenia komplet rekordów z ich czasami — sam odrzuci starsze */
+    if (!first && SH.src && src !== SH.src) {
+      const local = flatten(), all = [];
+      for (const [rk, v] of local) { const sh = SH.r[rk]; if (sh && sh[1] === hash(v)) all.push({ rk, t: sh[0], body: await seal(v) }); }
+      for (const rk of Object.keys(SH.r)) if (SH.r[rk][1] === '') all.push({ rk, t: SH.r[rk][0], body: null });
+      for (let i = 0; i < all.length; i += 150) { const x = await call({ ops: all.slice(i, i + 150), since: 1e15, sinceB: 1e15 }); if (!x.ok || (x.src || 'chmura') !== src) break; }
+    }
     const remote = new Map();
-    for (const x of r.recs) { try { remote.set(x.rk, [x.body == null ? null : await unseal(x.body), x.t]); } catch { /* rekord nie do odczytania tym kluczem */ } }
+    for (const x of recsIn) { try { remote.set(x.rk, [x.body == null ? null : await unseal(x.body), x.t]); } catch { /* rekord nie do odczytania tym kluczem */ } }
     /* od tego miejsca bez await: odczyt stanu, zapis i odświeżenie pamięci idą razem */
     let touched = new Set();
     if (first) {
       const local = flatten(), rv = new Map([...remote].filter(([, a]) => a[0] != null).map(([rk, a]) => [rk, a[0]]));
-      if (!rv.size) {   // konto puste — to urządzenie wysyła swój stan jako pierwszy
+      if (!rv.size) {   // konto puste — to urządzenie wysyła swój stan jako pierwsze
         if (!hooks.seedOk()) { meta(r); return { ok: true, touched, wait: true }; }
-        SH = { since: r.seq, epoch: r.epoch, t: SH.t, r: {} }; saveSh(); meta(r); again = true; return { ok: true, touched };
+        SH = fresh(); SH.epoch = r.epoch; SH.src = src; SH.cur[src] = r.seq; saveSh(); meta(r); again = true; return { ok: true, touched };
       }
       if (mode !== 'adopt' && hooks.hasContent() && differs(local, rv)) { ZM.conflict = true; meta(r); hooks.status(false); return { ok: true, touched, conflict: true }; }
       const recs = [...rv]; if (mode === 'adopt') for (const rk of local.keys()) if (!rv.has(rk)) recs.push([rk, null]);
       touched = writeBack(recs);
-      SH = { since: r.seq, epoch: r.epoch, t: SH.t, r: {} };
+      SH = fresh(); SH.epoch = r.epoch; SH.src = src; SH.cur[src] = r.seq;
       for (const [rk, a] of remote) { SH.r[rk] = [a[1], a[0] == null ? '' : hash(a[0])]; if (a[1] > SH.t) SH.t = a[1]; }
       if (mode !== 'adopt') again = true;   // to, co jest tylko tutaj, idzie na konto w następnym kroku
       ZM.conflict = false;
     } else {
       for (const [rk, t, h] of pushed) { SH.r[rk] = [t, h]; if (SH.p) delete SH.p[rk]; }
-      const recs = []; for (const [rk, a] of remote) { recs.push([rk, a[0]]); SH.r[rk] = [a[1], a[0] == null ? '' : hash(a[0])]; if (a[1] > SH.t) SH.t = a[1]; if (SH.p) delete SH.p[rk]; }
+      const recs = [];
+      for (const [rk, a] of remote) { const h = a[0] == null ? '' : hash(a[0]); if (!newer(rk, a[1], h)) continue; recs.push([rk, a[0]]); SH.r[rk] = [a[1], h]; if (a[1] > SH.t) SH.t = a[1]; if (SH.p) delete SH.p[rk]; }
       if (recs.length) touched = writeBack(recs);
-      SH.since = r.seq; ZM.sent += pushed.length;
-      /* po zapisie stan mógł się ułożyć inaczej niż rekord (np. usunięty podwójny wpis dziennika) — cień bierze to, co faktycznie zostało */
+      SH.cur = SH.cur || {}; SH.cur[src] = r.seq; SH.src = src; ZM.sent += pushed.length;
       if (touched.has('log')) again = true;
     }
     ZM.got += remote.size; saveSh();
@@ -193,7 +210,7 @@ export function zmNote() {
   for (const rk of Object.keys(SH.r)) if (SH.r[rk][1] !== '' && !local.has(rk) && !(p[rk] && p[rk][1] === '')) { p[rk] = [tick(), '']; ch = true; }
   if (ch) saveSh();
 }
-export const zmForget = () => { SH = { since: 0, epoch: 0, t: SH.t, r: {} }; saveSh(); };
+export const zmForget = () => { SH = { cur: {}, src: '', epoch: 0, t: SH.t, r: {} }; saveSh(); };
 
 /* ---------- na żywo: szturchnięcie przez pokój WebSocket (nazwa pokoju = skrót klucza konta; treść bez danych) ---------- */
 let ws = null, wsBase = '', wsBack = 2000, wsPing = null, pokeAt = 0, onPoke = () => {};

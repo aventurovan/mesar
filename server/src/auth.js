@@ -317,7 +317,10 @@ export class Accounts {
       let lead = [...this.sql.exec('SELECT dev, label, at, epoch FROM ulead WHERE uid = ?', uid)][0];
       if (!lead) { lead = { dev, label, at: now, epoch: 1 }; this.sql.exec('INSERT INTO ulead (uid, dev, label, at, epoch) VALUES (?, ?, ?, ?, ?)', uid, dev, label, now, 1); }
       if (body.reset) { this.sql.exec('DELETE FROM urec WHERE uid = ?', uid); lead = { dev, label, at: now, epoch: lead.epoch + 1 }; }
-      else if (body.take && lead.dev !== dev) lead = { dev, label, at: now, epoch: lead.epoch };
+      else if (lead.dev !== dev) {   // urządzenie z automatami wybiera serwer: milczy ponad 25 s albo nie ma radia, a pytające ma → zmiana bez udziału dowódcy
+        const ld = [...this.sql.exec('SELECT radio, at FROM udev WHERE uid = ? AND dev = ?', uid, lead.dev)][0];
+        if (body.take || !ld || ld.at < now - 25000 || (body.radio && !ld.radio)) lead = { dev, label, at: now, epoch: lead.epoch };
+      }
       if (lead.dev === dev) { lead.label = label; }
       this.sql.exec('UPDATE ulead SET dev = ?, label = ?, at = ?, epoch = ? WHERE uid = ?', lead.dev, lead.label, lead.at, lead.epoch, uid);
       this.sql.exec('INSERT OR REPLACE INTO udev (uid, dev, label, radio, at) VALUES (?, ?, ?, ?, ?)', uid, dev, label, body.radio ? 1 : 0, now);
@@ -334,10 +337,10 @@ export class Accounts {
       }
       if (n) this.sql.exec("DELETE FROM urec WHERE uid = ? AND body = '' AND t < ?", uid, now - 7 * 24 * 3600e3);   // stare znaczniki usunięcia
       const since = stale ? 0 : Math.max(0, +body.since || 0);
-      const recs = [...this.sql.exec('SELECT rk, t, dev, seq, body FROM urec WHERE uid = ? AND seq > ? ORDER BY seq LIMIT 3000', uid, since)].filter((r) => !since ? r.body !== '' : r.dev !== dev).map((r) => ({ rk: r.rk, t: r.t, dev: r.dev, seq: r.seq, body: r.body === '' ? null : r.body }));
+      const recs = [...this.sql.exec('SELECT rk, t, dev, seq, body FROM urec WHERE uid = ? AND seq > ? ORDER BY seq LIMIT 3000', uid, since)].filter((r) => (since ? r.dev !== dev : stale ? r.body !== '' : true)).map((r) => ({ rk: r.rk, t: r.t, dev: r.dev, seq: r.seq, body: r.body === '' ? null : r.body }));
       const devs = [...this.sql.exec('SELECT dev, label, radio, at FROM udev WHERE uid = ? AND at > ? ORDER BY at DESC LIMIT 12', uid, now - 90000)];
       const count = [...this.sql.exec("SELECT COUNT(*) AS c FROM urec WHERE uid = ? AND body != ''", uid)][0].c;
-      return json({ ok: true, now, seq, epoch: lead.epoch, stale, key, count, applied: n, lead: { dev: lead.dev, label: lead.label, at: lead.at }, devs, recs });
+      return json({ ok: true, src: 'chmura', now, seq, epoch: lead.epoch, stale, key, count, applied: n, lead: { dev: lead.dev, label: lead.label, at: lead.at }, devs, recs });
     }
     /* 20.12.2026, etap 3 — lustro rekordów dla serwera bazy (nagłówek x-baza-token, jak /sync): baza trzyma własną kopię rekordów, żeby
        urządzenia w wozie pracowały bez internetu; po powrocie sieci obie strony wymieniają rekordy z oryginalnym czasem i urządzeniem.

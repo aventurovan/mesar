@@ -11,7 +11,7 @@ import { sigOn, hasCmdKey } from './cmdsig.js';
 import { flushQueue, actionKey, raiseAlarm, clearAlarm, logKey, logNeedsAck, logUnacked, ackLog, isNetOnly, netPosIv, setNetPosIv, NETPOS_OPTS, ping, BEAT_OPTS, beatMin, setBeatMin, sigCompat, setSigCompat, PERM, PERM_LABEL, PERM_DEFAULT, ALL_PERMS, can, isDeputy, grantDeputy, deputyOp, approveDraft, rejectDraft, nextSectorNo, nextClsNo } from './sar.js';
 import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TASK_KIND, DEBRIEF_COND, cutText, TEAM_TYPE, MAX_ID, POINT_KIND } from './sarproto.js';
 import { FOUND_STATE, FOUND_LETTER, SEC_MAX, T as FT, toText as frameText, SEC_CLS as SEC_KIND, SEC_CLS_TXT, secLabel } from './sarproto.js';
-import { rules, setRules, RULES_DEF, setTxGate, setTxRelay, txRelayed, reloadState, bumpSeq, setBeforeStart } from './sar.js';
+import { rules, setRules, RULES_DEF, setTxGate, setTxRelay, txRelayed, reloadState, bumpSeq, setAutoGate, setSeqSlot } from './sar.js';
 import { ZM, zmSetup, zmSync, zmReady, zmKnown, zmDirty, zmNote, zmLive, zmLiveOn, zmPoke } from './zmiany.js';
 import { questions as wywQuestions, answered as wywAnswered, PLACE_TYPES, placeType, placeTargets, PLACE_SHARE, warnings as wywWarnings, parseKiedy } from './wywiad.js';
 import { PROFILES, HINTS, rings, ringInfo, parseOwn, normProfile, RING_PCT, TRANSPORT } from './isrid.js';
@@ -2130,19 +2130,20 @@ const DSUB = { pulpit: 'własny układ okien', lacznosc: 'radio dowódcy, przeka
 /* ---------- stan akcji na koncie (stan.js): jedno urządzenie prowadzi, pozostałe podglądają ---------- */
 /* etap 2 (zmiany.js): gdy konto ma rekordy, wszystkie urządzenia edytują naraz; „nadaje” jedno (ZM.lead), reszta przekazuje mu polecenia */
 const zmMode = () => ZM.on && zmKnown() && !ZM.conflict;
-const stanFollower = () => me.isCmd && !demo.on && (zmMode() ? !ZM.lead : ST.on && !ST.lead);
-setTxGate(() => (!stanFollower() ? '' : zmMode() ? `To urządzenie nie nadaje — ramki wysyła ${ZM.leadLabel || 'inne urządzenie'}. Kliknij „Przejmij nadawanie” u góry.` : `To urządzenie tylko podgląda akcję — prowadzi ją ${ST.label || 'inne urządzenie'}. Kliknij „Przejmij prowadzenie” u góry.`));
+const stanFollower = () => me.isCmd && !demo.on && !zmMode() && ST.on && !ST.lead;   // tylko etap 1 (stara migawka): podgląd bez nadawania
+setTxGate(() => (stanFollower() ? `To urządzenie tylko podgląda akcję — prowadzi ją ${ST.label || 'inne urządzenie'}. Kliknij „Przejmij prowadzenie” u góry.` : ''));
+/* etap 2: wszystkie urządzenia konta są równorzędne — każde wysyła polecenia swoim łączem. Automaty (potwierdzenia, puls, ponowienia) robi jedno,
+   wybierane przez serwer bez udziału dowódcy (ZM.lead); pozostałe tylko je wyciszają. */
+setAutoGate(() => me.isCmd && !demo.on && zmMode() && !ZM.lead);
 const txqLen = () => store.get('txq', []).length;
 function stanChip() {
   if (!me.isCmd || demo.on) return '';
   if (ZM.conflict) return '<button class="chip warn" data-stan="conflict" title="Na koncie i na tym urządzeniu są różne dane akcji. Kliknij i wybierz, które zostają.">Konto: wybierz dane</button>';
   if (zmMode()) {
-    const n = ZM.devs.length, gone = !ZM.lead && !ZM.devs.some((d) => d.dev === ZM.leadDev), q = txqLen();
-    const solo = ZM.baza && Date.now() + 0 - (ZM.mirrorOk || 0) > 30000;   // serwer bazy bez łączności z chmurą
+    const n = ZM.devs.length, q = txqLen(), solo = ZM.src === 'baza';   // odpowiada serwer bazy bez internetu
     const live = ZM.err ? 'Konto: brak połączenia' : solo ? 'Na żywo · tylko w wozie' : 'Na żywo';
-    const tip = `${solo ? 'Serwer bazy nie ma teraz łączności z chmurą' + (ZM.mirrorErr ? ' (' + ZM.mirrorErr + ')' : '') + ' — urządzenia w sieci wozu synchronizują się ze sobą; z urządzeniami przez internet wyrównają się po powrocie łącza. ' : ''}Akcja jest wspólna dla wszystkich urządzeń Twojego konta — zmiany widać na każdym od razu.${n > 1 ? ' Teraz: ' + ZM.devs.map((d) => d.label + (d.radio ? ' (radio)' : '')).join(', ') + '.' : ''}`;
-    if (ZM.lead) return `<span class="chip ${ZM.err ? 'warn' : 'ok'}" title="${esc(tip)} To urządzenie nadaje ramki."><span class="d"></span>${live}${n > 1 ? ` · ${n} urządz. · nadajesz` : ''}</span>`;
-    return `<button class="chip ${ZM.err || gone ? 'warn' : 'ok'}" data-stan="take" title="${esc(tip)} Ramki w eter wysyła jedno urządzenie; polecenia stąd idą przez nie. Kliknij, żeby nadawać stąd."><span class="d"></span>${live} · nadaje: ${esc(ZM.leadLabel || 'inne urządzenie')}${gone ? ' (nie odpowiada)' : ''}${q ? ` · czeka: ${q}` : ''} · <b>Przejmij</b></button>`;
+    const tip = `${solo ? 'Serwer bazy nie ma teraz internetu — urządzenia w sieci wozu synchronizują się ze sobą; z chmurą wyrównają się po powrocie łącza. ' : ''}Akcja jest wspólna dla wszystkich urządzeń Twojego konta — pracujesz na każdym jednocześnie, zmiany widać od razu.${n > 1 ? ' Teraz: ' + ZM.devs.map((d) => d.label + (d.radio ? ' (radio)' : '')).join(', ') + '.' : ''}${ZM.err ? ' Bez połączenia zmiany zostają na tym urządzeniu i wejdą po powrocie sieci.' : ''}`;
+    return `<span class="chip ${ZM.err || solo ? 'warn' : 'ok'}" title="${esc(tip)}"><span class="d"></span>${live}${n > 1 ? ` · ${n} urządz.` : ''}${q ? ` · czeka: ${q}` : ''}</span>`;
   }
   if (!ST.on) return '';
   if (!ST.lead) return `<button class="chip warn" data-stan="take" title="Akcję prowadzi inne urządzenie Twojego konta. To urządzenie nie nadaje. Kliknij, żeby prowadzić stąd.">Podgląd · prowadzi ${esc(ST.label || 'inne urządzenie')}${ST.cloud > ST.ver ? ' · są nowsze dane' : ''} · <b>Przejmij prowadzenie</b></button>`;
@@ -2222,7 +2223,7 @@ zmSetup({
   radio: () => !!S.connected,
   hasContent: () => stanHasContent(),
   seedOk: () => !ST.on || !ST.cloud || ST.ver >= ST.cloud,   // najpierw migawka z etapu 1, potem rekordy
-  status: () => stanHdr(),
+  status: () => { setSeqSlot(zmMode() && ZM.devs.length > 1 ? parseInt(stanDev().slice(0, 6), 36) % 8 : null); stanHdr(); },
   applied(touched, info) {
     const act = store.get('action', null), structural = (touched.has('action') && ((A.action && A.action.id) || 0) !== ((act && act.id) || 0)) || touched.has('channel');
     if (info.first || structural) {   // nowe urządzenie albo start / koniec akcji gdzie indziej: czysty start aplikacji
@@ -2233,16 +2234,15 @@ zmSetup({
     }
     if (touched.size) {
       for (const k of touched) { if (k.startsWith('chat:')) chatReload(); if (k.startsWith('wt:')) wtReload(); }
-      reloadState();
       if (touched.has('wywiad')) { const w = store.get('wywiad', { profile: 'demencja' }); for (const k of Object.keys(wyw)) delete wyw[k]; Object.assign(wyw, w); }
-      zmRefresh();
+      reloadState();   // → zwykłe odświeżenie ekranu (bez przebudowy mapy)
+      /* pełne przerysowanie tylko tam, gdzie zwykłe nie wystarcza: formularz wywiadu po zmianie wywiadu na innym urządzeniu */
+      if (touched.has('wywiad') && dtab === 'wywiad') zmRefresh();
     }
-    if (info.leadChanged) { toast(ZM.lead ? 'To urządzenie nadaje ramki' : `Nadaje teraz: ${ZM.leadLabel || 'inne urządzenie'}. Polecenia stąd idą przez nie.`, 5000); render(true); }
     if (touched.has('txq') || info.leadChanged) txqDrain();
   },
 });
 setTxRelay((frame) => { const q = store.get('txq', []); q.push([`${stanDev()}:${Date.now().toString(36)}:${zmQn++}`, { f: frame, at: Date.now(), from: stanDev() }]); store.set('txq', q); stanHdr(); setTimeout(zmTick, 30); });
-setBeforeStart(async () => { if (zmMode() && !ZM.lead && !demo.on) await zmTake(); });
 /* urządzenie nadające wysyła polecenia odłożone przez pozostałe (najwyżej 10 min stare) */
 async function txqDrain() {
   if (zmDraining || !zmMode() || !ZM.lead || demo.on || !A.action) return;
@@ -2259,7 +2259,7 @@ async function txqDrain() {
 async function zmTake() {
   bumpSeq(1000);   // licznik ramek ponad poprzednie urządzenie — ratownicy nie odrzucą nowych ramek jako powtórek
   const r = await zmSync({ take: true }); if (!r) throw new Error(ZM.err || 'Brak połączenia z kontem');
-  if (ZM.lead) { toast('To urządzenie nadaje ramki', 2500); txqDrain(); } render(true);
+  if (ZM.lead) txqDrain(); stanHdr();
 }
 function zmConflictSheet() {
   if (zmSheet) return; zmSheet = true;
@@ -2276,7 +2276,7 @@ async function zmTick() {
   if (!zmReady()) { if (ZM.on && !ZM.err) { ZM.err = 'brak sieci'; stanHdr(); } return; }
   if (stanFirst && stanReady()) return;   // pierwsze uzgodnienie migawki (etap 1) jeszcze trwa
   if (ZM.conflict) { if (!zmSheet && !stanAsked) zmConflictSheet(); return; }
-  const due = Date.now() - zmAt > (zmLiveOn() ? 20000 : 5000);
+  const due = Date.now() - zmAt > (zmLiveOn() ? 10000 : 5000);
   if (!dirty && !zmPoked && !due) return;
   zmPoked = false; zmAt = Date.now();
   const r = await zmSync();
@@ -2284,8 +2284,6 @@ async function zmTick() {
   if (r.conflict) { zmConflictSheet(); stanHdr(); return; }
   if (r.sent) zmPoke();
   zmLive(netUrl(), () => { zmPoked = true; setTimeout(zmTick, 120); setTimeout(() => { zmPoked = true; zmTick(); }, 2600); }).catch(() => {});   // drugi raz: zmiana idąca przez serwer bazy dociera do chmury z opóźnieniem lustra
-  /* radio podłączone tutaj, a urządzenie nadające go nie ma — nadawanie przechodzi do radia */
-  if (zmMode() && !ZM.lead && S.connected && !(ZM.devs.find((d) => d.dev === ZM.leadDev) || {}).radio) { try { await zmTake(); } catch { /* przy następnej próbie */ } }
   if (zmMode() && ZM.lead) txqDrain();
   stanHdr();
 }

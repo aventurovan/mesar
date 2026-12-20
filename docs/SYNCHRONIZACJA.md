@@ -64,6 +64,26 @@ serwer `POST /auth/rec` w `server/src/auth.js` (tabele `urec`, `udev`, `ulead`).
 - **Szyfrowanie.** Treść każdego rekordu szyfruje przeglądarka kluczem konta (AES-GCM). Serwer widzi nazwy rekordów (np. `sectors␁3`,
   `wywiad␁opis`, znaczniki czasu wpisów dziennika) i szyfrogram; klucz konta leży na serwerze (decyzja „samo konto dowódcy”).
 
+### Poprawka 20.12.2026 po południu — urządzenia równorzędne, chmura najpierw
+Decyzja użytkownika: dowódca pracuje na kilku urządzeniach jednocześnie BEZ przełączania; wszystko w chmurze, serwer bazy pobiera kopię
+i jest tylko zapasem na czas bez internetu (jak LoRa).
+- **Bez „nadaje / Przejmij”.** Każde urządzenie konta wysyła polecenia dowódcy samo, swoim łączem (radio albo internet) — `tx()` w `sar.js`.
+  Tylko automaty (potwierdzenia meldunków, auto-zatwierdzanie, puls, ogłoszenia, ponowienia zadań, automatyczny apel, polecenia zastępców)
+  działają na jednym urządzeniu (`ulead`), które wybiera serwer: zmiana, gdy dotychczasowe milczy ponad 25 s albo nie ma radia, a pytające ma.
+  Dowódca tego nie widzi i nic nie klika (`setAutoGate`, `ZM.lead`). Kolejka `txq` została jako zapas dla urządzenia bez żadnego łącza.
+  Nagłówek: tylko „Na żywo · N urządz.”.
+- **Numery ramek.** Gdy konto ma więcej niż jedno urządzenie, każde używa własnej „ścieżki” numerów (reszta z dzielenia przez 8 wg
+  identyfikatora urządzenia, `setSeqSlot`), żeby dwa urządzenia dowódcy nie wysłały ramki z tym samym numerem.
+- **Mapa.** Błąd z pierwszej wersji: po każdej zmianie z innego urządzenia ekran był przebudowywany w całości (`render(true)`), więc mapa
+  w Planie / na Mapie traciła kafle i kręgi. Teraz zmiany wchodzą zwykłym odświeżeniem (`reloadState` → `change`), bez przebudowy mapy.
+- **Serwer bazy: chmura najpierw.** `local.mesar.pl/auth/rec` idzie prosto do chmury, gdy serwer bazy ma internet (sesja z chmury, limit 4 s);
+  lokalna kopia (`rekordy.db`) odpowiada tylko bez internetu. Odpowiedź niesie `src` („chmura” / „baza”); aplikacja trzyma osobny kursor
+  dla każdego (`since`, `sinceB`), a rekordy z serwera wpisuje tylko wtedy, gdy są nowsze od znanych — to samo pobrane drugi raz nic nie psuje.
+  Przy zmianie serwera urządzenie wysyła mu komplet swoich rekordów z ich czasami. Kopia w bazie z niższą epoką niż urządzenie jest pomijana
+  do czasu wyrównania. Lustro bazy z chmurą działa jak dotąd (2–15 s).
+- Testy: `zmiany_e2e.py` (m.in. stałość mapy, wysyłka własnym łączem, samoczynne przejście automatów), `lustro_bazy_test.py`.
+  Uwaga do testów: `wait_for_function` Playwrighta nie czeka na funkcje `async` — używać pomocnika `wf()`.
+
 ### Ograniczenia etapu 2
 - Pozycje ratowników, alarmy i lista oczekujących na zatwierdzenie nie są rekordami — urządzenie widzi je, gdy samo słyszy ramki (radio albo
   internetowy pokój akcji). Urządzenie bez radia i bez internetu do pokoju akcji widzi plan, zespoły, dziennik, ale nie ruch na mapie.
@@ -76,7 +96,8 @@ Pliki: `serwer-bazy/auth/rekordy.py` (kopia rekordów w SQLite `/opt/mesar/data/
 `serwer-bazy/auth/auth.py` (`POST /auth/rec` obsługiwany lokalnie), chmura `POST /auth/rec/mirror` (nagłówek `x-baza-token`, ten sam token co
 kopia kont). Test: `app/tests/lustro_bazy_test.py`.
 
-- Urządzenia otwarte pod `local.mesar.pl` synchronizują się ZAWSZE przez serwer bazy (własna numeracja zmian), także bez internetu.
+- (Zmienione tego samego dnia — patrz „chmura najpierw” wyżej.) Urządzenia pod `local.mesar.pl` synchronizują się przez chmurę, a przez serwer
+  bazy tylko bez internetu (własna numeracja zmian).
 - Wątek „lustro” w `mesar-auth` wymienia rekordy z chmurą: co 2 s, gdy ktoś w wozie pracuje (i od razu po zmianie), inaczej co 15 s.
   Rekordy idą z oryginalnym czasem i urządzeniem, więc wynik łączenia jest ten sam po obu stronach; tak samo „kto nadaje” i lista urządzeń.
 - Klucz konta baza dostaje z chmury przy pierwszym lustrze (leży w `rekordy.db`). Zanim to nastąpi, `/auth/rec` w bazie odpowiada 503.
