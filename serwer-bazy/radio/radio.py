@@ -339,11 +339,11 @@ class H(BaseHTTPRequestHandler):
             c = self.klient(q)
             if not c:
                 return self.send(400, {'blad': 'brak identyfikatora urządzenia'})
+            # Każde połączenie strumienia dostaje WŁASNĄ kolejkę i zastępuje poprzednie połączenie tego samego urządzenia (20.12.2026 wieczór):
+            # po przeładowaniu strony przeglądarka łączy się z tym samym identyfikatorem, a stary wątek potrafił jeszcze żyć i zabierać
+            # ramki ze wspólnej kolejki — aplikacja nie dostawała odpowiedzi radia („kanał nieustawiony w radiu”, brak szumu, brak ramek).
             with L:
-                k = KLIENCI.get(c)
-                if not k:
-                    k = KLIENCI[c] = {'q': queue.Queue(maxsize=600), 't': time.time()}
-                k['t'] = time.time()
+                k = KLIENCI[c] = {'q': queue.Queue(maxsize=600), 't': time.time()}
             self.send_response(200)
             self.send_header('Content-Type', 'text/event-stream')
             self.send_header('Cache-Control', 'no-store')
@@ -355,6 +355,8 @@ class H(BaseHTTPRequestHandler):
                 self.wfile.write(('event: stan\ndata: ' + json.dumps({'jest': ST['fd'] is not None}) + '\n\n').encode()); self.wfile.flush()
                 jest = ST['fd'] is not None
                 while True:
+                    if KLIENCI.get(c) is not k:          # nowsze połączenie tego urządzenia (albo wpis wygasł) — to kończy pracę
+                        return
                     try:
                         b = k['q'].get(timeout=2)
                         self.wfile.write(f'data: {b}\n\n'.encode())

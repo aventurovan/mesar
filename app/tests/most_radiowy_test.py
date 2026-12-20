@@ -88,6 +88,19 @@ czekaj(lambda: any(f[0] == 5 for f in ODEBR['devB2']), co='odpowiedź dla B'); a
 comp.wyslij(bytes([0x83])); comp.wyslij(bytes([17, 0, 0, 0]) + b'wiadomosc')            # powiadomienie i wiadomość kanałowa → do wszystkich
 czekaj(lambda: all(any(f[0] == 0x83 for f in v) and any(f[0] == 17 for f in v) for v in ODEBR.values()), co='wiadomości do wszystkich')
 assert get('/radio/stan')['companion']['self']['sf'] == 6
+# przeładowanie strony: to samo urządzenie łączy się drugi raz — stare połączenie nie może zabierać ramek
+STARE = []
+def stary():
+    r = urllib.request.urlopen(U + '/radio/strumien?c=devR9', timeout=60)
+    for l in r:
+        l = l.decode().strip()
+        if l.startswith('data: ') and not l.startswith('data: {'): STARE.append(1)
+threading.Thread(target=stary, daemon=True).start(); time.sleep(0.6)
+ODEBR['devR9'] = []; threading.Thread(target=sluchaj, args=('devR9',), daemon=True).start(); time.sleep(0.6)
+for i in range(8):
+    tx('devR9', bytes([20])); time.sleep(0.15)
+czekaj(lambda: sum(1 for f in ODEBR['devR9'] if f[0] == 12) == 8, co='wszystkie odpowiedzi do nowego połączenia'); assert not STARE, STARE
+czekaj(lambda: get('/radio/stan')['companion']['klienci'] == 3, co='jedno urządzenie = jeden wpis')
 print('MOST: STRUMIEŃ I NADAWANIE OK')
 # --- polecenie wewnętrzne (mesarctl) nie trafia do urządzeń dowódcy ---
 nA = len(ODEBR['devA1']); nB = len(ODEBR['devB2'])
