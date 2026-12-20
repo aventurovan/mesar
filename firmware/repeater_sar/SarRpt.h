@@ -21,11 +21,12 @@
 #include <Mesh.h>
 #include <Utils.h>
 #include <helpers/IdentityStore.h>   // FILESYSTEM i File dla danej platformy
+#include "SarGps.h"
 #if __has_include("SarKey.h")
   #include "SarKey.h"                // tylko w buildzie z sekretem MESAR_CHANNEL_KEY
 #endif
 
-#define SAR_RPT_VERSION  "0.5.0"   // 0.5.0 (15.12.2026): tryb SF9 usunięty — repeater zawsze na SF6
+#define SAR_RPT_VERSION  "0.5.1"   // 0.5.1 (20.12.2026): GPS RAK12501 w przekaźniku na RAK 11300 (SarGps.h, „sar gps”); 0.5.0: tryb SF9 usunięty — repeater zawsze na SF6
 // 0.4.0: tryb awaryjny SF9 od dowódcy (ramka PRZEŁĄCZ PRESET w kanale akcji) — 869,432 MHz · BW 62,5 · SF9 · CR 4/5,
 // powrót na SF6: ramka od dowódcy, koniec akcji, 10 min ciszy na SF9, restart
 #define SAR_SF9_FREQ 869.432f
@@ -38,9 +39,10 @@
 
 class SarRpt {
 public:
+  SarGps gps;   // 0.5.1: pozycja wozu z modułu GPS w przekaźniku (RAK 11300 + RAK12501)
   enum Mode : uint8_t { M_OSP = 0, M_HIGH = 1, M_CAR = 2 };
 
-  void begin(FILESYSTEM* fs) { _fs = fs; load(); builtinKey(); }
+  void begin(FILESYSTEM* fs) { _fs = fs; load(); builtinKey(); gps.begin(); }
 
   bool isSar(const mesh::Packet* p) const {
     if (!_has_ch) return false;
@@ -87,6 +89,7 @@ public:
               (unsigned long) used, (unsigned long) _sar_fwd, (unsigned long) _drop);
       return true;
     }
+    if (strcmp(a, "gps") == 0) { gps.status(reply); return true; }
     if (strncmp(a, "channel ", 8) == 0) {
       const char* v = a + 8; uint8_t key[32]; int klen = 0;
       // kanał akcji jest prywatny: tylko klucz (32 znaki hex) — kanałów „#nazwa” nie przyjmujemy, bo ich klucz zna każdy

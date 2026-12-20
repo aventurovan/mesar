@@ -7,6 +7,7 @@ import os, re, shutil, sys
 root = sys.argv[1]
 d = os.path.join(root, "examples", "simple_repeater")
 shutil.copy(os.path.join(os.path.dirname(__file__), "SarRpt.h"), d)
+shutil.copy(os.path.join(os.path.dirname(__file__), "SarGps.h"), d)
 # klucz kanału akcji z sekretu GitHub (zmienna środowiska) → nagłówek tylko w katalogu budowania, nigdy w repozytorium ani w logu
 key = os.environ.get("MESAR_CHANNEL_KEY", "").strip().lower()
 if re.fullmatch(r"[0-9a-f]{32}", key):
@@ -51,5 +52,9 @@ edit("MyMesh.cpp",
 # pętla: tryb awaryjny SF9 (zaplanowane przełączenie, powrót po ciszy) — 0.4.0
 edit("MyMesh.cpp",
      r"(void MyMesh::loop\(\) \{.*?\n  mesh::Mesh::loop\(\);\n)",
-     r"\1  sarRpt.loop(_prefs.freq, _prefs.bw, _prefs.sf, _prefs.cr);   // MeSAR: SF9\n")
+     r"\1  sarRpt.loop(_prefs.freq, _prefs.bw, _prefs.sf, _prefs.cr);   // MeSAR: SF9\n"
+     r"  if (sarRpt.gps.loop()) {   // MeSAR 0.5.1: pozycja z GPS przekaznika → rozgloszenia, zegar z GPS\n"
+     r"    sensors.node_lat = _prefs.node_lat = sarRpt.gps.lat; sensors.node_lon = _prefs.node_lon = sarRpt.gps.lon; sensors.node_altitude = sarRpt.gps.alt;\n"
+     r"    if (sarRpt.gps.utc > 1700000000UL) { uint32_t c = getRTCClock()->getCurrentTime(); if (sarRpt.gps.utc > c + 2 || c > sarRpt.gps.utc + 30) getRTCClock()->setCurrentTime(sarRpt.gps.utc); }\n"
+     r"  }\n")
 print("MeSAR SAR: gotowe")

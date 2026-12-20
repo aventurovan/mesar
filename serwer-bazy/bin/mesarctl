@@ -580,6 +580,13 @@ def radio_czytaj(u):
             m = re.match(r'MeSAR\s+([0-9][0-9.]*)\s*:\s*(.*)', ms or '', re.S)
             if m:
                 r.update(fw_mesar=m[1], sar=m[2].strip()[:200])
+            if r.get('fw_mesar'):                             # MeSAR 0.5.1+: GPS w przekaźniku wozu (RAK 11300 + RAK12501) → pozycja wozu
+                g = rpt_pytaj(fd, 'sar gps') or ''
+                m = re.match(r'GPS: fix (TAK|nie), (-?[\d.]+),(-?[\d.]+), wys (-?\d+) m, sat (\d+), wiek (\d+) s, zdania (\d+), bledy (\d+), czas (\d+)', g)
+                if m:
+                    r['gps'] = {'fix': m[1] == 'TAK', 'lat': float(m[2]), 'lon': float(m[3]), 'wys': int(m[4]), 'sat': int(m[5]), 'wiek': int(m[6]), 'zdania': int(m[7]), 'czas': int(m[9])}
+                elif g.startswith('GPS:'):
+                    r['gps'] = {'fix': False, 'opis': g[4:].strip()[:120]}
             st = {}                                           # statystyki przekaźnika (JSON) w jednym słowniku — panel pokazuje je po ludzku
             for k in ('stat_rdzen', 'stat_radio', 'stat_pakiety'):
                 try:
@@ -690,6 +697,9 @@ def radia_md(d):
         rf = f"{r['freq']} MHz · {r.get('bw', '?')} kHz · SF{r.get('sf', '?')}" + (' ✅' if r.get('sf') == '6' else ' ⚠️ nie SF6') if r.get('freq') else '—'
         uw = r.get('blad') or ' · '.join(x for x in [r.get('moc'), ('sąsiedzi: ' + str(len([l for l in r['sasiedzi'].splitlines() if l.strip()]))) if r.get('sasiedzi') and r['sasiedzi'] != '-none-' else '',
                                                     f"{r['bateria_mv']} mV" if r.get('bateria_mv') else ''] if x)
+        g = r.get('gps') or {}
+        if g:
+            uw = (uw + ' · ' if uw else '') + (f"GPS ✅ {g['lat']:.5f}, {g['lon']:.5f} · {g['sat']} sat." if g.get('fix') else 'GPS: ' + (g.get('opis') or f"brak pozycji ({g.get('sat', 0)} sat.)"))
         fw = r.get('wersja', '—') + (f" · MeSAR {r['fw_mesar']}" if r.get('fw_mesar') else '' if r.get('blad') else ' · MeSAR: brak albo starsze')
         L.append(f"| {r['uklad']} `{r['sn'][-8:] or r['dev']}` | {r['rola']} | {r.get('nazwa', '—')} | {fw} | {rf} | {uw} |")
     return '\n'.join(L)
