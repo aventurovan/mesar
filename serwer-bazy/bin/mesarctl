@@ -25,6 +25,7 @@ Polecenia:
   radia [--json]                odczyt radiów LoRa podpiętych po USB (przekaźnik, companion)
   radio-wgraj rpt|companion [numer]   firmware MeSAR na RAK 11300 po USB (z wydania fw-latest)   [zgoda]
   radio-dziennik [linie] [--json]     dziennik wgrywania firmware (każdy krok z czasem i wynikiem)
+  fw-sprawdz [--json]           sprawdza nowe firmware na GitHubie i pobiera je na serwer (samo co 30 min)
 """
 import json
 import urllib.request, os, re, shutil, subprocess, sys, time, socket, glob, hashlib, tarfile, tempfile
@@ -381,7 +382,7 @@ def stan_dict():
         'kopie': [{'plik': os.path.basename(k), 'rozmiar': os.path.getsize(k)} for k in kopie[-7:]],
         'mapy': mapy_spis(mapy).get('razem', 0), 'mapy_spis': mapy_spis(mapy), 'kafle': kafle_stan(),
         'restart_wymagany': os.path.exists('/var/run/reboot-required'),
-        'konta': konta_stan(), 'ekrany': ekrany_lista(), 'radia': radia(False), 'radia_log': fw_dziennik(80),
+        'konta': konta_stan(), 'ekrany': ekrany_lista(), 'radia': radia(False), 'radia_log': fw_dziennik(80), 'fw': fw_stan(True),
     }
 
 
@@ -694,22 +695,83 @@ def radia_md(d):
     return '\n'.join(L)
 
 
+FW_DIR = f'{DATA}/firmware'
+FW_JSON = f'{FW_DIR}/fw.json'
+FW_NAZWA = {'rpt': 'przekaźnik', 'companion': 'companion'}
+
+
+def fw_stan(odswiez_w_tle=False):
+    """Firmware RAK 11300 trzymane na serwerze (kopia z wydania fw-latest) + co i kiedy wgrano na które radio"""
+    try:
+        with open(FW_JSON) as f:
+            d = json.load(f)
+    except Exception:
+        d = {'czas': 0, 'blad': '', 'pliki': {}, 'wgrane': {}}
+    d.setdefault('pliki', {}); d.setdefault('wgrane', {})
+    if odswiez_w_tle and time.time() - d.get('czas', 0) > 1800:   # co pół godziny sprawdzenie GitHuba w tle (stan nie czeka)
+        try:
+            subprocess.Popen([sys.executable, '-I', os.path.abspath(__file__), 'fw-sprawdz', '--json'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        except Exception:
+            pass
+    return d
+
+
+def fw_zapisz(d):
+    os.makedirs(FW_DIR, exist_ok=True)
+    with open(FW_JSON + '.tmp', 'w') as f:
+        json.dump(d, f, ensure_ascii=False)
+    os.replace(FW_JSON + '.tmp', FW_JSON); os.chmod(FW_JSON, 0o644)
+
+
+def fw_sprawdz():
+    """Sprawdza wydanie fw-latest na GitHubie (repo publiczne) i pobiera na serwer nowe pliki .uf2 dla RAK 11300.
+    Nowy plik = inna nazwa (wersja) albo nowsza kompilacja tej samej wersji. Każdy nowy plik trafia do dziennika wgrywania jako informacja."""
+    d = fw_stan()
+    d['czas'] = int(time.time())
+    try:
+        req = urllib.request.Request(f'https://api.github.com/repos/{FW_REPO}/releases/tags/fw-latest', headers={'User-Agent': 'mesar-baza', 'Accept': 'application/vnd.github+json'})
+        with urllib.request.urlopen(req, timeout=30) as f:
+            rel = json.load(f)
+        for rola, pref in FW_PLIK.items():
+            a = next((x for x in rel.get('assets', []) if x['name'].startswith(pref) and x['name'].endswith('.uf2')), None)
+            if not a:
+                continue
+            stary = d['pliki'].get(rola) or {}
+            if stary.get('plik') == a['name'] and stary.get('wydano') == a.get('updated_at') and os.path.exists(os.path.join(FW_DIR, a['name'])):
+                continue
+            os.makedirs(FW_DIR, exist_ok=True)
+            tmp = os.path.join(FW_DIR, a['name'] + '.tmp')
+            with urllib.request.urlopen(urllib.request.Request(a['browser_download_url'], headers={'User-Agent': 'mesar-baza'}), timeout=120) as f, open(tmp, 'wb') as o:
+                shutil.copyfileobj(f, o)
+            n = os.path.getsize(tmp)
+            with open(tmp, 'rb') as f:
+                if n < 100000 or n % 512 or f.read(4) != b'UF2\n':
+                    os.remove(tmp)
+                    raise ValueError(f'plik {a["name"]} nie wygląda na UF2 ({n} B)')
+            os.replace(tmp, os.path.join(FW_DIR, a['name']))
+            if stary.get('plik') and stary['plik'] != a['name']:
+                try:
+                    os.remove(os.path.join(FW_DIR, stary['plik']))
+                except OSError:
+                    pass
+            wer = (re.search(r'-(\d+(?:\.\d+)+)\.uf2$', a['name']) or [None, '?'])[1]
+            d['pliki'][rola] = {'plik': a['name'], 'wersja': wer, 'wydano': a.get('updated_at', ''), 'rozmiar': n, 'pobrano': int(time.time())}
+            co = f'nowa wersja {wer} (była {stary["wersja"]})' if stary.get('wersja') and stary['wersja'] != wer else f'nowa kompilacja wersji {wer}' if stary.get('plik') else f'wersja {wer}'
+            fw_wpis(time.strftime('%Y%m%d%H%M%S') + rola, '', rola, 'nowe firmware', f'na serwer trafiło firmware {FW_NAZWA[rola]}: {co} · {a["name"]} · {n // 1024} kB · wydane {a.get("updated_at", "?")[:16].replace("T", " ")} UTC', None)
+        d['blad'] = ''
+    except Exception as e:
+        d['blad'] = ('brak połączenia z GitHubem' if isinstance(e, (urllib.error.URLError, OSError)) else 'błąd sprawdzania: ') + ('' if isinstance(e, (urllib.error.URLError, OSError)) else str(e)[:120])
+    fw_zapisz(d)
+    return d
+
+
 def fw_pobierz(rola):
-    """Najnowszy plik .uf2 dla RAK 11300 z wydania fw-latest (repo publiczne) → ścieżka pliku"""
-    req = urllib.request.Request(f'https://api.github.com/repos/{FW_REPO}/releases/tags/fw-latest', headers={'User-Agent': 'mesar-baza', 'Accept': 'application/vnd.github+json'})
-    with urllib.request.urlopen(req, timeout=30) as f:
-        rel = json.load(f)
-    a = next((x for x in rel.get('assets', []) if x['name'].startswith(FW_PLIK[rola]) and x['name'].endswith('.uf2')), None)
-    if not a:
-        die(f'W wydaniu fw-latest nie ma pliku {FW_PLIK[rola]}*.uf2')
-    cel = os.path.join(tempfile.mkdtemp(prefix='mesar-fw-'), a['name'])
-    with urllib.request.urlopen(urllib.request.Request(a['browser_download_url'], headers={'User-Agent': 'mesar-baza'}), timeout=120) as f, open(cel, 'wb') as o:
-        shutil.copyfileobj(f, o)
-    n = os.path.getsize(cel)
-    with open(cel, 'rb') as f:
-        if n < 100000 or n % 512 or f.read(4) != b'UF2\n':
-            die(f'Pobrany plik {a["name"]} nie wygląda na UF2 ({n} B)')
-    return cel
+    """Plik .uf2 do wgrania: najpierw świeże sprawdzenie GitHuba, bez internetu — kopia trzymana na serwerze → (ścieżka, opis pliku)"""
+    d = fw_sprawdz()
+    p = d['pliki'].get(rola)
+    if not p or not os.path.exists(os.path.join(FW_DIR, p['plik'])):
+        die(f'Na serwerze nie ma firmware {FW_NAZWA[rola]} dla RAK 11300' + (f' ({d["blad"]})' if d.get('blad') else ''))
+    return os.path.join(FW_DIR, p['plik']), p
 
 
 RADIA_LOG = f'{DATA}/radia-wgrywanie.jsonl'
@@ -817,13 +879,13 @@ def radio_wgraj(rola, sn=''):
         krok('zgoda', 'brak zgody w panelu albo tryb akcji', False); krok('koniec', 'NIE WGRANO — radio bez zmian', False)
         raise
     try:
-        plik = fw_pobierz(rola)
+        plik, fwp = fw_pobierz(rola)
     except SystemExit:
         krok('pobranie', 'w wydaniu fw-latest nie ma właściwego pliku albo plik jest uszkodzony', False); krok('koniec', 'NIE WGRANO — radio bez zmian', False)
         raise
     except Exception as e:
         blad('pobranie', 'nie udało się pobrać firmware z GitHub (internet?): ' + str(e)[:120])
-    krok('pobranie', f'{os.path.basename(plik)} · {os.path.getsize(plik) // 1024} kB', True)
+    krok('pobranie', f'{os.path.basename(plik)} · {os.path.getsize(plik) // 1024} kB · wydane {fwp.get("wydano", "?")[:16].replace("T", " ")} UTC' + (' · z kopii na serwerze (GitHub niedostępny)' if fw_stan().get('blad') else ''), True)
     t0 = time.time()
     if rp2_dysk():
         krok('tryb wgrywania', 'dysk RPI-RP2 był już widoczny (radio w trybie wgrywania)', True)
@@ -890,6 +952,8 @@ def radio_wgraj(rola, sn=''):
         blad('sprawdzenie', 'plik wgrany, ale radio nie odpowiada po restarcie: ' + ((nowe or {}).get('blad') or 'nie widać go na USB'), 5)
     zgodne = nowe['rola'] == chce
     krok('sprawdzenie', f'radio odpowiada jako {nowe["rola"]} · {nowe.get("wersja", "?")} · {mes(nowe)} · {nowe.get("freq", "?")} MHz · SF{nowe.get("sf", "?")} · nazwa „{nowe.get("nazwa", "?")}”' + ('' if zgodne else f' — UWAGA: oczekiwano roli {chce}'), zgodne and nowe.get('sf') == '6')
+    if zgodne:
+        fs = fw_stan(); fs['wgrane'][S] = {'rola': rola, 'plik': fwp['plik'], 'wersja': fwp['wersja'], 'wydano': fwp.get('wydano', ''), 'kiedy': int(time.time())}; fw_zapisz(fs)
     krok('koniec', f'WGRANE w {time.time() - t0:.0f} s · było: {mes(r)} → jest: {mes(nowe)}' if zgodne else 'wgrane, ale rola inna niż oczekiwana', zgodne)
     print(radia_md(d)); print(); print('```'); print(fw_dziennik_txt([w for w in fw_dziennik(200) if w.get('proba') == proba])); print('```')
 
@@ -1278,6 +1342,9 @@ def main(a):
     elif c == 'radia':
         d = radia()
         print(json.dumps(d, ensure_ascii=False) if '--json' in r else radia_md(d))
+    elif c == 'fw-sprawdz':
+        d = fw_sprawdz()
+        print(json.dumps(d, ensure_ascii=False) if '--json' in r else '\n'.join([f"Firmware {FW_NAZWA[k]}: {v['plik']} · wydane {v.get('wydano', '?')[:16].replace('T', ' ')} UTC" for k, v in d['pliki'].items()] + ([f"Uwaga: {d['blad']}"] if d.get('blad') else [])) or 'Brak firmware na serwerze.')
     elif c == 'radio-dziennik':
         w = fw_dziennik(int(r[0]) if r and r[0].isdigit() else 100)
         print(json.dumps(w, ensure_ascii=False) if '--json' in r else fw_dziennik_txt(w))

@@ -84,20 +84,35 @@ function radiaCard() {
   const R = S.radia || { czas: 0, radia: [] }, rows = R.radia || [];
   const dur = (x) => (x >= 86400 ? Math.floor(x / 86400) + ' d ' + Math.floor((x % 86400) / 3600) + ' h' : x >= 3600 ? Math.floor(x / 3600) + ' h ' + Math.floor((x % 3600) / 60) + ' min' : x >= 60 ? Math.floor(x / 60) + ' min' : x + ' s');
   const kv = (k, v, cls) => (v == null || v === '' ? '' : `<span><i>${k}</i><b class="${cls || ''}">${v}</b></span>`);
+  const FW = S.fw || { pliki: {}, wgrane: {} }, cmpV = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); } return 0; };
+  const dt = (iso) => (iso ? new Date(iso).toLocaleString('pl-PL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : '?');
+  /* czy na serwerze jest nowsze firmware niż w radiu: nowsza wersja albo nowsza kompilacja niż ta, którą serwer ostatnio wgrał na to radio */
+  const upd = (r) => {
+    const k = r.rola === 'przekaźnik' ? 'rpt' : r.rola === 'companion' ? 'companion' : '', F = k && FW.pliki[k], W = FW.wgrane[r.sn];
+    if (!F || r.vid !== '2e8a') return null;
+    if (r.fw_mesar && cmpV(F.wersja, r.fw_mesar) > 0) return { nowe: true, t: `nowa wersja ${F.wersja} (radio ma ${r.fw_mesar})` };
+    if (!r.fw_mesar) return { nowe: true, t: `na serwerze jest ${F.wersja} — radio nie podaje wersji MeSAR` };
+    if (W && W.plik === F.plik && W.wydano === F.wydano) return { nowe: false, t: `aktualne — wgrane z serwera ${dt(W.kiedy * 1000)}` };
+    if (W) return { nowe: true, t: `nowsza kompilacja wersji ${F.wersja} z ${dt(F.wydano)}` };
+    return { nowe: false, t: `ta sama wersja ${F.wersja}; nie wiadomo, czy radio ma kompilację z ${dt(F.wydano)}`, niepewne: true };
+  };
   const one = (r) => {
+    const u = upd(r);
     const t = r.stat || {}, ns = r.sasiedzi && r.sasiedzi !== '-none-' ? r.sasiedzi.split('\n').filter((l) => l.trim()).length : null;
     return `<div class="rad"><div class="radh"><b>${esc(r.nazwa || r.uklad)}</b><span class="st ${r.blad ? 'bad' : 'ok'}"><i></i>${esc(r.rola)}</span><span class="mu">${esc(r.uklad)} · nr ${esc(r.sn || r.dev)}</span></div>
       ${r.blad ? `<p class="bad" style="margin:6px 0">${esc(r.blad)}</p>` : `<div class="radk">
-        ${kv('Firmware MeSAR', r.fw_mesar ? esc(r.fw_mesar) : 'brak albo starsze', r.fw_mesar ? '' : 'bad')}${kv('MeshCore', esc(r.wersja))}${kv('Częstotliwość', r.freq ? esc(r.freq) + ' MHz' : '')}${kv('Pasmo', r.bw ? esc(r.bw) + ' kHz' : '')}${kv('SF', r.sf ? 'SF' + esc(r.sf) + (r.sf === '6' ? '' : ' — nie SF6') : '', r.sf === '6' ? 'ok' : 'bad')}${kv('Moc', esc(r.moc))}${kv('Płytka', esc(r.plytka))}
+        ${kv('Firmware MeSAR', r.fw_mesar ? esc(r.fw_mesar) : 'brak albo starsze', r.fw_mesar ? '' : 'bad')}${u ? kv('Aktualizacja', esc(u.t), u.nowe ? 'wa' : u.niepewne ? '' : 'ok') : ''}${kv('MeshCore', esc(r.wersja))}${kv('Częstotliwość', r.freq ? esc(r.freq) + ' MHz' : '')}${kv('Pasmo', r.bw ? esc(r.bw) + ' kHz' : '')}${kv('SF', r.sf ? 'SF' + esc(r.sf) + (r.sf === '6' ? '' : ' — nie SF6') : '', r.sf === '6' ? 'ok' : 'bad')}${kv('Moc', esc(r.moc))}${kv('Płytka', esc(r.plytka))}
         ${kv('Zegar radia', r.zegar ? esc(r.zegar) + (r.zegar_ustawiony ? ' · ustawiony z serwera' : '') : '')}${kv('Sąsiedzi', ns)}${kv('Działa', t.uptime_secs != null ? dur(t.uptime_secs) : '')}
         ${kv('Szum tła', t.noise_floor != null ? t.noise_floor + ' dBm' : '')}${kv('Ostatni pakiet', t.last_rssi != null ? t.last_rssi + ' dBm · SNR ' + t.last_snr + ' dB' : '')}${kv('Odebrane / wysłane', t.recv != null ? t.recv + ' / ' + t.sent : '')}${kv('Błędy odbioru', t.recv_errors)}
         ${kv('Czas nadawania', t.tx_air_secs != null ? dur(t.tx_air_secs) : '')}${kv('Zasilanie', (r.bateria_mv || t.battery_mv) ? ((r.bateria_mv || t.battery_mv) / 1000).toFixed(2) + ' V' : '')}${kv('Pozycja', r.lat != null ? r.lat.toFixed(5) + ', ' + r.lon.toFixed(5) : '')}</div>`}
-      ${r.vid === '2e8a' && r.sn ? `<div class="radb">${r.rola !== 'companion' ? `<button class="btn sm" data-fw="rpt" data-sn="${esc(r.sn)}">${r.rola === 'przekaźnik' ? 'Wgraj najnowsze firmware przekaźnika' : 'Wgraj przekaźnik'}</button>` : ''}${r.rola !== 'przekaźnik' ? `<button class="btn sm" data-fw="companion" data-sn="${esc(r.sn)}">${r.rola === 'companion' ? 'Wgraj najnowsze firmware companiona' : 'Wgraj companion'}</button>` : ''}</div>` : ''}
+      ${r.vid === '2e8a' && r.sn ? `<div class="radb">${r.rola !== 'companion' ? `<button class="btn sm ${u && u.nowe && r.rola === 'przekaźnik' ? 'acc' : ''}" data-fw="rpt" data-sn="${esc(r.sn)}">${r.rola === 'przekaźnik' ? 'Wgraj najnowsze firmware przekaźnika' : 'Wgraj przekaźnik'}</button>` : ''}${r.rola !== 'przekaźnik' ? `<button class="btn sm ${u && u.nowe && r.rola === 'companion' ? 'acc' : ''}" data-fw="companion" data-sn="${esc(r.sn)}">${r.rola === 'companion' ? 'Wgraj najnowsze firmware companiona' : 'Wgraj companion'}</button>` : ''}</div>` : ''}
       ${r.sar ? `<p class="mu" style="font-size:12.5px;margin:0 0 6px">Stan MeSAR: ${esc(r.sar)}</p>` : ''}</div>`;
   };
   return `<div class="cap"><span>Radia LoRa na USB</span><span>${R.czas ? 'odczyt ' + ago(R.czas) : 'jeszcze nie czytano'} <button class="btn sm acc" id="radiaRead">Odczytaj teraz</button></span></div>`
     + (rows.map(one).join('') || '<p class="mu" style="margin:8px 0">Nie znaleziono radia na USB albo jeszcze nie czytano. Obsługiwane: RAK 11300 / 11310 (RP2040), RAK4631, XIAO nRF52840, Wio. Radia rozpoznajemy po numerze seryjnym — mogą być wpięte przez hub USB, w dowolne gniazdo.</p>')
-    + '<p class="mu" style="font-size:12.5px;margin:10px 0 0">Odczyt niczego w radiu nie zmienia poza zegarem przekaźnika, gdy się spóźnia. Wgrywanie firmware działa dla RAK 11300 / 11310: serwer pobiera najnowszy plik z wydania MeSAR, przełącza radio w tryb wgrywania po USB i sprawdza je po restarcie — trwa ok. minuty.</p>';
+    + `<div class="rad"><div class="radh"><b>Firmware na serwerze</b><span class="mu">${FW.czas ? 'GitHub sprawdzony ' + ago(FW.czas) : 'jeszcze nie sprawdzano'}${FW.blad ? ' · <b class="bad">' + esc(FW.blad) + '</b>' : ''}</span><button class="btn sm" id="fwCheck">Sprawdź teraz</button></div>
+      <div class="radk" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">${[['rpt', 'Przekaźnik RAK 11300'], ['companion', 'Companion USB RAK 11300']].map(([k, n]) => { const f = FW.pliki[k]; return kv(n, f ? `MeSAR ${esc(f.wersja)} · wydane ${dt(f.wydano)} · na serwerze od ${dt(f.pobrano * 1000)}` : 'brak pliku'); }).join('')}</div></div>`
+    + '<p class="mu" style="font-size:12.5px;margin:10px 0 0">Serwer co pół godziny sprawdza, czy na GitHubie jest nowe firmware, pobiera je i zapisuje to w dzienniku niżej; przy radiu pojawia się wtedy „Aktualizacja”, a przycisk robi się żółty. Odczyt niczego w radiu nie zmienia poza zegarem przekaźnika, gdy się spóźnia. Wgrywanie firmware działa dla RAK 11300 / 11310: serwer pobiera najnowszy plik z wydania MeSAR, przełącza radio w tryb wgrywania po USB i sprawdza je po restarcie — trwa ok. minuty.</p>';
 }
 
 /* dziennik wgrywania firmware: kroki każdej próby z czasem i wynikiem (mesarctl radio-wgraj → radia-wgrywanie.jsonl) */
@@ -106,6 +121,7 @@ function fwLogCard() {
   for (const w of L) { if (!by.has(w.proba)) by.set(w.proba, []); by.get(w.proba).push(w); }
   const hm = (t) => new Date(t * 1000).toLocaleTimeString('pl-PL'), day = (t) => new Date(t * 1000).toLocaleDateString('pl-PL', { day: 'numeric', month: 'numeric' });
   const one = (ws) => { const end = ws.find((w) => w.krok === 'koniec'), ok = end ? end.ok : null, f = ws[0];
+    if (f.krok === 'nowe firmware') return `<div class="fwl"><div class="fwr" style="padding-left:0"><span class="mu">${day(f.t)} ${hm(f.t).slice(0, 5)}</span><span class="wa">★</span><b>nowe firmware</b><span>${esc(f.tekst)}</span></div></div>`;
     return `<details class="fwl" ${ws === last ? 'open' : ''}><summary><span class="st ${ok === true ? 'ok' : ok === false ? 'bad' : 'wa'}"><i></i>${ok === true ? 'wgrane' : ok === false ? 'nie wgrane' : 'w toku'}</span> <b>${f.rola === 'rpt' ? 'przekaźnik' : 'companion'}</b> <span class="mu">· radio …${esc((f.sn || '').slice(-8))} · ${day(f.t)} ${hm(f.t)} · ${f.kto === 'runner' ? 'z GitHub' : 'z panelu'}</span></summary>
       ${ws.map((w) => `<div class="fwr"><span class="mu">${hm(w.t)}</span><span class="${w.ok === true ? 'ok' : w.ok === false ? 'bad' : 'mu'}">${w.ok === true ? '✓' : w.ok === false ? '✕' : '·'}</span><b>${esc(w.krok)}</b><span>${esc(w.tekst)}</span></div>`).join('')}</details>`; };
   const groups = [...by.values()], last = groups[groups.length - 1];
@@ -199,6 +215,7 @@ document.addEventListener('click', async (ev) => {
   try {
     if (b.dataset.v) { view = b.dataset.v; location.hash = view; render(); }
     else if (b.dataset.log) { await showLog(b.dataset.log); }
+    else if (b.id === 'fwCheck') { b.disabled = true; b.textContent = 'Sprawdzam…'; await api('fw-sprawdz', {}); toast('Sprawdzone'); load(); }
     else if (b.id === 'radiaRead') { b.disabled = true; b.textContent = 'Czytam…'; await api('radia', {}); toast('Radia odczytane'); load(); }
     else if (b.dataset.fw) { const co = b.dataset.fw === 'rpt' ? 'przekaźnika' : 'companiona'; if (!confirm(`Wgrać firmware ${co} MeSAR na radio ${b.dataset.sn}? Radio zrestartuje się; ustawienia zapisane w radiu zostają.`)) return; b.disabled = true; b.textContent = 'Wgrywam…'; toast('Wgrywanie trwa ok. minuty — nie odłączaj radia'); await api('radio-wgraj', { rola: b.dataset.fw, sn: b.dataset.sn }); toast('Firmware wgrane, radio odpowiada'); load(); }
     else if (b.dataset.rs) { if (!confirm(`Zrestartować usługę ${b.dataset.rs}?`)) return; b.disabled = true; await api('restart', { u: b.dataset.rs }); toast('Zrestartowano ' + b.dataset.rs); load(); }

@@ -45,7 +45,7 @@ print(M.radia_md({'czas': 0, 'radia': [r, c, x]})); print('RADIA USB OK')
 import tempfile, json
 T = tempfile.mkdtemp(); M.RADIA_LOG = T + '/log.jsonl'; M.RADIA = T + '/radia.json'; M.log = lambda *a: None; M.zgoda = lambda *a: None; M.radia_zablokuj = lambda **k: True
 M.radio_usb = lambda: [{'dev': d1, 'id': 'a', 'vid': '2e8a', 'pid': '', 'sn': 'E66AAAA1', 'model': '', 'uklad': 'RP2040'}]
-uf2 = T + '/MeSAR-Repeater-RAK11310-0.5.0.uf2'; open(uf2, 'wb').write(b'UF2\n' + b'\0' * (512 * 400 - 4)); M.fw_pobierz = lambda rola: uf2
+uf2 = T + '/MeSAR-Repeater-RAK11310-0.5.0.uf2'; open(uf2, 'wb').write(b'UF2\n' + b'\0' * (512 * 400 - 4)); M.fw_pobierz = lambda rola: (uf2, {'plik': 'MeSAR-Repeater-RAK11310-0.5.0.uf2', 'wersja': '0.5.0', 'wydano': '2026-12-20T15:48:00Z'}); M.FW_DIR = T + '/fw'; M.FW_JSON = M.FW_DIR + '/fw.json'
 wolane = []; M.rp2040_bootsel = lambda dev, sposob=1: wolane.append(sposob)   # pty nie ma linii DTR — sprawdzamy tylko kolejność prób
 M.time_sleep = time.sleep; kody = []
 try: M.radio_wgraj('rpt', 'AAAA1')
@@ -61,3 +61,22 @@ try: M.radio_wgraj('companion', 'AAAA1')
 except SystemExit as e: kody.append(e.code)
 W = M.fw_dziennik(); assert kody == [6] and [w['krok'] for w in W] == ['wybór radia', 'koniec'] and 'przekaźnik' in W[0]['tekst'] and wolane == [1, 2, 1], (kody, W)
 print('BLOKADA RÓL OK')
+# --- nowe firmware na GitHubie → kopia na serwerze i wpis w dzienniku (udawany GitHub) ---
+import io, urllib.request as U
+wydane = {'t': '2026-12-20T15:48:00Z', 'v': '0.5.0'}
+class R(io.BytesIO):
+    def __enter__(self): return self
+    def __exit__(self, *a): pass
+def udawany(req, timeout=0):
+    url = req.full_url
+    if 'api.github.com' in url: return R(json.dumps({'assets': [{'name': f"MeSAR-Repeater-RAK11310-{wydane['v']}.uf2", 'updated_at': wydane['t'], 'browser_download_url': 'https://x/rpt'}, {'name': 'MeSAR-Companion-RAK11310-USB-0.15.1.uf2', 'updated_at': '2026-12-20T15:48:00Z', 'browser_download_url': 'https://x/comp'}]}).encode())
+    return R(b'UF2\n' + b'\0' * (512 * 300 - 4))
+M.urllib.request.urlopen = udawany; open(M.RADIA_LOG, 'w').close()
+d = M.fw_sprawdz(); assert d['pliki']['rpt']['wersja'] == '0.5.0' and d['pliki']['companion']['wersja'] == '0.15.1' and not d['blad'] and os.path.exists(M.FW_DIR + '/MeSAR-Repeater-RAK11310-0.5.0.uf2'), d
+assert [w['krok'] for w in M.fw_dziennik()] == ['nowe firmware'] * 2
+M.fw_sprawdz(); assert len(M.fw_dziennik()) == 2, 'bez zmian na GitHubie — bez nowych wpisów'
+wydane['t'] = '2026-12-21T09:00:00Z'; M.fw_sprawdz(); assert 'nowa kompilacja wersji 0.5.0' in M.fw_dziennik()[-1]['tekst']
+wydane['v'] = '0.5.1'; d = M.fw_sprawdz(); assert 'nowa wersja 0.5.1 (była 0.5.0)' in M.fw_dziennik()[-1]['tekst'] and not os.path.exists(M.FW_DIR + '/MeSAR-Repeater-RAK11310-0.5.0.uf2') and d['pliki']['rpt']['wersja'] == '0.5.1'
+def padl(req, timeout=0): raise U.URLError('brak sieci')
+M.urllib.request.urlopen = padl; d = M.fw_sprawdz(); assert 'GitHub' in d['blad'] and d['pliki']['rpt']['wersja'] == '0.5.1', d   # bez internetu zostaje kopia
+print('NOWE FIRMWARE OK')

@@ -116,6 +116,8 @@ class H(BaseHTTPRequestHandler):
                 rc, o, e = ctl('kopia', timeout=600)
             elif p == '/admin/api/radia':                     # odczyt radiów LoRa na USB (przekaźnik, companion)
                 rc, o, e = ctl('radia', '--json', timeout=120)
+            elif p == '/admin/api/fw-sprawdz':                # nowe firmware na GitHubie → kopia na serwerze
+                rc, o, e = ctl('fw-sprawdz', '--json', timeout=180)
             elif p == '/admin/api/radio-wgraj':               # firmware MeSAR na RAK 11300 po USB
                 rola, sn = str(body.get('rola', '')), str(body.get('sn', ''))
                 if rola not in ('rpt', 'companion') or not re.fullmatch(r'[A-Za-z0-9_.:-]{4,80}', sn):

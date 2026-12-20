@@ -55,7 +55,7 @@ jobs:
           case "$Z" in
             stan)               ;;
             dziennik)           $CTL dziennik 300 ;;
-            radia)              $CTL radia | tee -a "$GITHUB_STEP_SUMMARY" ;;
+            radia)              { $CTL fw-sprawdz; echo; $CTL radia; } | tee -a "$GITHUB_STEP_SUMMARY" ;;
             radia-dziennik)     { echo '```'; $CTL radio-dziennik 150; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY" ;;
             rak-przekaznik)     if [ -n "$RADIO" ]; then $CTL radio-wgraj rpt "$RADIO"; else $CTL radio-wgraj rpt; fi | tee -a "$GITHUB_STEP_SUMMARY" ;;
             rak-companion)      if [ -n "$RADIO" ]; then $CTL radio-wgraj companion "$RADIO"; else $CTL radio-wgraj companion; fi | tee -a "$GITHUB_STEP_SUMMARY" ;;
