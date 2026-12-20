@@ -282,6 +282,8 @@ class H(BaseHTTPRequestHandler):
             return self.send(204)
         x, us = sesja(self.cookie('mesar_l'))
         if x:
+            if path.startswith('/radio/') and (us.get('role') == 'ratownik' or us.get('kind') == 'device'):   # most radiowy: tylko dowódca (20.12.2026)
+                return self.send(403, {'error': 'forbidden'})
             return self.send(204, headers=[('X-Mesar-User', str(us.get('id', '')))])
         k = self.cookie('mesar_tv')
         if k and path.startswith(TV_OK):

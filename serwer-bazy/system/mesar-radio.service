@@ -1,0 +1,19 @@
+[Unit]
+Description=MeSAR — most radiowy serwera bazy (companion i przekaźnik po USB, 127.0.0.1:9103)
+After=network.target
+
+[Service]
+User=mesar-radio
+Group=mesar-radio
+SupplementaryGroups=dialout
+ExecStart=/usr/bin/python3 -I /opt/mesar/radio/radio.py
+Restart=always
+RestartSec=3
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=-/opt/mesar/data/radia.lock
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

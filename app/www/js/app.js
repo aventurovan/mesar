@@ -1,5 +1,5 @@
 /* MeSAR — interfejs: ratownik (telefon) i dowódca (tablet). Motyw A (noc) / B (dzień), przełączany wg słońca. */
-import { ble, connect, connectSerial, disconnect, startScan, stopScan } from './ble.js';
+import { ble, connect, connectSerial, connectBaza, bazaStan, disconnect, startScan, stopScan } from './ble.js';
 import { session, S, sendChannel, battPct, channelCfg, setChannelCfg, pushSarVars, setSarVar, getRegion, setRegion } from './session.js';
 import {
   sar, A, me, pos, setMyPos, setTransport, hasTransport, onText, startAction, joinOffered, endAction, report, setStatus,
@@ -1790,8 +1790,27 @@ const rcIn = (k, cur, attrs = '') => `<input data-rc="${k}" value="${esc(String(
 const rcSel = (k, cur, opts) => `<select data-rcs="${k}">${opts.map(([v, n]) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
 const rcChk = (k, on, label) => `<label class="row" style="gap:10px;align-items:center"><input type="checkbox" data-rcc="${k}" ${on ? 'checked' : ''} style="width:22px;height:22px;min-height:0;flex:none"><span class="t13">${label}</span></label>`;
 const presetTxt = () => (S.self && S.self.sf ? `${(S.self.freqKhz / 1000).toFixed(3)} MHz · BW ${S.self.bwHz / 1000} kHz · SF${S.self.sf} · CR${S.self.cr}` : '—');
+/* ---------- radio bazy przez serwer (20.12.2026) ----------
+ * Companion i przekaźnik są wpięte po USB w serwer bazy. Aplikacja dowódcy otwarta z serwera bazy łączy się z companionem sama (most radiowy),
+ * a w Łączności pokazuje tylko informacje o urządzeniach; zarządzanie nimi jest w panelu serwera (zakładka LoRa). */
+const BZ = { stan: null, at: 0, baza: false, key: '' };
+const bazaRadio = () => !!(me.isCmd && BZ.stan && (BZ.stan.companion.jest || (ble.device && ble.device.baza)));
+async function bzTick() {
+  if (!me.isCmd || demo.on) return;
+  const j = await bazaStan();
+  BZ.at = Date.now(); BZ.stan = j; if (j) BZ.baza = true;
+  if (j && j.companion.jest && ble.state === 'off') { try { await connectBaza(); } catch (e) { console.warn('Radio bazy:', (e && e.message) || e); } }
+  const key = j ? [j.companion.jest, j.rpt.jest, S.connected].join() : '';
+  if (dtab === 'lacznosc' && BZ.baza) render(true);
+  else if (dtab === 'ustawienia' && key !== BZ.key && !(document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))) render(true);
+  BZ.key = key;
+}
+setInterval(() => { if (BZ.baza || Date.now() - BZ.at > 60000) bzTick(); }, 10000);
+setTimeout(bzTick, 2500);
+const bazaNote = (co) => `<div class="t13 muted">${co} jest wpięty w serwer bazy — tutaj widać tylko informacje (zakładka Łączność). Nazwę, advert, discovery, restart, zegar i firmware ustawia się w panelu serwera, w zakładce <b>LoRa</b>.</div><a class="btn small" href="/admin/#LoRa" target="_blank" rel="noopener">Otwórz panel serwera — LoRa</a>`;
 function radioCfgCard() {
   if (!me.isCmd) return '';
+  if (bazaRadio()) return `<div class="card" id="rcCard"><div class="sec">Ustawienia radia (companion)</div>${bazaNote('Companion')}</div>`;
   const head = '<div class="sec">Ustawienia radia (companion)</div>';
   if (!S.connected || !S.self) return `<div class="card" id="rcCard">${head}<div class="t13 muted">Połącz radio dowódcy, żeby zmienić jego nazwę, pozycję, GPS, adverty i zegar. Presetu radia (częstotliwość, pasmo, SF, CR) aplikacja nie zmienia.</div></div>`;
   const s = S.self, o = otherParams(), v = RC.vars, d = clockDrift(), busy = RC.busy ? 'disabled' : '';
@@ -1831,6 +1850,7 @@ function radioCfgCard() {
 function rptCfgCard() {
   if (!me.isCmd) return '';
   const head = '<div class="sec">Przekaźnik bazy — ustawienia</div>';
+  if (BZ.stan && BZ.stan.rpt.jest) return `<div class="card" id="rptCard">${head}${bazaNote('Przekaźnik')}</div>`;
   if (!C.rpt) return `<div class="card" id="rptCard">${head}<div class="t13 muted">Wybierz najpierw przekaźnik bazy (karta „Przekaźnik bazy”). Po zalogowaniu hasłem administratora zmienisz tu jego nazwę, pozycję, adverty, GPS, zegar i tryb MeSAR — bez presetu radia.</div></div>`;
   const mine = RPT.pk === C.rpt.pk, on = mine && RPT.loggedIn && S.connected, busy = RPT.busy ? 'disabled' : '', vals = mine ? RPT.vals : {};
   if (!on) return `<div class="card" id="rptCard">${head}
@@ -1903,7 +1923,7 @@ function settingsBody() {
       <div class="t13 muted">${S.connected ? `Połączono: ${esc(ble.device?.name || '')}${S.self ? ' · ' + esc(S.self.name) : ''} · bateria ${batTxt(battPct())}` : demo.on ? 'Tryb demo (bez radia)' : 'Nie połączono'}</div>
       ${S.connected && S.self && S.self.pubKey ? pkBox() : ''}
       ${S.connected ? regionBox() : ''}
-      ${S.connected ? '<button class="btn small" id="discBtn">Rozłącz</button>' : `<div class="row">${me.isCmd && ble.serialAvailable() ? '<button class="btn acc grow" id="usbBtn">Połącz przez USB</button>' : ''}<button class="btn ${me.isCmd && ble.serialAvailable() ? '' : 'acc'} grow" id="connBtn">${ble.native ? 'Szukaj radia' : 'Bluetooth'}</button></div>`}
+      ${bazaRadio() ? `<div class="t13">Radio bazy: companion wpięty w serwer — <b class="${S.connected ? 'ok' : 'warn'}">${S.connected ? 'połączone przez serwer' : 'łączę…'}</b>. Każde urządzenie dowódcy zalogowane na serwerze bazy używa tego samego radia, bez kabla i bez Bluetooth.</div>` : S.connected ? '<button class="btn small" id="discBtn">Rozłącz</button>' : `<div class="row">${me.isCmd && ble.serialAvailable() ? '<button class="btn acc grow" id="usbBtn">Połącz przez USB</button>' : ''}<button class="btn ${me.isCmd && ble.serialAvailable() ? '' : 'acc'} grow" id="connBtn">${ble.native ? 'Szukaj radia' : 'Bluetooth'}</button></div>`}
       ${scanList.map((d) => `<button class="item" data-dev="${esc(d.id)}"><b>${esc(d.name || d.id)}</b></button>`).join('')}
     </div>
     <div class="card"><div class="sec">Demo i pokaz</div>
@@ -5697,7 +5717,7 @@ function radioMore() {
   const air = (s) => (s >= 3600 ? Math.floor(s / 3600) + ' h ' : '') + Math.floor((s % 3600) / 60) + ' min ' + (s % 60) + ' s';
   const usb = ble.device && ble.device.id === 'usb';
   return [
-    kv('Rodzaj połączenia', usb ? 'USB (kabel)' : 'Bluetooth'),
+    kv('Rodzaj połączenia', ble.device && ble.device.baza ? 'przez serwer bazy' : usb ? 'USB (kabel)' : 'Bluetooth'),
     kv('Urządzenie', d.model ? esc(d.model) : '—'),
     kv('Firmware', d.version ? esc(d.version) + (d.build ? ' · ' + esc(d.build) : '') : '—'),
     kv('Nazwa w sieci', sf.name ? esc(sf.name) : '—'),
@@ -5736,6 +5756,41 @@ function scrLacznosc() {
     return `<tr><td><b>${m.id}</b></td><td>${esc(label(m.id))}</td><td>${t ? esc(teamName(t)) : '<span class="muted">—</span>'}</td><td class="${cls}" style="font-weight:700">${m.sos ? 'SOS · ' : ''}${m.heard ? shortAgo(h) + ' temu' : 'nie słyszany'}</td><td>${m.hops == null ? '—' : m.hops === 0 ? 'bezpośr.' : m.hops}</td><td class="${snrClass(m.snr)}">${m.snr == null ? '—' : fmtDb(m.snr) + ' dB'}</td><td>${batTxt(m.bat)}</td><td>${m.sector ? secName(m.sector) : '—'}</td><td style="white-space:nowrap">${pingCell(m)}</td></tr>`;
   }).join('');
   const kv = (k, v, cls = '') => `<div><span>${k}</span><b class="${cls}">${v}</b></div>`;
+  if (BZ.stan && me.isCmd) {   // 20.12.2026: companion i przekaźnik wpięte w serwer bazy — u dowódcy same informacje, zarządzanie w panelu serwera (LoRa)
+    const c = BZ.stan.companion, p = BZ.stan.rpt, t = p.stat || {}, g = p.gps, lag = Math.max(0, Math.round((n - BZ.at) / 1000) + (BZ.stan.czas - (p.odczyt || BZ.stan.czas)));
+    const wiek = (w) => shortAgo((w + lag) * 1000) + ' temu';
+    const hrows = (p.slyszy || []).slice().sort((a, b) => a.wiek - b.wiek).map((h) => `<tr><td><b>${esc(h.nazwa)}</b></td><td>${h.nr == null ? '—' : h.nr === 0 ? 'dowódca' : h.nr}</td><td class="${snrClass(h.snr)}" style="font-weight:700">${fmtDb(h.snr)} dB</td><td>${String(h.rssi).replace('-', '−')} dBm</td><td class="${h.wiek + lag > 600 ? 'bad' : h.wiek + lag > 180 ? 'warn' : 'ok'}">${wiek(h.wiek)}</td></tr>`).join('');
+    const ns = (p.sasiedzi || '').split('\n').map((l) => l.trim().split(':')).filter((a) => a.length >= 3);
+    return `${dHeader()}<div class="dgrid c3" style="grid-template-rows:auto minmax(0,1fr)">
+    <div class="card"><div class="sec">Companion bazy · na serwerze</div>
+      <div class="rings" style="grid-template-columns:repeat(2,1fr)">${kv('Połączenie', !c.jest ? (c.wstrzymany ? 'wgrywanie firmware' : 'brak radia w serwerze') : S.connected ? 'przez serwer · ' + esc(radioName()) : 'łączę…', c.jest && S.connected ? 'ok' : c.jest ? 'warn' : 'bad')}${kv('Urządzeń dowódcy na radiu', String(c.klienci || 0))}
+        ${kv('Częstotliwość', mhz ? mhz.toLocaleString('pl-PL', { maximumFractionDigits: 3 }) + ' MHz' : c.freq ? esc(c.freq) + ' MHz' : '—')}${kv('SF · pasmo · CR', sf.sf ? `SF${sf.sf} · ${(sf.bwHz / 1000).toLocaleString('pl-PL')} kHz · 4/${sf.cr}` : c.sf ? `SF${esc(c.sf)} · ${esc(c.bw)} kHz` : '—')}
+        ${kv('Moc nadawania', sf.txPower != null ? sf.txPower + ' dBm' : c.moc ? esc(c.moc) : '—')}${kv('Firmware', c.fw_mesar ? 'MeSAR ' + esc(c.fw_mesar) : c.wersja ? esc(c.wersja) : '—')}
+        ${kv('Kanał akcji', cfg.name ? esc(cfg.name) + (S.channelOk ? '' : ' · nieustawiony w radiu') : 'brak', cfg.name && S.channelOk ? 'ok' : 'warn')}${sigOn() ? kv('Podpis dowództwa', hasCmdKey() ? 'jest — AKCJA i zatwierdzenia podpisane' : 'brak klucza — zaloguj się z internetem', hasCmdKey() ? 'ok' : 'bad') : ''}
+        ${kv('Ostatnia ramka', S.lastRx ? shortAgo(n - S.lastRx) + ' temu' : '—')}${kv('Szum', C.noise != null ? String(C.noise).replace('-', '−') + ' dBm' : '—')}</div>
+      ${c.jest ? '' : `<div class="t13 warn">${esc(c.blad || 'Serwer nie widzi companiona na USB.')} Sprawdź w panelu serwera (LoRa).</div>`}</div>
+    <div class="card"><div class="sec">Przekaźnik bazy · na serwerze</div>
+      ${p.jest ? `<div class="rings" style="grid-template-columns:repeat(2,1fr)">${kv('Nazwa', esc(p.nazwa || '—'))}${kv('Firmware', p.fw_mesar ? 'MeSAR ' + esc(p.fw_mesar) : esc(p.wersja || '—'))}
+        ${kv('Radio', p.freq ? `${esc(p.freq)} MHz · SF${esc(p.sf)}` : '—', p.sf && String(p.sf) !== '6' ? 'warn' : '')}${kv('Moc', esc(p.moc || '—'))}
+        ${kv('GPS wozu', g ? (g.fix ? `${g.lat.toFixed(5)}, ${g.lon.toFixed(5)} · ${g.sat} sat.` : `szuka satelitów (${g.sat || 0})`) : 'brak modułu', g && g.fix ? 'ok' : g ? 'warn' : '')}${kv('Zegar radia', esc(p.zegar || '—'))}
+        ${kv('Szum tła', t.noise_floor != null ? String(t.noise_floor).replace('-', '−') + ' dBm' : '—')}${kv('Ostatni pakiet', t.last_rssi != null ? `RSSI ${String(t.last_rssi).replace('-', '−')} dBm · SNR ${fmtDb(t.last_snr)} dB` : '—')}
+        ${kv('Odebrane / wysłane', t.recv != null ? `${t.recv} / ${t.sent}` : '—')}${kv('Słyszy bezpośrednio', `${(p.slyszy || []).length} radi${(p.slyszy || []).length === 1 ? 'o' : 'a'} · ${ns.length} przekaźn.`)}</div>
+        ${p.sar ? `<div class="t12 muted">MeSAR: ${esc(p.sar)}</div>` : ''}${p.blad ? `<div class="t13 warn">${esc(p.blad)}</div>` : ''}` : `<div class="t13 warn">${esc(p.blad || 'Serwer nie widzi przekaźnika na USB.')}</div>`}
+      <div class="t12 muted">Nazwa, advert, discovery, restart, zegar i firmware obu radiów: panel serwera → LoRa.</div></div>
+    <div class="card"><div class="sec">Eter, internet i puls</div>
+      <div class="rings" style="grid-template-columns:repeat(3,1fr)">${kv('do 3 min', String(ok), 'ok')}${kv('3–10 min', String(mid), mid ? 'warn' : '')}${kv('ponad 10 min', String(bad), bad ? 'bad' : '')}</div>
+      <div><div class="row between t13"><span>Nadawanie dowódcy · ostatnia godzina</span><b class="${air > 8 ? 'bad' : air > 5 ? 'warn' : ''}">${air.toLocaleString('pl-PL', { maximumFractionDigits: 1 })}%</b></div><div class="bar"><div style="width:${Math.min(100, air * 10)}%;background:${air > 8 ? 'var(--red)' : air > 5 ? 'var(--warn)' : 'var(--ok)'}"></div></div></div>
+      <div class="rings" style="grid-template-columns:repeat(2,1fr)">${kv('Internet akcji', { on: 'połączony', connecting: 'łączę', off: 'wyłączony', offline: 'brak sieci' }[NS.state] || NS.state, NS.state === 'on' ? 'ok' : 'warn')}${kv('Urządzeń w pokoju', NS.state === 'on' ? String(NS.peers) : '—')}</div>
+      <div class="row between t13" style="align-items:center"><span>Puls bazy przez radio co</span><span class="row" style="gap:6px">${BEAT_OPTS.map((v) => `<button class="btn small ${beatMin() === v ? 'acc' : ''}" data-beat="${v}">${v} min</button>`).join('')}</span></div>
+      ${sigOn() ? `<label class="row between t13" style="align-items:center"><span>Zgodność z radiami przed 0.15.0 <span class="muted">(AKCJA także bez podpisu)</span></span><input type="checkbox" id="sigCompat" ${sigCompat() ? 'checked' : ''}></label>` : ''}</div>
+    <div class="card" style="min-height:0;display:flex;flex-direction:column"><div class="sec">Przekaźnik słyszy bezpośrednio · ${(p.slyszy || []).length}</div>
+      <div style="overflow:auto;min-height:0;flex:1"><table class="tbl"><tr><th>Radio</th><th>Nr</th><th>SNR</th><th>RSSI</th><th>Ostatnio</th></tr>${hrows || `<tr><td colspan="5" class="muted">${p.jest ? 'Przekaźnik nie słyszał jeszcze bezpośrednio żadnego radia z kanału akcji.' : 'Brak danych z przekaźnika.'}</td></tr>`}
+      ${ns.map((a) => `<tr><td><b>${esc(a[0])}</b> <span class="muted">przekaźnik</span></td><td>—</td><td class="${snrClass(+a[2] / 4)}" style="font-weight:700">${fmtDb(+a[2] / 4)} dB</td><td>—</td><td>${wiek(+a[1] || 0)}</td></tr>`).join('')}</table></div>
+      <div class="t12 muted">Sygnał radia ratownika zmierzony przez przekaźnik wozu (pakiet bez pośredników). Odczyt co 30 s.</div></div>
+    <div class="card" style="grid-column:span 2;min-height:0;display:flex;flex-direction:column"><div class="row between"><div class="sec">Ratownicy w sieci · ${ms.length}</div><span class="row" style="gap:10px;align-items:center"><span class="t12 muted">najdłużej niesłyszani na górze · SNR i skoki z ostatniej ramki u dowódcy</span><button class="btn small" id="pingAll" ${A.action && S.connected ? '' : 'disabled'} title="Każde radio odpowiada samo (firmware 0.8.0) — wynik po ok. 25 s">Ping wszystkich</button></span></div>
+      <div style="overflow:auto;min-height:0;flex:1"><table class="tbl"><tr><th>Nr</th><th>Kto</th><th>Zespół</th><th>Ostatnio słyszany</th><th>Skoki</th><th>SNR</th><th>Bateria</th><th>Sektor</th><th>Ping radia</th></tr>${rows || '<tr><td colspan="9" class="muted">Nikt jeszcze nie odezwał się w sieci akcji.</td></tr>'}</table></div></div>
+  </div>`;
+  }
   return `${dHeader()}<div class="dgrid c3" style="grid-template-rows:auto minmax(0,1fr)">
     <div class="card"><div class="sec">Radio dowódcy (MeshCore)</div>
       <div class="rings" style="grid-template-columns:repeat(2,1fr)">${kv('Połączenie', S.connected ? esc(radioName()) : demo.on ? 'demo' : 'brak', S.connected ? 'ok' : demo.on ? 'warn' : 'bad')}${kv('Bateria radia', batTxt(battPct()))}

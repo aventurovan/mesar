@@ -80,8 +80,9 @@ function onDrop() {
   if (ble.state === 'off') return;
   webChars = null;
   if (ble.device && ble.device.serial) { closeSerial(ble.device); }
+  if (ble.device && ble.device.baza) closeBaza();
   if (userClosed) { setState('off'); return; }
-  log(ble.device && ble.device.tcp ? 'Utracono połączenie WiFi — łączę ponownie' : 'Utracono połączenie Bluetooth — łączę ponownie');
+  log(ble.device && ble.device.baza ? 'Utracono połączenie z radiem bazy (serwer) — łączę ponownie' : ble.device && ble.device.tcp ? 'Utracono połączenie WiFi — łączę ponownie' : 'Utracono połączenie Bluetooth — łączę ponownie');
   setState('reconnecting');
   reconnect(0);
 }
@@ -242,8 +243,43 @@ export async function connectSerial() {
 }
 if (navigator.serial && !NATIVE) navigator.serial.addEventListener('disconnect', (e) => { if (ble.device && ble.device.serial === e.target && ble.state === 'on') onDrop(); });
 
+/* ---------- radio bazy (20.12.2026): companion wpięty po USB w serwer bazy, most radiowy serwera (usługa mesar-radio) ----------
+ * Te same ramki co przez USB, tylko niesione przez serwer: z radia strumieniem zdarzeń (/radio/strumien), do radia zapytaniem (/radio/tx).
+ * Każde urządzenie dowódcy zalogowane na serwerze bazy korzysta z tego samego companiona — bez kabla i bez Bluetooth. */
+const bazaId = (() => { try { let v = sessionStorage.getItem('mesar.bazaId'); if (!v) { v = 'd' + Math.random().toString(36).slice(2, 12) + Date.now().toString(36); sessionStorage.setItem('mesar.bazaId', v); } return v; } catch { return 'd' + Math.random().toString(36).slice(2, 12); } })();
+let bazaEs = null;
+/** stan mostu radiowego serwera bazy albo null, gdy aplikacja nie działa z serwera bazy (np. app.mesar.pl) */
+export async function bazaStan() {
+  if (NATIVE) return null;
+  try {
+    const r = await fetch('/radio/stan', { cache: 'no-store', headers: { Accept: 'application/json' } });
+    if (!r.ok || !/json/.test(r.headers.get('content-type') || '')) return null;
+    const j = await r.json();
+    return j && j.companion ? j : null;
+  } catch { return null; }
+}
+function closeBaza() { if (bazaEs) { try { bazaEs.close(); } catch { /* nic */ } bazaEs = null; } }
+function openBaza(dev) {
+  closeBaza();
+  return new Promise((res, rej) => {
+    const es = new EventSource('/radio/strumien?c=' + bazaId); bazaEs = es;
+    let ok = false;
+    const fail = (m) => { clearTimeout(to); if (bazaEs === es) bazaEs = null; es.close(); rej(new Error(m)); };
+    const to = setTimeout(() => { if (!ok) fail('Serwer bazy nie odpowiada (most radiowy)'); }, 8000);
+    es.addEventListener('stan', (e) => {
+      let j = {}; try { j = JSON.parse(e.data); } catch { /* nic */ }
+      if (!ok) { if (j.jest) { ok = true; clearTimeout(to); res(); } else fail('Companion nie jest podłączony do serwera bazy'); }
+      else if (!j.jest && bazaEs === es && ble.device === dev && ble.state === 'on') onDrop();   // radio odłączone od serwera albo wgrywanie firmware
+    });
+    es.onmessage = (e) => { if (bazaEs === es && ble.device === dev) { try { ble.emit('frame', unb64(e.data)); } catch { /* zła ramka */ } } };
+    es.onerror = () => { if (!ok) fail('Brak połączenia z mostem radiowym serwera bazy'); else if (bazaEs === es && ble.device === dev && ble.state === 'on') onDrop(); };
+  });
+}
+export function connectBaza() { return connect({ id: 'baza', name: 'Radio bazy (serwer)', baza: true }); }
+
 async function open(dev, timeout = 0) {
-  if (dev && dev.serial) await openSerial(dev);
+  if (dev && dev.baza) await openBaza(dev);
+  else if (dev && dev.serial) await openSerial(dev);
   else if (dev && dev.tcp) await openTcp(dev);
   else if (MOCK()) await MOCK().connect(dev, (f) => ble.emit('frame', f), onDrop);
   else if (ble.native) await openNative(dev, timeout);
@@ -260,7 +296,7 @@ export async function connect(dev, mode = 'radio') {
   userClosed = false;
   ble.mode = mode;
   await stopScan();
-  if (dev && (dev.tcp || dev.serial)) { /* WiFi / USB — bez wyboru urządzenia Bluetooth */ }
+  if (dev && (dev.tcp || dev.serial || dev.baza)) { /* WiFi / USB / radio bazy — bez wyboru urządzenia Bluetooth */ }
   else if (!dev && !ble.native && !MOCK()) {
     if (!navigator.bluetooth) throw new Error('Ta przeglądarka nie obsługuje Bluetooth — użyj aplikacji albo Chrome.');
     const raw = await navigator.bluetooth.requestDevice({ filters: [{ services: [NUS] }, { namePrefix: 'MeSAR' }, { namePrefix: 'MeshCore' }], optionalServices: [NUS] });
@@ -280,6 +316,7 @@ export async function disconnect() {
   setState('off');
   if (dev && dev.tcp) { try { await Tcp().disconnect(); } catch { /* już rozłączone */ } return; }
   if (dev && dev.serial) { await closeSerial(dev); return; }
+  if (dev && dev.baza) { closeBaza(); return; }
   if (MOCK()) { MOCK().disconnect(); return; }
   try {
     if (ble.native && dev) await Ble.disconnect(dev.id);
@@ -313,6 +350,11 @@ ble.canRepair = () => !!(MOCK() || (ble.native && PLATFORM === 'android'));
 export function send(bytes) {
   const job = wq.then(async () => {
     if (ble.state !== 'on') throw new Error('Radio rozłączone');
+    if (ble.device && ble.device.baza) {
+      const r = await fetch('/radio/tx?c=' + bazaId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ f: [b64(bytes)] }) });
+      if (!r.ok) throw new Error(r.status === 503 ? 'Companion nie jest podłączony do serwera bazy' : 'Serwer bazy nie przyjął ramki (' + r.status + ')');
+      return;
+    }
     if (ble.device && (ble.device.tcp || ble.device.serial)) {
       const f = new Uint8Array(3 + bytes.length); f[0] = 0x3c; f[1] = bytes.length & 255; f[2] = bytes.length >> 8; f.set(bytes, 3);
       if (ble.device.serial) return serialW.write(f);

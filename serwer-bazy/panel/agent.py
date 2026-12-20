@@ -123,6 +123,14 @@ class H(BaseHTTPRequestHandler):
                 if rola not in ('rpt', 'companion') or not re.fullmatch(r'[A-Za-z0-9_.:-]{4,80}', sn):
                     return self.err(400, 'Podaj rolę (rpt / companion) i numer seryjny radia')
                 rc, o, e = ctl('radio-wgraj', rola, sn, timeout=300)
+            elif p == '/admin/api/radio-ust':                 # zakładka LoRa: nazwa, advert, discovery, restart, zegar radia na USB
+                sn, co, w = str(body.get('sn', '')), str(body.get('co', '')), str(body.get('wartosc', ''))[:64]
+                if not re.fullmatch(r'[A-Za-z0-9]{4,40}', sn) or co not in ('nazwa', 'advert', 'discovery', 'restart', 'zegar'):
+                    return self.err(400, 'Podaj numer seryjny radia i czynność')
+                rc, o, e = ctl('radio-ust', sn, co, *([w] if co == 'nazwa' else []), timeout=60)
+                if rc == 0:
+                    _cache['t'] = 0
+                    return self.send(200, json.dumps({'ok': True, 'wynik': o.strip().splitlines()[-1][:300] if o.strip() else ''}, ensure_ascii=False))
             elif p == '/admin/api/ekran':
                 n = str(body.get('nazwa', ''))
                 if not re.fullmatch(r'[a-z0-9-]{2,20}', n):

@@ -290,3 +290,24 @@ Decyzje: gość widzi swój sektor na żółto i wszystkie inne na szaro (same n
 - Serwer bazy: `mesarctl radia` czyta `sar gps` i dodaje do radia pole `gps` (`fix, lat, lon, wys, sat, wiek, czas`); panel pokazuje wiersz **„GPS wozu”** na karcie przekaźnika.
 - Test parsera na komputerze (bez radia): sztuczny `Arduino.h` + przykładowe zdania — pozycja, czas, suma kontrolna, utrata pozycji.
 - Jeszcze nie zrobione: przekazanie pozycji wozu do aplikacji dowódcy (znacznik wozu na mapie).
+
+## Most radiowy serwera bazy — companion i przekaźnik wpięte w serwer (20.12.2026)
+
+Companion (RAK 11300, USB) i przekaźnik (RAK 11300 + GPS RAK12501) są wpięte po USB w serwer bazy, nie w laptop dowódcy.
+
+- **Usługa `mesar-radio`** (`serwer-bazy/radio/radio.py`, użytkownik `mesar-radio` w grupie `dialout`, `127.0.0.1:9103`, jednostka `serwer-bazy/system/mesar-radio.service`):
+  - trzyma port companiona (szuka go po numerze seryjnym z `radia.json` — rolę radia rozpoznaje `mesarctl radia`),
+  - `GET /radio/strumien?c=<id>` — ramki z radia (Server-Sent Events, base64), `POST /radio/tx?c=<id>` — ramki do radia, `GET /radio/stan` — stan obu radiów,
+  - odpowiedź na polecenie trafia do urządzenia, które wysłało ostatnie polecenie; wiadomości (kody 7, 8, 16, 17) i powiadomienia radia (kody ≥ 0x80) do wszystkich urządzeń,
+  - co 30 s pyta przekaźnik po USB: `sar heard`, `sar gps`, `neighbors` (port przekaźnika nie jest trzymany; wspólna blokada z mesarctl: `/opt/mesar/data/radia.lock`),
+  - tylko z samego serwera: `POST /wewn/ramka` (polecenie do companiona od mesarctl), `/wewn/zwolnij` (oddanie portu na czas wgrywania firmware / restartu), `/wewn/odswiez`, `GET /wewn/stan`.
+- **Caddy**: `/radio/*` → `127.0.0.1:9103` z `forward_auth /auth/gate`; bramka wpuszcza na `/radio/*` tylko dowódcę (nie ratownika, nie telefon z bazy). `/wewn/*` nie jest wystawione.
+- **Aplikacja dowódcy** otwarta z serwera bazy (local.mesar.pl / adres w sieci wozu): co 10 s pyta `/radio/stan`, sama łączy się z companionem przez most (`ble.js`: `connectBaza`, urządzenie `{ baza: true }`), po przerwie (wgrywanie, restart radia) sama wraca. Kilka urządzeń dowódcy używa jednego companiona jednocześnie. Na app.mesar.pl (brak `/radio/stan`) nic się nie zmienia — radio przez USB / Bluetooth jak dotąd.
+- **Łączność u dowódcy na serwerze bazy**: same informacje — „Companion bazy · na serwerze”, „Przekaźnik bazy · na serwerze” (nazwa, firmware, GPS wozu, zegar, szum, liczniki), „Przekaźnik słyszy bezpośrednio” (radia kanału akcji z SNR i RSSI zmierzonym przez przekaźnik + sąsiednie przekaźniki), „Ratownicy w sieci”. W Ustawieniach nie ma przycisków łączenia ani kart ustawień radia / przekaźnika — odsyłacz do panelu serwera.
+- **Panel serwera → zakładka „LoRa”** (nowa): most radiowy, radia na USB, zarządzanie (`mesarctl radio-ust <numer> nazwa|advert|discovery|restart|zegar [wartość]`, w panelu `POST /admin/api/radio-ust`), „Kogo słyszy przekaźnik”, firmware na serwerze i dziennik wgrywania. Zakładka „Urządzenia” pokazuje już tylko GPS, SDR i odbiornik Remote ID; pozycja `/dev/lora` (XIAO companion) usunięta, reguły udev nie tworzą już `/dev/lora`.
+  - przekaźnik: `set name`, `advert`, `discover.neighbors` (+ lista `neighbors` po 8 s), `reboot`, `time <epoch>`,
+  - companion: ramki `SET_ADVERT_NAME` (8), `SEND_SELF_ADVERT` flood (7), `SET_DEVICE_TIME` (6), `REBOOT` (19) — przez most, gdy on trzyma port.
+- **Firmware przekaźnika 0.5.2**: polecenie `sar heard [strona]` → `H <razem>|nazwa;nr;snr*4;rssi;wiek_s;ile|…` — radia, których pakiet z kanału akcji doszedł bez pośredników (16 wpisów w pamięci, zerują się po restarcie). Wymaga klucza kanału akcji w przekaźniku (jest wgrany z buildu).
+- Wgrywanie firmware companiona: `mesarctl radio-wgraj companion` najpierw prosi most o oddanie portu na 2,5 min.
+- Testy: `app/tests/most_radiowy_test.py` (most + mesarctl na udawanych radiach), `app/tests/radio_bazy_e2e.py` (aplikacja w przeglądarce przez most).
+- Ograniczenie: dwa urządzenia dowódcy wysyłające polecenia do radia w tej samej chwili — odpowiedź może trafić do tego, które wysłało później (aplikacja ponawia). Do sprawdzenia na prawdziwym sprzęcie.

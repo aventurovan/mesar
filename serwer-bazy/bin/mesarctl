@@ -36,6 +36,7 @@ CONF = f'{BASE}/conf'          # docker-compose, Caddy, mosquitto, mediamtx (z r
 WWW = f'{BASE}/www'            # aplikacja MeSAR (z repo app/www)
 PANEL = f'{BASE}/panel'        # panel /admin (z repo)
 AUTH = f'{BASE}/auth'          # logowanie do aplikacji (z repo)
+RADIO = f'{BASE}/radio'        # most radiowy: companion i przekaźnik po USB (z repo) — 20.12.2026
 DATA = f'{BASE}/data'          # dane usług (mosquitto, mapy, nagrania)
 SEK = f'{BASE}/sekrety'        # hasła i tokeny (root 700) — nigdy w repo
 STATE = f'{BASE}/stan'         # tryb akcji, prośby o zgodę
@@ -46,8 +47,8 @@ PROSBY = f'{STATE}/prosby'
 AKCJA = f'{STATE}/akcja'
 
 USLUGI_DOCKER = ['caddy', 'kafle', 'valhalla', 'mosquitto', 'mediamtx', 'cloudflared', 'readsb']
-USLUGI_SYSTEM = {'panel': 'mesar-panel', 'auth': 'mesar-auth', 'gpsd': 'gpsd', 'chrony': 'chrony', 'ups': 'nut-monitor', 'docker': 'docker'}
-URZADZENIA = {'lora': 'Radio LoRa (XIAO / companion)', 'gps': 'GPS (VK-162)', 'sdr_adsb': 'SDR ADS-B (NESDR)', 'rid': 'Odbiornik Remote ID'}
+USLUGI_SYSTEM = {'panel': 'mesar-panel', 'auth': 'mesar-auth', 'radio': 'mesar-radio', 'gpsd': 'gpsd', 'chrony': 'chrony', 'ups': 'nut-monitor', 'docker': 'docker'}
+URZADZENIA = {'gps': 'GPS (VK-162)', 'sdr_adsb': 'SDR ADS-B (NESDR)', 'rid': 'Odbiornik Remote ID'}
 ZGODA_MIN = 30
 
 
@@ -383,6 +384,7 @@ def stan_dict():
         'mapy': mapy_spis(mapy).get('razem', 0), 'mapy_spis': mapy_spis(mapy), 'kafle': kafle_stan(),
         'restart_wymagany': os.path.exists('/var/run/reboot-required'),
         'konta': konta_stan(), 'ekrany': ekrany_lista(), 'radia': radia(False), 'radia_log': fw_dziennik(80), 'fw': fw_stan(True),
+        'most': most('/wewn/stan', timeout=2),               # usługa mesar-radio: companion dla aplikacji dowódcy, kogo słyszy przekaźnik
     }
 
 
@@ -482,9 +484,34 @@ def stan_md(d):
 # Przekaźnik MeshCore: tekstowe polecenia (ver, get name, stats-…) — tylko odczyt, nigdy kluczy ani haseł.
 # Companion: ramki binarne („<” długość treść → „>” długość treść): APP_START, DEVICE_QUERY, bateria.
 RADIA = f'{DATA}/radia.json'
-RADIO_VID = {'2e8a': 'RP2040 (RAK 11300 / 11310)', '239a': 'nRF52 (RAK4631 / Wio / T114)', '2886': 'Seeed (XIAO nRF52840 / Wio Tracker)'}
+RADIA_LOCK = f'{DATA}/radia.lock'   # wspólna z usługą mesar-radio (ona co 30 s pyta przekaźnik)
+MOST = 'http://127.0.0.1:9103'
+RADIO_VID = {'2e8a': 'RP2040 (RAK 11300 / 11310)', '239a': 'nRF52 (RAK4631 / Wio / T114)', '2886': 'Seeed nRF52840 (Wio Tracker)'}
 FW_REPO = 'aventurovan/mesar'
 FW_PLIK = {'rpt': 'MeSAR-Repeater-RAK11310-', 'companion': 'MeSAR-Companion-RAK11310-USB-'}
+
+
+def most(path, body=None, timeout=6):
+    """Usługa mesar-radio (trzyma port companiona) → odpowiedź JSON albo None, gdy nie działa"""
+    import urllib.request
+    try:
+        req = urllib.request.Request(MOST + path, data=json.dumps(body).encode() if body is not None else None, headers={'Content-Type': 'application/json'})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.load(r)
+    except Exception:
+        return None
+
+
+def most_ramka(payload, sekundy=1.5):
+    j = most('/wewn/ramka', {'hex': payload.hex(), 's': sekundy}, timeout=sekundy + 4)
+    return bytes.fromhex(j['hex']) if j and j.get('hex') else None
+
+
+def most_trzyma():
+    """Numer seryjny companiona, którego port trzyma mesar-radio (albo None)"""
+    j = most('/wewn/stan', timeout=3)
+    c = (j or {}).get('companion') or {}
+    return c.get('sn') if c.get('jest') else None
 
 
 def ser_otworz(dev, baud=115200):
@@ -546,10 +573,40 @@ def rpt_pytaj(fd, cmd, sekundy=1.5):
     return m.group(1).strip() if m else None
 
 
-def radio_czytaj(u):
+def companion_czytaj(r, ramka):
+    """Dane companiona ramkami binarnymi; `ramka(payload, sekundy)` → odpowiedź (bezpośrednio z portu albo przez mesar-radio)"""
+    import struct
+    d = ramka(bytes([22, 3]))                             # DEVICE_QUERY → DEVICE_INFO
+    if d and d[0] == 13 and len(d) >= 80:
+        z = lambda b: b.split(b'\0', 1)[0].decode('utf-8', 'replace').strip()
+        r.update(rola='companion', kod_fw=d[1], zbudowano=z(d[8:20]), plytka=z(d[20:60]), wersja=z(d[60:80]))
+        m = re.search(r'-sar([0-9][0-9.]*)', r['wersja'])    # MeSAR 0.15.1+: „v1.19.0-sar0.15.1”
+        if m:
+            r['fw_mesar'] = m[1]
+        s = ramka(bytes([1, 1]) + b'\0' * 6 + b'mesar-baza')    # APP_START → SELF_INFO
+        if s and s[0] == 5 and len(s) >= 58:
+            lat, lon = struct.unpack('<ii', s[36:44])
+            f, bw = struct.unpack('<II', s[48:56])
+            r.update(moc=f'{s[2]} dBm', klucz=s[4:36].hex()[:12], freq=f'{f / 1000:.3f}', bw=f'{bw / 1000:g}', sf=str(s[56]), cr=str(s[57]), nazwa=s[58:].decode('utf-8', 'replace'))
+            if lat or lon:
+                r.update(lat=lat / 1e6, lon=lon / 1e6)
+        b = ramka(bytes([20]))                            # bateria i pamięć
+        if b and b[0] == 12 and len(b) >= 11:
+            mv, uz, ra = struct.unpack('<HII', b[1:11])
+            r.update(bateria_mv=mv, pamiec_kb=[uz, ra])
+        return r
+    return None
+
+
+def radio_czytaj(u, przez_most=None):
     """Odczyt jednego radia. Najpierw jak przekaźnik (tekst), potem jak companion (ramki)."""
     import struct
     r = dict(u, rola='nieznane', czas=int(time.time()))
+    if przez_most is None:
+        przez_most = bool(u.get('sn')) and most_trzyma() == u['sn']
+    if przez_most:                                            # port companiona trzyma usługa mesar-radio (aplikacja dowódcy) — pytamy przez nią
+        r['most'] = True
+        return companion_czytaj(r, most_ramka) or dict(r, blad='companion nie odpowiada przez most radiowy (mesar-radio)')
     try:
         fd = ser_otworz(u['dev'])
     except Exception as e:
@@ -617,24 +674,7 @@ def radio_czytaj(u):
                 return None
             n = struct.unpack('<H', b[i + 1:i + 3])[0]
             return b[i + 3:i + 3 + n] if len(b) >= i + 3 + n else None
-        d = ramka(bytes([22, 3]))                             # DEVICE_QUERY → DEVICE_INFO
-        if d and d[0] == 13 and len(d) >= 80:
-            z = lambda b: b.split(b'\0', 1)[0].decode('utf-8', 'replace').strip()
-            r.update(rola='companion', kod_fw=d[1], zbudowano=z(d[8:20]), plytka=z(d[20:60]), wersja=z(d[60:80]))
-            m = re.search(r'-sar([0-9][0-9.]*)', r['wersja'])    # MeSAR 0.15.1+: „v1.19.0-sar0.15.1”
-            if m:
-                r['fw_mesar'] = m[1]
-            s = ramka(bytes([1, 1]) + b'\0' * 6 + b'mesar-baza')    # APP_START → SELF_INFO
-            if s and s[0] == 5 and len(s) >= 58:
-                lat, lon = struct.unpack('<ii', s[36:44])
-                f, bw = struct.unpack('<II', s[48:56])
-                r.update(moc=f'{s[2]} dBm', klucz=s[4:36].hex()[:12], freq=f'{f / 1000:.3f}', bw=f'{bw / 1000:g}', sf=str(s[56]), cr=str(s[57]), nazwa=s[58:].decode('utf-8', 'replace'))
-                if lat or lon:
-                    r.update(lat=lat / 1e6, lon=lon / 1e6)
-            b = ramka(bytes([20]))                            # bateria i pamięć
-            if b and b[0] == 12 and len(b) >= 11:
-                mv, uz, ra = struct.unpack('<HII', b[1:11])
-                r.update(bateria_mv=mv, pamiec_kb=[uz, ra])
+        if companion_czytaj(r, ramka):
             return r
         r['blad'] = 'nie odpowiada ani jak przekaźnik, ani jak companion (inne firmware albo tryb wgrywania)'
         return r
@@ -654,7 +694,7 @@ def radia_zablokuj(czekaj=False):
     import fcntl
     if _radia_blokada:
         return True
-    f = open('/run/mesar-radia.lock', 'w')
+    f = open(RADIA_LOCK, 'a')
     try:
         fcntl.flock(f, fcntl.LOCK_EX | (0 if czekaj else fcntl.LOCK_NB))
     except OSError:
@@ -679,8 +719,8 @@ def radia(odswiez=True):
             except Exception:
                 pass
         return d
-    if not radia_zablokuj():
-        return z_pliku()                                      # ktoś właśnie czyta albo wgrywa
+    if not radia_zablokuj(czekaj=True):                       # czekamy: usługa mesar-radio co 30 s pyta przekaźnik (kilka sekund)
+        return z_pliku()
     d = {'czas': int(time.time()), 'radia': [radio_czytaj(u) for u in radio_usb()]}
     os.makedirs(os.path.dirname(RADIA), exist_ok=True)
     with open(RADIA + '.tmp', 'w') as f:
@@ -703,6 +743,108 @@ def radia_md(d):
         fw = r.get('wersja', '—') + (f" · MeSAR {r['fw_mesar']}" if r.get('fw_mesar') else '' if r.get('blad') else ' · MeSAR: brak albo starsze')
         L.append(f"| {r['uklad']} `{r['sn'][-8:] or r['dev']}` | {r['rola']} | {r.get('nazwa', '—')} | {fw} | {rf} | {uw} |")
     return '\n'.join(L)
+
+
+def radio_ust(sn, co, wartosc=''):
+    """Zarządzanie radiem po USB z panelu serwera (zakładka LoRa): nazwa, advert, discovery, restart, zegar.
+    Przekaźnik — poleceniami tekstowymi; companion — ramkami (przez mesar-radio, gdy ona trzyma port)."""
+    import struct
+    if co not in ('nazwa', 'advert', 'discovery', 'restart', 'zegar'):
+        die('Co: nazwa | advert | discovery | restart | zegar')
+    if co == 'nazwa':
+        wartosc = re.sub(r'[\x00-\x1f\x7f]', '', wartosc).strip()
+        if not 1 <= len(wartosc.encode()) <= 31:
+            die('Nazwa: od 1 do 31 bajtów (polskie litery liczą się podwójnie)')
+    if not radia_zablokuj(czekaj=True):
+        die('Radia są zajęte — spróbuj za chwilę')
+    stare = {}
+    try:
+        with open(RADIA) as f:
+            stare = {x.get('sn'): x for x in json.load(f).get('radia', [])}
+    except Exception:
+        pass
+    kand = [u for u in radio_usb() if u['sn'] and (u['sn'] == sn or u['sn'].endswith(sn))]
+    if len(kand) != 1:
+        die(f'Nie znalazłem jednego radia o numerze {sn} (znalezione: {len(kand)})')
+    u = kand[0]
+    rola = (stare.get(u['sn']) or {}).get('rola')
+    if rola not in ('przekaźnik', 'companion'):
+        rola = radio_czytaj(u).get('rola')
+    wynik = ''
+    if rola == 'przekaźnik':
+        fd = ser_otworz(u['dev'])
+        try:
+            ser_czytaj(fd, 0.2); os.write(fd, b'\r'); ser_czytaj(fd, 0.3)
+            if co == 'nazwa':
+                wynik = rpt_pytaj(fd, 'set name ' + wartosc) or 'brak odpowiedzi'
+            elif co == 'advert':
+                wynik = rpt_pytaj(fd, 'advert') or 'brak odpowiedzi'
+            elif co == 'discovery':                           # przekaźnik pyta sąsiednie przekaźniki; odpowiedzi zbiera kilka sekund
+                wynik = rpt_pytaj(fd, 'discover.neighbors') or 'brak odpowiedzi'
+                time.sleep(8)
+                ns = rpt_pytaj(fd, 'neighbors') or ''
+                ile = 0 if ns in ('', '-none-') else len([l for l in ns.splitlines() if l.strip()])
+                wynik += f' · sąsiednie przekaźniki: {ile}'
+            elif co == 'zegar':
+                o = rpt_pytaj(fd, f'time {int(time.time())}') or 'brak odpowiedzi'
+                wynik = o if o.startswith('OK') else f'{o} (zegar radia nie cofa się — gdy jest do przodu, zostaje)'
+                wynik += ' · teraz: ' + (rpt_pytaj(fd, 'clock') or '?')
+            elif co == 'restart':
+                os.write(fd, b'reboot\r'); ser_czytaj(fd, 0.5)
+                wynik = 'restart wysłany — radio wróci po kilku sekundach'
+        finally:
+            os.close(fd)
+        if wynik.lower().startswith(('unknown', 'err')):
+            die(f'Przekaźnik odrzucił polecenie: {wynik}', 4)
+    elif rola == 'companion':
+        if most_trzyma() == u['sn']:
+            ramka = most_ramka; fd = None
+        else:
+            fd = ser_otworz(u['dev'])
+
+            def ramka(payload, sekundy=1.5):
+                os.write(fd, b'<' + struct.pack('<H', len(payload)) + payload)
+                b = ser_czytaj(fd, sekundy, lambda x: (i := x.find(b'>')) >= 0 and len(x) >= i + 3 and len(x) >= i + 3 + struct.unpack('<H', x[i + 1:i + 3])[0])
+                i = b.find(b'>')
+                return b[i + 3:i + 3 + struct.unpack('<H', b[i + 1:i + 3])[0]] if i >= 0 and len(b) >= i + 3 else None
+        try:
+            if fd is not None:
+                ser_czytaj(fd, 0.2); ramka(bytes([1, 1]) + b'\0' * 6 + b'mesar-baza')
+            ok = lambda o: o is not None and len(o) >= 1 and o[0] == 0
+            if co == 'nazwa':
+                o = ramka(bytes([8]) + wartosc.encode())
+                wynik = 'nazwa zmieniona' if ok(o) else 'radio nie potwierdziło zmiany nazwy'
+            elif co in ('advert', 'discovery'):               # companion ogłasza się w całej sieci (flood) — przekaźniki i inne radia zapisują go i odpowiadają swoimi ogłoszeniami
+                o = ramka(bytes([7, 1]))
+                wynik = 'ogłoszenie (advert) wysłane w sieć' if ok(o) else 'radio nie potwierdziło wysłania ogłoszenia'
+            elif co == 'zegar':
+                o = ramka(bytes([6]) + struct.pack('<I', int(time.time())))
+                wynik = 'zegar ustawiony z serwera' if ok(o) else 'radio nie przyjęło czasu (zegar radia nie cofa się)'
+            elif co == 'restart':
+                if fd is None:
+                    most('/wewn/zwolnij', {'s': 6})          # po restarcie port znika — most otworzy go ponownie
+                    fd2 = ser_otworz(u['dev'])
+                    try:
+                        os.write(fd2, b'<' + struct.pack('<H', 7) + bytes([19]) + b'reboot')
+                        time.sleep(0.3)
+                    finally:
+                        os.close(fd2)
+                else:
+                    os.write(fd, b'<' + struct.pack('<H', 7) + bytes([19]) + b'reboot'); time.sleep(0.3)
+                wynik = 'restart wysłany — radio wróci po kilku sekundach'
+        finally:
+            if fd is not None:
+                os.close(fd)
+        if 'nie p' in wynik:
+            die(wynik, 4)
+    else:
+        die('To radio nie odpowiada ani jak przekaźnik, ani jak companion')
+    log(f'Radio {u["sn"][-8:]} ({rola}): {co}{" „" + wartosc + "”" if wartosc else ""} → {wynik[:120]}')
+    if co != 'restart':
+        global _radia_blokada
+        radia()                                               # świeży odczyt do panelu (blokadę już mamy)
+    most('/wewn/odswiez', {})
+    return wynik
 
 
 FW_DIR = f'{DATA}/firmware'
@@ -897,6 +1039,9 @@ def radio_wgraj(rola, sn=''):
         blad('pobranie', 'nie udało się pobrać firmware z GitHub (internet?): ' + str(e)[:120])
     krok('pobranie', f'{os.path.basename(plik)} · {os.path.getsize(plik) // 1024} kB · wydane {fwp.get("wydano", "?")[:16].replace("T", " ")} UTC' + (' · z kopii na serwerze (GitHub niedostępny)' if fw_stan().get('blad') else ''), True)
     t0 = time.time()
+    if r.get('most') or r['rola'] == 'companion':             # port companiona trzyma mesar-radio (aplikacja dowódcy) — oddaje go na czas wgrywania, potem sam otworzy ponownie
+        if most('/wewn/zwolnij', {'s': 150}) is not None:
+            krok('most radiowy', 'usługa mesar-radio oddała port companiona na 2,5 min (aplikacja dowódcy zobaczy przerwę w radiu)')
     if rp2_dysk():
         krok('tryb wgrywania', 'dysk RPI-RP2 był już widoczny (radio w trybie wgrywania)', True)
     else:
@@ -1041,6 +1186,14 @@ def zainstaluj_system(src):
         if os.path.exists(f):
             run(['chown', 'root:mesar-auth', f]); os.chmod(f, 0o640)
     shutil.copy(f'{sb}/mesar-auth.service', '/etc/systemd/system/mesar-auth.service')
+    if os.path.exists(f'{sb}/mesar-radio.service'):           # most radiowy (20.12.2026): własny użytkownik z dostępem do portów szeregowych
+        if run(['id', 'mesar-radio'])[0]:
+            run(['useradd', '--system', '--no-create-home', '--shell', '/usr/sbin/nologin', '-G', 'dialout', 'mesar-radio'], check=True)
+        run(['usermod', '-a', '-G', 'dialout', 'mesar-radio'])
+        if not os.path.exists(RADIA_LOCK):
+            open(RADIA_LOCK, 'a').close()
+        run(['chown', 'root:mesar-radio', RADIA_LOCK]); os.chmod(RADIA_LOCK, 0o664)
+        shutil.copy(f'{sb}/mesar-radio.service', '/etc/systemd/system/mesar-radio.service')
     if os.path.isdir('/etc/chrony/conf.d'):
         shutil.copy(f'{sb}/chrony-mesar.conf', '/etc/chrony/conf.d/mesar.conf')
         run(['systemctl', 'try-restart', 'chrony'])
@@ -1071,7 +1224,7 @@ def zachowaj_poprzednia():
     if not os.path.exists(f'{CONF}/docker-compose.yml'):
         return
     os.makedirs(PREV, exist_ok=True)
-    for a in [CONF, WWW, PANEL, AUTH]:
+    for a in [CONF, WWW, PANEL, AUTH, RADIO]:
         if os.path.isdir(a):
             kopiuj_drzewo(a, f'{PREV}/{os.path.basename(a)}')
     shutil.copy2(f'{BASE}/bin/mesarctl', f'{PREV}/mesarctl')
@@ -1081,7 +1234,7 @@ def uruchom_wszystko():
     rc, o, e = compose('up', '-d', '--remove-orphans', '--pull', 'missing', '--force-recreate', timeout=1800)
     if rc:
         return False, (e or o)[-800:]
-    for u in ('mesar-panel', 'mesar-auth'):
+    for u in ('mesar-panel', 'mesar-auth') + (('mesar-radio',) if os.path.exists(f'{RADIO}/radio.py') and os.path.exists('/etc/systemd/system/mesar-radio.service') else ()):
         run(['systemctl', 'enable', '--now', u])
         run(['systemctl', 'restart', u])
     return zdrowie(), ''
@@ -1107,6 +1260,7 @@ def wdroz(src, sha):
                                                        'Serwer bazy MeSAR działa. Aplikacja pojawi się po pierwszym wdrożeniu z GitHub. Panel: <a style="color:#FFD400" href="/admin/">/admin</a>')
         kopiuj_drzewo(f'{src}/serwer-bazy/panel', f'{stage}/panel')
         kopiuj_drzewo(f'{src}/serwer-bazy/auth', f'{stage}/auth')
+        kopiuj_drzewo(f'{src}/serwer-bazy/radio', f'{stage}/radio')
         fonts = f'{src}/app/www/vendor/fonts'
         if os.path.isdir(fonts):
             os.makedirs(f'{stage}/panel/www/fonts', exist_ok=True)
@@ -1121,7 +1275,7 @@ def wdroz(src, sha):
         if rc:
             die('docker-compose.yml z repo jest błędny: ' + (e or o)[-400:])
         zainstaluj_system(src)
-        for nazwa, cel in [('conf', CONF), ('www', WWW), ('panel', PANEL), ('auth', AUTH)]:
+        for nazwa, cel in [('conf', CONF), ('www', WWW), ('panel', PANEL), ('auth', AUTH), ('radio', RADIO)]:
             kopiuj_drzewo(f'{stage}/{nazwa}', cel)
         with open(f'{CONF}/WERSJA.json', 'w') as f:
             json.dump({'sha': sha, 'kiedy': time.strftime('%Y-%m-%d %H:%M'), 'kto': kto()}, f)
@@ -1136,8 +1290,8 @@ def wdroz(src, sha):
             log(f'Ustawienia systemu nową wersją: błąd {(e or o)[-300:]}')
     finally:
         shutil.rmtree(stage, ignore_errors=True)
-    run(['chown', '-R', 'root:root', CONF, WWW, PANEL, AUTH])
-    run(['chmod', '-R', 'a+rX', CONF, WWW, PANEL, AUTH])
+    run(['chown', '-R', 'root:root', CONF, WWW, PANEL, AUTH, RADIO])
+    run(['chmod', '-R', 'a+rX', CONF, WWW, PANEL, AUTH, RADIO])
     pisz_caddy_env()
     ok, err = uruchom_wszystko()
     if ok:
@@ -1151,7 +1305,7 @@ def wdroz(src, sha):
 def przywroc_poprzednia():
     if not os.path.isdir(f'{PREV}/conf'):
         die('Brak poprzedniej wersji')
-    for a in ['conf', 'www', 'panel', 'auth']:
+    for a in ['conf', 'www', 'panel', 'auth', 'radio']:
         if os.path.isdir(f'{PREV}/{a}'):
             kopiuj_drzewo(f'{PREV}/{a}', f'{BASE}/{a}')
     if os.path.exists(f'{PREV}/mesarctl'):
@@ -1358,6 +1512,8 @@ def main(a):
     elif c == 'radio-dziennik':
         w = fw_dziennik(int(r[0]) if r and r[0].isdigit() else 100)
         print(json.dumps(w, ensure_ascii=False) if '--json' in r else fw_dziennik_txt(w))
+    elif c == 'radio-ust' and 2 <= len(r) <= 3 and re.fullmatch(r'[A-Za-z0-9]{4,40}', r[0]) and re.fullmatch(r'[a-z]{4,10}', r[1]):
+        print(radio_ust(r[0], r[1], r[2] if len(r) > 2 else ''))
     elif c == 'radio-wgraj' and r and len(r) <= 2 and all(re.fullmatch(r'[A-Za-z0-9_.:-]{1,80}', x) for x in r):
         radio_wgraj(r[0], r[1] if len(r) > 1 else '')
     elif c == 'konta-token':

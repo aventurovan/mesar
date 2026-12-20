@@ -8,11 +8,12 @@ const IC = {
   usb: '<path d="M12 2v14M8 6l4-4 4 4M6 12h4v4M18 10v4h-4"/><circle cx="12" cy="19" r="3"/>', map: '<path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/>',
   tv: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8"/>', net: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
   save: '<path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h8"/>', log: '<path d="M4 6h16M4 12h16M4 18h10"/>', key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/>',
+  radio: '<path d="M12 13v8M9 21h6"/><circle cx="12" cy="10" r="2"/><path d="M7.5 14.5a6.5 6.5 0 0 1 0-9M16.5 5.5a6.5 6.5 0 0 1 0 9M4.5 17.5a11 11 0 0 1 0-15M19.5 2.5a11 11 0 0 1 0 15"/>',
 };
-const NAV = [['home', 'Przegląd'], ['box', 'Usługi'], ['usb', 'Urządzenia'], ['map', 'Mapy offline'], ['tv', 'Ekrany TV'], ['net', 'Sieć i łącza'], ['save', 'Kopie i aktualizacje'], ['key', 'Zdalne zarządzanie'], ['log', 'Dziennik']];
+const NAV = [['home', 'Przegląd'], ['box', 'Usługi'], ['radio', 'LoRa'], ['usb', 'Urządzenia'], ['map', 'Mapy offline'], ['tv', 'Ekrany TV'], ['net', 'Sieć i łącza'], ['save', 'Kopie i aktualizacje'], ['key', 'Zdalne zarządzanie'], ['log', 'Dziennik']];
 const OPIS = {
   caddy: 'Strona: aplikacja MeSAR i panel', mosquitto: 'MQTT dla dronów DJI', mediamtx: 'Wideo z dronów (RTMP → WebRTC)', cloudflared: 'Tunel zdalnego panelu',
-  readsb: 'ADS-B 1090 MHz', panel: 'Ten panel', auth: 'Logowanie do aplikacji (bez internetu)', gpsd: 'Odbiornik GPS', chrony: 'Czas (NTP) dla sieci wozu', ups: 'Monitor UPS', docker: 'Kontenery usług', runner: 'Zadania z GitHub',
+  readsb: 'ADS-B 1090 MHz', panel: 'Ten panel', radio: 'Most radiowy: companion i przekaźnik po USB', auth: 'Logowanie do aplikacji (bez internetu)', gpsd: 'Odbiornik GPS', chrony: 'Czas (NTP) dla sieci wozu', ups: 'Monitor UPS', docker: 'Kontenery usług', runner: 'Zadania z GitHub',
 };
 let S = null, view = 'Przegląd', logU = 'caddy', nowyEkran = null;
 const tvUrl = (k) => `${S.tls ? 'https://' + S.tls : 'http://' + (S.siec?.adresy?.[0] || '10.10.0.10')}/tv/${k}`;
@@ -40,7 +41,7 @@ function header() {
   const u = (k) => S.urzadzenia.find((d) => d.nazwa === k);
   const g = S.gps || {}, p = S.ups || {}, n = S.siec || {};
   $('#hDots').innerHTML = esc((n.adresy || [])[0] || '') + ' · '
-    + ((rr) => dot(u('lora')?.jest || rr.some((r) => !r.blad) ? 'ok' : rr.length ? 'wa' : 'off', rr.length ? `LoRa ${rr.filter((r) => !r.blad).length}/${rr.length}` : 'LoRa'))((S.radia || {}).radia || [])   // radia rozpoznane na USB (mesarctl radia)
+    + ((rr) => dot(rr.some((r) => !r.blad) ? 'ok' : rr.length ? 'wa' : 'off', rr.length ? `LoRa ${rr.filter((r) => !r.blad).length}/${rr.length}` : 'LoRa'))((S.radia || {}).radia || [])   // radia rozpoznane na USB (mesarctl radia)
     + dot(u('gps')?.jest ? (g.satelity ? 'ok' : 'wa') : 'off', g.satelity != null ? `GPS ${g.satelity} sat.` : 'GPS')
     + dot(n.internet_ms == null ? 'bad' : n.internet_ms > 400 ? 'wa' : 'ok', n.internet_ms == null ? 'Internet: brak' : `Internet ${n.internet_ms} ms`)
     + dot(p.bateria ? (+p.bateria > 50 ? 'ok' : 'wa') : 'off', p.bateria ? `UPS ${p.bateria}%` : 'UPS');
@@ -68,7 +69,7 @@ function tiles() {
 }
 
 function svcTable(all) {
-  const rows = S.uslugi.filter((u) => all || u.rodzaj === 'docker' || u.nazwa === 'panel' || u.nazwa === 'auth');
+  const rows = S.uslugi.filter((u) => all || u.rodzaj === 'docker' || u.nazwa === 'panel' || u.nazwa === 'auth' || u.nazwa === 'radio');
   return `<table><tr><th>Usługa</th><th>Do czego</th><th>Stan</th><th>Szczegóły</th><th></th></tr>`
     + rows.map((u) => `<tr><td><b>${esc(u.nazwa)}</b></td><td class="mu">${esc(OPIS[u.nazwa] || '')}</td><td>${st(u.stan)}</td><td class="mu" style="font-size:12.5px">${esc(u.opis)}</td><td><div class="acts"><button class="btn sm" data-log="${esc(u.nazwa)}">Logi</button>${u.nazwa === 'panel' || u.nazwa === 'docker' ? '' : `<button class="btn sm" data-rs="${esc(u.nazwa)}">Restart</button>`}</div></td></tr>`).join('')
     + `</table>`;
@@ -107,13 +108,48 @@ function radiaCard() {
         ${kv('Czas nadawania', t.tx_air_secs != null ? dur(t.tx_air_secs) : '')}${kv('Zasilanie', (r.bateria_mv || t.battery_mv) ? ((r.bateria_mv || t.battery_mv) / 1000).toFixed(2) + ' V' : '')}${kv('Pozycja', r.lat != null ? r.lat.toFixed(5) + ', ' + r.lon.toFixed(5) : '')}
         ${r.gps ? kv('GPS wozu', r.gps.fix ? `${r.gps.lat.toFixed(5)}, ${r.gps.lon.toFixed(5)} · ${r.gps.wys} m n.p.m. · ${r.gps.sat} sat.` : esc(r.gps.opis || `szuka satelitów (${r.gps.sat || 0} widocznych)`), r.gps.fix ? 'ok' : 'wa') : ''}</div>`}
       ${r.vid === '2e8a' && r.sn ? `<div class="radb">${r.rola !== 'companion' ? `<button class="btn sm ${u && u.nowe && r.rola === 'przekaźnik' ? 'acc' : ''}" data-fw="rpt" data-sn="${esc(r.sn)}">${r.rola === 'przekaźnik' ? 'Wgraj najnowsze firmware przekaźnika' : 'Wgraj przekaźnik'}</button>` : ''}${r.rola !== 'przekaźnik' ? `<button class="btn sm ${u && u.nowe && r.rola === 'companion' ? 'acc' : ''}" data-fw="companion" data-sn="${esc(r.sn)}">${r.rola === 'companion' ? 'Wgraj najnowsze firmware companiona' : 'Wgraj companion'}</button>` : ''}</div>` : ''}
+      ${!r.blad && r.sn && (r.rola === 'przekaźnik' || r.rola === 'companion') ? `<div class="radb">
+        <button class="btn sm" data-ru="nazwa" data-sn="${esc(r.sn)}" data-n="${esc(r.nazwa || '')}">Zmień nazwę</button>
+        <button class="btn sm" data-ru="advert" data-sn="${esc(r.sn)}">${r.rola === 'companion' ? 'Ogłoś w sieci (advert)' : 'Wyślij advert'}</button>
+        ${r.rola === 'przekaźnik' ? `<button class="btn sm" data-ru="discovery" data-sn="${esc(r.sn)}">Discovery sąsiadów</button>` : ''}
+        <button class="btn sm" data-ru="zegar" data-sn="${esc(r.sn)}">Ustaw zegar z serwera</button>
+        <button class="btn sm bad" data-ru="restart" data-sn="${esc(r.sn)}" data-n="${esc(r.nazwa || '')}">Restart radia</button></div>` : ''}
       ${r.sar ? `<p class="mu" style="font-size:12.5px;margin:0 0 6px">Stan MeSAR: ${esc(r.sar)}</p>` : ''}</div>`;
   };
   return `<div class="cap"><span>Radia LoRa na USB</span><span>${R.czas ? 'odczyt ' + ago(R.czas) : 'jeszcze nie czytano'} <button class="btn sm acc" id="radiaRead">Odczytaj teraz</button></span></div>`
-    + (rows.map(one).join('') || '<p class="mu" style="margin:8px 0">Nie znaleziono radia na USB albo jeszcze nie czytano. Obsługiwane: RAK 11300 / 11310 (RP2040), RAK4631, XIAO nRF52840, Wio. Radia rozpoznajemy po numerze seryjnym — mogą być wpięte przez hub USB, w dowolne gniazdo.</p>')
+    + (rows.map(one).join('') || '<p class="mu" style="margin:8px 0">Nie znaleziono radia na USB albo jeszcze nie czytano. Obsługiwane: RAK 11300 / 11310 (RP2040) oraz radia nRF52 (RAK4631, Wio). Radia rozpoznajemy po numerze seryjnym — mogą być wpięte przez hub USB, w dowolne gniazdo.</p>')
     + `<div class="rad"><div class="radh"><b>Firmware na serwerze</b><span class="mu">${FW.czas ? 'GitHub sprawdzony ' + ago(FW.czas) : 'jeszcze nie sprawdzano'}${FW.blad ? ' · <b class="bad">' + esc(FW.blad) + '</b>' : ''}</span><button class="btn sm" id="fwCheck">Sprawdź teraz</button></div>
       <div class="radk" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">${[['rpt', 'Przekaźnik RAK 11300'], ['companion', 'Companion USB RAK 11300']].map(([k, n]) => { const f = FW.pliki[k]; return kv(n, f ? `MeSAR ${esc(f.wersja)} · wydane ${dt(f.wydano)} · na serwerze od ${dt(f.pobrano * 1000)}` : 'brak pliku'); }).join('')}</div></div>`
     + '<p class="mu" style="font-size:12.5px;margin:10px 0 0">Serwer co pół godziny sprawdza, czy na GitHubie jest nowe firmware, pobiera je i zapisuje to w dzienniku niżej; przy radiu pojawia się wtedy „Aktualizacja”, a przycisk robi się żółty. Odczyt niczego w radiu nie zmienia poza zegarem przekaźnika, gdy się spóźnia. Wgrywanie firmware działa dla RAK 11300 / 11310: serwer pobiera najnowszy plik z wydania MeSAR, przełącza radio w tryb wgrywania po USB i sprawdza je po restarcie — trwa ok. minuty.</p>';
+}
+
+/* Most radiowy (usługa mesar-radio, 20.12.2026): companion dla aplikacji dowódcy + kogo słyszy przekaźnik */
+function mostCard() {
+  const M = S.most, c = (M || {}).companion || {}, p = (M || {}).rpt || {};
+  const usl = (S.uslugi.find((u) => u.nazwa === 'radio') || {}).stan;
+  if (!M) return `<div class="cap"><span>Most radiowy</span><span>${st(usl || 'brak')}</span></div><p class="mu" style="margin:8px 0">Usługa mesar-radio nie odpowiada — aplikacja dowódcy nie ma radia przez serwer. Sprawdź w „Usługi”.</p>`;
+  const kv = (k, v, cls) => `<span><i>${k}</i><b class="${cls || ''}">${v}</b></span>`;
+  return `<div class="cap"><span>Most radiowy — radio dla aplikacji dowódcy</span><span>${st(usl || 'dziala')}</span></div>
+    <div class="radk" style="grid-template-columns:repeat(auto-fill,minmax(210px,1fr))">
+      ${kv('Companion', c.jest ? 'połączony z serwerem' : c.wstrzymany ? `port oddany (wgrywanie) — ${c.wstrzymany} s` : esc(c.blad || 'nie znaleziony — kliknij „Odczytaj teraz”'), c.jest ? 'ok' : 'bad')}
+      ${kv('Urządzenia dowódcy na radiu', String(c.klienci || 0), c.klienci ? 'ok' : '')}
+      ${kv('Ramki z radia / do radia', `${c.rx || 0} / ${c.tx || 0}`)}
+      ${kv('Ostatnia ramka z radia', c.ostatnia_rx ? ago(c.ostatnia_rx) : '—')}
+      ${kv('Przekaźnik', p.jest ? (p.blad ? esc(p.blad) : 'odczyt ' + (p.odczyt ? ago(p.odczyt) : '—')) : 'nie znaleziony', p.jest && !p.blad ? 'ok' : 'wa')}
+    </div>
+    <p class="mu" style="font-size:12.5px;margin:0">Companion i przekaźnik są wpięte w serwer. Dowódca zalogowany na serwerze bazy (laptop, tablet, telefon w sieci wozu) korzysta z companiona przez ten most — bez kabla i bez Bluetooth. Przekaźnik serwer pyta co 30 s.</p>`;
+}
+function slyszyCard() {
+  const p = ((S.most || {}).rpt) || {}, L = p.slyszy || [], od = p.odczyt || 0;
+  const wiek = (w) => { const x = w + Math.max(0, Math.round(Date.now() / 1000 - od)); return x < 90 ? x + ' s temu' : x < 5400 ? Math.round(x / 60) + ' min temu' : Math.round(x / 3600) + ' h temu'; };
+  const kl = (snr) => (snr >= 0 ? 'ok' : snr >= -8 ? 'wa' : 'bad');
+  const ns = (p.sasiedzi || '').split('\n').map((l) => l.trim().split(':')).filter((a) => a.length >= 3);
+  return `<div class="cap"><span>Kogo słyszy przekaźnik</span><span>${od ? 'odczyt ' + ago(od) : ''}</span></div>
+    ${p.blad ? `<p style="margin:8px 0;color:var(--wa)">${esc(p.blad)}</p>` : ''}
+    <table><tr><th>Radio (kanał akcji)</th><th>Nr</th><th>SNR</th><th>RSSI</th><th>Ostatnio</th><th>Pakiety</th></tr>
+    ${L.slice().sort((a, b) => a.wiek - b.wiek).map((h) => `<tr><td><b>${esc(h.nazwa)}</b></td><td>${h.nr == null ? '—' : h.nr === 0 ? 'dowódca' : h.nr}</td><td><b style="color:var(--${kl(h.snr)})">${h.snr.toLocaleString('pl-PL')} dB</b></td><td>${h.rssi} dBm</td><td>${wiek(h.wiek)}</td><td>${h.ile}</td></tr>`).join('') || '<tr><td colspan="6" class="mu">Przekaźnik nie słyszał jeszcze bezpośrednio żadnego radia z kanału akcji (lista zeruje się po restarcie przekaźnika).</td></tr>'}</table>
+    ${ns.length ? `<div class="cap" style="margin-top:14px"><span>Sąsiednie przekaźniki</span></div><table><tr><th>Przekaźnik (początek klucza)</th><th>SNR</th><th>Ostatnio</th></tr>${ns.map((a) => `<tr><td><b>${esc(a[0])}</b></td><td>${(+a[2] / 4).toLocaleString('pl-PL')} dB</td><td>${wiek(+a[1] || 0)}</td></tr>`).join('')}</table>` : ''}
+    <p class="mu" style="font-size:12.5px;margin:10px 0 0">Lista pokazuje radia, których pakiet z kanału akcji doszedł do przekaźnika bez pośredników — z siłą sygnału zmierzoną przez przekaźnik.</p>`;
 }
 
 /* dziennik wgrywania firmware: kroki każdej próby z czasem i wynikiem (mesarctl radio-wgraj → radia-wgrywanie.jsonl) */
@@ -157,7 +193,8 @@ function mapyView() {
 const V = {
   'Przegląd': () => `<h1>Przegląd</h1>${askCard()}${tiles()}<div class="cols"><div class="card"><div class="cap"><span>Usługi</span><span>wersja ${esc((S.wersja.sha || '—').slice(0, 7))} · ${esc(S.wersja.kiedy || '')}</span></div>${svcTable(false)}</div><div class="card"><div class="cap"><span>Urządzenia USB</span></div>${devCard()}</div></div>`,
   'Usługi': () => `<h1>Usługi</h1><div class="card">${svcTable(true)}</div><div class="card"><div class="cap"><span>Logi: ${esc(logU)}</span><span><button class="btn sm" data-log="${esc(logU)}">Odśwież</button></span></div><pre class="log" id="logBox">Wybierz „Logi” przy usłudze.</pre></div>`,
-  'Urządzenia': () => `<h1>Urządzenia</h1><div class="card">${devCard()}</div><div class="card">${radiaCard()}</div><div class="card">${fwLogCard()}</div><div class="card"><div class="cap"><span>Wszystko na USB</span></div><pre class="log">${esc(S.usb.join('\n') || 'brak')}</pre></div>`,
+  'LoRa': () => `<h1>LoRa</h1><div class="card">${mostCard()}</div><div class="card">${radiaCard()}</div><div class="card">${slyszyCard()}</div><div class="card">${fwLogCard()}</div>`,
+  'Urządzenia': () => `<h1>Urządzenia</h1><div class="card">${devCard()}<p class="mu" style="font-size:12.5px;margin:10px 0 0">Radia LoRa (companion, przekaźnik) mają własną zakładkę <b>LoRa</b>.</p></div><div class="card"><div class="cap"><span>Wszystko na USB</span></div><pre class="log">${esc(S.usb.join('\n') || 'brak')}</pre></div>`,
   'Mapy offline': () => mapyView(),
   'Ekrany TV': () => `<h1>Ekrany TV</h1>${nowyEkran ? `<div class="card ask"><div class="cap"><span>Adres dla ekranu ${esc(nowyEkran.nazwa)}</span><span>pokazany tylko raz — wpisz go w konfigurację Raspberry Pi</span></div><pre class="log" style="font-size:15px">${esc(tvUrl(nowyEkran.klucz))}</pre></div>` : ''}
     <div class="card"><div class="cap"><span>Ekrany z dostępem</span><span><button class="btn sm acc" id="ekranAdd">Dodaj ekran</button></span></div>
@@ -219,6 +256,14 @@ document.addEventListener('click', async (ev) => {
     else if (b.id === 'fwCheck') { b.disabled = true; b.textContent = 'Sprawdzam…'; await api('fw-sprawdz', {}); toast('Sprawdzone'); load(); }
     else if (b.id === 'radiaRead') { b.disabled = true; b.textContent = 'Czytam…'; await api('radia', {}); toast('Radia odczytane'); load(); }
     else if (b.dataset.fw) { const co = b.dataset.fw === 'rpt' ? 'przekaźnika' : 'companiona'; if (!confirm(`Wgrać firmware ${co} MeSAR na radio ${b.dataset.sn}? Radio zrestartuje się; ustawienia zapisane w radiu zostają.`)) return; b.disabled = true; b.textContent = 'Wgrywam…'; toast('Wgrywanie trwa ok. minuty — nie odłączaj radia'); await api('radio-wgraj', { rola: b.dataset.fw, sn: b.dataset.sn }); toast('Firmware wgrane, radio odpowiada'); load(); }
+    else if (b.dataset.ru) {
+      const co = b.dataset.ru, body = { sn: b.dataset.sn, co };
+      if (co === 'nazwa') { const n = prompt('Nowa nazwa radia (do 31 znaków):', b.dataset.n || ''); if (n == null || !n.trim()) return; body.wartosc = n.trim(); }
+      if (co === 'restart' && !confirm(`Zrestartować radio ${b.dataset.n || b.dataset.sn}? Przez kilka sekund nie będzie nadawać ani odbierać.`)) return;
+      const txt = b.textContent; b.disabled = true; b.textContent = co === 'discovery' ? 'Szukam (10 s)…' : 'Wysyłam…';
+      try { const j = await api('radio-ust', body); toast(j.wynik || 'Zrobione'); } finally { b.disabled = false; b.textContent = txt; }
+      load();
+    }
     else if (b.dataset.rs) { if (!confirm(`Zrestartować usługę ${b.dataset.rs}?`)) return; b.disabled = true; await api('restart', { u: b.dataset.rs }); toast('Zrestartowano ' + b.dataset.rs); load(); }
     else if (b.dataset.dec) { b.disabled = true; await api('decyzja', { id: b.dataset.dec, tak: b.dataset.tak === '1' }); toast(b.dataset.tak === '1' ? 'Zatwierdzone — zadanie rusza' : 'Odrzucone'); load(); }
     else if (b.id === 'akcjaBtn') { const on = !S.akcja; if (!confirm(on ? 'Włączyć tryb akcji? Zdalne wdrożenia i restarty będą odrzucane.' : 'Wyłączyć tryb akcji?')) return; await api('akcja', { on }); load(); }
