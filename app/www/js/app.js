@@ -186,7 +186,7 @@ let swHid = 0;
 function swUpdate() {
   const r = window.__mesarSw; if (!r || !r.waiting) return;
   const apply = () => { window.__mesarSwApply = true; r.waiting.postMessage('skipWaiting'); };
-  if (!A.action && !S.connected && !document.getElementById('sheet')) return apply();
+  if (!A.action && (!S.connected || (ble.device && ble.device.baza)) && !document.getElementById('sheet')) return apply();   // radio bazy przez serwer łączy się samo po przeładowaniu — nie blokuje aktualizacji
   if (Date.now() - swHid < 30 * 60e3) return;
   let b = document.getElementById('swBar');
   if (!b) { b = document.createElement('div'); b.id = 'swBar'; b.className = 'swbar'; b.innerHTML = '<span>Nowa wersja MeSAR — odśwież po akcji</span><button class="btn small" id="swNow">Odśwież teraz</button><button class="ibtn" id="swX" aria-label="Ukryj">✕</button>'; document.body.appendChild(b);

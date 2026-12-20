@@ -87,6 +87,7 @@ export async function ensureChannel() {
       if (found >= 0) { await writeSlot(i, '', null); log(`Usunięto zdublowany kanał w miejscu ${i}`); if (free < 0) free = i; continue; }
       found = i;
       if (s.name !== cfg.name) await writeSlot(i, cfg.name, cfg.secret);
+      if (ble.device && ble.device.zdalna) break;   // radio bazy przez internet: każde polecenie to ok. 0,7 s — nie przeglądamy pozostałych 40 miejsc (porządki robi karta w sieci wozu)
       continue;
     }
     if (s.name && OLD_CH(s.name)) { await writeSlot(i, '', null); log(`Usunięto stary kanał ${s.name} (miejsce ${i})`); if (free < 0) free = i; continue; }

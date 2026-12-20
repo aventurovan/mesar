@@ -71,6 +71,12 @@ def zamknij(powod=''):
     with L:
         fd = ST['fd']
         ST.update(fd=None, dev=None, od=0, self=None)
+        CUR['kto'] = None
+        while not CQ.empty():
+            try:
+                CQ.get_nowait()
+            except queue.Empty:
+                break
         if powod:
             ST['blad'] = powod
     if fd is not None:
@@ -88,6 +94,8 @@ def rozdaj(p):
         f, bw = struct.unpack('<II', p[48:56])
         ST['self'] = {'nazwa': p[58:].decode('utf-8', 'replace'), 'moc': p[2], 'freq': f / 1000, 'bw': bw / 1000, 'sf': p[56], 'cr': p[57]}
     wszyscy = kod >= 0x80 or kod in DO_WSZYSTKICH
+    if kod < 0x80:                      # odpowiedź na bieżące polecenie (także wiadomość pobrana poleceniem) — patrz petla_nadawania
+        CUR['resp'] += 1; CUR['last'] = time.time()
     kto = ST['ostatni']
     if kto == 'wewn' and not wszyscy:
         WEWN.put(p)
@@ -102,20 +110,47 @@ def rozdaj(p):
             pass
 
 
+# Kolejka poleceń do companiona (20.12.2026, noc). Companion odpowiada na polecenia po kolei, ale nie mówi, na które — dlatego polecenia
+# różnych urządzeń dowódcy idą do radia POJEDYNCZO: następne dopiero, gdy poprzednie dostało odpowiedź (i przez 50 ms nic więcej nie przyszło)
+# albo minęło 1,2 s bez odpowiedzi. Wcześniej odpowiedź szła do tego, kto pisał ostatni, i przy kilku urządzeniach trafiała do złego.
+CQ = queue.Queue(maxsize=400)
+CUR = {'kto': None, 't': 0.0, 'resp': 0, 'last': 0.0}
+
+
 def nadaj(payload, kto):
-    with WL:
+    if ST['fd'] is None:
+        raise OSError('companion nie jest podłączony do serwera')
+    try:
+        CQ.put_nowait((payload, kto))
+    except queue.Full:
+        raise OSError('kolejka poleceń do radia jest pełna')
+
+
+def petla_nadawania():
+    while True:
+        payload, kto = CQ.get()
+        while True:                      # czekamy, aż poprzednie polecenie się rozliczy
+            now = time.time()
+            if CUR['kto'] is None or (CUR['resp'] and now - CUR['last'] > 0.05) or (not CUR['resp'] and now - CUR['t'] > 1.2) or now - CUR['t'] > 4:
+                break
+            time.sleep(0.004)
         fd = ST['fd']
         if fd is None:
-            raise OSError('companion nie jest podłączony do serwera')
-        ST['ostatni'] = kto
-        d = b'<' + struct.pack('<H', len(payload)) + payload
-        while d:
+            continue
+        with WL:
+            CUR.update(kto=kto, t=time.time(), resp=0, last=0.0)
+            ST['ostatni'] = kto
+            d = b'<' + struct.pack('<H', len(payload)) + payload
             try:
-                n = os.write(fd, d)
-                d = d[n:]
-            except BlockingIOError:
-                select.select([], [fd], [], 0.5)
-        ST['tx'] += 1
+                while d:
+                    try:
+                        n = os.write(fd, d)
+                        d = d[n:]
+                    except BlockingIOError:
+                        select.select([], [fd], [], 0.5)
+                ST['tx'] += 1
+            except OSError:
+                CUR['kto'] = None
 
 
 def petla_companion():
@@ -458,6 +493,7 @@ class H(BaseHTTPRequestHandler):
 
 def main():
     threading.Thread(target=petla_companion, daemon=True).start()
+    threading.Thread(target=petla_nadawania, daemon=True).start()
     threading.Thread(target=petla_rpt, daemon=True).start()
     s = ThreadingHTTPServer(('127.0.0.1', PORT), H)
     s.daemon_threads = True

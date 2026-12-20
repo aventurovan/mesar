@@ -44,6 +44,7 @@ def comp(m):
             n = struct.unpack('<H', buf[i + 1:i + 3])[0]
             if len(buf) < i + 3 + n: break
             p, buf = buf[i + 3:i + 3 + n], buf[i + 3 + n:]
+            if p[0] == 31: time.sleep(0.03); wyslij(bytes([18, p[1]]) + bytes(48)); continue      # odczyt kanału: odpowiedź po 30 ms (jak prawdziwe radio pod obciążeniem)
             if p[0] == 22: wyslij(bytes([13, 9, 50, 8]) + struct.pack('<I', 123456) + b'20 Dec 2026\0' + b'RAK 11310'.ljust(40, b'\0') + b'v1.19.0-sar0.15.1'.ljust(20, b'\0') + bytes([0, 0]))
             elif p[0] == 1: wyslij(bytes([5, 1, 22, 22]) + bytes(range(32)) + struct.pack('<ii', 0, 0) + bytes([0, 0, 0, 0]) + struct.pack('<II', 869618, 62500) + bytes([6, 5]) + NAZWY['comp'].encode())
             elif p[0] == 20: wyslij(bytes([12]) + struct.pack('<HII', 4200, 120, 1400))
@@ -88,6 +89,15 @@ czekaj(lambda: any(f[0] == 5 for f in ODEBR['devB2']), co='odpowiedź dla B'); a
 comp.wyslij(bytes([0x83])); comp.wyslij(bytes([17, 0, 0, 0]) + b'wiadomosc')            # powiadomienie i wiadomość kanałowa → do wszystkich
 czekaj(lambda: all(any(f[0] == 0x83 for f in v) and any(f[0] == 17 for f in v) for v in ODEBR.values()), co='wiadomości do wszystkich')
 assert get('/radio/stan')['companion']['self']['sf'] == 6
+# kilka urządzeń pyta radio jednocześnie: każde dostaje tylko swoje odpowiedzi (polecenia idą do radia pojedynczo)
+ODEBR['devA1'].clear(); ODEBR['devB2'].clear()
+def pytaj(c, od):
+    for i in range(od, od + 25): tx(c, bytes([31, i]))
+ta = threading.Thread(target=pytaj, args=('devA1', 0)); tb = threading.Thread(target=pytaj, args=('devB2', 100)); ta.start(); tb.start(); ta.join(); tb.join()
+czekaj(lambda: sum(1 for f in ODEBR['devA1'] if f[0] == 18) + sum(1 for f in ODEBR['devB2'] if f[0] == 18) == 50, s=15, co='50 odpowiedzi')
+a = sorted(f[1] for f in ODEBR['devA1'] if f[0] == 18); bb = sorted(f[1] for f in ODEBR['devB2'] if f[0] == 18)
+assert a == list(range(25)) and bb == list(range(100, 125)), (a, bb)
+print('MOST: ODPOWIEDZI DO WŁAŚCIWEGO URZĄDZENIA OK')
 # przeładowanie strony: to samo urządzenie łączy się drugi raz — stare połączenie nie może zabierać ramek
 STARE = []
 def stary():

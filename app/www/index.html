@@ -53,7 +53,9 @@
       r.addEventListener('updatefound', () => { const w = r.installing; if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') ready(r); }); });
       r.update().catch(() => {}); setInterval(() => r.update().catch(() => {}), 30 * 60e3);
     }).catch(() => {});
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && window.__mesarSwApply) location.reload(); }); }
+    // 20.12.2026 (noc): nową wersję przyjętą w jednej karcie przeładowują też pozostałe karty — inaczej zostawały ze starym kodem
+    // i nadpisywały dane nowszej karty (wspólny localStorage).
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) location.reload(); }); }
 </script>
 </body>
 </html>
