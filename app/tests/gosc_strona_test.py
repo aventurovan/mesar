@@ -8,16 +8,21 @@ class Q(http.server.SimpleHTTPRequestHandler):
 s = http.server.ThreadingHTTPServer(('127.0.0.1', 8776), functools.partial(Q, directory=os.path.join(ROOT, 'site', 'public'))); threading.Thread(target=s.serve_forever, daemon=True).start()
 LAT, LON = 49.78, 19.0
 sq = lambda dx, dy, w=0.004: [{'lat': LAT + dy, 'lon': LON + dx}, {'lat': LAT + dy, 'lon': LON + dx + w}, {'lat': LAT + dy - w * 0.65, 'lon': LON + dx + w}, {'lat': LAT + dy - w * 0.65, 'lon': LON + dx}]
-S = {'posts': [], 'events': [], 'sos': False, 'ack': 0, 'msgs': [{'id': 'c1', 'mid': 1, 'ts': int(time.time() * 1000) - 60000, 'dir': 'cmd', 'all': False, 'text': 'Sektor A-05, tyraliera wzdłuż potoku.'}]}
+S = {'tiles': 0, 'off': False, 'posts': [], 'events': [], 'sos': False, 'ack': 0, 'msgs': [{'id': 'c1', 'mid': 1, 'ts': int(time.time() * 1000) - 60000, 'dir': 'cmd', 'all': False, 'text': 'Sektor A-05, tyraliera wzdłuż potoku.'}]}
 def me():
     acked = [int(e['text']) for e in S['events'] if e['kind'] == 'ack']
     mine = [{'id': 'e%d' % i, 'ts': e['ts'], 'dir': 'me', 'kind': e['kind'], 'text': e['text'], 'photo': False} for i, e in enumerate(S['events']) if e['kind'] in ('meldunek', 'znalezisko', 'sos', 'sos_end')]
     ms = sorted([dict(m, acked=m['mid'] in acked) if m.get('all') else m for m in S['msgs']] + mine, key=lambda m: m['ts'])
     return {'status': 'approved', 'action': 'Test', 'name': 'Jan Test', 'unit': 'OSP', 'team': 'STP-02', 'task': 'tyraliera wzdłuż potoku do mostu', 'sector': {'name': 'A-05', 'points': sq(-0.002, 0.0015)},
-            'others': [{'name': 'A-04', 'points': sq(-0.0065, 0.0015)}, {'name': 'W-03', 'points': sq(0.0025, 0.0015)}], 'points': [{'name': 'Sztab', 'lat': LAT - 0.002, 'lon': LON - 0.003, 'radius': 0}], 'msgs': ms, 'sos': S['sos'], 'sosAck': S['ack']}
+            'others': [{'name': 'A-04', 'points': sq(-0.0065, 0.0015)}, {'name': 'W-03', 'points': sq(0.0025, 0.0015)}], 'points': [{'name': 'Sztab', 'kind': 'baza', 'lat': LAT - 0.002, 'lon': LON - 0.003, 'radius': 0}], 'mates': [{'name': 'Sylwia', 'lat': LAT + 0.0008, 'lon': LON + 0.0006, 'at': int(time.time() * 1000) - 20000}], 'msgs': ms, 'sos': S['sos'], 'sosAck': S['ack']}
+import base64
+PNG = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==')
 def route(r):
     u = r.request.url
-    if '/guest/' not in u: return r.fulfill(status=204) if ('/tiles/' in u or 'tile.openstreetmap' in u) else r.fallback()
+    if '/guest/' not in u:
+        if '/tiles/' in u: S['tiles'] += 1; return r.fulfill(status=200, content_type='image/png', body=PNG)
+        return r.fulfill(status=204) if 'tile.openstreetmap' in u else r.fallback()
+    if S['off']: return r.abort()
     J = lambda o: r.fulfill(status=200, content_type='application/json', body=json.dumps(o))
     if u.endswith('/info'): return J({'ok': True, 'open': True, 'name': 'Test'})
     if u.endswith('/join'): return J({'gid': 1, 'token': 't'})
@@ -67,6 +72,28 @@ with sync_playwright() as p:
     g.screenshot(path=f'{OUT}/gosc_stan.png')
     g.click('#bPocket'); g.wait_for_timeout(300); bb = g.locator('#pkOff').bounding_box(); g.mouse.move(bb['x'] + 20, bb['y'] + 20); g.mouse.down(); g.wait_for_timeout(2300); g.mouse.up()
     assert g.evaluate("document.getElementById('pocket').classList.contains('hidden')")
+    # etap 2: osoba z zespołu na mapie, mapa sektora pobrana do telefonu, ślad ze statystykami i GPX, kolejka bez zasięgu
+    assert 'Sylwia' in g.inner_text('#map'), 'osoba z zespołu na mapie'
+    n = g.evaluate("caches.open('mesar-g-kafle').then(c => c.keys()).then(k => k.length)"); assert n > 20 and S['tiles'] >= n, (n, S['tiles'])
+    g.click('[data-tab=pSt]'); t = g.inner_text('#stList'); assert 'Mapa bez zasięgu' in t and 'sektor pobrany' in t, t
+    for i in range(1, 9): c.set_geolocation({'latitude': LAT + i * 0.0003, 'longitude': LON + i * 0.0001, 'accuracy': 6}); g.wait_for_timeout(450)
+    g.click('[data-tab=pTrk]'); g.wait_for_timeout(400); t = g.inner_text('#trkSt'); assert 'przebyta droga' in t and ' m' in t and not t.startswith('0 m'), t
+    assert 'Do sztabu' in g.inner_text('#cmpBase') and 'azymut' in g.inner_text('#cmpBase') and 'Kierunek 331°' in g.inner_text('#cmpT'), g.inner_text('#cmpBase')
+    g.screenshot(path=f'{OUT}/gosc_trasa.png')
+    with g.expect_download() as d: g.click('#trkGpx')
+    x = open(d.value.path(), encoding='utf-8').read(); assert d.value.suggested_filename.endswith('.gpx') and x.count('<trkpt') >= 5 and '<time>' in x, x[:300]
+    import xml.dom.minidom; xml.dom.minidom.parseString(x)
+    g.click('#trkShow'); g.wait_for_timeout(600); assert g.evaluate("!document.getElementById('pMap').classList.contains('hidden')"); g.screenshot(path=f'{OUT}/gosc_slad_mapa.png')
+    S['off'] = True; ev0 = len(S['events'])
+    g.click('[data-tab=pMsg]'); g.fill('#mIn', 'Bez zasięgu przy szałasie'); g.click('#mSendB'); g.wait_for_timeout(900)
+    assert len(S['events']) == ev0 and g.evaluate("JSON.parse(localStorage.getItem('mesar.guest.ABCDEFGH.q')).length") == 1, 'meldunek czeka w kolejce'
+    g.click('[data-tab=pSt]'); assert 'Czeka na zasięg' in g.inner_text('#stList')
+    # odświeżenie strony bez zasięgu: ostatni sektor i ślad zostają
+    g.reload(); g.wait_for_selector('#field:not(.hidden)', timeout=8000); assert 'sektor A-05' in g.inner_text('#fTeam')
+    S['off'] = False; g.evaluate("window.dispatchEvent(new Event('online'))"); g.wait_for_timeout(1500)
+    assert any('Bez zasięgu przy szałasie' in e['text'] and 'po powrocie zasięgu' in e['text'] for e in S['events']), S['events'][-2:]
+    assert g.evaluate("JSON.parse(localStorage.getItem('mesar.guest.ABCDEFGH.q')).length") == 0
+    g.click('[data-tab=pSt]'); g.wait_for_timeout(300)
     g.click('#bLeave'); g.click('#lvYes'); g.wait_for_selector('#vMsg:not(.hidden)'); assert ('koniec', 'Kończę udział w akcji') in [(e['kind'], e['text']) for e in S['events']]
     assert not errs, errs
     print('GOŚĆ STRONA OK')

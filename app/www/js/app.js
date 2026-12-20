@@ -69,6 +69,8 @@ import { initBsp, bsp as bspEv, B as BD, save as bspSave, remove as bspRemove, a
 import { forestAt, forestFind, parseForestQuery, sectorForest, nrsShort } from './forest.js';
 import { pulpit, CATALOG, COLS as P_COLS, MIN_W as P_MIN_W, MAX_H as P_MAX_H, MAX_PULPITS, catOf as pCatOf, pulpits, current as curPulpit, selectPulpit, addPulpit, renamePulpit, removePulpit, resetPulpit, hasKind as pHasKind, addItem, removeItem, moveItem, shiftItem, resizeItem, setItemText } from './pulpit.js';
 import { rcfg, RC, RP as RPT, RPT_FIELDS, readCompanion, clockDrift, setName as rcSetName, setPosition as rcSetPos, setTxPower as rcSetTx, otherParams, setOther as rcSetOther, setVar as rcSetVar, sendAdvert as rcAdvert, syncClock as rcSyncClock, rebootCompanion, loginRpt, logoutRpt, readRpt, setRptField, rptCmd, rebootRpt, cliBlocked } from './radiocfg.js';
+import { guestEntry, guestResume } from './gosc.js';
+const GUEST_IN_APP = !!window.Capacitor?.isNativePlatform?.() || localStorage.getItem('mesar.guestTest') === '1';   // wejście gościa: tylko aplikacja natywna (strona gościa w paczce)
 
 const $ = (id) => document.getElementById(id);
 const app = $('app'), tabsEl = $('tabs');
@@ -5722,8 +5724,9 @@ async function checkCmdPin() {
 }
 /* ---------- konto: logowanie w aplikacji natywnej, numer telefonu, stały numer w sieci ---------- */
 function loginScreen() {
+  guestResume();   // telefon gościa: aplikacja otwarta ponownie w trakcie akcji wraca na stronę gościa
   let mode = 'konto';
-  const el = document.createElement('div'); el.id = 'loginScreen'; el.className = 'pinscreen'; el.style.cssText = 'position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:var(--bg);padding:16px';
+  const el = document.createElement('div'); el.id = 'loginScreen'; el.className = 'pinscreen'; el.style.cssText = 'position:fixed;inset:0;z-index:2200;overflow:auto;display:flex;align-items:center;justify-content:center;background:var(--bg);padding:16px';
   const draw = (msg = '', ok = false) => {
     el.innerHTML = `<div class="pinbox" style="max-width:380px;width:100%"><div class="t20">MeSAR — logowanie</div>
       <div class="row" style="gap:6px;width:100%"><button class="stbtn ${mode === 'konto' ? 'on' : ''}" style="flex:1" data-lm="konto">Moje konto</button><button class="stbtn ${mode === 'woz' ? 'on' : ''}" style="flex:1" data-lm="woz">Telefon z bazy</button></div>
@@ -5735,7 +5738,9 @@ function loginScreen() {
         <div class="field" style="width:100%"><label for="lgCode">Kod parowania</label><input id="lgCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" style="font-size:24px;letter-spacing:6px;text-align:center"></div>
         <button class="btn acc big" style="width:100%" id="lgPair">Sparuj telefon</button>`}
       <div class="t13 ${ok ? 'ok' : 'bad'}" style="min-height:18px">${esc(msg)}</div>
-      <div class="t12 muted">Po zalogowaniu aplikacja działa także bez internetu.</div></div>`;
+      <div class="t12 muted">Po zalogowaniu aplikacja działa także bez internetu.</div>
+      ${GUEST_IN_APP ? '<div style="width:100%;border-top:1px solid var(--bord);padding-top:12px;display:flex;flex-direction:column;gap:6px;align-items:center"><button class="btn" style="width:100%" id="lgGuest">Gość — kod QR akcji</button><div class="t12 muted" style="text-align:center">Inna OSP, policja, PCK: wejście do jednej akcji bez konta.</div></div>' : ''}</div>`;
+    if (el.querySelector('#lgGuest')) el.querySelector('#lgGuest').onclick = () => guestEntry();
     el.querySelectorAll('[data-lm]').forEach((b) => (b.onclick = () => { mode = b.dataset.lm; draw(); }));
     const done = () => { el.remove(); location.reload(); };
     const run = async (f) => { try { await f(); } catch (e) { draw(navigator.onLine ? e.message : 'Brak internetu — pierwsze logowanie wymaga połączenia'); } };

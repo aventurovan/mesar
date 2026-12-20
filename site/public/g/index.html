@@ -59,16 +59,18 @@ textarea{min-height:80px;resize:vertical}
 .pane .top{top:8px}
 .fabs{position:absolute;right:8px;top:8px;z-index:500;display:flex;flex-direction:column;gap:8px}
 .fabs button{width:46px;height:46px;border-radius:12px;border:1px solid var(--bord);background:rgba(10,10,10,.92);color:var(--acc);font:800 10.5px Inter,system-ui,sans-serif;padding:0;letter-spacing:-.2px}
-.tabs{display:grid;grid-template-columns:1fr 1fr 1fr;background:#0a0a0a;border-top:1px solid var(--bord);padding-bottom:env(safe-area-inset-bottom)}
+.tabs{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;background:#0a0a0a;border-top:1px solid var(--bord);padding-bottom:env(safe-area-inset-bottom)}
 .tabs button{position:relative;padding:14px 4px;border:0;background:none;color:var(--muted);font:700 14px Inter,system-ui,sans-serif}.tabs button.on{color:var(--acc);box-shadow:inset 0 3px 0 var(--acc)}
-.bdg{position:absolute;top:4px;right:6%;background:var(--sos);color:#fff;border-radius:10px;font-size:11px;padding:1px 6px;font-weight:800}
+.bdg{position:absolute;top:2px;right:2%;background:var(--sos);color:#fff;border-radius:10px;font-size:11px;padding:1px 6px;font-weight:800}
 #msgList{flex:1;overflow:auto;padding:8px;display:flex;flex-direction:column;gap:6px}
 .m{max-width:86%;border-radius:12px;padding:8px 10px;font-size:15px;border:1px solid var(--bord);background:var(--surf);overflow-wrap:anywhere}.m small{display:block;color:var(--muted);font-size:11px}
 .m.me{align-self:flex-end;background:#3a3200;border-color:#6b5c00}.m.all{max-width:none;background:var(--acc);color:#000;font-weight:600;border-color:var(--acc)}.m.all small{color:#333;font-weight:800}
 .m.all button{display:block;margin-top:6px;width:100%;padding:10px;border-radius:10px;border:0;background:#000;color:var(--acc);font:800 15px Inter,system-ui,sans-serif}
 .quick{padding:6px 8px 0;display:flex;flex-wrap:wrap;gap:6px;border-top:1px solid var(--bord)}
 .msgIn{display:flex;gap:6px;padding:8px}.msgIn input{flex:1}.msgIn button{width:50px;border-radius:10px;border:1px solid var(--bord);background:var(--surf);color:var(--acc);font:800 13px Inter,system-ui,sans-serif}.msgIn #mSendB{background:var(--acc);color:#000;border-color:var(--acc)}
-#pSt{overflow:auto;padding:0 12px 12px}
+#pSt,#pTrk{overflow:auto;padding:0 12px 12px}
+.stg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.stg div{background:var(--surf);border:1px solid var(--bord);border-radius:12px;padding:10px 12px}.stg b{display:block;font-size:22px}.stg span{color:var(--muted);font-size:12px}
+.mt{background:rgba(0,0,0,.8);border:0;box-shadow:none;color:#fff;font:700 12px Inter,system-ui,sans-serif;padding:1px 5px}.mt:before{display:none}
 .li{display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:12px 2px;border-bottom:1px solid #222}.li span{color:#7fe0a8;font-weight:600;text-align:right;white-space:nowrap}.li span.bad{color:var(--sos)}.li small{display:block;color:var(--muted);font-weight:400;text-align:left}
 #sosAsk{position:fixed;inset:0;z-index:1090;background:#1a0000;display:flex;flex-direction:column;align-items:stretch;justify-content:center;text-align:center;padding:20px;gap:14px}
 #sosTap,#sosOffTap{background:var(--sos);color:#fff;border:0;border-radius:20px;padding:38px 10px;font:800 24px Inter,system-ui,sans-serif;touch-action:manipulation}
@@ -112,7 +114,7 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
 </div>
 
 <!-- 3. komunikat (odrzucony, zamknięta akcja) -->
-<div class="wrap hidden" id="vMsg"><div class="logo"><img src="/icon-192.png" alt=""><h1>MeSAR</h1></div><div class="card"><b id="mTitle"></b><p class="muted" id="mText"></p></div></div>
+<div class="wrap hidden" id="vMsg"><div class="logo"><img src="/icon-192.png" alt=""><h1>MeSAR</h1></div><div class="card"><b id="mTitle"></b><p class="muted" id="mText"></p><button class="btn sec hidden" id="mApp">Wróć do logowania w aplikacji</button></div></div>
 
 <!-- 4. w terenie -->
 <div id="field" class="hidden">
@@ -127,14 +129,23 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
     <div class="quick" id="msgQuick"></div>
     <div class="msgIn"><button id="bClue" aria-label="Znalezisko ze zdjęciem">FOTO</button><input id="mIn" maxlength="200" placeholder="Napisz do dowódcy…" enterkeyhint="send"><button id="mSendB" aria-label="Wyślij">➤</button></div>
   </div>
+  <div class="pane hidden" id="pTrk">
+    <div class="stg" id="trkSt"></div>
+    <div class="card" style="padding:8px;margin-top:8px"><svg id="trkProf" viewBox="0 0 300 70" preserveAspectRatio="none" style="width:100%;height:70px;display:block"></svg><div class="muted" style="font-size:12px" id="trkProfT">profil wysokości</div></div>
+    <div class="card" style="margin-top:8px;display:flex;align-items:center;gap:14px"><svg viewBox="0 0 80 80" width="84" height="84"><circle cx="40" cy="40" r="37" fill="#141414" stroke="#3a3a3a" stroke-width="2"/><g id="cmpRose"><text x="40" y="15" fill="#ffd400" font-size="12" font-weight="800" text-anchor="middle" font-family="Inter,sans-serif">N</text><text x="40" y="74" fill="#888" font-size="10" text-anchor="middle" font-family="Inter,sans-serif">S</text><text x="70" y="44" fill="#888" font-size="10" text-anchor="middle" font-family="Inter,sans-serif">E</text><text x="10" y="44" fill="#888" font-size="10" text-anchor="middle" font-family="Inter,sans-serif">W</text></g><path d="M40 16 L47 46 L40 41 L33 46Z" fill="#ffd400"/><circle cx="40" cy="40" r="3.5" fill="#fff"/></svg><div><b style="font-size:22px;color:var(--acc)" id="cmpT">—</b><div class="muted" style="font-size:13px" id="cmpBase"></div></div></div>
+    <button class="btn sec" id="trkShow">Pokaż mój ślad na mapie</button>
+    <button class="btn sec" id="trkGpx">Pobierz ślad (GPX)</button>
+    <button class="btn sec" id="trkClear" style="font-weight:400;font-size:14px">Zacznij ślad od nowa</button>
+  </div>
   <div class="pane hidden" id="pSt">
     <div class="muted" id="fAct" style="padding:10px 2px 0;font-size:13px"></div>
     <div id="stList"></div>
     <button class="btn" id="bPocket">Chowam telefon do kieszeni</button>
     <button class="btn sec" id="bHelp">Jak to działa (1 minuta)</button>
     <button class="btn sec" id="bLeave" style="color:var(--sos)">Kończę udział w akcji</button>
+    <button class="btn sec hidden" id="bApp" style="font-weight:400;font-size:14px">Wyjdź do logowania w aplikacji</button>
   </div>
-  <div class="tabs"><button data-tab="pMap" class="on">Mapa</button><button data-tab="pMsg">Wiadomości<span class="bdg hidden" id="msgBdg"></span></button><button data-tab="pSt">Stan</button></div>
+  <div class="tabs"><button data-tab="pMap" class="on">Mapa</button><button data-tab="pMsg">Wiadomości<span class="bdg hidden" id="msgBdg"></span></button><button data-tab="pTrk">Trasa</button><button data-tab="pSt">Stan</button></div>
 </div>
 <div id="pocket" class="hidden"><b>MeSAR wysyła pozycję</b><div id="pkSt">—</div><div>Ekran musi zostać włączony — przeglądarka nie wysyła pozycji przy wygaszonym ekranie ani z innej aplikacji.<br>Ściemnij ekran, żeby oszczędzać baterię.</div><button id="pkOff">Odblokuj (przytrzymaj 2 s)</button></div>
 <div id="sosAsk" class="hidden"><div style="font-size:28px;font-weight:800;color:var(--sos)">Wzywasz pomocy?</div><div class="muted">Dowódca dostanie alarm z Twoją pozycją i numerem telefonu.</div><button id="sosTap">DOTKNIJ 3 RAZY<span class="dots" id="sosDots">○ ○ ○</span></button><button class="btn sec" id="sosNo">Anuluj</button></div>
@@ -144,22 +155,29 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
 <script>
 (() => {
   const host = location.hostname.endsWith('.pages.dev') || location.hostname === 'localhost' || location.hostname === '127.0.0.1' ? 'mesar.pl' : location.hostname.replace(/^www\./, '');
-  const API = (window.MESAR_GUEST_API || `https://api.${host}/guest`);
   const q = new URLSearchParams(location.search);
+  const dom = /^[a-z0-9.-]{4,60}$/.test(q.get('d') || '') ? q.get('d') : host;   // w aplikacji: domena z konfiguracji buildu
+  const API = (window.MESAR_GUEST_API || `https://api.${dom}/guest`);
   const code = (q.get('k') || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   const $ = (id) => document.getElementById(id);
   const KEY = 'mesar.guest.' + code;
   let me = JSON.parse(localStorage.getItem(KEY) || 'null');   // {gid, token}
+  /* 20.12.2026, etap 3: ta sama strona w aplikacji MeSAR (logowanie → „Gość — kod QR”): pozycja z wtyczki pracy w tle — działa przy wygaszonym ekranie */
+  const NAT = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  const BGP = NAT && window.Capacitor.Plugins && window.Capacitor.Plugins.BackgroundGeolocation;
+  const stopBg = () => { if (BGP) BGP.stop().catch(() => {}); };
+  const toApp = () => { stopBg(); localStorage.removeItem('mesar.guestMode'); location.replace('../index.html'); };
   let st = null, pos = null, map = null, layers = null, meMk = null, fitted = false, target = null;
   const views = ['vJoin', 'vWait', 'vMsg', 'field'];
   const show = (v) => views.forEach((x) => $(x).classList.toggle('hidden', x !== v));
-  const msg = (t, d) => { $('mTitle').textContent = t; $('mText').textContent = d || ''; show('vMsg'); };
+  const msg = (t, d) => { $('mTitle').textContent = t; $('mText').textContent = d || ''; show('vMsg'); if (NAT) { $('mApp').classList.remove('hidden'); $('mApp').onclick = toApp; } };
   const call = async (path, body, keepalive) => {
     const h = {}; if (body) h['Content-Type'] = 'application/json'; if (me) h.Authorization = 'Bearer ' + me.token;
     const r = await fetch(`${API}/${code}${path}`, { method: body ? 'POST' : 'GET', headers: h, body: body ? JSON.stringify(body) : undefined, cache: 'no-store', keepalive: !!keepalive });
     const j = await r.json().catch(() => ({})); return { ok: r.ok, status: r.status, ...j };
   };
-  const HELP = '<ol style="margin:8px 0 0;padding-left:20px;text-align:left;line-height:1.45"><li><b>Zezwól na lokalizację</b>, gdy telefon zapyta.</li><li><b>Trzymaj tę stronę na ekranie.</b> Gdy ekran zgaśnie albo przełączysz się na inną aplikację, dowódca przestaje widzieć, gdzie jesteś.</li><li>Chowasz telefon? W zakładce Stan naciśnij <b>„Chowam telefon do kieszeni”</b> — ekran zostaje, dotyk jest zablokowany.</li><li>Na mapie żółty obrys to <b>Twój sektor</b>, szare to sektory innych. Strzałka pokazuje, w którą stronę trzymasz telefon.</li><li>W zakładce <b>Wiadomości</b> piszesz do dowódcy i dostajesz jego polecenia. <b>SOS</b> (lewy górny róg): dotknij, potem 3 razy duży przycisk.</li><li>Ściemnij ekran i miej powerbank — włączony ekran zużywa baterię.</li></ol>';
+  const NAT_ = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  const HELP = '<ol style="margin:8px 0 0;padding-left:20px;text-align:left;line-height:1.45"><li><b>Zezwól na lokalizację</b>, gdy telefon zapyta.</li>' + (NAT_ ? '<li>Zgoda na lokalizację <b>„Zawsze”</b> — wtedy dowódca widzi Cię także, gdy <b>ekran jest wygaszony</b>, a telefon w kieszeni.</li>' : '<li><b>Trzymaj tę stronę na ekranie.</b> Gdy ekran zgaśnie albo przełączysz się na inną aplikację, dowódca przestaje widzieć, gdzie jesteś.</li><li>Chowasz telefon? W zakładce Stan naciśnij <b>„Chowam telefon do kieszeni”</b> — ekran zostaje, dotyk jest zablokowany.</li>') + '<li>Na mapie żółty obrys to <b>Twój sektor</b>, szare to sektory innych. Strzałka pokazuje, w którą stronę trzymasz telefon.</li><li>W zakładce <b>Wiadomości</b> piszesz do dowódcy i dostajesz jego polecenia. <b>SOS</b> (lewy górny róg): dotknij, potem 3 razy duży przycisk.</li><li>W zakładce <b>Trasa</b> jest Twój ślad, kompas z azymutem do sztabu i plik GPX. Mapa sektora pobiera się do telefonu — działa także bez zasięgu, a wiadomości napisane bez zasięgu wyjdą same, gdy wróci.</li>' + (NAT_ ? '' : '<li>Ściemnij ekran i miej powerbank — włączony ekran zużywa baterię.</li>') + '</ol>';
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   /* ---------- zgłoszenie ---------- */
@@ -181,15 +199,15 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
     clearTimeout(pollT);
     try {
       const r = await call('/me');
-      if (r.status === 410) { localStorage.removeItem(KEY); return msg('Akcja zakończona', 'Dostęp do tej akcji jest już zamknięty. Dziękujemy za pomoc!'); }
+      if (r.status === 410) { stopBg(); localStorage.removeItem(KEY); return msg('Akcja zakończona', 'Dostęp do tej akcji jest już zamknięty. Dziękujemy za pomoc!'); }
       if (r.status === 401) { localStorage.removeItem(KEY); me = null; show('vJoin'); return; }
       if (r.ok) {
-        st = r;
+        st = r; try { localStorage.setItem(KEY + '.st', JSON.stringify(r)); } catch { /* pełna pamięć */ }
         $('wAct').textContent = r.action; $('fAct').textContent = r.action;
         if (r.status === 'pending') show('vWait');
         else if (r.status === 'rejected') return msg('Zgłoszenie odrzucone', 'Dowódca nie przyjął zgłoszenia. W razie pytań zadzwoń do dowódcy akcji.');
-        else if (r.status === 'revoked') { localStorage.removeItem(KEY); return msg('Dostęp zakończony', 'Dowódca zakończył Twój udział w akcji. Dziękujemy!'); }
-        else { show('field'); drawField(); drawMsgs(); sosState(); if (!sentOk) sendPos(true); }   // pierwsza pozycja od razu po zatwierdzeniu
+        else if (r.status === 'revoked') { stopBg(); localStorage.removeItem(KEY); return msg('Dostęp zakończony', 'Dowódca zakończył Twój udział w akcji. Dziękujemy!'); }
+        else { show('field'); drawField(); drawMates(); drawMsgs(); sosState(); offlinePrep(); flushQ(); if (!sentOk) sendPos(true); }   // pierwsza pozycja od razu po zatwierdzeniu
       }
     } catch { /* bez sieci — spróbuj za chwilę */ }
     pollT = setTimeout(poll, st && st.status === 'approved' ? 15000 : 5000);
@@ -208,7 +226,7 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
     let h = typeof e.webkitCompassHeading === 'number' ? e.webkitCompassHeading : (e.absolute && e.alpha != null ? 360 - e.alpha : null);
     if (h == null || Number.isNaN(h)) return;
     compassGot = true; h += (screen.orientation && screen.orientation.angle) || 0; heading = ((h % 360) + 360) % 360;
-    if (Date.now() - lastHeadDraw > 250) { lastHeadDraw = Date.now(); drawMe(); $('fCoord').textContent = pos ? `N${pos.lat.toFixed(5)} E${pos.lon.toFixed(5)} · azymut ${Math.round(heading)}° ${ROSE[Math.round(heading / 45) % 8]}` : ''; }
+    if (Date.now() - lastHeadDraw > 250) { lastHeadDraw = Date.now(); drawMe(); drawCmp(); $('fCoord').textContent = pos ? `N${pos.lat.toFixed(5)} E${pos.lon.toFixed(5)} · azymut ${Math.round(heading)}° ${ROSE[Math.round(heading / 45) % 8]}` : ''; }
   }
   let oriAsked = false;
   function startCompass() {
@@ -225,7 +243,7 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
     const age = Date.now() - lastSent, moved = lastPos ? distM(pos, lastPos) : 1e9;
     if (!force && !(age > 30000 || (moved > 25 && age > 8000))) return;
     lastSent = Date.now(); const p = { ...pos };
-    try { const r = await call('/pos', p, keepalive); if (r.ok) { lastPos = p; sendFail = 0; sentOk = Date.now(); } else sendFail++; }
+    try { const r = await call('/pos', { lat: p.lat, lon: p.lon, acc: p.acc }, keepalive); if (r.ok) { lastPos = p; sendFail = 0; sentOk = Date.now(); } else sendFail++; }
     catch { sendFail++; lastSent = Date.now() - 22000; }   // bez sieci: następna próba za ok. 8 s
     gpsLine();
   }
@@ -238,9 +256,9 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
     if (pos && pos.acc > 100) w.push(iOS ? 'słaba dokładność — Ustawienia → Prywatność → Usługi lokalizacji → przeglądarka → „Dokładna lokalizacja”' : 'słaba dokładność — włącz w telefonie dokładną lokalizację');
     if (sendFail >= 2) w.push('brak internetu — wyślę pozycję, gdy wróci zasięg');
     const wakeHint = iOS ? 'Ustawienia → Ekran i jasność → Autoblokada → Nigdy' : 'dotknij ekranu albo wydłuż wygaszanie w ustawieniach telefonu';
-    if (!wake) w.push('ekran może zgasnąć — ' + wakeHint);
+    if (!wake && !NAT) w.push('ekran może zgasnąć — ' + wakeHint);
     if (batt != null && batt <= 20) w.push(`bateria ${batt}% — podłącz powerbank`);
-    const ok = pos && !gpsErr ? `GPS ±${pos.acc} m${sentOk ? ' · wysłano ' + hms(sentOk) : ''}` : '';
+    const ok = pos && !gpsErr ? `GPS ±${pos.acc} m${sentOk ? ' · wysłano ' + hms(sentOk) : ''}${NAT && BGP ? ' · w tle' : ''}` : '';
     $('fGps').innerHTML = w.length ? `<b style="color:var(--sos);font-size:12px;display:inline">${esc(w[0].split(' — ')[0])}</b>${ok ? ' · ' + esc(ok) : ''}` : esc(ok);
     $('fCoord').textContent = pos ? `N${pos.lat.toFixed(5)} E${pos.lon.toFixed(5)}${heading != null ? ` · azymut ${Math.round(heading)}° ${ROSE[Math.round(heading / 45) % 8]}` : ''}` : '';
     const pk = $('pkSt'); if (pk) pk.textContent = (sentOk ? 'ostatnio wysłano ' + hms(sentOk) : 'jeszcze nie wysłano') + (pos ? ` · GPS ±${pos.acc} m` : '') + (w.length ? ' · ' + w[0] : '');
@@ -250,41 +268,54 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
       row('Lokalizacja', pos && !gpsErr && !stale, gpsErr ? 'brak zgody' : !pos ? 'szukam…' : stale ? 'nie odpowiada' : `działa · ±${pos.acc} m`, gpsErr || 'Wyjdź na otwartą przestrzeń i poczekaj chwilę.'),
       row('Wysyłka do dowódcy', sentOk && sendFail < 2, sentOk ? (sendFail >= 2 ? 'przerwana · ostatnio ' : '') + hms(sentOk) : 'jeszcze nie', 'Brak internetu — pozycja wyśle się, gdy wróci zasięg.'),
       row('Internet', navigator.onLine !== false && sendFail < 2, navigator.onLine !== false && sendFail < 2 ? 'jest' : 'brak', 'Bez zasięgu mapa i pozycja działają dalej, ale dowódca Cię nie widzi.'),
-      row('Ekran nie gaśnie', !!wake, wake ? 'działa' : 'nie działa', 'Gdy ekran zgaśnie, dowódca przestaje Cię widzieć: ' + wakeHint + '.'),
+      NAT ? row('Praca w tle', !!BGP && !gpsErr, BGP && !gpsErr ? 'działa — możesz wygasić ekran' : 'nie działa', gpsErr || 'Ta wersja aplikacji nie ma pracy w tle.') : row('Ekran nie gaśnie', !!wake, wake ? 'działa' : 'nie działa', 'Gdy ekran zgaśnie, dowódca przestaje Cię widzieć: ' + wakeHint + '.'),
+      row('Mapa bez zasięgu', offN > 0, offN > 0 ? `sektor pobrany · ${offN} kafli` : (NAT ? 'tylko obejrzane miejsca' : 'jeszcze nie pobrana'), 'Mapa sektora pobierze się sama, gdy dowódca przydzieli sektor i będzie internet.'),
+      queue.length ? row('Czeka na zasięg', false, queue.length + ' wiad.', 'Wyślą się same, gdy wróci internet.') : '',
       row('Kompas', heading != null, heading != null ? `${Math.round(heading)}° ${ROSE[Math.round(heading / 45) % 8]}` : 'brak', iOS ? 'Dotknij ekranu i zezwól na „Ruch i orientację”.' : 'Ten telefon nie podaje kierunku — strzałka pokaże kierunek marszu.'),
       batt != null ? row('Bateria', batt > 20, batt + '%', 'Podłącz powerbank i ściemnij ekran.') : '',
     ].join('');
   }
+  function onFix(lat, lon, acc, alt, spd, crs) {
+    pos = { lat, lon, acc: Math.round(acc || 0), alt: alt == null || Number.isNaN(alt) ? null : alt, spd: spd == null || Number.isNaN(spd) || spd < 0 ? null : spd }; lastFix = Date.now(); gpsErr = '';
+    if (!compassGot && crs != null && !Number.isNaN(crs) && crs >= 0 && spd > 0.5) heading = crs;   // bez kompasu: kierunek marszu
+    trkAdd(); sendPos(); gpsLine();
+    if (map) drawMe(); if (target) guide();
+  }
+  let bgOn = false;
   function watch() {
+    if (BGP) {   // aplikacja: usługa pierwszoplanowa (Android) / tryb „location” (iOS) — pozycje przychodzą także w tle
+      if (bgOn) return; bgOn = true;
+      BGP.start({ backgroundTitle: 'MeSAR — akcja (gość)', backgroundMessage: 'Pozycja wysyłana do dowódcy także przy wygaszonym ekranie', requestPermissions: true, stale: false, distanceFilter: 0 }, (l, e) => {
+        if (e) { gpsErr = e.code === 'NOT_AUTHORIZED' ? 'Brak zgody na lokalizację „Zawsze” — włącz ją w ustawieniach telefonu dla MeSAR' : 'Brak GPS: ' + e.message; gpsLine(); return; }
+        if (l) onFix(l.latitude, l.longitude, l.accuracy, l.altitude, l.speed, l.bearing);
+      }).catch((e) => { bgOn = false; gpsErr = 'Brak GPS: ' + (e && e.message || e); gpsLine(); });
+      return;
+    }
     if (watchId != null) navigator.geolocation.clearWatch(watchId);
-    watchId = navigator.geolocation.watchPosition((p) => {
-      pos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: Math.round(p.coords.accuracy) }; lastFix = Date.now(); gpsErr = '';
-      if (!compassGot && p.coords.heading != null && !Number.isNaN(p.coords.heading) && p.coords.speed > 0.5) heading = p.coords.heading;   // bez kompasu: kierunek marszu
-      sendPos(); gpsLine();
-      if (map) drawMe(); if (target) guide();
-    }, (e) => {
+    watchId = navigator.geolocation.watchPosition((p) => onFix(p.coords.latitude, p.coords.longitude, p.coords.accuracy, p.coords.altitude, p.coords.speed, p.coords.heading), (e) => {
       gpsErr = e.code === 1 ? (iOS ? 'Brak zgody na lokalizację — Ustawienia → Prywatność → Usługi lokalizacji → przeglądarka → „Przy używaniu”, potem odśwież stronę' : 'Brak zgody na lokalizację — dotknij kłódki przy adresie → Uprawnienia → Lokalizacja → Zezwól, potem odśwież stronę') : 'Brak GPS: ' + e.message;
       gpsLine();
     }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
   }
   async function keepAwake() {
+    if (NAT) { wake = true; return; }   // w aplikacji ekran może zgasnąć — pozycja idzie w tle
     if (!('wakeLock' in navigator) || wake || !visible()) return;
     try { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; gpsLine(); }); gpsLine(); } catch { /* oszczędzanie baterii albo brak gestu — ponowimy */ }
   }
   let gpsOn = false;
   function startGps() {
     if (gpsOn) return; gpsOn = true;
-    if (!navigator.geolocation) { $('fGps').textContent = 'Telefon nie udostępnia GPS w przeglądarce.'; return; }
+    if (!BGP && !navigator.geolocation) { $('fGps').textContent = 'Telefon nie udostępnia GPS w przeglądarce.'; return; }
     watch(); keepAwake();
-    setInterval(() => { keepAwake(); if (visible() && Date.now() - (lastFix || 0) > 25000) watch(); if (visible()) sendPos(); gpsLine(); }, 15000);   // pilnowanie: blokada ekranu, GPS, wysyłka
+    setInterval(() => { keepAwake(); if (!BGP && visible() && Date.now() - (lastFix || 0) > 25000) watch(); if (NAT || visible()) sendPos(); flushQ(); gpsLine(); }, 15000);   // pilnowanie: blokada ekranu, GPS, wysyłka
     for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, keepAwake, { passive: true, capture: true });
     startCompass(); document.addEventListener('click', startCompass, { capture: true });   // iOS: zgoda tylko z dotknięcia — pierwsza próba od razu, ponowienie przy każdym dotknięciu, aż się uda
     if (navigator.getBattery) navigator.getBattery().then((b) => { const f = () => { batt = Math.round(b.level * 100); }; f(); b.onlevelchange = f; }).catch(() => {});
-    window.addEventListener('online', () => { lastSent = 0; sendPos(); });
-    window.addEventListener('beforeunload', (e) => { if (st && st.status === 'approved') { e.preventDefault(); e.returnValue = ''; } });   // przypadkowe zamknięcie karty
+    window.addEventListener('online', () => { lastSent = 0; sendPos(); flushQ(); });
+    window.addEventListener('beforeunload', (e) => { if (!NAT && st && st.status === 'approved') { e.preventDefault(); e.returnValue = ''; } });   // przypadkowe zamknięcie karty
   }
   document.addEventListener('visibilitychange', () => {
-    if (!gpsOn) return;
+    if (!gpsOn || NAT) { if (visible() && gpsOn) poll(); return; }   // w aplikacji zejście z ekranu niczego nie przerywa
     if (!visible()) { hiddenAt = Date.now(); sendPos(true, true); return; }   // strona schodzi z ekranu: ostatnia pozycja jeszcze idzie (keepalive)
     keepAwake(); watch(); lastSent = 0;
     const gap = hiddenAt ? Math.round((Date.now() - hiddenAt) / 60000) : 0; hiddenAt = 0;
@@ -299,10 +330,53 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
   const TILES = API.replace(/\/guest$/, '/tiles');
   const BASES = { topo: ['Topograficzna', 'poziomice, ścieżki, potoki', `${TILES}/topo/{z}/{x}/{y}.jpg`, 17], orto: ['Lotnicza', 'ortofotomapa', `${TILES}/orto/{z}/{x}/{y}.jpg`, 18], osm: ['Miasto', 'ulice i adresy', 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', 19] };
   let baseKey = localStorage.getItem('mesar.guest.base') || 'topo', baseLayer = null, secBounds = null, drawnSig = '';
+  /* 20.12.2026, etap 2: kafle przez pamięć podręczną telefonu (Cache API) — obejrzane miejsca i pobrany sektor działają bez zasięgu.
+   * Kafel: pamięć → sieć (zapis do pamięci) → zwykły <img>. Pamięć jest czyszczona przy wejściu do innej akcji. */
+  const TC = 'mesar-g-kafle', hasCache = 'caches' in window;
+  if (hasCache && localStorage.getItem('mesar.guest.kafleAkcja') !== code) { caches.delete(TC).catch(() => {}); try { localStorage.setItem('mesar.guest.kafleAkcja', code); } catch { /* */ } }
+  async function tileBlob(url, onlyNet) {
+    const c = await caches.open(TC);
+    if (!onlyNet) { const hit = await c.match(url); if (hit) return hit.blob(); }
+    else if (await c.match(url)) return null;
+    const r = await fetch(url, { mode: 'cors', credentials: 'omit' });
+    if (!r.ok) throw new Error('kafel ' + r.status);
+    c.put(url, r.clone()).catch(() => {});
+    return onlyNet ? null : r.blob();
+  }
+  const CachedTiles = L.TileLayer.extend({
+    createTile(co, done) {
+      const img = document.createElement('img'), url = this.getTileUrl(co); img.alt = ''; img.setAttribute('role', 'presentation');
+      img.onload = () => { if (img.src.startsWith('blob:')) URL.revokeObjectURL(img.src); done(null, img); }; img.onerror = () => done(new Error('kafel'), img);
+      if (!hasCache) { img.src = url; return img; }
+      tileBlob(url).then((b) => { img.src = URL.createObjectURL(b); }).catch(() => { if (navigator.onLine) img.src = url; else done(new Error('offline'), img); });
+      return img;
+    },
+  });
+  /* mapa sektora do telefonu: gdy jest sektor i internet — kafle topo z marginesem 300 m, przybliżenia 12–17, najwyżej 700 kafli; raz na sektor */
+  let offN = +(localStorage.getItem(KEY + '.offN') || 0), offBusy = false;
+  const tileXY = (lat, lon, z) => { const n = 2 ** z, r = lat * Math.PI / 180; return [Math.floor((lon + 180) / 360 * n), Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * n)]; };
+  async function offlinePrep() {
+    if (!hasCache || offBusy || !navigator.onLine || !st || !st.sector || st.sector.points.length < 3) return;
+    const sig = JSON.stringify(st.sector.points.map((p) => [Math.round(p.lat * 1e4), Math.round(p.lon * 1e4)]));
+    if (localStorage.getItem(KEY + '.offSig') === sig) return;
+    offBusy = true;
+    const la = st.sector.points.map((p) => p.lat), lo = st.sector.points.map((p) => p.lon), m = 0.003;
+    const b = [Math.min(...la) - m, Math.min(...lo) - m * 1.5, Math.max(...la) + m, Math.max(...lo) + m * 1.5], urls = [];
+    for (let z = 12; z <= 17 && urls.length < 700; z++) {
+      const [x0, y1] = tileXY(b[0], b[1], z), [x1, y0] = tileXY(b[2], b[3], z);
+      if ((x1 - x0 + 1) * (y1 - y0 + 1) > 700 - urls.length) break;
+      for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) urls.push(BASES.topo[2].replace('{z}', z).replace('{x}', x).replace('{y}', y));
+    }
+    let i = 0, ok = 0, bad = 0;
+    const work = async () => { while (i < urls.length && bad < 20) { const u = urls[i++]; try { await tileBlob(u, true); ok++; } catch { bad++; } } };
+    await Promise.all([work(), work(), work(), work()]);
+    offBusy = false;
+    if (bad < 20) { offN = ok; try { localStorage.setItem(KEY + '.offSig', sig); localStorage.setItem(KEY + '.offN', ok); } catch { /* */ } gpsLine(); }
+  }
   function setBase(k) {
     baseKey = BASES[k] ? k : 'topo'; localStorage.setItem('mesar.guest.base', baseKey);
     if (baseLayer) baseLayer.remove();
-    baseLayer = L.tileLayer(BASES[baseKey][2], { maxNativeZoom: BASES[baseKey][3], maxZoom: 20 }).addTo(map); baseLayer.bringToBack();
+    baseLayer = new CachedTiles(BASES[baseKey][2], { maxNativeZoom: BASES[baseKey][3], maxZoom: 20 }).addTo(map); baseLayer.bringToBack();
   }
   function drawField() {
     $('fTeam').textContent = (st.team || 'Bez zespołu') + (st.sector ? ' · sektor ' + st.sector.name : '');
@@ -327,6 +401,16 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
     }
     drawMe();
   }
+  /* osoby z mojego zespołu (goście) — biała kropka z imieniem; pozycja starsza niż 3 min wyszarzona */
+  let matesLg = null;
+  function drawMates() {
+    if (!map) return; if (!matesLg) matesLg = L.layerGroup().addTo(map);
+    matesLg.clearLayers();
+    for (const m of (st && st.mates) || []) {
+      const old = Date.now() - m.at > 180e3;
+      L.circleMarker([m.lat, m.lon], { radius: 7, color: '#000', weight: 2, fillColor: old ? '#888' : '#fff', fillOpacity: 1, interactive: false }).addTo(matesLg).bindTooltip(esc(m.name) + (old ? ' · ' + Math.round((Date.now() - m.at) / 60e3) + ' min' : ''), { permanent: true, direction: 'right', offset: [8, 0], className: 'mt' });
+    }
+  }
   function drawMe() {
     if (!pos || !map) return;
     const h = heading, html = h == null
@@ -336,6 +420,7 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
     if (!meMk) meMk = L.marker([pos.lat, pos.lon], { icon, interactive: false, zIndexOffset: 1000 }).addTo(map);
     else { meMk.setLatLng([pos.lat, pos.lon]); meMk.setIcon(icon); }
     if (!fitted && !(st && st.sector)) { map.setView([pos.lat, pos.lon], 16); fitted = true; }
+    if (trkLine) trkLine.setLatLngs(trk.map((p) => [p[1], p[2]]));
   }
   $('bCenter').onclick = () => { if (pos && map) map.setView([pos.lat, pos.lon], Math.max(map.getZoom(), 16)); else toast('Jeszcze nie mam pozycji GPS'); };
   $('bSec').onclick = () => { if (secBounds && map) map.fitBounds(secBounds, { padding: [30, 30] }); else toast('Dowódca nie przydzielił jeszcze sektora'); };
@@ -347,7 +432,8 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
   let tab = 'pMap';
   document.querySelectorAll('.tabs [data-tab]').forEach((b) => (b.onclick = () => {
     tab = b.dataset.tab; document.querySelectorAll('.tabs [data-tab]').forEach((x) => x.classList.toggle('on', x === b));
-    for (const p of ['pMap', 'pMsg', 'pSt']) $(p).classList.toggle('hidden', p !== tab);
+    for (const p of ['pMap', 'pMsg', 'pTrk', 'pSt']) $(p).classList.toggle('hidden', p !== tab);
+    if (tab === 'pTrk') drawTrk();
     if (tab === 'pMap' && map) map.invalidateSize();
     if (tab === 'pMsg') { seenTs = Date.now(); localStorage.setItem(KEY + '.seen', seenTs); drawMsgs(true); }
     if (tab === 'pSt') gpsLine();
@@ -382,7 +468,7 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
   $('bLeave').onclick = () => {
     const el = sheet('<b>Kończysz udział w akcji?</b><p class="muted">Dowódca dostanie informację, a Twoja pozycja przestanie być wysyłana. Powiedz też o tym swojemu zespołowi.</p><button class="btn" id="lvYes" style="background:var(--sos);color:#fff">Tak, kończę</button><button class="btn sec" id="lvNo">Zostaję</button>');
     el.querySelector('#lvNo').onclick = () => el.remove();
-    el.querySelector('#lvYes').onclick = async () => { try { await sendEvent('koniec', 'Kończę udział w akcji'); } catch (e) { return toast(e.message); } el.remove(); localStorage.removeItem(KEY); if (watchId != null) navigator.geolocation.clearWatch(watchId); clearTimeout(pollT); st = null; msg('Dziękujemy za pomoc!', 'Twój udział w akcji został zakończony. Możesz zamknąć tę stronę.'); };
+    el.querySelector('#lvYes').onclick = async () => { try { await sendEvent('koniec', 'Kończę udział w akcji'); } catch (e) { return toast(e.message); } el.remove(); localStorage.removeItem(KEY); if (watchId != null) navigator.geolocation.clearWatch(watchId); stopBg(); trkSave(); clearTimeout(pollT); st = null; msg('Dziękujemy za pomoc!', 'Twój udział w akcji został zakończony. Możesz zamknąć tę stronę.'); };
   };
 
   /* ---------- arkusze ---------- */
@@ -392,9 +478,115 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
     document.body.appendChild(el); return el;
   }
   async function sendEvent(kind, text, photo) {
-    const r = await call('/event', { kind, text, lat: pos && pos.lat, lon: pos && pos.lon, photo });
+    const body = { kind, text, lat: pos && pos.lat, lon: pos && pos.lon, photo };
+    let r;
+    try { r = await call('/event', body); }
+    catch (e) {   // brak zasięgu: meldunki, potwierdzenia i znaleziska czekają w telefonie; SOS i koniec udziału mają własne ponawianie
+      if (!['meldunek', 'ack', 'znalezisko'].includes(kind)) throw new Error('Nie wysłano — brak internetu');
+      queue.push({ ...body, text: kind === 'ack' ? text : `${text} (napisane ${hms(Date.now()).slice(0, 5)}, wysłane po powrocie zasięgu)`, at: Date.now() }); saveQ();
+      toast('Brak zasięgu — wiadomość wyjdzie, gdy wróci internet'); gpsLine(); return;
+    }
     if (!r.ok) throw new Error(r.message || 'Nie wysłano — sprawdź internet');
   }
+  /* kolejka wysyłki bez zasięgu (najwyżej 30 pozycji; zdjęcie znaleziska odpada, gdy pamięć telefonu jest pełna) */
+  let queue = []; try { queue = JSON.parse(localStorage.getItem(KEY + '.q') || '[]'); } catch { /* */ }
+  let flushing = false;
+  function saveQ() {
+    queue = queue.slice(-30);
+    try { localStorage.setItem(KEY + '.q', JSON.stringify(queue)); } catch { try { localStorage.setItem(KEY + '.q', JSON.stringify(queue.map((x) => ({ ...x, photo: undefined })))); } catch { /* */ } }
+  }
+  async function flushQ() {
+    if (flushing || !queue.length || !me) return; flushing = true; let sent = 0;
+    while (queue.length) {
+      const { at, ...b } = queue[0]; let r;
+      try { r = await call('/event', b); } catch { break; }
+      if (!r.ok && r.status >= 500) break;
+      queue.shift(); saveQ(); sent++;   // odrzucone przez serwer (4xx) też schodzi z kolejki
+    }
+    flushing = false;
+    if (sent) { toast(`Wysłano zaległe: ${sent}`); gpsLine(); poll(); }
+  }
+
+  /* ---------- ślad (20.12.2026, etap 2): zapis w telefonie, statystyki, profil wysokości, GPX ---------- */
+  let trk = []; try { trk = JSON.parse(localStorage.getItem(KEY + '.trk') || '[]'); } catch { /* */ }   // [czas, lat, lon, wys|null]
+  let trkLine = null, trkSaved = 0;
+  function trkAdd() {
+    if (!pos || pos.acc > 40 || !(st && st.status === 'approved')) return;
+    const l = trk[trk.length - 1];
+    if (l && distM({ lat: l[1], lon: l[2] }, pos) < Math.max(8, pos.acc / 2)) return;
+    trk.push([Date.now(), +pos.lat.toFixed(6), +pos.lon.toFixed(6), pos.alt == null ? null : Math.round(pos.alt)]);
+    if (trk.length > 6000) trk = trk.filter((_, i) => i % 2 === 0 || i === trk.length - 1);   // długa akcja: rzadszy starszy ślad
+    if (Date.now() - trkSaved > 20000) trkSave();
+    if (!$('pTrk').classList.contains('hidden')) drawTrk();
+  }
+  function trkSave() { trkSaved = Date.now(); try { localStorage.setItem(KEY + '.trk', JSON.stringify(trk)); } catch { /* */ } }
+  document.addEventListener('visibilitychange', () => { if (!visible()) trkSave(); });
+  function trkStats() {
+    let d = 0, mov = 0, up = 0, ref = null; const prof = [];
+    for (let i = 0; i < trk.length; i++) {
+      const p = trk[i];
+      if (i) { const a = trk[i - 1], dd = distM({ lat: a[1], lon: a[2] }, { lat: p[1], lon: p[2] }), dt = (p[0] - a[0]) / 1000; d += dd; if (dt < 120 && dd / Math.max(dt, 1) > 0.3) mov += dt; }
+      if (p[3] != null) { if (ref == null) ref = p[3]; else if (p[3] - ref >= 5) { up += p[3] - ref; ref = p[3]; } else if (ref - p[3] >= 5) ref = p[3]; prof.push([d, p[3]]); }
+    }
+    return { d, mov, up, prof, total: trk.length ? (Date.now() - trk[0][0]) / 1000 : 0 };
+  }
+  const km = (m) => (m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(2).replace('.', ',') + ' km');
+  const dur = (s) => { const m = Math.round(s / 60); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); };
+  function brgTo(t) {
+    const r = Math.PI / 180, dLon = (t.lon - pos.lon) * r, y = Math.sin(dLon) * Math.cos(t.lat * r), x = Math.cos(pos.lat * r) * Math.sin(t.lat * r) - Math.sin(pos.lat * r) * Math.cos(t.lat * r) * Math.cos(dLon);
+    return (Math.atan2(y, x) / r + 360) % 360;
+  }
+  function drawCmp() {
+    if ($('pTrk').classList.contains('hidden')) return;
+    $('cmpRose').setAttribute('transform', `rotate(${heading == null ? 0 : -Math.round(heading)} 40 40)`);
+    $('cmpT').textContent = heading == null ? 'Kierunek: brak kompasu' : `Kierunek ${Math.round(heading)}°`;
+    const t = target || ((st && st.points) || []).find((p) => p.kind === 'baza');
+    $('cmpBase').textContent = t && pos ? `${target ? 'Do: ' + t.name : 'Do sztabu'}: ${km(distM(pos, t))} · azymut ${Math.round(brgTo(t))}°` : (heading == null ? 'Dotknij ekranu i obróć telefon ósemką albo rusz w drogę.' : '');
+  }
+  function drawTrk() {
+    const s = trkStats(), cell = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
+    $('trkSt').innerHTML = cell(km(s.d), 'przebyta droga') + cell(dur(s.total), 'czas od startu') + cell(dur(s.mov), 'czas w ruchu') + cell(s.mov > 30 ? (s.d / s.mov * 3.6).toFixed(1).replace('.', ',') + ' km/h' : '—', 'średnia w ruchu')
+      + cell(pos && pos.alt != null ? Math.round(pos.alt) + ' m' : '—', 'wysokość (GPS)') + cell(Math.round(s.up) + ' m', 'suma podejść');
+    const P = s.prof;
+    if (P.length > 2 && s.d > 30) {
+      const lo = Math.min(...P.map((x) => x[1])), hi = Math.max(...P.map((x) => x[1])), sp = Math.max(hi - lo, 10);
+      const pts = P.map(([x, h]) => `${(x / s.d * 300).toFixed(1)},${(66 - (h - lo) / sp * 62).toFixed(1)}`).join(' ');
+      $('trkProf').innerHTML = `<polygon points="0,70 ${pts} 300,70" fill="rgba(255,212,0,.18)"/><polyline points="${pts}" fill="none" stroke="#ffd400" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
+      $('trkProfT').textContent = `profil wysokości · ${Math.round(lo)}–${Math.round(hi)} m n.p.m.`;
+    } else { $('trkProf').innerHTML = ''; $('trkProfT').textContent = 'profil wysokości — pojawi się po pierwszych metrach marszu'; }
+    $('trkShow').textContent = trkLine ? 'Ukryj mój ślad na mapie' : 'Pokaż mój ślad na mapie';
+    drawCmp();
+  }
+  $('trkShow').onclick = () => {
+    if (trkLine) { trkLine.remove(); trkLine = null; return drawTrk(); }
+    if (trk.length < 2) return toast('Ślad pojawi się po pierwszych metrach marszu');
+    trkLine = L.polyline(trk.map((p) => [p[1], p[2]]), { color: '#ffd400', weight: 4, opacity: 0.9, interactive: false }).addTo(map);
+    document.querySelector('[data-tab="pMap"]').click(); map.fitBounds(trkLine.getBounds(), { padding: [40, 40], maxZoom: 17 });
+  };
+  function gpx() {
+    const iso = (t) => new Date(t).toISOString(), nm = esc(`${(st && st.action) || 'Akcja'} — ${(st && st.name) || 'gość'}`);
+    return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="MeSAR" xmlns="http://www.topografix.com/GPX/1/1"><metadata><name>${nm}</name><time>${iso(trk[0][0])}</time></metadata><trk><name>${nm}</name><trkseg>\n`
+      + trk.map((p) => `<trkpt lat="${p[1]}" lon="${p[2]}">${p[3] == null ? '' : `<ele>${p[3]}</ele>`}<time>${iso(p[0])}</time></trkpt>`).join('\n') + '\n</trkseg></trk></gpx>\n';
+  }
+  $('trkGpx').onclick = async () => {
+    if (trk.length < 2) return toast('Ślad jest jeszcze pusty');
+    trkSave();
+    const name = `mesar-slad-${new Date(trk[0][0]).toISOString().slice(0, 10)}.gpx`, txt = gpx();
+    const P = NAT && window.Capacitor.Plugins;
+    if (P && P.Filesystem && P.Share) {   // aplikacja: plik do pamięci podręcznej i systemowe „Udostępnij”
+      try { const f = await P.Filesystem.writeFile({ path: name, data: txt, directory: 'CACHE', encoding: 'utf8' }); await P.Share.share({ title: name, url: f.uri }); } catch (e) { if (!/cancel/i.test(String(e && e.message))) toast('Nie udało się zapisać śladu'); }
+      return;
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/gpx+xml' })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
+  $('trkClear').onclick = () => {
+    const el = sheet('<b>Zacząć ślad od nowa?</b><p class="muted">Dotychczasowy ślad zniknie z telefonu. Dowódca nadal widzi Twoją pozycję.</p><button class="btn" id="tcYes" style="background:var(--sos);color:#fff">Tak, usuń ślad</button>');
+    el.querySelector('#tcYes').onclick = () => { trk = []; trkSave(); if (trkLine) { trkLine.remove(); trkLine = null; } el.remove(); drawTrk(); };
+  };
+  if (NAT) { $('bApp').classList.remove('hidden'); $('bApp').onclick = () => { if (st && st.status === 'approved') return toast('Najpierw „Kończę udział w akcji” — inaczej dowódca będzie Cię szukał'); toApp(); }; }
+  /* strona i biblioteka mapy w pamięci telefonu — otworzy się także bez zasięgu (w aplikacji pliki są w paczce) */
+  if (!NAT && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
   $('bClue').onclick = () => {
     const kinds = ['Odzież', 'Przedmiot', 'Ślady stóp', 'Świadek', 'Ślady pobytu', 'Inne'];
     let pick = 'Inne', photo = null;
@@ -476,7 +668,10 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
 
   /* ---------- start ---------- */
   if (!/^[A-Z0-9]{8}$/.test(code)) { msg('Brak kodu akcji', 'Zeskanuj kod QR od dowódcy akcji.'); return; }
-  if (me) { startGps(); poll(); return; }
+  if (me) {
+    try { const c = JSON.parse(localStorage.getItem(KEY + '.st') || 'null'); if (c && c.status === 'approved') { st = c; show('field'); drawField(); drawMates(); drawMsgs(); } } catch { /* */ }   // bez zasięgu: ostatni znany sektor i wiadomości
+    startGps(); poll(); return;
+  }
   call('/info').then((r) => {
     if (!r.ok) return msg('Nie ma takiej akcji', 'Sprawdź kod QR u dowódcy.');
     if (!r.open) return msg('Akcja zakończona', 'Dostęp do tej akcji jest już zamknięty.');

@@ -38,6 +38,8 @@ jobs:
       - name: Zależności i synchronizacja Capacitora
         run: |
           npm install --no-audit --no-fund
+          # strona gościa w paczce aplikacji (etap 3): ten sam plik co mesar.pl/g/ — wejście „Gość — kod QR akcji” z ekranu logowania
+          mkdir -p www/g && cp ../site/public/g/index.html ../site/public/g/leaflet.js ../site/public/g/leaflet.css www/g/
           npx cap sync ios
       - name: Live Activity – rozszerzenie widgetu i wtyczka (app/native, wzór z Azimo)
         run: |

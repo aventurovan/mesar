@@ -225,8 +225,10 @@ export class Guests {
       ].sort((a, b) => a.ts - b.ts).slice(-60) : [];
       const acked = ok ? [...this.sql.exec("SELECT text FROM ev WHERE gid = ? AND kind = 'ack'", g.gid)].map((e) => Number(e.text)) : [];
       for (const m of msgs) if (m.all) m.acked = acked.includes(m.mid);
+      /* osoby z mojego zespołu (goście z tą samą nazwą zespołu, pozycja nie starsza niż 10 min) — samo imię, bez telefonu */
+      const mates = ok && pub.team ? [...this.sql.exec("SELECT name, team, lat, lon, pos_at FROM g WHERE status = 'approved' AND gid != ? AND lat IS NOT NULL AND pos_at > ?", g.gid, Date.now() - 600e3)].filter((x) => x.team === pub.team).slice(0, 30).map((x) => ({ name: String(x.name || '').split(' ')[0].slice(0, 14), lat: x.lat, lon: x.lon, at: x.pos_at })) : [];
       const others = ok ? (this.meta('sectors') || []).filter((x) => !pub.sector || x.name !== pub.sector.name) : [];
-      return json({ action: act.name, expires: act.expires, status: g.status, name: g.name, unit: g.unit || '', team: pub.team, sector: ok ? pub.sector : null, task: ok ? pub.task : '', points: ok ? this.meta('points') || [] : [], others, msgs, sos: !!g.sos, sosAck: g.sos ? g.sos_ack || 0 : 0 });
+      return json({ action: act.name, expires: act.expires, status: g.status, name: g.name, unit: g.unit || '', team: pub.team, sector: ok ? pub.sector : null, task: ok ? pub.task : '', points: ok ? this.meta('points') || [] : [], others, mates, msgs, sos: !!g.sos, sosAck: g.sos ? g.sos_ack || 0 : 0 });
     }
     if (g.status !== 'approved' && op !== 'event') return json({ error: 'not_approved', message: 'Czekasz na zatwierdzenie dowódcy.' }, 403);
     if (op === 'pos' && req.method === 'POST') {

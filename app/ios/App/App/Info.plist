@@ -8,6 +8,8 @@
 	<string>MeSAR nagrywa meldunek głosowy, żeby zamienić go na tekst.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>MeSAR łączy się z radiem MeshCore przez Bluetooth.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>MeSAR używa aparatu do odczytania kodu QR akcji (wejście gościa).</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>MeSAR wysyła Twoją pozycję do dowódcy także przy wygaszonym ekranie, gdy telefon jest w kieszeni.</string>
 	<key>NSLocationAlwaysUsageDescription</key>

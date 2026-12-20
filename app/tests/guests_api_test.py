@@ -29,6 +29,11 @@ call(f'/guest/{code}/event', {'kind': 'sos', 'text': 'SOS', 'lat': 49.78, 'lon':
 call(f'/guest/{code}/sosack', {'gid': j1['gid']}, TK); m1 = call(f'/guest/{code}/me', tok=j1['token']); assert m1['sosAck'] > 0
 g1 = [g for g in call(f'/guest/{code}/state?since=0', tok=TK)['guests'] if g['gid'] == j1['gid']][0]; assert g1['sos'] and g1['sosAck']
 call(f'/guest/{code}/event', {'kind': 'sos_end', 'text': ''}, j1['token']); assert not call(f'/guest/{code}/me', tok=j1['token'])['sos']
+# etap 2: osoby z własnego zespołu — samo imię i pozycja, bez telefonu; inny zespół niewidoczny
+j3 = call(f'/guest/{code}/join', {'name': 'Piotr Lis', 'phone': '600555666', 'unit': 'OSP'}); call(f'/guest/{code}/decide', {'gid': j3['gid'], 'ok': True, 'team': 'STP-07'}, TK)
+call(f'/guest/{code}/pos', {'lat': 49.779, 'lon': 19.001, 'acc': 9}, j2['token']); call(f'/guest/{code}/pos', {'lat': 49.75, 'lon': 19.05, 'acc': 9}, j3['token'])
+mt = call(f'/guest/{code}/me', tok=j1['token'])['mates']; assert [m['name'] for m in mt] == ['Jan'] and abs(mt[0]['lat'] - 49.779) < 1e-6 and 'phone' not in mt[0], mt
+assert call(f'/guest/{code}/me', tok=j3['token'])['mates'] == [], 'inny zespół nie widzi STP-02'
 call(f'/guest/{code}/event', {'kind': 'koniec', 'text': 'Kończę'}, j2['token']); assert call(f'/guest/{code}/me', tok=j2['token'])['status'] == 'revoked'
 call(f'/guest/{code}/end', {}, TK)
 print('GOŚCIE API OK')

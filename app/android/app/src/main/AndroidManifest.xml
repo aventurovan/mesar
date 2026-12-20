@@ -46,6 +46,9 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- 20.12.2026: gość w aplikacji — odczyt kodu QR akcji aparatem (ekran logowania → „Gość — kod QR akcji”) -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <!-- meldunek głosem: rozpoznawanie mowy (Android 11+ wymaga widoczności usługi) -->
     <queries>
         <intent>
