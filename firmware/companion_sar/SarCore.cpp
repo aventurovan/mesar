@@ -490,28 +490,42 @@ bool SarCore::onChannelData(int idx, uint16_t dt, const uint8_t* data, int len, 
 }
 // 0.15.0: podpis Ed25519 dowództwa: [ramka][czas u32 LE][podpis 64 B]; podpisana treść = ramka (bity próby wyzerowane) + czas.
 // Odrzuca: zły podpis, czas starszy niż ostatnia przyjęta ramka (powtórka), czas ±15 min od zegara radia (gdy zegar jest ustawiony).
-bool SarCore::cmdVerify(const uint8_t* f, int n) {
-  if (n < 4 + 4 + 64) return false;
+// 0.15.2 (20.12.2026): wynik 0 = przyjęta, 1 = bez podpisu, 2 = zły podpis, 3 = stara ramka (powtórka albo zegar radia do przodu).
+// Zegar radia DO TYŁU (radio bez GPS i telefonu po restarcie) nie blokuje już akcji: ważnie podpisana ramka z czasem późniejszym niż zegar radia
+// jest przyjmowana i ustawia zegar radia (zegar i tak nigdy się nie cofa). Powtórki dalej odpadają: czas nie może być starszy niż ostatnia przyjęta ramka.
+int SarCore::cmdVerify(const uint8_t* f, int n) {
+  if (n < 4 + 4 + 64) return 1;
   int m = n - 64;
-  if (!ed25519_verify(f + m, f, m, MESAR_CMD_PUB)) return false;
+  if (!ed25519_verify(f + m, f, m, MESAR_CMD_PUB)) return 2;
   uint32_t t = (uint32_t) f[m - 4] | ((uint32_t) f[m - 3] << 8) | ((uint32_t) f[m - 2] << 16) | ((uint32_t) f[m - 1] << 24);
   uint32_t now = the_mesh.getRTCClock()->getCurrentTime();
-  if (now > 1735689600UL && (t + 900UL < now || t > now + 900UL)) return false;
-  if (t < _cmd_t) return false;
-  _cmd_t = t;
-  return true;
+  if (t < _cmd_t) return 3;
+  if (now > 1735689600UL && t + 900UL < now) return 3;
+  if (t > 1735689600UL && t > now + 900UL) the_mesh.getRTCClock()->setCurrentTime(t);
+  _cmd_t = t; _cmd_ok_ms = millis();
+  return 0;
 }
 void SarCore::onFrame(const uint8_t* f, int n, float snr, bool local) {
   uint8_t type = f[0], from = f[1]; uint16_t seq = f[2] | (f[3] << 8);
   if (!local) { _rx_type = type & 0x3F; _rx_type_ms = millis(); }   // 0.14.0: dla bezpiecznika przekazywania (ta sama ramka zaraz idzie do shouldForward)
   if (from == _id && type != sar::ACTION) return;                 // wlasne echo
   // 0.15.0: AKCJA z eteru (start, punkt bazowy, koniec) tylko z ważnym podpisem dowództwa; z telefonu (Bluetooth) bez podpisu
-  if (type == sar::ACTION && !local && MESAR_CMD_KEY_ON && !cmdVerify(f, n)) {
-    if (!_cmd_rej_ms || millis() - _cmd_rej_ms > 600000UL) { _cmd_rej_ms = millis(); logAdd(1, "Odrzucono AKCJA bez podpisu dowództwa"); }
-    return;
-  }
   uint32_t key = ((uint32_t) from << 16) | seq | ((uint32_t) type << 24);
   for (int i = 0; i < 32; i++) if (_seen[i] == key) return;
+  if (type == sar::ACTION && !local && MESAR_CMD_KEY_ON) {
+    // 0.15.2: ta sama odrzucona ramka (powtórzenia dowódcy, kopie z przekaźników) nie jest liczona drugi raz — sprawdzenie podpisu trwa i blokowało przyciski
+    uint32_t rk = key ^ ((uint32_t) n << 8);
+    for (int i = 0; i < 4; i++) if (_rej_key[i] == rk && _rej_ms[i] && millis() - _rej_ms[i] < 300000UL) return;
+    int why = cmdVerify(f, n);
+    if (why) {
+      _rej_key[_rej_i & 3] = rk; _rej_ms[_rej_i & 3] = millis() ? millis() : 1; _rej_i++;
+      // ramka bez podpisu obok ważnej podpisanej (tryb zgodności ze starszymi radiami u dowódcy) to nie błąd — bez wpisu
+      bool cicho = why == 1 && _cmd_ok_ms && millis() - _cmd_ok_ms < 900000UL;
+      if (!cicho && (!_cmd_rej_ms || millis() - _cmd_rej_ms > 600000UL)) { _cmd_rej_ms = millis();
+        logAdd(1, why == 1 ? "Odrzucono AKCJA bez podpisu dowództwa" : why == 2 ? "Odrzucono AKCJA: zły podpis dowództwa" : "Odrzucono AKCJA: stary czas podpisu (sprawdź zegar radia)"); }
+      return;
+    }
+  }
   _seen[_seen_i++ & 31] = key;
   if (from == 0 && !local) { _car_heard = the_mesh.getRTCClock()->getCurrentTime(); _car_snr = (int8_t)(snr * 4); _car_ms = millis(); }
   const uint8_t* d = f + 4; int dl = n - 4;

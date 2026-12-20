@@ -16,7 +16,7 @@
 #include <Arduino.h>
 #include <Mesh.h>
 
-#define SAR_FW_VERSION "0.15.1"   // 0.15.1 (20.12.2026): wersja MeSAR w odpowiedzi DEVICE_INFO (odczyt po USB na serwerze bazy)
+#define SAR_FW_VERSION "0.15.2"   // 0.15.1 (20.12.2026): wersja MeSAR w odpowiedzi DEVICE_INFO (odczyt po USB na serwerze bazy)
 #define MESAR_DATA_TYPE 0xFF50   // 0.13.0: typy GRP_DATA ramek MeSAR: FF50–FF5F (zakres testowy MeshCore FF00–FFFF); dolne 4 bity = część numeru próby
 #define MESAR_IS_DT(t) (((t) & 0xFFF0) == MESAR_DATA_TYPE)
 #define SAR_LOG_N 16   // dziennik radia: tyle ostatnich wiadomości i rozkazów dowódcy (0.12.1: było 10)
@@ -186,7 +186,9 @@ private:
   // dedup
   uint32_t _seen[32] = {0}; uint8_t _seen_i = 0;
   uint32_t _cmd_t = 0; unsigned long _cmd_rej_ms = 0;   // 0.15.0: czas ostatniej przyjętej podpisanej ramki dowództwa, ostatni wpis o odrzuceniu
-  bool cmdVerify(const uint8_t* f, int n);
+  int cmdVerify(const uint8_t* f, int n);        // 0.15.2: 0 przyjęta, 1 bez podpisu, 2 zły podpis, 3 stara
+  unsigned long _cmd_ok_ms = 0;                  // kiedy ostatnio przyjęto podpisaną ramkę dowództwa
+  uint32_t _rej_key[4] = {0}; unsigned long _rej_ms[4] = {0}; uint8_t _rej_i = 0;   // ostatnio odrzucone ramki AKCJA (bez ponownego liczenia podpisu)
 
   void load(); void save();
   void refreshChannel();
