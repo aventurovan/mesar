@@ -26,7 +26,7 @@
   #include "SarKey.h"                // tylko w buildzie z sekretem MESAR_CHANNEL_KEY
 #endif
 
-#define SAR_RPT_VERSION  "0.5.1"   // 0.5.1 (20.12.2026): GPS RAK12501 w przekaźniku na RAK 11300 (SarGps.h, „sar gps”); 0.5.0: tryb SF9 usunięty — repeater zawsze na SF6
+#define SAR_RPT_VERSION  "0.5.2"   // 0.5.2 (20.12.2026): „sar heard” — kogo z kanału akcji przekaźnik słyszy bezpośrednio (nazwa, nr, SNR, RSSI, wiek); 0.5.1 (20.12.2026): GPS RAK12501 w przekaźniku na RAK 11300 (SarGps.h, „sar gps”); 0.5.0: tryb SF9 usunięty — repeater zawsze na SF6
 // 0.4.0: tryb awaryjny SF9 od dowódcy (ramka PRZEŁĄCZ PRESET w kanale akcji) — 869,432 MHz · BW 62,5 · SF9 · CR 4/5,
 // powrót na SF6: ramka od dowódcy, koniec akcji, 10 min ciszy na SF9, restart
 #define SAR_SF9_FREQ 869.432f
@@ -53,7 +53,7 @@ public:
 
   // zwraca false, gdy pakiet NIE moze byc przekazany (obcy ruch ponad limit w trakcie akcji)
   bool allowForward(const mesh::Packet* p, uint32_t airtime_ms) {
-    if (isSar(p)) { _heard_at = millis(); _sar_fwd++; return true; }   // 0.5.0: bez odczytu PRZEŁĄCZ PRESET (SF9 usunięty)
+    if (isSar(p)) { _heard_at = millis(); _sar_fwd++; note(p); return true; }   // 0.5.0: bez odczytu PRZEŁĄCZ PRESET (SF9 usunięty)
     if (!active() || _mode == M_HIGH) return true;
     if (_mode == M_CAR) { _drop++; return false; }
     roll();
@@ -90,6 +90,18 @@ public:
       return true;
     }
     if (strcmp(a, "gps") == 0) { gps.status(reply); return true; }
+    // 0.5.2: „sar heard [strona]” → „H <razem>|nazwa;nr;snr*4;rssi;wiek_s;ile|…” (3 wpisy na stronę; nr 255 = nieznany)
+    if (strncmp(a, "heard", 5) == 0) {
+      int page = atoi(a + 5), total = 0, shown = 0; unsigned long now = millis();
+      for (int i = 0; i < SAR_HEARD_N; i++) if (_hd[i].cnt) total++;
+      char* o = reply + sprintf(reply, "H %d", total); int k = 0;
+      for (int i = 0; i < SAR_HEARD_N && shown < 3; i++) {
+        if (!_hd[i].cnt) continue;
+        if (k++ < page * 3) continue;
+        o += sprintf(o, "|%s;%u;%d;%d;%lu;%u", _hd[i].name, _hd[i].no, _hd[i].snr4, _hd[i].rssi, (unsigned long) ((now - _hd[i].at) / 1000UL), _hd[i].cnt); shown++;
+      }
+      return true;
+    }
     if (strncmp(a, "channel ", 8) == 0) {
       const char* v = a + 8; uint8_t key[32]; int klen = 0;
       // kanał akcji jest prywatny: tylko klucz (32 znaki hex) — kanałów „#nazwa” nie przyjmujemy, bo ich klucz zna każdy
@@ -107,11 +119,38 @@ public:
     if (strcmp(a, "off") == 0) { _manual = false; _heard_at = 0; strcpy(reply, "OK - akcja wylaczona"); return true; }
     if (strcmp(a, "auto on") == 0) { _auto = true; save(); strcpy(reply, "OK - auto wl."); return true; }
     if (strcmp(a, "auto off") == 0) { _auto = false; save(); strcpy(reply, "OK - auto wyl."); return true; }
-    strcpy(reply, "sar | sar channel <klucz hex 32> | sar mode osp|high|car | sar budget N | sar on|off | sar auto on|off");
+    strcpy(reply, "sar | sar gps | sar heard [n] | sar channel <klucz hex 32> | sar mode osp|high|car | sar budget N | sar on|off | sar auto on|off");
     return true;
   }
 
 private:
+  // 0.5.2: radia kanału akcji słyszane bezpośrednio (pakiet bez przekaźników po drodze) — tylko w pamięci, znika po restarcie
+  #define SAR_HEARD_N 16
+  struct Heard { char name[20]; uint8_t no; int8_t snr4; int16_t rssi; unsigned long at; uint16_t cnt; };
+  Heard _hd[SAR_HEARD_N] = {};
+  void note(const mesh::Packet* p) {
+    if (!_has_key || p->getPathHashCount() != 0 || p->getPayloadType() != PAYLOAD_TYPE_GRP_TXT || p->payload_len < 1 + CIPHER_MAC_SIZE + 6) return;
+    uint8_t sec[PUB_KEY_SIZE] = {0}; memcpy(sec, _key, 16);
+    uint8_t d[MAX_PACKET_PAYLOAD + 1]; int n = mesh::Utils::MACThenDecrypt(sec, d, &p->payload[1], p->payload_len - 1);
+    if (n <= 5) return;
+    d[n < (int) sizeof(d) ? n : (int) sizeof(d) - 1] = 0;
+    const char* t = (const char*) d + 5; const char* c = strstr(t, ": "); if (!c || c == t) return;
+    char name[20]; int ln = (int) (c - t); if (ln > 19) ln = 19;
+    int j = 0; for (int i = 0; i < ln; i++) { char ch = t[i]; if (ch == '|' || ch == ';' || (uint8_t) ch < 32) ch = ' '; name[j++] = ch; }
+    while (j > 0 && ((uint8_t) name[j - 1] & 0xC0) == 0x80) j--;                    // nie ucinaj znaku UTF-8 w połowie…
+    if (j > 0 && ((uint8_t) name[j - 1] & 0xC0) == 0xC0 && ln == 19) j--;          // …ani nie zostawiaj samego początku
+    name[j] = 0; if (!j) return;
+    uint8_t no = 255; const char* q = strstr(c, "\xC2\xA7");                        // numer z ramki SAR (drugi bajt), gdy to ramka
+    if (q) { q += 2; static const char B64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"; uint32_t acc = 0; int bits = 0, m = 0; uint8_t f[2];
+      for (; *q && m < 2; q++) { const char* b = strchr(B64, *q); if (!b || !*b) break; acc = (acc << 6) | (uint32_t) (b - B64); bits += 6; if (bits >= 8) { bits -= 8; f[m++] = (acc >> bits) & 255; } }
+      if (m == 2) no = f[1]; }
+    int slot = -1, old = 0;
+    for (int i = 0; i < SAR_HEARD_N; i++) { if (_hd[i].cnt && strcmp(_hd[i].name, name) == 0) { slot = i; break; } }
+    if (slot < 0) { for (int i = 0; i < SAR_HEARD_N; i++) { if (!_hd[i].cnt) { slot = i; break; } if (millis() - _hd[i].at > millis() - _hd[old].at) old = i; }
+      if (slot < 0) slot = old; memset(&_hd[slot], 0, sizeof(Heard)); strcpy(_hd[slot].name, name); }
+    Heard& h = _hd[slot]; if (no != 255) h.no = no; else if (!h.cnt) h.no = 255;
+    h.snr4 = (int8_t) (p->getSNR() * 4); h.rssi = (int16_t) radio_driver.getLastRSSI(); h.at = millis(); if (h.cnt < 65535) h.cnt++;
+  }
   FILESYSTEM* _fs = NULL;
   bool _has_ch = false, _manual = false, _auto = true;
   uint8_t _ch_hash = 0, _mode = M_OSP, _budget = 2;
