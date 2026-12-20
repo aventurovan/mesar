@@ -5,11 +5,24 @@
 #include <strings.h>
 #include <math.h>
 #include <stdlib.h>
-#include <InternalFileSystem.h>
+// 20.12.2026: pamięć ustawień zależna od procesora — nRF52 (Adafruit LittleFS) albo RP2040 (LittleFS z Arduino-Pico; RAK11300 / RAK11310)
+#if defined(RP2040_PLATFORM)
+  #include <LittleFS.h>
+  #define SAR_FS LittleFS
+  #define SAR_FS_READ  "r"
+  #define SAR_FS_WRITE "w"
+#else
+  #include <InternalFileSystem.h>
+  #define SAR_FS InternalFS
+  #define SAR_FS_READ  FILE_O_READ
+  #define SAR_FS_WRITE FILE_O_WRITE
+#endif
 #include <ed_25519.h>
 #include "CmdKey.h"
 
+#if !defined(RP2040_PLATFORM)
 using namespace Adafruit_LittleFS_Namespace;
+#endif
 
 SarCore sarCore;
 
@@ -57,7 +70,7 @@ const char* sar::codeLabel(uint8_t c) {
 
 // ---------------- ustawienia ----------------
 void SarCore::load() {
-  File f = InternalFS.open(SAR_CFG_FILE, FILE_O_READ);
+  File f = SAR_FS.open(SAR_CFG_FILE, SAR_FS_READ);
   if (!f) return;
   uint8_t b[4];
   if (f.read(b, 4) == 4 && b[0] == 0x5A) { _id = b[1]; _ch = b[2] == 255 ? -1 : b[2]; _status = b[3] >= sar::ST_READY && b[3] <= sar::ST_BREAK ? b[3] : sar::ST_READY; uint8_t t; if (f.read(&t, 1) == 1) _team = t; if (f.read(&t, 1) == 1 && t <= 60) _czuwak_min = t; uint8_t u[4]; if (f.read(u, 4) == 4) memcpy(_ui, u, 4); uint8_t k[7]; if (f.read(k, 7) == 7) { if (k[0] == 1) { memcpy(_car_pk, k + 1, 6); _car_pk_ok = true; } uint8_t l; if (f.read(&l, 1) == 1 && l <= 2) _ui[4] = l; uint8_t pp; uint32_t pr; if (f.read(&pp, 1) == 1 && f.read((uint8_t*)&pr, 4) == 4) { _preset = pp == 1 ? 1 : 0; _p9_rtc = pr; } } }
@@ -66,8 +79,8 @@ void SarCore::load() {
 void SarCore::save() {
   uint8_t b[23] = { 0x5A, _id, (uint8_t)(_ch < 0 ? 255 : _ch), _status, _team, _czuwak_min, _ui[0], _ui[1], _ui[2], _ui[3], (uint8_t)(_car_pk_ok ? 1 : 0) };
   memcpy(b + 11, _car_pk, 6); b[17] = _ui[4]; b[18] = _preset; memcpy(b + 19, &_p9_rtc, 4);   // 0.10.0
-  InternalFS.remove(SAR_CFG_FILE);
-  File f = InternalFS.open(SAR_CFG_FILE, FILE_O_WRITE);
+  SAR_FS.remove(SAR_CFG_FILE);
+  File f = SAR_FS.open(SAR_CFG_FILE, SAR_FS_WRITE);
   if (!f) return;
   f.write(b, 23); f.close();
 }

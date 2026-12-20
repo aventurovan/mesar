@@ -8,6 +8,14 @@
 #include <Arduino.h>
 #include <helpers/IdentityStore.h>   // definicja FILESYSTEM
 #include "MapperProtocol.h"
+// 20.12.2026: tryby otwarcia pliku — nRF52 (Adafruit LittleFS) albo pozostałe (RP2040, ESP32: napisy jak w fopen; "a" = dopisywanie jak FILE_O_WRITE)
+#if defined(NRF52_PLATFORM) || defined(STM32_PLATFORM)
+  #define MAPFS_READ  FILE_O_READ
+  #define MAPFS_WRITE FILE_O_WRITE
+#else
+  #define MAPFS_READ  "r"
+  #define MAPFS_WRITE "a"
+#endif
 
 #ifndef MAP_LOG_MAX_BYTES
   #define MAP_LOG_MAX_BYTES  (1536UL * 1024UL)   // 1.5 MB z 2 MB flasha QSPI

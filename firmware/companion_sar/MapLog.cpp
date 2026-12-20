@@ -18,11 +18,11 @@ struct __attribute__((packed)) MapState {
 #define MAP_STATE_MAGIC  0x36464D53   // "SMF6"
 
 static File openRead(FILESYSTEM* fs, const char* name) {
-  return fs->open(name, FILE_O_READ);
+  return fs->open(name, MAPFS_READ);
 }
 
 static File openWrite(FILESYSTEM* fs, const char* name) {
-  return fs->open(name, FILE_O_WRITE);
+  return fs->open(name, MAPFS_WRITE);
 }
 
 bool MapLog::begin(FILESYSTEM* fs, uint32_t max_bytes) {

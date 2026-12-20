@@ -46,7 +46,7 @@ void CompanionMapper::begin(MapperHost* host, FILESYSTEM* logfs, FILESYSTEM* cfg
 }
 
 void CompanionMapper::loadSettings() {
-  File f = _cfgfs->open(CMAP_SETTINGS, FILE_O_READ);
+  File f = _cfgfs->open(CMAP_SETTINGS, MAPFS_READ);
   if (!f) return;
   uint8_t b[5];
   int n = f.read(b, 5);
@@ -62,7 +62,7 @@ void CompanionMapper::loadSettings() {
 void CompanionMapper::saveSettings() {
   uint8_t b[5] = { CMAP_MAGIC, (uint8_t)(_run ? 1 : 0), _interval, _session, (uint8_t)(_sound ? 1 : 0) };
   _cfgfs->remove(CMAP_SETTINGS);
-  File f = _cfgfs->open(CMAP_SETTINGS, FILE_O_WRITE);
+  File f = _cfgfs->open(CMAP_SETTINGS, MAPFS_WRITE);
   if (!f) return;
   f.write(b, 5);
   f.close();
