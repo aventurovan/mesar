@@ -4,7 +4,7 @@
  *    (PBKDF2 250 tys. + AES-GCM). Nowy dowódca wczytuje go w Ustawieniach → „Przejmij akcję z pliku” i dalej prowadzi akcję.
  *    Plik zawiera dane osobowe z wywiadu i klucz kanału — tylko na urządzenia jednostki, hasło przekazać ustnie.
  *    Bez sesji konta, PIN-u, kluczy serwisów ani ustawień tego urządzenia. Licznik ramek przesuwany o 1000, żeby ratownicy nie odrzucali nowych ramek jako duplikatów. */
-const SKIP = /^(authToken|authApi|account|devTag|pinHash|pin.*|netTs:.*|chatOut|photoQ|keyMap|keysOn|mapcfg|mapPresets|theme|scrRole|scrBase|scrPaired|roleChosen|sessionId|sariaKey|sariaToken)$/;
+const SKIP = /^(authToken|authApi|account|devTag|pinHash|pin.*|netTs:.*|chatOut|photoQ|keyMap|keysOn|mapcfg|mapPresets|theme|scrRole|scrBase|scrPaired|roleChosen|sessionId|sariaKey|sariaToken|stan[A-Z].*|ortoMig.*|baseBy|glMap|snapOn)$/;
 const enc = new TextEncoder(), dec = new TextDecoder();
 const b64 = (u8) => { let s = ''; for (const c of u8) s += String.fromCharCode(c); return btoa(s); };
 const unb64 = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
@@ -13,6 +13,19 @@ async function kdf(pass, salt) {
   return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 250000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
 /** stan do pliku: wszystkie klucze „mesar.*” poza ustawieniami urządzenia + ślady z IndexedDB */
+/** stan dowódcy bez ustawień urządzenia: { klucz: tekst z localStorage } — także dla synchronizacji konta (stan.js) */
+export function collectState() {
+  const data = {};
+  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!k.startsWith('mesar.')) continue; const n = k.slice(6); if (SKIP.test(n)) continue; data[n] = localStorage.getItem(k); }
+  return data;
+}
+/** wpisuje stan z innego urządzenia: klucze, których tam nie ma, znikają i tutaj (inaczej usunięty sektor albo zespół wracałby); licznik ramek +1000 */
+export function applyState(data, { replace = false } = {}) {
+  if (replace) { const gone = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('mesar.') && !SKIP.test(k.slice(6)) && !(k.slice(6) in data)) gone.push(k); } gone.forEach((k) => localStorage.removeItem(k)); }
+  for (const [n, v] of Object.entries(data || {})) { if (!SKIP.test(n)) localStorage.setItem('mesar.' + n, v); }
+  const seq = Number(JSON.parse(data.seq || '0')) || 0; localStorage.setItem('mesar.seq', JSON.stringify((seq + 1000) & 0xffff));
+  localStorage.setItem('mesar.myId', '0'); localStorage.setItem('mesar.roleChosen', 'true');
+}
 export async function exportState(pass, extra = {}) {
   if (!pass || pass.length < 6) throw new Error('Hasło musi mieć co najmniej 6 znaków.');
   const data = {};

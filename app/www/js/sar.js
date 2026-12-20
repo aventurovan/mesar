@@ -61,7 +61,11 @@ let transport = null;
 /* podgląd wysyłanych ramek (pokaz z radiem: symulowana obsada odpowiada na zadania i apel, a ramki idą normalnie w eter) */
 export const txHooks = [];
 export const hasTransport = () => !!transport;
-export const setTransport = (t) => { transport = t; if (t) flushQueue(); };
+/* 20.12.2026: bramka nadawania — urządzenie, które tylko podgląda akcję (stan.js: prowadzi inne urządzenie tego samego konta), nic nie wysyła */
+let txGate = null;
+export const setTxGate = (f) => { txGate = f; };
+const gated = (t) => t && new Proxy(t, { get(o, k) { const v = o[k]; if (typeof v === 'function' && /^send/.test(String(k))) return (...a) => { const why = txGate && txGate(); return why ? Promise.reject(new Error(why)) : v.apply(o, a); }; return v; } });
+export const setTransport = (t) => { transport = gated(t); if (t) flushQueue(); };
 /* ramki, które muszą dojść (meldunki, znaleziska, SOS, raport z sektora): bez radia i internetu czekają w lokalnej bazie */
 const QUEUE_TYPES = new Set([T.REPORT, T.SOS, T.SOS_END, T.DEBRIEF, T.APEL_REPLY]);
 let flushing = false;
@@ -84,6 +88,7 @@ let sigWarned = false;
 export const sigCompat = () => store.get('sigCompat', true);
 export const setSigCompat = (v) => { store.set('sigCompat', !!v); sar.emit('change'); };
 async function tx(frame) {
+  { const why = txGate && txGate(); if (why) throw new Error(why); }   // podgląd: bez nadawania i bez kolejki
   if (!transport && !QUEUE_TYPES.has(frame.type)) throw new Error('Brak połączenia z radiem');
   const f = { id: me.id, seq: nextSeq(), ...frame };
   let text = toText(f, base()), compat = null;

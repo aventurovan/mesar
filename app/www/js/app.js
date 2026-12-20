@@ -11,7 +11,7 @@ import { sigOn, hasCmdKey } from './cmdsig.js';
 import { flushQueue, actionKey, raiseAlarm, clearAlarm, logKey, logNeedsAck, logUnacked, ackLog, isNetOnly, netPosIv, setNetPosIv, NETPOS_OPTS, ping, BEAT_OPTS, beatMin, setBeatMin, sigCompat, setSigCompat, PERM, PERM_LABEL, PERM_DEFAULT, ALL_PERMS, can, isDeputy, grantDeputy, deputyOp, approveDraft, rejectDraft, nextSectorNo, nextClsNo } from './sar.js';
 import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TASK_KIND, DEBRIEF_COND, cutText, TEAM_TYPE, MAX_ID, POINT_KIND } from './sarproto.js';
 import { FOUND_STATE, FOUND_LETTER, SEC_MAX, T as FT, toText as frameText, SEC_CLS as SEC_KIND, SEC_CLS_TXT, secLabel } from './sarproto.js';
-import { rules, setRules, RULES_DEF } from './sar.js';
+import { rules, setRules, RULES_DEF, setTxGate } from './sar.js';
 import { questions as wywQuestions, answered as wywAnswered, PLACE_TYPES, placeType, placeTargets, PLACE_SHARE, warnings as wywWarnings, parseKiedy } from './wywiad.js';
 import { PROFILES, HINTS, rings, ringInfo, parseOwn, normProfile, RING_PCT, TRANSPORT } from './isrid.js';
 import { PLAN_SRC, SRC_TXT as PSRC, effSrc, mesarPlan, zonesOf, suggestCat, urgency, URG_F, URG_TXT, EQUIP, catLabel, theoMove, SPEED_K, MOVE_FRAC, MOVE_MAX_H, lenIn, secType, SEC_TYPE, poaModel, mattson, setOne, blend, sweepW, podCalc, cumPod, bayes, rank, trackLenIn, POD_NEXT, EARLY_H, earlyBoost, SWEEP_W, NOREACT, CLUE, clueUpdate, poaDensity } from './plan.js';
@@ -52,6 +52,7 @@ import { guests, GS, startGuestDemo, guestsOn, guestsAvailable, openGuests, clos
 import QR from '../vendor/qrcode.js';
 import { offlineSearch, prefetchGeo, distTxt } from './geosearch.js';
 import { exportState, importState } from './handover.js';
+import { ST, stanReady, stanMeta, stanPush, stanPull, stanDirty, stanHasContent, stanDev } from './stan.js';
 import { voiceSupported, voiceStart, voiceStop, classify as voiceClassify } from './voice.js';
 import { replay, RP, rpOpen, rpClose, rpSet, rpStart, posAt, trackTo, restoreTracks, saveTracks } from './replay.js';
 import { worktime, teamWork, tiredTeams, wtCfg, setWtCfg, WT_DEF, hm as wtHm } from './worktime.js';
@@ -2124,13 +2125,71 @@ function scrUstawienia() { return `${subHeader('Ustawienia', '', 'start')}<div c
 /* ---------- dowódca: wspólny nagłówek ---------- */
 const DSUB = { pulpit: 'własny układ okien', lacznosc: 'radio dowódcy, przekaźnik bazy, eter, słyszalność ratowników', warunki: 'pogoda IMGW, warunki BSP, prognoza, słońce, ostrzeżenia', wywiad: 'przygotowanie akcji', zespoly: 'zespoły i kontrola czasu', sektory: 'rysowanie sektora', zadania: 'karty zadań i raporty po powrocie', znaleziska: 'rejestr znalezisk', pokrycie: 'pokrycie terenu ze śladów', ustawienia: 'ustawienia' };
 /* znaczki stanu w nagłówku (Internet, Radio, BSP, szum) — odświeżane także wtedy, gdy reszta ekranu się nie przerysowuje */
+/* ---------- stan akcji na koncie (stan.js): jedno urządzenie prowadzi, pozostałe podglądają ---------- */
+const stanFollower = () => me.isCmd && ST.on && !ST.lead && !demo.on;
+setTxGate(() => (stanFollower() ? `To urządzenie tylko podgląda akcję — prowadzi ją ${ST.label || 'inne urządzenie'}. Kliknij „Przejmij prowadzenie” u góry.` : ''));
+function stanChip() {
+  if (!me.isCmd || demo.on || !ST.on) return '';
+  if (!ST.lead) return `<button class="chip warn" data-stan="take" title="Akcję prowadzi inne urządzenie Twojego konta. To urządzenie nie nadaje. Kliknij, żeby prowadzić stąd.">Podgląd · prowadzi ${esc(ST.label || 'inne urządzenie')}${ST.cloud > ST.ver ? ' · są nowsze dane' : ''} · <b>Przejmij prowadzenie</b></button>`;
+  return `<span class="chip ${ST.err ? 'warn' : 'ok'}" title="Stan akcji zapisuje się na Twoim koncie — zobaczysz go po zalogowaniu na innym urządzeniu (telefon, tablet, serwer bazy)."><span class="d"></span>${ST.err ? 'Konto: brak zapisu' : 'Konto ✓' + (ST.pushedAt ? ' ' + hhmm(ST.pushedAt) : '')}</span>`;
+}
+let stanInput = Date.now(), stanAsked = false;
+addEventListener('pointerdown', () => { stanInput = Date.now(); }, true); addEventListener('keydown', () => { stanInput = Date.now(); }, true);
+/* ślady (końcówki) idą na konto najwyżej co 5 minut i zawsze przy przejęciu — reszta stanu częściej (plan: co ok. 12 s, w akcji: co 45 s) */
+let stanTrkAt = 0;
+const stanExtras = (always) => { if (!always && Date.now() - stanTrkAt < 300000) return {}; stanTrkAt = Date.now(); return { tracks: [...A.members.values()].filter((m) => m.track && m.track.length).map((m) => [m.id, m.track.slice(-300)]), gaps: A.gaps || [] }; };
+const stanDue = () => Date.now() - ST.pushedAt > (A.action ? 45000 : 10000);
+const stanHdr = () => { if ($('hdrChips')) $('hdrChips').innerHTML = hdrChips(); };
+async function stanLoad(msg) {   // wczytaj stan z konta i przeładuj aplikację
+  const o = await stanPull(); if (!o) return false;
+  if (o.tracks && o.tracks.length) { const k = 'akcja:' + (JSON.parse(o.data.action || 'null') || {}).id; await new Promise((res) => { const q = indexedDB.open('mesar-replay', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onsuccess = () => { const t = q.result.transaction('kv', 'readwrite'); t.objectStore('kv').put({ tracks: o.tracks, gaps: o.gaps || [], at: Date.now() }, k); t.oncomplete = res; t.onerror = res; }; q.onerror = res; }); }
+  store.set('stanRole', 'follow'); toast(msg || 'Wczytano akcję z konta — przeładowuję', 2000); setTimeout(() => location.reload(), 700); return true;
+}
+async function stanTake() {   // przejmij prowadzenie: najpierw najnowszy stan, potem zapis z tego urządzenia
+  if (ST.cloud > ST.ver) { sessionStorage.setItem('mesar.stanTake', '1'); await stanLoad('Wczytuję najnowszy stan i przejmuję prowadzenie…'); return; }
+  const r = await stanPush({ ...stanExtras(true), take: true });
+  if (r.ok) { store.set('stanRole', 'lead'); toast('Prowadzisz akcję z tego urządzenia', 2500); render(true); }
+  else if (r.why === 'stale') { sessionStorage.setItem('mesar.stanTake', '1'); await stanLoad('Wczytuję najnowszy stan i przejmuję prowadzenie…'); }
+}
+function stanConflictSheet() {
+  if (stanAsked) return; stanAsked = true;
+  const el = openSheet(`<div class="t17">Akcja na koncie i na tym urządzeniu</div>
+    <div class="t13">Na Twoim koncie jest stan akcji zapisany z: <b>${esc(ST.label || 'innego urządzenia')}</b> (${ST.at ? new Date(ST.at).toLocaleString('pl-PL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'}). Na tym urządzeniu są dane, których na koncie nie ma.</div>
+    <div class="col" style="gap:8px"><button class="btn acc" id="stLoad">Wczytaj z konta (to, co jest tutaj, przepadnie)</button><button class="btn" id="stKeep">Zostaw to, co tutaj, i prowadź stąd (nadpisze konto)</button><button class="btn small" data-x>Zdecyduję później</button></div>`, () => {});
+  el.querySelector('#stLoad').onclick = () => act(async () => { el.remove(); await stanLoad(); });
+  el.querySelector('#stKeep').onclick = () => act(async () => { el.remove(); const r = await stanPush({ ...stanExtras(true), take: true, force: true }); if (r.ok) { store.set('stanRole', 'lead'); toast('Stan z tego urządzenia zapisany na koncie', 2500); render(true); } });
+}
+let stanFirst = true;
+async function stanTick() {
+  if (!me.isCmd || demo.on || !stanReady() || ST.busy) return;
+  ST.busy = true; const first = stanFirst; stanFirst = false;
+  try {
+    const was = ST.lead, m = await stanMeta(), mine = m.dev === stanDev();
+    if (sessionStorage.getItem('mesar.stanTake') && m.ver === ST.ver) { sessionStorage.removeItem('mesar.stanTake'); const r = await stanPush({ ...stanExtras(true), take: true }); if (r.ok) { store.set('stanRole', 'lead'); toast('Prowadzisz akcję z tego urządzenia', 2500); } }
+    else if (!m.ver) { if (stanHasContent()) { const r = await stanPush(stanExtras()); if (r.ok) store.set('stanRole', 'lead'); } }
+    else if (mine) { if (m.ver > ST.ver) await stanPush({ ...stanExtras(), take: true, force: true }); else if (stanDirty() && stanDue()) { const r = await stanPush(stanExtras()); if (!r.ok && r.why === 'not_lead') toast(`Prowadzenie akcji przejęło: ${ST.label || 'inne urządzenie'}. To urządzenie teraz podgląda.`, 6000); } }
+    else {   // prowadzi inne urządzenie
+      if (was && store.get('stanRole', '') === 'lead') { store.set('stanRole', 'follow'); if (stanDirty() && stanHasContent()) stanConflictSheet(); else toast(`Akcję prowadzi teraz: ${ST.label}. To urządzenie podgląda.`, 6000); }
+      if (m.ver > ST.ver && !stanAsked) {
+        const lostLead = store.get('stanRole', '') === 'lead', fresh = !store.get('stanVer', 0);
+        if (fresh && stanHasContent()) stanConflictSheet();                                            // inna, lokalna akcja — pytamy
+        else if (lostLead && stanDirty() && stanHasContent()) stanConflictSheet();                      // były tu niezapisane zmiany prowadzącego
+        else if (first || !stanHasContent() || (!A.action && Date.now() - stanInput > 20000)) { await stanLoad(first || !stanHasContent() ? `Wczytuję akcję z konta (${ST.label})` : 'Nowsze dane z prowadzącego urządzenia — odświeżam'); return; }
+      }
+    }
+    if (was !== ST.lead) render(true); else stanHdr();
+  } catch { stanHdr(); }
+  finally { ST.busy = false; }
+}
+setTimeout(stanTick, 1500); setInterval(stanTick, 12000);
+document.addEventListener('click', (ev) => { const b = ev.target.closest && ev.target.closest('[data-stan]'); if (!b) return; if (b.dataset.stan === 'take') act(stanTake); });
 function hdrChips() {
   const radio = demo.on ? `<span class="chip acc">${demo.ex ? 'ĆWICZENIE' : 'DEMO'}</span>` : S.connected ? `<span class="chip ${S.channelOk ? 'ok' : 'warn'}"><span class="d"></span>${esc(radioName())} · ${S.channelOk ? 'kanał OK' : 'brak kanału'}</span>` : '<span class="chip bad"><span class="d"></span>Radio rozłączone</span>';
   const noise = S.connected && C.noise != null ? `<span class="chip">Szum ${noiseTxt()}</span>` : '';
   const dchip = DR.state === 'on' ? `<span class="chip ${activeDrones(30e3).length ? 'ok' : ''}"><span class="d"></span>BSP · ${activeDrones(30e3).length}</span>` : '';
   const inet = netEnabled() ? `<span class="chip ${NS.state === 'on' ? 'ok' : 'warn'}"><span class="d"></span>${NS.state === 'on' ? 'Internet' + (NS.peers ? ' · ' + NS.peers : '') : 'Internet —'}</span>` : '';
-  if (LK() && !PH()) return `${planChip()}${dchip}${noise}${demo.on ? radio : ''}`;   // 15.12.2026: radio i internet są kropkami przy nazwie akcji
-  return `${planChip()}${dchip}${noise}${inet}${radio}`;
+  if (LK() && !PH()) return `${stanChip()}${planChip()}${dchip}${noise}${demo.on ? radio : ''}`;   // 15.12.2026: radio i internet są kropkami przy nazwie akcji
+  return `${stanChip()}${planChip()}${dchip}${noise}${inet}${radio}`;
 }
 const RIC = { cel: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>', hide: '<path d="M14 6l-6 6 6 6"/>', show: '<path d="M10 6l6 6-6 6"/>', sek: '<path d="M4 7l8-3 8 4-2 10-9 2z"/>', trop: '<path d="M4 19c4-1 3-6 7-7s4-6 9-7"/><circle cx="4" cy="19" r="1.5"/><circle cx="20" cy="5" r="1.5"/>', pok: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 14l6-6M9 20 20 9M4 20l3-3"/>', lud: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14c2 0 4 1.5 4 4"/>', log: '<path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/>' };
 const RAIL = [['plan', 'Plan', '<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/>'], ['mapa', 'Zespoły', RIC.lud], ['sektory', 'Sektory', RIC.sek], ['znaleziska', 'Tropy', RIC.trop], ['pokrycie', 'Pokrycie', RIC.pok], ['cele', 'Cele', RIC.cel], ['bsp', 'BSP', '<path d="M12 10v4M8 12h8M5 7a2 2 0 1 0 0 .1M19 7a2 2 0 1 0 0 .1M5 17a2 2 0 1 0 0 .1M19 17a2 2 0 1 0 0 .1M7 8.5l3 2.5M17 8.5l-3 2.5M7 15.5l3-2.5M17 15.5l-3-2.5"/>'], ['teren', 'Teren', '<path d="M3 19l6-10 4 6 3-4 5 8z"/>'], ['pogoda', 'Pogoda', '<path d="M7 18h10a4 4 0 0 0 0-8 6 6 0 0 0-11.5 1.5A3.3 3.3 0 0 0 7 18z"/>']];

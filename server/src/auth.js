@@ -82,6 +82,9 @@ export class Accounts {
     this.sql.exec('CREATE TABLE IF NOT EXISTS links (th TEXT PRIMARY KEY, uid INTEGER NOT NULL, expires INTEGER NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS pairs (ch TEXT PRIMARY KEY, uid INTEGER NOT NULL, expires INTEGER NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
+    /* 20.12.2026: stan akcji dowódcy na koncie (synchronizacja urządzeń) — treść zaszyfrowana w przeglądarce kluczem konta (ukey) */
+    this.sql.exec('CREATE TABLE IF NOT EXISTS ustate (uid INTEGER PRIMARY KEY, ver INTEGER NOT NULL, at INTEGER NOT NULL, dev TEXT NOT NULL, label TEXT NOT NULL, body TEXT NOT NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS ukey (uid INTEGER PRIMARY KEY, k TEXT NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS tries (k TEXT PRIMARY KEY, win INTEGER NOT NULL, n INTEGER NOT NULL)');
     /* moduł BSP (12.12.2026): flota, baterie, loty, zdarzenia, misje — wspólne dla dowódców grupy; ostatni zapis wygrywa (upd) */
     this.sql.exec('CREATE TABLE IF NOT EXISTS bsp (id TEXT PRIMARY KEY, kind TEXT NOT NULL, upd INTEGER NOT NULL, srv INTEGER NOT NULL, data TEXT NOT NULL)');
@@ -260,6 +263,36 @@ export class Accounts {
        Wymiana klucza tylko awaryjnie przez admina (POST {rotate:true}). */
     /* 17.12.2026: klucz dowództwa (Ed25519, sekret Workera CMD_SIGN_KEY z workflow „Klucz dowództwa”) — aplikacja dowódcy podpisuje nim
        ramki AKCJA i ZATWIERDZENIE, radia 0.15.0+ i aplikacje ratowników sprawdzają podpis kluczem publicznym wbudowanym w firmware/aplikację */
+    /* 20.12.2026 — stan akcji dowódcy na koncie: jedna akcja na wszystkich urządzeniach tego samego konta (app.mesar.pl, serwer bazy, telefon).
+       Jedno urządzenie prowadzi (ostatnie, które zapisało albo przejęło), pozostałe podglądają i mogą przejąć jednym przyciskiem.
+       Treść (wywiad, plan, sektory, zespoły, dziennik, klucz kanału) szyfruje przeglądarka kluczem konta; tu leży tylko szyfrogram i klucz konta.
+       GET /state/meta → { key, ver, at, dev, label, size } · GET /state → + body · POST /state { base, dev, label, body, take?, force? } */
+    if (p === '/state' || p === '/state/meta') {
+      const s = await this.session(req);
+      if (!s) return json({ error: 'unauthorized' }, 401);
+      if (s.u.role === 'ratownik' || s.u.kind === 'device') return json({ error: 'forbidden' }, 403);
+      const uid = s.u.id;
+      let key = ([...this.sql.exec('SELECT k FROM ukey WHERE uid = ?', uid)][0] || {}).k;
+      if (!key) { key = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))); this.sql.exec('INSERT INTO ukey (uid, k) VALUES (?, ?)', uid, key); }
+      const cur = [...this.sql.exec('SELECT ver, at, dev, label, length(body) AS size FROM ustate WHERE uid = ?', uid)][0] || { ver: 0, at: 0, dev: '', label: '', size: 0 };
+      if (req.method === 'GET') {
+        const out = { key, ver: cur.ver, at: cur.at, dev: cur.dev, label: cur.label, size: cur.size };
+        if (p === '/state' && cur.ver) out.body = [...this.sql.exec('SELECT body FROM ustate WHERE uid = ?', uid)][0].body;
+        return json(out);
+      }
+      if (req.method === 'POST' && p === '/state') {
+        const b = typeof body.body === 'string' ? body.body : '', dev = String(body.dev || '').slice(0, 40), label = String(body.label || '').slice(0, 60);
+        if (!b || !dev) return json({ error: 'bad_request' }, 400);
+        if (b.length > 1900000) return json({ error: 'too_big', message: 'Stan akcji jest za duży do synchronizacji.' }, 413);
+        const info = { ver: cur.ver, at: cur.at, dev: cur.dev, label: cur.label };
+        if (cur.ver && cur.dev !== dev && !body.take) return json({ error: 'not_lead', ...info }, 409);   // prowadzi inne urządzenie
+        if (cur.ver && (+body.base || 0) !== cur.ver && !body.force) return json({ error: 'stale', ...info }, 409);   // najpierw wczytaj nowszy stan
+        const ver = cur.ver + 1, at = Date.now();
+        this.sql.exec('INSERT OR REPLACE INTO ustate (uid, ver, at, dev, label, body) VALUES (?, ?, ?, ?, ?, ?)', uid, ver, at, dev, label, b);
+        return json({ ok: true, ver, at });
+      }
+      return json({ error: 'not_found' }, 404);
+    }
     if (p === '/cmdkey' && req.method === 'GET') {
       const s = await this.session(req);
       if (!s) return json({ error: 'unauthorized' }, 401);
