@@ -50,12 +50,12 @@ ok('SEKTOR 4 punkty ≤ 27 B, dokładność 5 m', () => {
   assert.equal(d.points.length, 4); assert.equal(d.team, 14);
   for (let i = 0; i < pts.length; i++) assert.ok(Math.abs(d.points[i].lat - pts[i].lat) < 0.0001 && Math.abs(d.points[i].lon - pts[i].lon) < 0.0001);
 });
-ok('SEKTOR maks. 10 punktów (od 5.12.2026): 47 B, ok. 65 znaków w kanale, nadmiar obcinany', () => {
-  const pts = Array.from({ length: 12 }, (_, i) => ({ lat: 49.83 + 0.004 * Math.sin(i / 2), lon: 19.03 + 0.006 * Math.cos(i / 2) }));
+ok('SEKTOR maks. 20 punktów (od 20.12.2026): 87 B, ok. 120 znaków w kanale, nadmiar obcinany', () => {
+  const pts = Array.from({ length: 23 }, (_, i) => ({ lat: 49.83 + 0.004 * Math.sin(i / 3.6), lon: 19.03 + 0.006 * Math.cos(i / 3.6) }));
   const f = { type: T.SECTOR, id: 0, seq: 13, no: 7, team: 3, points: pts };
-  const b = encode(f, base); assert.equal(b.length, 47);
-  const d = decode(b, base); assert.equal(d.points.length, 10);
-  assert.ok(toText(f, base).length <= 70, String(toText(f, base).length));
+  const b = encode(f, base); assert.equal(b.length, 87);
+  const d = decode(b, base); assert.equal(d.points.length, 20);
+  assert.ok(toText(f, base).length <= 124, String(toText(f, base).length));
 });
 ok('AKCJA 18 B', () => {
   const f = { type: T.ACTION, id: 0, seq: 1, action: 4242, baseLat: 49.8225, baseLon: 19.0444, interval: 45, flags: 1 };

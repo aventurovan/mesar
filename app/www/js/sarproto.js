@@ -261,7 +261,9 @@ export function unb64u(s) {
 }
 /* maks. narożników sektora w ramce SEKTOR: 10 od 5.12.2026 (było 5); 10 × 4 B + 7 B = 47 B, ok. 65 znaków w kanale.
  * Radio ze starym firmware bierze pierwsze 5 — do wgrania firmware z obsługą 10. */
-export const SEC_MAX = 10;
+/* 20.12.2026: 20 narożników (20 × 4 B + 7 B = 87 B w ramce; mieści się w pakiecie MeshCore, jak podpisana ramka AKCJA).
+ * Radio z firmware sprzed tej zmiany bierze pierwsze 10 — obrys w radiu jest wtedy ucięty do czasu wgrania nowego firmware. */
+export const SEC_MAX = 20;
 export const toText = (f, base) => PREFIX + b64u(encode(f, base));
 export const isSarText = (s) => typeof s === 'string' && s.startsWith(PREFIX) && s.length > 6;
 export const fromText = (s, base) => decode(unb64u(s.slice(PREFIX.length)), base);

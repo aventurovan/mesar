@@ -175,7 +175,8 @@ async function fetchTile(url) {
   const same = url.startsWith(location.origin + '/');
   const t0 = performance.now();
   let r;
-  try { r = await fetch(url, { mode: same ? 'same-origin' : 'cors', credentials: same ? 'same-origin' : 'omit' }); }
+  /* 20.12.2026: limit 12 s — wiszące pobranie (wolny GUGiK, Esri) nie blokuje kolejki kafli tego serwera; po limicie idzie źródło zapasowe */
+  try { r = await fetch(url, { mode: same ? 'same-origin' : 'cors', credentials: same ? 'same-origin' : 'omit', ...(typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(12000) } : {}) }); }
   catch (e) { diagNote(url, 'siec', performance.now() - t0, String(e && e.message || e)); throw e; }
   diagNote(url, r.ok ? (r.headers.get('x-mesar-zrodlo') || (same ? 'serwer' : 'internet')) : 'http' + r.status, performance.now() - t0, r.ok ? '' : 'HTTP ' + r.status);
   if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status });

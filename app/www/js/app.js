@@ -417,7 +417,7 @@ function holdButton(el, ms, fn) {
 const TABS_R = [['mapa', 'Mapa', IC.map], ['meldunki', 'Meldunki', IC.msg], ['wiad', 'Wiadomości', IC.inbox], ['punkt', 'Punkty', IC.pin], ['start', 'Menu', IC.menu]];
 /* jedna mapa: Ludzie, Sektory, Tropy, Pokrycie i Dziennik to tryby tej samej strony (listwa z lewej), nie osobne zakładki */
 const MAPTABS = ['plan', 'mapa', 'sektory', 'znaleziska', 'pokrycie', 'cele', 'bsp', 'teren', 'pogoda'];
-const DTABS = [['pulpit', 'Pulpit'], ['akcje', 'Akcje'], ['wywiad', 'Wywiad'], ['plan', 'Plan'], ['@mapa', 'Mapa'], ['dziennik', 'Dziennik'], ['zespoly', 'Zespoły'], ['zadania', 'Zadania'], ['lacznosc', 'Łączność'], ['warunki', 'Warunki']];
+const DTABS = [['pulpit', 'Pulpit'], ['wywiad', 'Wywiad'], ['plan', 'Plan'], ['@mapa', 'Mapa'], ['dziennik', 'Dziennik'], ['zespoly', 'Zespoły'], ['zadania', 'Zadania'], ['lacznosc', 'Łączność'], ['warunki', 'Warunki'], ['akcje', 'Akcje']];   // 20.12.2026: Akcje (archiwum) na końcu
 /** współrzędne w formacie wybranym w Ustawieniach (DD / DMS / UTM / MGRS) */
 const ll = (lat, lon) => fmtLL(lat, lon, store.get('coordFmt', 'dd'));
 /* inspektor punktu: wybrany format + drugi układ (WGS 84 dla aplikacji, PUWG 1992 dla Policji, PSP, GOPR) */
@@ -541,7 +541,7 @@ function ensureMap(el) {
   const c = A.action ? [A.action.baseLat, A.action.baseLon] : pos.lat != null ? [pos.lat, pos.lon] : [unitBase().lat, unitBase().lon];
   mapKey = viewKey(); lastView = lastViews[mapKey] || null;
   const kv0 = keepView || lastView;
-  map = (GL_MAP ? glMap(el, { flat: !me.isCmd }) : L.map(el, { zoomControl: false, attributionControl: false })).setView(kv0 ? kv0.c : c, kv0 ? kv0.z : me.isCmd ? 15 : 16);
+  map = (GL_MAP && !fastMap() ? glMap(el, { flat: !me.isCmd }) : L.map(el, { zoomControl: false, attributionControl: false, fadeAnimation: !fastMap() })).setView(kv0 ? kv0.c : c, kv0 ? kv0.z : me.isCmd ? 15 : 16);
   if (!keepView && lastView) { fittedAll = lastView.fa; fittedSector = lastView.fs; }
   setSimpleMaps(!me.isCmd); applyMapLayers();
   layers = L.layerGroup().addTo(map);
@@ -647,7 +647,9 @@ sar.on('change', () => {
 setTimeout(() => checkRescVec().catch(() => {}), 500);
 /* ratownik: zawsze nowa mapa (płaska, bez 3D), gdy telefon ma WebGL — podkład wektorowy BDOT; wyłącznik: Ustawienia → „Mapa wektorowa” */
 const GL_MAP = !!(window.maplibregl && (me.isCmd ? store.get('glMap', false) : store.get('rescVec', true) && hasWebgl()));
-function applyMapLayers() { if (map && map.applyLayers) map.applyLayers(); else if (map) applyLayers(map, mapLayers); drawLegend(); }
+/* 20.12.2026: mapa w Wywiadzie (wskazanie ostatniego znanego miejsca) jak mini-mapa na Pulpicie — zwykła, rastrowa, z najszybszym podkładem */
+const fastMap = () => me.isCmd && dtab === 'wywiad';
+function applyMapLayers() { if (map && map.applyLayers) map.applyLayers(); else if (map) applyLayers(map, mapLayers, { fast: fastMap() }); drawLegend(); }
 /* Legenda mapy BDOT10k: z bieżącego stylu (wariant wg motywu, suwaki, warstwy) — te same kolory co na mapie */
 const isVecBase = () => me.isCmd && (BASES[mapCfg().base] || {}).kind === 'maplibre';
 function legendHtml(compact = false) {
@@ -2449,8 +2451,8 @@ function scrWywiad() {
       <div class="field"><label for="w_own">Własne promienie, km (25/50/75/95%) — puste = z profilu</label><input id="w_own" data-w="own" value="${esc(wyw.own || '')}" placeholder="np. 0,3 / 0,8 / 1,9 / 8,3" ${planEff().src === 'saria' ? 'disabled' : ''}></div>
       ${wyw.own && !parseOwn(wyw.own) ? '<div class="t12 warn">Wpisz 4 rosnące liczby, np. 0,3 / 0,8 / 1,9 / 8,3</div>' : ''}
       ${(() => { const ri = myRingInfo(); return `<div class="t12 muted" id="ringSrc" title="Odległość w linii prostej od miejsca ostatniego widzenia, w której odnaleziono 25/50/75/95% osób z tej grupy. Grampian: dane z płcią i środkiem transportu (demencja, depresja); ISRID (Koester): pozostałe kategorie, z terenem. Wartości orientacyjne — kręgi nie zastępują rozpoznania terenu.">Kręgi: <b>${esc(ri.src)}</b> — odległość, w której odnaleziono 25/50/75/95% osób z grupy, orientacyjnie.</div>${ri.note ? `<div class="t12 warn">${esc(ri.note)}</div>` : ''}`; })()}
-      <div class="row">${wf('kiedy', 'Kiedy widziany', 'dziś 08:30, wczoraj 14:00, 14.12 9:30').replace('class="field"', 'class="field grow"')}<div class="field" style="width:240px"><label for="kiedyCal">albo z kalendarza</label><input type="datetime-local" id="kiedyCal" value="${calVal(lkpTime())}" max="${calVal(Date.now())}" step="300"></div>${wf('ktoWidzial', 'Kto widział', 'sąsiadka').replace('class="field"', 'class="field grow"')}</div>
-      ${wyw.kiedy ? `<div class="t12 ${lkpTime() ? 'muted' : 'warn'}" id="kiedyHint">${lkpTime() ? `Liczę od: <b>${new Date(lkpTime()).toLocaleString('pl-PL', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}</b> — ${shortAgo(Date.now() - lkpTime())} temu` : 'Nie rozumiem czasu — wpisz np. „wczoraj 14:00” albo „14.12 9:30”'}</div>` : ''}
+      <div class="row"><div class="field grow"><label for="kiedyCal">Kiedy widziany — dzień i godzina</label><input type="datetime-local" id="kiedyCal" value="${calVal(lkpTime())}" max="${calVal(Date.now())}" step="300"></div>${wf('ktoWidzial', 'Kto widział', 'sąsiadka').replace('class="field"', 'class="field grow"')}</div>
+      ${wyw.kiedy ? `<div class="t12 ${lkpTime() ? 'muted' : 'warn'}" id="kiedyHint">${lkpTime() ? `Liczę od: <b>${new Date(lkpTime()).toLocaleString('pl-PL', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}</b> — ${shortAgo(Date.now() - lkpTime())} temu` : 'Wybierz dzień i godzinę z kalendarza — wcześniejszy wpis nie jest datą.'}</div>` : ''}
       ${wf('kierunek', 'Kierunek / cel wyjścia', 'do lasu na grzyby')}
     </div>
     <div class="card"><div class="sec">Zgłoszenie i start</div>

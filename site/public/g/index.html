@@ -328,7 +328,8 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
 
   /* ---------- mapa (19.12.2026: wybór podkładu, inne sektory na szaro, strzałka kierunku z azymutem, skala) ---------- */
   const TILES = API.replace(/\/guest$/, '/tiles');
-  const BASES = { topo: ['Topograficzna', 'poziomice, ścieżki, potoki', `${TILES}/topo/{z}/{x}/{y}.jpg`, 17], orto: ['Lotnicza', 'ortofotomapa', `${TILES}/orto/{z}/{x}/{y}.jpg`, 18], osm: ['Miasto', 'ulice i adresy', 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', 19] };
+  /* 20.12.2026: naszej ortofotomapy nie ma w chmurze (jest na serwerze bazy) — brakujący kafel „Lotniczej” idzie z Esri (piąte pole) */
+  const BASES = { topo: ['Topograficzna', 'poziomice, ścieżki, potoki', `${TILES}/topo/{z}/{x}/{y}.jpg`, 17], orto: ['Lotnicza', 'zdjęcia lotnicze', `${TILES}/orto/{z}/{x}/{y}.jpg`, 18, 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], osm: ['Miasto', 'ulice i adresy', 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', 19] };
   let baseKey = localStorage.getItem('mesar.guest.base') || 'topo', baseLayer = null, secBounds = null, drawnSig = '';
   /* 20.12.2026, etap 2: kafle przez pamięć podręczną telefonu (Cache API) — obejrzane miejsca i pobrany sektor działają bez zasięgu.
    * Kafel: pamięć → sieć (zapis do pamięci) → zwykły <img>. Pamięć jest czyszczona przy wejściu do innej akcji. */
@@ -348,7 +349,8 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
       const img = document.createElement('img'), url = this.getTileUrl(co); img.alt = ''; img.setAttribute('role', 'presentation');
       img.onload = () => { if (img.src.startsWith('blob:')) URL.revokeObjectURL(img.src); done(null, img); }; img.onerror = () => done(new Error('kafel'), img);
       if (!hasCache) { img.src = url; return img; }
-      tileBlob(url).then((b) => { img.src = URL.createObjectURL(b); }).catch(() => { if (navigator.onLine) img.src = url; else done(new Error('offline'), img); });
+      const fb = this.options.fb ? L.Util.template(this.options.fb, { x: co.x, y: co.y, z: co.z }) : '';
+      tileBlob(url).catch((e) => { if (!fb) throw e; return tileBlob(fb); }).then((b) => { img.src = URL.createObjectURL(b); }).catch(() => { if (navigator.onLine) img.src = fb || url; else done(new Error('offline'), img); });
       return img;
     },
   });
@@ -376,7 +378,7 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
   function setBase(k) {
     baseKey = BASES[k] ? k : 'topo'; localStorage.setItem('mesar.guest.base', baseKey);
     if (baseLayer) baseLayer.remove();
-    baseLayer = new CachedTiles(BASES[baseKey][2], { maxNativeZoom: BASES[baseKey][3], maxZoom: 20 }).addTo(map); baseLayer.bringToBack();
+    baseLayer = new CachedTiles(BASES[baseKey][2], { maxNativeZoom: BASES[baseKey][3], maxZoom: 20, fb: BASES[baseKey][4] || '' }).addTo(map); baseLayer.bringToBack();
   }
   function drawField() {
     $('fTeam').textContent = (st.team || 'Bez zespołu') + (st.sector ? ' · sektor ' + st.sector.name : '');

@@ -161,7 +161,8 @@ private:
   // zdarzenia do ekranu
   char _ev[40] = ""; bool _ev_on = false;
   // sektor (obrys z ramki SEKTOR, metry wzgledem bazy) i ostrzezenie „poza sektorem”
-  int16_t _poly_e[10] = {0}, _poly_n[10] = {0}; uint8_t _poly_cnt = 0, _poly_no = 0;
+  int16_t _poly_e[20] = {0}, _poly_n[20] = {0};   // 20.12.2026: do 20 narożników (było 10)
+  uint8_t _poly_cnt = 0, _poly_no = 0;
   uint8_t _sec_cls = 0, _sec_cn = 0;   // 0.14.1: rodzaj sektora (0 S, 1 A, 2 Q, 3 DRON, 4 P, 5 W) i numer w rodzaju
   void secLabel(char* d, int n, bool shrt);   // obrys sektora do 10 narożników (0.7.0; wcześniej 5)
   bool _outside = false; uint8_t _out_hits = 0; uint16_t _out_m = 0; unsigned long _out_warn = 0, _geo_at = 0;

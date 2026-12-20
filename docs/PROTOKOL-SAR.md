@@ -158,6 +158,8 @@ Nagłówek 4 + nr sektora 1 + **nr zespołu** 1 (0 = nieprzydzielony; w protokol
 
 
 **Usunięcie sektora (3.12.2026):** ramka SEKTOR bez narożników (n = 0) i z zespołem 0 — odbiorcy kasują sektor i jego kartę zadania; radio zwalnia przydział. Podział i łączenie sektorów w aplikacji dowódcy to zwykłe ramki SEKTOR (nowy kształt, nowy numer) oraz usunięcie.
+
+**Liczba narożników (20.12.2026):** aplikacja wysyła do 20 narożników (`SEC_MAX` w `sarproto.js`; ramka do 87 B). Firmware radia przyjmuje 20 od zmiany w `SarCore` z 20.12.2026 (`_poly_e[20]`); radio ze starszym firmware bierze pierwsze 10 i ma ucięty obrys (błędne „poza sektorem”) — do czasu wgrania nowego firmware sektory dla zespołów z radiem lepiej trzymać do 10 narożników.
 ### 0x09 STATUS SEKTORA (7 B)
 Nagłówek 4 + nr sektora 1 + status 1 + pokrycie % 1.
 

@@ -570,7 +570,7 @@ void SarCore::onFrame(const uint8_t* f, int n, float snr, bool local) {
         _sector = d[0]; _sec_cls = cls; _sec_cn = cn;
         if (chg) { char l[10], t[40]; secLabel(l, sizeof(l), false); snprintf(t, sizeof(t), "Przydział: sektor %s", l); event(t); logAdd(1, t); }
         // obrys: n punktów, każdy i16 wschód, i16 północ (jednostka 5 m) względem bazy akcji
-        int np = npr; if (np > 10) np = 10;
+        int np = npr; if (np > 20) np = 20;   // 20.12.2026: do 20 narożników (było 10)
         if (np >= 3 && dl >= 3 + np * 4) {
           for (int k = 0; k < np; k++) { const uint8_t* q = d + 3 + k * 4; _poly_e[k] = (int16_t)(q[0] | (q[1] << 8)); _poly_n[k] = (int16_t)(q[2] | (q[3] << 8)); }
           _poly_cnt = np; _poly_no = d[0]; _outside = false; _out_hits = 0;
