@@ -26,7 +26,7 @@
   #include "SarKey.h"                // tylko w buildzie z sekretem MESAR_CHANNEL_KEY
 #endif
 
-#define SAR_RPT_VERSION  "0.5.3"   // 0.5.3 (20.12.2026): „sar heard” podaje liczniki diagnostyczne (ile pakietów SAR, ile z przekaźników, ile nieodszyfrowanych); 0.5.2 (20.12.2026): „sar heard” — kogo z kanału akcji przekaźnik słyszy bezpośrednio (nazwa, nr, SNR, RSSI, wiek); 0.5.1 (20.12.2026): GPS RAK12501 w przekaźniku na RAK 11300 (SarGps.h, „sar gps”); 0.5.0: tryb SF9 usunięty — repeater zawsze na SF6
+#define SAR_RPT_VERSION  "0.5.4"   // 0.5.4 (20.12.2026): lista słyszanych czyta też ramki binarne GRP_DATA (od companiona 0.13.0 tak idą wszystkie ramki MeSAR, w 0.5.2/0.5.3 lista była przez to pusta); 0.5.3 (20.12.2026): „sar heard” podaje liczniki diagnostyczne (ile pakietów SAR, ile z przekaźników, ile nieodszyfrowanych); 0.5.2 (20.12.2026): „sar heard” — kogo z kanału akcji przekaźnik słyszy bezpośrednio (nazwa, nr, SNR, RSSI, wiek); 0.5.1 (20.12.2026): GPS RAK12501 w przekaźniku na RAK 11300 (SarGps.h, „sar gps”); 0.5.0: tryb SF9 usunięty — repeater zawsze na SF6
 // 0.4.0: tryb awaryjny SF9 od dowódcy (ramka PRZEŁĄCZ PRESET w kanale akcji) — 869,432 MHz · BW 62,5 · SF9 · CR 4/5,
 // powrót na SF6: ramka od dowódcy, koniec akcji, 10 min ciszy na SF9, restart
 #define SAR_SF9_FREQ 869.432f
@@ -132,12 +132,18 @@ private:
   uint32_t _d_all = 0, _d_path = 0, _d_dec = 0, _d_fmt = 0, _d_ok = 0;   // 0.5.3: liczniki diagnostyczne listy słyszanych
   void note(const mesh::Packet* p) {
     _d_all++;
-    if (!_has_key || p->getPayloadType() != PAYLOAD_TYPE_GRP_TXT || p->payload_len < 1 + CIPHER_MAC_SIZE + 6) return;
+    if (!_has_key || p->payload_len < 1 + CIPHER_MAC_SIZE + 6) return;
     if (p->getPathHashCount() != 0) { _d_path++; return; }
     uint8_t sec[PUB_KEY_SIZE] = {0}; memcpy(sec, _key, 16);
     uint8_t d[MAX_PACKET_PAYLOAD + 1]; int n = mesh::Utils::MACThenDecrypt(sec, d, &p->payload[1], p->payload_len - 1);
     if (n <= 5) { _d_dec++; return; }
     d[n < (int) sizeof(d) ? n : (int) sizeof(d) - 1] = 0;
+    if (p->getPayloadType() == PAYLOAD_TYPE_GRP_DATA) {   // ramka binarna MeSAR: typ danych FF50–FF5F (2 bajty), długość, ramka (bajt 1 = numer nadawcy); bez nazwy
+      uint16_t dt = (uint16_t) d[0] | ((uint16_t) d[1] << 8), dt2 = (uint16_t) d[1] | ((uint16_t) d[0] << 8);
+      if (((dt & 0xFFF0) != 0xFF50 && (dt2 & 0xFFF0) != 0xFF50) || d[2] < 2) { _d_fmt++; return; }
+      char nm[20]; sprintf(nm, "nr %u", (unsigned) d[4]);
+      store(nm, d[4], p); _d_ok++; return;
+    }
     const char* t = (const char*) d + 5; const char* c = strstr(t, ": "); if (!c || c == t) { _d_fmt++; return; }
     _d_ok++;
     char name[20]; int ln = (int) (c - t); if (ln > 19) ln = 19;
@@ -149,6 +155,9 @@ private:
     if (q) { q += 2; static const char B64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"; uint32_t acc = 0; int bits = 0, m = 0; uint8_t f[2];
       for (; *q && m < 2; q++) { const char* b = strchr(B64, *q); if (!b || !*b) break; acc = (acc << 6) | (uint32_t) (b - B64); bits += 6; if (bits >= 8) { bits -= 8; f[m++] = (acc >> bits) & 255; } }
       if (m == 2) no = f[1]; }
+    store(name, no, p);
+  }
+  void store(const char* name, uint8_t no, const mesh::Packet* p) {
     int slot = -1, old = 0;
     for (int i = 0; i < SAR_HEARD_N; i++) { if (_hd[i].cnt && strcmp(_hd[i].name, name) == 0) { slot = i; break; } }
     if (slot < 0) { for (int i = 0; i < SAR_HEARD_N; i++) { if (!_hd[i].cnt) { slot = i; break; } if (millis() - _hd[i].at > millis() - _hd[old].at) old = i; }
