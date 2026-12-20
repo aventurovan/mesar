@@ -40,3 +40,16 @@ c = M.radio_czytaj({'dev': d2, 'id': 'b', 'vid': '2e8a', 'pid': '', 'sn': 'E66BB
 assert c['rola'] == 'companion' and c['nazwa'] == 'Dowódca wóz' and c['sf'] == '6' and c['freq'] == '869.618' and c['bw'] == '62.5' and c['wersja'] == 'v1.11.0-sar-0.15.0' and c['plytka'] == 'RAK 11310' and abs(c['lat'] - 49.7712) < 1e-6 and c['pamiec_kb'] == [120, 1400], c
 x = M.radio_czytaj({'dev': d3, 'id': 'c', 'vid': '2e8a', 'pid': '', 'sn': 'E66CCCC3', 'model': '', 'uklad': 'RP2040'}); assert x['rola'] == 'nieznane' and 'nie odpowiada' in x['blad'], x
 print(M.radia_md({'czas': 0, 'radia': [r, c, x]})); print('RADIA USB OK')
+# --- dziennik wgrywania firmware: próba, w której radio nie przechodzi w tryb wgrywania (dysk RPI-RP2 się nie pojawia) ---
+import tempfile, json
+T = tempfile.mkdtemp(); M.RADIA_LOG = T + '/log.jsonl'; M.RADIA = T + '/radia.json'; M.log = lambda *a: None; M.zgoda = lambda *a: None; M.radia_zablokuj = lambda **k: True
+M.radio_usb = lambda: [{'dev': d1, 'id': 'a', 'vid': '2e8a', 'pid': '', 'sn': 'E66AAAA1', 'model': '', 'uklad': 'RP2040'}]
+uf2 = T + '/MeSAR-Repeater-RAK11310-0.5.0.uf2'; open(uf2, 'wb').write(b'UF2\n' + b'\0' * (512 * 400 - 4)); M.fw_pobierz = lambda rola: uf2
+M.ser_otworz_org = M.ser_otworz; M.ser_otworz = lambda dev, baud=115200: M.ser_otworz_org(dev, 115200)   # pty nie zna 1200 bodów jako polecenia
+M.time_sleep = time.sleep; kody = []
+try: M.radio_wgraj('rpt', 'AAAA1')
+except SystemExit as e: kody.append(e.code)
+W = M.fw_dziennik(); kroki = [(w['krok'], w['ok']) for w in W]
+assert kody == [5] and kroki[0] == ('start', None) and ('pobranie', True) in kroki and ('tryb wgrywania', False) in kroki and kroki[-1] == ('koniec', False) and 'bez zmian' in W[-1]['tekst'] and len({w['proba'] for w in W}) == 1, (kody, kroki)
+assert 'RPT-WOZ' in W[0]['tekst'] and '200 kB' in next(w['tekst'] for w in W if w['krok'] == 'pobranie'), W
+print(M.fw_dziennik_txt(W)); print('DZIENNIK WGRYWANIA OK')

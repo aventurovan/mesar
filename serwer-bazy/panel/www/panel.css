@@ -78,3 +78,8 @@ ul.pts { margin: 0; padding-left: 18px; color: var(--mu); line-height: 1.6; }
   .top .who .l2 { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12.5px; }
   .top .btn, .top button { font-size: 12.5px; padding: 0 10px; min-height: 36px; white-space: nowrap; }
 }
+
+/* dziennik wgrywania firmware */
+.fwl { border-top: 1px solid var(--bd); padding: 8px 0; margin-top: 8px; } .fwl summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+.fwr { display: grid; grid-template-columns: 70px 16px 130px minmax(0, 1fr); gap: 2px 8px; padding: 5px 0 0 4px; font-size: 13px; } .fwr .ok { color: var(--ok); } .fwr .bad { color: var(--bad); } .fwr span:last-child { overflow-wrap: anywhere; }
+@media (max-width: 700px) { .fwr { grid-template-columns: 62px 14px minmax(0, 1fr); } .fwr span:last-child { grid-column: 1 / -1; padding-left: 84px; } }

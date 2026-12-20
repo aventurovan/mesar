@@ -99,6 +99,19 @@ function radiaCard() {
     + '<p class="mu" style="font-size:12.5px;margin:10px 0 0">Odczyt niczego w radiu nie zmienia poza zegarem przekaźnika, gdy się spóźnia. Wgrywanie firmware działa dla RAK 11300 / 11310: serwer pobiera najnowszy plik z wydania MeSAR, przełącza radio w tryb wgrywania po USB i sprawdza je po restarcie — trwa ok. minuty.</p>';
 }
 
+/* dziennik wgrywania firmware: kroki każdej próby z czasem i wynikiem (mesarctl radio-wgraj → radia-wgrywanie.jsonl) */
+function fwLogCard() {
+  const L = S.radia_log || [], by = new Map();
+  for (const w of L) { if (!by.has(w.proba)) by.set(w.proba, []); by.get(w.proba).push(w); }
+  const hm = (t) => new Date(t * 1000).toLocaleTimeString('pl-PL'), day = (t) => new Date(t * 1000).toLocaleDateString('pl-PL', { day: 'numeric', month: 'numeric' });
+  const one = (ws) => { const end = ws.find((w) => w.krok === 'koniec'), ok = end ? end.ok : null, f = ws[0];
+    return `<details class="fwl" ${ws === last ? 'open' : ''}><summary><span class="st ${ok === true ? 'ok' : ok === false ? 'bad' : 'wa'}"><i></i>${ok === true ? 'wgrane' : ok === false ? 'nie wgrane' : 'w toku'}</span> <b>${f.rola === 'rpt' ? 'przekaźnik' : 'companion'}</b> <span class="mu">· radio …${esc((f.sn || '').slice(-8))} · ${day(f.t)} ${hm(f.t)} · ${f.kto === 'runner' ? 'z GitHub' : 'z panelu'}</span></summary>
+      ${ws.map((w) => `<div class="fwr"><span class="mu">${hm(w.t)}</span><span class="${w.ok === true ? 'ok' : w.ok === false ? 'bad' : 'mu'}">${w.ok === true ? '✓' : w.ok === false ? '✕' : '·'}</span><b>${esc(w.krok)}</b><span>${esc(w.tekst)}</span></div>`).join('')}</details>`; };
+  const groups = [...by.values()], last = groups[groups.length - 1];
+  return `<div class="cap"><span>Dziennik wgrywania firmware</span><span>${groups.length ? 'prób: ' + groups.length : ''}</span></div>`
+    + (groups.slice().reverse().map(one).join('') || '<p class="mu" style="margin:8px 0">Jeszcze nic nie wgrywano. Każda próba zapisze tu kroki: pobranie pliku, przełączenie radia w tryb wgrywania, kopiowanie, restart i sprawdzenie radia.</p>');
+}
+
 /* Mapy offline (17.12.2026): spis z ostatniej kopii (zadanie „mapy”, narzedzia/mapy.py --spis) + licznik usługi kafle */
 const mb = (b) => (b == null ? '—' : b >= 1e9 ? gb(b) : (b / 1e6).toFixed(b > 1e8 ? 0 : 1) + ' MB');
 function mapyStan(w) {
@@ -126,7 +139,7 @@ function mapyView() {
 const V = {
   'Przegląd': () => `<h1>Przegląd</h1>${askCard()}${tiles()}<div class="cols"><div class="card"><div class="cap"><span>Usługi</span><span>wersja ${esc((S.wersja.sha || '—').slice(0, 7))} · ${esc(S.wersja.kiedy || '')}</span></div>${svcTable(false)}</div><div class="card"><div class="cap"><span>Urządzenia USB</span></div>${devCard()}</div></div>`,
   'Usługi': () => `<h1>Usługi</h1><div class="card">${svcTable(true)}</div><div class="card"><div class="cap"><span>Logi: ${esc(logU)}</span><span><button class="btn sm" data-log="${esc(logU)}">Odśwież</button></span></div><pre class="log" id="logBox">Wybierz „Logi” przy usłudze.</pre></div>`,
-  'Urządzenia': () => `<h1>Urządzenia</h1><div class="card">${devCard()}</div><div class="card">${radiaCard()}</div><div class="card"><div class="cap"><span>Wszystko na USB</span></div><pre class="log">${esc(S.usb.join('\n') || 'brak')}</pre></div>`,
+  'Urządzenia': () => `<h1>Urządzenia</h1><div class="card">${devCard()}</div><div class="card">${radiaCard()}</div><div class="card">${fwLogCard()}</div><div class="card"><div class="cap"><span>Wszystko na USB</span></div><pre class="log">${esc(S.usb.join('\n') || 'brak')}</pre></div>`,
   'Mapy offline': () => mapyView(),
   'Ekrany TV': () => `<h1>Ekrany TV</h1>${nowyEkran ? `<div class="card ask"><div class="cap"><span>Adres dla ekranu ${esc(nowyEkran.nazwa)}</span><span>pokazany tylko raz — wpisz go w konfigurację Raspberry Pi</span></div><pre class="log" style="font-size:15px">${esc(tvUrl(nowyEkran.klucz))}</pre></div>` : ''}
     <div class="card"><div class="cap"><span>Ekrany z dostępem</span><span><button class="btn sm acc" id="ekranAdd">Dodaj ekran</button></span></div>

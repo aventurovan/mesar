@@ -10,7 +10,7 @@ on:
       zadanie:
         description: Co zrobić
         type: choice
-        options: [stan, logi, restart, wdroz, cofnij, kopia, konta, certyfikat, tunel, mapy, aktualizuj-system, restart-serwera, dziennik, radia, rak-przekaznik, rak-companion]
+        options: [stan, logi, restart, wdroz, cofnij, kopia, konta, certyfikat, tunel, mapy, aktualizuj-system, restart-serwera, dziennik, radia, rak-przekaznik, rak-companion, radia-dziennik]
         default: stan
       usluga:
         description: Usługa (logi, restart) — caddy, kafle, valhalla, mosquitto, mediamtx, cloudflared, panel, gpsd, chrony, runner
@@ -56,6 +56,7 @@ jobs:
             stan)               ;;
             dziennik)           $CTL dziennik 300 ;;
             radia)              $CTL radia | tee -a "$GITHUB_STEP_SUMMARY" ;;
+            radia-dziennik)     { echo '```'; $CTL radio-dziennik 150; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY" ;;
             rak-przekaznik)     if [ -n "$RADIO" ]; then $CTL radio-wgraj rpt "$RADIO"; else $CTL radio-wgraj rpt; fi | tee -a "$GITHUB_STEP_SUMMARY" ;;
             rak-companion)      if [ -n "$RADIO" ]; then $CTL radio-wgraj companion "$RADIO"; else $CTL radio-wgraj companion; fi | tee -a "$GITHUB_STEP_SUMMARY" ;;
             logi)               $CTL logi "$U" 400 ;;

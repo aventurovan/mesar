@@ -24,6 +24,7 @@ Polecenia:
   ekrany | ekran-dodaj <nazwa> | ekran-usun <nazwa>   klucze ekranów TV (panel)
   radia [--json]                odczyt radiów LoRa podpiętych po USB (przekaźnik, companion)
   radio-wgraj rpt|companion [numer]   firmware MeSAR na RAK 11300 po USB (z wydania fw-latest)   [zgoda]
+  radio-dziennik [linie] [--json]     dziennik wgrywania firmware (każdy krok z czasem i wynikiem)
 """
 import json
 import urllib.request, os, re, shutil, subprocess, sys, time, socket, glob, hashlib, tarfile, tempfile
@@ -380,7 +381,7 @@ def stan_dict():
         'kopie': [{'plik': os.path.basename(k), 'rozmiar': os.path.getsize(k)} for k in kopie[-7:]],
         'mapy': mapy_spis(mapy).get('razem', 0), 'mapy_spis': mapy_spis(mapy), 'kafle': kafle_stan(),
         'restart_wymagany': os.path.exists('/var/run/reboot-required'),
-        'konta': konta_stan(), 'ekrany': ekrany_lista(), 'radia': radia(False),
+        'konta': konta_stan(), 'ekrany': ekrany_lista(), 'radia': radia(False), 'radia_log': fw_dziennik(80),
     }
 
 
@@ -703,10 +704,46 @@ def fw_pobierz(rola):
     return cel
 
 
+RADIA_LOG = f'{DATA}/radia-wgrywanie.jsonl'
+
+
+def fw_dziennik(n=60):
+    """Dziennik wgrywania firmware (ostatnie n wpisów, najstarsze na górze)"""
+    try:
+        with open(RADIA_LOG) as f:
+            return [json.loads(l) for l in f.read().splitlines()[-n:] if l.strip()]
+    except Exception:
+        return []
+
+
+def fw_wpis(proba, sn, rola, krok, tekst, ok=None):
+    """Jeden krok wgrywania: czas, próba (wspólny numer dla kroków jednego wgrywania), radio, krok, opis, wynik"""
+    w = {'t': int(time.time()), 'proba': proba, 'sn': sn, 'rola': rola, 'krok': krok, 'tekst': str(tekst)[:300], 'ok': ok, 'kto': kto()}
+    try:
+        stare = []
+        if os.path.exists(RADIA_LOG):
+            with open(RADIA_LOG) as f:
+                stare = f.read().splitlines()[-499:]
+        os.makedirs(os.path.dirname(RADIA_LOG), exist_ok=True)
+        with open(RADIA_LOG + '.tmp', 'w') as f:
+            f.write('\n'.join(stare + [json.dumps(w, ensure_ascii=False)]) + '\n')
+        os.replace(RADIA_LOG + '.tmp', RADIA_LOG); os.chmod(RADIA_LOG, 0o644)
+    except Exception:
+        pass
+    log(f'[firmware {rola} {sn[-8:]}] {krok}: {tekst}')
+
+
+def fw_dziennik_txt(wpisy):
+    znak = {True: 'OK ', False: 'BŁĄD', None: '   '}
+    return '\n'.join(f"{time.strftime('%d.%m %H:%M:%S', time.localtime(w['t']))}  {znak.get(w.get('ok'), '   '):4}  {w.get('rola', ''):9}  …{w.get('sn', '')[-8:]:8}  {w.get('krok', '')}: {w.get('tekst', '')}" for w in wpisy) or 'Dziennik wgrywania jest pusty.'
+
+
 def radio_wgraj(rola, sn=''):
-    """Wgrywa firmware MeSAR na RAK 11300 podpięty po USB — bez dotykania urządzenia: port na 1200 bodów przełącza RP2040 w tryb dysku RPI-RP2."""
+    """Wgrywa firmware MeSAR na RAK 11300 podpięty po USB — bez dotykania urządzenia: port na 1200 bodów przełącza RP2040 w tryb dysku RPI-RP2.
+    Każdy krok trafia do dziennika wgrywania (panel → Urządzenia, mesarctl radio-dziennik)."""
     if rola not in FW_PLIK:
         die('Rola: rpt albo companion')
+    proba = time.strftime('%Y%m%d%H%M%S')
     radia_zablokuj(czekaj=True)
     rp = [u for u in radio_usb() if u['vid'] == '2e8a']
     if sn:
@@ -716,46 +753,89 @@ def radio_wgraj(rola, sn=''):
         chce = 'przekaźnik' if rola == 'rpt' else 'companion'
         stan = [r for r in stan if r['rola'] == chce]
     if len(stan) != 1:
+        fw_wpis(proba, sn, rola, 'wybór radia', f'znalezione pasujące RAK 11300: {len(stan)} (potrzebne dokładnie jedno)', False)
         die(f'Znalazłem {len(stan)} pasujących RAK 11300 (potrzebne dokładnie jedno). Podaj końcówkę numeru seryjnego z „mesarctl radia”: mesarctl radio-wgraj {rola} <numer>.')
     r = stan[0]
-    zgoda(f'wgranie firmware {rola} na RAK 11300 {r["sn"][-8:]} ({r.get("nazwa", r["rola"])})')
-    plik = fw_pobierz(rola)
-    log(f'Wgrywam {os.path.basename(plik)} na {r["dev"]} (było: {r["rola"]} {r.get("wersja", "?")})')
+    S = r['sn']
+
+    def krok(nazwa, tekst, ok=None):
+        fw_wpis(proba, S, rola, nazwa, tekst, ok)
+
+    def blad(nazwa, tekst, kod=2):
+        krok(nazwa, tekst, False)
+        krok('koniec', 'NIE WGRANO — radio bez zmian' if nazwa in ('pobranie', 'tryb wgrywania', 'port radia', 'zgoda') else 'wgrywanie przerwane — sprawdź radio („Odczytaj teraz”)', False)
+        die(tekst, kod)
+    krok('start', f'radio „{r.get("nazwa", "?")}” na {r["dev"]}; teraz: {r["rola"]} {r.get("wersja", "?")}; nowe: firmware {"przekaźnika" if rola == "rpt" else "companiona"} z wydania fw-latest')
+    try:
+        zgoda(f'wgranie firmware {rola} na RAK 11300 {S[-8:]} ({r.get("nazwa", r["rola"])})')
+    except SystemExit:
+        krok('zgoda', 'brak zgody w panelu albo tryb akcji', False); krok('koniec', 'NIE WGRANO — radio bez zmian', False)
+        raise
+    try:
+        plik = fw_pobierz(rola)
+    except SystemExit:
+        krok('pobranie', 'w wydaniu fw-latest nie ma właściwego pliku albo plik jest uszkodzony', False); krok('koniec', 'NIE WGRANO — radio bez zmian', False)
+        raise
+    except Exception as e:
+        blad('pobranie', 'nie udało się pobrać firmware z GitHub (internet?): ' + str(e)[:120])
+    krok('pobranie', f'{os.path.basename(plik)} · {os.path.getsize(plik) // 1024} kB', True)
     etykieta = '/dev/disk/by-label/RPI-RP2'
-    if not os.path.exists(etykieta):
+    t0 = time.time()
+    if os.path.exists(etykieta):
+        krok('tryb wgrywania', 'dysk RPI-RP2 był już widoczny (radio w trybie wgrywania)', True)
+    else:
         try:
             fd = ser_otworz(r['dev'], 1200); time.sleep(0.3); os.close(fd)   # „dotknięcie 1200 bodów” — rdzeń Arduino RP2040 przechodzi do bootloadera
         except Exception as e:
-            die('Nie mogę otworzyć portu radia: ' + str(e)[:100])
-    for _ in range(40):
-        if os.path.exists(etykieta):
-            break
-        time.sleep(0.5)
-    else:
-        die('Radio nie przeszło w tryb wgrywania (dysk RPI-RP2 się nie pojawił). To firmware nie reaguje na polecenie z USB — trzeba raz kliknąć dwa razy RESET na płytce i powtórzyć.', 5)
+            blad('port radia', 'nie mogę otworzyć portu radia: ' + str(e)[:100])
+        krok('tryb wgrywania', 'wysłane polecenie przełączenia po USB (port na 1200 bodów) — czekam na dysk RPI-RP2')
+        for _ in range(40):
+            if os.path.exists(etykieta):
+                break
+            time.sleep(0.5)
+        else:
+            blad('tryb wgrywania', 'dysk RPI-RP2 nie pojawił się w 20 s — to firmware nie reaguje na polecenie z USB. Kliknij dwa razy RESET na płytce i wgraj ponownie.', 5)
+        krok('tryb wgrywania', f'dysk RPI-RP2 pojawił się po {time.time() - t0:.1f} s', True)
     mnt = tempfile.mkdtemp(prefix='mesar-rp2-')
     rc, o, e = run(['mount', '-t', 'vfat', '-o', 'rw,flush', etykieta, mnt], timeout=30)
     if rc:
-        die('Nie mogę zamontować RPI-RP2: ' + (e or o)[-200:])
+        blad('kopiowanie', 'nie mogę zamontować dysku RPI-RP2: ' + (e or o)[-200:])
+    info = ''
+    try:
+        with open(os.path.join(mnt, 'INFO_UF2.TXT')) as f:
+            info = ' '.join(f.read().split())[:120]
+    except Exception:
+        pass
+    uwaga = ''
     try:
         shutil.copyfile(plik, os.path.join(mnt, os.path.basename(plik)))
         os.sync()
-    except OSError:
-        pass                                                  # RP2040 odłącza dysk zaraz po przyjęciu pliku — błąd końcówki zapisu jest tu normalny
+    except OSError as ex:
+        uwaga = f' (dysk odłączył się w trakcie zapisu: {str(ex)[:60]} — przy RP2040 to normalne po przyjęciu pliku)'
     finally:
         time.sleep(1); run(['umount', '-l', mnt], timeout=20)
+    krok('kopiowanie', f'plik zapisany na RPI-RP2{uwaga}' + (f' · bootloader: {info}' if info else ''), True)
+    t1 = time.time()
+    wrocilo = False
     for _ in range(40):                                       # radio wraca jako port szeregowy
         time.sleep(0.5)
-        po = [u for u in radio_usb() if u['sn'] == r['sn']] if r['sn'] else radio_usb()
+        po = [u for u in radio_usb() if u['sn'] == S] if S else radio_usb()
         if po and not os.path.exists(etykieta):
+            wrocilo = True
             break
+    if not wrocilo:
+        blad('restart radia', 'radio nie wróciło na USB w 20 s po wgraniu' + (' — dysk RPI-RP2 nadal widoczny, plik nie został przyjęty' if os.path.exists(etykieta) else ''), 5)
+    krok('restart radia', f'radio wróciło na USB po {time.time() - t1:.1f} s', True)
     time.sleep(4)
     d = radia()
-    nowe = next((x for x in d['radia'] if x['sn'] == r['sn']), None)
+    nowe = next((x for x in d['radia'] if x['sn'] == S), None)
     if not nowe or nowe.get('blad'):
-        die('Plik wgrany, ale radio nie odpowiada po restarcie: ' + ((nowe or {}).get('blad') or 'nie widać go na USB'), 5)
-    log(f'Wgrane: {nowe["rola"]} {nowe.get("wersja", "?")} · {nowe.get("freq", "?")} MHz SF{nowe.get("sf", "?")}')
-    print(radia_md(d))
+        blad('sprawdzenie', 'plik wgrany, ale radio nie odpowiada po restarcie: ' + ((nowe or {}).get('blad') or 'nie widać go na USB'), 5)
+    chce = 'przekaźnik' if rola == 'rpt' else 'companion'
+    zgodne = nowe['rola'] == chce
+    krok('sprawdzenie', f'radio odpowiada jako {nowe["rola"]} · {nowe.get("wersja", "?")} · {nowe.get("freq", "?")} MHz · SF{nowe.get("sf", "?")} · nazwa „{nowe.get("nazwa", "?")}”' + ('' if zgodne else f' — UWAGA: oczekiwano roli {chce}'), zgodne and nowe.get('sf') == '6')
+    krok('koniec', f'WGRANE w {time.time() - t0:.0f} s (było: {r.get("wersja", "?")})' if zgodne else 'wgrane, ale rola inna niż oczekiwana', zgodne)
+    print(radia_md(d)); print(); print('```'); print(fw_dziennik_txt([w for w in fw_dziennik(200) if w.get('proba') == proba])); print('```')
 
 
 # ---------- wdrożenie ----------
@@ -1142,6 +1222,9 @@ def main(a):
     elif c == 'radia':
         d = radia()
         print(json.dumps(d, ensure_ascii=False) if '--json' in r else radia_md(d))
+    elif c == 'radio-dziennik':
+        w = fw_dziennik(int(r[0]) if r and r[0].isdigit() else 100)
+        print(json.dumps(w, ensure_ascii=False) if '--json' in r else fw_dziennik_txt(w))
     elif c == 'radio-wgraj' and r and len(r) <= 2 and all(re.fullmatch(r'[A-Za-z0-9_.:-]{1,80}', x) for x in r):
         radio_wgraj(r[0], r[1] if len(r) > 1 else '')
     elif c == 'konta-token':
