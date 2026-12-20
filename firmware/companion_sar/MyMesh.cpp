@@ -1150,7 +1150,7 @@ void MyMesh::handleCmdFrame(size_t len) {
     i += 12;
     StrHelper::strzcpy((char *)&out_frame[i], board.getManufacturerName(), 40);
     i += 40;
-    StrHelper::strzcpy((char *)&out_frame[i], FIRMWARE_VERSION, 20);
+    StrHelper::strzcpy((char *)&out_frame[i], FIRMWARE_VERSION "-sar" SAR_FW_VERSION, 20);   // MeSAR 0.15.1: wersja MeSAR widoczna dla aplikacji i serwera bazy (np. „v1.19.0-sar0.15.1”)
     i += 20;
     out_frame[i++] = _prefs.isRepeatEn() ? 1 : 0;   // v9+
     out_frame[i++] = _prefs.path_hash_mode;  // v10+

@@ -5,7 +5,7 @@ def para():
     m, s = pty.openpty(); tty.setraw(m); tty.setraw(s); return m, os.ttyname(s)
 def rpt(m):
     odp = {'ver': 'v1.11.0-mesar-0.5.0 (Build: 20-Dec-2026)', 'get name': '> RPT-WOZ', 'get radio': '>869.6179809,62.5,6,5', 'get tx': '> 22', 'board': 'RAK 11310', 'clock': '11:08 - 15/5/2024 UTC',
-           'neighbors': 'A1B2C3D4:120:8\nE5F6A7B8:300:-3', 'stats-core': '{"battery_mv":0,"uptime_secs":120}', 'stats-radio': '{"noise_floor":-112}', 'stats-packets': '{"recv":10,"sent":4}'}
+           'neighbors': 'A1B2C3D4:120:8\nE5F6A7B8:300:-3', 'sar': 'MeSAR 0.5.0: akcja nie (auto), preset SF6, kanal -, tryb osp, budzet 10% (zuzyte 0 ms/h), SAR 0, odrzucone 0', 'stats-core': '{"battery_mv":0,"uptime_secs":120}', 'stats-radio': '{"noise_floor":-112}', 'stats-packets': '{"recv":10,"sent":4}'}
     buf = b''
     while True:
         try: d = os.read(m, 256)
@@ -29,15 +29,16 @@ def comp(m):
             n = struct.unpack('<H', buf[i + 1:i + 3])[0]
             if len(buf) < i + 3 + n: break
             p, buf = buf[i + 3:i + 3 + n], buf[i + 3 + n:]
-            if p[0] == 22: wyslij(bytes([13, 9, 50, 8]) + struct.pack('<I', 123456) + b'20 Dec 2026\0' + b'RAK 11310'.ljust(40, b'\0') + b'v1.11.0-sar-0.15.0'.ljust(20, b'\0') + bytes([0, 0]))
+            if p[0] == 22: wyslij(bytes([13, 9, 50, 8]) + struct.pack('<I', 123456) + b'20 Dec 2026\0' + b'RAK 11310'.ljust(40, b'\0') + b'v1.19.0-sar0.15.1'.ljust(20, b'\0') + bytes([0, 0]))
             elif p[0] == 1: wyslij(bytes([5, 1, 22, 22]) + bytes(range(32)) + struct.pack('<ii', 49771200, 18970500) + bytes([0, 0, 0, 0]) + struct.pack('<II', 869618, 62500) + bytes([6, 5]) + 'Dowódca wóz'.encode())
             elif p[0] == 20: wyslij(bytes([12]) + struct.pack('<HII', 0, 120, 1400))
 m1, d1 = para(); m2, d2 = para(); m3, d3 = para()
 threading.Thread(target=rpt, args=(m1,), daemon=True).start(); threading.Thread(target=comp, args=(m2,), daemon=True).start()
 t0 = time.time(); r = M.radio_czytaj({'dev': d1, 'id': 'a', 'vid': '2e8a', 'pid': '', 'sn': 'E66AAAA1', 'model': '', 'uklad': 'RP2040'}); print('rpt', round(time.time() - t0, 1), 's')
+assert r['fw_mesar'] == '0.5.0' and 'tryb osp' in r['sar'], r
 assert r['rola'] == 'przekaźnik' and r['nazwa'] == 'RPT-WOZ' and r['sf'] == '6' and r['freq'] == '869.618' and r['moc'] == '22 dBm' and 'E5F6A7B8' in r['sasiedzi'] and r['stat']['noise_floor'] == -112 and r['stat']['recv'] == 10 and r.get('zegar_ustawiony') and 'ustawiony' in r['zegar'], r
 c = M.radio_czytaj({'dev': d2, 'id': 'b', 'vid': '2e8a', 'pid': '', 'sn': 'E66BBBB2', 'model': '', 'uklad': 'RP2040'})
-assert c['rola'] == 'companion' and c['nazwa'] == 'Dowódca wóz' and c['sf'] == '6' and c['freq'] == '869.618' and c['bw'] == '62.5' and c['wersja'] == 'v1.11.0-sar-0.15.0' and c['plytka'] == 'RAK 11310' and abs(c['lat'] - 49.7712) < 1e-6 and c['pamiec_kb'] == [120, 1400], c
+assert c['rola'] == 'companion' and c['nazwa'] == 'Dowódca wóz' and c['sf'] == '6' and c['freq'] == '869.618' and c['bw'] == '62.5' and c['wersja'] == 'v1.19.0-sar0.15.1' and c['fw_mesar'] == '0.15.1' and c['plytka'] == 'RAK 11310' and abs(c['lat'] - 49.7712) < 1e-6 and c['pamiec_kb'] == [120, 1400], c
 x = M.radio_czytaj({'dev': d3, 'id': 'c', 'vid': '2e8a', 'pid': '', 'sn': 'E66CCCC3', 'model': '', 'uklad': 'RP2040'}); assert x['rola'] == 'nieznane' and 'nie odpowiada' in x['blad'], x
 print(M.radia_md({'czas': 0, 'radia': [r, c, x]})); print('RADIA USB OK')
 # --- dziennik wgrywania firmware: próba, w której radio nie przechodzi w tryb wgrywania (dysk RPI-RP2 się nie pojawia) ---
@@ -54,3 +55,9 @@ assert wolane == [1, 2, 1], wolane
 assert kody == [5] and kroki[0] == ('start', None) and ('pobranie', True) in kroki and ('tryb wgrywania', False) in kroki and kroki[-1] == ('koniec', False) and 'bez zmian' in W[-1]['tekst'] and len({w['proba'] for w in W}) == 1, (kody, kroki)
 assert 'RPT-WOZ' in W[0]['tekst'] and '200 kB' in next(w['tekst'] for w in W if w['krok'] == 'pobranie'), W
 print(M.fw_dziennik_txt(W)); print('DZIENNIK WGRYWANIA OK')
+# --- przekaźnik nie dostaje firmware companiona (i odwrotnie) ---
+open(M.RADIA_LOG, 'w').close(); kody = []
+try: M.radio_wgraj('companion', 'AAAA1')
+except SystemExit as e: kody.append(e.code)
+W = M.fw_dziennik(); assert kody == [6] and [w['krok'] for w in W] == ['wybór radia', 'koniec'] and 'przekaźnik' in W[0]['tekst'] and wolane == [1, 2, 1], (kody, W)
+print('BLOKADA RÓL OK')
