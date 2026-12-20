@@ -8,6 +8,10 @@ import { A, raiseAlarm, clearAlarm, addLog } from './sar.js';
 
 export const guests = new Emitter();
 export const GS = { act: store.get('guestAction', null), list: [], events: [], sent: [], locs: [], last: 0, err: '', polling: false };
+/* 20.12.2026: znacznik „do którego zdarzenia gości już doszedłem” zapisany w przeglądarce — wcześniej po każdym odświeżeniu strony
+ * serwer oddawał wszystkie zdarzenia od początku i stare SOS, meldunki i znaleziska wracały jako nowe alarmy i wpisy w dzienniku. */
+{ const c = store.get('guestLast', null); if (GS.act && c && c.code === GS.act.code) GS.last = c.last || 0; }
+const saveLast = () => store.set('guestLast', GS.act ? { code: GS.act.code, last: GS.last } : null);
 const changed = () => guests.emit('change');
 
 export const guestsOn = () => !!GS.act;
@@ -143,7 +147,7 @@ async function poll() {
         GS.events.push(e);
         const nm = guestName(e.gid);
         if (e.kind === 'zgloszenie') guests.emit('pending', e.gid);
-        else if (e.kind === 'sos') raiseAlarm('gsos', e.gid, `SOS — gość ${nm}`);
+        else if (e.kind === 'sos') { const g = GS.list.find((x) => x.gid === e.gid); if (g && g.status === 'approved' && g.sos) raiseAlarm('gsos', e.gid, `SOS — gość ${nm}`); }   // tylko trwające SOS osoby, która jest w akcji
         else if (e.kind === 'sos_end') clearAlarm('gsos', e.gid, `Odwołanie SOS — gość ${nm}`);
         if (e.kind === 'ack') { const m = GS.sent.filter((x) => !x.gid).pop(); addLog({ id: 0, kind: 'gość', text: `Gość ${nm} potwierdził odbiór komunikatu${m ? ' „' + m.text.slice(0, 40) + '”' : ''}`, guest: e.gid }); continue; }
         if (e.kind === 'koniec') { addLog({ id: 0, kind: 'gość', text: `Gość ${nm} zakończył udział w akcji`, guest: e.gid }); guests.emit('event', { ...e, text: 'zakończył udział w akcji' }); continue; }
@@ -151,7 +155,7 @@ async function poll() {
         if (e.kind === 'znalezisko' || e.kind === 'meldunek') guests.emit('event', e);
       }
       if (GS.events.length > 500) GS.events = GS.events.slice(-500);
-      GS.last = r.last;
+      if (GS.last !== r.last) { GS.last = r.last; saveLast(); }
       if (r.events.length || GS.list.length !== before.size || GS.list.some((g) => JSON.stringify(g) !== JSON.stringify(before.get(g.gid)))) changed();
     } else if (r.status === 404) { GS.act = null; store.set('guestAction', null); changed(); }
     else GS.err = r.message || 'Błąd serwera';

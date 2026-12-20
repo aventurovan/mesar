@@ -1480,9 +1480,10 @@ function updateMap() {
   if (areaPts && areaPts.length) {   // obszar do automatycznego podziału i podgląd sektorów z czasem pracy
     const c = cssv('--text');
     if (splitPrev && splitPrev.ridges) for (const r of splitPrev.ridges) L.polyline(r.map((p) => [p.lat, p.lon]), { color: '#a0522d', weight: 2, opacity: 0.85, dashArray: '2 5', interactive: false }).addTo(layers);   // grzbiety z modelu terenu — granice do podziału
-    if (splitPrev) splitPrev.forEach((q, i) => { const col = q.est && q.est.min > splitOpt.target * 1.5 ? MK.rd : q.est && q.est.min > splitOpt.target * 1.15 ? MK.am : MK.gr; L.polygon(q.points.map((p) => [p.lat, p.lon]), { color: col, weight: 2, fillColor: col, fillOpacity: 0.16, interactive: false }).addTo(layers).bindTooltip(`${i + 1} · ${q.est ? fmtMin(q.est.min) : '?'}`, { permanent: true, direction: 'center', className: 'seclab' }); });
-    L.polygon(areaPts.map((p) => [p.lat, p.lon]), { color: c, weight: 2, dashArray: '3 6', fill: !splitPrev, fillColor: c, fillOpacity: 0.05, interactive: false }).addTo(layers);
-    areaPts.forEach((p) => L.circleMarker([p.lat, p.lon], { radius: 5, color: '#fff', weight: 2, fillColor: c, fillOpacity: 1, interactive: false }).addTo(layers));
+    if (splitPrev) splitPrev.forEach((q, i) => { const col = q.est && q.est.min > splitOpt.target * 1.5 ? MK.rd : q.est && q.est.min > splitOpt.target * 1.15 ? MK.am : MK.gr; q._pg = L.polygon(q.points.map((p) => [p.lat, p.lon]), { color: col, weight: 2, fillColor: col, fillOpacity: 0.16, interactive: false }).addTo(layers); q._pg.bindTooltip(`${i + 1} · ${q.est ? fmtMin(q.est.min) : '?'}`, { permanent: true, direction: 'center', className: 'seclab' }); });
+    if (!(splitPrev && splitPrev.edited)) L.polygon(areaPts.map((p) => [p.lat, p.lon]), { color: c, weight: 2, dashArray: '3 6', fill: !splitPrev, fillColor: c, fillOpacity: 0.05, interactive: false }).addTo(layers);
+    if (!splitPrev) areaPts.forEach((p) => L.circleMarker([p.lat, p.lon], { radius: 5, color: '#fff', weight: 2, fillColor: c, fillOpacity: 1, interactive: false }).addTo(layers));
+    if (splitPrev && me.isCmd) splitHandles();
   }
   if (linePts && linePts.length) {
     const c = cssv('--text'), acc = cssv('--acc');
@@ -4769,13 +4770,70 @@ async function barriersFor(b) {
   if (!found) { try { const rd = await loadRoads(b, { localJson, getText }); for (const w of rd.ways) { const g = w[2], l = []; for (let i = 0; i + 1 < g.length; i += 2) l.push({ lon: g[i] / 1e6, lat: g[i + 1] / 1e6 }); l.kind = 'droga'; lines.push(l); } } catch { /* bez barier: cięcia proste */ } }
   return { lines, src: found ? 'BDOT10k' : 'OpenStreetMap' };
 }
+/* 20.12.2026 — ręczna poprawka proponowanych sektorów przed „Utwórz”: narożniki na zewnętrznym brzegu można przeciągać myszką,
+ * a mały uchwyt na środku boku dzieli bok na pół (nowy narożnik). Narożnik wspólny dla kilku sektorów przesuwa się we wszystkich naraz,
+ * więc sektory dalej przylegają. Po puszczeniu: przyciąganie do granic w terenie (jeśli włączone) i nowy czas pracy sektora. */
+function splitHandles() {
+  const parts = splitPrev, k0 = Math.cos(parts[0].points[0].lat * Math.PI / 180);
+  const dM = (a, b) => Math.hypot((a.lat - b.lat) * 111320, (a.lon - b.lon) * 111320 * k0);
+  const inAny = (p) => parts.some((q) => inPolyLL(p, q.points));
+  const outerEdge = (a, b) => { const m = { lat: (a.lat + b.lat) / 2, lon: (a.lon + b.lon) / 2 }, dx = (b.lon - a.lon) * k0, dy = b.lat - a.lat, n = Math.hypot(dx, dy) || 1, off = 4 / 111320, nx = (-dy / n) * off / k0, ny = (dx / n) * off; return !(inAny({ lat: m.lat + ny, lon: m.lon + nx }) && inAny({ lat: m.lat - ny, lon: m.lon - nx })); };
+  const segD = (p, a, b) => { const ax = (a.lon - p.lon) * k0, ay = a.lat - p.lat, bx = (b.lon - p.lon) * k0, by = b.lat - p.lat, vx = bx - ax, vy = by - ay, t = Math.max(0, Math.min(1, -(ax * vx + ay * vy) / (vx * vx + vy * vy || 1))); return Math.hypot(ax + vx * t, ay + vy * t) * 111320; };
+  const redraw = (qs) => { for (const q of qs) if (q._pg) q._pg.setLatLngs(q.points.map((x) => [x.lat, x.lon])); };
+  const finish = (refs, ll) => {
+    let to = { lat: ll.lat, lon: ll.lng };
+    if (snapOn()) { const sn = snapLL(ll); if (sn && sn.lat != null) to = { lat: sn.lat, lon: sn.lon }; }
+    const qs = new Set();
+    for (const [q, i] of refs) { q.points[i] = { ...to }; qs.add(q); }
+    for (const q of qs) { try { if (parts.g) q.est = TER.sweepTime(parts.g, q.points, splitOpt.people, splitOpt.spacing); } catch { /* czas zostaje poprzedni */ } }
+    parts.edited = true; updateMap(); renderSide();
+  };
+  /* wszystkie sektory, które mają narożnik w tym miejscu; sektor, którego bok tędy tylko przechodzi, dostaje tu narożnik */
+  const grab = (p) => {
+    const refs = [];
+    for (const q of parts) {
+      const i = q.points.findIndex((x) => dM(x, p) < 2);
+      if (i >= 0) { refs.push([q, i]); continue; }
+      if (q.points.length >= SEC_MAX) continue;
+      for (let e = 0; e < q.points.length; e++) { const a = q.points[e], b = q.points[(e + 1) % q.points.length]; if (segD(p, a, b) < 2) { q.points.splice(e + 1, 0, { ...p }); refs.push([q, e + 1]); break; } }
+    }
+    return refs;
+  };
+  const icon = (sz, op) => L.divIcon({ className: '', iconSize: [sz + 4, sz + 4], iconAnchor: [sz / 2 + 2, sz / 2 + 2], html: `<div style="width:${sz}px;height:${sz}px;margin:2px;border-radius:50%;background:#fff;border:3px solid ${cssv('--red')};box-sizing:border-box;cursor:move;opacity:${op}"></div>` });
+  const seen = new Set(), key = (p) => p.lat.toFixed(5) + ',' + p.lon.toFixed(5);
+  for (const q of parts) {
+    const n = q.points.length;
+    for (let i = 0; i < n; i++) {
+      const a = q.points[i], b = q.points[(i + 1) % n];
+      if (!outerEdge(a, b)) continue;
+      for (const v of [a, b]) {
+        if (seen.has(key(v))) continue; seen.add(key(v));
+        const mk = L.marker([v.lat, v.lon], { draggable: true, zIndexOffset: 1200, title: 'Przeciągnij narożnik', icon: icon(20, 1) }).addTo(layers); mk._splitCorner = true;
+        let refs = null;
+        mk.on('dragstart', () => { refs = grab({ lat: v.lat, lon: v.lon }); });
+        mk.on('drag', () => { const ll = mk.getLatLng(); for (const [qq, j] of refs || []) qq.points[j] = { lat: ll.lat, lon: ll.lng }; redraw((refs || []).map((r) => r[0])); });
+        mk.on('dragend', () => finish(refs || [], mk.getLatLng()));
+        mk.on('click', (e) => L.DomEvent.stop(e));
+      }
+      if (n >= SEC_MAX || dM(a, b) < 40) continue;   // bok za krótki albo sektor ma już komplet narożników (ramka radiowa)
+      const mid = { lat: (a.lat + b.lat) / 2, lon: (a.lon + b.lon) / 2 };
+      const mm = L.marker([mid.lat, mid.lon], { draggable: true, zIndexOffset: 1100, title: 'Przeciągnij, żeby podzielić bok na pół', icon: icon(13, 0.75) }).addTo(layers); mm._splitMid = true;
+      let at = -1;
+      const add = () => { if (at < 0) { at = q.points.indexOf(a) + 1; q.points.splice(at, 0, { ...mid }); } };
+      mm.on('dragstart', add);
+      mm.on('drag', () => { const ll = mm.getLatLng(); q.points[at] = { lat: ll.lat, lon: ll.lng }; redraw([q]); });
+      mm.on('dragend', () => finish([[q, at]], mm.getLatLng()));
+      mm.on('click', (e) => { L.DomEvent.stop(e); add(); parts.edited = true; updateMap(); renderSide(); });   // samo kliknięcie: nowy narożnik w połowie boku
+    }
+  }
+}
 async function splitGo() {
   if (!areaPts || areaPts.length < 3) return;
   const la = areaPts.map((q) => q.lat), lo = areaPts.map((q) => q.lon), b = { w: Math.min(...lo) - 0.002, e: Math.max(...lo) + 0.002, s: Math.min(...la) - 0.0015, n: Math.max(...la) + 0.0015 };
   const g = await TER.grid(b, 16); if (!g) throw new Error('Brak modelu terenu dla tego obszaru.');
   const bar = await barriersFor(b);
   let rl = []; try { rl = TER.ridges(g, b); } catch (e) { dlog('grzbiety', { err: String(e && e.message || e) }); }   // grzbiety z modelu terenu (19.12.2026)
-  splitPrev = TER.splitArea(g, areaPts, [...bar.lines, ...rl], splitOpt); splitPrev.src = g.src + ' · bariery: ' + bar.src + (rl.length ? ` · grzbiety: ${rl.length}` : ''); splitPrev.known = g.hasCover; splitPrev.ridges = rl;
+  splitPrev = TER.splitArea(g, areaPts, [...bar.lines, ...rl], splitOpt); splitPrev.src = g.src + ' · bariery: ' + bar.src + (rl.length ? ` · grzbiety: ${rl.length}` : ''); splitPrev.known = g.hasCover; splitPrev.ridges = rl; splitPrev.g = g;
   const cele = [...store.get('celeOwn', []), ...((SP.plan && planCele()) || [])].filter((c) => c && c.lat != null);
   for (const q of splitPrev) q.type = secType(q.points, { lkp: wyw.lkp, lines: bar.lines, cele, ha: q.est && q.est.ha });   // planowanie P2: powód sektora
   updateMap(); renderSide();
@@ -4788,9 +4846,9 @@ function splitSide(el) {
     <div class="row"><div class="kpi grow"><span>Punkty</span><b>${areaPts.length} / 20</b></div><div class="kpi grow"><span>Powierzchnia</span><b>${areaPts.length >= 3 ? fmtArea(areaHa(areaPts)) : '—'}</b></div></div>
     <div class="rulegrid">${num('people', 'Ludzi w zespole', 'os.', 1, 40, 1)}${num('spacing', 'Odstęp w tyralierze', 'm', 3, 100, 1)}${num('target', 'Cel na sektor', 'min', 15, 240, 5)}</div>
     ${splitPrev ? `<div class="list">${splitPrev.map((q, i) => `<div class="item"><span class="col"><b>${i + 1} · ${q.est ? fmtArea(q.est.ha) : ''}${q.type ? ` · <span style="color:${SEC_TYPE_COL[q.type]}">${SEC_TYPE[q.type]}</span>` : ''}</b><span class="s">${q.est ? esc(q.est.main) + ' · stok ' + Math.round(q.est.slope) + '°' + (q.est.water > 0.05 ? ' · woda ' + fmtArea(q.est.water) : '') : ''}${(q.by || []).length ? ' · granice: ' + q.by.map((k) => ({ ciek: 'ciek', grzbiet: 'grzbiet', droga: 'droga', prosta: 'prosta' }[k] || k)).join(', ') : ''}</span></span><b style="color:${q.est && q.est.min > splitOpt.target * 1.5 ? 'var(--sos)' : q.est && q.est.min > splitOpt.target * 1.15 ? 'var(--warn)' : 'var(--ok)'}">${q.est ? fmtMin(q.est.min) : '?'}</b></div>`).join('')}</div>
-      <div class="t12 muted">${splitPrev.full ? '<b class="warn">Limit 20 sektorów — obszar za duży na ten cel: zwiększ cel albo liczbę ludzi.</b> ' : ''}${n} sektorów · razem ${fmtMin(tot)} pracy jednego zespołu. Każdy sektor ma najwyżej 5 narożników (ramka radiowa). ${splitPrev.known ? '' : '<span class="warn">Brak pokrycia terenu — czas tylko ze stoków.</span>'} Źródło: ${esc(splitPrev.src || '')}.</div>` : ''}
+      <div class="t12 muted">${splitPrev.full ? '<b class="warn">Limit 20 sektorów — obszar za duży na ten cel: zwiększ cel albo liczbę ludzi.</b> ' : ''}${n} sektorów · razem ${fmtMin(tot)} pracy jednego zespołu. Każdy sektor ma najwyżej ${SEC_MAX} narożników (ramka radiowa). ${splitPrev.known ? '' : '<span class="warn">Brak pokrycia terenu — czas tylko ze stoków.</span>'} Źródło: ${esc(splitPrev.src || '')}.</div>` : ''}
     <div class="row"><button class="btn small" id="splitCancel">Anuluj</button>${areaPts.length ? '<button class="btn small" id="splitUndo">Cofnij punkt</button>' : ''}<button class="btn small ${splitPrev ? '' : 'acc'} grow" id="splitCalc" ${areaPts.length >= 3 ? '' : 'disabled'}>${splitPrev ? 'Przelicz' : 'Podziel'}</button></div>
-    ${splitPrev ? `<button class="btn acc" id="splitMake">Utwórz ${n} sektorów${A.action ? '' : ' (plan)'}</button>` : ''}`;
+    ${splitPrev ? `<div class="t12 muted" id="splitEditHint"><b>Poprawki ręczne:</b> przeciągnij myszką białe kółko na brzegu, żeby przesunąć narożnik; małe kółko na środku boku dzieli bok na pół. ${splitPrev.edited ? '<span class="warn">Są ręczne poprawki — „Przelicz” policzy podział od nowa i je skasuje.</span>' : ''}</div><button class="btn acc" id="splitMake">Utwórz ${n} sektorów${A.action ? '' : ' (plan)'}</button>` : ''}`;
   el.querySelector('#splitCancel').onclick = () => { areaPts = null; splitPrev = null; render(true); };
   if (el.querySelector('#splitUndo')) el.querySelector('#splitUndo').onclick = () => { areaPts.pop(); splitPrev = null; updateMap(); renderSide(); };
   el.querySelector('#splitCalc').onclick = () => act(async () => { el.querySelector('#splitCalc').textContent = 'Liczę…'; await splitGo(); });
@@ -5682,8 +5740,9 @@ function pMapDraw() {
 function pMapInit() {
   const el = $('pmap'); if (!el || pMap) return;
   const c = A.action ? [A.action.baseLat, A.action.baseLon] : pos.lat != null ? [pos.lat, pos.lon] : [unitBase().lat, unitBase().lon];
-  pMap = (GL_MAP ? glMap(el, { flat: true }) : L.map(el, { zoomControl: false, attributionControl: false })).setView(c, 13);
-  if (pMap.applyLayers) pMap.applyLayers(); else applyLayers(pMap, pMapHold); pMapGroup = L.layerGroup().addTo(pMap); pMapFit = false;
+  /* 20.12.2026: mini-mapa to zawsze zwykła mapa rastrowa z najszybszym podkładem — bez silnika wektorowego, cieniowania i nakładek (pokazuje się od razu) */
+  pMap = L.map(el, { zoomControl: false, attributionControl: false, fadeAnimation: false }).setView(c, 13);
+  applyLayers(pMap, pMapHold, { fast: true }); pMapGroup = L.layerGroup().addTo(pMap); pMapFit = false;
   pMapDraw(); setTimeout(() => { if (pMap) { pMap.invalidateSize({ pan: false }); pMapFit = false; pMapDraw(); } }, 60);
 }
 /* odświeżenie danych bez przebudowy układu (mapa nie skacze, notatka nie gubi kursora) */

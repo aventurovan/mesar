@@ -56,6 +56,25 @@ with sync_playwright() as p:
         c.evaluate("document.querySelector('.rail')?.scrollIntoView()")
         print('LISTA', [l.split('granice: ')[1] for l in side.split('\n') if 'granice: ' in l]); print('ZRODLO', c.evaluate("document.body.innerText.match(/grzbiety: \\d+/)?.[0] || 'brak napisu o grzbietach'"))
         print('ZRZUT-START sektory-real.jpg'); print(base64.b64encode(c.screenshot(type='jpeg', quality=80, timeout=120000)).decode()); print('ZRZUT-KONIEC')
+    if not REAL:
+        # 20.12.2026: ręczna poprawka propozycji — przeciągnięcie narożnika na brzegu i podział boku na pół
+        c.evaluate("localStorage.setItem('mesar.snapOn', 'false')")
+        nc = c.evaluate("[...document.querySelectorAll('.leaflet-marker-draggable')].filter(e => e.title === 'Przeciągnij narożnik').length")
+        nm = c.evaluate("[...document.querySelectorAll('.leaflet-marker-draggable')].filter(e => e.title.startsWith('Przeciągnij, żeby podzielić')).length")
+        assert nc >= 4 and nm >= 3, (nc, nm)
+        t0 = c.inner_text('#side')
+        bb = c.evaluate("(() => { const m = [...document.querySelectorAll('.leaflet-marker-draggable')].filter(e => e.title === 'Przeciągnij narożnik'); const W = innerWidth, H = innerHeight; const e = m.map(x => x.getBoundingClientRect()).find(r => r.x > 500 && r.x < W - 120 && r.y > 140 && r.y < H - 140); return e ? [e.x + e.width / 2, e.y + e.height / 2] : null; })()")
+        assert bb, 'brak narożnika w widoku'
+        c.mouse.move(bb[0], bb[1]); c.mouse.down(); c.mouse.move(bb[0] + 20, bb[1] - 15, steps=4); c.mouse.move(bb[0] + 55, bb[1] - 40, steps=6); c.mouse.up(); c.wait_for_timeout(900)
+        assert 'Są ręczne poprawki' in c.inner_text('#splitEditHint'), c.inner_text('#splitEditHint')
+        assert c.inner_text('#side') != t0, 'czas albo powierzchnia sektora po przesunięciu narożnika'
+        n1 = c.evaluate("[...document.querySelectorAll('.leaflet-marker-draggable')].filter(e => e.title === 'Przeciągnij narożnik').length")
+        mb = c.evaluate("(() => { const m = [...document.querySelectorAll('.leaflet-marker-draggable')].filter(e => e.title.startsWith('Przeciągnij, żeby podzielić')); const W = innerWidth, H = innerHeight; const e = m.map(x => x.getBoundingClientRect()).find(r => r.x > 500 && r.x < W - 120 && r.y > 140 && r.y < H - 140); return e ? [e.x + e.width / 2, e.y + e.height / 2] : null; })()")
+        assert mb, 'brak uchwytu podziału boku w widoku'
+        c.mouse.move(mb[0], mb[1]); c.mouse.down(); c.mouse.move(mb[0] - 15, mb[1] + 12, steps=4); c.mouse.move(mb[0] - 40, mb[1] + 30, steps=6); c.mouse.up(); c.wait_for_timeout(900)
+        n2 = c.evaluate("[...document.querySelectorAll('.leaflet-marker-draggable')].filter(e => e.title === 'Przeciągnij narożnik').length")
+        assert n2 == n1 + 1, ('podział boku dodaje narożnik', n1, n2)
+        c.screenshot(path=f'{OUT}/sektory_propozycja_edycja.png', timeout=120000)
     print('GRANICE OK', errs[:3]); assert not errs, errs
     b.close()
 srv.shutdown()

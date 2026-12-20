@@ -577,16 +577,18 @@ export function parseGeoFile(name, text) {
 }
 
 /* ---------- zastosowanie do mapy ---------- */
-export function applyLayers(map, holder) {
+/* opts.fast (20.12.2026): mała mapa na Pulpicie — zawsze najszybszy podkład rastrowy (serwer bazy: „Miasto” z dysku, internet: OSM), bez nakładek */
+export function applyLayers(map, holder, opts = {}) {
   for (const l of holder.list || []) map.removeLayer(l);
   holder.list = [];
   const cfg = mapCfg();
   let base = simpleMaps ? (rescVec ? (document.documentElement.dataset.theme === 'dzien' ? BASES.bdotd : BASES.bdot) : BASES.osmm) : BASES[cfg.base] || BASES.osm; // ratownik: BDOT wektor (w dzień jasny) albo OSM z naszego serwera
   if (base.needsKey && !mapyKey()) base = BASES.osm;
+  if (opts.fast) base = BASES[BASE_DEF] || BASES.osm;
   const bl = baseTileLayer(base);
   if (bl) { bl.addTo(map); holder.list.push(bl); }
-  document.documentElement.dataset.basemap = base.light || (base.kind !== 'maplibre' && !baseDark(base)) ? 'photo' : 'dark';
-  for (const k of cfg.over || []) {
+  if (!opts.fast) document.documentElement.dataset.basemap = base.light || (base.kind !== 'maplibre' && !baseDark(base)) ? 'photo' : 'dark';
+  for (const k of opts.fast ? [] : cfg.over || []) {
     if (k.startsWith('user:')) { const u = userLayers().find((x) => 'user:' + x.id === k); if (u) { const l = userLayer(u); l.addTo(map); holder.list.push(l); } continue; }
     const d = OVERLAYS[k]; if (!d) continue;
     if (k === 'relief' && base.kind === 'maplibre') continue;   // podkład wektorowy ma własne cieniowanie z kafelków wysokości
