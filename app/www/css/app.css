@@ -963,10 +963,11 @@ body.wxon #drCam { bottom: 150px; }
 
 .showbar.exbar { bottom: 74px; border-color: #ff2bd6; }
 /* Zespoły — lista i szczegóły (makieta B, 20.12.2026) */
-.dgrid.zes2 { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: auto auto minmax(0, 1fr); overflow: hidden; }
-.zes2 .ztools { grid-column: 1 / 3; display: flex; flex-direction: row; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; }
-.zes2 .ztools .sec { margin: 0 4px; }
-.zes2 .zbar { grid-column: 1 / 3; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.dgrid.zes2 { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr) 196px; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
+.zes2 .ztools { display: flex; flex-direction: column; gap: 8px; padding: 12px; min-height: 0; overflow: auto; }
+.ztool { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; padding: 9px 12px; border-radius: 12px; background: var(--bg); border: 1px solid var(--bord); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.ztool b { font-size: 13px; } .ztool span { font-weight: 600; } .ztool.on { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
+.zes2 .zbar { grid-column: 1 / 4; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .zes2 .zleft { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 .zes2 .zlist { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 2px; }
 .zes2 .zright { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
@@ -993,7 +994,7 @@ body.wxon #drCam { bottom: 150px; }
 .zmenu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 700; width: 290px; display: flex; flex-direction: column; gap: 6px; padding: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
 .zwait { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; }
 .zwait button.chip { cursor: pointer; font: inherit; font-size: 13px; font-weight: 700; }
-@media (max-width: 1150px) { .dgrid.zes2 { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; overflow: auto; } .zes2 .zbar, .zes2 .ztools { grid-column: 1; } .zes2 .zlist { max-height: 46vh; } .ztiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .zcols { grid-template-columns: minmax(0, 1fr); } .zl { grid-template-columns: 40px minmax(0, 1fr) 96px 80px; } .zl .zs, .zl .zc { display: none; } }
+@media (max-width: 1150px) { .dgrid.zes2 { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; overflow: auto; } .zes2 .zbar { grid-column: 1; } .zes2 .ztools { flex-direction: row; flex-wrap: wrap; overflow: visible; } .zes2 .ztools .ztool { width: auto; } .zes2 .zlist { max-height: 46vh; } .ztiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .zcols { grid-template-columns: minmax(0, 1fr); } .zl { grid-template-columns: 40px minmax(0, 1fr) 96px 80px; } .zl .zs, .zl .zc { display: none; } }
 /* Dziennik — skrzynka i oś czasu (makieta D1, 20.12.2026) */
 .dgrid.dz2 { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
 .dz2 .zbar { grid-column: 1 / 3; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

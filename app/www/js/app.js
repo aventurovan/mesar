@@ -2894,20 +2894,21 @@ function zesDetail(i) {
     </div>
     <div class="col" style="gap:6px;min-width:0"><div class="sec">Sektor i ostatnie pozycje</div><div class="zmap" id="zMapSlot" data-zno="${t.no}"></div></div></div>`;
 }
-/* 20.12.2026 (makieta Z1): narzędzia w jednym, zawsze widocznym wierszu pod tytułem — każde z licznikiem; kliknięcie otwiera panel po prawej */
+/* 20.12.2026 (makieta Z2): narzędzia w stałej kolumnie po prawej — nazwa i stan każdego w dwóch liniach; kliknięcie otwiera panel w miejscu szczegółów zespołu */
 function zesToolsBar() {
   const pend = A.pending.size, gp = GS.list.filter((g) => g.status === 'pending').length, gok = GS.list.filter((g) => g.status === 'approved').length;
   const locOn = GS.locs.map(locView).filter((l) => !l.stopped), locPos = locOn.some((l) => l.posAt), c = wtCfg();
-  const it = (k, name, sub, cls = 'muted') => `<button class="btn small ${extTab === k ? 'on' : ''}" data-ext="${k}" aria-pressed="${extTab === k}">${name}${sub ? ` <span class="t12 ${cls}" style="font-weight:600">${sub}</span>` : ''}</button>`;
-  return `<div class="ztools card"><span class="sec">Narzędzia</span>
+  const it = (k, name, sub, cls = 'muted') => `<button class="ztool ${extTab === k ? 'on' : ''}" data-ext="${k}" aria-pressed="${extTab === k}"><b>${name}</b><span class="t12 ${cls}">${sub || '&nbsp;'}</span></button>`;
+  return `<div class="ztools card"><div class="sec">Narzędzia</div>
     ${it('zgl', 'Zgłoszenia', pend ? pend + ' czeka' : `zatwierdzonych ${A.approved.size}`, pend ? 'bad' : 'muted')}
-    ${it('gos', 'Goście QR', GS.act ? (gp ? gp + ' czeka' : gok ? gok + ' w akcji' : 'otwarte') : '', gp ? 'bad' : 'ok')}
-    ${it('lok', 'Lokalizator SMS', locOn.length ? (locPos ? 'pozycja' : locOn.length + ' link') : '', locPos ? 'ok' : 'warn')}
-    ${it('trk', 'Trackery', extDevs().length ? extActive().length + '/' + extDevs().length : '', 'ok')}
-    ${it('pak', 'Paczka misji', A.action ? packInfo().r + ' km' : '', 'ok')}
-    ${it('ekr', 'Ekrany', SCR.links.length ? SCR.links.length + (SCR.links.length === 1 ? ' link' : ' linki') : '', 'ok')}
+    ${it('gos', 'Goście QR', GS.act ? (gp ? gp + ' czeka' : gok ? gok + ' w akcji' : 'otwarte') : 'zamknięte', gp ? 'bad' : GS.act ? 'ok' : 'muted')}
+    ${it('lok', 'Lokalizator SMS', locOn.length ? (locPos ? 'pozycja' : locOn.length + ' link') : 'brak linków', locPos ? 'ok' : locOn.length ? 'warn' : 'muted')}
+    ${it('trk', 'Trackery', extDevs().length ? extActive().length + '/' + extDevs().length + ' aktywne' : 'brak', extDevs().length ? 'ok' : 'muted')}
+    ${it('pak', 'Paczka misji', A.action ? 'promień ' + packInfo().r + ' km' : 'po starcie akcji', A.action ? 'ok' : 'muted')}
+    ${it('ekr', 'Ekrany', SCR.links.length ? SCR.links.length + (SCR.links.length === 1 ? ' link' : ' linki') : 'brak linków', SCR.links.length ? 'ok' : 'muted')}
     ${A.action ? it('zas', 'Zastępca', A.deputies.size ? [...A.deputies.keys()].map((id) => esc(label(id))).slice(0, 2).join(', ') : 'brak') : ''}
-    <button class="btn small" id="zLimits">Progi alarmów <span class="t12 muted" style="font-weight:600">${watchMin()} min · ${c.warn / 60} h</span></button></div>`;
+    <button class="ztool" id="zLimits"><b>Progi alarmów</b><span class="t12 muted">${watchMin()} min · ${c.warn / 60} h</span></button>
+    <div class="t12 muted" style="margin-top:auto">Kliknięcie otwiera panel w miejscu szczegółów zespołu.</div></div>`;
 }
 /* progi alarmów: brak kontaktu i czas pracy — w oknie, nie na ekranie zespołów */
 function zesLimitsSheet() {
@@ -2962,7 +2963,6 @@ function scrZespoly() {
     <div class="zbar"><b style="font-size:22px">Zespoły</b><span class="t13 muted">${list.length} · osób ${persons} · w terenie ${inField}</span><span class="grow"></span>
       <button class="btn acc small" id="teamAdd">+ Nowy zespół</button>
 </div>
-    ${zesToolsBar()}
     <div class="zleft">
       <div class="row" style="gap:6px;flex-wrap:wrap">${fch('all', 'Wszystkie')}${fch('uw', 'Wymaga uwagi', groups.uw.length ? 'bad' : '')}${fch('ter', 'W terenie')}${fch('baz', 'W bazie')}${groups.br.length ? fch('br', 'Bez radia') : ''}</div>
       <div class="zlist">${shown.map(zesRow).join('') || `<div class="t13 muted" style="padding:10px 2px">${list.length ? 'Żaden zespół nie pasuje do tego filtra.' : 'Brak zespołów. Dodaj zespół i przypisz do niego ratowników słyszanych w sieci albo podaj liczbę osób bez radia (np. PSP, policja).'}</div>`}</div>
@@ -2976,6 +2976,7 @@ function scrZespoly() {
         ${freeSec.length ? `<div class="row" style="flex-wrap:wrap;gap:6px;align-items:center"><span class="t12 muted">Sektory bez zespołu:</span>${freeSec.slice(0, 12).map((x) => `<span class="stag">${secName(x.no)}</span>`).join('')}${freeSec.length > 12 ? `<span class="t12 muted">+${freeSec.length - 12}</span>` : ''}</div>` : ''}</div>
     </div>
     <div class="zright">${panel ? `<div class="row"><button class="btn small" id="zBack">← Wróć do zespołu</button></div>${panel}` : cur ? `<div class="card zdet">${zesDetail(cur)}</div>` : '<div class="card zdet"><div class="t13 muted">Wybierz zespół z listy albo dodaj nowy.</div></div>'}</div>
+    ${zesToolsBar()}
   </div>`;
 }
 let showApproved = false;
