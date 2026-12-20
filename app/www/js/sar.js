@@ -64,6 +64,14 @@ export const hasTransport = () => !!transport;
 /* 20.12.2026: bramka nadawania — urządzenie, które tylko podgląda akcję (stan.js: prowadzi inne urządzenie tego samego konta), nic nie wysyła */
 let txGate = null;
 export const setTxGate = (f) => { txGate = f; };
+/* 20.12.2026, etap 2: urządzenie, które nie nadaje, przekazuje POLECENIA dowódcy (sektor, zadanie, zespół, zatwierdzenie…) urządzeniu nadającemu
+ * (kolejka „txq” w stanie konta, zmiany.js). Automaty (potwierdzenia, puls, ponowienia, pozycja) działają tylko na nadającym — „auto” je oznacza. */
+let txRelay = null, autoDepth = 0;
+export const setTxRelay = (f) => { txRelay = f; };
+const auto = (fn) => (...a) => { autoDepth++; try { return fn(...a); } finally { autoDepth--; } };
+const follower = () => !!(txGate && txGate());
+const RELAY = new Set([T.SECTOR, T.SECTOR_STATUS, T.TASK, T.TEAM, T.POINT, T.APPROVE, T.APEL, T.GRANT, T.PING, T.NAME, T.SOS_END, T.DRONE]);
+export const bumpSeq = (n = 1000) => { seq = (seq + n) & 0xffff; store.set('seq', seq); };
 const gated = (t) => t && new Proxy(t, { get(o, k) { const v = o[k]; if (typeof v === 'function' && /^send/.test(String(k))) return (...a) => { const why = txGate && txGate(); return why ? Promise.reject(new Error(why)) : v.apply(o, a); }; return v; } });
 export const setTransport = (t) => { transport = gated(t); if (t) flushQueue(); };
 /* ramki, które muszą dojść (meldunki, znaleziska, SOS, raport z sektora): bez radia i internetu czekają w lokalnej bazie */
@@ -80,7 +88,7 @@ export async function flushQueue() {
     }
   } finally { flushing = false; }
 }
-setInterval(() => { if (transport) flushQueue(); }, 15000);
+setInterval(auto(() => { if (transport) flushQueue(); }), 15000);
 let seq = store.get('seq', Math.floor(Math.random() * 60000));
 const nextSeq = () => { seq = (seq + 1) & 0xffff; store.set('seq', seq); return seq; };
 let sigWarned = false;
@@ -88,7 +96,10 @@ let sigWarned = false;
 export const sigCompat = () => store.get('sigCompat', true);
 export const setSigCompat = (v) => { store.set('sigCompat', !!v); sar.emit('change'); };
 async function tx(frame) {
-  { const why = txGate && txGate(); if (why) throw new Error(why); }   // podgląd: bez nadawania i bez kolejki
+  { const why = txGate && txGate(); if (why) {   // to urządzenie nie nadaje: polecenie idzie do nadającego, automaty milczą
+    if (txRelay && !autoDepth && me.isCmd && RELAY.has(frame.type)) { txRelay(JSON.parse(JSON.stringify(frame))); return { id: me.id, seq: 0, ...frame, relayed: true }; }
+    throw new Error(why);
+  } }
   if (!transport && !QUEUE_TYPES.has(frame.type)) throw new Error('Brak połączenia z radiem');
   const f = { id: me.id, seq: nextSeq(), ...frame };
   let text = toText(f, base()), compat = null;
@@ -159,7 +170,7 @@ function maybeSendNetPos() {
 }
 /* ramka tylko-internetowa (częsta pozycja) — most w wozie nie przekazuje jej do radia */
 export function isNetOnly(text) { try { const f = fromText(text, base()); return (f.type === T.POS && !!(f.flags & POS_FLAG.NET_ONLY)) || (f.type === T.ACTION && !!(f.flags & ACTION_FLAG.NET_BEAT)) || f.type === T.NAME; } catch { return false; } }   // NAZWA: radiem idzie od dowódcy sama, most jej nie powtarza
-setInterval(() => { maybeSendPos(); maybeSendNetPos(); }, 1000);
+setInterval(auto(() => { maybeSendPos(); maybeSendNetPos(); }), 1000);
 
 /* ---------- członkowie ---------- */
 function member(id) {
@@ -206,7 +217,10 @@ function keepMe() { if (pos.lat != null) { const m = member(me.id); Object.assig
 function logEntry(e) { const x = { ts: now(), ...e }; dlog('dz', { id: x.id, kind: x.kind, text: x.text, code: x.code, sector: x.sector, ack: x.ack, via: x.via }); if (x.late && x.text) x.text += ` · z kolejki, doszło ${new Date(x.late).toTimeString().slice(0, 5)}`; A.log.push(x); sar.emit('log', x); }
 
 /* ---------- akcja ---------- */
+let beforeStart = null;
+export const setBeforeStart = (f) => { beforeStart = f; };
 export async function startAction({ name, lat, lon, interval = 60, clearSectors = false, clearTeams = false, no = '' }) {
+  if (beforeStart) await beforeStart();   // start akcji = to urządzenie nadaje
   const id = Math.floor(Math.random() * 65535) + 1;
   A.action = { id, name, no, baseLat: +lat.toFixed(6), baseLon: +lon.toFixed(6), interval, joined: true, startedAt: now() };   // no: numer akcji „2026/14” (15.12.2026, tylko u dowódcy)
   if (clearTeams) A.teams.clear();   // 6.12.2026: wybór przy starcie — zespoły z poprzedniej akcji / archiwum
@@ -249,7 +263,7 @@ export async function removePoint(no) {
   A.points.delete(no); changed();
   if (A.action) await tx({ type: T.POINT, no, kind: POINT_DEL, lat: p.lat, lon: p.lon, radius: 0, name: '' }).catch(() => {});
 }
-setInterval(() => { if (me.isCmd && A.action) announce().catch(() => {}); }, 10 * 60e3);
+setInterval(auto(() => { if (me.isCmd && A.action && !follower()) announce().catch(() => {}); }), 10 * 60e3);
 /* ---------- puls dowódcy i ping (5.12.2026) ----------
  * Puls przez radio: krótka ramka AKCJA co 1/2/5 min (domyślnie 2) — radio ratownika wie, że słyszy wóz (wcześniej tylko co 10 min).
  * Puls przez internet: ta sama ramka z flagą NET_BEAT co 30 s, tylko internetem (most jej nie przekazuje do radia) — telefon ratownika
@@ -259,14 +273,14 @@ export const beatMin = () => { const v = store.get('beatMin', 2); return BEAT_OP
 export const setBeatMin = (v) => { store.set('beatMin', BEAT_OPTS.includes(+v) ? +v : 2); sar.emit('change'); };
 let beatAt = 0, netBeatAt = 0;
 const actFrame = (flags) => ({ type: T.ACTION, action: A.action.id, baseLat: A.action.baseLat, baseLon: A.action.baseLon, interval: A.action.interval, flags: flags | (A.preset ? ACTION_FLAG.SF9 : 0) });
-setInterval(() => {
-  if (!me.isCmd || !A.action || !transport) return;
+setInterval(auto(() => {
+  if (!me.isCmd || !A.action || !transport || follower()) return;
   if (now() - beatAt >= beatMin() * 60e3) { beatAt = now(); tx(actFrame(ACTION_FLAG.ACTIVE)).catch(() => {}); }
   if (transport.sendNet && transport.netReady && transport.netReady() && now() - netBeatAt >= 30e3) {
     netBeatAt = now(); transport.sendNet(toText({ id: me.id, seq: nextSeq(), ...actFrame(ACTION_FLAG.ACTIVE | ACTION_FLAG.NET_BEAT) }, base())).catch(() => {});
     if (A.action.name) transport.sendNet(toText({ id: me.id, seq: nextSeq(), type: T.NAME, action: A.action.id, name: A.action.name }, base())).catch(() => {});   // 6.12.2026: nazwa akcji co 30 s tylko internetem — ratownik, który przegapił ogłoszenie, nie czeka 10 min
   }
-}, 5000);
+}), 5000);
 /* ---------- tryb awaryjny SF9 — USUNIĘTY 15.12.2026 (decyzja: zbyt ryzykowny) ----------
  * Radia (firmware 0.14.0 / RPT 0.5.0) zawsze pracują na SF6. Aplikacja nie wysyła już ramki PRZEŁĄCZ PRESET.
  * Gdy zostało coś po starszej wersji (zapisane A.preset = 1, ramka SF9 od starej aplikacji), radio jest przestawiane z powrotem na SF6. */
@@ -379,6 +393,7 @@ export function joinOffered() {
   setTimeout(() => maybeSendPos(true), 3000);
 }
 export async function endAction() {
+  if (me.isCmd) { const why = txGate && txGate(); if (why) throw new Error('Akcję kończy urządzenie, które nadaje. ' + why); }
   if (A.preset) { A.preset = 0; store.set('preset', 0); }   // koniec akcji: radia same wracają na SF6
   if (me.isCmd) await announce(true).catch(() => {});
   if (!me.isCmd && A.action) {
@@ -508,10 +523,10 @@ export async function hello() {
 }
 /* przedstawienie co 10 min; dopóki dowódca nie zatwierdzi — co minutę (zgłoszenie do akcji) */
 let helloAt = 0;
-setInterval(() => {
+setInterval(auto(() => {
   if (me.isCmd || !A.action || !A.action.joined) return;
   if (now() - helloAt > (amApproved() ? 10 * 60e3 : 60e3)) { helloAt = now(); hello().catch(() => {}); }
-}, 15e3);
+}), 15e3);
 
 /* ---------- zgłoszenie i zatwierdzenie do akcji ----------
  * Ratownik po dołączeniu wysyła PRZEDSTAWIENIE z flagą „czekam” (bit 2). Dowódca widzi go na liście oczekujących i zatwierdza
@@ -623,13 +638,13 @@ const taskTimers = new Map();
 const taskFrame = (t) => { const due = t.due ? new Date(t.due) : null; return { type: T.TASK, no: t.no, kind: t.kind || 0, prio: t.prio || 2, dueH: due ? due.getHours() : null, dueM: due ? due.getMinutes() : null, goal: t.goal || '' }; };
 function taskRetry(no, n) {
   clearTimeout(taskTimers.get(no));
-  taskTimers.set(no, setTimeout(async () => {
+  taskTimers.set(no, setTimeout(auto(async () => {
     const t = A.tasks.get(no);
-    if (!A.action || !t || (t.acks || []).length) return;
+    if (!A.action || !t || (t.acks || []).length || follower()) return;
     if (n >= TASK_RETRY) { logEntry({ id: me.id, kind: 'zadanie', text: `Zadanie ${secNm(no)}: brak potwierdzenia po ${TASK_RETRY} ponowieniach` }); sar.emit('alert', `Zadanie ${secNm(no)}: zespół nie potwierdził`); changed(); return; }
     try { const f = await tx(taskFrame(t)); t.seq = f.seq; t.seqs = [...(t.seqs || []), f.seq]; logEntry({ id: me.id, kind: 'zadanie', text: `Zadanie ${secNm(no)}: ponowienie ${n + 1}/${TASK_RETRY} (brak potwierdzenia)` }); changed(); } catch { /* brak łącza — spróbujemy za minutę */ }
     taskRetry(no, n + 1);
-  }, TASK_EVERY));
+  }), TASK_EVERY));
 }
 export async function sendTask(t) {
   const f = await tx(taskFrame(t));
@@ -745,14 +760,14 @@ function watchTick() {
     const still = m.posAt - m._anc.at;   // ile czasu kolejne pozycje stoją w miejscu (liczone z pozycji, które naprawdę doszły)
     if (still >= R.stillMin * 60e3 && !ast) { raise('bezruch', m.id, `Bez ruchu: ${label(m.id)} od ${Math.round(still / 60e3)} min (status „Szuka”)`, { since: m._anc.at }); ch = true; }
   }
-  if (R.autoApelMin > 0 && t - Math.max((A.apel && A.apel.at) || 0, A.action.startedAt || 0) > R.autoApelMin * 60e3) apel().catch(() => {});   // automatyczna kontrola „czy wszystko OK?”
+  if (R.autoApelMin > 0 && !follower() && t - Math.max((A.apel && A.apel.at) || 0, A.action.startedAt || 0) > R.autoApelMin * 60e3) apel().catch(() => {});   // automatyczna kontrola „czy wszystko OK?”
   for (const k of A.tasks.values()) {
     if (!k.due || k.debrief || !k.sentAt) continue;
     if (t > k.due && !alarmOf('powrot', k.no)) { k.overdue = { at: t }; raise('powrot', k.no, `Sektor ${k.no}: minął czas powrotu ${hm(k.due)}, brak raportu`); ch = true; }
   }
   if (ch) changed();
 }
-setInterval(watchTick, 5000);
+setInterval(auto(watchTick), 5000);
 
 /* ---------- czuwak (ratownik): brak ruchu i brak obsługi telefonu w trakcie przeszukania ---------- */
 export const czuwak = { get on() { return store.get('czuwakOn', true); }, set on(v) { store.set('czuwakOn', !!v); }, get min() { return store.get('czuwakMin', 20); }, set min(v) { store.set('czuwakMin', v); }, asked: 0 };
@@ -768,7 +783,7 @@ function czuwakTick() {
   if (now() - anchor.at > lim && now() - lastPoke > lim) { czuwak.asked = now(); sar.emit('czuwak'); }
 }
 export function czuwakOk() { czuwak.asked = 0; poke(); }
-setInterval(czuwakTick, 10000);
+setInterval(auto(czuwakTick), 10000);
 
 /* ---------- dron: dowódca przekazuje pozycję BSP zespołom ---------- */
 export async function sendDrone(d) {
@@ -778,7 +793,8 @@ export async function sendDrone(d) {
 
 /* ---------- odbiór ---------- */
 const seen = new Set();
-export function onText(fromName, text, meta = {}) {
+export const onText = auto(onTextIn);
+function onTextIn(fromName, text, meta = {}) {
   if (!isSarText(text)) return false;
   let f;
   try {
@@ -802,7 +818,7 @@ export function onText(fromName, text, meta = {}) {
   if (f.type === T.HELLO && f.id === me.id && !me.isCmd && f.tag !== me.tag) { // ktoś inny ma mój numer — losuję nowy
     const old = me.id; let n; do { n = randId(); } while (A.members.has(n)); me.id = n;
     sar.emit('alert', `Numer ${old} był zajęty — Twój nowy numer: ${n}`); sar.emit('idChanged', n);
-    setTimeout(() => hello().catch(() => {}), 1000 + Math.random() * 3000);
+    setTimeout(auto(() => hello().catch(() => {})), 1000 + Math.random() * 3000);
     return true;
   }
   if (f.id === me.id && f.type !== T.ACTION) return true; // własna ramka (echo)
@@ -890,7 +906,7 @@ export function onText(fromName, text, meta = {}) {
     }
     case T.PRESET: if (f.id === 0) followPreset(f.preset, f.delay); break;
     case T.GRANT: if (f.id === 0 && !me.isCmd && f.target === me.id) { const was = A.myPerms; A.myPerms = f.perms; if (was !== f.perms) { inboxAdd({ key: 'grant' + now(), kind: 'cmd', title: f.perms ? (was ? 'Dowódca zmienił Twoje uprawnienia zastępcy' : 'Jesteś zastępcą dowódcy') : 'Dowódca odebrał Ci rolę zastępcy', via: meta.via === 'net' ? 'net' : 'radio', read: false }); sar.emit('alert', f.perms ? 'Uprawnienia zastępcy' : 'Koniec roli zastępcy'); } } break;
-    case T.CMDREQ: if (me.isCmd && f.id !== me.id) { tx({ type: T.ACK, ackId: f.id, ackSeq: f.seq }).catch(() => {}); execOp(f.id, f).catch((e) => logEntry({ id: f.id, kind: 'akcja', text: 'Polecenie zastępcy nie wykonane: ' + e.message })); } break;
+    case T.CMDREQ: if (me.isCmd && f.id !== me.id && !follower()) { tx({ type: T.ACK, ackId: f.id, ackSeq: f.seq }).catch(() => {}); execOp(f.id, f).catch((e) => logEntry({ id: f.id, kind: 'akcja', text: 'Polecenie zastępcy nie wykonane: ' + e.message })); } break;
     case T.NAME: if (f.id === 0 && !me.isCmd && f.name && A.action && f.action === A.action.id && f.name !== A.action.name) { const old = A.action.name; A.action.name = f.name; inboxAdd({ key: 'name' + f.seq, kind: 'sys', title: `Nazwa akcji: „${f.name}”`, text: old ? `wcześniej „${old}”` : '', via: meta.via === 'net' ? 'net' : 'radio', read: true }); } break;
     case T.PING: break;   // odpowiada samo radio ratownika (firmware 0.8.0), aplikacja nie
     case T.PONG: if (me.isCmd && meta.via !== 'net') onPong(f, meta); break;
@@ -904,7 +920,7 @@ export function onText(fromName, text, meta = {}) {
         if (ap && ap.tag && f.tag && ap.tag !== f.tag) { A.approved.delete(f.id); }            // inne urządzenie z tym numerem — od nowa
         if (A.approved.has(f.id)) {
           if ((f.flags & 2) && now() - (reApproveAt.get(f.id) || 0) > 30e3) { reApproveAt.set(f.id, now()); const a = A.approved.get(f.id); tx({ type: T.APPROVE, target: f.id, tag: a.tag || f.tag, code: a.code, ok: true }).catch(() => {}); }
-        } else if (autoApprove()) { A.pending.set(f.id, { tag: f.tag, name: f.name, ts: now() }); approve(f.id).catch(() => {}); }
+        } else if (autoApprove() && !follower()) { A.pending.set(f.id, { tag: f.tag, name: f.name, ts: now() }); approve(f.id).catch(() => {}); }
         else { const isNew = !A.pending.has(f.id); A.pending.set(f.id, { tag: f.tag, name: f.name, ts: now() }); if (isNew) sar.emit('pending', f.id); }
         const t = teamOf(f.id);
         if (f.team && t && t !== f.team) { const tt = A.teams.get(t); if (tt) sendTeamFrame(tt).catch(() => {}); } // radio ma stary skład — przypomnij
@@ -1025,3 +1041,23 @@ export const logKey = (e) => `${e.ts}:${e.id || 0}`;
 export const logNeedsAck = (e) => me.isCmd && !!e.id && e.id !== me.id && ['meldunek', 'raport', 'sos'].includes(e.kind) && !e.seen;
 export const logUnacked = () => A.log.filter(logNeedsAck).length;
 export function ackLog(key) { let n = 0; for (const e of A.log) if (logNeedsAck(e) && (key == null || logKey(e) === key)) { e.seen = true; n++; } if (n) changed(); return n; }
+
+/* ---------- etap 2 synchronizacji: stan z innego urządzenia konta, polecenia przekazane do nadania ---------- */
+/** po wpisaniu rekordów z konta do magazynu: odświeża pamięć (bez przeładowania strony). Pozycje, alarmy i oczekujący zostają. */
+export function reloadState() {
+  const map = (m, k) => { m.clear(); for (const e of store.get(k, [])) if (Array.isArray(e)) m.set(e[0], e[1]); };
+  const act = store.get('action', null);
+  if (A.action && act && A.action.id === act.id) Object.assign(A.action, act);
+  A.log = store.get('log', []);
+  map(A.sectors, 'sectors'); map(A.tasks, 'tasks'); map(A.teams, 'teams'); map(A.points, 'points'); map(A.approved, 'approved');
+  A.clueMeta = store.get('clueMeta', {});
+  for (const id of A.approved.keys()) A.pending.delete(id);
+  sar.emit('change');
+}
+/** urządzenie nadające: wysyła polecenie odłożone przez inne urządzenie konta */
+export async function txRelayed(frame) {
+  const f = await tx(frame);
+  if (frame.type === T.TASK) { const t = A.tasks.get(frame.no); if (t) { t.seq = f.seq; t.seqs = [...(t.seqs || []), f.seq]; t.sentAt = now(); taskRetry(frame.no, 0); changed(); } }
+  if (frame.type === T.APEL && (!A.apel || A.apel.no !== frame.apel)) A.apel = { no: frame.apel, at: now(), replies: new Set() };
+  return f;
+}

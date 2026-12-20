@@ -11,7 +11,8 @@ import { sigOn, hasCmdKey } from './cmdsig.js';
 import { flushQueue, actionKey, raiseAlarm, clearAlarm, logKey, logNeedsAck, logUnacked, ackLog, isNetOnly, netPosIv, setNetPosIv, NETPOS_OPTS, ping, BEAT_OPTS, beatMin, setBeatMin, sigCompat, setSigCompat, PERM, PERM_LABEL, PERM_DEFAULT, ALL_PERMS, can, isDeputy, grantDeputy, deputyOp, approveDraft, rejectDraft, nextSectorNo, nextClsNo } from './sar.js';
 import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TASK_KIND, DEBRIEF_COND, cutText, TEAM_TYPE, MAX_ID, POINT_KIND } from './sarproto.js';
 import { FOUND_STATE, FOUND_LETTER, SEC_MAX, T as FT, toText as frameText, SEC_CLS as SEC_KIND, SEC_CLS_TXT, secLabel } from './sarproto.js';
-import { rules, setRules, RULES_DEF, setTxGate } from './sar.js';
+import { rules, setRules, RULES_DEF, setTxGate, setTxRelay, txRelayed, reloadState, bumpSeq, setBeforeStart } from './sar.js';
+import { ZM, zmSetup, zmSync, zmReady, zmKnown, zmDirty, zmNote, zmLive, zmLiveOn, zmPoke } from './zmiany.js';
 import { questions as wywQuestions, answered as wywAnswered, PLACE_TYPES, placeType, placeTargets, PLACE_SHARE, warnings as wywWarnings, parseKiedy } from './wywiad.js';
 import { PROFILES, HINTS, rings, ringInfo, parseOwn, normProfile, RING_PCT, TRANSPORT } from './isrid.js';
 import { PLAN_SRC, SRC_TXT as PSRC, effSrc, mesarPlan, zonesOf, suggestCat, urgency, URG_F, URG_TXT, EQUIP, catLabel, theoMove, SPEED_K, MOVE_FRAC, MOVE_MAX_H, lenIn, secType, SEC_TYPE, poaModel, mattson, setOne, blend, sweepW, podCalc, cumPod, bayes, rank, trackLenIn, POD_NEXT, EARLY_H, earlyBoost, SWEEP_W, NOREACT, CLUE, clueUpdate, poaDensity } from './plan.js';
@@ -52,7 +53,7 @@ import { guests, GS, startGuestDemo, guestsOn, guestsAvailable, openGuests, clos
 import QR from '../vendor/qrcode.js';
 import { offlineSearch, prefetchGeo, distTxt } from './geosearch.js';
 import { exportState, importState } from './handover.js';
-import { ST, stanReady, stanMeta, stanPush, stanPull, stanDirty, stanHasContent, stanDev } from './stan.js';
+import { ST, stanReady, stanMeta, stanPush, stanPull, stanDirty, stanHasContent, stanDev, stanOpen } from './stan.js';
 import { voiceSupported, voiceStart, voiceStop, classify as voiceClassify } from './voice.js';
 import { replay, RP, rpOpen, rpClose, rpSet, rpStart, posAt, trackTo, restoreTracks, saveTracks } from './replay.js';
 import { worktime, teamWork, tiredTeams, wtCfg, setWtCfg, WT_DEF, hm as wtHm } from './worktime.js';
@@ -2126,10 +2127,22 @@ function scrUstawienia() { return `${subHeader('Ustawienia', '', 'start')}<div c
 const DSUB = { pulpit: 'własny układ okien', lacznosc: 'radio dowódcy, przekaźnik bazy, eter, słyszalność ratowników', warunki: 'pogoda IMGW, warunki BSP, prognoza, słońce, ostrzeżenia', wywiad: 'przygotowanie akcji', zespoly: 'zespoły i kontrola czasu', sektory: 'rysowanie sektora', zadania: 'karty zadań i raporty po powrocie', znaleziska: 'rejestr znalezisk', pokrycie: 'pokrycie terenu ze śladów', ustawienia: 'ustawienia' };
 /* znaczki stanu w nagłówku (Internet, Radio, BSP, szum) — odświeżane także wtedy, gdy reszta ekranu się nie przerysowuje */
 /* ---------- stan akcji na koncie (stan.js): jedno urządzenie prowadzi, pozostałe podglądają ---------- */
-const stanFollower = () => me.isCmd && ST.on && !ST.lead && !demo.on;
-setTxGate(() => (stanFollower() ? `To urządzenie tylko podgląda akcję — prowadzi ją ${ST.label || 'inne urządzenie'}. Kliknij „Przejmij prowadzenie” u góry.` : ''));
+/* etap 2 (zmiany.js): gdy konto ma rekordy, wszystkie urządzenia edytują naraz; „nadaje” jedno (ZM.lead), reszta przekazuje mu polecenia */
+const zmMode = () => ZM.on && zmKnown() && !ZM.conflict;
+const stanFollower = () => me.isCmd && !demo.on && (zmMode() ? !ZM.lead : ST.on && !ST.lead);
+setTxGate(() => (!stanFollower() ? '' : zmMode() ? `To urządzenie nie nadaje — ramki wysyła ${ZM.leadLabel || 'inne urządzenie'}. Kliknij „Przejmij nadawanie” u góry.` : `To urządzenie tylko podgląda akcję — prowadzi ją ${ST.label || 'inne urządzenie'}. Kliknij „Przejmij prowadzenie” u góry.`));
+const txqLen = () => store.get('txq', []).length;
 function stanChip() {
-  if (!me.isCmd || demo.on || !ST.on) return '';
+  if (!me.isCmd || demo.on) return '';
+  if (ZM.conflict) return '<button class="chip warn" data-stan="conflict" title="Na koncie i na tym urządzeniu są różne dane akcji. Kliknij i wybierz, które zostają.">Konto: wybierz dane</button>';
+  if (zmMode()) {
+    const n = ZM.devs.length, gone = !ZM.lead && !ZM.devs.some((d) => d.dev === ZM.leadDev), q = txqLen();
+    const live = ZM.err ? 'Konto: brak połączenia' : 'Na żywo';
+    const tip = `Akcja jest wspólna dla wszystkich urządzeń Twojego konta — zmiany widać na każdym od razu.${n > 1 ? ' Teraz: ' + ZM.devs.map((d) => d.label + (d.radio ? ' (radio)' : '')).join(', ') + '.' : ''}`;
+    if (ZM.lead) return `<span class="chip ${ZM.err ? 'warn' : 'ok'}" title="${esc(tip)} To urządzenie nadaje ramki."><span class="d"></span>${live}${n > 1 ? ` · ${n} urządz. · nadajesz` : ''}</span>`;
+    return `<button class="chip ${ZM.err || gone ? 'warn' : 'ok'}" data-stan="take" title="${esc(tip)} Ramki w eter wysyła jedno urządzenie; polecenia stąd idą przez nie. Kliknij, żeby nadawać stąd."><span class="d"></span>${live} · nadaje: ${esc(ZM.leadLabel || 'inne urządzenie')}${gone ? ' (nie odpowiada)' : ''}${q ? ` · czeka: ${q}` : ''} · <b>Przejmij</b></button>`;
+  }
+  if (!ST.on) return '';
   if (!ST.lead) return `<button class="chip warn" data-stan="take" title="Akcję prowadzi inne urządzenie Twojego konta. To urządzenie nie nadaje. Kliknij, żeby prowadzić stąd.">Podgląd · prowadzi ${esc(ST.label || 'inne urządzenie')}${ST.cloud > ST.ver ? ' · są nowsze dane' : ''} · <b>Przejmij prowadzenie</b></button>`;
   return `<span class="chip ${ST.err ? 'warn' : 'ok'}" title="Stan akcji zapisuje się na Twoim koncie — zobaczysz go po zalogowaniu na innym urządzeniu (telefon, tablet, serwer bazy)."><span class="d"></span>${ST.err ? 'Konto: brak zapisu' : 'Konto ✓' + (ST.pushedAt ? ' ' + hhmm(ST.pushedAt) : '')}</span>`;
 }
@@ -2146,6 +2159,7 @@ async function stanLoad(msg) {   // wczytaj stan z konta i przeładuj aplikację
   store.set('stanRole', 'follow'); toast(msg || 'Wczytano akcję z konta — przeładowuję', 2000); setTimeout(() => location.reload(), 700); return true;
 }
 async function stanTake() {   // przejmij prowadzenie: najpierw najnowszy stan, potem zapis z tego urządzenia
+  if (zmMode()) return zmTake();
   if (ST.cloud > ST.ver) { sessionStorage.setItem('mesar.stanTake', '1'); await stanLoad('Wczytuję najnowszy stan i przejmuję prowadzenie…'); return; }
   const r = await stanPush({ ...stanExtras(true), take: true });
   if (r.ok) { store.set('stanRole', 'lead'); toast('Prowadzisz akcję z tego urządzenia', 2500); render(true); }
@@ -2162,6 +2176,11 @@ function stanConflictSheet() {
 let stanFirst = true;
 async function stanTick() {
   if (!me.isCmd || demo.on || !stanReady() || ST.busy) return;
+  if (zmMode()) {   // etap 2: migawka zostaje jako kopia zapasowa i nośnik śladów — zapisuje ją tylko urządzenie nadające
+    stanFirst = false;
+    if (ZM.lead && stanDirty() && Date.now() - ST.pushedAt > 60000) { ST.busy = true; try { if (!ST.key) await stanMeta(); await stanPush({ ...stanExtras(), take: true, force: true }); } catch { /* następnym razem */ } finally { ST.busy = false; } }
+    return;
+  }
   ST.busy = true; const first = stanFirst; stanFirst = false;
   try {
     const was = ST.lead, m = await stanMeta(), mine = m.dev === stanDev();
@@ -2182,7 +2201,93 @@ async function stanTick() {
   finally { ST.busy = false; }
 }
 setTimeout(stanTick, 1500); setInterval(stanTick, 12000);
-document.addEventListener('click', (ev) => { const b = ev.target.closest && ev.target.closest('[data-stan]'); if (!b) return; if (b.dataset.stan === 'take') act(stanTake); });
+document.addEventListener('click', (ev) => { const b = ev.target.closest && ev.target.closest('[data-stan]'); if (!b) return; if (b.dataset.stan === 'take') act(stanTake); if (b.dataset.stan === 'conflict') zmConflictSheet(); });
+
+/* ---------- etap 2: równoczesna edycja (zmiany.js) ---------- */
+let zmPoked = false, zmAt = 0, zmDefer = false, zmQn = 0, zmDraining = false, zmSheet = false;
+function zmRefresh() {   // dane z innego urządzenia są już w pamięci; ekran przerysowujemy, gdy nikt akurat nie pisze w polu
+  if (typing()) { zmDefer = true; return; }
+  zmDefer = false; render(true);
+}
+addEventListener('focusout', () => { if (zmDefer) setTimeout(() => { if (zmDefer && !typing()) zmRefresh(); }, 150); });
+async function zmTracks() {   // ślady z migawki (pierwsze wczytanie akcji na nowym urządzeniu)
+  try { const r = await apiCall('/auth/state'); if (!r.ok || !r.body) return; const o = await stanOpen(r.key, r.body); if (!o.tracks || !o.tracks.length) return;
+    const k = 'akcja:' + (store.get('action', null) || {}).id;
+    await new Promise((res) => { const q = indexedDB.open('mesar-replay', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onsuccess = () => { const t = q.result.transaction('kv', 'readwrite'); t.objectStore('kv').put({ tracks: o.tracks, gaps: o.gaps || [], at: Date.now() }, k); t.oncomplete = res; t.onerror = res; }; q.onerror = res; });
+  } catch { /* bez śladów */ }
+}
+zmSetup({
+  radio: () => !!S.connected,
+  hasContent: () => stanHasContent(),
+  seedOk: () => !ST.on || !ST.cloud || ST.ver >= ST.cloud,   // najpierw migawka z etapu 1, potem rekordy
+  status: () => stanHdr(),
+  applied(touched, info) {
+    const act = store.get('action', null), structural = (touched.has('action') && ((A.action && A.action.id) || 0) !== ((act && act.id) || 0)) || touched.has('channel');
+    if (info.first || structural) {   // nowe urządzenie albo start / koniec akcji gdzie indziej: czysty start aplikacji
+      if (!touched.size) { render(true); return; }
+      toast(info.first ? 'Wczytuję akcję z konta…' : act ? 'Akcja wystartowała na innym urządzeniu — odświeżam' : 'Akcja zakończona na innym urządzeniu — odświeżam', 2500);
+      (info.first && act ? zmTracks() : Promise.resolve()).finally(() => setTimeout(() => location.reload(), 600));
+      return;
+    }
+    if (touched.size) {
+      reloadState();
+      if (touched.has('wywiad')) { const w = store.get('wywiad', { profile: 'demencja' }); for (const k of Object.keys(wyw)) delete wyw[k]; Object.assign(wyw, w); }
+      zmRefresh();
+    }
+    if (info.leadChanged) { toast(ZM.lead ? 'To urządzenie nadaje ramki' : `Nadaje teraz: ${ZM.leadLabel || 'inne urządzenie'}. Polecenia stąd idą przez nie.`, 5000); render(true); }
+    if (touched.has('txq') || info.leadChanged) txqDrain();
+  },
+});
+setTxRelay((frame) => { const q = store.get('txq', []); q.push([`${stanDev()}:${Date.now().toString(36)}:${zmQn++}`, { f: frame, at: Date.now(), from: stanDev() }]); store.set('txq', q); stanHdr(); setTimeout(zmTick, 30); });
+setBeforeStart(async () => { if (zmMode() && !ZM.lead && !demo.on) await zmTake(); });
+/* urządzenie nadające wysyła polecenia odłożone przez pozostałe (najwyżej 10 min stare) */
+async function txqDrain() {
+  if (zmDraining || !zmMode() || !ZM.lead || demo.on || !A.action) return;
+  const q = store.get('txq', []); if (!q.length) return;
+  zmDraining = true; store.set('txq', []);
+  const back = [];
+  try {
+    for (const [id, x] of q) {
+      if (!x || !x.f || Date.now() - x.at > 600000) { addLog({ id: me.id, kind: 'akcja', text: 'Polecenie z innego urządzenia nie zostało nadane (czekało ponad 10 min)' }); continue; }
+      try { await txRelayed(x.f); await new Promise((r) => setTimeout(r, 400)); } catch { back.push([id, x]); }
+    }
+  } finally { if (back.length) store.set('txq', [...back, ...store.get('txq', [])]); zmDraining = false; stanHdr(); }
+}
+async function zmTake() {
+  bumpSeq(1000);   // licznik ramek ponad poprzednie urządzenie — ratownicy nie odrzucą nowych ramek jako powtórek
+  const r = await zmSync({ take: true }); if (!r) throw new Error(ZM.err || 'Brak połączenia z kontem');
+  if (ZM.lead) { toast('To urządzenie nadaje ramki', 2500); txqDrain(); } render(true);
+}
+function zmConflictSheet() {
+  if (zmSheet) return; zmSheet = true;
+  const el = openSheet(`<div class="t17">Akcja na koncie i na tym urządzeniu</div>
+    <div class="t13">Na Twoim koncie jest już akcja z innego urządzenia (nadaje: <b>${esc(ZM.leadLabel || '—')}</b>). Na tym urządzeniu są inne dane — nie da się ich połączyć automatycznie.</div>
+    <div class="col" style="gap:8px"><button class="btn acc" id="zmLoad">Wczytaj z konta (to, co jest tutaj, przepadnie)</button><button class="btn" id="zmKeep">Zostaw to, co tutaj (zastąpi konto na wszystkich urządzeniach)</button><button class="btn small" data-x>Zdecyduję później</button></div>`, () => { zmSheet = false; });
+  el.querySelector('#zmLoad').onclick = () => act(async () => { el.remove(); zmSheet = false; await zmSync({ mode: 'adopt' }); });
+  el.querySelector('#zmKeep').onclick = () => act(async () => { el.remove(); zmSheet = false; bumpSeq(1000); const r = await zmSync({ mode: 'reset' }); if (r) { toast('Stan z tego urządzenia jest teraz na koncie', 2500); render(true); } });
+}
+async function zmTick() {
+  if (!me.isCmd || demo.on || ZM.busy) return;
+  const dirty = zmKnown() && !ZM.conflict && zmDirty();
+  if (dirty) zmNote();   // czas zmiany zapamiętany także bez sieci
+  if (!zmReady()) { if (ZM.on && !ZM.err) { ZM.err = 'brak sieci'; stanHdr(); } return; }
+  if (stanFirst && stanReady()) return;   // pierwsze uzgodnienie migawki (etap 1) jeszcze trwa
+  if (ZM.conflict) { if (!zmSheet && !stanAsked) zmConflictSheet(); return; }
+  const due = Date.now() - zmAt > (zmLiveOn() ? 20000 : 5000);
+  if (!dirty && !zmPoked && !due) return;
+  zmPoked = false; zmAt = Date.now();
+  const r = await zmSync();
+  if (!r) { stanHdr(); return; }
+  if (r.conflict) { zmConflictSheet(); stanHdr(); return; }
+  if (r.sent) zmPoke();
+  zmLive(netUrl(), () => { zmPoked = true; setTimeout(zmTick, 120); }).catch(() => {});
+  /* radio podłączone tutaj, a urządzenie nadające go nie ma — nadawanie przechodzi do radia */
+  if (zmMode() && !ZM.lead && S.connected && !(ZM.devs.find((d) => d.dev === ZM.leadDev) || {}).radio) { try { await zmTake(); } catch { /* przy następnej próbie */ } }
+  if (zmMode() && ZM.lead) txqDrain();
+  stanHdr();
+}
+setInterval(zmTick, 2000);
+sar.on('change', () => { if (zmMode()) setTimeout(zmTick, 400); });
 function hdrChips() {
   const radio = demo.on ? `<span class="chip acc">${demo.ex ? 'ĆWICZENIE' : 'DEMO'}</span>` : S.connected ? `<span class="chip ${S.channelOk ? 'ok' : 'warn'}"><span class="d"></span>${esc(radioName())} · ${S.channelOk ? 'kanał OK' : 'brak kanału'}</span>` : '<span class="chip bad"><span class="d"></span>Radio rozłączone</span>';
   const noise = S.connected && C.noise != null ? `<span class="chip">Szum ${noiseTxt()}</span>` : '';

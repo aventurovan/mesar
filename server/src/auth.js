@@ -85,6 +85,11 @@ export class Accounts {
     /* 20.12.2026: stan akcji dowódcy na koncie (synchronizacja urządzeń) — treść zaszyfrowana w przeglądarce kluczem konta (ukey) */
     this.sql.exec('CREATE TABLE IF NOT EXISTS ustate (uid INTEGER PRIMARY KEY, ver INTEGER NOT NULL, at INTEGER NOT NULL, dev TEXT NOT NULL, label TEXT NOT NULL, body TEXT NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS ukey (uid INTEGER PRIMARY KEY, k TEXT NOT NULL)');
+    /* 20.12.2026, etap 2: rekordy stanu (sektor, zespół, zadanie, wpis dziennika, pole wywiadu…) — równoczesna edycja z kilku urządzeń konta */
+    this.sql.exec('CREATE TABLE IF NOT EXISTS urec (uid INTEGER NOT NULL, rk TEXT NOT NULL, t INTEGER NOT NULL, dev TEXT NOT NULL, seq INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (uid, rk))');
+    this.sql.exec('CREATE INDEX IF NOT EXISTS urec_seq ON urec (uid, seq)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS udev (uid INTEGER NOT NULL, dev TEXT NOT NULL, label TEXT NOT NULL, radio INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (uid, dev))');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS ulead (uid INTEGER PRIMARY KEY, dev TEXT NOT NULL, label TEXT NOT NULL, at INTEGER NOT NULL, epoch INTEGER NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS tries (k TEXT PRIMARY KEY, win INTEGER NOT NULL, n INTEGER NOT NULL)');
     /* moduł BSP (12.12.2026): flota, baterie, loty, zdarzenia, misje — wspólne dla dowódców grupy; ostatni zapis wygrywa (upd) */
     this.sql.exec('CREATE TABLE IF NOT EXISTS bsp (id TEXT PRIMARY KEY, kind TEXT NOT NULL, upd INTEGER NOT NULL, srv INTEGER NOT NULL, data TEXT NOT NULL)');
@@ -292,6 +297,45 @@ export class Accounts {
         return json({ ok: true, ver, at });
       }
       return json({ error: 'not_found' }, 404);
+    }
+    /* 20.12.2026, etap 2 — rekordy stanu: POST /rec { dev, label, radio, since, epoch, ops: [{ rk, t, body|null }], take?, reset? }
+       Każdy rekord osobno, „ostatni zapis wygrywa” (czas t z urządzenia, przycięty do zegara serwera). body = szyfrogram z przeglądarki, null = usunięcie.
+       Odpowiedź: { now, seq, epoch, key, lead, devs, recs } — recs to rekordy nowsze niż „since”, zapisane przez inne urządzenia.
+       „lead” = urządzenie, które nadaje ramki (jedno naraz); reset = to urządzenie zastępuje cały stan konta (nowa epoka, pozostałe wczytują od zera). */
+    if (p === '/rec' && req.method === 'POST') {
+      const s = await this.session(req);
+      if (!s) return json({ error: 'unauthorized' }, 401);
+      if (s.u.role === 'ratownik' || s.u.kind === 'device') return json({ error: 'forbidden' }, 403);
+      const uid = s.u.id, now = Date.now(), dev = String(body.dev || '').slice(0, 40), label = String(body.label || '').slice(0, 60);
+      if (!dev) return json({ error: 'bad_request' }, 400);
+      const ops = Array.isArray(body.ops) ? body.ops : [];
+      if (ops.length > 600) return json({ error: 'too_many', message: 'Za dużo zmian naraz.' }, 413);
+      let key = ([...this.sql.exec('SELECT k FROM ukey WHERE uid = ?', uid)][0] || {}).k;
+      if (!key) { key = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))); this.sql.exec('INSERT INTO ukey (uid, k) VALUES (?, ?)', uid, key); }
+      let lead = [...this.sql.exec('SELECT dev, label, at, epoch FROM ulead WHERE uid = ?', uid)][0];
+      if (!lead) { lead = { dev, label, at: now, epoch: 1 }; this.sql.exec('INSERT INTO ulead (uid, dev, label, at, epoch) VALUES (?, ?, ?, ?, ?)', uid, dev, label, now, 1); }
+      if (body.reset) { this.sql.exec('DELETE FROM urec WHERE uid = ?', uid); lead = { dev, label, at: now, epoch: lead.epoch + 1 }; }
+      else if (body.take && lead.dev !== dev) lead = { dev, label, at: now, epoch: lead.epoch };
+      if (lead.dev === dev) { lead.label = label; }
+      this.sql.exec('UPDATE ulead SET dev = ?, label = ?, at = ?, epoch = ? WHERE uid = ?', lead.dev, lead.label, lead.at, lead.epoch, uid);
+      this.sql.exec('INSERT OR REPLACE INTO udev (uid, dev, label, radio, at) VALUES (?, ?, ?, ?, ?)', uid, dev, label, body.radio ? 1 : 0, now);
+      this.sql.exec('DELETE FROM udev WHERE uid = ? AND at < ?', uid, now - 24 * 3600e3);
+      const stale = !body.reset && (+body.epoch || 0) !== lead.epoch;   // inna epoka: zmiany z tego urządzenia nie wchodzą, najpierw wczytanie od zera
+      let seq = [...this.sql.exec('SELECT COALESCE(MAX(seq), 0) AS m FROM urec WHERE uid = ?', uid)][0].m, n = 0;
+      if (!stale) for (const o of ops) {
+        const rk = typeof o.rk === 'string' ? o.rk : '', b = o.body == null ? '' : o.body;
+        if (!rk || rk.length > 240 || typeof b !== 'string' || b.length > 400000 || !/^[A-Za-z0-9+/=]*$/.test(b)) continue;
+        const t = Math.min(Math.max(0, Math.floor(+o.t || 0)), now + 2000);
+        const cur = [...this.sql.exec('SELECT t, dev FROM urec WHERE uid = ? AND rk = ?', uid, rk)][0];
+        if (cur && (cur.t > t || (cur.t === t && cur.dev >= dev))) continue;
+        this.sql.exec('INSERT OR REPLACE INTO urec (uid, rk, t, dev, seq, body) VALUES (?, ?, ?, ?, ?, ?)', uid, rk, t, dev, ++seq, b); n++;
+      }
+      if (n) this.sql.exec("DELETE FROM urec WHERE uid = ? AND body = '' AND t < ?", uid, now - 7 * 24 * 3600e3);   // stare znaczniki usunięcia
+      const since = stale ? 0 : Math.max(0, +body.since || 0);
+      const recs = [...this.sql.exec('SELECT rk, t, dev, seq, body FROM urec WHERE uid = ? AND seq > ? ORDER BY seq LIMIT 3000', uid, since)].filter((r) => !since ? r.body !== '' : r.dev !== dev).map((r) => ({ rk: r.rk, t: r.t, dev: r.dev, seq: r.seq, body: r.body === '' ? null : r.body }));
+      const devs = [...this.sql.exec('SELECT dev, label, radio, at FROM udev WHERE uid = ? AND at > ? ORDER BY at DESC LIMIT 12', uid, now - 90000)];
+      const count = [...this.sql.exec("SELECT COUNT(*) AS c FROM urec WHERE uid = ? AND body != ''", uid)][0].c;
+      return json({ ok: true, now, seq, epoch: lead.epoch, stale, key, count, applied: n, lead: { dev: lead.dev, label: lead.label, at: lead.at }, devs, recs });
     }
     if (p === '/cmdkey' && req.method === 'GET') {
       const s = await this.session(req);

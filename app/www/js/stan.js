@@ -44,6 +44,7 @@ async function seal(key, obj) {
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await keyOf(key), enc.encode(JSON.stringify(obj))));
   return JSON.stringify({ v: 1, iv: b64(iv), ct: b64(ct) });
 }
+export const stanOpen = (key, body) => open(key, body);
 async function open(key, body) {
   const f = JSON.parse(body);
   return JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(f.iv) }, await keyOf(key), unb64(f.ct))));
