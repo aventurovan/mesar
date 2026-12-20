@@ -57,7 +57,12 @@ const base = () => (A.action ? { lat: A.action.baseLat, lon: A.action.baseLon } 
    Do tego czasu nie wolno jej zapisywać stanu z pamięci — zapisywała starą akcję z powrotem i zakończona akcja „wracała”. */
 let frozen = false;
 export const freezeState = () => { frozen = true; };
-const save = () => { if (frozen) return; store.set('action', A.action); store.set('log', A.log.slice(-400)); store.set('sectors', [...A.sectors]); store.set('myStatus', A.myStatus); store.set('mySector', A.mySector); store.set('tasks', [...A.tasks]); store.set('clueMeta', A.clueMeta); store.set('teams', [...A.teams]); store.set('points', [...A.points]); store.set('approved', [...A.approved]); store.set('myApproval', A.myApproval); };
+/* Znacznik zakończonej akcji (20.12.2026, noc): „akcję o tym numerze zakończono” — zapisywany przy końcu akcji i synchronizowany jak reszta stanu.
+   Karta albo urządzenie, które jeszcze ma tę akcję w pamięci (karta w tle, urządzenie bez sieci), nie może jej już zapisać z powrotem:
+   wcześniej wygrywał ostatni zapis i zakończona akcja wracała po kilku–kilkunastu sekundach. Nowa akcja ma inny numer, więc jej to nie dotyczy. */
+export const endedId = () => { const e = store.get('actEnded', null); return (e && e.id) || 0; };
+if (A.action && me.isCmd && A.action.id === endedId()) { A.action = null; store.set('action', null); }
+const save = () => { if (frozen) return; if (A.action && me.isCmd && A.action.id === endedId()) { frozen = true; setTimeout(() => sar.emit('actionGone'), 0); return; } store.set('action', A.action); store.set('log', A.log.slice(-400)); store.set('sectors', [...A.sectors]); store.set('myStatus', A.myStatus); store.set('mySector', A.mySector); store.set('tasks', [...A.tasks]); store.set('clueMeta', A.clueMeta); store.set('teams', [...A.teams]); store.set('points', [...A.points]); store.set('approved', [...A.approved]); store.set('myApproval', A.myApproval); };
 const changed = () => { save(); sar.emit('change'); };
 
 /* ---------- transport ---------- */
@@ -417,6 +422,7 @@ export function joinOffered() {
 }
 export async function endAction() {
   if (A.preset) { A.preset = 0; store.set('preset', 0); }   // koniec akcji: radia same wracają na SF6
+  const koniec = me.isCmd && A.action ? { id: A.action.id, at: now() } : null;
   if (me.isCmd) await announce(true).catch(() => {});
   if (!me.isCmd && A.action) {
     /* ratownik wychodzi z akcji (5.12.2026): ekrany od razu puste, ale dane zostają w telefonie (leftAct) — przy powrocie do tej samej akcji wracają.
@@ -434,7 +440,9 @@ export async function endAction() {
     A.deputies.clear(); A.drafts = []; A.permAsks = [];
   }
   A.points.clear();
-  A.action = null; A.mySos = null; changed();
+  A.action = null; A.mySos = null;
+  if (koniec) store.set('actEnded', koniec);   // po wyczyszczeniu stanu w pamięci, tuż przed zapisem — patrz endedId
+  changed();
 }
 
 /* ---------- meldunki z potwierdzeniem ---------- */

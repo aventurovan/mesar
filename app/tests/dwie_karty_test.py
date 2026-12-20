@@ -26,6 +26,7 @@ with sync_playwright() as pw:
     # start akcji w karcie 1 → karta 2 sama ją pokazuje
     k1.evaluate("(async () => { const s = await import('/js/sar.js'); await s.startAction({ name: 'Dwie karty', lat: 49.82, lon: 19.04 }).catch(() => {}); })()")
     wf(k1, ACT, 'Dwie karty', co='akcja w karcie 1'); wf(k2, ACT, 'Dwie karty', co='akcja w karcie 2 po starcie w karcie 1')
+    AID = k1.evaluate("JSON.parse(localStorage.getItem('mesar.action')).id")
     k2.wait_for_timeout(4000); assert k1.evaluate(LS) == 'Dwie karty' and k1.evaluate(ACT) == 'Dwie karty', 'karta 2 nie może skasować nowej akcji'
     # zmiana planu w karcie 2 (sektor) → karta 1 ją widzi bez przeładowania
     k2.evaluate("(async () => { const s = await import('/js/sar.js'); s.A.sectors.set(1, { no: 1, pts: [{lat:49.82,lon:19.04},{lat:49.83,lon:19.04},{lat:49.83,lon:19.05}], planned: true }); s.persist ? s.persist() : (await import('/js/util.js')).store.set('sectors', [...s.A.sectors]); })()")
@@ -37,6 +38,15 @@ with sync_playwright() as pw:
     wf(k2, ACT, None, co='koniec w karcie 2'); wf(k1, ACT, None, co='koniec widoczny w karcie 1')
     k1.wait_for_timeout(6000)
     assert k1.evaluate(LS) is None and k2.evaluate(LS) is None and k1.evaluate(ACT) is None and k2.evaluate(ACT) is None, 'zakończona akcja nie może wrócić'
+    # „stara karta” (uśpiona w tle, stary kod): zapisuje zakończoną akcję z powrotem prosto do pamięci przeglądarki — aplikacja kasuje ją ponownie
+    stara = ctx.new_page(); stara.goto('http://127.0.0.1:8861/icon-192.png')
+    stara.evaluate("localStorage.setItem('mesar.action', JSON.stringify({ id: %d, name: 'Dwie karty', baseLat: 49.82, baseLon: 19.04, interval: 60, joined: true, startedAt: Date.now() }))" % AID)
+    wf(k1, LS, None, co='zapisana z powrotem akcja skasowana'); k1.wait_for_timeout(2500)
+    assert k1.evaluate(ACT) is None and k2.evaluate(ACT) is None and k1.evaluate(LS) is None
+    k1.reload(); k1.wait_for_timeout(2500); assert k1.evaluate(ACT) is None, 'po przeładowaniu zakończona akcja nie wraca'
+    # nowa akcja (inny numer) działa normalnie
+    k1.evaluate("(async () => { const s = await import('/js/sar.js'); await s.startAction({ name: 'Druga', lat: 49.82, lon: 19.04 }).catch(() => {}); })()")
+    wf(k1, ACT, 'Druga', co='nowa akcja w karcie 1'); wf(k2, ACT, 'Druga', co='nowa akcja w karcie 2'); k1.wait_for_timeout(3000); assert k1.evaluate(LS) == 'Druga'
     assert not errs, errs
     print('DWIE KARTY OK')
 os._exit(0)
