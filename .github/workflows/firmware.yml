@@ -35,11 +35,13 @@ jobs:
           python3 - <<'PY'
           src = open('mesar/firmware/platformio-sar.ini', encoding='utf-8').read()
           wio, rest = src.split('; MeSAR — companion USB dla Seeed XIAO', 1)
-          xiao, m1 = rest.split('; MeSAR — companion SAR dla Elecrow ThinkNode M1', 1)
+          xiao, rest = rest.split('; MeSAR — companion SAR dla Elecrow ThinkNode M1', 1)
+          m1, rak = rest.split('; MeSAR — companion USB dla RAK11300', 1)
           bar = '\n; ---------------------------------------------------------------\n'
           open('MeshCore/variants/wio-tracker-l1/platformio.ini', 'a', encoding='utf-8').write(wio)
           open('MeshCore/variants/xiao_nrf52/platformio.ini', 'a', encoding='utf-8').write(bar + '; MeSAR — companion USB dla Seeed XIAO' + xiao)
           open('MeshCore/variants/thinknode_m1/platformio.ini', 'a', encoding='utf-8').write(bar + '; MeSAR — companion SAR dla Elecrow ThinkNode M1' + m1)
+          open('MeshCore/variants/rak11310/platformio.ini', 'a', encoding='utf-8').write(bar + '; MeSAR — companion USB dla RAK11300' + rak)
           PY
           python3 mesar/firmware/repeater_sar/apply_sar.py MeshCore
       - uses: actions/setup-python@v5
@@ -59,6 +61,16 @@ jobs:
           for E in WioTrackerL1_companion_sar_ble Xiao_nrf52_companion_sar_usb ThinkNode_M1_companion_sar_ble RAK_4631_repeater; do
             python3 bin/uf2conv/uf2conv.py .pio/build/$E/firmware.hex -c -o .pio/build/$E/firmware.uf2 -f 0xADA52840
           done
+      # RAK11300 / RAK11310 (RP2040): osobny krok — błąd tej płytki nie zatrzymuje firmware pozostałych radiów
+      - name: Buduj RAK11310 (RP2040) — companion USB i repeater
+        id: rak11310
+        continue-on-error: true
+        working-directory: MeshCore
+        env:
+          MESAR_CHANNEL_KEY: ${{ secrets.MESAR_CHANNEL_KEY }}
+        run: |
+          pio run -e RAK_11310_companion_sar_usb -e RAK_11310_repeater
+          ls -la .pio/build/RAK_11310_companion_sar_usb/firmware.uf2 .pio/build/RAK_11310_repeater/firmware.uf2
       - name: Czy kanał akcji jest w firmware
         working-directory: MeshCore
         run: |
@@ -92,6 +104,8 @@ jobs:
           cp MeshCore/.pio/build/ThinkNode_M1_companion_sar_ble/firmware.zip out/MeSAR-Companion-ThinkNodeM1-$V-ota.zip 2>/dev/null || true
           cp MeshCore/.pio/build/RAK_4631_repeater/firmware.uf2 out/MeSAR-Repeater-RAK4631-$R.uf2
           cp MeshCore/.pio/build/RAK_4631_repeater/firmware.zip out/MeSAR-Repeater-RAK4631-$R-ota.zip 2>/dev/null || true
+          cp MeshCore/.pio/build/RAK_11310_companion_sar_usb/firmware.uf2 out/MeSAR-Companion-RAK11310-USB-$V.uf2 2>/dev/null || echo 'brak firmware companion RAK11310 (krok budowania nie przeszedł)'
+          cp MeshCore/.pio/build/RAK_11310_repeater/firmware.uf2 out/MeSAR-Repeater-RAK11310-$R.uf2 2>/dev/null || echo 'brak firmware repeater RAK11310 (krok budowania nie przeszedł)'
           ls -la out
       - uses: actions/upload-artifact@v4
         with: { name: MeSAR-firmware, path: out/ }
