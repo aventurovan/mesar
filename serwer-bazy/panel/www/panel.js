@@ -79,6 +79,19 @@ function devCard() {
     + S.urzadzenia.map((d) => `<tr><td><b>/dev/${esc(d.nazwa)}</b></td><td class="mu">${esc(d.opis)}</td><td>${d.jest ? `<span class="st ok"><i></i>podłączone</span> <span class="mu" style="font-size:12px">${esc(d.cel)}</span>` : '<span class="st off"><i></i>brak</span>'}</td></tr>`).join('') + '</table>';
 }
 
+/* Radia LoRa na USB (20.12.2026): odczyt z przekaźnika i companiona, wgrywanie firmware na RAK 11300 (mesarctl radia / radio-wgraj) */
+function radiaCard() {
+  const R = S.radia || { czas: 0, radia: [] }, rows = R.radia || [];
+  const rf = (r) => (r.freq ? `${esc(r.freq)} MHz · ${esc(r.bw || '?')} kHz · <b class="${r.sf === '6' ? '' : 'bad'}">SF${esc(r.sf || '?')}</b>` : '—');
+  const info = (r) => [r.moc ? 'moc ' + r.moc : '', r.plytka, r.zegar ? 'zegar ' + r.zegar : '', r.sasiedzi && r.sasiedzi !== '-none-' ? 'sąsiedzi: ' + r.sasiedzi.split('\n').filter((l) => l.trim()).length : '', r.bateria_mv ? r.bateria_mv + ' mV' : '', r.stat_radio, r.stat_pakiety].filter(Boolean).map(esc).join(' · ');
+  return `<div class="cap"><span>Radia LoRa na USB</span><span>${R.czas ? 'odczyt ' + ago(R.czas) : 'jeszcze nie czytano'} <button class="btn sm acc" id="radiaRead">Odczytaj teraz</button></span></div>`
+    + (rows.length ? `<table><tr><th>Radio</th><th>Rola</th><th>Nazwa</th><th>Firmware</th><th>Radio</th><th>Szczegóły</th><th></th></tr>`
+      + rows.map((r) => `<tr><td><b>${esc(r.uklad)}</b><br><span class="mu" style="font-size:12px">${esc(r.sn || r.dev)}</span></td><td>${r.blad ? '<span class="st bad"><i></i>' + esc(r.rola) + '</span>' : '<span class="st ok"><i></i>' + esc(r.rola) + '</span>'}</td><td>${esc(r.nazwa || '—')}</td><td class="mu" style="font-size:12.5px">${esc(r.wersja || '—')}</td><td>${rf(r)}</td><td class="mu" style="font-size:12.5px;max-width:340px">${r.blad ? esc(r.blad) : info(r)}</td>
+        <td>${r.vid === '2e8a' && r.sn ? `<div class="acts"><button class="btn sm" data-fw="rpt" data-sn="${esc(r.sn)}">Wgraj przekaźnik</button><button class="btn sm" data-fw="companion" data-sn="${esc(r.sn)}">Wgraj companion</button></div>` : ''}</td></tr>`).join('') + '</table>'
+      : '<p class="mu" style="margin:8px 0">Nie znaleziono radia na USB albo jeszcze nie czytano. Obsługiwane: RAK 11300 / 11310 (RP2040), RAK4631, XIAO nRF52840, Wio. Radia rozpoznajemy po numerze seryjnym — mogą być wpięte przez hub USB, w dowolne gniazdo.</p>')
+    + '<p class="mu" style="font-size:12.5px;margin:8px 0 0">Odczyt niczego w radiu nie zmienia. Wgrywanie firmware działa dla RAK 11300 / 11310: serwer pobiera najnowszy plik z wydania MeSAR, przełącza radio w tryb wgrywania po USB i sprawdza je po restarcie — trwa ok. minuty.</p>';
+}
+
 /* Mapy offline (17.12.2026): spis z ostatniej kopii (zadanie „mapy”, narzedzia/mapy.py --spis) + licznik usługi kafle */
 const mb = (b) => (b == null ? '—' : b >= 1e9 ? gb(b) : (b / 1e6).toFixed(b > 1e8 ? 0 : 1) + ' MB');
 function mapyStan(w) {
@@ -106,7 +119,7 @@ function mapyView() {
 const V = {
   'Przegląd': () => `<h1>Przegląd</h1>${askCard()}${tiles()}<div class="cols"><div class="card"><div class="cap"><span>Usługi</span><span>wersja ${esc((S.wersja.sha || '—').slice(0, 7))} · ${esc(S.wersja.kiedy || '')}</span></div>${svcTable(false)}</div><div class="card"><div class="cap"><span>Urządzenia USB</span></div>${devCard()}</div></div>`,
   'Usługi': () => `<h1>Usługi</h1><div class="card">${svcTable(true)}</div><div class="card"><div class="cap"><span>Logi: ${esc(logU)}</span><span><button class="btn sm" data-log="${esc(logU)}">Odśwież</button></span></div><pre class="log" id="logBox">Wybierz „Logi” przy usłudze.</pre></div>`,
-  'Urządzenia': () => `<h1>Urządzenia</h1><div class="card">${devCard()}</div><div class="card"><div class="cap"><span>Wszystko na USB</span></div><pre class="log">${esc(S.usb.join('\n') || 'brak')}</pre></div>`,
+  'Urządzenia': () => `<h1>Urządzenia</h1><div class="card">${devCard()}</div><div class="card">${radiaCard()}</div><div class="card"><div class="cap"><span>Wszystko na USB</span></div><pre class="log">${esc(S.usb.join('\n') || 'brak')}</pre></div>`,
   'Mapy offline': () => mapyView(),
   'Ekrany TV': () => `<h1>Ekrany TV</h1>${nowyEkran ? `<div class="card ask"><div class="cap"><span>Adres dla ekranu ${esc(nowyEkran.nazwa)}</span><span>pokazany tylko raz — wpisz go w konfigurację Raspberry Pi</span></div><pre class="log" style="font-size:15px">${esc(tvUrl(nowyEkran.klucz))}</pre></div>` : ''}
     <div class="card"><div class="cap"><span>Ekrany z dostępem</span><span><button class="btn sm acc" id="ekranAdd">Dodaj ekran</button></span></div>
@@ -150,6 +163,8 @@ document.addEventListener('click', async (ev) => {
   try {
     if (b.dataset.v) { view = b.dataset.v; location.hash = view; render(); }
     else if (b.dataset.log) { await showLog(b.dataset.log); }
+    else if (b.id === 'radiaRead') { b.disabled = true; b.textContent = 'Czytam…'; await api('radia', {}); toast('Radia odczytane'); load(); }
+    else if (b.dataset.fw) { const co = b.dataset.fw === 'rpt' ? 'przekaźnika' : 'companiona'; if (!confirm(`Wgrać firmware ${co} MeSAR na radio ${b.dataset.sn}? Radio zrestartuje się; ustawienia zapisane w radiu zostają.`)) return; b.disabled = true; b.textContent = 'Wgrywam…'; toast('Wgrywanie trwa ok. minuty — nie odłączaj radia'); await api('radio-wgraj', { rola: b.dataset.fw, sn: b.dataset.sn }); toast('Firmware wgrane, radio odpowiada'); load(); }
     else if (b.dataset.rs) { if (!confirm(`Zrestartować usługę ${b.dataset.rs}?`)) return; b.disabled = true; await api('restart', { u: b.dataset.rs }); toast('Zrestartowano ' + b.dataset.rs); load(); }
     else if (b.dataset.dec) { b.disabled = true; await api('decyzja', { id: b.dataset.dec, tak: b.dataset.tak === '1' }); toast(b.dataset.tak === '1' ? 'Zatwierdzone — zadanie rusza' : 'Odrzucone'); load(); }
     else if (b.id === 'akcjaBtn') { const on = !S.akcja; if (!confirm(on ? 'Włączyć tryb akcji? Zdalne wdrożenia i restarty będą odrzucane.' : 'Wyłączyć tryb akcji?')) return; await api('akcja', { on }); load(); }

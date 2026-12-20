@@ -1,0 +1,41 @@
+"""Odczyt radiów po USB (mesarctl): udawany przekaźnik i udawany companion na parze pty."""
+import importlib.machinery, importlib.util, os, pty, struct, threading, time, tty, sys
+L = importlib.machinery.SourceFileLoader('mesarctl', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'serwer-bazy', 'bin', 'mesarctl')); spec = importlib.util.spec_from_loader('mesarctl', L); M = importlib.util.module_from_spec(spec); L.exec_module(M)
+def para():
+    m, s = pty.openpty(); tty.setraw(m); tty.setraw(s); return m, os.ttyname(s)
+def rpt(m):
+    odp = {'ver': 'v1.11.0-mesar-0.5.0 (Build: 20-Dec-2026)', 'get name': 'RPT-WOZ', 'get radio': '869.618,62.5,6,5', 'get tx': '22', 'board': 'RAK 11310', 'clock': '15:40 - 20/12/2026 UTC',
+           'neighbors': 'A1B2C3D4:120:8\nE5F6A7B8:300:-3', 'stats-core': '{"battery_mv":0,"uptime_secs":120}', 'stats-radio': '{"noise_floor":-112}', 'stats-packets': '{"recv":10,"sent":4}'}
+    buf = b''
+    while True:
+        try: d = os.read(m, 256)
+        except OSError: return
+        buf += d
+        while b'\r' in buf:
+            line, buf = buf.split(b'\r', 1); c = line.decode().strip()
+            if not c: continue
+            os.write(m, (c + '\n  -> ' + odp.get(c, 'Unknown command') + '\n').encode())
+def comp(m):
+    buf = b''
+    def wyslij(p): os.write(m, b'>' + struct.pack('<H', len(p)) + p)
+    while True:
+        try: d = os.read(m, 256)
+        except OSError: return
+        buf += d
+        while True:
+            i = buf.find(b'<')
+            if i < 0 or len(buf) < i + 3: break
+            n = struct.unpack('<H', buf[i + 1:i + 3])[0]
+            if len(buf) < i + 3 + n: break
+            p, buf = buf[i + 3:i + 3 + n], buf[i + 3 + n:]
+            if p[0] == 22: wyslij(bytes([13, 9, 50, 8]) + struct.pack('<I', 123456) + b'20 Dec 2026\0' + b'RAK 11310'.ljust(40, b'\0') + b'v1.11.0-sar-0.15.0'.ljust(20, b'\0') + bytes([0, 0]))
+            elif p[0] == 1: wyslij(bytes([5, 1, 22, 22]) + bytes(range(32)) + struct.pack('<ii', 49771200, 18970500) + bytes([0, 0, 0, 0]) + struct.pack('<II', 869618, 62500) + bytes([6, 5]) + 'Dowódca wóz'.encode())
+            elif p[0] == 20: wyslij(bytes([12]) + struct.pack('<HII', 0, 120, 1400))
+m1, d1 = para(); m2, d2 = para(); m3, d3 = para()
+threading.Thread(target=rpt, args=(m1,), daemon=True).start(); threading.Thread(target=comp, args=(m2,), daemon=True).start()
+t0 = time.time(); r = M.radio_czytaj({'dev': d1, 'id': 'a', 'vid': '2e8a', 'pid': '', 'sn': 'E66AAAA1', 'model': '', 'uklad': 'RP2040'}); print('rpt', round(time.time() - t0, 1), 's')
+assert r['rola'] == 'przekaźnik' and r['nazwa'] == 'RPT-WOZ' and r['sf'] == '6' and r['freq'] == '869.618' and 'E5F6A7B8' in r['sasiedzi'] and 'noise_floor' in r['stat_radio'], r
+c = M.radio_czytaj({'dev': d2, 'id': 'b', 'vid': '2e8a', 'pid': '', 'sn': 'E66BBBB2', 'model': '', 'uklad': 'RP2040'})
+assert c['rola'] == 'companion' and c['nazwa'] == 'Dowódca wóz' and c['sf'] == '6' and c['freq'] == '869.618' and c['bw'] == '62.5' and c['wersja'] == 'v1.11.0-sar-0.15.0' and c['plytka'] == 'RAK 11310' and abs(c['lat'] - 49.7712) < 1e-6 and c['pamiec_kb'] == [120, 1400], c
+x = M.radio_czytaj({'dev': d3, 'id': 'c', 'vid': '2e8a', 'pid': '', 'sn': 'E66CCCC3', 'model': '', 'uklad': 'RP2040'}); assert x['rola'] == 'nieznane' and 'nie odpowiada' in x['blad'], x
+print(M.radia_md({'czas': 0, 'radia': [r, c, x]})); print('RADIA USB OK')

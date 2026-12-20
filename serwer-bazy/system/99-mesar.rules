@@ -13,3 +13,7 @@ SUBSYSTEM=="usb", ATTRS{idVendor}=="0bda", ATTRS{idProduct}=="2838", SYMLINK+="s
 
 # Odbiornik Remote ID: ESP32-S3/C3 z natywnym USB
 SUBSYSTEM=="tty", ATTRS{idVendor}=="303a", SYMLINK+="rid", GROUP="dialout", MODE="0660"
+
+# RAK 11300 / 11310 (RP2040, VID Raspberry Pi) — companion USB i przekaźnik wozu. Bez stałej nazwy: bywa ich kilka, rozpoznajemy po numerze
+# seryjnym (/dev/serial/by-id), więc gniazdo i hub nie mają znaczenia. Odczyt i wgrywanie: mesarctl radia / radio-wgraj.
+SUBSYSTEM=="tty", ATTRS{idVendor}=="2e8a", GROUP="dialout", MODE="0660"

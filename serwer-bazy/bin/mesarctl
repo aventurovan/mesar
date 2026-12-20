@@ -22,6 +22,8 @@ Polecenia:
   dziennik [linie]              dziennik mesarctl
   konta-token                   token synchronizacji kont (tworzy, gdy brak; tylko dla zadania „konta”)
   ekrany | ekran-dodaj <nazwa> | ekran-usun <nazwa>   klucze ekranów TV (panel)
+  radia [--json]                odczyt radiów LoRa podpiętych po USB (przekaźnik, companion)
+  radio-wgraj rpt|companion [numer]   firmware MeSAR na RAK 11300 po USB (z wydania fw-latest)   [zgoda]
 """
 import json
 import urllib.request, os, re, shutil, subprocess, sys, time, socket, glob, hashlib, tarfile, tempfile
@@ -378,7 +380,7 @@ def stan_dict():
         'kopie': [{'plik': os.path.basename(k), 'rozmiar': os.path.getsize(k)} for k in kopie[-7:]],
         'mapy': mapy_spis(mapy).get('razem', 0), 'mapy_spis': mapy_spis(mapy), 'kafle': kafle_stan(),
         'restart_wymagany': os.path.exists('/var/run/reboot-required'),
-        'konta': konta_stan(), 'ekrany': ekrany_lista(),
+        'konta': konta_stan(), 'ekrany': ekrany_lista(), 'radia': radia(False),
     }
 
 
@@ -464,11 +466,270 @@ def stan_md(d):
     L += ['', 'Urządzenia: ' + ', '.join(f"{u['nazwa']} {'✅' if u['jest'] else '—'}" for u in d['urzadzenia'])]
     n = d['siec']
     L.append(f"Internet: {str(n.get('internet_ms')) + ' ms' if n.get('internet_ms') is not None else 'brak'} · adresy {', '.join(n.get('adresy', []))}")
+    if d.get('radia', {}).get('radia'):
+        L += ['', f"Radia LoRa na USB (odczyt {time.strftime('%H:%M', time.localtime(d['radia']['czas']))}):", '', radia_md(d['radia'])]
     if d['prosby']:
         L.append(f"Czekające prośby o zgodę: {len(d['prosby'])}")
     if d['restart_wymagany']:
         L.append('⚠️ System prosi o ponowne uruchomienie (po aktualizacji).')
     return '\n'.join(L)
+
+
+# ---------- radia LoRa na USB (20.12.2026): odczyt z companiona i przekaźnika, wgrywanie firmware na RAK 11300 (RP2040) ----------
+# Urządzenia rozpoznajemy po numerze seryjnym USB (/dev/serial/by-id), nie po gnieździe — działają tak samo przez hub.
+# Przekaźnik MeshCore: tekstowe polecenia (ver, get name, stats-…) — tylko odczyt, nigdy kluczy ani haseł.
+# Companion: ramki binarne („<” długość treść → „>” długość treść): APP_START, DEVICE_QUERY, bateria.
+RADIA = f'{DATA}/radia.json'
+RADIO_VID = {'2e8a': 'RP2040 (RAK 11300 / 11310)', '239a': 'nRF52 (RAK4631 / Wio / T114)', '2886': 'Seeed (XIAO nRF52840 / Wio Tracker)'}
+FW_REPO = 'aventurovan/mesar'
+FW_PLIK = {'rpt': 'MeSAR-Repeater-RAK11310-', 'companion': 'MeSAR-Companion-RAK11310-USB-'}
+
+
+def ser_otworz(dev, baud=115200):
+    import termios
+    fd = os.open(dev, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+    a = termios.tcgetattr(fd)
+    b = getattr(termios, f'B{baud}')
+    a[0] = 0; a[1] = 0; a[2] = termios.CS8 | termios.CREAD | termios.CLOCAL; a[3] = 0; a[4] = b; a[5] = b
+    a[6][termios.VMIN] = 0; a[6][termios.VTIME] = 0
+    termios.tcsetattr(fd, termios.TCSANOW, a)
+    return fd
+
+
+def ser_czytaj(fd, sekundy, stop=None):
+    import select
+    out = b''
+    koniec = time.time() + sekundy
+    while time.time() < koniec:
+        r, _, _ = select.select([fd], [], [], max(0.01, min(0.15, koniec - time.time())))
+        if r:
+            try:
+                d = os.read(fd, 4096)
+            except BlockingIOError:
+                d = b''
+            if d:
+                out += d
+                if stop and stop(out):
+                    break
+    return out
+
+
+def radio_usb():
+    """Porty szeregowe USB, które mogą być radiem LoRa → [{dev, id, vid, pid, sn, model}]"""
+    out = []
+    for link in sorted(glob.glob('/dev/serial/by-id/*')):
+        dev = os.path.realpath(link)
+        rc, o, _ = run(['udevadm', 'info', '-q', 'property', '-n', dev], timeout=10)
+        pr = dict(l.split('=', 1) for l in o.splitlines() if '=' in l) if rc == 0 else {}
+        vid = pr.get('ID_VENDOR_ID', '').lower()
+        if vid not in RADIO_VID or pr.get('ID_USB_INTERFACE_NUM', '00') not in ('00', ''):
+            continue
+        out.append({'dev': dev, 'id': os.path.basename(link), 'vid': vid, 'pid': pr.get('ID_MODEL_ID', ''), 'sn': pr.get('ID_SERIAL_SHORT', ''),
+                    'model': (pr.get('ID_MODEL_FROM_DATABASE') or pr.get('ID_MODEL', '')).replace('_', ' '), 'uklad': RADIO_VID[vid]})
+    return out
+
+
+def rpt_pytaj(fd, cmd, sekundy=1.5):
+    """Polecenie tekstowe przekaźnika → odpowiedź po „->” (koniec = 0,2 s ciszy po odpowiedzi)"""
+    os.write(fd, (cmd + '\r').encode())
+    buf = b''
+    koniec = time.time() + sekundy
+    while time.time() < koniec:
+        d = ser_czytaj(fd, 0.2)
+        if d:
+            buf += d
+        elif b'-> ' in buf:
+            break
+    m = re.search(r'->[ \t]*(.*)', buf.decode('utf-8', 'replace'), re.S)
+    return m.group(1).strip() if m else None
+
+
+def radio_czytaj(u):
+    """Odczyt jednego radia. Najpierw jak przekaźnik (tekst), potem jak companion (ramki)."""
+    import struct
+    r = dict(u, rola='nieznane', czas=int(time.time()))
+    try:
+        fd = ser_otworz(u['dev'])
+    except Exception as e:
+        r['blad'] = 'port zajęty albo brak dostępu: ' + str(e)[:80]
+        return r
+    try:
+        ser_czytaj(fd, 0.3)                                   # to, co zalegało w buforze
+        os.write(fd, b'\r'); ser_czytaj(fd, 0.3)
+        ver = rpt_pytaj(fd, 'ver')
+        if ver:
+            r.update(rola='przekaźnik', wersja=ver)
+            for k, cmd in (('nazwa', 'get name'), ('radio', 'get radio'), ('moc', 'get tx'), ('plytka', 'board'), ('zegar', 'clock'), ('sasiedzi', 'neighbors'),
+                           ('stat_rdzen', 'stats-core'), ('stat_radio', 'stats-radio'), ('stat_pakiety', 'stats-packets')):
+                v = rpt_pytaj(fd, cmd)
+                if v is not None and not v.lower().startswith(('unknown', 'err')):
+                    r[k] = v[:600]
+            if r.get('radio'):                                # „869.618,62.5,6,5” → częstotliwość MHz, pasmo kHz, SF, CR
+                p = r['radio'].replace(' ', '').split(',')
+                if len(p) >= 4:
+                    r.update(freq=p[0], bw=p[1], sf=p[2], cr=p[3])
+            return r
+
+        def ramka(payload, sekundy=1.5):
+            os.write(fd, b'<' + struct.pack('<H', len(payload)) + payload)
+            b = ser_czytaj(fd, sekundy, lambda x: (i := x.find(b'>')) >= 0 and len(x) >= i + 3 and len(x) >= i + 3 + struct.unpack('<H', x[i + 1:i + 3])[0])
+            i = b.find(b'>')
+            if i < 0 or len(b) < i + 3:
+                return None
+            n = struct.unpack('<H', b[i + 1:i + 3])[0]
+            return b[i + 3:i + 3 + n] if len(b) >= i + 3 + n else None
+        d = ramka(bytes([22, 3]))                             # DEVICE_QUERY → DEVICE_INFO
+        if d and d[0] == 13 and len(d) >= 80:
+            z = lambda b: b.split(b'\0', 1)[0].decode('utf-8', 'replace').strip()
+            r.update(rola='companion', kod_fw=d[1], zbudowano=z(d[8:20]), plytka=z(d[20:60]), wersja=z(d[60:80]))
+            s = ramka(bytes([1, 1]) + b'\0' * 6 + b'mesar-baza')    # APP_START → SELF_INFO
+            if s and s[0] == 5 and len(s) >= 58:
+                lat, lon = struct.unpack('<ii', s[36:44])
+                f, bw = struct.unpack('<II', s[48:56])
+                r.update(moc=f'{s[2]} dBm', klucz=s[4:36].hex()[:12], freq=f'{f / 1000:.3f}', bw=f'{bw / 1000:g}', sf=str(s[56]), cr=str(s[57]), nazwa=s[58:].decode('utf-8', 'replace'))
+                if lat or lon:
+                    r.update(lat=lat / 1e6, lon=lon / 1e6)
+            b = ramka(bytes([20]))                            # bateria i pamięć
+            if b and b[0] == 12 and len(b) >= 11:
+                mv, uz, ra = struct.unpack('<HII', b[1:11])
+                r.update(bateria_mv=mv, pamiec_kb=[uz, ra])
+            return r
+        r['blad'] = 'nie odpowiada ani jak przekaźnik, ani jak companion (inne firmware albo tryb wgrywania)'
+        return r
+    except Exception as e:
+        r['blad'] = 'błąd odczytu: ' + str(e)[:120]
+        return r
+    finally:
+        os.close(fd)
+
+
+_radia_blokada = None
+
+
+def radia_zablokuj(czekaj=False):
+    """Jeden proces naraz rozmawia z radiami (odczyt w tle, panel, wgrywanie) → True, gdy blokada jest nasza"""
+    global _radia_blokada
+    import fcntl
+    if _radia_blokada:
+        return True
+    f = open('/run/mesar-radia.lock', 'w')
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | (0 if czekaj else fcntl.LOCK_NB))
+    except OSError:
+        f.close()
+        return False
+    _radia_blokada = f
+    return True
+
+
+def radia(odswiez=True):
+    def z_pliku():
+        try:
+            with open(RADIA) as f:
+                return json.load(f)
+        except Exception:
+            return {'czas': 0, 'radia': []}
+    if not odswiez:
+        d = z_pliku()
+        if time.time() - d.get('czas', 0) > 300 and glob.glob('/dev/serial/by-id/*'):   # odczyt starszy niż 5 min → odświeżenie w tle (stan nie czeka)
+            try:
+                subprocess.Popen([sys.executable, '-I', os.path.abspath(__file__), 'radia', '--json'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            except Exception:
+                pass
+        return d
+    if not radia_zablokuj():
+        return z_pliku()                                      # ktoś właśnie czyta albo wgrywa
+    d = {'czas': int(time.time()), 'radia': [radio_czytaj(u) for u in radio_usb()]}
+    os.makedirs(os.path.dirname(RADIA), exist_ok=True)
+    with open(RADIA + '.tmp', 'w') as f:
+        json.dump(d, f, ensure_ascii=False)
+    os.replace(RADIA + '.tmp', RADIA); os.chmod(RADIA, 0o644)
+    return d
+
+
+def radia_md(d):
+    if not d.get('radia'):
+        return 'Radia LoRa na USB: nie znaleziono (obsługiwane: RP2040 / nRF52 / Seeed).'
+    L = ['| Radio | Rola | Nazwa | Firmware | Radio | Uwagi |', '|---|---|---|---|---|---|']
+    for r in d['radia']:
+        rf = f"{r['freq']} MHz · {r.get('bw', '?')} kHz · SF{r.get('sf', '?')}" + (' ✅' if r.get('sf') == '6' else ' ⚠️ nie SF6') if r.get('freq') else '—'
+        uw = r.get('blad') or ' · '.join(x for x in [r.get('moc'), ('sąsiedzi: ' + str(len([l for l in r['sasiedzi'].splitlines() if l.strip()]))) if r.get('sasiedzi') and r['sasiedzi'] != '-none-' else '',
+                                                    f"{r['bateria_mv']} mV" if r.get('bateria_mv') else ''] if x)
+        L.append(f"| {r['uklad']} `{r['sn'][-8:] or r['dev']}` | {r['rola']} | {r.get('nazwa', '—')} | {r.get('wersja', '—')} | {rf} | {uw} |")
+    return '\n'.join(L)
+
+
+def fw_pobierz(rola):
+    """Najnowszy plik .uf2 dla RAK 11300 z wydania fw-latest (repo publiczne) → ścieżka pliku"""
+    req = urllib.request.Request(f'https://api.github.com/repos/{FW_REPO}/releases/tags/fw-latest', headers={'User-Agent': 'mesar-baza', 'Accept': 'application/vnd.github+json'})
+    with urllib.request.urlopen(req, timeout=30) as f:
+        rel = json.load(f)
+    a = next((x for x in rel.get('assets', []) if x['name'].startswith(FW_PLIK[rola]) and x['name'].endswith('.uf2')), None)
+    if not a:
+        die(f'W wydaniu fw-latest nie ma pliku {FW_PLIK[rola]}*.uf2')
+    cel = os.path.join(tempfile.mkdtemp(prefix='mesar-fw-'), a['name'])
+    with urllib.request.urlopen(urllib.request.Request(a['browser_download_url'], headers={'User-Agent': 'mesar-baza'}), timeout=120) as f, open(cel, 'wb') as o:
+        shutil.copyfileobj(f, o)
+    n = os.path.getsize(cel)
+    with open(cel, 'rb') as f:
+        if n < 100000 or n % 512 or f.read(4) != b'UF2\n':
+            die(f'Pobrany plik {a["name"]} nie wygląda na UF2 ({n} B)')
+    return cel
+
+
+def radio_wgraj(rola, sn=''):
+    """Wgrywa firmware MeSAR na RAK 11300 podpięty po USB — bez dotykania urządzenia: port na 1200 bodów przełącza RP2040 w tryb dysku RPI-RP2."""
+    if rola not in FW_PLIK:
+        die('Rola: rpt albo companion')
+    radia_zablokuj(czekaj=True)
+    rp = [u for u in radio_usb() if u['vid'] == '2e8a']
+    if sn:
+        rp = [u for u in rp if u['sn'].endswith(sn) or u['id'] == sn]
+    stan = [radio_czytaj(u) for u in rp]
+    if not sn:                                                # bez wskazania: tylko radio, które już ma tę rolę; czyste albo inne trzeba wskazać numerem
+        chce = 'przekaźnik' if rola == 'rpt' else 'companion'
+        stan = [r for r in stan if r['rola'] == chce]
+    if len(stan) != 1:
+        die(f'Znalazłem {len(stan)} pasujących RAK 11300 (potrzebne dokładnie jedno). Podaj końcówkę numeru seryjnego z „mesarctl radia”: mesarctl radio-wgraj {rola} <numer>.')
+    r = stan[0]
+    zgoda(f'wgranie firmware {rola} na RAK 11300 {r["sn"][-8:]} ({r.get("nazwa", r["rola"])})')
+    plik = fw_pobierz(rola)
+    log(f'Wgrywam {os.path.basename(plik)} na {r["dev"]} (było: {r["rola"]} {r.get("wersja", "?")})')
+    etykieta = '/dev/disk/by-label/RPI-RP2'
+    if not os.path.exists(etykieta):
+        try:
+            fd = ser_otworz(r['dev'], 1200); time.sleep(0.3); os.close(fd)   # „dotknięcie 1200 bodów” — rdzeń Arduino RP2040 przechodzi do bootloadera
+        except Exception as e:
+            die('Nie mogę otworzyć portu radia: ' + str(e)[:100])
+    for _ in range(40):
+        if os.path.exists(etykieta):
+            break
+        time.sleep(0.5)
+    else:
+        die('Radio nie przeszło w tryb wgrywania (dysk RPI-RP2 się nie pojawił). To firmware nie reaguje na polecenie z USB — trzeba raz kliknąć dwa razy RESET na płytce i powtórzyć.', 5)
+    mnt = tempfile.mkdtemp(prefix='mesar-rp2-')
+    rc, o, e = run(['mount', '-t', 'vfat', '-o', 'rw,flush', etykieta, mnt], timeout=30)
+    if rc:
+        die('Nie mogę zamontować RPI-RP2: ' + (e or o)[-200:])
+    try:
+        shutil.copyfile(plik, os.path.join(mnt, os.path.basename(plik)))
+        os.sync()
+    except OSError:
+        pass                                                  # RP2040 odłącza dysk zaraz po przyjęciu pliku — błąd końcówki zapisu jest tu normalny
+    finally:
+        time.sleep(1); run(['umount', '-l', mnt], timeout=20)
+    for _ in range(40):                                       # radio wraca jako port szeregowy
+        time.sleep(0.5)
+        po = [u for u in radio_usb() if u['sn'] == r['sn']] if r['sn'] else radio_usb()
+        if po and not os.path.exists(etykieta):
+            break
+    time.sleep(4)
+    d = radia()
+    nowe = next((x for x in d['radia'] if x['sn'] == r['sn']), None)
+    if not nowe or nowe.get('blad'):
+        die('Plik wgrany, ale radio nie odpowiada po restarcie: ' + ((nowe or {}).get('blad') or 'nie widać go na USB'), 5)
+    log(f'Wgrane: {nowe["rola"]} {nowe.get("wersja", "?")} · {nowe.get("freq", "?")} MHz SF{nowe.get("sf", "?")}')
+    print(radia_md(d))
 
 
 # ---------- wdrożenie ----------
@@ -852,6 +1113,11 @@ def main(a):
         print(json.dumps(prosby('--wszystkie' in r), ensure_ascii=False))
     elif c == 'dziennik':
         dziennik(r[0] if r else '200')
+    elif c == 'radia':
+        d = radia()
+        print(json.dumps(d, ensure_ascii=False) if '--json' in r else radia_md(d))
+    elif c == 'radio-wgraj' and r and len(r) <= 2 and all(re.fullmatch(r'[A-Za-z0-9_.:-]{1,80}', x) for x in r):
+        radio_wgraj(r[0], r[1] if len(r) > 1 else '')
     elif c == 'konta-token':
         konta_token()
     elif c == 'ekrany':

@@ -10,11 +10,14 @@ on:
       zadanie:
         description: Co zrobić
         type: choice
-        options: [stan, logi, restart, wdroz, cofnij, kopia, konta, certyfikat, tunel, mapy, aktualizuj-system, restart-serwera, dziennik]
+        options: [stan, logi, restart, wdroz, cofnij, kopia, konta, certyfikat, tunel, mapy, aktualizuj-system, restart-serwera, dziennik, radia, rak-przekaznik, rak-companion]
         default: stan
       usluga:
         description: Usługa (logi, restart) — caddy, kafle, valhalla, mosquitto, mediamtx, cloudflared, panel, gpsd, chrony, runner
         default: caddy
+      radio:
+        description: Radio (rak-przekaznik, rak-companion) — końcówka numeru seryjnego z zadania „radia”; puste = jedyne radio, które ma już tę rolę
+        default: ''
       host:
         description: Nazwa HTTPS w sieci wozu (certyfikat)
         default: local.mesar.pl
@@ -35,6 +38,7 @@ jobs:
       Z: ${{ inputs.zadanie }}
       U: ${{ inputs.usluga }}
       HOST: ${{ inputs.host }}
+      RADIO: ${{ inputs.radio }}
       MAIL: ${{ inputs.email || vars.MESAR_ADMIN_EMAIL }}
       CTL: sudo -n /opt/mesar/bin/mesarctl
     steps:
@@ -51,6 +55,9 @@ jobs:
           case "$Z" in
             stan)               ;;
             dziennik)           $CTL dziennik 300 ;;
+            radia)              $CTL radia | tee -a "$GITHUB_STEP_SUMMARY" ;;
+            rak-przekaznik)     if [ -n "$RADIO" ]; then $CTL radio-wgraj rpt "$RADIO"; else $CTL radio-wgraj rpt; fi | tee -a "$GITHUB_STEP_SUMMARY" ;;
+            rak-companion)      if [ -n "$RADIO" ]; then $CTL radio-wgraj companion "$RADIO"; else $CTL radio-wgraj companion; fi | tee -a "$GITHUB_STEP_SUMMARY" ;;
             logi)               $CTL logi "$U" 400 ;;
             restart)            $CTL restart "$U" ;;
             kopia)              $CTL kopia ;;
