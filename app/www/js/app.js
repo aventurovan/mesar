@@ -2202,9 +2202,12 @@ function stanConflictSheet() {
 let stanFirst = true;
 async function stanTick() {
   if (!me.isCmd || demo.on || !stanReady() || ST.busy) return;
-  if (zmMode()) {   // etap 2: migawka zostaje jako kopia zapasowa i nośnik śladów — zapisuje ją tylko urządzenie nadające
+  /* 20.12.2026 (noc): urządzenie, które już zna rekordy konta (zmKnown), NIGDY nie wczytuje migawki. Wcześniej tuż po przeładowaniu strony
+     (zanim rekordy zdążyły się uzgodnić) pierwsze sprawdzenie brało migawkę sprzed nawet minuty i nadpisywało nią stan — a potem to
+     urządzenie wysyłało stare dane jako nowe zmiany: zakończona akcja wracała na wszystkich urządzeniach, kasował się też znacznik końca. */
+  if (zmMode() || zmKnown()) {   // etap 2: migawka zostaje jako kopia zapasowa i nośnik śladów — zapisuje ją tylko urządzenie nadające
     stanFirst = false;
-    if (ZM.lead && stanDirty() && Date.now() - ST.pushedAt > 60000) { ST.busy = true; try { if (!ST.key) await stanMeta(); await stanPush({ ...stanExtras(), take: true, force: true }); } catch { /* następnym razem */ } finally { ST.busy = false; } }
+    if (zmMode() && ZM.lead && stanDirty() && Date.now() - ST.pushedAt > 60000) { ST.busy = true; try { if (!ST.key) await stanMeta(); await stanPush({ ...stanExtras(), take: true, force: true }); } catch { /* następnym razem */ } finally { ST.busy = false; } }
     return;
   }
   ST.busy = true; const first = stanFirst; stanFirst = false;
