@@ -12,7 +12,7 @@ import { sigOn, hasCmdKey } from './cmdsig.js';
 import { flushQueue, actionKey, raiseAlarm, clearAlarm, logKey, logNeedsAck, logUnacked, ackLog, isNetOnly, netPosIv, setNetPosIv, NETPOS_OPTS, ping, BEAT_OPTS, beatMin, setBeatMin, sigCompat, setSigCompat, PERM, PERM_LABEL, PERM_DEFAULT, ALL_PERMS, can, isDeputy, grantDeputy, deputyOp, approveDraft, rejectDraft, nextSectorNo, nextClsNo } from './sar.js';
 import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TASK_KIND, DEBRIEF_COND, cutText, TEAM_TYPE, MAX_ID, POINT_KIND } from './sarproto.js';
 import { FOUND_STATE, FOUND_LETTER, SEC_MAX, T as FT, toText as frameText, SEC_CLS as SEC_KIND, SEC_CLS_TXT, secLabel } from './sarproto.js';
-import { PINGR, pingRadios } from './sar.js';
+import { PINGR, pingRadios, freezeState } from './sar.js';
 import { rules, setRules, RULES_DEF, setTxGate, setTxRelay, txRelayed, reloadState, bumpSeq, setAutoGate, setSeqSlot } from './sar.js';
 import { ZM, zmSetup, zmSync, zmReady, zmKnown, zmDirty, zmNote, zmLive, zmLiveOn, zmPoke, zmIsLocal } from './zmiany.js';
 import { questions as wywQuestions, answered as wywAnswered, PLACE_TYPES, placeType, placeTargets, PLACE_SHARE, warnings as wywWarnings, parseKiedy } from './wywiad.js';
@@ -2256,6 +2256,7 @@ let tabKeys = new Set(), tabT = 0;
 addEventListener('storage', (e) => {
   if (e.storageArea !== localStorage || !e.key || !e.key.startsWith('mesar.')) return;
   const k = e.key.slice(6);
+  if (k === 'action') { let id = 0; try { id = (JSON.parse(e.newValue || 'null') || {}).id || 0; } catch { /* nic */ } if (id !== ((A.action && A.action.id) || 0) && me.isCmd && !demo.on) freezeState(); }   // od razu: ta karta nie może już zapisać starej akcji
   if (zmIsLocal(k) || /^(stan|zm|acct|account|authToken|cmdSeed|pack|bdot|wms|water|wxGrid|net)/.test(k)) return;
   tabKeys.add(k); clearTimeout(tabT);
   tabT = setTimeout(() => { const t = tabKeys; tabKeys = new Set(); if (me.isCmd && !demo.on) zmApplied(t, { first: false, tab: true }); }, 400);
@@ -2264,6 +2265,7 @@ function zmApplied(touched, info) {
     const act = store.get('action', null), structural = (touched.has('action') && ((A.action && A.action.id) || 0) !== ((act && act.id) || 0)) || touched.has('channel');
     if (info.first || structural) {   // nowe urządzenie albo start / koniec akcji gdzie indziej: czysty start aplikacji
       if (!touched.size) { render(true); return; }
+      freezeState();   // do przeładowania nic stąd nie zapisujemy (stan z pamięci jest już nieaktualny)
       toast(info.first ? 'Wczytuję akcję z konta…' : act ? `Akcja wystartowała ${info.tab ? 'w innej karcie' : 'na innym urządzeniu'} — odświeżam` : `Akcja zakończona ${info.tab ? 'w innej karcie' : 'na innym urządzeniu'} — odświeżam`, 2500);
       (info.first && act ? zmTracks() : Promise.resolve()).finally(() => setTimeout(() => location.reload(), 600));
       return;

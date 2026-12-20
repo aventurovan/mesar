@@ -53,7 +53,11 @@ export const A = {
   myApproval: store.get('myApproval', null), // ratownik: {code, ts, action} — zatwierdzenie od dowódcy
 };
 const base = () => (A.action ? { lat: A.action.baseLat, lon: A.action.baseLon } : null);
-const save = () => { store.set('action', A.action); store.set('log', A.log.slice(-400)); store.set('sectors', [...A.sectors]); store.set('myStatus', A.myStatus); store.set('mySector', A.mySector); store.set('tasks', [...A.tasks]); store.set('clueMeta', A.clueMeta); store.set('teams', [...A.teams]); store.set('points', [...A.points]); store.set('approved', [...A.approved]); store.set('myApproval', A.myApproval); };
+/* 20.12.2026 (noc): gdy akcja wystartowała / skończyła się w innej karcie albo na innym urządzeniu, ta karta zaraz się przeładuje.
+   Do tego czasu nie wolno jej zapisywać stanu z pamięci — zapisywała starą akcję z powrotem i zakończona akcja „wracała”. */
+let frozen = false;
+export const freezeState = () => { frozen = true; };
+const save = () => { if (frozen) return; store.set('action', A.action); store.set('log', A.log.slice(-400)); store.set('sectors', [...A.sectors]); store.set('myStatus', A.myStatus); store.set('mySector', A.mySector); store.set('tasks', [...A.tasks]); store.set('clueMeta', A.clueMeta); store.set('teams', [...A.teams]); store.set('points', [...A.points]); store.set('approved', [...A.approved]); store.set('myApproval', A.myApproval); };
 const changed = () => { save(); sar.emit('change'); };
 
 /* ---------- transport ---------- */

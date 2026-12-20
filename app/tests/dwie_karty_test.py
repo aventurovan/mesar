@@ -31,6 +31,8 @@ with sync_playwright() as pw:
     k2.evaluate("(async () => { const s = await import('/js/sar.js'); s.A.sectors.set(1, { no: 1, pts: [{lat:49.82,lon:19.04},{lat:49.83,lon:19.04},{lat:49.83,lon:19.05}], planned: true }); s.persist ? s.persist() : (await import('/js/util.js')).store.set('sectors', [...s.A.sectors]); })()")
     wf(k1, "(async () => { const s = await import('/js/sar.js'); return s.A.sectors.size; })()", 1, co='sektor z karty 2 w karcie 1')
     # koniec akcji w karcie 2 → karta 1 też bez akcji i NIE przywraca jej
+    # karta 1 „żyje”: co 50 ms coś się w niej zmienia (jak przy ramkach z radia) — nie może przez to zapisać starej akcji z powrotem
+    k1.evaluate("(async () => { const s = await import('/js/sar.js'); window.__zyje = setInterval(() => { try { s.sar.emit('change'); s.renameAction && s.A.action && s.renameAction(s.A.action.name); } catch (e) {} }, 50); })()")
     k2.evaluate("(async () => { const s = await import('/js/sar.js'); await s.endAction().catch(() => {}); })()")
     wf(k2, ACT, None, co='koniec w karcie 2'); wf(k1, ACT, None, co='koniec widoczny w karcie 1')
     k1.wait_for_timeout(6000)
