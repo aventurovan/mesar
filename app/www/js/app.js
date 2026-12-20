@@ -552,7 +552,7 @@ function ensureMap(el) {
     if (tropMode && me.isCmd) { tropMode = false; tropSheet({ lat: e.latlng.lat, lon: e.latlng.lng }); }
     else if (pointMode && me.isCmd) { pointMode = false; const b = $('ptBtn'); if (b) b.classList.remove('on'); pointSheet(null, { lat: e.latlng.lat, lon: e.latlng.lng }); }
     else if (measPts && oneMap()) { measPts.push({ lat: e.latlng.lat, lon: e.latlng.lng }); updateMap(); renderMeas(); }
-    else if (celAdd && me.isCmd && dtab === 'cele') { const own = store.get('celeOwn', []); const o = { id: 'own' + Date.now().toString(36), name: 'Cel ' + (own.length + 1), lat: e.latlng.lat, lon: e.latlng.lng }; store.set('celeOwn', [...own, o].slice(-20)); celAdd = false; celAddUi(); pickCel({ type: 'own', ...o }); }
+    else if (celAdd && me.isCmd && dtab === 'cele') { const own = celeOwn(); const o = { id: 'own' + Date.now().toString(36), name: 'Cel ' + (own.length + 1), lat: e.latlng.lat, lon: e.latlng.lng }; store.set('celeOwn', [...own, o].slice(-20)); celAdd = false; celAddUi(); pickCel({ type: 'own', ...o }); }
     else if (me.isCmd && dtab === 'teren' && TR.pick) terPick(e.latlng);
     else if (me.isCmd && dtab === 'bsp' && BU.pick) bspPick(e.latlng);
     else if (me.isCmd && dtab === 'pogoda') wxMeteo(e.latlng.lat, e.latlng.lng, `${e.latlng.lat.toFixed(3)} N ${e.latlng.lng.toFixed(3)} E`);
@@ -1793,13 +1793,16 @@ const presetTxt = () => (S.self && S.self.sf ? `${(S.self.freqKhz / 1000).toFixe
 /* ---------- radio bazy przez serwer (20.12.2026) ----------
  * Companion i przekaźnik są wpięte po USB w serwer bazy. Aplikacja dowódcy otwarta z serwera bazy łączy się z companionem sama (most radiowy),
  * a w Łączności pokazuje tylko informacje o urządzeniach; zarządzanie nimi jest w panelu serwera (zakładka LoRa). */
-const BZ = { stan: null, at: 0, baza: false, key: '' };
-const bazaRadio = () => !!(me.isCmd && BZ.stan && (BZ.stan.companion.jest || (ble.device && ble.device.baza)));
+const BZ = { stan: null, at: 0, baza: false, key: '', zdalny: false, wiek: 0 };   // zdalny: podgląd przez internet (app.mesar.pl) — stan wysłany przez serwer bazy do chmury
+const bazaRadio = () => !!(me.isCmd && BZ.stan && !BZ.zdalny && (BZ.stan.companion.jest || (ble.device && ble.device.baza)));
 async function bzTick() {
   if (!me.isCmd || demo.on) return;
-  const j = await bazaStan();
-  BZ.at = Date.now(); BZ.stan = j; if (j) BZ.baza = true;
-  if (j && j.companion.jest && ble.state === 'off') { try { await connectBaza(); } catch (e) { console.warn('Radio bazy:', (e && e.message) || e); } }
+  let j = await bazaStan(), zdalny = false, wiek = 0;
+  if (!j && ACC.web && ACC.user) {   // poza serwerem bazy: ten sam stan z chmury (serwer bazy wysyła go co 20 s)
+    try { const r = await apiCall('/auth/radio'); if (r.ok && r.stan && r.stan.companion) { j = r.stan; zdalny = true; wiek = Math.max(0, r.now - r.at); } } catch { /* brak sieci */ }
+  }
+  BZ.at = Date.now(); BZ.stan = j; BZ.zdalny = zdalny; BZ.wiek = wiek; if (j) BZ.baza = true;
+  if (j && !zdalny && j.companion.jest && ble.state === 'off') { try { await connectBaza(); } catch (e) { console.warn('Radio bazy:', (e && e.message) || e); } }
   const key = j ? [j.companion.jest, j.rpt.jest, S.connected].join() : '';
   if (dtab === 'lacznosc' && BZ.baza) render(true);
   else if (dtab === 'ustawienia' && key !== BZ.key && !(document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))) render(true);
@@ -1807,7 +1810,7 @@ async function bzTick() {
 }
 setInterval(() => { if (BZ.baza || Date.now() - BZ.at > 60000) bzTick(); }, 10000);
 setTimeout(bzTick, 2500);
-const bazaNote = (co) => `<div class="t13 muted">${co} jest wpięty w serwer bazy — tutaj widać tylko informacje (zakładka Łączność). Nazwę, advert, discovery, restart, zegar i firmware ustawia się w panelu serwera, w zakładce <b>LoRa</b>.</div><a class="btn small" href="/admin/#LoRa" target="_blank" rel="noopener">Otwórz panel serwera — LoRa</a>`;
+const bazaNote = (co) => `<div class="t13 muted">${co} jest wpięty w serwer bazy — tutaj widać tylko informacje (zakładka Łączność). Nazwę, advert, discovery, restart, zegar i firmware ustawia się w panelu serwera, w zakładce <b>LoRa</b>.</div><a class="btn small" href="${BZ.zdalny ? 'https://baza.mesar.pl/admin/#LoRa' : '/admin/#LoRa'}" target="_blank" rel="noopener">Otwórz panel serwera — LoRa</a>`;
 function radioCfgCard() {
   if (!me.isCmd) return '';
   if (bazaRadio()) return `<div class="card" id="rcCard"><div class="sec">Ustawienia radia (companion)</div>${bazaNote('Companion')}</div>`;
@@ -1923,6 +1926,7 @@ function settingsBody() {
       <div class="t13 muted">${S.connected ? `Połączono: ${esc(ble.device?.name || '')}${S.self ? ' · ' + esc(S.self.name) : ''} · bateria ${batTxt(battPct())}` : demo.on ? 'Tryb demo (bez radia)' : 'Nie połączono'}</div>
       ${S.connected && S.self && S.self.pubKey ? pkBox() : ''}
       ${S.connected ? regionBox() : ''}
+      ${me.isCmd && BZ.stan && BZ.zdalny ? `<div class="t13">Radio bazy (serwer w wozie): companion <b class="${BZ.stan.companion.jest ? 'ok' : 'bad'}">${BZ.stan.companion.jest ? 'podłączony' : 'niepodłączony'}</b>, przekaźnik <b class="${BZ.stan.rpt.jest ? 'ok' : 'bad'}">${BZ.stan.rpt.jest ? 'podłączony' : 'niepodłączony'}</b>${BZ.wiek > 120e3 ? ` · <span class="warn">serwer bazy nie zgłasza się od ${shortAgo(BZ.wiek)}</span>` : ''}. Szczegóły w zakładce Łączność. Przez internet aplikacja nie nadaje tym radiem — do nadawania połącz własne radio albo pracuj z local.mesar.pl.</div>` : ''}
       ${bazaRadio() ? `<div class="t13">Radio bazy: companion wpięty w serwer — <b class="${S.connected ? 'ok' : 'warn'}">${S.connected ? 'połączone przez serwer' : 'łączę…'}</b>. Każde urządzenie dowódcy zalogowane na serwerze bazy używa tego samego radia, bez kabla i bez Bluetooth.</div>` : S.connected ? '<button class="btn small" id="discBtn">Rozłącz</button>' : `<div class="row">${me.isCmd && ble.serialAvailable() ? '<button class="btn acc grow" id="usbBtn">Połącz przez USB</button>' : ''}<button class="btn ${me.isCmd && ble.serialAvailable() ? '' : 'acc'} grow" id="connBtn">${ble.native ? 'Szukaj radia' : 'Bluetooth'}</button></div>`}
       ${scanList.map((d) => `<button class="item" data-dev="${esc(d.id)}"><b>${esc(d.name || d.id)}</b></button>`).join('')}
     </div>
@@ -2773,7 +2777,7 @@ function wyBind() {
   if (wyPick) setTimeout(wyPickShow, 300);
 }
 function wywPlacesSync() {
-  const own = store.get('celeOwn', []).filter((c) => !String(c.id).startsWith('wyw:'));
+  const own = celeOwn().filter((c) => !String(c.id).startsWith('wyw:'));
   const fromW = (wyw.miejsca || []).filter((p) => p.lat != null).map((p) => ({ id: 'wyw:' + p.id, name: `${placeType(p.typ)[1]}${p.opis ? ': ' + p.opis : ''}`.slice(0, 48), lat: p.lat, lon: p.lon, wyw: true }));
   store.set('celeOwn', [...own, ...fromW]);
 }
@@ -3975,6 +3979,7 @@ function pickCel(c) {
 }
 /* cel z panelu Cele ↔ punkt akcji wysłany zespołom („Cel do sprawdzenia”): id celu → numer punktu (13.12.2026) */
 const celPts = () => store.get('celePts', {});
+function celeOwn() { const v = store.get('celeOwn', []); return Array.isArray(v) ? v : []; }   // lista własnych celów; odporna na „{}” zapisane przez starszą synchronizację
 const celPtOf = (id) => { const n = celPts()[id]; return n != null && A.points.has(n) ? n : null; };
 const celLink = (id, no) => store.set('celePts', { ...celPts(), [id]: no });
 function celUnlinkPt(no) { const m = celPts(), k = Object.keys(m).filter((id) => m[id] !== no); if (k.length !== Object.keys(m).length) store.set('celePts', Object.fromEntries(k.map((id) => [id, m[id]]))); }
@@ -3998,7 +4003,7 @@ function drawCele() {
     const m = L.circleMarker([o.lat, o.lon], { radius: sel ? 9 : 6, color: sel ? acc : '#fff', weight: 2, fillColor: cat[4] || '#9aa0a6', fillOpacity: 1 }).addTo(layers);
     m.bindTooltip(esc(osmTitle(o)), { className: 'mlbox' }); m.on('click', () => pickCel({ type: 'osm', id: 'osm' + o.id, name: osmTitle(o), lat: o.lat, lon: o.lon, osm: o }));
   }
-  for (const c of store.get('celeOwn', [])) {
+  for (const c of celeOwn()) {
     const sel = celSel && celSel.id === c.id;
     const m = L.circleMarker([c.lat, c.lon], { radius: sel ? 10 : 7, color: '#fff', weight: 3, fillColor: '#c06bff', fillOpacity: 1 }).addTo(layers);
     m.bindTooltip(esc(c.name), { className: 'mlbox' }); m.on('click', () => pickCel({ type: 'own', ...c }));
@@ -5183,7 +5188,7 @@ async function splitGo() {
   const bar = await barriersFor(b);
   let rl = []; try { rl = TER.ridges(g, b); } catch (e) { dlog('grzbiety', { err: String(e && e.message || e) }); }   // grzbiety z modelu terenu (19.12.2026)
   splitPrev = TER.splitArea(g, areaPts, [...bar.lines, ...rl], splitOpt); splitPrev.src = g.src + ' · bariery: ' + bar.src + (rl.length ? ` · grzbiety: ${rl.length}` : ''); splitPrev.known = g.hasCover; splitPrev.ridges = rl; splitPrev.g = g;
-  const cele = [...store.get('celeOwn', []), ...((SP.plan && planCele()) || [])].filter((c) => c && c.lat != null);
+  const cele = [...celeOwn(), ...((SP.plan && planCele()) || [])].filter((c) => c && c.lat != null);
   for (const q of splitPrev) q.type = secType(q.points, { lkp: wyw.lkp, lines: bar.lines, cele, ha: q.est && q.est.ha });   // planowanie P2: powód sektora
   updateMap(); renderSide();
 }
@@ -5257,7 +5262,7 @@ function scrCele() {
     </div></div>`;
 }
 function celeSide(el) {
-  const st = celStart(), cele = planCele(), posts = planPosts(), osmL = celOsm(), own = store.get('celeOwn', []), c = celSel, hasSaria = !!(sariaCfg().actionId && SP.plan);
+  const st = celStart(), cele = planCele(), posts = planPosts(), osmL = celOsm(), own = celeOwn(), c = celSel, hasSaria = !!(sariaCfg().actionId && SP.plan);
   const teams = [...A.teams.values()], tname = () => (celTeam && A.teams.get(celTeam) ? A.teams.get(celTeam).name || 'Zespół ' + celTeam : '');
   const stTxt = (x) => String(x || 'nowe').replace('_', ' ');
   let detail = '';
@@ -5757,18 +5762,19 @@ function scrLacznosc() {
   }).join('');
   const kv = (k, v, cls = '') => `<div><span>${k}</span><b class="${cls}">${v}</b></div>`;
   if (BZ.stan && me.isCmd) {   // 20.12.2026: companion i przekaźnik wpięte w serwer bazy — u dowódcy same informacje, zarządzanie w panelu serwera (LoRa)
-    const c = BZ.stan.companion, p = BZ.stan.rpt, t = p.stat || {}, g = p.gps, lag = Math.max(0, Math.round((n - BZ.at) / 1000) + (BZ.stan.czas - (p.odczyt || BZ.stan.czas)));
+    const c = BZ.stan.companion, p = BZ.stan.rpt, t = p.stat || {}, g = p.gps, lag = Math.max(0, Math.round((n - BZ.at + BZ.wiek) / 1000) + (BZ.stan.czas - (p.odczyt || BZ.stan.czas)));
     const wiek = (w) => shortAgo((w + lag) * 1000) + ' temu';
     const hrows = (p.slyszy || []).slice().sort((a, b) => a.wiek - b.wiek).map((h) => `<tr><td><b>${esc(h.nazwa)}</b></td><td>${h.nr == null ? '—' : h.nr === 0 ? 'dowódca' : h.nr}</td><td class="${snrClass(h.snr)}" style="font-weight:700">${fmtDb(h.snr)} dB</td><td>${String(h.rssi).replace('-', '−')} dBm</td><td class="${h.wiek + lag > 600 ? 'bad' : h.wiek + lag > 180 ? 'warn' : 'ok'}">${wiek(h.wiek)}</td></tr>`).join('');
     const ns = (p.sasiedzi || '').split('\n').map((l) => l.trim().split(':')).filter((a) => a.length >= 3);
     return `${dHeader()}<div class="dgrid c3" style="grid-template-rows:auto minmax(0,1fr)">
     <div class="card"><div class="sec">Companion bazy · na serwerze</div>
-      <div class="rings" style="grid-template-columns:repeat(2,1fr)">${kv('Połączenie', !c.jest ? (c.wstrzymany ? 'wgrywanie firmware' : 'brak radia w serwerze') : S.connected ? 'przez serwer · ' + esc(radioName()) : 'łączę…', c.jest && S.connected ? 'ok' : c.jest ? 'warn' : 'bad')}${kv('Urządzeń dowódcy na radiu', String(c.klienci || 0))}
+      <div class="rings" style="grid-template-columns:repeat(2,1fr)">${BZ.zdalny ? kv('Połączenie', c.jest ? 'w serwerze bazy · podgląd przez internet' : 'brak radia w serwerze', c.jest ? 'ok' : 'bad') : kv('Połączenie', !c.jest ? (c.wstrzymany ? 'wgrywanie firmware' : 'brak radia w serwerze') : S.connected ? 'przez serwer · ' + esc(radioName()) : 'łączę…', c.jest && S.connected ? 'ok' : c.jest ? 'warn' : 'bad')}${kv('Urządzeń dowódcy na radiu', String(c.klienci || 0))}
         ${kv('Częstotliwość', mhz ? mhz.toLocaleString('pl-PL', { maximumFractionDigits: 3 }) + ' MHz' : c.freq ? esc(c.freq) + ' MHz' : '—')}${kv('SF · pasmo · CR', sf.sf ? `SF${sf.sf} · ${(sf.bwHz / 1000).toLocaleString('pl-PL')} kHz · 4/${sf.cr}` : c.sf ? `SF${esc(c.sf)} · ${esc(c.bw)} kHz` : '—')}
         ${kv('Moc nadawania', sf.txPower != null ? sf.txPower + ' dBm' : c.moc ? esc(c.moc) : '—')}${kv('Firmware', c.fw_mesar ? 'MeSAR ' + esc(c.fw_mesar) : c.wersja ? esc(c.wersja) : '—')}
         ${kv('Kanał akcji', cfg.name ? esc(cfg.name) + (S.channelOk ? '' : ' · nieustawiony w radiu') : 'brak', cfg.name && S.channelOk ? 'ok' : 'warn')}${sigOn() ? kv('Podpis dowództwa', hasCmdKey() ? 'jest — AKCJA i zatwierdzenia podpisane' : 'brak klucza — zaloguj się z internetem', hasCmdKey() ? 'ok' : 'bad') : ''}
         ${kv('Ostatnia ramka', S.lastRx ? shortAgo(n - S.lastRx) + ' temu' : '—')}${kv('Szum', C.noise != null ? String(C.noise).replace('-', '−') + ' dBm' : '—')}</div>
-      ${c.jest ? '' : `<div class="t13 warn">${esc(c.blad || 'Serwer nie widzi companiona na USB.')} Sprawdź w panelu serwera (LoRa).</div>`}</div>
+      ${c.jest ? '' : `<div class="t13 warn">${esc(c.blad || 'Serwer nie widzi companiona na USB.')} Sprawdź w panelu serwera (LoRa).</div>`}
+      ${BZ.zdalny ? `<div class="t12 ${BZ.wiek > 120e3 ? 'warn' : 'muted'}">Podgląd przez internet: stan z serwera bazy sprzed ${shortAgo(BZ.wiek + (n - BZ.at))}.${S.connected ? ' To urządzenie ma własne radio: ' + esc(radioName()) + '.' : ' To urządzenie nie nadaje radiem bazy — ramki idą internetem.'}</div>` : ''}</div>
     <div class="card"><div class="sec">Przekaźnik bazy · na serwerze</div>
       ${p.jest ? `<div class="rings" style="grid-template-columns:repeat(2,1fr)">${kv('Nazwa', esc(p.nazwa || '—'))}${kv('Firmware', p.fw_mesar ? 'MeSAR ' + esc(p.fw_mesar) : esc(p.wersja || '—'))}
         ${kv('Radio', p.freq ? `${esc(p.freq)} MHz · SF${esc(p.sf)}` : '—', p.sf && String(p.sf) !== '6' ? 'warn' : '')}${kv('Moc', esc(p.moc || '—'))}

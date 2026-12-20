@@ -112,6 +112,21 @@ def sync_raz():
     zapisz(STAN, st); os.chmod(STAN, 0o644)
 
 
+def radio_petla():
+    """Stan radiów LoRa (usługa mesar-radio) → chmura co 20 s, żeby dowódca na app.mesar.pl widział to samo co w wozie (20.12.2026)"""
+    while True:
+        try:
+            tok = open(TOKEN_FILE).read().strip()
+            with urllib.request.urlopen('http://127.0.0.1:9103/radio/stan', timeout=4) as r:
+                stan = json.load(r)
+            req = urllib.request.Request(api_base() + '/auth/radio', data=json.dumps({'stan': stan}).encode(), method='POST',
+                                         headers={'x-baza-token': tok, 'Content-Type': 'application/json', 'User-Agent': 'mesar-baza'})
+            urllib.request.urlopen(req, timeout=8).close()
+        except Exception:
+            pass
+        time.sleep(20)
+
+
 def sync_petla():
     while True:
         sync_raz()
@@ -402,6 +417,7 @@ class H(BaseHTTPRequestHandler):
 if __name__ == '__main__':
     os.makedirs(DIR, exist_ok=True)
     threading.Thread(target=sync_petla, daemon=True).start()
+    threading.Thread(target=radio_petla, daemon=True).start()
     if rekordy:
         threading.Thread(target=rekordy.lustro_petla, args=(REKORDY, api_base, TOKEN_FILE, lambda: konta()['users']), daemon=True).start()
     ThreadingHTTPServer(('127.0.0.1', 9101), H).serve_forever()

@@ -311,3 +311,7 @@ Companion (RAK 11300, USB) i przekaźnik (RAK 11300 + GPS RAK12501) są wpięte 
 - Wgrywanie firmware companiona: `mesarctl radio-wgraj companion` najpierw prosi most o oddanie portu na 2,5 min.
 - Testy: `app/tests/most_radiowy_test.py` (most + mesarctl na udawanych radiach), `app/tests/radio_bazy_e2e.py` (aplikacja w przeglądarce przez most).
 - Ograniczenie: dwa urządzenia dowódcy wysyłające polecenia do radia w tej samej chwili — odpowiedź może trafić do tego, które wysłało później (aplikacja ponawia). Do sprawdzenia na prawdziwym sprzęcie.
+- **Podgląd radiów bazy na app.mesar.pl (20.12.2026)**: `mesar-auth` na serwerze bazy co 20 s wysyła stan z `/radio/stan` do chmury (`POST api.mesar.pl/auth/radio`, nagłówek `x-baza-token`; tabela `ubaza`), aplikacja dowódcy poza serwerem bazy czyta go (`GET /auth/radio`) i pokazuje te same karty w Łączności z dopiskiem „podgląd przez internet”. Przez internet aplikacja **nie nadaje** radiem bazy — do nadawania potrzebne jest własne radio albo praca z local.mesar.pl.
+- Radia LoRa są też na liście „Urządzenia USB” w panelu (port, rola, nazwa, numer).
+- Pierwsze wdrożenie nowej usługi systemowej wymaga dwóch wdrożeń z rzędu: pierwsze wykonuje jeszcze stara wersja `mesarctl`, która nie kopiuje nowego katalogu ani nie uruchamia nowej usługi.
+- Poprawka synchronizacji: `celeOwn` (lista własnych celów) była błędnie traktowana jak obiekt pól i zamieniana w `{}` → „store.get(…).filter is not a function” przy „Zakończ akcję”. Usunięta z `OBJS` w `zmiany.js`, odczyt przez `celeOwn()` odporny na stary zapis.

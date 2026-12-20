@@ -19,8 +19,9 @@ import { stanDev, stanLabel } from './stan.js';
 /* klucze tylko tego urządzenia: widok, liczniki ramek, role w akcji, kopie pokazów */
 const LOCAL = /^(dtab|screen|deskView|panelHid|legendOn|mapVis|ringsOn|poaTab|bspTab|trackMin|orient|gl3d|rescVec.*|coordFmt|device|gpsMode|notifOn|keepOn|myStatus|mySector|myName|myTeam|myId|myApproval|seq|cmdLastT|stPrev|exBak|exAarMap|pdemoBak|demo.*|leftAct|goingTo|czuwak.*|printOpt|measArea|split.*|sweepSpacing|covR|covT|wx.*|setCat|terHaz|terEye|steep.*|netOn|netUrl|rescuerId|fixedId|scr.*|pulpity|preset|quick|phAuto|wed_.*|planTheoOn|mapMode|mapyKey|openaipKey|userLayers|meteo|conditions|water:.*|inbox|guestLast|cmdSeed|acctRoster|groupChannel|bsp.*|osm.*|droneRelay|planEffLast|bdotSt.*)$/;
 const MAPS = new Set(['sectors', 'teams', 'tasks', 'points', 'approved', 'txq']);
-const OBJS = new Set(['wywiad', 'clueMeta', 'rules', 'roster', 'celePts', 'celeOwn', 'secTypes', 'wedMix', 'wtCfg', 'unitBase', 'droneNames']);
+const OBJS = new Set(['wywiad', 'clueMeta', 'rules', 'roster', 'celePts', 'secTypes', 'wedMix', 'wtCfg', 'unitBase', 'droneNames']);
 const SEP = '\u0001';
+// celeOwn to lista (nie obiekt pól) — 20.12.2026: była tu przez pomyłkę i synchronizacja zamieniała ją w „{}” („store.get(…).filter is not a function” przy końcu akcji)
 const isMap = (k) => MAPS.has(k) || k.startsWith('wt:');          // czas pracy: jeden rekord na zespół
 const isList = (k) => k.startsWith('chat:');                        // komunikator: jeden rekord na wiadomość
 const msgId = (e) => String(e.id || `${e.ts}:${e.f}`);

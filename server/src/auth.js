@@ -90,6 +90,7 @@ export class Accounts {
     this.sql.exec('CREATE INDEX IF NOT EXISTS urec_seq ON urec (uid, seq)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS udev (uid INTEGER NOT NULL, dev TEXT NOT NULL, label TEXT NOT NULL, radio INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (uid, dev))');
     /* 20.12.2026: archiwum zakończonych akcji na koncie — jedna zaszyfrowana paczka na akcję */
+    this.sql.exec('CREATE TABLE IF NOT EXISTS ubaza (k TEXT PRIMARY KEY, t INTEGER NOT NULL, body TEXT NOT NULL)');   // 20.12.2026: stan radiów LoRa serwera bazy (podgląd na app.mesar.pl)
     this.sql.exec('CREATE TABLE IF NOT EXISTS uarch (uid INTEGER NOT NULL, k TEXT NOT NULL, t INTEGER NOT NULL, ended INTEGER NOT NULL, del INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (uid, k))');
     this.sql.exec('CREATE TABLE IF NOT EXISTS ulead (uid INTEGER PRIMARY KEY, dev TEXT NOT NULL, label TEXT NOT NULL, at INTEGER NOT NULL, epoch INTEGER NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS tries (k TEXT PRIMARY KEY, win INTEGER NOT NULL, n INTEGER NOT NULL)');
@@ -387,6 +388,24 @@ export class Accounts {
     /* 20.12.2026 — archiwum akcji na koncie (zakładka „Akcje” na każdym urządzeniu konta). Paczkę (stan akcji ze śladami, bez wywiadu) pakuje
        i szyfruje przeglądarka kluczem konta. GET /arch → { key, items: [{ k, t, ended, del, size }] } · GET /arch/item?k= → { k, t, body }
        POST /arch { k, t, ended, body } albo { k, t, del: true } — nowszy czas wygrywa; zakończona akcja nie jest zastępowana niezakończoną. */
+    /* 20.12.2026 — stan radiów LoRa serwera bazy (companion, przekaźnik, kogo słyszy przekaźnik, GPS wozu). Serwer bazy wysyła go co 20 s
+       (POST, nagłówek x-baza-token), dowódca na app.mesar.pl czyta (GET) — te same informacje co na local.mesar.pl. Bez danych osobowych poza nazwami radiów. */
+    if (p === '/radio') {
+      if (req.method === 'POST') {
+        const need = this.env.BAZA_SYNC_TOKEN || '', got = req.headers.get('x-baza-token') || '';
+        if (!need || need.length < 32 || !eq(got, need)) return json({ error: 'forbidden' }, 403);
+        const t = JSON.stringify(body.stan || null);
+        if (!body.stan || typeof body.stan !== 'object' || t.length > 30000) return json({ error: 'bad_request' }, 400);
+        this.sql.exec('INSERT INTO ubaza (k, t, body) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET t = excluded.t, body = excluded.body', 'radio', Date.now(), t);
+        return json({ ok: true });
+      }
+      const s = await this.session(req);
+      if (!s) return json({ error: 'unauthorized' }, 401);
+      if (s.u.role === 'ratownik' || s.u.kind === 'device') return json({ error: 'forbidden' }, 403);
+      const r = [...this.sql.exec('SELECT t, body FROM ubaza WHERE k = ?', 'radio')][0];
+      let stan = null; try { stan = r ? JSON.parse(r.body) : null; } catch { /* nic */ }
+      return json({ ok: true, now: Date.now(), at: r ? r.t : 0, stan });
+    }
     if (p === '/arch' || p === '/arch/item') {
       const s = await this.session(req);
       if (!s) return json({ error: 'unauthorized' }, 401);
