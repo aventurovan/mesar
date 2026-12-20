@@ -55,7 +55,7 @@
     }).catch(() => {});
     // 20.12.2026 (noc): nową wersję przyjętą w jednej karcie przeładowują też pozostałe karty — inaczej zostawały ze starym kodem
     // i nadpisywały dane nowszej karty (wspólny localStorage).
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) location.reload(); }); }
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) setTimeout(() => location.reload(), 2500); }); }   // zwykle wcześniej przeładuje nas sam service worker (sw.js, activate)
 </script>
 </body>
 </html>
