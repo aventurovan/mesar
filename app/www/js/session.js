@@ -23,7 +23,7 @@ export function waitFrame(pred, ms = 3000) {
 }
 let chain = Promise.resolve();
 export function ask(bytes, codes, ms, extra) {
-  const run = async () => { const w = waitFrame((b) => codes.includes(b[0]) && (!extra || extra(b)), ms); try { await send(bytes); } catch (e) { w.cancel(); throw e; } return w; };
+  const run = async () => { const w = waitFrame((b) => codes.includes(b[0]) && (!extra || extra(b)), ble.device && ble.device.zdalna ? ms * 2 + 2000 : ms); /* radio bazy przez internet: odpowiedź idzie przez chmurę — dłuższy czas */ try { await send(bytes); } catch (e) { w.cancel(); throw e; } return w; };
   const p = chain.then(run, run);
   chain = p.catch(() => {});
   return p;

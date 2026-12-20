@@ -331,3 +331,4 @@ Dowódca z tabletem poza siecią wozu (app.mesar.pl, internet komórkowy) nadaje
 - Dostęp: tylko sesja dowódcy; serwer bazy tylko z tokenem synchronizacji. Ramki są w chmurze najwyżej 20 s, tylko w pamięci.
 - Wymaga internetu na serwerze bazy (router wozu). Bez niego z app.mesar.pl nie da się nadawać radiem bazy.
 - Test: `app/tests/radio_internet_test.py` (potrzebuje lokalnego `wrangler dev :8788`).
+- Radio bazy przez internet, poprawka (20.12.2026 wieczór): pierwsza wersja odpytywała co ok. 1 s i odpowiedź radia wracała po 1–2,5 s — odczyt kanałów (limit 2,5 s) nie mieścił się w czasie i aplikacja pokazywała „kanał nieustawiony w radiu”. Teraz chmura trzyma zapytania (`/radio/most` do 0,9 s, `/radio/rx?czekaj=2500`) i oddaje je w chwili przyjścia ramki; limity czasu poleceń na tej drodze są dłuższe (`session.js` `ask`: 2× + 2 s); aplikacja co 10 s ponawia ustawienie kanału, gdy się nie udało.

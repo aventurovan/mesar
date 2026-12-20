@@ -126,7 +126,7 @@ def radio_petla():
         aktywni = []
         try:
             tok = open(TOKEN_FILE).read().strip()
-            body = {'rx': rx}
+            body = {'rx': rx, 'czekaj': 0 if rx else 900}   # chmura trzyma zapytanie do 0,9 s, aż aplikacja coś nada (bez gęstego odpytywania)
             if jest is not None:
                 body['jest'] = jest
             if time.time() - stan_at > 20:
@@ -140,7 +140,7 @@ def radio_petla():
             rx = []
             aktywni = j.get('aktywni') or []
             if aktywni or j.get('tx'):
-                l = post(RADIO_URL + '/wewn/zdalny', {'tx': j.get('tx') or [], 'klienci': aktywni, 'czekaj': 0 if j.get('tx') else 0.9}, timeout=6)
+                l = post(RADIO_URL + '/wewn/zdalny', {'tx': j.get('tx') or [], 'klienci': aktywni, 'czekaj': 0 if j.get('tx') else 0.25}, timeout=6)
                 rx = l.get('rx') or []; jest = bool(l.get('jest'))
         except Exception:
             rx = []

@@ -1,5 +1,6 @@
 /* MeSAR — interfejs: ratownik (telefon) i dowódca (tablet). Motyw A (noc) / B (dzień), przełączany wg słońca. */
 import { ble, connect, connectSerial, connectBaza, bazaStan, setBazaApi, disconnect, startScan, stopScan } from './ble.js';
+import { ensureChannel } from './session.js';
 import { session, S, sendChannel, battPct, channelCfg, setChannelCfg, pushSarVars, setSarVar, getRegion, setRegion } from './session.js';
 import {
   sar, A, me, pos, setMyPos, setTransport, hasTransport, onText, startAction, joinOffered, endAction, report, setStatus,
@@ -1806,6 +1807,8 @@ async function bzTick() {
   BZ.at = Date.now(); BZ.stan = j; BZ.zdalny = zdalny; BZ.wiek = wiek; if (j) BZ.baza = true;
   if (j && zdalny && j.companion.jest && wiek < 60e3 && ble.state === 'off' && !BZ.reczne && !ble.native) { try { await connectBaza(true); } catch (e) { console.warn('Radio bazy przez internet:', (e && e.message) || e); } }
   if (j && !zdalny && j.companion.jest && ble.state === 'off') { try { await connectBaza(); } catch (e) { console.warn('Radio bazy:', (e && e.message) || e); } }
+  // kanał akcji nieustawiony po połączeniu przez serwer (np. odpowiedź radia przyszła za późno) — próbujemy ponownie
+  if (S.connected && !S.channelOk && ble.device && ble.device.baza && channelCfg().secret && !BZ.kanal) { BZ.kanal = true; ensureChannel().catch((e) => console.warn('Kanał akcji:', (e && e.message) || e)).finally(() => { BZ.kanal = false; }); }
   // pozycja wozu (dowódcy) z GPS przekaźnika w wozie — gdy to urządzenie nie ma własnej pozycji (laptop / tablet w sztabie)
   const g = j && j.rpt && j.rpt.gps;
   if (g && g.fix && !G.src && wiek < 120e3) setMyPos({ lat: g.lat, lon: g.lon, alt: g.wys || 0, acc: 10, src: 'woz', bat: battPct() ?? phoneBatt, pbat: phoneBatt, batRadio: battPct() != null });

@@ -394,7 +394,8 @@ export class Accounts {
        Serwer bazy odpytuje POST /radio/most (x-baza-token) { stan?, rx: [{ c, f }] } → { tx: [{ c, f }], aktywni: [c] }  (c = urządzenie dowódcy, f = ramka base64)
        Aplikacja: POST /radio/tx { c, f: [..] } · GET /radio/rx?c= → { f: [..], jest, szybka }. Kolejki tylko w pamięci (ramki sprzed chwili nie mają wartości). */
     if (p === '/radio/most' || p === '/radio/tx' || p === '/radio/rx') {
-      const Q = this.rq || (this.rq = { tx: [], rx: new Map(), seen: new Map(), most: 0, most0: 0, jest: false });
+      const Q = this.rq || (this.rq = { tx: [], rx: new Map(), seen: new Map(), most: 0, most0: 0, jest: false, txW: null, rxW: new Map() });
+      const hold = (ms, set) => new Promise((res) => { const t = setTimeout(res, ms); set(() => { clearTimeout(t); res(); }); });   // czekanie na ramkę zamiast gęstego odpytywania
       const now = Date.now(), okC = (c) => typeof c === 'string' && /^[A-Za-z0-9_-]{4,40}$/.test(c);
       for (const [c, t] of Q.seen) if (now - t > 15000) { Q.seen.delete(c); Q.rx.delete(c); }
       if (p === '/radio/most') {
@@ -408,8 +409,9 @@ export class Accounts {
         if (typeof body.jest === 'boolean') Q.jest = body.jest;
         for (const r of (Array.isArray(body.rx) ? body.rx : []).slice(0, 200)) {
           if (!r || typeof r.f !== 'string' || r.f.length > 800) continue;
-          for (const c of (okC(r.c) ? [r.c] : [...Q.seen.keys()])) { if (!Q.seen.has(c)) continue; const q = Q.rx.get(c) || []; q.push(r.f); if (q.length > 300) q.shift(); Q.rx.set(c, q); }
+          for (const c of (okC(r.c) ? [r.c] : [...Q.seen.keys()])) { if (!Q.seen.has(c)) continue; const q = Q.rx.get(c) || []; q.push(r.f); if (q.length > 300) q.shift(); Q.rx.set(c, q); const w = Q.rxW.get(c); if (w) { Q.rxW.delete(c); w(); } }
         }
+        if (!Q.tx.length && Q.seen.size && body.czekaj) { await hold(Math.min(1500, +body.czekaj || 0), (f) => { Q.txW = f; }); Q.txW = null; Q.most = Date.now(); }   // serwer bazy czeka tu na ramkę do nadania
         const tx = Q.tx.filter((x) => now - x.t < 20000).map((x) => ({ c: x.c, f: x.f })); Q.tx = [];
         return json({ ok: true, tx, aktywni: [...Q.seen.keys()] });
       }
@@ -425,10 +427,14 @@ export class Accounts {
         if (!zywa || !Q.jest) return json({ error: 'no_radio', message: zywa ? 'Companion nie jest podłączony do serwera bazy' : 'Serwer bazy nie ma połączenia z internetem' }, 503);
         for (const f of (Array.isArray(body.f) ? body.f : []).slice(0, 20)) if (typeof f === 'string' && f.length <= 800) Q.tx.push({ c, f, t: now });
         if (Q.tx.length > 200) Q.tx.splice(0, Q.tx.length - 200);
+        if (Q.txW) Q.txW();
         return json({ ok: true });
       }
+      const czekaj = Math.min(3000, +url.searchParams.get('czekaj') || 0);
+      if (czekaj && zywa && Q.jest && !(Q.rx.get(c) || []).length) { await hold(czekaj, (f) => { Q.rxW.set(c, f); }); Q.rxW.delete(c); Q.seen.set(c, Date.now()); }   // aplikacja czeka tu na ramkę z radia
       const f = Q.rx.get(c) || []; Q.rx.set(c, []);
-      return json({ ok: true, f, jest: zywa && Q.jest, szybka: zywa && Q.most - Q.most0 < 2500 });
+      const n2 = Date.now(), z2 = n2 - Q.most < 8000;
+      return json({ ok: true, f, jest: z2 && Q.jest, szybka: z2 && Q.most - Q.most0 < 2500 });
     }
     if (p === '/radio') {
       if (req.method === 'POST') {

@@ -36,7 +36,7 @@ open(T + '/tok', 'w').write(TOKEN); A.TOKEN_FILE = T + '/tok'; A.api_base = lamb
 assert call('/auth/radio/most', {'rx': []}).get('http') == 403 and call('/auth/radio/rx?c=tablet1').get('http') == 401 and call('/auth/radio/tx', {'c': 'tablet1', 'f': []}).get('http') == 401
 r = call('/auth/radio/tx', {'c': 'tablet1', 'f': ['AA==']}, TK); assert r.get('http') == 503, r        # serwer bazy jeszcze się nie zgłosił
 threading.Thread(target=A.radio_petla, daemon=True).start()
-rx = lambda c: call('/auth/radio/rx?c=' + c, tok=TK)
+rx = lambda c, w=0: call('/auth/radio/rx?c=' + c + (f'&czekaj={w}' if w else ''), tok=TK)
 def czekaj(f, s=15, co=''):
     t = time.time()
     while time.time() - t < s:
@@ -46,10 +46,10 @@ def czekaj(f, s=15, co=''):
     raise AssertionError('nie doczekałem: ' + co)
 t = czekaj(lambda: (lambda r: r.get('jest') and r.get('szybka'))(rx('tablet1')), co='serwer bazy pompuje szybko'); print('gotowość po', round(t, 1), 's')
 got = {'tablet1': [], 'tablet2': []}
-def zbierz(c): got[c] += [base64.b64decode(f) for f in rx(c).get('f', [])]; return got[c]
+def zbierz(c, w=0): got[c] += [base64.b64decode(f) for f in rx(c, w).get('f', [])]; return got[c]
 zbierz('tablet2')
 t0 = time.time(); assert call('/auth/radio/tx', {'c': 'tablet1', 'f': [base64.b64encode(bytes([22, 3])).decode()]}, TK).get('ok')
-czekaj(lambda: any(f[0] == 13 for f in zbierz('tablet1')), co='odpowiedź radia przez internet'); print('polecenie → odpowiedź:', round(time.time() - t0, 2), 's')
+czekaj(lambda: any(f[0] == 13 for f in zbierz('tablet1', 2500)), co='odpowiedź radia przez internet'); print('polecenie → odpowiedź:', round(time.time() - t0, 2), 's')
 time.sleep(1.2); assert not any(f[0] == 13 for f in zbierz('tablet2')), 'odpowiedź tylko do pytającego'
 t0 = time.time(); wyslij(bytes([17, 0, 0]) + b'wiadomosc z eteru')
 czekaj(lambda: all(any(f[0] == 17 for f in zbierz(c)) for c in got), co='wiadomość z eteru do obu'); print('ramka z eteru → oba urządzenia:', round(time.time() - t0, 2), 's')

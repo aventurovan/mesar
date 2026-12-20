@@ -260,7 +260,7 @@ export async function bazaStan() {
 }
 function closeBaza() { if (bazaEs) { try { bazaEs.close(); } catch { /* nic */ } bazaEs = null; } bazaPoll++; }
 /* Radio bazy przez internet (app.mesar.pl, tablet poza siecią wozu): te same ramki przez chmurę — serwer bazy pompuje je między api.mesar.pl a companionem.
-   Odpytywanie: co 0,8 s przez 30 s po ostatniej ramce, potem co 2 s (mniej zapytań, gdy nic się nie dzieje). */
+   Odbiór: zapytanie, które serwer trzyma do 2,5 s, aż przyjdzie ramka z radia (ramka dociera od razu, a zapytań jest mało). */
 let bazaApi = null, bazaPoll = 0, bazaAct = 0;
 export function setBazaApi(fn) { bazaApi = fn; }
 async function openBazaZdalna(dev) {
@@ -278,11 +278,11 @@ async function openBazaZdalna(dev) {
   (async () => {
     let fail = 0;
     while (my === bazaPoll) {
-      const r = await bazaApi('/auth/radio/rx?c=' + bazaId).catch(() => ({ ok: false }));
+      const r = await bazaApi('/auth/radio/rx?c=' + bazaId + '&czekaj=2500').catch(() => ({ ok: false }));   // serwer trzyma zapytanie, aż przyjdzie ramka z radia
       if (my !== bazaPoll) return;
       if (r.ok && r.jest) { fail = 0; for (const f of r.f || []) { bazaAct = Date.now(); try { ble.emit('frame', unb64(f)); } catch { /* zła ramka */ } } }
       else if (++fail >= 6) { if (ble.device === dev && ble.state === 'on') onDrop(); return; }
-      await sleep(Date.now() - bazaAct < 30000 ? 800 : 2000);
+      await sleep(r.ok && r.jest ? 60 : 1500);
     }
   })();
 }
