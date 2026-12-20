@@ -35,6 +35,7 @@
 #define SAR_SF9_CR   5
 #define SAR_SF9_SILENCE_MS (10UL * 60UL * 1000UL)
 #define SAR_RPT_FILE     "/mesar_rpt"
+#define SAR_HEARD_N      16              // 0.5.2: ile radiów słyszanych bezpośrednio pamiętamy
 #define SAR_AUTO_TTL_MS  (2UL * 3600UL * 1000UL)
 
 class SarRpt {
@@ -125,7 +126,6 @@ public:
 
 private:
   // 0.5.2: radia kanału akcji słyszane bezpośrednio (pakiet bez przekaźników po drodze) — tylko w pamięci, znika po restarcie
-  #define SAR_HEARD_N 16
   struct Heard { char name[20]; uint8_t no; int8_t snr4; int16_t rssi; unsigned long at; uint16_t cnt; };
   Heard _hd[SAR_HEARD_N] = {};
   void note(const mesh::Packet* p) {
