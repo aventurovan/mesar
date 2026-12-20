@@ -707,6 +707,37 @@ def fw_pobierz(rola):
 RADIA_LOG = f'{DATA}/radia-wgrywanie.jsonl'
 
 
+def rp2_dysk():
+    """Dysk bootloadera RP2040 (etykieta RPI-RP2 albo urządzenie USB „RPI RP2”) → ścieżka partycji albo ''"""
+    for p in ['/dev/disk/by-label/RPI-RP2'] + sorted(glob.glob('/dev/disk/by-id/usb-RPI_RP2*-part1')):
+        if os.path.exists(p):
+            return p
+    return ''
+
+
+def rp2040_bootsel(dev, sposob=1):
+    """Przełącza RP2040 w tryb dysku RPI-RP2 po USB. Rdzeń Arduino robi to, gdy port ma 1200 bodów ORAZ linia DTR opada.
+    Samo ustawienie 1200 bodów nie wystarcza (pierwsza wersja, 20.12.2026: zamknięcie portu bez HUPCL nie opuszczało DTR).
+    sposob 1: 1200 bodów, DTR w górę i w dół poleceniem; sposob 2: to samo, ale DTR opada przez zamknięcie portu (HUPCL)."""
+    import termios, fcntl, struct
+    fd = os.open(dev, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+    try:
+        a = termios.tcgetattr(fd)
+        a[0] = 0; a[1] = 0; a[2] = termios.CS8 | termios.CREAD | termios.CLOCAL | termios.HUPCL; a[3] = 0; a[4] = termios.B1200; a[5] = termios.B1200
+        termios.tcsetattr(fd, termios.TCSANOW, a)
+        dtr = struct.pack('I', termios.TIOCM_DTR | termios.TIOCM_RTS)
+        fcntl.ioctl(fd, termios.TIOCMBIS, dtr)                # DTR w górę (port „otwarty” na 1200 bodów)
+        time.sleep(0.25)
+        if sposob == 1:
+            fcntl.ioctl(fd, termios.TIOCMBIC, dtr)            # DTR w dół → rdzeń RP2040 skacze do bootloadera
+            time.sleep(0.4)
+    finally:
+        try:
+            os.close(fd)                                      # z HUPCL zamknięcie też opuszcza DTR
+        except OSError:
+            pass                                              # radio mogło już zniknąć z USB — to dobry znak
+
+
 def fw_dziennik(n=60):
     """Dziennik wgrywania firmware (ostatnie n wpisów, najstarsze na górze)"""
     try:
@@ -779,25 +810,37 @@ def radio_wgraj(rola, sn=''):
     except Exception as e:
         blad('pobranie', 'nie udało się pobrać firmware z GitHub (internet?): ' + str(e)[:120])
     krok('pobranie', f'{os.path.basename(plik)} · {os.path.getsize(plik) // 1024} kB', True)
-    etykieta = '/dev/disk/by-label/RPI-RP2'
     t0 = time.time()
-    if os.path.exists(etykieta):
+    if rp2_dysk():
         krok('tryb wgrywania', 'dysk RPI-RP2 był już widoczny (radio w trybie wgrywania)', True)
     else:
-        try:
-            fd = ser_otworz(r['dev'], 1200); time.sleep(0.3); os.close(fd)   # „dotknięcie 1200 bodów” — rdzeń Arduino RP2040 przechodzi do bootloadera
-        except Exception as e:
-            blad('port radia', 'nie mogę otworzyć portu radia: ' + str(e)[:100])
-        krok('tryb wgrywania', 'wysłane polecenie przełączenia po USB (port na 1200 bodów) — czekam na dysk RPI-RP2')
-        for _ in range(40):
-            if os.path.exists(etykieta):
+        jest = False
+        for sposob, opis in ((1, '1200 bodów + opuszczenie DTR poleceniem'), (2, '1200 bodów + zamknięcie portu'), (1, 'ponownie: 1200 bodów + opuszczenie DTR')):
+            teraz = [u for u in radio_usb() if u['sn'] == S]
+            if not teraz and not rp2_dysk():
+                time.sleep(2); teraz = [u for u in radio_usb() if u['sn'] == S]
+            if teraz:
+                try:
+                    rp2040_bootsel(teraz[0]['dev'], sposob)
+                except Exception as e:
+                    krok('tryb wgrywania', f'{opis}: błąd portu {str(e)[:80]}')
+                    continue
+                krok('tryb wgrywania', f'wysłane polecenie przełączenia po USB ({opis}) — czekam na dysk RPI-RP2')
+            for _ in range(16):
+                if rp2_dysk():
+                    jest = True
+                    break
+                time.sleep(0.5)
+            if jest:
                 break
-            time.sleep(0.5)
-        else:
-            blad('tryb wgrywania', 'dysk RPI-RP2 nie pojawił się w 20 s — to firmware nie reaguje na polecenie z USB. Kliknij dwa razy RESET na płytce i wgraj ponownie.', 5)
+        if not jest:
+            rc, o, _ = run(['lsusb', '-d', '2e8a:0003'], timeout=10)
+            if rc == 0 and o.strip():
+                blad('tryb wgrywania', 'radio przeszło w tryb wgrywania (USB 2e8a:0003), ale system nie pokazał jego dysku — odłącz i podłącz radio, potem wgraj ponownie.', 5)
+            blad('tryb wgrywania', 'dysk RPI-RP2 nie pojawił się po trzech próbach — to firmware nie reaguje na polecenie z USB. Kliknij dwa razy RESET na płytce i wgraj ponownie.', 5)
         krok('tryb wgrywania', f'dysk RPI-RP2 pojawił się po {time.time() - t0:.1f} s', True)
     mnt = tempfile.mkdtemp(prefix='mesar-rp2-')
-    rc, o, e = run(['mount', '-t', 'vfat', '-o', 'rw,flush', etykieta, mnt], timeout=30)
+    rc, o, e = run(['mount', '-t', 'vfat', '-o', 'rw,flush', rp2_dysk(), mnt], timeout=30)
     if rc:
         blad('kopiowanie', 'nie mogę zamontować dysku RPI-RP2: ' + (e or o)[-200:])
     info = ''
@@ -820,11 +863,11 @@ def radio_wgraj(rola, sn=''):
     for _ in range(40):                                       # radio wraca jako port szeregowy
         time.sleep(0.5)
         po = [u for u in radio_usb() if u['sn'] == S] if S else radio_usb()
-        if po and not os.path.exists(etykieta):
+        if po and not rp2_dysk():
             wrocilo = True
             break
     if not wrocilo:
-        blad('restart radia', 'radio nie wróciło na USB w 20 s po wgraniu' + (' — dysk RPI-RP2 nadal widoczny, plik nie został przyjęty' if os.path.exists(etykieta) else ''), 5)
+        blad('restart radia', 'radio nie wróciło na USB w 20 s po wgraniu' + (' — dysk RPI-RP2 nadal widoczny, plik nie został przyjęty' if rp2_dysk() else ''), 5)
     krok('restart radia', f'radio wróciło na USB po {time.time() - t1:.1f} s', True)
     time.sleep(4)
     d = radia()

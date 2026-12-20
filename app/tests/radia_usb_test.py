@@ -45,11 +45,12 @@ import tempfile, json
 T = tempfile.mkdtemp(); M.RADIA_LOG = T + '/log.jsonl'; M.RADIA = T + '/radia.json'; M.log = lambda *a: None; M.zgoda = lambda *a: None; M.radia_zablokuj = lambda **k: True
 M.radio_usb = lambda: [{'dev': d1, 'id': 'a', 'vid': '2e8a', 'pid': '', 'sn': 'E66AAAA1', 'model': '', 'uklad': 'RP2040'}]
 uf2 = T + '/MeSAR-Repeater-RAK11310-0.5.0.uf2'; open(uf2, 'wb').write(b'UF2\n' + b'\0' * (512 * 400 - 4)); M.fw_pobierz = lambda rola: uf2
-M.ser_otworz_org = M.ser_otworz; M.ser_otworz = lambda dev, baud=115200: M.ser_otworz_org(dev, 115200)   # pty nie zna 1200 bodów jako polecenia
+wolane = []; M.rp2040_bootsel = lambda dev, sposob=1: wolane.append(sposob)   # pty nie ma linii DTR — sprawdzamy tylko kolejność prób
 M.time_sleep = time.sleep; kody = []
 try: M.radio_wgraj('rpt', 'AAAA1')
 except SystemExit as e: kody.append(e.code)
 W = M.fw_dziennik(); kroki = [(w['krok'], w['ok']) for w in W]
+assert wolane == [1, 2, 1], wolane
 assert kody == [5] and kroki[0] == ('start', None) and ('pobranie', True) in kroki and ('tryb wgrywania', False) in kroki and kroki[-1] == ('koniec', False) and 'bez zmian' in W[-1]['tekst'] and len({w['proba'] for w in W}) == 1, (kody, kroki)
 assert 'RPT-WOZ' in W[0]['tekst'] and '200 kB' in next(w['tekst'] for w in W if w['krok'] == 'pobranie'), W
 print(M.fw_dziennik_txt(W)); print('DZIENNIK WGRYWANIA OK')
