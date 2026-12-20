@@ -22,7 +22,9 @@ self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then(async 
   const stare = k.filter((x) => x !== VERSION && !x.startsWith('mesar-g-') && !/^mesar-(osm|teren)/.test(x) && x.startsWith('mesar-'));
   await Promise.all(k.filter((x) => x !== VERSION && !x.startsWith('mesar-g-')).map((x) => caches.delete(x)));
   await self.clients.claim();
-  if (stare.length) { const cs = await self.clients.matchAll({ type: 'window' }); await Promise.all(cs.map((c) => c.navigate(c.url).catch(() => {}))); }
+  /* BEZ czekania na przeładowanie kart: dopóki trwa „activate”, przeglądarka wstrzymuje wszystkie zapytania stron — czekanie tutaj
+     na ich przeładowanie zawieszało aplikację na kilka minut (wersja d487eb2, poprawione w następnej). */
+  if (stare.length) self.clients.matchAll({ type: 'window' }).then((cs) => { for (const c of cs) c.navigate(c.url).catch(() => {}); }).catch(() => {});
 })); });
 /* 15.12.2026: pliki tej wersji od razu z pamięci (start bez czekania na słabe LTE); wersja zmienia się tylko przez nowy
    service worker, więc pliki z różnych wydań nigdy się nie mieszają. Inne pliki — sieć, a bez sieci kopia z pamięci. */
