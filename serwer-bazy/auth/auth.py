@@ -26,6 +26,7 @@ SESJE = f'{DIR}/sesje.json'
 STAN = f'{DIR}/stan.json'
 EKRANY = '/etc/mesar/ekrany.json'
 TOKEN_FILE = '/etc/mesar/sync-token'
+RADIO_URL = os.environ.get('MESAR_RADIO_URL', 'http://127.0.0.1:9103')   # usługa mesar-radio (most radiowy)
 WWW = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'www')
 DNI = 30
 ITER = 100000
@@ -113,18 +114,39 @@ def sync_raz():
 
 
 def radio_petla():
-    """Stan radiów LoRa (usługa mesar-radio) → chmura co 20 s, żeby dowódca na app.mesar.pl widział to samo co w wozie (20.12.2026)"""
+    """Radio bazy przez internet (20.12.2026): stan radiów LoRa do chmury co 20 s + pompa ramek między chmurą a usługą mesar-radio,
+    żeby dowódca na app.mesar.pl (tablet poza siecią wozu) nadawał i odbierał companionem wpiętym w serwer.
+    Chmura: POST /auth/radio/most {stan?, rx} → {tx, aktywni}; lokalnie: POST 127.0.0.1:9103/wewn/zdalny {tx, klienci, czekaj} → {rx, jest}."""
+    def post(url, body, headers=None, timeout=8):
+        req = urllib.request.Request(url, data=json.dumps(body).encode(), method='POST', headers={'Content-Type': 'application/json', 'User-Agent': 'mesar-baza', **(headers or {})})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.load(r)
+    stan_at = 0; rx = []; jest = None
     while True:
+        aktywni = []
         try:
             tok = open(TOKEN_FILE).read().strip()
-            with urllib.request.urlopen('http://127.0.0.1:9103/radio/stan', timeout=4) as r:
-                stan = json.load(r)
-            req = urllib.request.Request(api_base() + '/auth/radio', data=json.dumps({'stan': stan}).encode(), method='POST',
-                                         headers={'x-baza-token': tok, 'Content-Type': 'application/json', 'User-Agent': 'mesar-baza'})
-            urllib.request.urlopen(req, timeout=8).close()
+            body = {'rx': rx}
+            if jest is not None:
+                body['jest'] = jest
+            if time.time() - stan_at > 20:
+                try:
+                    with urllib.request.urlopen(RADIO_URL + '/radio/stan', timeout=4) as r:
+                        body['stan'] = json.load(r)
+                except Exception:
+                    body['jest'] = False
+                stan_at = time.time()
+            j = post(api_base() + '/auth/radio/most', body, {'x-baza-token': tok})
+            rx = []
+            aktywni = j.get('aktywni') or []
+            if aktywni or j.get('tx'):
+                l = post(RADIO_URL + '/wewn/zdalny', {'tx': j.get('tx') or [], 'klienci': aktywni, 'czekaj': 0 if j.get('tx') else 0.9}, timeout=6)
+                rx = l.get('rx') or []; jest = bool(l.get('jest'))
         except Exception:
-            pass
-        time.sleep(20)
+            rx = []
+            time.sleep(4)
+        if not aktywni:
+            time.sleep(5)                 # nikt nie korzysta z radia przez internet — tylko stan co 20 s
 
 
 def sync_petla():

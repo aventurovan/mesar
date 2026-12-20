@@ -319,3 +319,15 @@ Companion (RAK 11300, USB) i przekaźnik (RAK 11300 + GPS RAK12501) są wpięte 
 - **Ping radiów LoRa bez akcji** (Łączność → „Ping radiów LoRa”): ramka PING do wszystkich; odpowiada samo radio (firmware 0.8.0+), bez akcji i bez potwierdzania. Wynik pod przyciskiem: numer, SNR w obie strony, skoki, bateria (`sar.js`: `pingRadios`, `PINGR`).
 - **Companion SAR 0.15.2**: podpisana AKCJA z czasem późniejszym niż zegar radia jest przyjmowana i ustawia zegar radia (wcześniej radio z opóźnionym zegarem odrzucało każdą AKCJĘ z mylącym wpisem „bez podpisu”); odrzucona ramka nie jest sprawdzana ponownie przez 5 min (liczenie podpisu blokowało przyciski); ramka bez podpisu obok ważnej podpisanej (tryb zgodności) nie tworzy wpisu.
 - **Companion SAR 0.15.3**: 20 s po włączeniu radio samo wysyła zgłoszenie (PONG z numerem `0xFFFF`) — dowódca widzi w Łączności „Zgłosiły się po włączeniu” (numer, godzina, SNR, bateria) bez akcji; przekaźnik wozu łapie je też na listę „słyszy bezpośrednio”. Sprawdzenie w drugą stronę: przycisk „Ping radiów LoRa”.
+
+## Radio bazy przez internet — nadawanie z app.mesar.pl (20.12.2026)
+
+Dowódca z tabletem poza siecią wozu (app.mesar.pl, internet komórkowy) nadaje i odbiera companionem wpiętym w serwer bazy.
+
+- Droga ramki: aplikacja → `POST api.mesar.pl/auth/radio/tx { c, f }` → kolejka w pamięci chmury → serwer bazy (`mesar-auth`, wątek `radio_petla`) odbiera ją w `POST /auth/radio/most` (nagłówek `x-baza-token`) → `POST 127.0.0.1:9103/wewn/zdalny` (mesar-radio) → companion. Z powrotem tak samo: `/wewn/zdalny` → `/auth/radio/most { rx }` → aplikacja `GET /auth/radio/rx?c=`.
+- `mesar-auth` łączy się z chmurą sam (wychodzące HTTPS) — nie trzeba otwierać portów ani tunelu. Gdy nikt nie korzysta z radia przez internet: jedno zapytanie na 5 s (stan co 20 s). Gdy korzysta: ok. 1 zapytanie na sekundę.
+- Aplikacja odpytuje co 0,8 s przez 30 s po ostatniej ramce, potem co 2 s. Zmierzone w teście (lokalna chmura, udawany companion): polecenie → odpowiedź ok. 1 s, ramka z eteru → aplikacja ok. 0,3 s.
+- Aplikacja na app.mesar.pl łączy się sama, gdy serwer bazy zgłasza companiona (`ble.js`: `connectBaza(true)`, urządzenie `{ baza: true, zdalna: true }`). „Rozłącz” w Ustawieniach wyłącza to do „Połącz ponownie” (np. żeby połączyć własne radio przez Bluetooth). Aplikacja natywna (telefon) nie łączy się sama.
+- Dostęp: tylko sesja dowódcy; serwer bazy tylko z tokenem synchronizacji. Ramki są w chmurze najwyżej 20 s, tylko w pamięci.
+- Wymaga internetu na serwerze bazy (router wozu). Bez niego z app.mesar.pl nie da się nadawać radiem bazy.
+- Test: `app/tests/radio_internet_test.py` (potrzebuje lokalnego `wrangler dev :8788`).

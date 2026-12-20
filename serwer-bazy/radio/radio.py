@@ -414,6 +414,38 @@ class H(BaseHTTPRequestHandler):
             ST['pauza'] = time.time() + min(300, max(0, float(b.get('s', 120))))
             zamknij('port oddany na czas wgrywania firmware' if b.get('s', 120) else '')
             return self.send(200, {'ok': True})
+        if u.path == '/wewn/zdalny':       # urządzenia dowódcy przez internet (app.mesar.pl): pompuje mesar-auth — tx do radia, rx z radia; {tx: [{c, f}], klienci: [c]} → {rx: [{c, f}], jest}
+            teraz = time.time()
+            with L:
+                for c in (b.get('klienci') or [])[:30]:
+                    if isinstance(c, str) and re.fullmatch(r'[A-Za-z0-9_-]{4,40}', c):
+                        k = KLIENCI.get('z:' + c)
+                        if not k:
+                            k = KLIENCI['z:' + c] = {'q': queue.Queue(maxsize=600), 't': teraz, 'zdalny': True}
+                        k['t'] = teraz
+            wyslane = 0
+            for x in (b.get('tx') or [])[:40]:
+                try:
+                    p = base64.b64decode(x.get('f', ''))
+                    if 0 < len(p) <= 512 and isinstance(x.get('c'), str):
+                        nadaj(p, 'z:' + x['c']); wyslane += 1
+                except (OSError, ValueError):
+                    pass
+            koniec = time.time() + (0.35 if wyslane else float(b.get('czekaj', 0)))   # po nadaniu chwila na odpowiedź radia; bez nadawania — czekamy na ramki z eteru
+            rx = []
+            while True:
+                with L:
+                    zd = [(c, k) for c, k in KLIENCI.items() if k.get('zdalny')]
+                for c, k in zd:
+                    while True:
+                        try:
+                            rx.append({'c': c[2:], 'f': k['q'].get_nowait()})
+                        except queue.Empty:
+                            break
+                if rx or time.time() >= koniec:
+                    break
+                time.sleep(0.05)
+            return self.send(200, {'rx': rx, 'jest': ST['fd'] is not None})
         if u.path == '/wewn/odswiez':      # po zmianie w przekaźniku — odczytaj go od razu
             threading.Thread(target=rpt_raz, daemon=True).start()
             return self.send(200, {'ok': True})

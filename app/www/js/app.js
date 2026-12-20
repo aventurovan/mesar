@@ -1,5 +1,5 @@
 /* MeSAR — interfejs: ratownik (telefon) i dowódca (tablet). Motyw A (noc) / B (dzień), przełączany wg słońca. */
-import { ble, connect, connectSerial, connectBaza, bazaStan, disconnect, startScan, stopScan } from './ble.js';
+import { ble, connect, connectSerial, connectBaza, bazaStan, setBazaApi, disconnect, startScan, stopScan } from './ble.js';
 import { session, S, sendChannel, battPct, channelCfg, setChannelCfg, pushSarVars, setSarVar, getRegion, setRegion } from './session.js';
 import {
   sar, A, me, pos, setMyPos, setTransport, hasTransport, onText, startAction, joinOffered, endAction, report, setStatus,
@@ -1794,7 +1794,8 @@ const presetTxt = () => (S.self && S.self.sf ? `${(S.self.freqKhz / 1000).toFixe
 /* ---------- radio bazy przez serwer (20.12.2026) ----------
  * Companion i przekaźnik są wpięte po USB w serwer bazy. Aplikacja dowódcy otwarta z serwera bazy łączy się z companionem sama (most radiowy),
  * a w Łączności pokazuje tylko informacje o urządzeniach; zarządzanie nimi jest w panelu serwera (zakładka LoRa). */
-const BZ = { stan: null, at: 0, baza: false, key: '', zdalny: false, wiek: 0 };   // zdalny: podgląd przez internet (app.mesar.pl) — stan wysłany przez serwer bazy do chmury
+const BZ = { stan: null, at: 0, baza: false, key: '', zdalny: false, wiek: 0, reczne: false };   // reczne: dowódca sam rozłączył radio bazy przez internet (np. łączy własne) — nie łączymy ponownie sami
+setBazaApi((path, opts) => apiCall(path, opts));   // zdalny: podgląd przez internet (app.mesar.pl) — stan wysłany przez serwer bazy do chmury
 const bazaRadio = () => !!(me.isCmd && BZ.stan && !BZ.zdalny && (BZ.stan.companion.jest || (ble.device && ble.device.baza)));
 async function bzTick() {
   if (!me.isCmd || demo.on) return;
@@ -1803,6 +1804,7 @@ async function bzTick() {
     try { const r = await apiCall('/auth/radio'); if (r.ok && r.stan && r.stan.companion) { j = r.stan; zdalny = true; wiek = Math.max(0, r.now - r.at); } } catch { /* brak sieci */ }
   }
   BZ.at = Date.now(); BZ.stan = j; BZ.zdalny = zdalny; BZ.wiek = wiek; if (j) BZ.baza = true;
+  if (j && zdalny && j.companion.jest && wiek < 60e3 && ble.state === 'off' && !BZ.reczne && !ble.native) { try { await connectBaza(true); } catch (e) { console.warn('Radio bazy przez internet:', (e && e.message) || e); } }
   if (j && !zdalny && j.companion.jest && ble.state === 'off') { try { await connectBaza(); } catch (e) { console.warn('Radio bazy:', (e && e.message) || e); } }
   // pozycja wozu (dowódcy) z GPS przekaźnika w wozie — gdy to urządzenie nie ma własnej pozycji (laptop / tablet w sztabie)
   const g = j && j.rpt && j.rpt.gps;
@@ -1930,7 +1932,7 @@ function settingsBody() {
       <div class="t13 muted">${S.connected ? `Połączono: ${esc(ble.device?.name || '')}${S.self ? ' · ' + esc(S.self.name) : ''} · bateria ${batTxt(battPct())}` : demo.on ? 'Tryb demo (bez radia)' : 'Nie połączono'}</div>
       ${S.connected && S.self && S.self.pubKey ? pkBox() : ''}
       ${S.connected ? regionBox() : ''}
-      ${me.isCmd && BZ.stan && BZ.zdalny ? `<div class="t13">Radio bazy (serwer w wozie): companion <b class="${BZ.stan.companion.jest ? 'ok' : 'bad'}">${BZ.stan.companion.jest ? 'podłączony' : 'niepodłączony'}</b>, przekaźnik <b class="${BZ.stan.rpt.jest ? 'ok' : 'bad'}">${BZ.stan.rpt.jest ? 'podłączony' : 'niepodłączony'}</b>${BZ.wiek > 120e3 ? ` · <span class="warn">serwer bazy nie zgłasza się od ${shortAgo(BZ.wiek)}</span>` : ''}. Szczegóły w zakładce Łączność. Przez internet aplikacja nie nadaje tym radiem — do nadawania połącz własne radio albo pracuj z local.mesar.pl.</div>` : ''}
+      ${me.isCmd && BZ.stan && BZ.zdalny ? `<div class="t13">Radio bazy (serwer w wozie): companion <b class="${BZ.stan.companion.jest ? 'ok' : 'bad'}">${BZ.stan.companion.jest ? 'podłączony' : 'niepodłączony'}</b>, przekaźnik <b class="${BZ.stan.rpt.jest ? 'ok' : 'bad'}">${BZ.stan.rpt.jest ? 'podłączony' : 'niepodłączony'}</b>${BZ.wiek > 120e3 ? ` · <span class="warn">serwer bazy nie zgłasza się od ${shortAgo(BZ.wiek)}</span>` : ''}. Szczegóły w zakładce Łączność. ${ble.device && ble.device.zdalna && S.connected ? 'To urządzenie nadaje i odbiera radiem bazy przez internet.' : BZ.reczne ? 'Radio bazy przez internet rozłączone ręcznie — <button class="btn small" id="bzZdalne">Połącz ponownie</button>' : 'Aplikacja połączy się z radiem bazy przez internet sama.'}</div>` : ''}
       ${bazaRadio() ? `<div class="t13">Radio bazy: companion wpięty w serwer — <b class="${S.connected ? 'ok' : 'warn'}">${S.connected ? 'połączone przez serwer' : 'łączę…'}</b>. Każde urządzenie dowódcy zalogowane na serwerze bazy używa tego samego radia, bez kabla i bez Bluetooth.</div>` : S.connected ? '<button class="btn small" id="discBtn">Rozłącz</button>' : `<div class="row">${me.isCmd && ble.serialAvailable() ? '<button class="btn acc grow" id="usbBtn">Połącz przez USB</button>' : ''}<button class="btn ${me.isCmd && ble.serialAvailable() ? '' : 'acc'} grow" id="connBtn">${ble.native ? 'Szukaj radia' : 'Bluetooth'}</button></div>`}
       ${scanList.map((d) => `<button class="item" data-dev="${esc(d.id)}"><b>${esc(d.name || d.id)}</b></button>`).join('')}
     </div>
@@ -5726,7 +5728,7 @@ function radioMore() {
   const air = (s) => (s >= 3600 ? Math.floor(s / 3600) + ' h ' : '') + Math.floor((s % 3600) / 60) + ' min ' + (s % 60) + ' s';
   const usb = ble.device && ble.device.id === 'usb';
   return [
-    kv('Rodzaj połączenia', ble.device && ble.device.baza ? 'przez serwer bazy' : usb ? 'USB (kabel)' : 'Bluetooth'),
+    kv('Rodzaj połączenia', ble.device && ble.device.zdalna ? 'radio bazy przez internet' : ble.device && ble.device.baza ? 'przez serwer bazy' : usb ? 'USB (kabel)' : 'Bluetooth'),
     kv('Urządzenie', d.model ? esc(d.model) : '—'),
     kv('Firmware', d.version ? esc(d.version) + (d.build ? ' · ' + esc(d.build) : '') : '—'),
     kv('Nazwa w sieci', sf.name ? esc(sf.name) : '—'),
@@ -5781,13 +5783,13 @@ function scrLacznosc() {
     const ns = (p.sasiedzi || '').split('\n').map((l) => l.trim().split(':')).filter((a) => a.length >= 3);
     return `${dHeader()}<div class="dgrid c3" style="grid-template-rows:auto minmax(0,1fr)">
     <div class="card"><div class="sec">Companion bazy · na serwerze</div>
-      <div class="rings" style="grid-template-columns:repeat(2,1fr)">${BZ.zdalny ? kv('Połączenie', c.jest ? 'w serwerze bazy · podgląd przez internet' : 'brak radia w serwerze', c.jest ? 'ok' : 'bad') : kv('Połączenie', !c.jest ? (c.wstrzymany ? 'wgrywanie firmware' : 'brak radia w serwerze') : S.connected ? 'przez serwer · ' + esc(radioName()) : 'łączę…', c.jest && S.connected ? 'ok' : c.jest ? 'warn' : 'bad')}${kv('Urządzeń dowódcy na radiu', String(c.klienci || 0))}
+      <div class="rings" style="grid-template-columns:repeat(2,1fr)">${BZ.zdalny ? kv('Połączenie', !c.jest ? 'brak radia w serwerze' : ble.device && ble.device.zdalna && S.connected ? 'przez internet · ' + esc(radioName()) : S.connected ? 'własne radio · ' + esc(radioName()) : 'łączę przez internet…', c.jest && S.connected ? 'ok' : c.jest ? 'warn' : 'bad') : kv('Połączenie', !c.jest ? (c.wstrzymany ? 'wgrywanie firmware' : 'brak radia w serwerze') : S.connected ? 'przez serwer · ' + esc(radioName()) : 'łączę…', c.jest && S.connected ? 'ok' : c.jest ? 'warn' : 'bad')}${kv('Urządzeń dowódcy na radiu', String(c.klienci || 0))}
         ${kv('Częstotliwość', mhz ? mhz.toLocaleString('pl-PL', { maximumFractionDigits: 3 }) + ' MHz' : c.freq ? esc(c.freq) + ' MHz' : '—')}${kv('SF · pasmo · CR', sf.sf ? `SF${sf.sf} · ${(sf.bwHz / 1000).toLocaleString('pl-PL')} kHz · 4/${sf.cr}` : c.sf ? `SF${esc(c.sf)} · ${esc(c.bw)} kHz` : '—')}
         ${kv('Moc nadawania', sf.txPower != null ? sf.txPower + ' dBm' : c.moc ? esc(c.moc) : '—')}${kv('Firmware', c.fw_mesar ? 'MeSAR ' + esc(c.fw_mesar) : c.wersja ? esc(c.wersja) : '—')}
         ${kv('Kanał akcji', cfg.name ? esc(cfg.name) + (S.channelOk ? '' : ' · nieustawiony w radiu') : 'brak', cfg.name && S.channelOk ? 'ok' : 'warn')}${sigOn() ? kv('Podpis dowództwa', hasCmdKey() ? 'jest — AKCJA i zatwierdzenia podpisane' : 'brak klucza — zaloguj się z internetem', hasCmdKey() ? 'ok' : 'bad') : ''}
         ${kv('Ostatnia ramka', S.lastRx ? shortAgo(n - S.lastRx) + ' temu' : '—')}${kv('Szum', C.noise != null ? String(C.noise).replace('-', '−') + ' dBm' : '—')}</div>
       ${c.jest ? '' : `<div class="t13 warn">${esc(c.blad || 'Serwer nie widzi companiona na USB.')} Sprawdź w panelu serwera (LoRa).</div>`}
-      ${BZ.zdalny ? `<div class="t12 ${BZ.wiek > 120e3 ? 'warn' : 'muted'}">Podgląd przez internet: stan z serwera bazy sprzed ${shortAgo(BZ.wiek + (n - BZ.at))}.${S.connected ? ' To urządzenie ma własne radio: ' + esc(radioName()) + '.' : ' To urządzenie nie nadaje radiem bazy — ramki idą internetem.'}</div>` : ''}</div>
+      ${BZ.zdalny ? `<div class="t12 ${BZ.wiek > 120e3 ? 'warn' : 'muted'}">Podgląd przez internet: stan z serwera bazy sprzed ${shortAgo(BZ.wiek + (n - BZ.at))}.${ble.device && ble.device.zdalna && S.connected ? ' To urządzenie nadaje i odbiera radiem bazy przez internet (opóźnienie ok. 1–2 s).' : S.connected ? ' To urządzenie ma własne radio.' : ''}</div>` : ''}</div>
     <div class="card"><div class="sec">Przekaźnik bazy · na serwerze</div>
       ${p.jest ? `<div class="rings" style="grid-template-columns:repeat(2,1fr)">${kv('Nazwa', esc(p.nazwa || '—'))}${kv('Firmware', p.fw_mesar ? 'MeSAR ' + esc(p.fw_mesar) : esc(p.wersja || '—'))}
         ${kv('Radio', p.freq ? `${esc(p.freq)} MHz · SF${esc(p.sf)}` : '—', p.sf && String(p.sf) !== '6' ? 'warn' : '')}${kv('Moc', esc(p.moc || '—'))}
@@ -7296,7 +7298,8 @@ function bind() {
   if ($('rptCliSend')) { const go = () => act(async () => { const c = String(rcDraft.rptcli || '').trim(); if (cliBlocked(c)) throw new Error('Presetu radia i klucza przekaźnika aplikacja nie zmienia'); await rptCmd(c); delete rcDraft.rptcli; render(true); }); $('rptCliSend').onclick = go; $('rptCli').onkeydown = (e) => { if (e.key === 'Enter') go(); }; }
   if ($('rptReboot')) $('rptReboot').onclick = async () => { if (!await askConfirm('Zrestartować przekaźnik bazy? Przez około minutę nie będzie przekazywał ramek.')) return; act(async () => { await rebootRpt(); toast('Przekaźnik się restartuje — zaloguj się ponownie za minutę'); render(true); }); };
   bindPulpit();
-  if ($('discBtn')) $('discBtn').onclick = () => act(() => disconnect());
+  if ($('bzZdalne')) $('bzZdalne').onclick = () => { BZ.reczne = false; bzTick(); };
+  if ($('discBtn')) $('discBtn').onclick = () => act(() => { if (ble.device && ble.device.zdalna) BZ.reczne = true; return disconnect(); });
   if ($('showBtn')) $('showBtn').onclick = () => act(startShowUI);
   if ($('fullDemoBtn')) $('fullDemoBtn').onclick = () => act(() => (demo.full ? stopFullDemo() : startFullDemo()));
   if ($('planDemoBtn')) $('planDemoBtn').onclick = () => act(startPlanDemoUI);

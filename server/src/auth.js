@@ -390,6 +390,46 @@ export class Accounts {
        POST /arch { k, t, ended, body } albo { k, t, del: true } — nowszy czas wygrywa; zakończona akcja nie jest zastępowana niezakończoną. */
     /* 20.12.2026 — stan radiów LoRa serwera bazy (companion, przekaźnik, kogo słyszy przekaźnik, GPS wozu). Serwer bazy wysyła go co 20 s
        (POST, nagłówek x-baza-token), dowódca na app.mesar.pl czyta (GET) — te same informacje co na local.mesar.pl. Bez danych osobowych poza nazwami radiów. */
+    /* 20.12.2026 — radio bazy przez internet: dowódca na app.mesar.pl (np. z tabletem poza siecią wozu) nadaje i odbiera companionem wpiętym w serwer bazy.
+       Serwer bazy odpytuje POST /radio/most (x-baza-token) { stan?, rx: [{ c, f }] } → { tx: [{ c, f }], aktywni: [c] }  (c = urządzenie dowódcy, f = ramka base64)
+       Aplikacja: POST /radio/tx { c, f: [..] } · GET /radio/rx?c= → { f: [..], jest, szybka }. Kolejki tylko w pamięci (ramki sprzed chwili nie mają wartości). */
+    if (p === '/radio/most' || p === '/radio/tx' || p === '/radio/rx') {
+      const Q = this.rq || (this.rq = { tx: [], rx: new Map(), seen: new Map(), most: 0, most0: 0, jest: false });
+      const now = Date.now(), okC = (c) => typeof c === 'string' && /^[A-Za-z0-9_-]{4,40}$/.test(c);
+      for (const [c, t] of Q.seen) if (now - t > 15000) { Q.seen.delete(c); Q.rx.delete(c); }
+      if (p === '/radio/most') {
+        const need = this.env.BAZA_SYNC_TOKEN || '', got = req.headers.get('x-baza-token') || '';
+        if (req.method !== 'POST' || !need || need.length < 32 || !eq(got, need)) return json({ error: 'forbidden' }, 403);
+        Q.most0 = Q.most; Q.most = now;
+        if (body.stan && typeof body.stan === 'object') {
+          const t = JSON.stringify(body.stan);
+          if (t.length <= 30000) { this.sql.exec('INSERT INTO ubaza (k, t, body) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET t = excluded.t, body = excluded.body', 'radio', now, t); Q.jest = !!(body.stan.companion && body.stan.companion.jest); }
+        }
+        if (typeof body.jest === 'boolean') Q.jest = body.jest;
+        for (const r of (Array.isArray(body.rx) ? body.rx : []).slice(0, 200)) {
+          if (!r || typeof r.f !== 'string' || r.f.length > 800) continue;
+          for (const c of (okC(r.c) ? [r.c] : [...Q.seen.keys()])) { if (!Q.seen.has(c)) continue; const q = Q.rx.get(c) || []; q.push(r.f); if (q.length > 300) q.shift(); Q.rx.set(c, q); }
+        }
+        const tx = Q.tx.filter((x) => now - x.t < 20000).map((x) => ({ c: x.c, f: x.f })); Q.tx = [];
+        return json({ ok: true, tx, aktywni: [...Q.seen.keys()] });
+      }
+      const s = await this.session(req);
+      if (!s) return json({ error: 'unauthorized' }, 401);
+      if (s.u.role === 'ratownik' || s.u.kind === 'device') return json({ error: 'forbidden' }, 403);
+      const c = req.method === 'POST' ? body.c : url.searchParams.get('c');
+      if (!okC(c)) return json({ error: 'bad_request' }, 400);
+      Q.seen.set(c, now);
+      const zywa = now - Q.most < 8000;
+      if (p === '/radio/tx') {
+        if (req.method !== 'POST') return json({ error: 'bad_request' }, 400);
+        if (!zywa || !Q.jest) return json({ error: 'no_radio', message: zywa ? 'Companion nie jest podłączony do serwera bazy' : 'Serwer bazy nie ma połączenia z internetem' }, 503);
+        for (const f of (Array.isArray(body.f) ? body.f : []).slice(0, 20)) if (typeof f === 'string' && f.length <= 800) Q.tx.push({ c, f, t: now });
+        if (Q.tx.length > 200) Q.tx.splice(0, Q.tx.length - 200);
+        return json({ ok: true });
+      }
+      const f = Q.rx.get(c) || []; Q.rx.set(c, []);
+      return json({ ok: true, f, jest: zywa && Q.jest, szybka: zywa && Q.most - Q.most0 < 2500 });
+    }
     if (p === '/radio') {
       if (req.method === 'POST') {
         const need = this.env.BAZA_SYNC_TOKEN || '', got = req.headers.get('x-baza-token') || '';
