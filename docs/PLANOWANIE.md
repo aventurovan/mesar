@@ -300,3 +300,6 @@ Makieta: https://claude.ai/artifact/FmxFrCE8HTpijdowTggYrv — Paweł zaakceptow
 
 ## Ręczna poprawka proponowanych sektorów (20.12.2026)
 W podglądzie propozycji (zakładka Sektory, przed „Utwórz”) `splitHandles()` w `app.js` dodaje uchwyty: duże kółka na narożnikach zewnętrznego brzegu (przeciąganie myszką) i małe na środkach boków zewnętrznych (podział boku na pół — przeciągnięcie albo kliknięcie). Narożnik wspólny dla kilku sektorów przesuwa się we wszystkich; sektor, którego bok tylko tędy przechodzi, dostaje w tym miejscu narożnik. Po puszczeniu działa przyciąganie (jeśli włączone) i przeliczenie czasu pracy (`TER.sweepTime`). Limit `SEC_MAX` (10) narożników na sektor. „Przelicz” liczy podział od nowa i kasuje ręczne poprawki. Test: `app/tests/sektory_granice_test.py`.
+
+## Rysowanie sektora: gumka i przeciąganie narożników (20.12.2026)
+Przy „Nowy sektor” (`drawPts`) od ostatniego klikniętego punktu do kursora idzie przerywana linia z odległością, a od trzeciego punktu także odległość do pierwszego (`rubberDraw`, `rubberBind` w `app.js`; nasłuch ruchu myszy na kontenerze mapy, działa na obu silnikach mapy). Koniec linii pokazuje miejsce po przyciągnięciu. Narożniki rysowanego sektora są znacznikami do przeciągania; po puszczeniu działa przyciąganie. Klik w pierwszy narożnik zamyka sektor. Test: `app/tests/sektor_rysowanie_test.py`.

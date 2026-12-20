@@ -545,6 +545,7 @@ function ensureMap(el) {
   if (!keepView && lastView) { fittedAll = lastView.fa; fittedSector = lastView.fs; }
   setSimpleMaps(!me.isCmd); applyMapLayers();
   layers = L.layerGroup().addTo(map);
+  rubber = null; if (me.isCmd) rubberBind(map);
   terLayer = L.layerGroup().addTo(map); terDraw();
   planLayer = L.layerGroup().addTo(map); drawPlanTheo();
   map.on('zoomend', () => { if (me.isCmd && oneMap()) updateMap(); });
@@ -1440,6 +1441,29 @@ function snapLL(ll) {
 function refreshTools() { const mt = $('mtools'); if (mt) { const h = mapToolsInner(); if (h !== mt.dataset.h) { mt.dataset.h = h; mt.innerHTML = h; bindTools(); } } }
 /* w czasie ruchu kamery (obrót, nachylenie, przesuwanie, zoom) nowej mapy nie przebudowujemy znaczników — raz po zakończeniu ruchu */
 let umWait = false;
+/* 20.12.2026 — „gumka” przy rysowaniu sektora: od ostatniego klikniętego punktu do kursora idzie przerywana linia z odległością;
+ * koniec linii pokazuje, gdzie punkt wyląduje po przyciągnięciu. Tylko mysz (na ekranie dotykowym nie ma kursora). */
+let rubber = null, rubberLL = null, rubberHold = false, rubberAt = 0;
+function rubberOff() { if (rubber) { try { rubber.line.remove(); rubber.tip.remove(); } catch { /* mapa już usunięta */ } rubber = null; } }
+function rubberDraw() {
+  if (!map || !drawPts || !drawPts.length || drawPts.length >= SEC_MAX || !rubberLL || rubberHold) return rubberOff();
+  const a = drawPts[drawPts.length - 1], b = snapOn() ? snapLL(rubberLL) : { lat: rubberLL.lat, lon: rubberLL.lng };
+  const d = distKm(a, b) * 1000, first = drawPts.length >= 3 ? distKm(drawPts[0], b) * 1000 : null;
+  const html = `<div class="rubtip">${fmtDist(d)}${first != null ? `<span> · do pierwszego ${fmtDist(first)}</span>` : ''}</div>`;
+  const icon = L.divIcon({ className: 'rubtipw', iconSize: [0, 0], iconAnchor: [-16, -14], html });
+  if (rubber && rubber.map !== map) rubberOff();
+  if (!rubber) rubber = { map, line: L.polyline([[a.lat, a.lon], [b.lat, b.lon]], { color: cssv('--text'), weight: 2, dashArray: '6 6', interactive: false }).addTo(map), tip: L.marker([b.lat, b.lon], { icon, interactive: false, keyboard: false, zIndexOffset: 1300 }).addTo(map) };
+  else { rubber.line.setLatLngs([[a.lat, a.lon], [b.lat, b.lon]]); if (rubber.tip.__glEl) rubber.tip.__glEl.innerHTML = html; else rubber.tip.setIcon(icon); rubber.tip.setLatLng([b.lat, b.lon]); }   // mapa wektorowa: znacznik ma własny element — podmieniamy sam napis
+}
+function rubberBind(m) {
+  const el = m.getContainer();
+  el.addEventListener('mousemove', (ev) => {
+    if (m !== map || !drawPts || !drawPts.length) return;
+    const r = el.getBoundingClientRect(); rubberLL = m.containerPointToLatLng(L.point(ev.clientX - r.left, ev.clientY - r.top));
+    if (performance.now() - rubberAt < 50) return; rubberAt = performance.now(); rubberDraw();
+  });
+  el.addEventListener('mouseleave', () => { rubberLL = null; rubberOff(); });
+}
 function updateMap() {
   if (!map) return;
   if (map.gl && map.gl.isMoving() && !drawPts && !linePts && !measPts && !areaPts) { if (!umWait) { umWait = true; map.gl.once('moveend', () => { umWait = false; updateMap(); }); } return; }
@@ -1468,9 +1492,17 @@ function updateMap() {
   if (me.isCmd && (drawPts || linePts || areaPts) && snapOn()) { loadSnap(); if (snapWays && snapWays.length) for (const k of ['las', 'droga', 'ciek', 'grzbiet']) { const ws = snapWays.filter((w) => (w.kind || 'droga') === k); if (ws.length) L.polyline(ws, { color: { las: '#3c8c3c', droga: cssv('--text'), ciek: '#2f8fff', grzbiet: '#a0522d' }[k], weight: k === 'las' ? 1.2 : 2, opacity: k === 'las' ? 0.35 : 0.6, dashArray: '2 5', interactive: false }).addTo(layers); } }   // podpowiedź: do czego przyciąga (kolor = rodzaj granicy)
   if (drawPts && drawPts.length) {
     const c = cssv('--text');
-    L.polygon(drawPts.map((p) => [p.lat, p.lon]), { color: c, weight: 2, fillColor: cssv('--red'), fillOpacity: 0.15 }).addTo(layers);
-    drawPts.forEach((p) => L.circleMarker([p.lat, p.lon], { radius: 7, color: '#fff', weight: 3, fillColor: cssv('--red'), fillOpacity: 1 }).addTo(layers));
-  }
+    /* 20.12.2026: narożniki rysowanego sektora można przeciągać myszką jeszcze przed zapisaniem; po puszczeniu działa przyciąganie */
+    const dpg = L.polygon(drawPts.map((p) => [p.lat, p.lon]), { color: c, weight: 2, fillColor: cssv('--red'), fillOpacity: 0.15, interactive: false }).addTo(layers);
+    drawPts.forEach((p, i) => {
+      const mk = L.marker([p.lat, p.lon], { draggable: true, zIndexOffset: 1200, title: i === 0 && drawPts.length >= 3 ? 'Kliknij, żeby zamknąć sektor · przeciągnij, żeby przesunąć' : 'Przeciągnij, żeby przesunąć narożnik', icon: L.divIcon({ className: '', iconSize: [22, 22], iconAnchor: [11, 11], html: `<div style="width:16px;height:16px;margin:3px;border-radius:50%;background:${cssv('--red')};border:3px solid #fff;box-sizing:border-box;box-shadow:0 0 0 1px rgba(0,0,0,.5);cursor:move"></div>` }) }).addTo(layers);
+      mk.on('dragstart', () => { rubberOff(); rubberHold = true; });
+      mk.on('drag', () => { const q = mk.getLatLng(); if (drawPts && drawPts[i]) { drawPts[i] = { lat: q.lat, lon: q.lng }; dpg.setLatLngs(drawPts.map((x) => [x.lat, x.lon])); } });
+      mk.on('dragend', () => { rubberHold = false; if (drawPts && drawPts[i]) { drawPts[i] = snapLL(mk.getLatLng()); updateMap(); renderSide(); } });
+      mk.on('click', (e) => { L.DomEvent.stop(e); if (i === 0 && drawPts && drawPts.length >= 3) newSecSheet(); });
+    });
+    rubberDraw();
+  } else rubberOff();
   if (zDraw && zDraw.length) {   // zastępca / dowódca na telefonie: sektor rysowany palcem
     const c = cssv('--acc');
     (zDraw.length >= 3 ? L.polygon : L.polyline)(zDraw.map((p) => [p.lat, p.lon]), { color: c, weight: 3, fillColor: c, fillOpacity: 0.15, interactive: false }).addTo(layers);
