@@ -574,6 +574,26 @@ def radio_czytaj(u):
                     r.update(freq=p[0], bw=p[1], sf=p[2], cr=p[3])
             if r.get('moc') and r['moc'].lstrip('-').isdigit():
                 r['moc'] += ' dBm'
+            st = {}                                           # statystyki przekaźnika (JSON) w jednym słowniku — panel pokazuje je po ludzku
+            for k in ('stat_rdzen', 'stat_radio', 'stat_pakiety'):
+                try:
+                    v = json.loads(r.pop(k, '') or '{}')
+                    if isinstance(v, dict):
+                        st.update({a: b for a, b in v.items() if isinstance(b, (int, float))})
+                except ValueError:
+                    pass
+            if st:
+                r['stat'] = st
+            # zegar: przekaźnik bez GPS i baterii startuje ze starą datą — serwer (czas z internetu / GPS) ustawia go po USB; zegar radia nie cofa się
+            m = re.search(r'(\d{1,2}):(\d{2})\s*-\s*(\d{1,2})/(\d{1,2})/(\d{4})', r.get('zegar', ''))
+            if m and time.gmtime().tm_year >= 2026:
+                import calendar
+                radio = calendar.timegm((int(m[5]), int(m[4]), int(m[3]), int(m[1]), int(m[2]), 0))
+                if time.time() - radio > 120:
+                    o = rpt_pytaj(fd, f'time {int(time.time())}')
+                    if o and o.startswith('OK'):
+                        r['zegar'] = (rpt_pytaj(fd, 'clock') or r['zegar'])[:60]
+                        r['zegar_ustawiony'] = True
             return r
 
         def ramka(payload, sekundy=1.5):

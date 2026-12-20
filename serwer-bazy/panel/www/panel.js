@@ -40,7 +40,7 @@ function header() {
   const u = (k) => S.urzadzenia.find((d) => d.nazwa === k);
   const g = S.gps || {}, p = S.ups || {}, n = S.siec || {};
   $('#hDots').innerHTML = esc((n.adresy || [])[0] || '') + ' · '
-    + dot(u('lora')?.jest ? 'ok' : 'off', 'LoRa')
+    + ((rr) => dot(u('lora')?.jest || rr.some((r) => !r.blad) ? 'ok' : rr.length ? 'wa' : 'off', rr.length ? `LoRa ${rr.filter((r) => !r.blad).length}/${rr.length}` : 'LoRa'))((S.radia || {}).radia || [])   // radia rozpoznane na USB (mesarctl radia)
     + dot(u('gps')?.jest ? (g.satelity ? 'ok' : 'wa') : 'off', g.satelity != null ? `GPS ${g.satelity} sat.` : 'GPS')
     + dot(n.internet_ms == null ? 'bad' : n.internet_ms > 400 ? 'wa' : 'ok', n.internet_ms == null ? 'Internet: brak' : `Internet ${n.internet_ms} ms`)
     + dot(p.bateria ? (+p.bateria > 50 ? 'ok' : 'wa') : 'off', p.bateria ? `UPS ${p.bateria}%` : 'UPS');
@@ -82,14 +82,21 @@ function devCard() {
 /* Radia LoRa na USB (20.12.2026): odczyt z przekaźnika i companiona, wgrywanie firmware na RAK 11300 (mesarctl radia / radio-wgraj) */
 function radiaCard() {
   const R = S.radia || { czas: 0, radia: [] }, rows = R.radia || [];
-  const rf = (r) => (r.freq ? `${esc(r.freq)} MHz · ${esc(r.bw || '?')} kHz · <b class="${r.sf === '6' ? '' : 'bad'}">SF${esc(r.sf || '?')}</b>` : '—');
-  const info = (r) => [r.moc ? 'moc ' + r.moc : '', r.plytka, r.zegar ? 'zegar ' + r.zegar : '', r.sasiedzi && r.sasiedzi !== '-none-' ? 'sąsiedzi: ' + r.sasiedzi.split('\n').filter((l) => l.trim()).length : '', r.bateria_mv ? r.bateria_mv + ' mV' : '', r.stat_radio, r.stat_pakiety].filter(Boolean).map(esc).join(' · ');
+  const dur = (x) => (x >= 86400 ? Math.floor(x / 86400) + ' d ' + Math.floor((x % 86400) / 3600) + ' h' : x >= 3600 ? Math.floor(x / 3600) + ' h ' + Math.floor((x % 3600) / 60) + ' min' : x >= 60 ? Math.floor(x / 60) + ' min' : x + ' s');
+  const kv = (k, v, cls) => (v == null || v === '' ? '' : `<span><i>${k}</i><b class="${cls || ''}">${v}</b></span>`);
+  const one = (r) => {
+    const t = r.stat || {}, ns = r.sasiedzi && r.sasiedzi !== '-none-' ? r.sasiedzi.split('\n').filter((l) => l.trim()).length : null;
+    return `<div class="rad"><div class="radh"><b>${esc(r.nazwa || r.uklad)}</b><span class="st ${r.blad ? 'bad' : 'ok'}"><i></i>${esc(r.rola)}</span><span class="mu">${esc(r.uklad)} · nr ${esc(r.sn || r.dev)}</span></div>
+      ${r.blad ? `<p class="bad" style="margin:6px 0">${esc(r.blad)}</p>` : `<div class="radk">
+        ${kv('Firmware', esc(r.wersja))}${kv('Częstotliwość', r.freq ? esc(r.freq) + ' MHz' : '')}${kv('Pasmo', r.bw ? esc(r.bw) + ' kHz' : '')}${kv('SF', r.sf ? 'SF' + esc(r.sf) + (r.sf === '6' ? '' : ' — nie SF6') : '', r.sf === '6' ? 'ok' : 'bad')}${kv('Moc', esc(r.moc))}${kv('Płytka', esc(r.plytka))}
+        ${kv('Zegar radia', r.zegar ? esc(r.zegar) + (r.zegar_ustawiony ? ' · ustawiony z serwera' : '') : '')}${kv('Sąsiedzi', ns)}${kv('Działa', t.uptime_secs != null ? dur(t.uptime_secs) : '')}
+        ${kv('Szum tła', t.noise_floor != null ? t.noise_floor + ' dBm' : '')}${kv('Ostatni pakiet', t.last_rssi != null ? t.last_rssi + ' dBm · SNR ' + t.last_snr + ' dB' : '')}${kv('Odebrane / wysłane', t.recv != null ? t.recv + ' / ' + t.sent : '')}${kv('Błędy odbioru', t.recv_errors)}
+        ${kv('Czas nadawania', t.tx_air_secs != null ? dur(t.tx_air_secs) : '')}${kv('Zasilanie', (r.bateria_mv || t.battery_mv) ? ((r.bateria_mv || t.battery_mv) / 1000).toFixed(2) + ' V' : '')}${kv('Pozycja', r.lat != null ? r.lat.toFixed(5) + ', ' + r.lon.toFixed(5) : '')}</div>`}
+      ${r.vid === '2e8a' && r.sn ? `<div class="radb"><button class="btn sm" data-fw="rpt" data-sn="${esc(r.sn)}">Wgraj przekaźnik</button><button class="btn sm" data-fw="companion" data-sn="${esc(r.sn)}">Wgraj companion</button></div>` : ''}</div>`;
+  };
   return `<div class="cap"><span>Radia LoRa na USB</span><span>${R.czas ? 'odczyt ' + ago(R.czas) : 'jeszcze nie czytano'} <button class="btn sm acc" id="radiaRead">Odczytaj teraz</button></span></div>`
-    + (rows.length ? `<table><tr><th>Radio</th><th>Rola</th><th>Nazwa</th><th>Firmware</th><th>Radio</th><th>Szczegóły</th><th></th></tr>`
-      + rows.map((r) => `<tr><td><b>${esc(r.uklad)}</b><br><span class="mu" style="font-size:12px">${esc(r.sn || r.dev)}</span></td><td>${r.blad ? '<span class="st bad"><i></i>' + esc(r.rola) + '</span>' : '<span class="st ok"><i></i>' + esc(r.rola) + '</span>'}</td><td>${esc(r.nazwa || '—')}</td><td class="mu" style="font-size:12.5px">${esc(r.wersja || '—')}</td><td>${rf(r)}</td><td class="mu" style="font-size:12.5px;max-width:340px">${r.blad ? esc(r.blad) : info(r)}</td>
-        <td>${r.vid === '2e8a' && r.sn ? `<div class="acts"><button class="btn sm" data-fw="rpt" data-sn="${esc(r.sn)}">Wgraj przekaźnik</button><button class="btn sm" data-fw="companion" data-sn="${esc(r.sn)}">Wgraj companion</button></div>` : ''}</td></tr>`).join('') + '</table>'
-      : '<p class="mu" style="margin:8px 0">Nie znaleziono radia na USB albo jeszcze nie czytano. Obsługiwane: RAK 11300 / 11310 (RP2040), RAK4631, XIAO nRF52840, Wio. Radia rozpoznajemy po numerze seryjnym — mogą być wpięte przez hub USB, w dowolne gniazdo.</p>')
-    + '<p class="mu" style="font-size:12.5px;margin:8px 0 0">Odczyt niczego w radiu nie zmienia. Wgrywanie firmware działa dla RAK 11300 / 11310: serwer pobiera najnowszy plik z wydania MeSAR, przełącza radio w tryb wgrywania po USB i sprawdza je po restarcie — trwa ok. minuty.</p>';
+    + (rows.map(one).join('') || '<p class="mu" style="margin:8px 0">Nie znaleziono radia na USB albo jeszcze nie czytano. Obsługiwane: RAK 11300 / 11310 (RP2040), RAK4631, XIAO nRF52840, Wio. Radia rozpoznajemy po numerze seryjnym — mogą być wpięte przez hub USB, w dowolne gniazdo.</p>')
+    + '<p class="mu" style="font-size:12.5px;margin:10px 0 0">Odczyt niczego w radiu nie zmienia poza zegarem przekaźnika, gdy się spóźnia. Wgrywanie firmware działa dla RAK 11300 / 11310: serwer pobiera najnowszy plik z wydania MeSAR, przełącza radio w tryb wgrywania po USB i sprawdza je po restarcie — trwa ok. minuty.</p>';
 }
 
 /* Mapy offline (17.12.2026): spis z ostatniej kopii (zadanie „mapy”, narzedzia/mapy.py --spis) + licznik usługi kafle */

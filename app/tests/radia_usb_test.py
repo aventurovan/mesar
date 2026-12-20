@@ -4,7 +4,7 @@ L = importlib.machinery.SourceFileLoader('mesarctl', os.path.join(os.path.dirnam
 def para():
     m, s = pty.openpty(); tty.setraw(m); tty.setraw(s); return m, os.ttyname(s)
 def rpt(m):
-    odp = {'ver': 'v1.11.0-mesar-0.5.0 (Build: 20-Dec-2026)', 'get name': '> RPT-WOZ', 'get radio': '>869.6179809,62.5,6,5', 'get tx': '> 22', 'board': 'RAK 11310', 'clock': '15:40 - 20/12/2026 UTC',
+    odp = {'ver': 'v1.11.0-mesar-0.5.0 (Build: 20-Dec-2026)', 'get name': '> RPT-WOZ', 'get radio': '>869.6179809,62.5,6,5', 'get tx': '> 22', 'board': 'RAK 11310', 'clock': '11:08 - 15/5/2024 UTC',
            'neighbors': 'A1B2C3D4:120:8\nE5F6A7B8:300:-3', 'stats-core': '{"battery_mv":0,"uptime_secs":120}', 'stats-radio': '{"noise_floor":-112}', 'stats-packets': '{"recv":10,"sent":4}'}
     buf = b''
     while True:
@@ -14,6 +14,7 @@ def rpt(m):
         while b'\r' in buf:
             line, buf = buf.split(b'\r', 1); c = line.decode().strip()
             if not c: continue
+            if c.startswith('time '): odp['clock'] = 'ustawiony ' + c[5:]; os.write(m, (c + '\n  -> OK - clock set: 14:55 - 20/12/2026 UTC\n').encode()); continue
             os.write(m, (c + '\n  -> ' + odp.get(c, 'Unknown command') + '\n').encode())
 def comp(m):
     buf = b''
@@ -34,7 +35,7 @@ def comp(m):
 m1, d1 = para(); m2, d2 = para(); m3, d3 = para()
 threading.Thread(target=rpt, args=(m1,), daemon=True).start(); threading.Thread(target=comp, args=(m2,), daemon=True).start()
 t0 = time.time(); r = M.radio_czytaj({'dev': d1, 'id': 'a', 'vid': '2e8a', 'pid': '', 'sn': 'E66AAAA1', 'model': '', 'uklad': 'RP2040'}); print('rpt', round(time.time() - t0, 1), 's')
-assert r['rola'] == 'przekaźnik' and r['nazwa'] == 'RPT-WOZ' and r['sf'] == '6' and r['freq'] == '869.618' and r['moc'] == '22 dBm' and 'E5F6A7B8' in r['sasiedzi'] and 'noise_floor' in r['stat_radio'], r
+assert r['rola'] == 'przekaźnik' and r['nazwa'] == 'RPT-WOZ' and r['sf'] == '6' and r['freq'] == '869.618' and r['moc'] == '22 dBm' and 'E5F6A7B8' in r['sasiedzi'] and r['stat']['noise_floor'] == -112 and r['stat']['recv'] == 10 and r.get('zegar_ustawiony') and 'ustawiony' in r['zegar'], r
 c = M.radio_czytaj({'dev': d2, 'id': 'b', 'vid': '2e8a', 'pid': '', 'sn': 'E66BBBB2', 'model': '', 'uklad': 'RP2040'})
 assert c['rola'] == 'companion' and c['nazwa'] == 'Dowódca wóz' and c['sf'] == '6' and c['freq'] == '869.618' and c['bw'] == '62.5' and c['wersja'] == 'v1.11.0-sar-0.15.0' and c['plytka'] == 'RAK 11310' and abs(c['lat'] - 49.7712) < 1e-6 and c['pamiec_kb'] == [120, 1400], c
 x = M.radio_czytaj({'dev': d3, 'id': 'c', 'vid': '2e8a', 'pid': '', 'sn': 'E66CCCC3', 'model': '', 'uklad': 'RP2040'}); assert x['rola'] == 'nieznane' and 'nie odpowiada' in x['blad'], x

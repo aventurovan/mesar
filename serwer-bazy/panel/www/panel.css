@@ -62,3 +62,19 @@ ul.pts { margin: 0; padding-left: 18px; color: var(--mu); line-height: 1.6; }
 #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #222; border: 1px solid var(--bd); border-radius: 10px; padding: 10px 16px; display: none; max-width: 640px; }
 #toast.on { display: block; } #toast.err { border-color: var(--bad); }
 @media (max-width: 1100px) { .tiles { grid-template-columns: repeat(3, 1fr); } .cols { grid-template-columns: 1fr; } nav { width: 64px; } nav button span, nav .foot, nav .cnt { display: none; } }
+
+/* radia LoRa na USB (20.12.2026) — karty zamiast tabeli, czytelne także na telefonie */
+.rad { border-top: 1px solid var(--bd); padding: 12px 0 4px; margin-top: 10px; }
+.radh { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 16px; } .radh .mu { font-size: 12.5px; }
+.radk { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 16px; margin: 10px 0; }
+.radk span { min-width: 0; overflow-wrap: anywhere; } .radk i { display: block; font-style: normal; font-size: 12px; color: var(--mu); } .radk b { font-weight: 700; } .radk b.ok { color: var(--ok); } .radk b.bad, p.bad { color: var(--bad); }
+.radb { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; } .radb .btn { min-height: 40px; }
+@media (max-width: 700px) { .cap { flex-wrap: wrap; gap: 6px; } .radk { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* telefon: nagłówek w dwóch wierszach (kropki stanu pod nazwą, nie na treści), węższe marginesy */
+@media (max-width: 700px) {
+  .top { height: auto; min-height: 56px; flex-wrap: wrap; gap: 6px 10px; padding: 8px 12px; }
+  .top .sep, .top .who .l1 .mu { display: none; }
+  .top .who { order: 3; flex: 1 0 100%; min-width: 0; }
+  .top .who .l2 { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12.5px; }
+  .top .btn, .top button { font-size: 12.5px; padding: 0 10px; min-height: 36px; white-space: nowrap; }
+}
