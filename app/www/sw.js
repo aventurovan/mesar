@@ -22,6 +22,10 @@ const OWN = new Set(UNIQUE.map((f) => new URL(f, self.location).pathname));
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
+  /* 20.12.2026 (noc): strumień radia bazy (/radio/strumien) to zapytanie, które nigdy się nie kończy. Gdy szło przez service workera,
+     stara wersja nigdy nie była „bezczynna” i nowa nie mogła się włączyć (aplikacja z serwera bazy zostawała ze starym kodem),
+     a kopia odpowiedzi rosła bez końca w pamięci. Zapytania do usług serwera idą więc prosto do sieci, bez udziału service workera. */
+  if (/^\/(radio|auth|admin|net|tiles|api)\//.test(u.pathname)) return;
   e.respondWith(caches.open(VERSION).then(async (c) => {
     const hit = await c.match(e.request, { ignoreSearch: true });
     if (hit && OWN.has(u.pathname)) return hit;
