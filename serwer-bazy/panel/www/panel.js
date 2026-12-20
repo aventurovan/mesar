@@ -77,7 +77,10 @@ function svcTable(all) {
 
 function devCard() {
   return `<table><tr><th>Urządzenie</th><th>Opis</th><th>Stan</th></tr>`
-    + S.urzadzenia.map((d) => `<tr><td><b>/dev/${esc(d.nazwa)}</b></td><td class="mu">${esc(d.opis)}</td><td>${d.jest ? `<span class="st ok"><i></i>podłączone</span> <span class="mu" style="font-size:12px">${esc(d.cel)}</span>` : '<span class="st off"><i></i>brak</span>'}</td></tr>`).join('') + '</table>';
+    + S.urzadzenia.map((d) => `<tr><td><b>/dev/${esc(d.nazwa)}</b></td><td class="mu">${esc(d.opis)}</td><td>${d.jest ? `<span class="st ok"><i></i>podłączone</span> <span class="mu" style="font-size:12px">${esc(d.cel)}</span>` : '<span class="st off"><i></i>brak</span>'}</td></tr>`).join('')
+    /* radia LoRa wpięte w porty USB (20.12.2026) — z odczytu `mesarctl radia`; szczegóły i zarządzanie w zakładce LoRa */
+    + (((S.radia || {}).radia) || []).map((r) => `<tr><td><b>${esc(r.dev || '')}</b></td><td class="mu">LoRa · ${esc(r.rola)}${r.nazwa ? ' „' + esc(r.nazwa) + '”' : ''} · ${esc(r.uklad || '')}${r.sn ? ' · nr …' + esc(r.sn.slice(-8)) : ''}</td><td>${r.blad ? `<span class="st wa"><i></i>${esc(r.blad)}</span>` : `<span class="st ok"><i></i>podłączone</span> <span class="mu" style="font-size:12px">${r.fw_mesar ? 'MeSAR ' + esc(r.fw_mesar) : ''}${r.most ? ' · przez most radiowy' : ''}</span>`}</td></tr>`).join('')
+    + '</table>';
 }
 
 /* Radia LoRa na USB (20.12.2026): odczyt z przekaźnika i companiona, wgrywanie firmware na RAK 11300 (mesarctl radia / radio-wgraj) */
