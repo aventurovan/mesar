@@ -26,7 +26,7 @@
   #include "SarKey.h"                // tylko w buildzie z sekretem MESAR_CHANNEL_KEY
 #endif
 
-#define SAR_RPT_VERSION  "0.5.2"   // 0.5.2 (20.12.2026): „sar heard” — kogo z kanału akcji przekaźnik słyszy bezpośrednio (nazwa, nr, SNR, RSSI, wiek); 0.5.1 (20.12.2026): GPS RAK12501 w przekaźniku na RAK 11300 (SarGps.h, „sar gps”); 0.5.0: tryb SF9 usunięty — repeater zawsze na SF6
+#define SAR_RPT_VERSION  "0.5.3"   // 0.5.3 (20.12.2026): „sar heard” podaje liczniki diagnostyczne (ile pakietów SAR, ile z przekaźników, ile nieodszyfrowanych); 0.5.2 (20.12.2026): „sar heard” — kogo z kanału akcji przekaźnik słyszy bezpośrednio (nazwa, nr, SNR, RSSI, wiek); 0.5.1 (20.12.2026): GPS RAK12501 w przekaźniku na RAK 11300 (SarGps.h, „sar gps”); 0.5.0: tryb SF9 usunięty — repeater zawsze na SF6
 // 0.4.0: tryb awaryjny SF9 od dowódcy (ramka PRZEŁĄCZ PRESET w kanale akcji) — 869,432 MHz · BW 62,5 · SF9 · CR 4/5,
 // powrót na SF6: ramka od dowódcy, koniec akcji, 10 min ciszy na SF9, restart
 #define SAR_SF9_FREQ 869.432f
@@ -96,6 +96,7 @@ public:
       int page = atoi(a + 5), total = 0, shown = 0; unsigned long now = millis();
       for (int i = 0; i < SAR_HEARD_N; i++) if (_hd[i].cnt) total++;
       char* o = reply + sprintf(reply, "H %d", total); int k = 0;
+      if (strstr(a, "diag")) { sprintf(reply, "D sar %lu, klucz %d, przez przekaznik %lu, nieodszyfrowane %lu, bez nazwy %lu, zapisane %lu", (unsigned long) _d_all, (int) _has_key, (unsigned long) _d_path, (unsigned long) _d_dec, (unsigned long) _d_fmt, (unsigned long) _d_ok); return true; }
       for (int i = 0; i < SAR_HEARD_N && shown < 3; i++) {
         if (!_hd[i].cnt) continue;
         if (k++ < page * 3) continue;
@@ -128,13 +129,17 @@ private:
   // 0.5.2: radia kanału akcji słyszane bezpośrednio (pakiet bez przekaźników po drodze) — tylko w pamięci, znika po restarcie
   struct Heard { char name[20]; uint8_t no; int8_t snr4; int16_t rssi; unsigned long at; uint16_t cnt; };
   Heard _hd[SAR_HEARD_N] = {};
+  uint32_t _d_all = 0, _d_path = 0, _d_dec = 0, _d_fmt = 0, _d_ok = 0;   // 0.5.3: liczniki diagnostyczne listy słyszanych
   void note(const mesh::Packet* p) {
-    if (!_has_key || p->getPathHashCount() != 0 || p->getPayloadType() != PAYLOAD_TYPE_GRP_TXT || p->payload_len < 1 + CIPHER_MAC_SIZE + 6) return;
+    _d_all++;
+    if (!_has_key || p->getPayloadType() != PAYLOAD_TYPE_GRP_TXT || p->payload_len < 1 + CIPHER_MAC_SIZE + 6) return;
+    if (p->getPathHashCount() != 0) { _d_path++; return; }
     uint8_t sec[PUB_KEY_SIZE] = {0}; memcpy(sec, _key, 16);
     uint8_t d[MAX_PACKET_PAYLOAD + 1]; int n = mesh::Utils::MACThenDecrypt(sec, d, &p->payload[1], p->payload_len - 1);
-    if (n <= 5) return;
+    if (n <= 5) { _d_dec++; return; }
     d[n < (int) sizeof(d) ? n : (int) sizeof(d) - 1] = 0;
-    const char* t = (const char*) d + 5; const char* c = strstr(t, ": "); if (!c || c == t) return;
+    const char* t = (const char*) d + 5; const char* c = strstr(t, ": "); if (!c || c == t) { _d_fmt++; return; }
+    _d_ok++;
     char name[20]; int ln = (int) (c - t); if (ln > 19) ln = 19;
     int j = 0; for (int i = 0; i < ln; i++) { char ch = t[i]; if (ch == '|' || ch == ';' || (uint8_t) ch < 32) ch = ' '; name[j++] = ch; }
     while (j > 0 && ((uint8_t) name[j - 1] & 0xC0) == 0x80) j--;                    // nie ucinaj znaku UTF-8 w połowie…

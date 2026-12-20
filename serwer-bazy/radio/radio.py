@@ -251,6 +251,8 @@ def rpt_raz():
                 m = re.match(r'H (\d+)', h)
                 for i in range(1, min(6, (int(m[1]) + 2) // 3 if m else 0)):
                     strony.append(pytaj(fd, f'sar heard {i}') or '')
+            diag = pytaj(fd, 'sar heard diag') or ''
+            RPT['diag'] = diag[2:].strip()[:160] if diag.startswith('D ') else ''
             g = pytaj(fd, 'sar gps') or ''
             m = re.match(r'GPS: fix (TAK|nie), (-?[\d.]+),(-?[\d.]+), wys (-?\d+) m, sat (\d+), wiek (\d+) s', g)
             gps = {'fix': m[1] == 'TAK', 'lat': float(m[2]), 'lon': float(m[3]), 'wys': int(m[4]), 'sat': int(m[5]), 'wiek': int(m[6])} if m else ({'fix': False, 'opis': g[4:].strip()[:120]} if g.startswith('GPS:') else None)
@@ -288,7 +290,7 @@ def stan(pelny=False):
     d = {'czas': int(now),
          'companion': {'jest': ST['fd'] is not None, 'od': int(ST['od']), 'klienci': kl, 'rx': ST['rx'], 'tx': ST['tx'], 'ostatnia_rx': int(ST['ostatnia_rx']), 'blad': ST['blad'],
                        'wstrzymany': max(0, int(ST['pauza'] - now)), **pole(c, 'sn', 'nazwa', 'wersja', 'fw_mesar', 'freq', 'bw', 'sf', 'cr', 'moc', 'bateria_mv', 'plytka'), **({'self': ST['self']} if ST['self'] else {})},
-         'rpt': {'jest': bool(p) and not p.get('blad'), 'odczyt': RPT['czas'], 'blad': RPT['blad'] or p.get('blad', ''), 'slyszy': RPT['slyszy'], 'gps': RPT['gps'] or p.get('gps'), 'sasiedzi': RPT['sasiedzi'] or '',
+         'rpt': {'jest': bool(p) and not p.get('blad'), 'odczyt': RPT['czas'], 'blad': RPT['blad'] or p.get('blad', ''), 'slyszy': RPT['slyszy'], 'diag': RPT.get('diag', ''), 'gps': RPT['gps'] or p.get('gps'), 'sasiedzi': RPT['sasiedzi'] or '',
                  **pole(p, 'sn', 'nazwa', 'wersja', 'fw_mesar', 'freq', 'bw', 'sf', 'cr', 'moc', 'zegar', 'sar', 'stat', 'plytka')}}
     if pelny:
         d['companion']['dev'] = ST['dev']

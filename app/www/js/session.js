@@ -212,6 +212,8 @@ export async function sendChannel(text) {
 }
 
 /* ---------- połączenie ---------- */
+/** ponowne powitanie radia (radio bazy przez serwer: po restarcie / wgraniu firmware pierwsze powitanie mogło trafić w startujące radio) */
+export const rehandshake = () => handshake();
 async function handshake() {
   await quiet(() => ask(cmd.deviceQuery(), [RESP.DEVICE_INFO], 3000));
   await sleep(100);
