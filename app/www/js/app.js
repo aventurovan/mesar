@@ -40,6 +40,7 @@ import { TILE_DIAG, baseDark, baseTileLayer, setRescVec, rescVecOn, bdotCovers, 
 import { askConfirm, askPrompt, showInfo } from './dialog.js';
 import { PRESETS, styleOpts, setStyleOpts, legendItems, variantFor, BLDG_COLORS, BLDG3D_DEFAULT } from './mapstyle.js';
 import { archiveNow, listArchive, getArchive, delArchive, withArchived, snapshot as akSnap, kpis as akKpis } from './archive.js';
+import { AS, archSync, archDelete } from './archsync.js';
 import { APP_VERSION, APP_BUILT, BAZA } from './config.js';
 import { dlog, diagOn, setDiagOn, diagInfo, diagClear, diagText } from './diag.js';
 import { net, NS, netSend, netOn, startNet, stopNet, setNet, netUrl, netEnabled } from './net.js';
@@ -5897,11 +5898,15 @@ setInterval(() => { if (me.isCmd && A.action) archiveNow({ isDemo: demo.full, lk
 function akKill() { clearInterval(akPlay); akPlay = 0; if (akMap) { akMap.remove(); akMap = null; } }
 let akAt = 0;
 async function akLoad() { akAt = Date.now(); akList = await listArchive(); if (dtab === 'akcje') render(true); }
+/* archiwum na koncie (archsync.js): zakończone akcje z każdego urządzenia; wysyłka i pobieranie w tle */
+const akSync = () => { if (me.isCmd && !demo.on) archSync(() => { if (dtab === 'akcje') akLoad(); }).then(() => { if (dtab === 'akcje' && $('akSyncNote')) $('akSyncNote').textContent = akSyncTxt(); }).catch(() => {}); };
+const akSyncTxt = () => (!AS.on ? (AS.err ? 'Archiwum na koncie: ' + AS.err : '') : AS.left > 0 ? `Pobieram akcje z konta — zostało ${AS.left}…` : AS.err ? 'Archiwum na koncie: ' + AS.err : 'Akcje są wspólne dla wszystkich urządzeń Twojego konta.');
+setTimeout(akSync, 8000); setInterval(akSync, 300000);
 const akDate = (ts) => new Date(ts).toLocaleDateString('pl-PL', { day: 'numeric', month: 'short', year: 'numeric' });
 const akDur = (m) => (m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min');
 function akLive() { return A.action ? { ...akSnap({ isDemo: demo.full, lkp: wyw.lkp, coverage }), live: true, key: 'live' } : null; }
 function scrAkcje() {
-  if (!akList || render.prev !== 'akcje' || Date.now() - akAt > 60000) akLoad();
+  if (!akList || render.prev !== 'akcje' || Date.now() - akAt > 60000) { akLoad(); akSync(); }
   const live = akLive(), all = [...(live ? [live] : []), ...(akList || []).filter((x) => !live || x.key !== live.key)];
   const years = [...new Set(all.map((x) => new Date(x.startedAt).getFullYear()))].sort((a, b) => b - a);
   const q = akQ.trim().toLowerCase();
@@ -5921,14 +5926,14 @@ function scrAkcje() {
       <div id="akMap" style="height:420px;border-radius:14px;overflow:hidden;border:1px solid var(--line)"></div>
       <div class="row" style="gap:10px;align-items:center"><button class="btn small" id="akPlay">${akPlay ? '❚❚ Pauza' : '▶ Odtwórz'}</button><input id="akT" type="range" min="${cur.startedAt}" max="${end}" step="10000" value="${akT}" style="flex:1"><b id="akTl" class="t13" style="min-width:52px">${hhmm(akT)}</b></div>
       <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn small" id="akRep">Raport</button><button class="btn small" id="akGpx">GPX śladów</button><button class="btn small" id="akResume" ${A.action || cur.live ? 'disabled title="Najpierw zakończ bieżącą akcję"' : ''}>Wznów jako nową</button>${cur.live ? '' : '<div style="flex:1"></div><button class="btn small" id="akDel">Usuń z archiwum</button>'}</div>
-      <div class="t12 muted">Archiwum jest tylko na tym urządzeniu. Bez danych osoby zaginionej z wywiadu — w raporcie z archiwum nie ma tej części. „Wznów jako nową” wczytuje sektory jako plan (bez zespołów).</div>`;
+      <div class="t12 muted">${AS.on ? 'Archiwum jest wspólne dla urządzeń Twojego konta (zaszyfrowane kluczem konta).' : 'Archiwum jest tylko na tym urządzeniu.'} Bez danych osoby zaginionej z wywiadu — w raporcie z archiwum nie ma tej części. „Wznów jako nową” wczytuje sektory jako plan (bez zespołów).</div>`;
   }
   return `${dHeader()}<div class="dgrid" id="akRoot" style="grid-template-columns:minmax(0,1fr) minmax(0,2fr)">
     <div class="card"><div class="sec">Akcje i ćwiczenia · ${all.length}</div>
       <input id="akQ" value="${esc(akQ)}" placeholder="Szukaj po nazwie…" autocomplete="off">
       <div class="row" style="gap:6px;flex-wrap:wrap">${[['all', 'Wszystkie'], ['ak', 'Akcje'], ['cw', 'Ćwiczenia']].map(([k, n]) => `<button class="chipsel ${akF === k ? 'on' : ''}" data-akf="${k}">${n}</button>`).join('')}
         <select id="akY" style="width:auto"><option value="all">Każdy rok</option>${years.map((y) => `<option ${String(akYear) === String(y) ? 'selected' : ''}>${y}</option>`).join('')}</select></div>
-      <div class="list">${list.map(item).join('') || '<div class="t13 muted">Nic nie pasuje.</div>'}</div></div>
+      <div class="list">${list.map(item).join('') || '<div class="t13 muted">Nic nie pasuje.</div>'}</div><div class="t12 muted" id="akSyncNote">${esc(akSyncTxt())}</div></div>
     <div class="card">${right}</div></div>`;
 }
 function akDraw() {
@@ -5973,7 +5978,7 @@ function akBind() {
     for (const x of s.sectors) await sendSector({ no: x.no, team: 0, points: x.points, status: 0, pct: 0 });
     toast(`Wczytano ${s.sectors.length} sektorów jako plan`, 3000); go('sektory');
   });
-  if ($('akDel')) $('akDel').onclick = () => act(async () => { if (!await askConfirm(`Usunąć „${s.name}” z archiwum na tym urządzeniu?`)) return; await delArchive(s.key); akSel = null; await akLoad(); });
+  if ($('akDel')) $('akDel').onclick = () => act(async () => { if (!await askConfirm(AS.on && s.key !== 'demo' ? `Usunąć „${s.name}” z archiwum? Zniknie ze wszystkich urządzeń Twojego konta.` : `Usunąć „${s.name}” z archiwum na tym urządzeniu?`)) return; await archDelete(s.key); akSel = null; await akLoad(); });
 }
 function scrPulpit() {
   const p = curPulpit(), list = pulpits();

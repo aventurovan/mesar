@@ -43,6 +43,8 @@ export async function listArchive() {
   try { return ((await idb('readonly', (st) => st.getAll())) || []).sort((a, b) => b.startedAt - a.startedAt); } catch { return []; }
 }
 export const getArchive = (key) => idb('readonly', (st) => st.get(key)).catch(() => null);
+/** wpisanie gotowej akcji (pobranej z konta — archsync.js) */
+export const putArchive = (s) => idb('readwrite', (st) => st.put(s, s.key));
 export const delArchive = (key) => idb('readwrite', (st) => st.delete(key)).catch(() => null);
 
 /** stan zapisany pod A na czas fn (raport, GPX) — potem przywrócony */

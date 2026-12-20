@@ -89,6 +89,8 @@ export class Accounts {
     this.sql.exec('CREATE TABLE IF NOT EXISTS urec (uid INTEGER NOT NULL, rk TEXT NOT NULL, t INTEGER NOT NULL, dev TEXT NOT NULL, seq INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (uid, rk))');
     this.sql.exec('CREATE INDEX IF NOT EXISTS urec_seq ON urec (uid, seq)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS udev (uid INTEGER NOT NULL, dev TEXT NOT NULL, label TEXT NOT NULL, radio INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (uid, dev))');
+    /* 20.12.2026: archiwum zakończonych akcji na koncie — jedna zaszyfrowana paczka na akcję */
+    this.sql.exec('CREATE TABLE IF NOT EXISTS uarch (uid INTEGER NOT NULL, k TEXT NOT NULL, t INTEGER NOT NULL, ended INTEGER NOT NULL, del INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (uid, k))');
     this.sql.exec('CREATE TABLE IF NOT EXISTS ulead (uid INTEGER PRIMARY KEY, dev TEXT NOT NULL, label TEXT NOT NULL, at INTEGER NOT NULL, epoch INTEGER NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS tries (k TEXT PRIMARY KEY, win INTEGER NOT NULL, n INTEGER NOT NULL)');
     /* moduł BSP (12.12.2026): flota, baterie, loty, zdarzenia, misje — wspólne dla dowódców grupy; ostatni zapis wygrywa (upd) */
@@ -378,6 +380,34 @@ export class Accounts {
           devs: [...this.sql.exec('SELECT dev, label, radio, at FROM udev WHERE uid = ? AND at > ? ORDER BY at DESC LIMIT 12', uid, now - 90000)] });
       }
       return json({ ok: true, now, users: out });
+    }
+    /* 20.12.2026 — archiwum akcji na koncie (zakładka „Akcje” na każdym urządzeniu konta). Paczkę (stan akcji ze śladami, bez wywiadu) pakuje
+       i szyfruje przeglądarka kluczem konta. GET /arch → { key, items: [{ k, t, ended, del, size }] } · GET /arch/item?k= → { k, t, body }
+       POST /arch { k, t, ended, body } albo { k, t, del: true } — nowszy czas wygrywa; zakończona akcja nie jest zastępowana niezakończoną. */
+    if (p === '/arch' || p === '/arch/item') {
+      const s = await this.session(req);
+      if (!s) return json({ error: 'unauthorized' }, 401);
+      if (s.u.role === 'ratownik' || s.u.kind === 'device') return json({ error: 'forbidden' }, 403);
+      const uid = s.u.id;
+      let key = ([...this.sql.exec('SELECT k FROM ukey WHERE uid = ?', uid)][0] || {}).k;
+      if (!key) { key = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))); this.sql.exec('INSERT INTO ukey (uid, k) VALUES (?, ?)', uid, key); }
+      if (req.method === 'GET' && p === '/arch') return json({ key, items: [...this.sql.exec('SELECT k, t, ended, del, length(body) AS size FROM uarch WHERE uid = ? ORDER BY t DESC LIMIT 400', uid)] });
+      if (req.method === 'GET') {
+        const r = [...this.sql.exec('SELECT k, t, ended, body FROM uarch WHERE uid = ? AND k = ? AND del = 0', uid, url.searchParams.get('k') || '')][0];
+        return r ? json(r) : json({ error: 'not_found' }, 404);
+      }
+      if (req.method === 'POST' && p === '/arch') {
+        const k = String(body.k || ''), t = Math.min(Math.floor(+body.t || 0), Date.now() + 5000), del = body.del ? 1 : 0, ended = body.ended ? 1 : 0, b = del ? '' : body.body;
+        if (!/^[A-Za-z0-9_.:-]{1,80}$/.test(k) || !t || typeof b !== 'string' || (!del && !b)) return json({ error: 'bad_request' }, 400);
+        if (b.length > 1900000) return json({ error: 'too_big', message: 'Archiwum akcji jest za duże.' }, 413);
+        const cur = [...this.sql.exec('SELECT t, ended, del FROM uarch WHERE uid = ? AND k = ?', uid, k)][0];
+        if (cur && !del && (cur.t >= t || (cur.ended && !ended && !cur.del))) return json({ ok: true, kept: true, t: cur.t });
+        if (cur && del && cur.t > t) return json({ ok: true, kept: true, t: cur.t });
+        if (!cur && [...this.sql.exec('SELECT COUNT(*) AS c FROM uarch WHERE uid = ?', uid)][0].c >= 400) return json({ error: 'full', message: 'Archiwum konta jest pełne (400 akcji).' }, 413);
+        this.sql.exec('INSERT OR REPLACE INTO uarch (uid, k, t, ended, del, body) VALUES (?, ?, ?, ?, ?, ?)', uid, k, t, ended, del, b);
+        return json({ ok: true, t });
+      }
+      return json({ error: 'not_found' }, 404);
     }
     if (p === '/cmdkey' && req.method === 'GET') {
       const s = await this.session(req);

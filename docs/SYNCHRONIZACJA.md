@@ -67,7 +67,7 @@ serwer `POST /auth/rec` w `server/src/auth.js` (tabele `urec`, `udev`, `ulead`).
 ### Ograniczenia etapu 2
 - Pozycje ratowników, alarmy i lista oczekujących na zatwierdzenie nie są rekordami — urządzenie widzi je, gdy samo słyszy ramki (radio albo
   internetowy pokój akcji). Urządzenie bez radia i bez internetu do pokoju akcji widzi plan, zespoły, dziennik, ale nie ruch na mapie.
-- Archiwum zakończonych akcji (IndexedDB) i warstwy użytkownika zostają na urządzeniu, na którym powstały.
+- Warstwy użytkownika zostają na urządzeniu, na którym powstały (archiwum akcji — patrz niżej — jest na koncie).
 - Dwie osoby piszące jednocześnie w TYM SAMYM polu wywiadu: zostaje późniejszy zapis całego pola.
 - Stara wersja aplikacji na którymś urządzeniu (nieodświeżona) działa po staremu (migawka) i nie widzi zmian na żywo.
 
@@ -85,6 +85,20 @@ kopia kont). Test: `app/tests/lustro_bazy_test.py`.
 - Przy okazji poprawka: `auth.py` obcinał treść żądań do 64 kB, więc zapis większej migawki (`/auth/state`) z `local.mesar.pl` kończył się
   błędem — limit dla `/auth/rec` i `/auth/state` to teraz 4 MB.
 - Migawka `/auth/state` i ślady nadal idą tylko przez chmurę (bez internetu nowe urządzenie w wozie dostanie plan i dziennik, bez śladów).
+
+## Archiwum akcji na koncie — zrobione 20.12.2026
+Pliki: `app/www/js/archsync.js`, `archive.js` (`putArchive`), serwer `GET/POST /auth/arch`, `GET /auth/arch/item?k=` (tabela `uarch`).
+Test: `app/tests/archiwum_konta_e2e.py`.
+
+- Każda ZAKOŃCZONA akcja z zakładki „Akcje” idzie na konto jako jedna paczka: gzip + AES-GCM kluczem konta w przeglądarce (do 1,8 MB po
+  spakowaniu; przy większej ślady są rozrzedzane). Paczka = to, co archiwum: nazwa, czasy, sektory, zespoły, zadania, punkty, dziennik,
+  ślady, współrzędne LKP — bez wywiadu.
+- Pozostałe urządzenia konta pobierają akcje w tle (od najnowszej) do własnego IndexedDB, więc archiwum działa potem także bez sieci.
+  Uzgodnienie: 8 s po starcie aplikacji, co 5 min i przy wejściu w zakładkę „Akcje”.
+- Akcje, które leżały tylko w jednej przeglądarce, wysyłają się same przy pierwszym uruchomieniu nowej wersji na tym urządzeniu.
+- Usunięcie akcji usuwa ją na wszystkich urządzeniach konta (znacznik usunięcia na serwerze). Nowszy zapis wygrywa; zakończona akcja nie jest
+  zastępowana niezakończoną kopią z innego urządzenia. Pokaz („demo”) i trwająca akcja nie są wysyłane. Limit: 400 akcji na konto.
+- Serwer bazy przekazuje `/auth/arch` do chmury (wymaga internetu); bez internetu archiwum uzgodni się po powrocie łącza.
 
 ## Etap 4 — kilku dowódców
 Wspólna akcja między różnymi kontami (dowódca, zastępca, drugi dowódca): do zrobienia. Wymaga klucza akcji dzielonego między kontami

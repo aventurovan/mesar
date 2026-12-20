@@ -333,7 +333,7 @@ class H(BaseHTTPRequestHandler):
     # --- POST / PATCH ---
     def do_POST(self):
         p = urlparse(self.path).path
-        b = self.body(4000000 if p in ('/auth/rec', '/auth/state') else 65536)   # stan akcji i paczki rekordów są większe niż formularze
+        b = self.body(4000000 if p in ('/auth/rec', '/auth/state', '/auth/arch') else 65536)   # stan akcji i paczki rekordów są większe niż formularze
         if b is None:
             return self.send(400, {'error': 'bad_json'})
         if p == '/auth/rec' and rekordy:
