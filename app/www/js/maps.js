@@ -31,8 +31,8 @@ export const BASES = {
   topom: { name: 'Topograficzna MeSAR', kind: 'xyz', url: `${MESAR_TILES}/topo/{z}/{x}/{y}.jpg`, max: 17, dark: false, gugik: true, fallback: 'topo', attr: 'GUGiK' },
   orto: { name: 'Ortofotomapa', ...wms(`${GUGIK}/PZGIK/ORTO/WMS/StandardResolution`, 'Raster', { crs: L.CRS.EPSG3857 }), max: 19, dark: false, photo: true, gugik: true, attr: 'GUGiK' },
   // 17.12.2026: ortofotomapa z dysku serwera bazy (cała Polska z16, powiat bielski z18) — tylko w wersji z serwera bazy
-  /* 20.12.2026: także na app.mesar.pl — „Lotnicza” to nasza ortofotomapa GUGiK z serwera MeSAR (szybsza niż Esri); poza wgranym obszarem pojedyncze kafle bierze z Esri */
-  ortom: { name: BAZA ? 'Ortofotomapa (serwer bazy)' : 'Ortofotomapa MeSAR', kind: 'xyz', url: `${MESAR_TILES}/orto/{z}/{x}/{y}.jpg`, max: 18, dark: false, photo: true, offline: true, fallback: BAZA ? 'orto' : 'esri', attr: BAZA ? 'GUGiK' : 'GUGiK · poza obszarem Esri, Maxar' },
+  /* ortofotomapa z paczek: tylko serwer bazy — w chmurze jej nie ma (R2 wyczyszczone 11.12.2026), więc na app.mesar.pl „Lotnicza” to Esri */
+  ortom: { name: 'Ortofotomapa (serwer bazy)', kind: 'xyz', url: `${MESAR_TILES}/orto/{z}/{x}/{y}.jpg`, max: 18, dark: false, photo: true, offline: true, fallback: 'orto', hidden: !BAZA, attr: 'GUGiK' },
   ortohr: { name: 'Orto – wysoka rozdz.', ...wms(`${GUGIK}/PZGIK/ORTO/WMS/HighResolution`, 'Raster', { crs: L.CRS.EPSG3857 }), max: 20, dark: false, photo: true, gugik: true, attr: 'GUGiK' },
   otm: { name: 'OpenTopoMap', kind: 'xyz', url: 'https://tile.opentopomap.org/{z}/{x}/{y}.png', max: 17, dark: true, attr: '© OpenTopoMap (CC-BY-SA)' },
   mapycz: { name: 'Mapy.com turystyczna', kind: 'xyz', url: 'https://api.mapy.com/v1/maptiles/outdoor/256/{z}/{x}/{y}?apikey={key}', max: 19, dark: true, needsKey: true, attr: '© Seznam.cz, OpenStreetMap' },
@@ -117,13 +117,14 @@ export async function bdotCovers(lat, lon) {
   return Object.values(m.woj).some((w) => (w.parts || []).some(({ bounds: b }) => b && lon >= b[0] && lat >= b[1] && lon <= b[2] && lat <= b[3]));
 }
 /* ortofotomapa MeSAR (ortom) usunięta z serwera 4.12.2026 — zapisane ustawienia przenosimy na ortofotomapę Geoportalu */
-const OLD_BASE = { ...(BAZA ? Object.fromEntries(BAZA_BEZ.map((k) => [k, BASE_DEF])) : {}), bdotn: 'bdot', bdotc: 'bdot' };   // serwer bazy: ortom zostaje, podkłady OSM online → mapa z serwera   // bdotn/bdotc: od 12.2026 ciemny wariant wektorowy; jasny = bdotd
-/* jednorazowo (20.12.2026): kto miał „Lotniczą” z Esri, dostaje naszą ortofotomapę; Esri zostaje do wyboru w panelu warstw */
-if (!BAZA && !store.get('ortoMig', false)) {
-  const c = store.get('mapcfg', null), by = store.get('baseBy', null), sw = (k) => (k === 'esri' ? 'ortom' : k);
-  if (c) { c.base = sw(c.base); if (c.fav) c.fav = c.fav.map(sw); store.set('mapcfg', c); }
+const OLD_BASE = { ...(BAZA ? Object.fromEntries(BAZA_BEZ.map((k) => [k, BASE_DEF])) : { ortom: 'esri' }), bdotn: 'bdot', bdotc: 'bdot' };   // serwer bazy: ortom zostaje, podkłady OSM online → mapa z serwera   // bdotn/bdotc: od 12.2026 ciemny wariant wektorowy; jasny = bdotd
+/* jednorazowo (20.12.2026, decyzja: Esri domyślną „Lotniczą” na app.mesar.pl): zapisany wybór GUGiK albo ortofotomapy z serwera → Esri,
+ * także w podkładzie pamiętanym osobno dla dnia i nocy (stąd po odświeżeniu wracał GUGiK). GUGiK zostaje do wyboru w panelu warstw. */
+if (!BAZA && !store.get('ortoMig3', false)) {
+  const c = store.get('mapcfg', null), by = store.get('baseBy', null), sw = (k) => (k === 'ortom' || k === 'orto' ? 'esri' : k);
+  if (c) { c.base = sw(c.base); if (c.fav) c.fav = [...new Set(c.fav.map(sw))]; store.set('mapcfg', c); }
   if (by) store.set('baseBy', Object.fromEntries(Object.entries(by).map(([k, v]) => [k, sw(v)])));
-  store.set('ortoMig', true);
+  store.set('ortoMig3', true);
 }
 export const mapCfg = () => { const c = store.get('mapcfg', { base: BASE_DEF, over: [] }); if (OLD_BASE[c.base]) c.base = OLD_BASE[c.base]; if (c.fav) c.fav = c.fav.map((k) => OLD_BASE[k] || k); if (c.over) c.over = c.over.filter((k) => OVERLAYS[k] || String(k).startsWith('user:')); return c; };   // usunięte nakładki (np. „Repeatery SF6”, 9.12.2026) znikają z zapisanych ustawień
 /* podkład pamiętany osobno dla motywu dziennego i nocnego (od 5.12.2026): wybór w dzień nie przechodzi na noc */

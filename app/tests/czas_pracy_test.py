@@ -21,7 +21,7 @@ with sync_playwright() as p:
     c.screenshot(path=f'{OUT}/czas_pracy.png')
     n0 = c.locator('[data-wtack]').count(); c.locator('[data-wtack]').first.click(); c.wait_for_timeout(300)
     assert c.locator('[data-wtack]').count() == n0 - 1
-    c.click('#zTools'); c.click('.zmenu [data-ext=ekr]'); c.wait_for_timeout(300)
+    c.click('.ztools [data-ext=ekr]'); c.wait_for_timeout(300)
     with ctx.expect_page() as pi: c.click('[data-scrwin="tablica"]')
     e = pi.value; e.set_viewport_size({'width': 1920, 'height': 1080}); e.wait_for_selector('.tile', timeout=20000); e.wait_for_timeout(2500)
     assert 'bez przerwy' in e.inner_text('#root'), e.inner_text('#root')[:500]

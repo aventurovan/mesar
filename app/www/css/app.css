@@ -963,7 +963,9 @@ body.wxon #drCam { bottom: 150px; }
 
 .showbar.exbar { bottom: 74px; border-color: #ff2bd6; }
 /* Zespoły — lista i szczegóły (makieta B, 20.12.2026) */
-.dgrid.zes2 { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
+.dgrid.zes2 { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: auto auto minmax(0, 1fr); overflow: hidden; }
+.zes2 .ztools { grid-column: 1 / 3; display: flex; flex-direction: row; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; }
+.zes2 .ztools .sec { margin: 0 4px; }
 .zes2 .zbar { grid-column: 1 / 3; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .zes2 .zleft { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
 .zes2 .zlist { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 2px; }
@@ -987,9 +989,23 @@ body.wxon #drCam { bottom: 150px; }
 .zmem { display: grid; grid-template-columns: 9px minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr) auto; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--bord); }
 .zmem b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .zev { display: grid; grid-template-columns: 44px 9px minmax(0, 1fr); gap: 10px; align-items: baseline; }
-.zmap { display: block; width: 100%; flex: 1; min-height: 240px; padding: 0; border-radius: 13px; border: 1px solid var(--bord); background: var(--bg); color: var(--text); cursor: pointer; overflow: hidden; }
-.zmap svg { width: 100%; height: 100%; display: block; }
+.zmap { position: relative; width: 100%; flex: 1; min-height: 260px; border-radius: 13px; border: 1px solid var(--bord); background: var(--bg); overflow: hidden; isolation: isolate; }
 .zmenu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 700; width: 290px; display: flex; flex-direction: column; gap: 6px; padding: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
 .zwait { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; }
 .zwait button.chip { cursor: pointer; font: inherit; font-size: 13px; font-weight: 700; }
-@media (max-width: 1150px) { .dgrid.zes2 { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; overflow: auto; } .zes2 .zbar { grid-column: 1; } .zes2 .zlist { max-height: 46vh; } .ztiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .zcols { grid-template-columns: minmax(0, 1fr); } .zl { grid-template-columns: 40px minmax(0, 1fr) 96px 80px; } .zl .zs, .zl .zc { display: none; } }
+@media (max-width: 1150px) { .dgrid.zes2 { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; overflow: auto; } .zes2 .zbar, .zes2 .ztools { grid-column: 1; } .zes2 .zlist { max-height: 46vh; } .ztiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .zcols { grid-template-columns: minmax(0, 1fr); } .zl { grid-template-columns: 40px minmax(0, 1fr) 96px 80px; } .zl .zs, .zl .zc { display: none; } }
+/* Dziennik — skrzynka i oś czasu (makieta D1, 20.12.2026) */
+.dgrid.dz2 { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
+.dz2 .zbar { grid-column: 1 / 3; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.dz2 .dzleft, .dz2 .dzright { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; }
+.dz2 .dzright { overflow: hidden; } .dz2 #dziennik { flex: 1; min-height: 0; overflow: auto; gap: 5px; }
+.dzcard { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 14px; background: var(--bg); border: 1px solid var(--bord); border-left: 6px solid var(--bord); }
+.dzcard.k-bad { border-left-color: var(--red); } .dzcard.k-warn { border-left-color: var(--warn); }
+.dzr.lg { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 11px; background: var(--bg); border: 1px solid var(--bord); border-left: 5px solid var(--dc, var(--bord)); outline: 0; }
+.dzr.lg.new { outline: 1px solid var(--red); cursor: pointer; }
+.dzr .dzt { width: 42px; flex: none; } .dzr .dzwho { flex: none; max-width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: inherit; font-weight: 800; color: var(--text); background: none; border: 0; padding: 0; text-align: left; }
+.dzr button.dzwho { cursor: pointer; } .dzr .dztx { flex: 1; min-width: 0; } .dzr .dzm { min-height: 28px; padding: 0 8px; font-size: 12px; }
+.chip.dzb { min-width: 96px; justify-content: center; font-size: 11px; padding: 3px 8px; flex: none; }
+.chip.dzb.acc { border-color: var(--acc); color: var(--acc); } .chip.dzb.ok { border-color: var(--ok); color: var(--ok-t, var(--ok)); }
+.dzh { margin-top: 6px; } .lg.sys.dzsys { display: block; width: 100%; text-align: left; border: 0; cursor: pointer; font: inherit; font-size: 12px; color: var(--muted); }
+@media (max-width: 1150px) { .dgrid.dz2 { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; overflow: auto; } .dz2 .zbar { grid-column: 1; } .dz2 #dziennik { max-height: 60vh; } }

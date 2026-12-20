@@ -22,6 +22,9 @@ with sync_playwright() as p:
     c.screenshot(path=os.path.join(OUT,'zespoly_progi.png')); c.click('#sheet [data-x]')
     c.click('.zdet [data-tedit]'); c.wait_for_selector('#sheet #tmSave'); c.click('#sheet [data-x]')
     if c.locator('[data-zfree]').count(): c.click('[data-zfree] >> nth=0'); c.wait_for_selector('#sheet [data-zas]'); c.click('#sheet [data-zas] >> nth=0'); c.wait_for_timeout(1500); print('przydział z sieci OK')
-    c.click('.zdet .zmap'); c.wait_for_timeout(900); assert c.evaluate("document.querySelector('.dtabs .on')?.textContent") == 'Mapa', 'szkic otwiera mapę'
+    assert c.locator('#zMapSlot .leaflet-container').count() == 1 and c.locator('#zMapSlot .leaflet-interactive, #zMapSlot path').count() >= 1, 'mała mapa z sektorem w szczegółach zespołu'
+    assert c.locator('.ztools [data-ext]').count() >= 6 and c.locator('.ztools #zLimits').count() == 1, 'narzędzia zawsze widoczne'
+    c.screenshot(path=os.path.join(OUT,'zespoly_z1.png'))
+    c.click('.zdet [data-zmap]'); c.wait_for_timeout(900); assert c.evaluate("document.querySelector('.dtabs .on')?.textContent") == 'Mapa', '„Pokaż na mapie” otwiera mapę'
     print('errs', errs); assert not errs
     print('ZESPOŁY B OK'); b.close()

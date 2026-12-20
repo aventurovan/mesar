@@ -580,7 +580,7 @@ const MAIN_BASES = [   // 9.12.2026: 4 podkłady z podglądem (Turystyczna i Bez
   { id: 'mesar', name: 'Mapa wektorowa', sub: 'z BDOT10k GUGiK · noc i dzień', keys: ['bdot', 'bdotd'], thumb: 'bdot' },
   BAZA   // 19.12.2026: serwer bazy — najpierw ortofotomapa z jego dysku (bez internetu)
     ? { id: 'zdj', name: 'Lotnicza', sub: 'ortofotomapa z serwera bazy · Esri / GUGiK', keys: ['ortom', 'esri', 'orto', 'ortohr'], thumb: 'photo', src: [['ortom', 'Serwer bazy'], ['esri', 'Esri'], ['orto', 'GUGiK'], ['ortohr', 'GUGiK HR']] }
-    : { id: 'zdj', name: 'Lotnicza', sub: 'ortofotomapa z serwera MeSAR · Esri / GUGiK', keys: ['ortom', 'esri', 'orto', 'ortohr'], thumb: 'photo', src: [['ortom', 'MeSAR'], ['esri', 'Esri'], ['orto', 'GUGiK'], ['ortohr', 'GUGiK HR']] },   // 20.12.2026: najpierw nasza ortofotomapa (szybsza), Esri do wyboru i jako zapas poza obszarem
+    : { id: 'zdj', name: 'Lotnicza', sub: 'zdjęcia Esri / GUGiK', keys: ['esri', 'orto', 'ortohr'], thumb: 'photo', src: [['esri', 'Esri'], ['orto', 'GUGiK'], ['ortohr', 'GUGiK HR']] },
   { id: 'miasto', name: 'Miasto', sub: 'z OpenStreetMap · ulice, numery', keys: ['osmm', 'osmmL', 'osmmD'], thumb: 'osm' },
   { id: 'topo', name: 'Topograficzna', sub: 'z GUGiK · poziomice', keys: ['topom'], thumb: 'topo' },
 ];
@@ -602,7 +602,7 @@ const LYIC = { tree: '<path d="M12 3 6 12h4l-4 6h12l-4-6h4z"/><path d="M12 18v3"
   moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>', sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>', road: '<path d="M8 3 4 21M16 3l4 18M12 5v2M12 11v2M12 17v2"/>', cloud: '<path d="M7 18a5 5 0 0 1 0-10 6 6 0 0 1 11 2 4 4 0 0 1 0 8z"/>', star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>' };
 const lyi = (k, sz = 16) => `<svg class="lyi" viewBox="0 0 24 24" width="${sz}" height="${sz}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${LYIC[k] || ''}</svg>`;
 const GRP_IC = { Teren: 'mount', Las: 'tree', 'Drogi, adresy, szlaki': 'road', 'Woda i ogień': 'drop', 'Dron i lotnictwo': 'drone', 'Pogoda i łączność': 'cloud' };
-const FAV0 = ['bdot', 'ortom', 'osmm'];   // Mapa, Lotnicza (serwer bazy: z jego dysku), Miasto
+const FAV0 = ['bdot', BAZA ? 'ortom' : 'esri', 'osmm'];   // Mapa, Lotnicza (serwer bazy: z jego dysku), Miasto
 const favBases = () => { const f = (mapCfg().fav || FAV0).filter((k) => BASES[k] && !(BAZA && BASES[k].hidden && !mainOf(k))); return f.length ? f.slice(0, 3) : FAV0; };
 /* zestawy: podkład + nakładki pod typ działań; własne zestawy dowódcy w store 'mapPresets' */
 const MAP_PRESETS = [   // 9.12.2026: 6 zestawów „do czego” (makieta A), na naszych mapach offline tam, gdzie się da
@@ -2616,25 +2616,80 @@ function logItem(e) {
 let logWho = null;   // filtr: numer ratownika albo null
 const logMatch = (e) => (logWho != null ? e.id === logWho && !LOG_SYS.includes(e.kind) : logFilter === 'all' ? true : logFilter === 'sys' ? LOG_SYS.includes(e.kind) : logFilter === 'cmd' ? !LOG_SYS.includes(e.kind) && !e.id : !LOG_SYS.includes(e.kind) && !!e.id);
 const logList = (n) => A.log.filter(logMatch).slice(-n).reverse().map(logItem).join('') || '<div class="t13 muted">Pusto</div>';
-/* Dziennik — osobna strona: z lewej meldunki czekające na potwierdzenie, w środku oś czasu z filtrami, z prawej nadawcy i wiadomość do wszystkich */
+/* 20.12.2026 — Dziennik od nowa (makieta D1): po lewej „Wymaga reakcji” (alarmy i meldunki czekające na dowódcę, z przyciskami),
+ * po prawej oś czasu w blokach 10-minutowych z filtrami typu i szukaniem. Te same statusy w bloku są zwinięte w jeden wiersz,
+ * wpisy systemowe w jeden wiersz na blok (rozwijany). Pole wiadomości do wszystkich na dole osi. */
+const DZ_T = { al: ['ALARM', 'bad'], zn: ['ZNALEZISKO', 'warn'], me: ['MELDUNEK', ''], cmd: ['DOWÓDCA', 'acc'], st: ['STATUS', 'ok'], sys: ['SYSTEM', ''] };
+const dzType = (e) => (e.kind === 'sos' || e.kind === 'kontakt' || e.kind === 'alarm' || e.kind === 'bat' ? 'al'
+  : isClue(e.code) || e.kind === 'znalezisko' || e.kind === 'trop' || ((e.kind === 'gość' || e.kind === 'lokalizator') && /ZNALEZISKO/.test(e.text || '')) ? 'zn'
+  : LOG_SYS.includes(e.kind) || e.kind === 'sys' ? 'sys'
+  : e.id && e.code >= 0x20 && e.code <= 0x24 ? 'st'
+  : !e.id && e.kind !== 'gość' && e.kind !== 'lokalizator' ? 'cmd' : 'me');
+let logQ = '';
+const dzOpen = new Set();   // rozwinięte bloki wpisów systemowych
+const dzBadge = (t) => `<span class="chip dzb ${DZ_T[t][1]}">${DZ_T[t][0]}</span>`;
+const dzWho = (e) => (e.id ? esc(label(e.id)) + (teamOf(e.id) ? ` <span class="muted" style="font-weight:400">· ${esc(teamName(teamOf(e.id)))}</span>` : '') : dzType(e) === 'cmd' ? 'Dowódca' : e.kind === 'gość' ? 'Gość' : e.kind === 'lokalizator' ? 'Lokalizator' : 'System');
+const dzPass = (e) => { const t = dzType(e); if (logWho != null && e.id !== logWho) return false; if (logFilter !== 'all' && t !== logFilter) return false; return !logQ || ((e.text || '') + ' ' + (e.id ? label(e.id) : '')).toLowerCase().includes(logQ); };
+function dzRow(e) {
+  const t = dzType(e), need = logNeedsAck(e), col = t === 'al' ? 'var(--red)' : t === 'zn' ? 'var(--warn)' : t === 'cmd' ? 'var(--acc)' : t === 'st' ? 'var(--ok)' : 'var(--bord)';
+  return `<div class="dzr lg ${t === 'cmd' ? 'cmd' : ''} ${need ? 'new' : ''}" style="--dc:${col}" ${need ? `data-logack="${logKey(e)}" role="button" tabindex="0" title="Kliknij, aby potwierdzić"` : ''}><span class="t13 muted dzt">${hhmm(e.ts)}</span>${dzBadge(t)}
+    ${e.id ? `<button class="dzwho" data-lwho="${e.id}" title="Pokaż tylko wpisy tej osoby">${dzWho(e)}</button>` : `<b class="dzwho">${dzWho(e)}</b>`}
+    <span class="dztx">${esc(e.text || '')}${e.las ? ` <span class="muted">· ${esc(e.las)}</span>` : ''}</span>
+    ${need ? '<span class="zpill bad">czeka</span>' : e.acks && e.acks.length ? `<span class="t12 ok" style="font-weight:700;white-space:nowrap">przyjęli: ${e.acks.map((i) => esc(label(i))).join(', ')}</span>` : e.seen && e.id ? '<span class="t12 ok" style="font-weight:700;white-space:nowrap">potwierdzone</span>' : ''}
+    ${e.lat != null ? `<button class="btn small dzm" data-dzmap="${e.lat},${e.lon}" aria-label="Pokaż na mapie" title="Pokaż na mapie">mapa</button>` : ''}</div>`;
+}
+function dzTimeline() {
+  const list = A.log.filter(dzPass).slice(-400).reverse();
+  if (!list.length) return `<div class="t13 muted" style="padding:10px 2px">${A.log.length ? 'Nic nie pasuje do filtra.' : 'Dziennik jest pusty.'}</div>`;
+  const out = []; let i = 0;
+  while (i < list.length) {
+    const bk = Math.floor(list[i].ts / 600e3), blk = []; while (i < list.length && Math.floor(list[i].ts / 600e3) === bk) blk.push(list[i++]);
+    const t0 = bk * 600e3;
+    out.push(`<div class="sec dzh">${hhmm(t0)} – ${hhmm(t0 + 600e3)}</div>`);
+    const sys = [], done = new Set();
+    for (const e of blk) {
+      const t = dzType(e);
+      if (t === 'sys' && logFilter === 'all' && !logQ && !dzOpen.has(bk)) { sys.push(e); continue; }
+      if (t === 'st' && logWho == null && !logQ) {   // te same statusy z jednego bloku w jednym wierszu
+        if (done.has(e.code)) continue; done.add(e.code);
+        const same = blk.filter((x) => dzType(x) === 'st' && x.code === e.code);
+        if (same.length > 1) { const names = [...new Set(same.map((x) => label(x.id)))]; out.push(`<div class="dzr lg" style="--dc:var(--ok)"><span class="t13 muted dzt">${hhmm(e.ts)}</span>${dzBadge('st')}<b class="dzwho">${names.length} ${names.length < 5 ? 'osoby' : 'osób'}</b><span class="dztx">${esc(REPORT_LABEL[e.code] || e.text || '')} <span class="muted">— ${names.map(esc).join(', ')}</span></span></div>`); continue; }
+      }
+      out.push(dzRow(e));
+    }
+    if (sys.length) out.push(`<button class="lg sys dzsys" data-dzsys="${bk}">${hhmm(sys[0].ts)} · system · ${sys.length === 1 ? esc(sys[0].text || '') : `${sys.length} wpisów: ${esc((sys[0].text || '').slice(0, 70))}… · pokaż`}</button>`);
+    else if (dzOpen.has(bk) && logFilter === 'all') out.push(`<button class="lg sys dzsys" data-dzsys="${bk}">zwiń wpisy systemowe</button>`);
+  }
+  return out.join('');
+}
+function dzBind() {
+  app.querySelectorAll('#dziennik [data-dzsys]').forEach((b) => (b.onclick = () => { const k = +b.dataset.dzsys; dzOpen.has(k) ? dzOpen.delete(k) : dzOpen.add(k); $('dziennik').innerHTML = dzTimeline(); dzBind(); }));
+  app.querySelectorAll('.dz2 [data-dzmap]').forEach((b) => (b.onclick = (ev) => { ev.stopPropagation(); const [la, lo] = b.dataset.dzmap.split(',').map(Number); showOnMap([[la, lo]], 16); }));
+  app.querySelectorAll('#dziennik [data-lwho]').forEach((b) => (b.onclick = (ev) => { ev.stopPropagation(); logWho = b.dataset.lwho === '' || logWho === +b.dataset.lwho ? null : +b.dataset.lwho; render(true); }));
+}
 function scrDziennik() {
-  const wait = A.log.filter(logNeedsAck).reverse(), n = wait.length;
-  const who = new Map();
-  for (const e of A.log) if (e.id && !LOG_SYS.includes(e.kind)) { const w = who.get(e.id) || { n: 0, wait: 0, last: e }; w.n++; w.last = e; if (logNeedsAck(e)) w.wait++; who.set(e.id, w); }
-  const people = [...who].sort((a, b) => b[1].wait - a[1].wait || b[1].last.ts - a[1].last.ts);
-  const card = (e) => `<div class="lgcard ${e.kind === 'sos' ? 'sos' : ''}" style="--lc:${LOG_COL[e.id % LOG_COL.length]}"><div class="col" style="min-width:0"><div class="row between"><b>${esc(label(e.id))}${teamOf(e.id) ? ` <span class="muted" style="font-weight:400">· ${esc(teamName(teamOf(e.id)))}</span>` : ''}</b><span class="t12 muted">${hhmm(e.ts)} · ${ago(e.ts)}</span></div><div class="t13">${esc(e.text)}</div></div><button class="btn acc small" data-logok="${logKey(e)}">Potwierdź</button></div>`;
-  return `${dHeader()}<div class="dgrid c3 dzgrid">
-    <div class="card"><div class="row between"><div class="sec">Do potwierdzenia · ${n}</div><button class="btn small ${n ? '' : 'hidden'}" id="logAckAll">Potwierdź wszystkie</button></div>
-      <div class="t12 muted">Meldunki, raporty z sektorów i SOS od zespołów. Każdy trzeba kliknąć — licznik przy „Dziennik” pokazuje, ile czeka.</div>
-      <div class="list" id="logWait">${wait.map(card).join('') || '<div class="note-ok">Wszystko potwierdzone.</div>'}</div></div>
-    <div class="card"><div class="row between"><div class="sec">Oś czasu · ${A.log.length}</div>${logWho != null ? `<button class="btn small on" data-lwho="">${esc(label(logWho))} ✕</button>` : ''}</div>
-      <div class="row" style="gap:6px;flex-wrap:wrap">${[['all', 'Wszystko'], ['team', 'Zespoły'], ['cmd', 'Dowódca'], ['sys', 'System']].map(([k, t]) => `<button class="btn small ${logWho == null && logFilter === k ? 'on' : ''}" data-lf="${k}">${t}</button>`).join('')}</div>
-      <div class="list" id="dziennik" data-n="400">${logList(400)}</div></div>
-    <div class="card"><div class="sec">Wiadomość do wszystkich</div>
-      <div class="row"><input id="bcText" maxlength="24" placeholder="np. zbiórka przy bazie" aria-label="Wiadomość do wszystkich (do 12 znaków)"><button class="btn acc small" id="bcBtn" style="min-height:48px" ${A.action ? '' : 'disabled'}>Wyślij</button></div>
-      ${A.action ? '<button class="btn small" data-chatopen>Otwórz czat (rozmowy z zespołami)</button>' : ''}
-      <div class="sec" style="margin-top:8px">Nadawcy · ${people.length}</div>
-      <div class="list">${people.map(([id, w]) => `<button class="ditem ${logWho === id ? 'on' : ''}" data-lwho="${id}" style="text-align:left;border-left:4px solid ${LOG_COL[id % LOG_COL.length]}"><span class="col" style="min-width:0"><b>${esc(label(id))}</b><span class="s">${hhmm(w.last.ts)} · ${esc(w.last.text.slice(0, 40))}</span></span><span class="row" style="gap:6px">${w.wait ? `<span class="badge">${w.wait}</span>` : ''}<span class="t12 muted">${w.n}</span></span></button>`).join('') || '<div class="t13 muted">Nikt jeszcze nie meldował</div>'}</div></div></div>`;
+  const wait = A.log.filter(logNeedsAck).reverse(), n = wait.length, attn = attnItems().length;
+  const cnt = { all: A.log.length }; for (const e of A.log) { const t = dzType(e); cnt[t] = (cnt[t] || 0) + 1; }
+  if (!DZ_T[logFilter] && logFilter !== 'all') logFilter = 'all';
+  const recent = A.log.filter((e) => e.seen && e.id && ['meldunek', 'raport', 'sos'].includes(e.kind)).slice(-5).reverse();
+  const card = (e) => { const t = dzType(e); return `<div class="dzcard ${t === 'al' ? 'k-bad' : t === 'zn' ? 'k-warn' : ''}"><div class="row" style="gap:8px;flex-wrap:nowrap">${dzBadge(t)}<b style="font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${dzWho(e)}</b><span class="grow"></span><span class="t12 muted" style="white-space:nowrap">${hhmm(e.ts)} · ${ago(e.ts)}</span></div>
+      <div style="font-size:16px">${esc(e.text || '')}</div>
+      <div class="row" style="gap:6px"><button class="btn acc small" data-logok="${logKey(e)}">Potwierdź</button>${e.lat != null ? `<button class="btn small" data-dzmap="${e.lat},${e.lon}">Na mapie</button>` : ''}${A.action ? `<button class="btn small" data-dzreply="${e.id}">Odpowiedz</button>` : ''}${e.kind === 'sos' ? `<button class="btn small" data-call="${e.id}">Wywołaj</button>` : ''}</div></div>`; };
+  const fch = (k, name, cls = '') => `<button class="chipsel ${logWho == null && logFilter === k ? 'on' : ''}" data-lf="${k}">${name} <b class="${cls}">${cnt[k] || 0}</b></button>`;
+  return `${dHeader()}<div class="dgrid dz2">
+    <div class="zbar"><b style="font-size:22px">Dziennik</b><span class="t13 muted">${A.log.length} wpisów${n ? ` · <span class="bad">${n} czeka na potwierdzenie</span>` : ''}</span></div>
+    <div class="card dzleft"><div class="row" style="gap:8px"><div class="sec" style="${n + attn ? 'color:var(--red-t);font-weight:800' : ''}">Wymaga reakcji</div>${n + attn ? `<span class="zpill bad">${n + attn}</span>` : ''}<span class="grow"></span><button class="btn small ${n ? '' : 'hidden'}" id="logAckAll">Potwierdź wszystkie</button></div>
+      ${attn ? attnHtml() : ''}
+      <div class="list" id="logWait">${wait.map(card).join('') || (attn ? '' : '<div class="note-ok">Nic nie czeka — meldunki potwierdzone, alarmów brak.</div>')}</div>
+      ${recent.length ? `<div class="sec" style="margin-top:6px">Potwierdzone ostatnio</div>${recent.map((e) => `<div class="row t13" style="gap:8px;flex-wrap:nowrap"><span class="muted" style="width:40px">${hhmm(e.ts)}</span><b style="white-space:nowrap">${esc(label(e.id))}</b><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(e.text || '')}</span></div>`).join('')}` : ''}
+      <div class="t12 muted" style="margin-top:auto">Tu trafia to, co czeka na decyzję dowódcy: SOS, brak kontaktu, meldunki i raporty z sektorów. Licznik przy „Dziennik” pokazuje, ile czeka.</div></div>
+    <div class="card dzright">
+      <div class="row" style="gap:6px;flex-wrap:wrap">${fch('all', 'Wszystko')}${fch('zn', 'Znaleziska', 'warn')}${fch('al', 'Alarmy', 'bad')}${fch('me', 'Meldunki')}${fch('cmd', 'Dowódca')}${fch('st', 'Statusy')}${fch('sys', 'System')}
+        ${logWho != null ? `<button class="btn small on" data-lwho="">${esc(label(logWho))} ✕</button>` : ''}<span class="grow"></span>
+        <input id="dzQ" type="search" value="${esc(logQ)}" placeholder="Szukaj w dzienniku…" aria-label="Szukaj w dzienniku" style="width:230px;min-height:36px;font-size:14px"></div>
+      <div class="list" id="dziennik" data-n="400">${dzTimeline()}</div>
+      <div class="row" style="gap:8px;flex-wrap:nowrap"><input id="bcText" maxlength="24" placeholder="Wiadomość do wszystkich, np. zbiórka przy bazie" aria-label="Wiadomość do wszystkich (do 12 znaków)" style="flex:1"><button class="btn acc small" id="bcBtn" style="min-height:48px" ${A.action ? '' : 'disabled'}>Wyślij</button>${A.action ? '<button class="btn small" data-chatopen style="min-height:48px">Czat z zespołami</button>' : ''}</div></div>
+  </div>`;
 }
 const secChips = () => [...A.sectors.values()].map((s) => `<span class="chip ${SEC_CLS[s.status] || ''}" style="${SEC_CLS[s.status] ? '' : `border-color:${secCol(s.status)}`}">${secName(s.no)} · ${(SECTOR_STATUS[s.status] || '').toLowerCase()}${s.pct ? ' · ' + s.pct + '%' : ''}</span>`).join('');
 const droneListHtml = () => {
@@ -2706,7 +2761,7 @@ const teamsOfSec = (s) => (s && s.team ? [teamName(s.team)] : []);
 const freeRescuers = () => membersList().filter((m) => m.id && !teamOf(m.id));
 /* 20.12.2026 — Zespoły od nowa (makieta B): po lewej krótka lista sortowana od najpilniejszych, po prawej pełny obraz wybranego zespołu.
  * Narzędzia (zgłoszenia, lokalizator, goście, trackery, paczka, ekrany, zastępca) pod jednym przyciskiem, progi alarmów w osobnym oknie. */
-let zesSel = 0, zesFilter = 'all', zesTools = false, zesDismiss = false;
+let zesSel = 0, zesFilter = 'all', zesDismiss = false;
 function teamInfo(t) {
   const ids = t.ids || [], ms = ids.map((i) => A.members.get(i)).filter(Boolean);
   const heard = ms.filter((m) => m.heard).map((m) => silentFor(m));
@@ -2735,21 +2790,41 @@ function zesRow(i) {
     <span class="zc t13">${i.mesh ? `<span class="dot ${i.lost || i.sos ? 'bad' : i.minAgo != null && i.minAgo > 3 * 60e3 ? 'warn' : i.minAgo == null ? 'off' : 'ok'}"></span> ${i.minAgo == null ? 'nie słyszany' : shortAgo(i.minAgo)}` : '<span class="muted">bez radia</span>'}</span>
     <b class="zw t13 ${i.w.level === 'alarm' || i.w.level === 'total' ? 'bad' : i.w.level === 'warn' ? 'warn' : ''}">${wtTxt(i.w)}</b></button>`;
 }
-/* szkic: obrysy sektorów zespołu, końcówki śladów i ostatnie pozycje — bez podkładu, kliknięcie otwiera mapę */
-function zesSketch(i) {
-  const polys = i.secs.filter((x) => x.points && x.points.length > 2).map((x) => ({ x, pts: x.points.map((p) => [p.lat, p.lon]) }));
-  const tracks = i.ms.map((m) => (m.track || []).slice(-80).map((q) => [q[0], q[1]])).filter((q) => q.length > 1);
-  const here = i.ms.filter((m) => m.lat != null).map((m) => ({ m, p: [m.lat, m.lon] }));
-  const all = [...polys.flatMap((q) => q.pts), ...tracks.flat(), ...here.map((h) => h.p)];
-  if (!all.length) return '<div class="t13 muted" style="padding:14px">Zespół nie ma jeszcze sektora ani pozycji.</div>';
-  const la = all.map((p) => p[0]), lo = all.map((p) => p[1]), k = Math.cos((Math.min(...la) + Math.max(...la)) / 2 * Math.PI / 180);
-  const W = 400, H = 300, pad = 26, w = Math.max((Math.max(...lo) - Math.min(...lo)) * k, 1e-4), h = Math.max(Math.max(...la) - Math.min(...la), 1e-4), sc = Math.min((W - 2 * pad) / w, (H - 2 * pad) / h);
-  const X = (p) => (W / 2 + ((p[1] - (Math.min(...lo) + Math.max(...lo)) / 2) * k) * sc).toFixed(1), Y = (p) => (H / 2 - (p[0] - (Math.min(...la) + Math.max(...la)) / 2) * sc).toFixed(1);
-  const mid = (pts) => [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length];
-  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Szkic sektorów i pozycji zespołu">
-    ${polys.map((q) => `<polygon points="${q.pts.map((p) => X(p) + ',' + Y(p)).join(' ')}" fill="${secCol(q.x.status)}" fill-opacity=".14" stroke="${secCol(q.x.status)}" stroke-width="2.5"/><text x="${X(mid(q.pts))}" y="${Y(mid(q.pts))}" text-anchor="middle" font-size="15" font-weight="800" fill="currentColor">${secName(q.x.no)}</text>`).join('')}
-    ${tracks.map((q) => `<polyline points="${q.map((p) => X(p) + ',' + Y(p)).join(' ')}" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="1 5" stroke-linecap="round"/>`).join('')}
-    ${here.map((hh) => { const bad = hh.m.sos || A.alarms.some((x) => x.kind === 'kontakt' && x.id === hh.m.id); return `<circle cx="${X(hh.p)}" cy="${Y(hh.p)}" r="7" fill="var(${bad ? '--red' : '--ok'})" stroke="var(--bg)" stroke-width="2.5"/><text x="${+X(hh.p) + 11}" y="${+Y(hh.p) + 4}" font-size="12" font-weight="700" fill="currentColor">${esc(label(hh.m.id))}</text>`; }).join('')}</svg>`;
+/* 20.12.2026: w szczegółach zespołu prawdziwa mała mapa (zwykła, rastrowa, z najszybszym podkładem — jak mini-mapa Pulpitu) zamiast szkicu:
+ * sektory zespołu, końcówki śladów, ostatnie pozycje ratowników i gości. Mapa żyje poza szablonem ekranu (jeden element przepinany po każdym
+ * odświeżeniu), więc nie przeładowuje kafli przy każdej ramce. Kadr zmienia się tylko przy zmianie zespołu albo jego sektorów. */
+let zMap = null, zMapEl = null, zMapGroup = null, zMapKey = '';
+const zMapHold = {};
+function zMapMount() {
+  const slot = $('zMapSlot');
+  if (!slot) return;
+  const t = A.teams.get(+slot.dataset.zno); if (!t) return;
+  if (!zMapEl) { zMapEl = document.createElement('div'); zMapEl.className = 'map'; zMapEl.style.cssText = 'width:100%;height:100%'; }
+  slot.appendChild(zMapEl);
+  if (!zMap) {
+    zMap = L.map(zMapEl, { zoomControl: false, attributionControl: false, fadeAnimation: false }).setView([unitBase().lat, unitBase().lon], 13);
+    applyLayers(zMap, zMapHold, { fast: true }); zMapGroup = L.layerGroup().addTo(zMap); L.control.zoom({ position: 'bottomright' }).addTo(zMap);
+  }
+  zMap.invalidateSize({ pan: false });
+  const i = teamInfo(t), fit = [];
+  zMapGroup.clearLayers();
+  for (const x of i.secs) if (x.points && x.points.length > 2) {
+    const ll = x.points.map((p) => [p.lat, p.lon]); fit.push(...ll);
+    L.polygon(ll, { color: secCol(x.status), weight: 3, fillColor: secCol(x.status), fillOpacity: 0.14, interactive: false }).addTo(zMapGroup).bindTooltip(secName(x.no), { permanent: true, direction: 'center', className: 'seclab' });
+  }
+  for (const m of i.ms) {
+    const tr = (m.track || []).slice(-120).map((q) => [q[0], q[1]]);
+    if (tr.length > 1) L.polyline(tr, { color: cssv('--text'), weight: 2.5, dashArray: '1 6', lineCap: 'round', interactive: false }).addTo(zMapGroup);
+    if (m.lat != null) { const bad = m.sos || A.alarms.some((x) => x.kind === 'kontakt' && x.id === m.id); fit.push([m.lat, m.lon]); L.circleMarker([m.lat, m.lon], { radius: 7, color: '#fff', weight: 2.5, fillColor: cssv(bad ? '--red' : '--ok'), fillOpacity: 1, interactive: false }).addTo(zMapGroup).bindTooltip(esc(label(m.id)), { permanent: true, direction: 'right', offset: [8, 0], className: 'seclab' }); }
+  }
+  for (const g of GS.list) if (g.status === 'approved' && g.team === t.name && g.lat != null) { fit.push([g.lat, g.lon]); L.circleMarker([g.lat, g.lon], { radius: 6, color: '#000', weight: 2, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(zMapGroup).bindTooltip(esc(String(g.name).split(' ')[0]), { permanent: true, direction: 'right', offset: [8, 0], className: 'seclab' }); }
+  const key = t.no + '|' + i.secs.map((x) => x.no + ':' + (x.points || []).length).join(',') + '|' + (fit.length > 0);
+  if (key !== zMapKey) {   // nowy zespół albo inne sektory — nowy kadr; pozycje same kadru nie ruszają (dowódca mógł przesunąć mapę)
+    zMapKey = key;
+    if (fit.length > 1) zMap.fitBounds(L.latLngBounds(fit), { padding: [26, 26], maxZoom: 16, animate: false });
+    else if (fit.length) zMap.setView(fit[0], 15, { animate: false });
+    else if (A.action) zMap.setView([A.action.baseLat, A.action.baseLon], 13, { animate: false });
+  }
 }
 function zesDetail(i) {
   const t = i.t, callId = (i.sos || i.lost || i.ms.find((m) => m.id === t.nav) || i.ms[0] || {}).id;
@@ -2785,20 +2860,22 @@ function zesDetail(i) {
       <div class="sec" style="margin-top:8px">Historia zespołu</div>
       ${hist.map((e) => `<div class="zev t13"><span class="muted">${hhmm(e.ts)}</span><span class="dot ${e.kind === 'sos' || e.kind === 'kontakt' || e.kind === 'alarm' ? 'bad' : isClue(e.code) ? 'warn' : 'ok'}"></span><span>${e.id ? esc(label(e.id)) + ': ' : ''}${esc(e.text || '')}</span></div>`).join('') || '<div class="t13 muted">Brak wpisów w dzienniku.</div>'}
     </div>
-    <div class="col" style="gap:6px;min-width:0"><div class="sec">Sektor i ostatnie pozycje</div><button class="zmap" data-zmap="${t.no}" title="Pokaż na mapie">${zesSketch(i)}</button></div></div>`;
+    <div class="col" style="gap:6px;min-width:0"><div class="sec">Sektor i ostatnie pozycje</div><div class="zmap" id="zMapSlot" data-zno="${t.no}"></div></div></div>`;
 }
-function zesToolsMenu() {
+/* 20.12.2026 (makieta Z1): narzędzia w jednym, zawsze widocznym wierszu pod tytułem — każde z licznikiem; kliknięcie otwiera panel po prawej */
+function zesToolsBar() {
   const pend = A.pending.size, gp = GS.list.filter((g) => g.status === 'pending').length, gok = GS.list.filter((g) => g.status === 'approved').length;
-  const locOn = GS.locs.map(locView).filter((l) => !l.stopped), locPos = locOn.some((l) => l.posAt);
-  const it = (k, name, sub, cls = 'muted') => `<button class="btn small ${extTab === k ? 'on' : ''}" data-ext="${k}" style="justify-content:space-between;width:100%">${name}<span class="t12 ${cls}" style="font-weight:600">${sub || ''}</span></button>`;
-  return `<div class="zmenu card" role="menu">
-    ${it('zgl', 'Zgłoszenia z radia', pend ? pend + ' czeka' : `zatwierdzonych ${A.approved.size}`, pend ? 'bad' : 'muted')}
-    ${it('gos', 'Goście QR', GS.act ? (gp ? gp + ' czeka' : gok ? gok + ' w akcji' : 'otwarte') : 'zamknięte', gp ? 'bad' : GS.act ? 'ok' : 'muted')}
+  const locOn = GS.locs.map(locView).filter((l) => !l.stopped), locPos = locOn.some((l) => l.posAt), c = wtCfg();
+  const it = (k, name, sub, cls = 'muted') => `<button class="btn small ${extTab === k ? 'on' : ''}" data-ext="${k}" aria-pressed="${extTab === k}">${name}${sub ? ` <span class="t12 ${cls}" style="font-weight:600">${sub}</span>` : ''}</button>`;
+  return `<div class="ztools card"><span class="sec">Narzędzia</span>
+    ${it('zgl', 'Zgłoszenia', pend ? pend + ' czeka' : `zatwierdzonych ${A.approved.size}`, pend ? 'bad' : 'muted')}
+    ${it('gos', 'Goście QR', GS.act ? (gp ? gp + ' czeka' : gok ? gok + ' w akcji' : 'otwarte') : '', gp ? 'bad' : 'ok')}
     ${it('lok', 'Lokalizator SMS', locOn.length ? (locPos ? 'pozycja' : locOn.length + ' link') : '', locPos ? 'ok' : 'warn')}
     ${it('trk', 'Trackery', extDevs().length ? extActive().length + '/' + extDevs().length : '', 'ok')}
     ${it('pak', 'Paczka misji', A.action ? packInfo().r + ' km' : '', 'ok')}
     ${it('ekr', 'Ekrany', SCR.links.length ? SCR.links.length + (SCR.links.length === 1 ? ' link' : ' linki') : '', 'ok')}
-    ${A.action ? it('zas', 'Zastępca dowódcy', A.deputies.size ? String(A.deputies.size) : 'brak') : ''}</div>`;
+    ${A.action ? it('zas', 'Zastępca', A.deputies.size ? [...A.deputies.keys()].map((id) => esc(label(id))).slice(0, 2).join(', ') : 'brak') : ''}
+    <button class="btn small" id="zLimits">Progi alarmów <span class="t12 muted" style="font-weight:600">${watchMin()} min · ${c.warn / 60} h</span></button></div>`;
 }
 /* progi alarmów: brak kontaktu i czas pracy — w oknie, nie na ekranie zespołów */
 function zesLimitsSheet() {
@@ -2852,8 +2929,8 @@ function scrZespoly() {
   return `${dHeader()}<div class="dgrid zes2">
     <div class="zbar"><b style="font-size:22px">Zespoły</b><span class="t13 muted">${list.length} · osób ${persons} · w terenie ${inField}</span><span class="grow"></span>
       <button class="btn acc small" id="teamAdd">+ Nowy zespół</button>
-      <span style="position:relative"><button class="btn small ${zesTools ? 'on' : ''}" id="zTools" aria-expanded="${zesTools}">Narzędzia ▾</button>${zesTools ? zesToolsMenu() : ''}</span>
-      <button class="btn small" id="zLimits">Progi alarmów</button></div>
+</div>
+    ${zesToolsBar()}
     <div class="zleft">
       <div class="row" style="gap:6px;flex-wrap:wrap">${fch('all', 'Wszystkie')}${fch('uw', 'Wymaga uwagi', groups.uw.length ? 'bad' : '')}${fch('ter', 'W terenie')}${fch('baz', 'W bazie')}${groups.br.length ? fch('br', 'Bez radia') : ''}</div>
       <div class="zlist">${shown.map(zesRow).join('') || `<div class="t13 muted" style="padding:10px 2px">${list.length ? 'Żaden zespół nie pasuje do tego filtra.' : 'Brak zespołów. Dodaj zespół i przypisz do niego ratowników słyszanych w sieci albo podaj liczbę osób bez radia (np. PSP, policja).'}</div>`}</div>
@@ -6648,6 +6725,10 @@ function bind() {
   app.querySelectorAll('[data-visq]').forEach((c) => (c.onchange = () => { setVis(c.dataset.visq, c.checked); updateMap(); }));
   if ($('logAckAll')) $('logAckAll').onclick = () => { ackLog(null); render(true); };
   app.querySelectorAll('[data-lf]').forEach((b) => (b.onclick = () => { logFilter = b.dataset.lf; logWho = null; render(true); }));
+  /* Dziennik (makieta D1): szukanie bez przerysowania całego ekranu, rozwijanie wpisów systemowych, mapa, odpowiedź w czacie */
+  if ($('dzQ')) $('dzQ').oninput = () => { logQ = $('dzQ').value.trim().toLowerCase(); $('dziennik').innerHTML = dzTimeline(); dzBind(); };
+  dzBind();
+  app.querySelectorAll('[data-dzreply]').forEach((b) => (b.onclick = () => { const id = +b.dataset.dzreply, t = teamOf(id); openChat(t ? 't' + t : 'r' + id); }));
   app.querySelectorAll('[data-lwho]').forEach((b) => (b.onclick = () => { logWho = b.dataset.lwho === '' || logWho === +b.dataset.lwho ? null : +b.dataset.lwho; render(true); }));
   app.querySelectorAll('[data-logok]').forEach((b) => (b.onclick = () => { ackLog(b.dataset.logok); render(true); }));
   app.querySelectorAll('[data-chatopen]').forEach((b) => (b.onclick = () => openChat()));
@@ -6768,12 +6849,12 @@ function bind() {
   app.querySelectorAll('[data-wt]').forEach((b) => (b.onclick = () => { const [k, v] = b.dataset.wt.split(':'); setWtCfg(k, +v); if (wtCfg().alarm <= wtCfg().warn) setWtCfg('alarm', wtCfg().warn + 60); render(true); }));
   if ($('keysBtn')) $('keysBtn').onclick = () => keysSheet();
   if ($('keysSet')) $('keysSet').onclick = () => keysSheet();
-  app.querySelectorAll('[data-ext]').forEach((b) => (b.onclick = () => { extTab = extTab === b.dataset.ext && !b.dataset.keep ? '' : b.dataset.ext; zesTools = false; if (!extTab) zesDismiss = true; render(true); }));
+  app.querySelectorAll('[data-ext]').forEach((b) => (b.onclick = () => { extTab = extTab === b.dataset.ext && !b.dataset.keep ? '' : b.dataset.ext; if (!extTab) zesDismiss = true; render(true); }));
   /* Zespoły (makieta B): wybór zespołu, filtr, narzędzia, progi, mapa, karta, przydział osoby z sieci */
-  app.querySelectorAll('[data-zsel]').forEach((b) => (b.onclick = () => { zesSel = +b.dataset.zsel; if (extTab) { extTab = ''; zesDismiss = true; } zesTools = false; render(true); }));
+  app.querySelectorAll('[data-zsel]').forEach((b) => (b.onclick = () => { zesSel = +b.dataset.zsel; if (extTab) { extTab = ''; zesDismiss = true; } render(true); }));
   app.querySelectorAll('[data-zf]').forEach((b) => (b.onclick = () => { zesFilter = b.dataset.zf; render(true); }));
-  if ($('zTools')) $('zTools').onclick = () => { zesTools = !zesTools; render(true); };
   if ($('zLimits')) $('zLimits').onclick = () => zesLimitsSheet();
+  zMapMount();
   if ($('zBack')) $('zBack').onclick = () => { extTab = ''; zesDismiss = true; render(true); };
   app.querySelectorAll('[data-zfree]').forEach((b) => (b.onclick = () => zesAssignSheet(+b.dataset.zfree)));
   app.querySelectorAll('[data-zcard]').forEach((b) => (b.onclick = () => act(() => printTeamCard(+b.dataset.zcard))));

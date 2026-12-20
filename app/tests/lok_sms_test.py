@@ -30,7 +30,7 @@ with sync_playwright() as p:
     c.evaluate("(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()")
     c.wait_for_timeout(6000)
     c.evaluate("document.querySelector('[data-go=zespoly]').click()"); c.wait_for_timeout(600)
-    c.click('#zTools'); c.click('.zmenu [data-ext=lok]'); c.wait_for_timeout(300)
+    c.click('.ztools [data-ext=lok]'); c.wait_for_timeout(300)
     c.evaluate("window.__mesarRealDialog = true"); c.click('#locNew')
     for a in ['Jan', '600 100 200']:
         c.wait_for_selector('.mdlgi', timeout=5000); c.fill('.mdlgi', a); c.keyboard.press('Enter'); c.wait_for_timeout(500)
