@@ -10,7 +10,7 @@ import {
 } from './sar.js';
 import { sigOn, hasCmdKey } from './cmdsig.js';
 import { flushQueue, actionKey, raiseAlarm, clearAlarm, logKey, logNeedsAck, logUnacked, ackLog, isNetOnly, netPosIv, setNetPosIv, NETPOS_OPTS, ping, BEAT_OPTS, beatMin, setBeatMin, sigCompat, setSigCompat, PERM, PERM_LABEL, PERM_DEFAULT, ALL_PERMS, can, isDeputy, grantDeputy, deputyOp, approveDraft, rejectDraft, nextSectorNo, nextClsNo } from './sar.js';
-import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TASK_KIND, DEBRIEF_COND, cutText, TEAM_TYPE, MAX_ID, POINT_KIND } from './sarproto.js';
+import { REPORT, REPORT_LABEL, SECTOR_STATUS, SOS_REASON, CLUE_KINDS, isClue, TASK_KIND, DEBRIEF_COND, cutText, TEAM_TYPE, MAX_ID, PERSONS_MAX, POINT_KIND } from './sarproto.js';
 import { FOUND_STATE, FOUND_LETTER, SEC_MAX, T as FT, toText as frameText, SEC_CLS as SEC_KIND, SEC_CLS_TXT, secLabel } from './sarproto.js';
 import { PINGR, pingRadios, freezeState, endedId } from './sar.js';
 import { rules, setRules, RULES_DEF, setTxGate, setTxRelay, txRelayed, reloadState, bumpSeq, setAutoGate, setSeqSlot } from './sar.js';
@@ -1995,12 +1995,12 @@ function navForm() {
   return `<div class="field"><label for="navFull">Imię i nazwisko nawigatora</label><input id="navFull" maxlength="32" autocomplete="name" value="${esc(full)}" placeholder="np. Jan Kowalski"></div>
     <div class="field"><label for="navPhone">Telefon</label><input id="navPhone" type="tel" inputmode="tel" maxlength="16" autocomplete="tel" value="${esc(phone)}" placeholder="np. 600 123 456"></div>
     <div class="field"><label>Ile osób prowadzisz (z Tobą)</label><div class="row" style="gap:10px;align-items:center"><button class="btn" id="navMinus" aria-label="Mniej osób" style="width:52px">−</button><b id="navCnt" class="t20" style="min-width:36px;text-align:center">${cnt}</b><button class="btn" id="navPlus" aria-label="Więcej osób" style="width:52px">+</button></div></div>
-    <div class="field"><label for="navUnit">Jednostka (opcjonalnie)</label><input id="navUnit" maxlength="16" value="${esc(n.unit || '')}" placeholder="np. OSP Kozy"></div>
+    <div class="field"><label for="navUnit">Jednostka (opcjonalnie)</label><input id="navUnit" maxlength="20" value="${esc(n.unit || '')}" placeholder="np. OSP Kozy"></div>
     <div class="t12 muted">Reszta zespołu nie potrzebuje telefonu. Dane idą tylko do dowódcy — do zatwierdzenia i raportu z akcji.</div>`;
 }
 function navFormRead() {
   const full = ($('navFull').value || '').trim().replace(/\s+/g, ' '), phone = ($('navPhone').value || '').replace(/[^\d+]/g, '');
-  const persons = Math.max(1, Math.min(15, +($('navCnt').textContent) || 1)), unit = ($('navUnit').value || '').trim();
+  const persons = Math.max(1, Math.min(PERSONS_MAX, +($('navCnt').textContent) || 1)), unit = ($('navUnit').value || '').trim();
   return { full, phone, persons, unit };
 }
 /* ---------- ustawienia (ratownik i dowódca) ---------- */
@@ -7416,7 +7416,7 @@ function bind() {
   if ($('apprList')) $('apprList').onclick = () => { showApproved = !showApproved; render(true); };
   app.querySelectorAll('[data-appr]').forEach((b) => (b.onclick = () => act(async () => { const id = +b.dataset.appr; await approveNav(id); render(true); })));
   app.querySelectorAll('[data-apsel]').forEach((b) => (b.onclick = () => { const id = +b.dataset.apsel, no = +b.dataset.no; AP.sec.set(id, AP.sec.get(id) === no ? 0 : no); AP.team.delete(id); render(true); }));
-  app.querySelectorAll('[data-apcnt]').forEach((b) => (b.onclick = () => { const id = +b.dataset.apcnt, p = A.pending.get(id), cur = AP.cnt.get(id) || (p && p.nav && p.nav.persons) || 1; AP.cnt.set(id, Math.max(1, Math.min(15, cur + +b.dataset.d))); render(true); }));
+  app.querySelectorAll('[data-apcnt]').forEach((b) => (b.onclick = () => { const id = +b.dataset.apcnt, p = A.pending.get(id), cur = AP.cnt.get(id) || (p && p.nav && p.nav.persons) || 1; AP.cnt.set(id, Math.max(1, Math.min(PERSONS_MAX, cur + +b.dataset.d))); render(true); }));
   app.querySelectorAll('[data-aptm]').forEach((s2) => (s2.onchange = () => { const id = +s2.dataset.aptm; if (s2.value) { AP.team.set(id, +s2.value); AP.sec.delete(id); } else AP.team.delete(id); render(true); }));
   app.querySelectorAll('[data-rej]').forEach((b) => (b.onclick = () => { A.pending.delete(+b.dataset.rej); render(true); }));
   app.querySelectorAll('[data-mdel]').forEach((b) => (b.onclick = () => act(async () => { const id = +b.dataset.mdel; if (!await askConfirm(`Usunąć ${label(id)} z akcji?`, { sub: 'Zniknie z mapy, obsady i zespołu; telefon dostanie informację o odebraniu dostępu.', ok: 'Usuń z akcji', danger: true })) return; await removeMember(id); render(true); })));
@@ -7445,7 +7445,7 @@ function bind() {
   if ($('pingAll')) $('pingAll').onclick = () => act(async () => { await ping(255); toast('Ping do wszystkich radiów — wynik po ok. 25 s', 3000); render(); });
   document.querySelectorAll('[data-beat]').forEach((b) => (b.onclick = () => { setBeatMin(+b.dataset.beat); render(); }));
   { const sc = document.getElementById('sigCompat'); if (sc) sc.onchange = () => { setSigCompat(sc.checked); render(); }; }
-  if ($('navMinus')) { const st = (d) => { const e = $('navCnt'); e.textContent = String(Math.max(1, Math.min(15, (+e.textContent || 1) + d))); }; $('navMinus').onclick = () => st(-1); $('navPlus').onclick = () => st(1); }
+  if ($('navMinus')) { const st = (d) => { const e = $('navCnt'); e.textContent = String(Math.max(1, Math.min(PERSONS_MAX, (+e.textContent || 1) + d))); }; $('navMinus').onclick = () => st(-1); $('navPlus').onclick = () => st(1); }
   if ($('joinBtn')) $('joinBtn').onclick = () => {
     if ($('navFull') && !demo.on) {   // demo: bez obowiązkowych danych
       const v = navFormRead();

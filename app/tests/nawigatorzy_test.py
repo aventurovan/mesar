@@ -18,7 +18,7 @@ with sync_playwright() as p:
       const base = { lat: m.A.action.baseLat, lon: m.A.action.baseLon };
       const L = (dx, dy) => ({ lat: base.lat + dy, lon: base.lon + dx });
       for (const [no, dx] of [[11, 0.01], [12, 0.02], [13, 0.03], [14, 0.04]]) m.A.sectors.set(no, { no, status: 0, team: 0, points: [L(dx, 0), L(dx + 0.008, 0), L(dx + 0.008, 0.006), L(dx, 0.006)] });
-      names.forEach((n, i) => { const id = 40 + i; m.onText('x', P.toText({ type: P.T.HELLO, id, seq: 900 + id, team: 0, flags: 2, tag: 5000 + id, name: n, full: 'Jan ' + n, phone: '60012' + (3400 + i), unit: i < 9 ? 'OSP Stare Bielsko' : 'OSP Kozy', persons: 2 + (i % 4) }, base)); }); }""", NAMES)
+      names.forEach((n, i) => { const id = 40 + i; m.onText('x', P.toText({ type: P.T.HELLO, id, seq: 900 + id, team: 0, flags: 2, tag: 5000 + id, name: n, full: 'Jan ' + n, phone: '60012' + (3400 + i), unit: i < 9 ? 'OSP Stare Bielsko' : 'OSP Kozy', persons: i === 2 ? 24 : 2 + (i % 4) }, base)); }); }""", NAMES)
     page.evaluate("document.querySelector('[data-go=zespoly]').click()"); page.wait_for_timeout(600)
     page.locator('[data-ext=zgl]').first.click(); page.wait_for_timeout(600)
     n0 = page.locator('[data-appr]').count(); print('nawigatorów do zatwierdzenia', n0)
@@ -36,6 +36,9 @@ with sync_playwright() as p:
     assert any(s.get('team') == t[0]['no'] for s in secs.values()), 'sektor nie przypisany'
     ap = {str(k): v for k, v in json.loads(page.evaluate("localStorage.getItem('mesar.approved')"))}
     assert ap['40']['nav']['full'] == 'Jan Żbik', ap['40']
+    # tyraliera 24 osób (powyżej 15), pełna nazwa jednostki
+    big = {str(k): v for k, v in json.loads(page.evaluate("(async () => { const m = await import('./js/sar.js'); return JSON.stringify([...m.A.pending]); })()"))}['42']['nav']
+    assert big['persons'] == 24 and big['unit'] == 'OSP Stare Bielsko', big
     # drugi nawigator do istniejącego zespołu
     page.select_option('[data-aptm="41"]', str(t[0]['no'])); page.wait_for_timeout(300); page.locator('[data-appr="41"]').click(); page.wait_for_timeout(1200)
     teams = dict(json.loads(page.evaluate("localStorage.getItem('mesar.teams')")))

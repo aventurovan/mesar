@@ -387,7 +387,7 @@ Dowódca z tabletem poza siecią wozu (app.mesar.pl, internet komórkowy) nadaje
 - Taki stan oznacza zwykle radio bez kanału/akcji (np. po wgraniu firmware): połączyć z telefonem i dołączyć do akcji.
 
 ### 21.12.2026 — zgłoszenie nawigatora (makieta P4)
-- Do akcji dołącza tylko nawigator zespołu. Na telefonie obowiązkowo: imię i nazwisko, telefon; do tego liczba osób w zespole (1–15) i jednostka (opcjonalnie, tylko podpowiedź). W demo bez obowiązku.
-- Ramka HELLO (0x11): flagi bity 0–3 jak dotąd, bity 4–7 = liczba osób. Pole nazwy: `kryptonim␟imię i nazwisko␟telefon␟jednostka` (␟ = 0x1F; 32/12/16 bajtów). Dane osobowe idą tylko, dopóki ratownik nie jest zatwierdzony.
+- Do akcji dołącza tylko nawigator zespołu. Na telefonie obowiązkowo: imię i nazwisko, telefon; do tego liczba osób w zespole (1–60; powyżej 15 w dodatkowym, 5. polu) i jednostka (opcjonalnie, tylko podpowiedź). W demo bez obowiązku.
+- Ramka HELLO (0x11): flagi bity 0–3 jak dotąd, bity 4–7 = liczba osób. Pole nazwy: `kryptonim␟imię i nazwisko␟telefon␟jednostka` (␟ = 0x1F; 32/12/20 bajtów). Dane osobowe idą tylko, dopóki ratownik nie jest zatwierdzony.
 - Dowódca (Zespoły → Zgłoszenia): wiersz na nawigatora — liczba osób −/+, wolne sektory jednym kliknięciem, „Zatwierdź → STP-nn” = nowy zespół (nav, navName, phone, unit, extra = osoby − 1) z sektorem; albo „do zespołu…”. Dane w `approved[nr].nav` i w zespole; raport: „nawigator: Imię Nazwisko”, telefon zespołu.
 - Test: app/tests/nawigatorzy_test.py (25 nawigatorów, 3 kliknięcia na zespół).
