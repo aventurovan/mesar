@@ -38,7 +38,7 @@ edit("MyMesh.cpp",
 # 0.5.5: ogłoszenia (adverty) radiów słyszanych bezpośrednio trafiają na listę „sar heard” (oficjalny kod zapisuje tylko przekaźniki)
 edit("MyMesh.cpp",
      r"(    if \(parser\.isValid\(\) && parser\.getType\(\) == ADV_TYPE_REPEATER\) \{[^\n]*\n      putNeighbour\([^\n]*\n    \})",
-     r"\1\n    if (parser.isValid() && parser.getType() != ADV_TYPE_REPEATER && parser.hasName()) sarRpt.noteAdvert(parser.getName(), packet);   // MeSAR")
+     r"\1\n    if (parser.isValid() && parser.getType() != ADV_TYPE_REPEATER && parser.hasName()) sarRpt.noteAdvert(parser.getName(), packet, parser.getFeat2());   // MeSAR")
 
 # 0.5.6: odpowiedzi na discovery — limit 16 na 2 min zamiast 4. Przekaźnik wozu stoi w publicznej sieci SF6: discovery z cudzych
 # aplikacji i co minutę z telefonów ratowników (sprawdzenie łączności z wozem) zjadały limit i telefony widziały „brak odpowiedzi”.

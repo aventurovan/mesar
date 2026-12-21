@@ -16,7 +16,7 @@
 #include <Arduino.h>
 #include <Mesh.h>
 
-#define SAR_FW_VERSION "0.15.6"   // 0.15.1 (20.12.2026): wersja MeSAR w odpowiedzi DEVICE_INFO (odczyt po USB na serwerze bazy)
+#define SAR_FW_VERSION "0.15.7"   // 0.15.1 (20.12.2026): wersja MeSAR w odpowiedzi DEVICE_INFO (odczyt po USB na serwerze bazy)
 #define MESAR_DATA_TYPE 0xFF50   // 0.13.0: typy GRP_DATA ramek MeSAR: FF50–FF5F (zakres testowy MeshCore FF00–FFFF); dolne 4 bity = część numeru próby
 #define MESAR_IS_DT(t) (((t) & 0xFFF0) == MESAR_DATA_TYPE)
 #define SAR_LOG_N 16   // dziennik radia: tyle ostatnich wiadomości i rozkazów dowódcy (0.12.1: było 10)
@@ -85,6 +85,7 @@ public:
   bool shouldForward(const mesh::Packet* packet);
   // radio MeSAR obsługuje tylko kanał akcji: wiadomości z innych kanałów (Public, hashtagi) nie idą ani na ekran, ani do aplikacji
   bool blocked(int channel_idx) const { return channel_idx != _ch; }
+  uint16_t advFeat() const { return _id <= SAR_MAX_ID ? (uint16_t)(0x5A00 | _id) : 0; }   // 0.15.7: numer MeSAR w advercie (FEAT2) — przekaźnik łączy advert z ramkami akcji tego radia
   // zmienne ustawien z aplikacji („sar_id”, „sar_ch”); zwraca true, jesli obsluzone
   bool setVar(const char* name, const char* value, bool& ok);
   int  listVars(char* dest, int max);

@@ -2723,16 +2723,21 @@ void MyMesh::uiSetTxPower(int8_t dbm) {
   savePrefs();
   radio_driver.setTxPower(_prefs.tx_power_dbm);
 }
+// 0.15.7 (21.12.2026): advert radia MeSAR niesie numer radia w polu FEAT2 (0x5A00 | numer; inne aplikacje MeshCore je pomijają)
+mesh::Packet* MyMesh::sarAdvert() {
+  uint8_t app_data[MAX_ADVERT_DATA_SIZE]; uint8_t n;
+  if (_prefs.advert_loc_policy == ADVERT_LOC_NONE) { AdvertDataBuilder b(ADV_TYPE_CHAT, _prefs.node_name); b.setFeat2(sarCore.advFeat()); n = b.encodeTo(app_data); }
+  else { AdvertDataBuilder b(ADV_TYPE_CHAT, _prefs.node_name, sensors.node_lat, sensors.node_lon); b.setFeat2(sarCore.advFeat()); n = b.encodeTo(app_data); }
+  return createAdvert(self_id, app_data, n);
+}
 bool MyMesh::advert() {   // advert do sąsiadów (0 hop) — w MeshCore 1.19 nie ma go już w MyMesh, a ekran MC SF6 go używa
-  mesh::Packet* pkt = _prefs.advert_loc_policy == ADVERT_LOC_NONE ? createSelfAdvert(_prefs.node_name)
-                    : createSelfAdvert(_prefs.node_name, sensors.node_lat, sensors.node_lon);
+  mesh::Packet* pkt = sarAdvert();
   if (!pkt) return false;
   sendZeroHop(pkt);
   return true;
 }
 bool MyMesh::uiAdvertFlood() {
-  mesh::Packet* pkt = _prefs.advert_loc_policy == ADVERT_LOC_NONE ? createSelfAdvert(_prefs.node_name)
-                    : createSelfAdvert(_prefs.node_name, sensors.node_lat, sensors.node_lon);
+  mesh::Packet* pkt = sarAdvert();
   if (!pkt) return false;
   sendFlood(pkt);
   return true;

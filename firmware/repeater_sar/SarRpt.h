@@ -26,7 +26,7 @@
   #include "SarKey.h"                // tylko w buildzie z sekretem MESAR_CHANNEL_KEY
 #endif
 
-#define SAR_RPT_VERSION  "0.5.6"   // 0.5.4 (20.12.2026): lista słyszanych czyta też ramki binarne GRP_DATA (od companiona 0.13.0 tak idą wszystkie ramki MeSAR, w 0.5.2/0.5.3 lista była przez to pusta); 0.5.3 (20.12.2026): „sar heard” podaje liczniki diagnostyczne (ile pakietów SAR, ile z przekaźników, ile nieodszyfrowanych); 0.5.2 (20.12.2026): „sar heard” — kogo z kanału akcji przekaźnik słyszy bezpośrednio (nazwa, nr, SNR, RSSI, wiek); 0.5.1 (20.12.2026): GPS RAK12501 w przekaźniku na RAK 11300 (SarGps.h, „sar gps”); 0.5.0: tryb SF9 usunięty — repeater zawsze na SF6
+#define SAR_RPT_VERSION  "0.5.7"   // 0.5.4 (20.12.2026): lista słyszanych czyta też ramki binarne GRP_DATA (od companiona 0.13.0 tak idą wszystkie ramki MeSAR, w 0.5.2/0.5.3 lista była przez to pusta); 0.5.3 (20.12.2026): „sar heard” podaje liczniki diagnostyczne (ile pakietów SAR, ile z przekaźników, ile nieodszyfrowanych); 0.5.2 (20.12.2026): „sar heard” — kogo z kanału akcji przekaźnik słyszy bezpośrednio (nazwa, nr, SNR, RSSI, wiek); 0.5.1 (20.12.2026): GPS RAK12501 w przekaźniku na RAK 11300 (SarGps.h, „sar gps”); 0.5.0: tryb SF9 usunięty — repeater zawsze na SF6
 // 0.4.0: tryb awaryjny SF9 od dowódcy (ramka PRZEŁĄCZ PRESET w kanale akcji) — 869,432 MHz · BW 62,5 · SF9 · CR 4/5,
 // powrót na SF6: ramka od dowódcy, koniec akcji, 10 min ciszy na SF9, restart
 #define SAR_SF9_FREQ 869.432f
@@ -53,12 +53,12 @@ public:
   bool active() const { return _manual || (_auto && _heard_at && millis() - _heard_at < SAR_AUTO_TTL_MS); }
 
   // 0.5.5 (21.12.2026): na liście słyszanych są też radia (companiony), których ogłoszenie (advert) doszło bezpośrednio — także bez akcji i bez numeru
-  void noteAdvert(const char* nm, const mesh::Packet* p) {
+  void noteAdvert(const char* nm, const mesh::Packet* p, uint16_t feat2 = 0) {
     char name[20]; int j = 0;
     for (int i = 0; nm[i] && j < 19; i++) { char ch = nm[i]; if (ch == '|' || ch == ';' || (uint8_t) ch < 32) ch = ' '; name[j++] = ch; }
     while (j > 0 && ((uint8_t) name[j - 1] & 0xC0) == 0x80) j--;
     if (j > 0 && ((uint8_t) name[j - 1] & 0xC0) == 0xC0) j--;
-    name[j] = 0; if (j) store(name, 255, p);
+    name[j] = 0; if (j) store(name, (feat2 & 0xFF00) == 0x5A00 ? (uint8_t)(feat2 & 0xFF) : 255, p);   // 0.5.7: radio MeSAR podaje swój numer w advercie
   }
 
   // zwraca false, gdy pakiet NIE moze byc przekazany (obcy ruch ponad limit w trakcie akcji)
@@ -168,7 +168,10 @@ private:
   }
   void store(const char* name, uint8_t no, const mesh::Packet* p) {
     int slot = -1, old = 0;
-    for (int i = 0; i < SAR_HEARD_N; i++) { if (_hd[i].cnt && strcmp(_hd[i].name, name) == 0) { slot = i; break; } }
+    // 0.5.7: radio z numerem MeSAR ma JEDEN wpis — ramki akcji („nr N”) i advert (nazwa radia) trafiają do tego samego; nazwa z advertu ma pierwszeństwo
+    if (no != 255) for (int i = 0; i < SAR_HEARD_N; i++) { if (_hd[i].cnt && _hd[i].no == no) { slot = i; break; } }
+    if (slot < 0) for (int i = 0; i < SAR_HEARD_N; i++) { if (_hd[i].cnt && strcmp(_hd[i].name, name) == 0) { slot = i; break; } }
+    if (slot >= 0 && strncmp(name, "nr ", 3) != 0 && strcmp(_hd[slot].name, name) != 0) strcpy(_hd[slot].name, name);
     if (slot < 0) { for (int i = 0; i < SAR_HEARD_N; i++) { if (!_hd[i].cnt) { slot = i; break; } if (millis() - _hd[i].at > millis() - _hd[old].at) old = i; }
       if (slot < 0) slot = old; memset(&_hd[slot], 0, sizeof(Heard)); strcpy(_hd[slot].name, name); }
     Heard& h = _hd[slot]; if (no != 255) h.no = no; else if (!h.cnt) h.no = 255;

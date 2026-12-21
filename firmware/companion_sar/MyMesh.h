@@ -101,6 +101,7 @@ public:
 
   void loop();
   void handleCmdFrame(size_t len);
+  mesh::Packet* sarAdvert();
   bool advert();
 
   // SF6 Mapper (samodzielne mapowanie bez telefonu)
