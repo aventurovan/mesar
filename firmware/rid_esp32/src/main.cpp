@@ -6,7 +6,8 @@
 //   • Bluetooth LE  — dane usługi 0xFFFA (kod aplikacji 0x0D), reklamy klasyczne.
 // Każdy dron (po adresie MAC nadajnika) → linia JSON maks. raz na sekundę:
 //   {"t":"rid","mac":"…","id":"…","op":"…","lat":…,"lon":…,"alt":…,"h":…,"spd":…,"dir":…,"vs":…,"st":…,"plat":…,"plon":…,"rssi":…,"src":"wifi|nan|ble"}
-// oraz co 5 s {"t":"hb","n":<liczba dronów>,"ch":<kanał>,"up":<s>,"v":"…"}.
+// Dron bez pozycji (np. przed ustaleniem GPS): ta sama linia bez lat/lon, najwyżej co 3 s (0.2.0).
+// oraz co 5 s {"t":"hb","n":<liczba dronów>,"ch":<kanał>,"up":<s>,"w":[ramki/s na kanałach 1–13],"fr":[wifi,nan,ble],"v":"…"}.
 // Wyjście: USB (115200) i Bluetooth LE Nordic UART („MeSAR-RID”, powiadomienia na 6E400003).
 #include <Arduino.h>
 #include <WiFi.h>
@@ -54,8 +55,14 @@ static bool scanVendor(Drone& d, const uint8_t* p, int len) {
   return scanPack(d, p, len);
 }
 
+// 0.2.0: zajętość kanałów (ramki zarządzające Wi-Fi na sekundę nasłuchu) i liczniki ramek Remote ID
+static volatile uint32_t chCnt = 0;                // ramki od ostatniej zmiany kanału
+static float chRate[14] = {0};
+static uint32_t ridCnt[3] = {0, 0, 0};             // wifi, nan, ble
+
 static void IRAM_ATTR onWifi(void* buf, wifi_promiscuous_pkt_type_t type) {
   if (type != WIFI_PKT_MGMT) return;
+  chCnt++;
   const wifi_promiscuous_pkt_t* pk = (const wifi_promiscuous_pkt_t*)buf;
   const uint8_t* f = pk->payload;
   int len = pk->rx_ctrl.sig_len - 4;  // bez FCS
@@ -99,7 +106,7 @@ class ScanCb : public NimBLEAdvertisedDeviceCallbacks {
     portENTER_CRITICAL(&mux);
     Drone* d = find(mac, true);
     bool pos = (m[0] >> 4) == 0xF ? odid::decodePack(*d, m, sd.size() - 2) : odid::decode(*d, m);
-    d->rssi = a->getRSSI(); d->src = "ble"; d->seen = millis();
+    d->rssi = a->getRSSI(); d->src = "ble"; d->seen = millis(); ridCnt[2]++;
     if (pos) d->fresh = true;
     portEXIT_CRITICAL(&mux);
   }
@@ -141,7 +148,9 @@ static void emit(const Drone& d) {
 }
 
 // ---------- kanały Wi-Fi: Remote ID najczęściej na 6, pozostałe sprawdzamy co jakiś czas ----------
-static const uint8_t HOP[] = { 6, 1, 6, 11, 6, 3, 6, 9, 6, 13 };
+static const uint8_t HOP[] = { 6, 1, 6, 11, 6, 3, 6, 9, 6, 13, 6, 0 };   // 0 = po kolei jeden z rzadkich kanałów (0.2.0)
+static const uint8_t RARE[] = { 2, 4, 5, 7, 8, 10, 12 };
+static uint8_t rareIx = 0;
 static uint8_t hopIx = 0, curCh = 6;
 static uint32_t hopAt = 0;
 
@@ -189,7 +198,7 @@ void loop() {
     Drone* d = find(r.mac, true);
     bool pos = false;
     if (r.off < r.end) pos = r.kind == 1 ? scanVendor(*d, r.data + r.off, r.end - r.off) : scanPack(*d, r.data + r.off, r.end - r.off);
-    d->rssi = r.rssi; d->src = r.kind == 1 ? "wifi" : "nan"; d->seen = millis();
+    d->rssi = r.rssi; d->src = r.kind == 1 ? "wifi" : "nan"; d->seen = millis(); ridCnt[r.kind == 1 ? 0 : 1]++;
     if (pos) d->fresh = true;
     portEXIT_CRITICAL(&mux);
   }
@@ -202,15 +211,19 @@ void loop() {
     portENTER_CRITICAL(&mux);
     Drone& d = drones[i];
     if (d.seen && d.fresh && now - d.sent >= 1000 && !isnan(d.lat)) { d.fresh = false; d.sent = now; copy = d; go = true; }
+    else if (d.seen && isnan(d.lat) && (int32_t)(d.seen - d.sent) > 0 && now - d.sent >= 3000) { d.sent = now; copy = d; go = true; }
     if (d.seen && now - d.seen > 120000) d.seen = 0;  // zapomnij po 2 min ciszy
     portEXIT_CRITICAL(&mux);
     if (go) emit(copy);
   }
 
   if (now - hopAt > (curCh == 6 ? 600 : 200)) {
+    float r = chCnt * 1000.0f / (now - hopAt); chCnt = 0;
+    chRate[curCh] = chRate[curCh] > 0 ? chRate[curCh] * 0.7f + r * 0.3f : r;
     hopAt = now;
     hopIx = (hopIx + 1) % sizeof(HOP);
     curCh = HOP[hopIx];
+    if (!curCh) { curCh = RARE[rareIx]; rareIx = (rareIx + 1) % sizeof(RARE); }
     esp_wifi_set_channel(curCh, WIFI_SECOND_CHAN_NONE);
   }
 
@@ -218,7 +231,9 @@ void loop() {
   if (now - hb > 5000) {
     hb = now;
     int n = 0; for (int i = 0; i < MAXD; i++) if (drones[i].seen) n++;
-    char b[96]; snprintf(b, sizeof(b), "{\"t\":\"hb\",\"n\":%d,\"ch\":%u,\"up\":%lu,\"v\":\"%s\"}", n, curCh, (unsigned long)(now / 1000), MESAR_RID_VERSION);
+    char b[300]; int k = snprintf(b, sizeof(b), "{\"t\":\"hb\",\"n\":%d,\"ch\":%u,\"up\":%lu,\"w\":[", n, curCh, (unsigned long)(now / 1000));
+    for (int c = 1; c <= 13; c++) k += snprintf(b + k, sizeof(b) - k, "%s%.1f", c > 1 ? "," : "", min(chRate[c], 9999.0f));
+    snprintf(b + k, sizeof(b) - k, "],\"fr\":[%lu,%lu,%lu],\"v\":\"%s\"}", (unsigned long)ridCnt[0], (unsigned long)ridCnt[1], (unsigned long)ridCnt[2], MESAR_RID_VERSION);
     out(b);
   }
   delay(5);

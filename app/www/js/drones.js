@@ -16,7 +16,7 @@ const NATIVE = !!(Cap && Cap.isNativePlatform && Cap.isNativePlatform());
 const Ble = window.capacitorCommunityBluetoothLe && window.capacitorCommunityBluetoothLe.BleClient;
 const changed = () => drones.emit('change');
 const names = store.get('droneNames', {}); // mac → nazwa nadana przez dowódcę (np. „BSP-1 Mavic”)
-export const droneName = (d) => names[d.mac] || d.id || 'Dron ' + d.no;
+export const droneName = (d) => names[d.mac] || d.nazwa || d.id || 'Dron ' + d.no;
 export function setDroneName(mac, n) { if (n) names[mac] = n; else delete names[mac]; store.set('droneNames', names); changed(); }
 export const usbAvailable = () => !!navigator.serial;
 export const bleAvailable = () => (NATIVE ? !!Ble : !!navigator.bluetooth);
@@ -30,7 +30,8 @@ export function onLine(line) {
   if (m.t !== 'rid' || typeof m.mac !== 'string' || !isFinite(m.lat) || !isFinite(m.lon)) return;
   let d = DR.list.get(m.mac);
   if (!d) { d = { mac: m.mac, no: nextNo++, track: [] }; DR.list.set(m.mac, d); }
-  Object.assign(d, { id: m.id || d.id, op: m.op || d.op, lat: m.lat, lon: m.lon, alt: m.alt, h: m.h, spd: m.spd, vs: m.vs, dir: m.dir, rssi: m.rssi, src: m.src, seen: Date.now() });
+  Object.assign(d, { id: m.id || d.id, op: m.op || d.op, lat: m.lat, lon: m.lon, alt: m.alt, h: m.h, spd: m.spd, vs: m.vs, dir: m.dir, rssi: m.rssi, src: m.src, seen: Date.now() - (m.wiek > 0 ? m.wiek * 1000 : 0) });
+  if (m.nazwa !== undefined) { d.nazwa = String(m.nazwa).slice(0, 24); d.czyj = m.czyj === 'nasz' || m.czyj === 'obcy' ? m.czyj : ''; }   // nadane w panelu serwera bazy
   for (const k of ['bat', 'agl', 'gp', 'gy', 'hfov', 'vfov']) d[k] = isFinite(m[k]) ? +m[k] : undefined;
   for (const k of ['cam', 'model', 'dock']) d[k] = typeof m[k] === 'string' ? m[k].slice(0, 40) : undefined;
   addCover(d);
@@ -86,6 +87,14 @@ export async function disconnectDrones() {
   try { if (reader) await reader.cancel(); if (port) await port.close(); } catch { /* nic */ }
   try { if (bleId && Ble) await Ble.disconnect(bleId); if (webDev && webDev.gatt.connected) webDev.gatt.disconnect(); } catch { /* nic */ }
   port = reader = null; bleId = webDev = null; DR.state = 'off'; changed();
+}
+/* odbiornik wpięty w serwer bazy (21.12.2026): aplikacja co 2 s pobiera listę; własny odbiornik (USB / Bluetooth) ma pierwszeństwo w opisie stanu */
+export function fromServer(j) {
+  if (!j || !j.jest) { if (DR.via === 'serwer') { DR.state = 'off'; DR.via = null; DR.hb = null; changed(); } return; }
+  if (DR.state !== 'on') { DR.state = 'on'; DR.via = 'serwer'; DR.name = 'serwer bazy'; DR.err = null; }
+  if (DR.via === 'serwer' && j.hb) DR.hb = { ...j.hb, at: Date.now() };
+  for (const m of j.drony || []) onLine(JSON.stringify(m));
+  changed();
 }
 export function clearDrones() { DR.list.clear(); nextNo = 1; changed(); }
 /* usuń wybrane drony z listy (np. drony ćwiczenia po jego zakończeniu, 19.12.2026) */

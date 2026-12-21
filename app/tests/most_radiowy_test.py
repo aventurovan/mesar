@@ -119,7 +119,7 @@ time.sleep(0.3); assert len(ODEBR['devA1']) == nA and len(ODEBR['devB2']) == nB
 # --- przekaźnik: kogo słyszy, GPS ---
 czekaj(lambda: len(get('/radio/stan')['rpt']['slyszy']) == 4, co='lista słyszanych')
 S = get('/radio/stan')['rpt']; h = {x['nazwa']: x for x in S['slyszy']}
-assert h['Paweł'] == {'nazwa': 'Paweł', 'nr': 3, 'snr': -4.5, 'rssi': -97, 'wiek': 12, 'ile': 40} and h['Gość 1']['nr'] is None and h['Dowódca wóz']['snr'] == 10, h
+assert h['Paweł'] == {'nazwa': 'Paweł', 'nr': 3, 'snr': -4.5, 'rssi': -97, 'wiek': 12, 'ile': 40, 'klucz': None} and h['Gość 1']['nr'] is None and h['Dowódca wóz']['snr'] == 10, h
 assert S['gps']['fix'] and S['gps']['sat'] == 5 and abs(S['gps']['lat'] - 49.8198) < 1e-6 and S['sasiedzi'] == 'A1B2C3D4:120:8' and not S['blad'], S
 assert 'dev' not in get('/radio/stan')['companion']
 print('MOST: PRZEKAŹNIK SŁYSZY OK')

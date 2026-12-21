@@ -5,7 +5,7 @@ Caddy sprawdza hasło panelu i dokleja nagłówek X-Mesar-Panel z sekretem — b
 (runner GitHub na tym samym komputerze nie zna sekretu, więc nie zatwierdzi sam swojej prośby).
 Wszystkie zmiany idą przez `sudo mesarctl` z listą dozwolonych poleceń (sudoers).
 """
-import json, os, re, subprocess, time, hmac
+import json, os, re, subprocess, time, hmac, urllib.error, urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
@@ -26,6 +26,18 @@ _cache = {'t': 0, 'v': None}
 def ctl(*args, timeout=60):
     r = subprocess.run(['sudo', '-n', MESARCTL, *args], capture_output=True, text=True, timeout=timeout)
     return r.returncode, r.stdout, r.stderr
+
+
+def radio(path, body=None, timeout=15):
+    """Usługa mesar-radio na tym komputerze (zakładka Odbiornik Remote ID) → (kod, treść)"""
+    req = urllib.request.Request('http://127.0.0.1:9103' + path, data=json.dumps(body).encode() if body is not None else None, headers={'Content-Type': 'application/json'})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+    except OSError:
+        return 503, json.dumps({'blad': 'Usługa mesar-radio nie odpowiada'}).encode()
 
 
 def stan():
@@ -79,6 +91,23 @@ class H(BaseHTTPRequestHandler):
             if p == '/admin/api/dziennik':
                 rc, o, e = ctl('dziennik', '400')
                 return self.send(200, json.dumps({'tekst': o}, ensure_ascii=False))
+            if p == '/admin/api/rid':
+                return self.send(*radio('/wewn/rid'))
+            if p == '/admin/api/rid-historia':
+                return self.send(*radio('/wewn/rid-historia'))
+            if p == '/admin/api/rid-csv':
+                dz = (q.get('dzien') or [''])[0]
+                if not re.fullmatch(r'\d{4}-\d\d-\d\d', dz):
+                    return self.err(400, 'zły dzień')
+                kod, t = radio('/wewn/rid-csv?dzien=' + dz)
+                return self.send(200, json.loads(t)['csv'], 'text/csv; charset=utf-8') if kod == 200 else self.send(kod, t)
+            m = re.fullmatch(r'/admin/api/kafel/(\d{1,2})/(\d{1,7})/(\d{1,7})\.png', p)
+            if m:                                             # podkład mapy w panelu: kafle serwera (z dysku, a gdy jest internet — uzupełniane)
+                try:
+                    with urllib.request.urlopen('http://127.0.0.1:9102/tiles/mapa/%s/%s/%s.png' % m.groups(), timeout=20) as r:
+                        return self.send(200, r.read(), 'image/png')
+                except OSError:
+                    return self.err(404, 'brak kafla')
             if p == '/admin/api/prosby':
                 rc, o, e = ctl('prosby', '--wszystkie')
                 return self.send(200, o or '[]')
@@ -131,6 +160,10 @@ class H(BaseHTTPRequestHandler):
                 if rc == 0:
                     _cache['t'] = 0
                     return self.send(200, json.dumps({'ok': True, 'wynik': o.strip().splitlines()[-1][:300] if o.strip() else ''}, ensure_ascii=False))
+            elif p == '/admin/api/rid-ust':                   # nazwa drona, nasz / obcy
+                return self.send(*radio('/wewn/rid-ust', {k: str(body.get(k, ''))[:40] for k in ('klucz', 'nazwa', 'czyj')}))
+            elif p == '/admin/api/rid-szukaj':
+                return self.send(*radio('/wewn/rid-szukaj', {}))
             elif p == '/admin/api/ekran':
                 n = str(body.get('nazwa', ''))
                 if not re.fullmatch(r'[a-z0-9-]{2,20}', n):

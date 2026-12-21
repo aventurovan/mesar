@@ -13,6 +13,9 @@ PrivateTmp=yes
 ProtectHome=yes
 ProtectSystem=strict
 ReadWritePaths=-/opt/mesar/data/radia.lock
+# zapis przelotów dronów (Remote ID): /var/lib/mesar-rid, zakłada systemd
+StateDirectory=mesar-rid
+StateDirectoryMode=0750
 NoNewPrivileges=yes
 
 [Install]

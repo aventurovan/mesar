@@ -6,11 +6,12 @@ const gb = (b) => (b / 1e9).toFixed(b > 1e11 ? 0 : 1) + ' GB';
 const IC = {
   home: '<path d="M3 11l9-7 9 7v9H3z"/>', box: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/>',
   usb: '<path d="M12 2v14M8 6l4-4 4 4M6 12h4v4M18 10v4h-4"/><circle cx="12" cy="19" r="3"/>', map: '<path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/>',
+  dron: '<circle cx="5.5" cy="5.5" r="2.8"/><circle cx="18.5" cy="5.5" r="2.8"/><circle cx="5.5" cy="18.5" r="2.8"/><circle cx="18.5" cy="18.5" r="2.8"/><path d="M7.5 7.5l9 9M16.5 7.5l-9 9"/>',
   tv: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8"/>', net: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
   save: '<path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h8"/>', log: '<path d="M4 6h16M4 12h16M4 18h10"/>', key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/>',
   radio: '<path d="M12 13v8M9 21h6"/><circle cx="12" cy="10" r="2"/><path d="M7.5 14.5a6.5 6.5 0 0 1 0-9M16.5 5.5a6.5 6.5 0 0 1 0 9M4.5 17.5a11 11 0 0 1 0-15M19.5 2.5a11 11 0 0 1 0 15"/>',
 };
-const NAV = [['home', 'Przegląd'], ['box', 'Usługi'], ['radio', 'LoRa'], ['usb', 'Urządzenia'], ['map', 'Mapy offline'], ['tv', 'Ekrany TV'], ['net', 'Sieć i łącza'], ['save', 'Kopie i aktualizacje'], ['key', 'Zdalne zarządzanie'], ['log', 'Dziennik']];
+const NAV = [['home', 'Przegląd'], ['box', 'Usługi'], ['radio', 'LoRa'], ['dron', 'Odbiornik Remote ID'], ['usb', 'Urządzenia'], ['map', 'Mapy offline'], ['tv', 'Ekrany TV'], ['net', 'Sieć i łącza'], ['save', 'Kopie i aktualizacje'], ['key', 'Zdalne zarządzanie'], ['log', 'Dziennik']];
 const OPIS = {
   caddy: 'Strona: aplikacja MeSAR i panel', mosquitto: 'MQTT dla dronów DJI', mediamtx: 'Wideo z dronów (RTMP → WebRTC)', cloudflared: 'Tunel zdalnego panelu',
   readsb: 'ADS-B 1090 MHz', panel: 'Ten panel', radio: 'Most radiowy: companion i przekaźnik po USB', auth: 'Logowanie do aplikacji (bez internetu)', gpsd: 'Odbiornik GPS', chrony: 'Czas (NTP) dla sieci wozu', ups: 'Monitor UPS', docker: 'Kontenery usług', runner: 'Zadania z GitHub',
@@ -32,7 +33,7 @@ const ago = (t) => { const s = Math.round(Date.now() / 1000 - t); return s < 90 
 
 function nav() {
   const n = S?.prosby?.length || 0;
-  $('#nav').innerHTML = NAV.map(([k, t]) => `<button data-v="${t}" class="${t === view ? 'on' : ''}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg><span>${t}</span>${t === 'Zdalne zarządzanie' && n ? `<b class="cnt">${n}</b>` : ''}</button>`).join('')
+  $('#nav').innerHTML = NAV.map(([k, t]) => `<button data-v="${t}" class="${t === view ? 'on' : ''}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg><span>${t}</span>${t === 'Zdalne zarządzanie' && n ? `<b class="cnt">${n}</b>` : ''}${t === 'Odbiornik Remote ID' && ((S?.most || {}).rid || {}).n ? `<b class="cnt">${S.most.rid.n}</b>` : ''}</button>`).join('')
     + `<div class="foot">W sieci wozu: http://${esc(S?.siec?.adresy?.[0] || '10.10.0.10')}/admin<br>Zdalnie: baza.mesar.pl</div>`;
 }
 
@@ -42,6 +43,7 @@ function header() {
   const g = S.gps || {}, p = S.ups || {}, n = S.siec || {};
   $('#hDots').innerHTML = esc((n.adresy || [])[0] || '') + ' · '
     + ((rr) => dot(rr.some((r) => !r.blad) ? 'ok' : rr.length ? 'wa' : 'off', rr.length ? `LoRa ${rr.filter((r) => !r.blad).length}/${rr.length}` : 'LoRa'))((S.radia || {}).radia || [])   // radia rozpoznane na USB (mesarctl radia)
+    + ((r) => (r && r.jest ? dot('ok', r.n ? `Drony ${r.n}` : 'Remote ID') : ''))((S.most || {}).rid)
     + dot(u('gps')?.jest ? (g.satelity ? 'ok' : 'wa') : 'off', g.satelity != null ? `GPS ${g.satelity} sat.` : 'GPS')
     + dot(n.internet_ms == null ? 'bad' : n.internet_ms > 400 ? 'wa' : 'ok', n.internet_ms == null ? 'Internet: brak' : `Internet ${n.internet_ms} ms`)
     + dot(p.bateria ? (+p.bateria > 50 ? 'ok' : 'wa') : 'off', p.bateria ? `UPS ${p.bateria}%` : 'UPS');
@@ -77,7 +79,7 @@ function svcTable(all) {
 
 function devCard() {
   return `<table><tr><th>Urządzenie</th><th>Opis</th><th>Stan</th></tr>`
-    + S.urzadzenia.map((d) => `<tr><td><b>/dev/${esc(d.nazwa)}</b></td><td class="mu">${esc(d.opis)}</td><td>${d.jest ? `<span class="st ok"><i></i>podłączone</span> <span class="mu" style="font-size:12px">${esc(d.cel)}</span>` : '<span class="st off"><i></i>brak</span>'}</td></tr>`).join('')
+    + S.urzadzenia.map((d) => (d.nazwa === 'rid' && ((S.most || {}).rid || {}).jest ? { ...d, jest: true, cel: 'nadaje · MeSAR-RID ' + S.most.rid.fw } : d)).map((d) => `<tr><td><b>/dev/${esc(d.nazwa)}</b></td><td class="mu">${esc(d.opis)}</td><td>${d.jest ? `<span class="st ok"><i></i>podłączone</span> <span class="mu" style="font-size:12px">${esc(d.cel)}</span>` : '<span class="st off"><i></i>brak</span>'}</td></tr>`).join('')
     /* radia LoRa wpięte w porty USB (20.12.2026) — z odczytu `mesarctl radia`; szczegóły i zarządzanie w zakładce LoRa */
     + (((S.radia || {}).radia) || []).map((r) => `<tr><td><b>${esc(r.dev || '')}</b></td><td class="mu">LoRa · ${esc(r.rola)}${r.nazwa ? ' „' + esc(r.nazwa) + '”' : ''} · ${esc(r.uklad || '')}${r.sn ? ' · nr …' + esc(r.sn.slice(-8)) : ''}</td><td>${r.blad ? `<span class="st wa"><i></i>${esc(r.blad)}</span>` : `<span class="st ok"><i></i>podłączone</span> <span class="mu" style="font-size:12px">${r.fw_mesar ? 'MeSAR ' + esc(r.fw_mesar) : ''}${r.most ? ' · przez most radiowy' : ''}</span>`}</td></tr>`).join('')
     + '</table>';
@@ -197,7 +199,8 @@ const V = {
   'Przegląd': () => `<h1>Przegląd</h1>${askCard()}${tiles()}<div class="cols"><div class="card"><div class="cap"><span>Usługi</span><span>wersja ${esc((S.wersja.sha || '—').slice(0, 7))} · ${esc(S.wersja.kiedy || '')}</span></div>${svcTable(false)}</div><div class="card"><div class="cap"><span>Urządzenia USB</span></div>${devCard()}</div></div>`,
   'Usługi': () => `<h1>Usługi</h1><div class="card">${svcTable(true)}</div><div class="card"><div class="cap"><span>Logi: ${esc(logU)}</span><span><button class="btn sm" data-log="${esc(logU)}">Odśwież</button></span></div><pre class="log" id="logBox">Wybierz „Logi” przy usłudze.</pre></div>`,
   'LoRa': () => `<h1>LoRa</h1><div class="card">${mostCard()}</div><div class="card">${radiaCard()}</div><div class="card">${slyszyCard()}</div><div class="card">${fwLogCard()}</div>`,
-  'Urządzenia': () => `<h1>Urządzenia</h1><div class="card">${devCard()}<p class="mu" style="font-size:12.5px;margin:10px 0 0">Radia LoRa (companion, przekaźnik) mają własną zakładkę <b>LoRa</b>.</p></div><div class="card"><div class="cap"><span>Wszystko na USB</span></div><pre class="log">${esc(S.usb.join('\n') || 'brak')}</pre></div>`,
+  'Odbiornik Remote ID': () => ridView(),
+  'Urządzenia': () => `<h1>Urządzenia</h1><div class="card">${devCard()}<p class="mu" style="font-size:12.5px;margin:10px 0 0">Radia LoRa (companion, przekaźnik) mają własną zakładkę <b>LoRa</b>, a odbiornik dronów — <b>Odbiornik Remote ID</b>.</p></div><div class="card"><div class="cap"><span>Wszystko na USB</span></div><pre class="log">${esc(S.usb.join('\n') || 'brak')}</pre></div>`,
   'Mapy offline': () => mapyView(),
   'Ekrany TV': () => `<h1>Ekrany TV</h1>${nowyEkran ? `<div class="card ask"><div class="cap"><span>Adres dla ekranu ${esc(nowyEkran.nazwa)}</span><span>pokazany tylko raz — wpisz go w konfigurację Raspberry Pi</span></div><pre class="log" style="font-size:15px">${esc(tvUrl(nowyEkran.klucz))}</pre></div>` : ''}
     <div class="card"><div class="cap"><span>Ekrany z dostępem</span><span><button class="btn sm acc" id="ekranAdd">Dodaj ekran</button></span></div>
@@ -216,6 +219,7 @@ const V = {
 
 function render() {
   nav(); header();
+  if (view === 'Odbiornik Remote ID') { ridOpen(); return; }   // rid.js: własne odświeżanie, mapa zostaje
   $('#view').innerHTML = V[view] ? V[view]() : V['Przegląd']();
   if (view === 'Dziennik') api('dziennik').then((j) => ($('#dzBox').textContent = j.tekst || '(pusto)')).catch((e) => toast(e.message, 1));
   if (view === 'Zdalne zarządzanie') api('prosby').then((a) => ($('#hist').innerHTML = a.length ? '<table><tr><th>Kiedy</th><th>Co</th><th>Decyzja</th></tr>' + a.map((p) => `<tr><td>${new Date(p.czas * 1000).toLocaleString('pl-PL')}</td><td>${esc(p.opis)}</td><td>${esc({ tak: 'zatwierdzone', nie: 'odrzucone', czas: 'bez odpowiedzi' }[p.decyzja] || 'czeka')}</td></tr>`).join('') + '</table>' : 'brak')).catch(() => {});

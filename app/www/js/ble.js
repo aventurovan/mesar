@@ -259,6 +259,11 @@ export async function bazaStan(zdalna = false) {
     return j && j.companion ? j : null;
   } catch { return null; }
 }
+/** drony z odbiornika Remote ID wpiętego w serwer bazy (21.12.2026): { jest, hb, drony: [linia rid] } albo null */
+export async function bazaRid(zdalna = false) {
+  if (NATIVE || (zdalna && !bazaTunel)) return null;
+  try { const r = await fetch(bzU(zdalna, '/radio/rid'), { cache: 'no-store' }); return r.ok && /json/.test(r.headers.get('content-type') || '') ? await r.json() : null; } catch { return null; }
+}
 function closeBaza() { if (bazaEs) { try { bazaEs.close(); } catch { /* nic */ } bazaEs = null; } }
 /* Radio bazy przez internet (app.mesar.pl, tablet poza siecią wozu) — 21.12.2026 wieczór: ten sam most radiowy co w sieci wozu, tylko przez tunel
    serwera bazy (radio.mesar.pl) z biletem z api.mesar.pl w adresie. Ramki nie przechodzą przez Workera, więc nie zużywają dziennego limitu

@@ -1,5 +1,5 @@
 /* MeSAR — interfejs: ratownik (telefon) i dowódca (tablet). Motyw A (noc) / B (dzień), przełączany wg słońca. */
-import { ble, connect, connectSerial, connectBaza, bazaStan, setBazaApi, setBazaTunel, disconnect, startScan, stopScan } from './ble.js';
+import { ble, connect, connectSerial, connectBaza, bazaStan, bazaRid, setBazaApi, setBazaTunel, disconnect, startScan, stopScan } from './ble.js';
 import { ensureChannel, rehandshake } from './session.js';
 import { session, S, sendChannel, battPct, channelCfg, setChannelCfg, pushSarVars, setSarVar } from './session.js';
 import {
@@ -20,7 +20,7 @@ import { PROFILES, HINTS, rings, ringInfo, parseOwn, normProfile, RING_PCT, TRAN
 import { PLAN_SRC, SRC_TXT as PSRC, effSrc, mesarPlan, zonesOf, suggestCat, urgency, URG_F, URG_TXT, EQUIP, catLabel, theoMove, SPEED_K, MOVE_FRAC, MOVE_MAX_H, lenIn, secType, SEC_TYPE, poaModel, mattson, setOne, blend, sweepW, podCalc, cumPod, bayes, rank, trackLenIn, POD_NEXT, EARLY_H, earlyBoost, SWEEP_W, NOREACT, CLUE, clueUpdate, poaDensity } from './plan.js';
 import { WX, wxAttach, wxDetach, wxActive, ensure as wxEnsure, setModel as wxSetModel, meteogram as wxMeteo, alerts as wxAlerts, sample as wxSample, hourIdx as wxHour, MODELS as WX_MODELS, soonAlerts as wxSoon } from './wxmap.js';
 import { footprint, hasCam, glDrones, coverPct, drawCam, groundAt, camState } from './dronview.js';
-import { drones, DR, connectUsb as droneUsb, connectBle as droneBle, disconnectDrones, droneName, setDroneName, activeDrones, usbAvailable as droneUsbOk, bleAvailable as droneBleOk, tooHigh } from './drones.js';
+import { drones, DR, connectUsb as droneUsb, connectBle as droneBle, fromServer as dronesFromServer, disconnectDrones, droneName, setDroneName, activeDrones, usbAvailable as droneUsbOk, bleAvailable as droneBleOk, tooHigh } from './drones.js';
 import { photos, shrink, putPhoto, sendPhoto, hasPhoto, photoSync, warmPhotos, pendingPhotos, getPhoto } from './photos.js';
 import { queueFull, setSyncDemo, fetchFull, syncTick } from './sync.js';
 import { compass, COMP, startCompass, myHeading } from './compass.js';
@@ -1293,7 +1293,7 @@ function drawGuests() {
 }
 const hms = (ts) => new Date(ts).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 /* etykieta drona jak na zrzutach z SAR: nazwa, wysokość, bateria albo prędkość i godzina ostatniej pozycji */
-const droneLabel = (d, age) => `<b>${esc(droneName(d))}${d.model ? ' · ' + esc(d.model) : ''}</b><br>▽ ${isFinite(d.agl) ? Math.round(d.agl) + ' m' : isFinite(d.h) ? Math.round(d.h) + ' m nad startem' : '—'}${isFinite(d.alt) && hasCam(d) ? ' | ▲ ' + Math.round(d.alt) + ' m' : ''}<br>${isFinite(d.bat) ? Math.round(d.bat) + '%' : isFinite(d.spd) ? d.spd.toFixed(1).replace('.', ',') + ' m/s' : ''} | ${hms(d.seen)}${age > 30e3 ? ' · ' + shortAgo(age) : ''}`;
+const droneLabel = (d, age) => `<b>${esc(droneName(d))}${d.czyj === 'obcy' ? ' · obcy' : ''}${d.model ? ' · ' + esc(d.model) : ''}</b><br>▽ ${isFinite(d.agl) ? Math.round(d.agl) + ' m' : isFinite(d.h) ? Math.round(d.h) + ' m nad startem' : '—'}${isFinite(d.alt) && hasCam(d) ? ' | ▲ ' + Math.round(d.alt) + ' m' : ''}<br>${isFinite(d.bat) ? Math.round(d.bat) + '%' : isFinite(d.spd) ? d.spd.toFixed(1).replace('.', ',') + ' m/s' : ''} | ${hms(d.seen)}${age > 30e3 ? ' · ' + shortAgo(age) : ''}`;
 function drawDrones() {
   const blue = cssv('--blue') || '#3b82f6';
   if (me.isCmd) {
@@ -1890,6 +1890,15 @@ async function bzTick() {
 }
 setInterval(() => { const co = BZ.baza && !BZ.zdalny ? 10e3 : wUzyciu() ? (BZ.baza ? 30e3 : 120e3) : 300e3; if (Date.now() - BZ.at >= co - 500) bzTick(); }, 10000);   // lokalnie (serwer bazy) co 10 s; przez chmurę co 30 s, a w nieużywanej karcie co 5 min
 setTimeout(bzTick, 2500);
+/* odbiornik Remote ID wpięty w serwer bazy (21.12.2026): drony co 2 s, gdy coś leci, inaczej co 10 s; tylko używana karta dowódcy */
+let ridAt = 0, ridBusy = false;
+setInterval(async () => {
+  const r = BZ.stan && BZ.stan.rid; if (!me.isCmd || demo.on || EX.on || ridBusy || !wUzyciu()) return;
+  if (!r || !r.jest) { if (DR.via === 'serwer') dronesFromServer(null); return; }
+  if (Date.now() - ridAt < (activeDrones(90e3).length || r.n ? 1900 : 10e3)) return;
+  ridAt = Date.now(); ridBusy = true;
+  try { const j = await bazaRid(BZ.zdalny); if (j) dronesFromServer(j); } finally { ridBusy = false; }
+}, 1000);
 const bazaNote = (co) => `<div class="t13 muted">${co} jest wpięty w serwer bazy — tutaj widać tylko informacje (zakładka Łączność). Nazwę, advert, discovery, restart, zegar i firmware ustawia się w panelu serwera, w zakładce <b>LoRa</b>.</div><a class="btn small" href="${BZ.zdalny ? 'https://baza.mesar.pl/admin/#LoRa' : '/admin/#LoRa'}" target="_blank" rel="noopener">Otwórz panel serwera — LoRa</a>`;
 function radioCfgCard() {
   if (!me.isCmd) return '';
@@ -2053,9 +2062,10 @@ function settingsBody() {
       <button class="btn small ${netEnabled() ? '' : 'acc'}" id="netOnBtn">${netEnabled() ? 'Wyłącz łącze internetowe' : 'Włącz łącze internetowe'}</button>
     </div>
     ${me.isCmd ? `<div class="card"><div class="sec">Odbiornik dronów (ESP32 · Remote ID)</div>
-      <div class="t13 muted">ESP32 z firmware MeSAR-RID odbiera Remote ID dronów (DJI i inne klasy C1/C2) — bez internetu, zasięg zwykle kilkaset metrów od bazy. Laptop: przez USB; tablet: przez Bluetooth.</div>
+      ${DR.via === 'serwer' ? `<div class="t13">Odbiornik jest wpięty w serwer bazy, drony przychodzą same. Nazwy, oznaczenie nasz / obcy i zapis przelotów są w panelu serwera, w zakładce <b>Odbiornik Remote ID</b>.</div><a class="btn small" href="${BZ.zdalny ? 'https://baza.mesar.pl' : ''}/admin/#Odbiornik%20Remote%20ID" target="_blank" rel="noopener">Otwórz panel serwera — Odbiornik Remote ID</a>` : ''}
+      <div class="t13 muted ${DR.via === 'serwer' ? 'hidden' : ''}">ESP32 z firmware MeSAR-RID odbiera Remote ID dronów (DJI i inne klasy C1/C2) — bez internetu, zasięg zwykle kilkaset metrów od bazy. Laptop: przez USB; tablet: przez Bluetooth.</div>
       <div class="t13">Stan: <b class="${DR.state === 'on' ? 'ok' : ''}">${DR.state === 'on' ? 'połączono · ' + esc(DR.name) : 'rozłączony'}</b>${DR.hb ? ` · kanał Wi-Fi ${DR.hb.ch} · drony w zasięgu: ${DR.hb.n} · firmware ${esc(DR.hb.v || '')}` : ''}${DR.err ? ` · <span class="bad">${esc(DR.err)}</span>` : ''}</div>
-      ${DR.state === 'on' ? '<button class="btn small" id="drOff">Rozłącz odbiornik</button>' : `<div class="row">${droneUsbOk() ? '<button class="btn small grow" id="drUsb">Połącz przez USB</button>' : ''}${droneBleOk() ? '<button class="btn small grow" id="drBle">Połącz przez Bluetooth</button>' : ''}</div>`}
+      ${DR.via === 'serwer' ? '' : DR.state === 'on' ? '<button class="btn small" id="drOff">Rozłącz odbiornik</button>' : `<div class="row">${droneUsbOk() ? '<button class="btn small grow" id="drUsb">Połącz przez USB</button>' : ''}${droneBleOk() ? '<button class="btn small grow" id="drBle">Połącz przez Bluetooth</button>' : ''}</div>`}
       <div class="t13">Przed lotem sprawdź strefy: <a href="https://dronemap.pansa.pl/" target="_blank" rel="noopener">DroneMap PAŻP</a>. Akcje ratownicze mogą latać w strefach na zasadach z wytycznych ULC — zgłoszenie w DroneTower.</div>
       <label class="row" style="gap:10px;align-items:center"><input type="checkbox" id="drRelay" ${store.get('droneRelay', false) ? 'checked' : ''} style="width:22px;height:22px;min-height:0"><span class="t13">Wysyłaj pozycję drona zespołom co minutę (radio + internet, ok. 14 B)</span></label>
       ${[...DR.list.values()].map((d) => `<div class="row"><span class="t13" style="min-width:110px">${esc(d.id || d.mac)}</span><input data-drname="${esc(d.mac)}" value="${esc(droneName(d))}" placeholder="nazwa, np. BSP-1"></div>`).join('')}
@@ -4381,7 +4391,7 @@ function bspMapa() {
     return droneItem(d) + (L ? `<div class="t12" style="margin:-4px 0 4px 6px;color:var(--acc)">● zapis lotu · ${fmtMin((Date.now() - L.start) / 60e3)} · ${esc(ac ? ac.name : 'dron spoza floty')}${L.sectors.length ? ' · ' + L.sectors.join(', ') : ''}</div>` : '')
       + (ac && !ac.dock && A.action ? `<div class="row" style="gap:6px;margin:0 0 8px 6px"><span class="t12 muted">Pilot</span><select data-bpil="${ac.id}" style="flex:1">${pilotOpts(pil, pid)}</select></div>` : '');
   }).join('')}</div>` : `<div class="t13 muted">Nic nie leci. ${DR.state === 'on' ? 'Odbiornik Remote ID działa.' : 'Odbiornik Remote ID rozłączony.'}</div>`}
-    ${DR.state === 'on' ? '<button class="btn small" id="bDrOff">Rozłącz odbiornik Remote ID</button>' : `<div class="row">${droneUsbOk() ? '<button class="btn small grow" id="bDrUsb">Odbiornik Remote ID przez USB</button>' : ''}${droneBleOk() ? '<button class="btn small grow" id="bDrBle">… przez Bluetooth</button>' : ''}</div>`}
+    ${DR.via === 'serwer' ? '' : DR.state === 'on' ? '<button class="btn small" id="bDrOff">Rozłącz odbiornik Remote ID</button>' : `<div class="row">${droneUsbOk() ? '<button class="btn small grow" id="bDrUsb">Odbiornik Remote ID przez USB</button>' : ''}${droneBleOk() ? '<button class="btn small grow" id="bDrBle">… przez Bluetooth</button>' : ''}</div>`}
     <div class="t12 muted">Lot zapisuje się sam: drony DJI z wtyczki Pilot 2 albo serwera bazy (pełna telemetria) i drony z floty widoczne w Remote ID (numer seryjny w karcie BSP). Obraz z kamery: okno nad mapą — prawdziwe wideo po uruchomieniu serwera bazy.</div>
     ${bspPlugHtml()}
     <div class="sec">Przed następną akcją</div>${rdy.length ? `<div class="list">${rdy.map((t) => `<div class="ditem"><span class="t13">${esc(t)}</span></div>`).join('')}</div>` : `<div class="t13 muted">${BD.ac.size ? 'Wszystko gotowe.' : 'Brak dronów we flocie — dodaj je w karcie Flota.'}</div>`}`;

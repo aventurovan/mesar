@@ -52,6 +52,12 @@ jobs:
           for i in $(seq 40); do curl -fsS -u admin:$PH $P/stan | jq -e '.uslugi | map(select(.stan!="dziala")) | length == 0' && break; sleep 3; done   # caddy i kafle mają healthcheck — chwilę „uruchamia się”
           curl -fsS -u admin:$PH $P/stan | jq -c '.uslugi | map({nazwa, stan})'
           curl -fsS -u admin:$PH $P/stan | jq -e '.uslugi | map(select(.stan!="dziala")) | length == 0'
+          # zakładka Odbiornik Remote ID: strona, dane i zapis nazwy (katalog /var/lib/mesar-rid zakłada systemd)
+          curl -fsS -u admin:$PH http://127.0.0.1/admin/rid.js | grep -q ridDraw; curl -fsS -u admin:$PH http://127.0.0.1/admin/leaflet.js | head -c 200 | grep -qi leaflet
+          curl -fsS -u admin:$PH $P/rid | jq -e '.jest == false and (.drony | length == 0)'
+          curl -fsS -u admin:$PH -H 'X-Mesar: 1' -H 'Content-Type: application/json' -X POST -d '{"klucz":"TEST1","nazwa":"BSP-1","czyj":"nasz"}' $P/rid-ust | jq -e .ok
+          sudo jq -e '.TEST1.czyj == "nasz"' /var/lib/mesar-rid/znane.json
+          [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/radio/rid)" != 200 ]
           # agent bez sekretu z Caddy nic nie zwraca (runner na tym samym komputerze go nie zna)
           [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:9100/admin/api/stan)" = 403 ]
           # zapis bez nagłówka X-Mesar odrzucony (ochrona przed obcą stroną)

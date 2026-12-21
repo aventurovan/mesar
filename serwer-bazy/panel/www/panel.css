@@ -85,3 +85,19 @@ ul.pts { margin: 0; padding-left: 18px; color: var(--mu); line-height: 1.6; }
 @media (max-width: 700px) { .fwr { grid-template-columns: 62px 14px minmax(0, 1fr); } .fwr span:last-child { grid-column: 1 / -1; padding-left: 84px; } }
 
 .radk b.wa, .fwr .wa { color: var(--wa); }
+
+/* odbiornik Remote ID (21.12.2026) */
+#ridRoot { display: flex; flex-direction: column; gap: 16px; }
+.ridtop { display: flex; align-items: center; gap: 10px; }
+.ridcols { align-items: stretch; } .ridcols > * { min-width: 0; } .ridside { display: flex; flex-direction: column; gap: 16px; } #ridKan { flex: 1; }
+#ridMap { height: 440px; border-radius: 10px; background: #0B0B0B; z-index: 0; } #ridMap .leaflet-control-attribution { font-size: 10px; }
+.ridkv { grid-template-columns: 150px 1fr; }
+.ridleg { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; } .ridleg i, .riddot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; } .ridleg i:not(:first-child) { margin-left: 8px; } .ridleg .btn { margin-left: 10px; }
+.ridlab { background: rgba(15,20,26,.92); color: #fff; border: 1px solid #5A5A5A; border-radius: 7px; padding: 2px 8px; font: 12px/1.35 Inter, sans-serif; box-shadow: none; } .ridlab::before { display: none; }
+.ridal { border: 1px solid var(--wa); background: rgba(245,165,36,.12); border-radius: 10px; padding: 10px 14px; font-weight: 700; } .ridal.bad { border-color: var(--bad); background: rgba(229,72,77,.16); } .ridal + .ridal { margin-top: 8px; } #ridAlert:empty { display: none; }
+.ridbars { display: grid; grid-template-columns: repeat(13, 1fr); gap: 5px; align-items: end; height: 118px; } .ridbars > div { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11.5px; } .ridbars b { font-weight: 600; } .ridbars span { width: 100%; background: #6b6b6b; border-radius: 3px 3px 0 0; } .ridbars span.on { background: var(--y); } .ridbars i { font-style: normal; color: var(--mu); }
+.ridflt { display: flex; gap: 6px; flex-wrap: wrap; } .ridscr { overflow-x: auto; } .ridscr table { min-width: 900px; } #ridRoot tr.old { opacity: .6; }
+.ridinp { font: inherit; background: #000; color: #fff; border: 1px solid var(--bd); border-radius: 8px; height: 34px; padding: 0 8px; } input.ridinp { width: 210px; margin-left: 8px; font-weight: 700; } .ridid { font-size: 12px; margin: 3px 0 0 18px; }
+@media (max-width: 1100px) { .ridcols { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } #ridMap { height: 320px; } }
+nav button span { white-space: nowrap; } nav button:has(.cnt) { gap: 8px; font-size: 13px; }

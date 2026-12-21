@@ -391,3 +391,11 @@ Dowódca z tabletem poza siecią wozu (app.mesar.pl, internet komórkowy) nadaje
 - Ramka HELLO (0x11): flagi bity 0–3 jak dotąd, bity 4–7 = liczba osób. Pole nazwy: `kryptonim␟imię i nazwisko␟telefon␟jednostka` (␟ = 0x1F; 32/12/20 bajtów). Dane osobowe idą tylko, dopóki ratownik nie jest zatwierdzony.
 - Dowódca (Zespoły → Zgłoszenia): wiersz na nawigatora — liczba osób −/+, wolne sektory jednym kliknięciem, „Zatwierdź → STP-nn” = nowy zespół (nav, navName, phone, unit, extra = osoby − 1) z sektorem; albo „do zespołu…”. Dane w `approved[nr].nav` i w zespole; raport: „nawigator: Imię Nazwisko”, telefon zespołu.
 - Test: app/tests/nawigatorzy_test.py (25 nawigatorów, 3 kliknięcia na zespół).
+
+### 21.12.2026 — odbiornik Remote ID dronów na serwerze bazy
+- ESP32 z firmware MeSAR-RID wpięty w dowolny port USB serwera (także przez hub). Czyta go usługa **mesar-radio** (`radio.py`, wątek `petla_rid`), nic do niego nie wysyła. Port rozpoznaje po liniach MeSAR-RID w ciągu 20 s; układ, który ich nie przyśle (inny CP210x / CH340), jest pomijany do przepięcia albo „Szukaj ponownie”.
+- Panel serwera → **Odbiornik Remote ID** (`panel/www/rid.js`, mapa Leaflet, kafle przez agenta `api/kafel/z/x/y.png` z usługi kafle): drony na mapie, pilot, odległość od wozu (GPS przekaźnika), nazwa i oznaczenie nasz / obcy, ostrzeżenie powyżej 120 m, ruch Wi-Fi na kanałach 1–13, przeloty i CSV, symulacja (tylko w przeglądarce).
+- Zapis: `/var/lib/mesar-rid/RRRR-MM-DD.jsonl` (co 5 s na drona, 30 dni) i `znane.json` (nazwy). Katalog zakłada systemd (`StateDirectory`). Pozycja pilota i ID operatora to dane nadawane publicznie przez drona, ale trzymamy je tylko na serwerze.
+- Aplikacja dowódcy: `GET /radio/rid` (za /auth/gate albo biletem przez radio.mesar.pl), co 2 s gdy coś leci, inaczej co 10 s. Bez odbiornika na laptopie.
+- Firmware **0.2.0**: ruch na kanałach (`w`), liczniki ramek (`fr`), drony bez pozycji co 3 s, nasłuch wszystkich kanałów 1–13.
+- Test: `app/tests/rid_serwer_test.py` (udawany ESP32 na pty → usługa → panel → aplikacja).
