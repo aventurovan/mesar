@@ -567,7 +567,9 @@ void SarCore::onFrame(const uint8_t* f, int n, float snr, bool local) {
     case sar::PRESET:   // 0.10.0: dowódca przełącza preset: 0 = SF6, 1 = SF9; d[1] = za ile sekund (wszyscy razem)
       if (from == 0 && dl >= 1 && d[0] == 0 && _preset) setPreset(0, "od dowódcy");   // 0.14.0: SF9 usunięty — ramka może tylko przywrócić SF6
       break;
-    case sar::PING:   // 0.8.0: dowódca sprawdza zasięg radiowy — odpowiada samo radio (także gdy telefon jest połączony)
+    case sar::PING:   // 0.15.4: na ping dowódcy radio dodatkowo rozgłasza się advertem (także radio BEZ numeru — wtedy to jedyny znak życia)
+      if (dl >= 3 && (d[0] == 255 || d[0] == _id) && !_adv_at) _adv_at = millis() + ((_id >= 1 && _id <= SAR_MAX_ID) ? 22000UL + random(0, 6000) : random(1000, 9000)) + 1;
+      // 0.8.0: dowódca sprawdza zasięg radiowy — odpowiada samo radio (także gdy telefon jest połączony)
       if (dl >= 3 && _id >= 1 && _id <= SAR_MAX_ID && (d[0] == _id || d[0] == 255)) {
         _pong_nonce = d[1] | (d[2] << 8); _pong_snr = (int8_t)(snr * 4);
         _pong_at = millis() + (d[0] == 255 ? (unsigned long)(_id % 20) * 1000UL + random(0, 800) : random(100, 600)) + 1;   // do wszystkich: po kolei, żeby się nie zderzyć
@@ -680,6 +682,11 @@ void SarCore::loop() {
   // discover: po 5 min bez pakietów od dowódcy pytamy o przekaźniki, co 5 min, aż łączność wróci
   if (_disc_tag && now - _disc_ms > 60000UL) _disc_tag = 0;
   if (_id >= 1 && now - _car_ms > 300000UL && (!_disc_ms || now - _disc_ms > 300000UL)) discover();
+  // 0.15.4: advert (0 skoków) 12 s po włączeniu, po pingu dowódcy i co 15 min — radio MeSAR widać u przekaźnika wozu i w sieci tak jak zwykłego companiona,
+  // także gdy nie ma jeszcze numeru ani akcji. Wcześniej radio MeSAR nie rozgłaszało się samo wcale.
+  if (!_adv_boot && now > 12000UL) { _adv_boot = true; if (!_adv_at) _adv_at = now + random(0, 3000) + 1; }
+  if (!_adv_at && _adv_ms && now - _adv_ms > 900000UL) _adv_at = now + random(0, 5000) + 1;
+  if (_adv_at && (long)(now - _adv_at) >= 0) { _adv_at = 0; _adv_ms = now ? now : 1; airAdd(radio_driver.getEstAirtimeFor(120)); the_mesh.advert(); }
   // 0.15.3: po włączeniu radio samo zgłasza się bazie (PONG z numerem 0xFFFF = „jestem włączony”) — baza widzi je bez akcji i bez telefonu
   if (!_boot_hi && now > 20000UL && _id >= 1 && _id <= SAR_MAX_ID) { _boot_hi = true; if (!_pong_at) { _pong_nonce = 0xFFFF; _pong_snr = 0; _pong_at = now + (unsigned long)(_id % 20) * 500UL + random(0, 2000) + 1; } }
   // odpowiedź na PING (0.8.0): numer pingu, SNR pingu u nas, bateria
