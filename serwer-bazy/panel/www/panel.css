@@ -129,3 +129,5 @@ button.logo { background: none; border: 0; color: #fff; padding: 0; }
 }
 @container (max-width: 480px) { .pol { gap: 4px; } .pol span { font-size: 10.5px; padding: 2px; } }
 @media (min-width: 701px) and (max-width: 1100px) { .top .who { min-width: 0; } .top .who .l2 { white-space: nowrap; overflow: hidden; flex-wrap: nowrap; } .top .btn, .top .pillbtn { white-space: nowrap; flex: none; } }
+#zegar { text-align: right; line-height: 1.2; white-space: nowrap; } #zegar b { display: block; font-size: 19px; font-variant-numeric: tabular-nums; } #zegar span { font-size: 13px; color: #C3C8CE; }
+@media (max-width: 700px) { #zegar { order: 4; flex: 1 0 100%; text-align: left; } #zegar b { display: inline; font-size: 16px; margin-right: 8px; } }

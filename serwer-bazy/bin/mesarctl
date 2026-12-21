@@ -545,6 +545,36 @@ def radio_usb():
     return out
 
 
+# Zegar radiów (22.12.2026). W radiu zawsze jest czas UTC: tego wymaga MeshCore, bo znaczniki czasu idą w ramkach do innych radiów
+# i telefonów. Czas polski (zimowy i letni) liczymy dopiero przy pokazywaniu.
+def czas_pl(ts):
+    from zoneinfo import ZoneInfo
+    from datetime import datetime
+    return datetime.fromtimestamp(ts, ZoneInfo('Europe/Warsaw')).strftime('%d.%m.%Y %H:%M')
+
+
+def rpt_zegar(t):
+    """„17:10 - 20/12/2026 UTC” → sekundy epoki (początek minuty) albo None"""
+    import calendar
+    m = re.search(r'(\d{1,2}):(\d{2})\s*-\s*(\d{1,2})/(\d{1,2})/(\d{4})', t or '')
+    return calendar.timegm((int(m[5]), int(m[4]), int(m[3]), int(m[1]), int(m[2]), 0)) if m else None
+
+
+def zegar_zapisz(r, radio, krok=1):
+    """Różnica zegara radia i serwera w sekundach (minus = radio się spóźnia) → r['zegar_roznica']; bez odczytu 0"""
+    r.pop('zegar_roznica', None)
+    if radio is None:
+        return 0
+    teraz = int(time.time())
+    r['zegar_roznica'] = radio - teraz // krok * krok
+    return r['zegar_roznica']
+
+
+def zegar_do_przodu(s):
+    ile = f'{s // 86400} d' if s >= 172800 else f'{s // 3600} h {s % 3600 // 60} min' if s >= 3600 else f'{s // 60} min'
+    return f'Zegar radia jest do przodu o {ile}, a radio nie pozwala go cofnąć. Użyj „Restart”: po starcie serwer sam ustawi właściwy czas.'
+
+
 def rpt_pytaj(fd, cmd, sekundy=1.5):
     """Polecenie tekstowe przekaźnika → odpowiedź po „->” (koniec = 0,2 s ciszy po odpowiedzi)"""
     os.write(fd, (cmd + '\r').encode())
@@ -581,6 +611,14 @@ def companion_czytaj(r, ramka):
         if b and b[0] == 12 and len(b) >= 11:
             mv, uz, ra = struct.unpack('<HII', b[1:11])
             r.update(bateria_mv=mv, pamiec_kb=[uz, ra])
+        def zegar():                                      # GET_DEVICE_TIME → CURR_TIME
+            t = ramka(bytes([5]))
+            return struct.unpack('<I', t[1:5])[0] if t and t[0] == 9 and len(t) >= 5 else None
+        if zegar_zapisz(r, zegar()) < -5 and time.gmtime().tm_year >= 2026:      # spóźniony zegar serwer ustawia sam, tak jak w przekaźniku
+            o = ramka(bytes([6]) + struct.pack('<I', int(time.time())))
+            if o and o[0] == 0:
+                r['zegar_ustawiony'] = True
+                zegar_zapisz(r, zegar())
         return r
     return None
 
@@ -641,16 +679,13 @@ def radio_czytaj(u, przez_most=None):
                     pass
             if st:
                 r['stat'] = st
-            # zegar: przekaźnik bez GPS i baterii startuje ze starą datą — serwer (czas z internetu / GPS) ustawia go po USB; zegar radia nie cofa się
-            m = re.search(r'(\d{1,2}):(\d{2})\s*-\s*(\d{1,2})/(\d{1,2})/(\d{4})', r.get('zegar', ''))
-            if m and time.gmtime().tm_year >= 2026:
-                import calendar
-                radio = calendar.timegm((int(m[5]), int(m[4]), int(m[3]), int(m[1]), int(m[2]), 0))
-                if time.time() - radio > 120:
-                    o = rpt_pytaj(fd, f'time {int(time.time())}')
-                    if o and o.startswith('OK'):
-                        r['zegar'] = (rpt_pytaj(fd, 'clock') or r['zegar'])[:60]
-                        r['zegar_ustawiony'] = True
+            # zegar: przekaźnik bez GPS i baterii startuje ze starą datą — serwer ustawia go po USB (odczyt ma dokładność minuty)
+            if zegar_zapisz(r, rpt_zegar(r.get('zegar')), 60) < -60 and time.gmtime().tm_year >= 2026:
+                o = rpt_pytaj(fd, f'time {int(time.time())}')
+                if o and o.startswith('OK'):
+                    r['zegar'] = (rpt_pytaj(fd, 'clock') or r['zegar'])[:60]
+                    r['zegar_ustawiony'] = True
+                    zegar_zapisz(r, rpt_zegar(r['zegar']), 60)
             return r
 
         def ramka(payload, sekundy=1.5):
@@ -773,9 +808,14 @@ def radio_ust(sn, co, wartosc=''):
                 ile = 0 if ns in ('', '-none-') else len([l for l in ns.splitlines() if l.strip()])
                 wynik += f' · sąsiednie przekaźniki: {ile}'
             elif co == 'zegar':
-                o = rpt_pytaj(fd, f'time {int(time.time())}') or 'brak odpowiedzi'
-                wynik = o if o.startswith('OK') else f'{o} (zegar radia nie cofa się — gdy jest do przodu, zostaje)'
-                wynik += ' · teraz: ' + (rpt_pytaj(fd, 'clock') or '?')
+                o = rpt_pytaj(fd, f'time {int(time.time())}')
+                t = rpt_zegar(rpt_pytaj(fd, 'clock'))
+                rozn = zegar_zapisz({}, t, 60)
+                if o is None or t is None:
+                    die('Przekaźnik nie odpowiedział na ustawienie zegara', 4)
+                if rozn > 60:
+                    die(zegar_do_przodu(rozn), 4)
+                wynik = f'zegar ustawiony: {czas_pl(time.time())} (czas polski)'
             elif co == 'restart':
                 os.write(fd, b'reboot\r'); ser_czytaj(fd, 0.5)
                 wynik = 'restart wysłany — radio wróci po kilku sekundach'
@@ -806,7 +846,13 @@ def radio_ust(sn, co, wartosc=''):
                 wynik = 'ogłoszenie (advert) wysłane w sieć' if ok(o) else 'radio nie potwierdziło wysłania ogłoszenia'
             elif co == 'zegar':
                 o = ramka(bytes([6]) + struct.pack('<I', int(time.time())))
-                wynik = 'zegar ustawiony z serwera' if ok(o) else 'radio nie przyjęło czasu (zegar radia nie cofa się)'
+                t = ramka(bytes([5]))
+                rozn = struct.unpack('<I', t[1:5])[0] - int(time.time()) if t and t[0] == 9 and len(t) >= 5 else None
+                if rozn is None:
+                    die('Companion nie podał czasu po ustawieniu zegara', 4)
+                if rozn > 60:
+                    die(zegar_do_przodu(rozn), 4)
+                wynik = f'zegar ustawiony: {czas_pl(time.time())} (czas polski)' if ok(o) or abs(rozn) <= 5 else 'radio nie przyjęło czasu'
             elif co == 'restart':
                 if fd is None:
                     most('/wewn/zwolnij', {'s': 6})          # po restarcie port znika — most otworzy go ponownie
@@ -827,9 +873,14 @@ def radio_ust(sn, co, wartosc=''):
     else:
         die('To radio nie odpowiada ani jak przekaźnik, ani jak companion')
     log(f'Radio {u["sn"][-8:]} ({rola}): {co}{" „" + wartosc + "”" if wartosc else ""} → {wynik[:120]}')
-    if co != 'restart':
-        global _radia_blokada
-        radia()                                               # świeży odczyt do panelu (blokadę już mamy)
+    global _radia_blokada
+    if co == 'restart':                                       # po starcie zegar radia ma starą datę — czekamy, aż wróci, i odczyt od razu go ustawia
+        time.sleep(7)
+        for _ in range(8):
+            if any(x['sn'] == u['sn'] for x in radio_usb()) and (rola == 'przekaźnik' or fd is not None or most_trzyma() == u['sn']):
+                break
+            time.sleep(1)
+    radia()                                                   # świeży odczyt do panelu (blokadę już mamy)
     most('/wewn/odswiez', {})
     return wynik
 
@@ -1182,6 +1233,8 @@ def zainstaluj_system(src):
             open(RADIA_LOCK, 'a').close()
         run(['chown', 'root:mesar-radio', RADIA_LOCK]); os.chmod(RADIA_LOCK, 0o664)
         shutil.copy(f'{sb}/mesar-radio.service', '/etc/systemd/system/mesar-radio.service')
+    if run(['timedatectl', 'show', '-p', 'Timezone', '--value'], timeout=10)[1].strip() != 'Europe/Warsaw':   # godziny w dzienniku, kopiach i raportach po polsku
+        run(['timedatectl', 'set-timezone', 'Europe/Warsaw'], timeout=20)
     if os.path.isdir('/etc/chrony/conf.d'):
         shutil.copy(f'{sb}/chrony-mesar.conf', '/etc/chrony/conf.d/mesar.conf')
         run(['systemctl', 'try-restart', 'chrony'])

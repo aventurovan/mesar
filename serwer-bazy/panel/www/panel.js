@@ -114,9 +114,19 @@ async function showLog(u) {
 /* Odświeżanie stanu. W czasie wdrożenia usługi serwera i tunel restartują się na kilkanaście sekund (HTTP 502 / 530) — to nie jest błąd,
    więc komunikat pojawia się dopiero po trzech nieudanych próbach z rzędu. Po wdrożeniu nowej wersji panel sam się przeładowuje. */
 let loadFail = 0, sha0 = null;
+/* zegar w pasku: czas serwera (nie tego komputera czy telefonu), zawsze strefa polska */
+let przes = null;
+const PL = { timeZone: 'Europe/Warsaw' };
+function zegar() {
+  if (przes == null) return;
+  const d = new Date(Date.now() + przes), e = $('#zegar');
+  e.innerHTML = `<b>${d.toLocaleTimeString('pl-PL', PL)}</b><span>${d.toLocaleDateString('pl-PL', { ...PL, weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}</span>`;
+}
+setInterval(zegar, 1000);
+
 async function load() {
   try {
-    S = await api('stan');
+    S = await api('stan'); przes = S.czas * 1000 - Date.now(); zegar();
     if (loadFail >= 3) toast('Serwer znów odpowiada');
     loadFail = 0;
     const sha = (S.wersja || {}).sha || '';

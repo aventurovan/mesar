@@ -26,10 +26,11 @@ def rpt(m):
             elif c == 'advert': o = 'OK - Advert sent'
             elif c == 'discover.neighbors': o = 'OK - Discover sent'
             elif c.startswith('time '): o = 'OK - clock set: 17:10 - 20/12/2026 UTC'
-            elif c == 'clock': o = '17:10 - 20/12/2026 UTC'
+            elif c == 'clock': o = time.strftime('%H:%M - %d/%m/%Y UTC', time.gmtime(time.time() + ZEG['rpt']))
             elif c == 'reboot': ZDARZ.append('rpt-reboot'); continue
             else: o = 'Unknown command'
             os.write(m, (c + '\n  -> ' + o + '\n').encode())
+ZEG = {'rpt': 0, 'comp': 0}
 def comp(m):
     buf = b''
     def wyslij(p): os.write(m, b'>' + struct.pack('<H', len(p)) + p)
@@ -49,6 +50,7 @@ def comp(m):
             elif p[0] == 1: wyslij(bytes([5, 1, 22, 22]) + bytes(range(32)) + struct.pack('<ii', 0, 0) + bytes([0, 0, 0, 0]) + struct.pack('<II', 869618, 62500) + bytes([6, 5]) + NAZWY['comp'].encode())
             elif p[0] == 20: wyslij(bytes([12]) + struct.pack('<HII', 4200, 120, 1400))
             elif p[0] == 8: NAZWY['comp'] = p[1:].decode(); wyslij(bytes([0]))
+            elif p[0] == 5: wyslij(bytes([9]) + struct.pack('<I', int(time.time()) + ZEG['comp']))
             elif p[0] == 7: ZDARZ.append('advert'); wyslij(bytes([0]))
             elif p[0] == 6: ZDARZ.append('czas'); wyslij(bytes([0]))
             elif p[0] == 19: ZDARZ.append('comp-reboot')
@@ -133,7 +135,12 @@ c = M.radio_czytaj(USB[1]); assert c['rola'] == 'companion' and c['most'] and c[
 w = M.radio_ust('BBBB2', 'nazwa', 'Dowódca GPR'); assert NAZWY['comp'] == 'Dowódca GPR' and 'zmieniona' in w, w
 M.radio_ust('BBBB2', 'advert'); M.radio_ust('BBBB2', 'zegar'); assert ZDARZ[-2:] == ['advert', 'czas'], ZDARZ
 M.radio_ust('AAAA1', 'nazwa', 'RPT Stare Bielsko'); assert NAZWY['rpt'] == 'RPT Stare Bielsko'
-assert 'Advert' in M.radio_ust('AAAA1', 'advert') and 'clock set' in M.radio_ust('AAAA1', 'zegar')
+assert 'Advert' in M.radio_ust('AAAA1', 'advert') and 'czas polski' in M.radio_ust('AAAA1', 'zegar')
+for kto, sn in (('rpt', 'AAAA1'), ('comp', 'BBBB2')):          # zegar do przodu: radio go nie cofnie, panel mówi, co zrobić
+    ZEG[kto] = 3700
+    try: M.radio_ust(sn, 'zegar'); assert 0, 'miało odmówić'
+    except SystemExit: pass
+    ZEG[kto] = 0
 M.time.sleep = (lambda f: (lambda s: f(min(s, 0.2))))(time.sleep)
 assert 'sąsiednie przekaźniki: 1' in M.radio_ust('AAAA1', 'discovery')
 M.radio_ust('AAAA1', 'restart'); czekaj(lambda: 'rpt-reboot' in ZDARZ, co='restart przekaźnika')

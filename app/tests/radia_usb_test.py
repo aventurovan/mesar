@@ -16,6 +16,7 @@ def rpt(m):
             if not c: continue
             if c.startswith('time '): odp['clock'] = 'ustawiony ' + c[5:]; os.write(m, (c + '\n  -> OK - clock set: 14:55 - 20/12/2026 UTC\n').encode()); continue
             os.write(m, (c + '\n  -> ' + odp.get(c, 'Unknown command') + '\n').encode())
+ZEG = {'d': -86400 * 900}   # companion po starcie: data z maja 2024
 def comp(m):
     buf = b''
     def wyslij(p): os.write(m, b'>' + struct.pack('<H', len(p)) + p)
@@ -32,6 +33,8 @@ def comp(m):
             if p[0] == 22: wyslij(bytes([13, 9, 50, 8]) + struct.pack('<I', 123456) + b'20 Dec 2026\0' + b'RAK 11310'.ljust(40, b'\0') + b'v1.19.0-sar0.15.1'.ljust(20, b'\0') + bytes([0, 0]))
             elif p[0] == 1: wyslij(bytes([5, 1, 22, 22]) + bytes(range(32)) + struct.pack('<ii', 49771200, 18970500) + bytes([0, 0, 0, 0]) + struct.pack('<II', 869618, 62500) + bytes([6, 5]) + 'Dowódca wóz'.encode())
             elif p[0] == 20: wyslij(bytes([12]) + struct.pack('<HII', 0, 120, 1400))
+            elif p[0] == 5: wyslij(bytes([9]) + struct.pack('<I', int(time.time()) + ZEG['d']))
+            elif p[0] == 6: ZEG['d'] = struct.unpack('<I', p[1:5])[0] - int(time.time()); wyslij(bytes([0]))
 m1, d1 = para(); m2, d2 = para(); m3, d3 = para()
 threading.Thread(target=rpt, args=(m1,), daemon=True).start(); threading.Thread(target=comp, args=(m2,), daemon=True).start()
 t0 = time.time(); r = M.radio_czytaj({'dev': d1, 'id': 'a', 'vid': '2e8a', 'pid': '', 'sn': 'E66AAAA1', 'model': '', 'uklad': 'RP2040'}); print('rpt', round(time.time() - t0, 1), 's')
@@ -39,6 +42,9 @@ assert r['fw_mesar'] == '0.5.0' and 'tryb osp' in r['sar'] and r['gps']['fix'] a
 assert r['rola'] == 'przekaźnik' and r['nazwa'] == 'RPT-WOZ' and r['sf'] == '6' and r['freq'] == '869.618' and r['moc'] == '22 dBm' and 'E5F6A7B8' in r['sasiedzi'] and r['stat']['noise_floor'] == -112 and r['stat']['recv'] == 10 and r.get('zegar_ustawiony') and 'ustawiony' in r['zegar'], r
 c = M.radio_czytaj({'dev': d2, 'id': 'b', 'vid': '2e8a', 'pid': '', 'sn': 'E66BBBB2', 'model': '', 'uklad': 'RP2040'})
 assert c['rola'] == 'companion' and c['nazwa'] == 'Dowódca wóz' and c['sf'] == '6' and c['freq'] == '869.618' and c['bw'] == '62.5' and c['wersja'] == 'v1.19.0-sar0.15.1' and c['fw_mesar'] == '0.15.1' and c['plytka'] == 'RAK 11310' and abs(c['lat'] - 49.7712) < 1e-6 and c['pamiec_kb'] == [120, 1400], c
+assert c['zegar_ustawiony'] and abs(c['zegar_roznica']) <= 2, c
+assert M.czas_pl(1797895440) == '22.12.2026 00:24' and M.czas_pl(1784000000).endswith(':33'), M.czas_pl(1797895440)
+assert M.rpt_zegar('23:24 - 21/12/2026 UTC') == 1797895440
 x = M.radio_czytaj({'dev': d3, 'id': 'c', 'vid': '2e8a', 'pid': '', 'sn': 'E66CCCC3', 'model': '', 'uklad': 'RP2040'}); assert x['rola'] == 'nieznane' and 'nie odpowiada' in x['blad'], x
 print(M.radia_md({'czas': 0, 'radia': [r, c, x]})); print('RADIA USB OK')
 # --- dziennik wgrywania firmware: próba, w której radio nie przechodzi w tryb wgrywania (dysk RPI-RP2 się nie pojawia) ---
