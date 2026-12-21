@@ -149,10 +149,10 @@ function slyszyCard() {
   const ns = (p.sasiedzi || '').split('\n').map((l) => l.trim().split(':')).filter((a) => a.length >= 3);
   return `<div class="cap"><span>Kogo słyszy przekaźnik</span><span>${od ? 'odczyt ' + ago(od) : ''}</span></div>
     ${p.blad ? `<p style="margin:8px 0;color:var(--wa)">${esc(p.blad)}</p>` : ''}
-    <table><tr><th>Radio (kanał akcji)</th><th>Nr</th><th>SNR</th><th>RSSI</th><th>Ostatnio</th><th>Pakiety</th></tr>
+    <table><tr><th>Radio</th><th>Nr</th><th>SNR</th><th>RSSI</th><th>Ostatnio</th><th>Pakiety</th></tr>
     ${L.slice().sort((a, b) => a.wiek - b.wiek).map((h) => `<tr><td><b>${esc(h.nazwa === 'nr 0' ? 'Baza (companion)' : h.nazwa.replace(/^nr /, 'Radio nr '))}</b></td><td>${h.nr == null ? '—' : h.nr === 0 ? '0 · dowódca' : h.nr}</td><td><b style="color:var(--${kl(h.snr)})">${h.snr.toLocaleString('pl-PL')} dB</b></td><td>${h.rssi} dBm</td><td>${wiek(h.wiek)}</td><td>${h.ile}</td></tr>`).join('') || '<tr><td colspan="6" class="mu">Przekaźnik nie słyszał jeszcze bezpośrednio żadnego radia z kanału akcji (lista zeruje się po restarcie przekaźnika).</td></tr>'}</table>
     ${ns.length ? `<div class="cap" style="margin-top:14px"><span>Sąsiednie przekaźniki</span></div><table><tr><th>Przekaźnik (początek klucza)</th><th>SNR</th><th>Ostatnio</th></tr>${ns.map((a) => `<tr><td><b>${esc(a[0])}</b></td><td>${(+a[2] / 4).toLocaleString('pl-PL')} dB</td><td>${wiek(+a[1] || 0)}</td></tr>`).join('')}</table>` : ''}
-    <p class="mu" style="font-size:12.5px;margin:10px 0 0">Lista pokazuje radia, których pakiet z kanału akcji doszedł do przekaźnika bez pośredników — z siłą sygnału zmierzoną przez przekaźnik.${p.diag ? ' Liczniki przekaźnika: ' + esc(p.diag) + '.' : ''}</p>`;
+    <p class="mu" style="font-size:12.5px;margin:10px 0 0">Lista pokazuje radia, których pakiet z kanału akcji albo ogłoszenie (advert) doszły do przekaźnika bez pośredników — z siłą sygnału zmierzoną przez przekaźnik.${p.diag ? ' Liczniki przekaźnika: ' + esc(p.diag) + '.' : ''}</p>`;
 }
 
 /* dziennik wgrywania firmware: kroki każdej próby z czasem i wynikiem (mesarctl radio-wgraj → radia-wgrywanie.jsonl) */

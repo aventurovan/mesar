@@ -35,6 +35,11 @@ edit("MyMesh.cpp",
      r"(bool MyMesh::allowPacketForward\(const mesh::Packet \*packet\) \{.*?)\n  return true;\n\}",
      r"\1\n  // MeSAR: w trakcie akcji obcy ruch ma limit czasu nadawania, kanal akcji idzie zawsze\n  if (!sarRpt.allowForward(packet, _radio->getEstAirtimeFor(packet->getPathByteLen() + packet->payload_len + 2))) return false;\n  return true;\n}")
 
+# 0.5.5: ogłoszenia (adverty) radiów słyszanych bezpośrednio trafiają na listę „sar heard” (oficjalny kod zapisuje tylko przekaźniki)
+edit("MyMesh.cpp",
+     r"(    if \(parser\.isValid\(\) && parser\.getType\(\) == ADV_TYPE_REPEATER\) \{[^\n]*\n      putNeighbour\([^\n]*\n    \})",
+     r"\1\n    if (parser.isValid() && parser.getType() != ADV_TYPE_REPEATER && parser.hasName()) sarRpt.noteAdvert(parser.getName(), packet);   // MeSAR")
+
 # opoznienie retransmisji: pierwszenstwo SAR
 edit("MyMesh.cpp",
      r"(uint32_t MyMesh::getRetransmitDelay\(const mesh::Packet \*packet\) \{\n  uint32_t t = [^\n]*\n)  return getRNG\(\)->nextInt\(0, 5\*t \+ 1\);",
