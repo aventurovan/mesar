@@ -11,19 +11,19 @@ with sync_playwright() as p:
     # --- dowódca ---
     page = b.new_page(viewport={'width': 1280, 'height': 800}); page.on('pageerror', lambda e: errs.append('cmd ' + str(e) + ' @ ' + (e.stack or '')[:600]))
     page.add_init_script("localStorage.clear(); localStorage.setItem('mesar.roleChosen','true'); localStorage.setItem('mesar.myId','0'); localStorage.setItem('mesar.dtab','\"ustawienia\"');")
-    page.goto('http://127.0.0.1:8772/index.html'); page.click('#demoBtn')
-    page.click('[data-go=wywiad]'); page.wait_for_timeout(400)
-    page.locator('#map').click(position={'x': 150, 'y': 120}); page.fill('#acName', 'Test zgłoszeń'); page.click('#startBtn')
+    page.goto('http://127.0.0.1:8772/index.html'); page.wait_for_timeout(800); page.evaluate("document.querySelector('#demoBtn').click()")
+    page.evaluate("document.querySelector('[data-go=wywiad]').click()"); page.wait_for_timeout(400)
+    page.locator('#map').click(position={'x': 150, 'y': 120}); page.fill('#acName', 'Test zgłoszeń'); page.evaluate("document.querySelector('#startBtn').click()")
     page.wait_for_timeout(8000)
     page.evaluate("""async () => { const m = await import('./js/sar.js'); const P = await import('./js/sarproto.js');
       const base = { lat: m.A.action.baseLat, lon: m.A.action.baseLon };
       for (const [id, n] of [[21, 'Żbik'], [22, 'Ryś'], [23, 'Borsuk']]) m.onText('x', P.toText({ type: P.T.HELLO, id, seq: 500 + id, team: 0, flags: 2, tag: 3000 + id, name: n }, base)); }""")
-    page.click('[data-go=zespoly]'); page.wait_for_timeout(600)
+    page.evaluate("document.querySelector('[data-go=zespoly]').click()"); page.wait_for_timeout(600)
     txt = page.inner_text('#app').lower()
     assert 'czeka' in txt, txt[:300]
     n0 = page.locator('[data-appr]').count(); assert n0 >= 2, n0
     first = page.locator('[data-appr]').first.get_attribute('data-appr')
-    page.select_option(f'[data-aptm="{first}"]', 'new'); page.click(f'[data-appr="{first}"]'); page.wait_for_timeout(2500)
+    page.click(f'[data-appr="{first}"]')   # 21.12.2026: bez wyboru zespołu = nowy zespół z nawigatorem; page.wait_for_timeout(2500)
     page.screenshot(path=f'{OUT}/zatwierdzanie.png')
     assert page.evaluate(f"JSON.parse(localStorage.getItem('mesar.approved')).some(([k]) => k == {first})"), 'nie zapisano zatwierdzenia'
     assert page.locator(f'[data-appr="{first}"]').count() == 0

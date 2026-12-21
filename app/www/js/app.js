@@ -3,7 +3,7 @@ import { ble, connect, connectSerial, connectBaza, bazaStan, setBazaApi, setBaza
 import { ensureChannel, rehandshake } from './session.js';
 import { session, S, sendChannel, battPct, channelCfg, setChannelCfg, pushSarVars, setSarVar } from './session.js';
 import {
-  sar, A, me, pos, setMyPos, setTransport, hasTransport, onText, startAction, joinOffered, endAction, report, setStatus,
+  sar, A, me, pos, setMyPos, setTransport, hasTransport, onText, startAction, joinOffered, navInfo, setNavInfo, endAction, report, setStatus,
   sos, cancelSos, ack, apel, sendSector, deleteSector, sectorStatus, membersList, silentFor, label, roster, setRoster, setMySector, myAirPct,
   broadcast, teamList, teamOf, teamName, teamSectors, nextTeamNo, saveTeam, removeTeam, setTeamStatus, teamStatus, hello, APEL_WAIT, resetLocal, approve, revoke, isApproved, amApproved, autoApprove, setAutoApprove,
   sendDrone, savePoint, removePoint, nextPointNo, sendTask, removeClue, removeMember, renameAction, inboxUnread, inboxSeen, inboxAck, saveTaskDraft, myTask, myClues, debrief, setClueMeta, clues, watchMin, setWatchMin, ackAlarm, activeAlarms, czuwak, czuwakOk, poke, addLog,
@@ -1786,7 +1786,7 @@ function approvalLine() {
 function scrStart() {
   const bat = battPct() ?? pos.bat ?? phoneBatt;
   const car = A.members.get(0);
-  const offer = A.offered && !A.action ? `<div class="card acc"><div class="sec" style="color:var(--acc)">${A.offered.back ? 'Wyszedłeś z akcji — możesz wrócić' : 'Nowa akcja od dowódcy'}</div><div class="t20">${esc(A.offered.name)}</div><div class="t13 muted">Pozycja co ${A.offered.interval} s · Twój numer: ${me.id}${me.team ? ' · zespół: ' + esc(myTeamTxt()) : ' · zespół przydzieli dowódca'}</div><button class="btn acc big" id="joinBtn" style="font-size:17px">${A.offered.back ? 'Wróć do akcji' : 'Dołącz do akcji'}</button></div>` : '';
+  const offer = A.offered && !A.action ? `<div class="card acc"><div class="sec" style="color:var(--acc)">${A.offered.back ? 'Wyszedłeś z akcji — możesz wrócić' : 'Nowa akcja od dowódcy'}</div><div class="t20">${esc(A.offered.name)}</div><div class="t13 muted">Pozycja co ${A.offered.interval} s · Twój numer: ${me.id}${me.team ? ' · zespół: ' + esc(myTeamTxt()) : ' · zespół przydzieli dowódca'}</div>${A.offered.back ? '' : navForm()}<button class="btn acc big" id="joinBtn" style="font-size:17px">${A.offered.back ? 'Wróć do akcji' : 'Dołącz jako nawigator'}</button></div>` : '';
   const action = A.action ? `<div class="card"><div class="sec">Akcja</div><div class="t17">${esc(A.action.name)}</div><div class="t13 muted">Start ${hhmm(A.action.startedAt)} · pozycja co ${A.action.interval} s</div>${approvalLine()}<button class="btn small" id="endBtn">Opuść akcję</button></div>` : '';
   const android = window.Capacitor?.getPlatform?.() === 'android';
   return `<div class="scroll"><div class="pad" style="padding-top:16px">
@@ -1987,6 +1987,21 @@ function leftoversBox() {
   return `<div class="field"><label>Zostało z poprzedniej akcji — przy starcie usuń:</label>
     ${ns ? `<label class="row t13" style="gap:8px;align-items:center"><input type="checkbox" id="acClrSec" checked> sektory (${ns})</label>` : ''}
     ${nt ? `<label class="row t13" style="gap:8px;align-items:center"><input type="checkbox" id="acClrTeam" checked> zespoły (${nt}${nppl ? ', osób ' + nppl : ''})</label>` : ''}</div>`;
+}
+/* 21.12.2026: dołącza nawigator zespołu — imię i nazwisko, telefon (obowiązkowe, do raportu), liczba osób w zespole, jednostka (podpowiedź dla dowódcy) */
+function navForm() {
+  const n = navInfo() || {}, u = (ACC.user || {});
+  const full = n.full || (u.kind !== 'device' && u.name) || '', phone = n.phone || u.phone || '', cnt = n.persons || 1;
+  return `<div class="field"><label for="navFull">Imię i nazwisko nawigatora</label><input id="navFull" maxlength="32" autocomplete="name" value="${esc(full)}" placeholder="np. Jan Kowalski"></div>
+    <div class="field"><label for="navPhone">Telefon</label><input id="navPhone" type="tel" inputmode="tel" maxlength="16" autocomplete="tel" value="${esc(phone)}" placeholder="np. 600 123 456"></div>
+    <div class="field"><label>Ile osób prowadzisz (z Tobą)</label><div class="row" style="gap:10px;align-items:center"><button class="btn" id="navMinus" aria-label="Mniej osób" style="width:52px">−</button><b id="navCnt" class="t20" style="min-width:36px;text-align:center">${cnt}</b><button class="btn" id="navPlus" aria-label="Więcej osób" style="width:52px">+</button></div></div>
+    <div class="field"><label for="navUnit">Jednostka (opcjonalnie)</label><input id="navUnit" maxlength="16" value="${esc(n.unit || '')}" placeholder="np. OSP Kozy"></div>
+    <div class="t12 muted">Reszta zespołu nie potrzebuje telefonu. Dane idą tylko do dowódcy — do zatwierdzenia i raportu z akcji.</div>`;
+}
+function navFormRead() {
+  const full = ($('navFull').value || '').trim().replace(/\s+/g, ' '), phone = ($('navPhone').value || '').replace(/[^\d+]/g, '');
+  const persons = Math.max(1, Math.min(15, +($('navCnt').textContent) || 1)), unit = ($('navUnit').value || '').trim();
+  return { full, phone, persons, unit };
 }
 /* ---------- ustawienia (ratownik i dowódca) ---------- */
 let scanList = [], rptList = null, offN = null;
@@ -3321,7 +3336,7 @@ function scrZespoly() {
       <div class="card zwait"><div class="row" style="gap:8px"><div class="sec">Do przydziału</div>${wait ? `<span class="zpill bad">${wait}</span>` : ''}<span class="grow"></span>
           <label class="row" style="gap:6px;align-items:center" title="Zatwierdzanie zgłoszeń z radia automatycznie (duże akcje)"><input type="checkbox" id="autoAppr" ${autoApprove() ? 'checked' : ''} style="width:20px;height:20px;min-height:0"><span class="t12">auto</span></label></div>
         <div class="row" style="flex-wrap:wrap;gap:6px">
-          ${[...A.pending.keys()].map((id) => `<button class="chip bad" data-ext="zgl" data-keep="1">Radio · ${esc(label(id))} nr ${id}</button>`).join('')}
+          ${[...A.pending.entries()].map(([id, p]) => `<button class="chip bad" data-ext="zgl" data-keep="1">${p.nav ? `Nawigator · ${esc(p.nav.full)} · ${p.nav.persons} os.` : `Radio · ${esc(label(id))} nr ${id}`}</button>`).join('')}
           ${gPend.map((g) => `<button class="chip bad" data-ext="gos" data-keep="1">QR · ${esc(g.name)}${g.unit ? ', ' + esc(g.unit) : ''}</button>`).join('')}
           ${free.map((m) => `<button class="chip warn" data-zfree="${m.id}">W sieci · ${esc(label(m.id))} nr ${m.id}</button>`).join('')}
           ${wait ? '' : '<span class="t13 muted">Nikt nie czeka.</span>'}</div>
@@ -3517,6 +3532,23 @@ function packFromHash() {
   });
 }
 async function checkRescVecAt(lat, lon) { if (me.isCmd || !GL_MAP) return; const on = await bdotCovers(lat, lon); store.set('rescVecLast', on); if (setRescVec(on) && map) applyMapLayers(); }
+/* 21.12.2026 (makieta P4): jeden wiersz na nawigatora — dane z telefonu, liczba osób, sektor jednym kliknięciem, zatwierdzenie = nowy zespół */
+const AP = { sec: new Map(), cnt: new Map(), team: new Map() };
+function navRow(id, p, teams) {
+  const n = p.nav || null, w = whoIs(id), cnt = AP.cnt.get(id) || (n && n.persons) || 1, pick = AP.sec.get(id) || 0, tsel = AP.team.get(id) || '';
+  const free = [...A.sectors.values()].filter((x) => !x.team && x.status !== 2 && x.status !== 5).sort((a, b) => a.no - b.no);
+  const nextName = `STP-${String(nextTeamNo()).padStart(2, '0')}`;
+  const btn = tsel ? `Zatwierdź → ${esc(teamName(+tsel))}` : pick ? `Zatwierdź → ${nextName}` : 'Zatwierdź bez sektora';
+  return `<div class="card navrow" style="flex-direction:row;background:var(--bg);gap:16px;align-items:center;flex-wrap:wrap;border-color:${pick || tsel ? 'var(--acc)' : 'var(--bord)'}">
+    <div style="min-width:220px;flex:1 1 220px"><div class="t17"><b>${esc(n ? n.full : (w && w.name) || label(id))}</b> <span class="muted">· nr ${id}${p.name && n ? ' · ' + esc(p.name) : ''}</span></div>
+      <div class="t13">${n && n.phone ? `<a href="tel:${esc(n.phone)}">${esc(n.phone)}</a>` : w && w.phone ? `<a href="tel:${esc(w.phone.replace(/\s/g, ''))}">${esc(w.phone)}</a>` : '<span class="warn">brak telefonu — starsza aplikacja</span>'} · zgłosił się ${hhmm(p.ts)}</div>
+      ${n && n.unit ? `<div class="t13 muted">wpisał: <i>${esc(n.unit)}</i></div>` : ''}</div>
+    <div style="text-align:center"><div class="t12 muted">osób w zespole</div><div class="row" style="gap:6px;align-items:center"><button class="btn small" data-apcnt="${id}" data-d="-1" aria-label="Mniej osób" style="width:44px">−</button><b class="t20" style="min-width:30px;text-align:center">${cnt}</b><button class="btn small" data-apcnt="${id}" data-d="1" aria-label="Więcej osób" style="width:44px">+</button></div></div>
+    <div style="flex:2 1 300px;min-width:0"><div class="t12 muted">sektor — jedno kliknięcie</div><div class="row" style="gap:6px;flex-wrap:wrap">${free.length ? free.map((x) => `<button class="btn small ${pick === x.no ? 'acc' : ''}" data-apsel="${id}" data-no="${x.no}" style="min-width:64px">${esc(secName(x.no))}</button>`).join('') : '<span class="t13 muted">brak wolnych sektorów</span>'}</div></div>
+    <div style="display:flex;flex-direction:column;gap:6px;width:240px">
+      <button class="btn ${pick || tsel ? 'acc' : ''}" data-appr="${id}">${btn}</button>
+      <div class="row" style="gap:6px"><select data-aptm="${id}" style="flex:1;min-width:0;min-height:34px;padding:2px 8px;font-size:13px"><option value="">do zespołu…</option>${teams.map((t) => `<option value="${t.no}" ${+tsel === t.no ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select><button class="btn small" data-rej="${id}">Odrzuć</button></div></div></div>`;
+}
 function approvalCard() {
   const pend = [...A.pending.entries()].sort((a, b) => a[1].ts - b[1].ts);
   const appr = [...A.approved.keys()].sort((a, b) => a - b);
@@ -3524,11 +3556,7 @@ function approvalCard() {
   const who = (id) => { const w = whoIs(id); return `${esc(label(id))} · nr ${id}${w && w.name && w.name !== label(id) ? ` · <span class="muted">${esc(w.name)}</span>` : ''}${w && w.phone ? ` · <a href="tel:${esc(w.phone.replace(/\s/g, ''))}">${esc(w.phone)}</a>` : ''}`; };
   return `<div class="card" style="grid-column:1/3"><div class="row between" style="flex-wrap:wrap"><div class="sec">Zgłoszenia do akcji${pend.length ? ` · <span class="bad">${pend.length} czeka</span>` : ''}</div>
       <span class="t12 muted">„auto” na pasku — zatwierdzanie automatyczne (duże akcje)</span></div>
-    ${pend.length ? '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(620px,1fr));column-gap:28px;row-gap:6px">' + pend.map(([id]) => `<div class="row" style="flex-wrap:nowrap;gap:8px;align-items:center;border-top:1px solid var(--bord);padding-top:6px">
-        <span class="t13 grow">${who(id)}</span>
-        <select data-aptm="${id}" style="max-width:170px;min-height:36px;padding:4px 8px;font-size:14px"><option value="">— zespół —</option>${teams.map((t) => `<option value="${t.no}">${esc(t.name)}</option>`).join('')}<option value="new">+ nowy zespół</option></select>
-        <select data-apsec="${id}" style="max-width:150px;min-height:36px;padding:4px 8px;font-size:14px"><option value="">— sektor —</option>${secs.map((x) => `<option value="${x.no}">${secName(x.no)}${x.team ? ' (' + esc(teamName(x.team)) + ')' : ''}</option>`).join('')}</select>
-        <button class="btn acc small" data-appr="${id}">Zatwierdź</button><button class="btn small" data-rej="${id}">Odrzuć</button></div>`).join('') + '</div>'
+    ${pend.length ? pend.map(([id, p]) => navRow(id, p, teams)).join('')
       : '<div class="t13 muted">Nikt nie czeka. Ratownik po dołączeniu do akcji zgłasza się sam (radiem i internetem) — tu go zatwierdzasz i przydzielasz.</div>'}
     <div class="row" style="gap:8px;align-items:center"><button class="btn small" id="apprList">${showApproved ? 'Ukryj' : 'Pokaż'} zatwierdzonych (${appr.length})</button></div>
     ${showApproved ? `<div class="row" style="flex-wrap:wrap;gap:6px">${appr.map((id) => `<span class="chip">${esc(label(id))} · nr ${id} · kod ${A.approved.get(id).code} <button class="btn small" style="min-height:28px;padding:0 8px" data-revoke="${id}">Odbierz dostęp</button><button class="btn small" style="min-height:28px;padding:0 8px;color:var(--red)" data-mdel="${id}">Usuń z akcji</button></span>`).join('') || '<span class="t13 muted">Brak</span>'}</div>` : ''}
@@ -3772,6 +3800,18 @@ function guestSectorSync() {
 function guestFields(team, secNo, task) {
   const x = teamSectorByName(team) || (secNo ? A.sectors.get(+secNo) : null);   // zespół z sektorem: gość ma sektor zespołu; ręczny wybór tylko, gdy zespół sektora nie ma
   return { ok: true, team: team || '', sector: x ? { name: secName(x.no), points: x.points } : null, task: task ?? undefined };
+}
+/* zatwierdzenie nawigatora: nowy zespół (nawigator + osoby bez telefonu) z sektorem albo dopisanie do istniejącego */
+async function approveNav(id) {
+  const p = A.pending.get(id) || {}, n = p.nav || null, w = whoIs(id), cnt = AP.cnt.get(id) || (n && n.persons) || 1, sec = AP.sec.get(id) || 0, tsel = AP.team.get(id) || 0;
+  await approve(id);
+  let teamNo = tsel;
+  const full = (n && n.full) || (w && w.name) || '', phone = (n && n.phone) || (w && w.phone) || '';
+  if (tsel) { const t = A.teams.get(tsel); if (t) await saveTeam({ ...t, ids: [...new Set([...(t.ids || []), id])], extra: (t.extra || 0) + cnt - 1 }); }
+  else { teamNo = nextTeamNo(); await saveTeam({ no: teamNo, name: `STP-${String(teamNo).padStart(2, '0')}`, kind: 0, ids: [id], nav: id, navName: full, phone, unit: (n && n.unit) || '', extra: cnt - 1 }); }
+  if (sec && teamNo) { const x = A.sectors.get(sec); if (x) await sendSector({ ...x, team: teamNo }); }
+  AP.sec.delete(id); AP.cnt.delete(id); AP.team.delete(id);
+  toast(`Zatwierdzono ${full || label(id)} → ${teamName(teamNo)}${sec ? ' · ' + secName(sec) : ''}`, 2500);
 }
 async function approveTo(id, teamV, secV) {
   await approve(id);
@@ -7374,7 +7414,10 @@ function bind() {
   app.querySelectorAll('[data-gph]').forEach((b) => (b.onclick = () => act(async () => { const u = await guestPhoto(+b.dataset.gph); const el = openSheet('', () => {}); el.querySelector('.sheetbox').innerHTML = `<div class="row between"><div class="t17">Zdjęcie od gościa</div><button class="ibtn" data-x>✕</button></div><img src="${u}" style="width:100%;border-radius:10px">`; el.querySelector('[data-x]').onclick = () => el.remove(); })));
   if ($('autoAppr')) $('autoAppr').onchange = () => { setAutoApprove($('autoAppr').checked); setTimeout(() => render(true), 300); };
   if ($('apprList')) $('apprList').onclick = () => { showApproved = !showApproved; render(true); };
-  app.querySelectorAll('[data-appr]').forEach((b) => (b.onclick = () => act(async () => { const id = +b.dataset.appr; await approveTo(id, (app.querySelector(`[data-aptm="${id}"]`) || {}).value, (app.querySelector(`[data-apsec="${id}"]`) || {}).value); render(true); })));
+  app.querySelectorAll('[data-appr]').forEach((b) => (b.onclick = () => act(async () => { const id = +b.dataset.appr; await approveNav(id); render(true); })));
+  app.querySelectorAll('[data-apsel]').forEach((b) => (b.onclick = () => { const id = +b.dataset.apsel, no = +b.dataset.no; AP.sec.set(id, AP.sec.get(id) === no ? 0 : no); AP.team.delete(id); render(true); }));
+  app.querySelectorAll('[data-apcnt]').forEach((b) => (b.onclick = () => { const id = +b.dataset.apcnt, p = A.pending.get(id), cur = AP.cnt.get(id) || (p && p.nav && p.nav.persons) || 1; AP.cnt.set(id, Math.max(1, Math.min(15, cur + +b.dataset.d))); render(true); }));
+  app.querySelectorAll('[data-aptm]').forEach((s2) => (s2.onchange = () => { const id = +s2.dataset.aptm; if (s2.value) { AP.team.set(id, +s2.value); AP.sec.delete(id); } else AP.team.delete(id); render(true); }));
   app.querySelectorAll('[data-rej]').forEach((b) => (b.onclick = () => { A.pending.delete(+b.dataset.rej); render(true); }));
   app.querySelectorAll('[data-mdel]').forEach((b) => (b.onclick = () => act(async () => { const id = +b.dataset.mdel; if (!await askConfirm(`Usunąć ${label(id)} z akcji?`, { sub: 'Zniknie z mapy, obsady i zespołu; telefon dostanie informację o odebraniu dostępu.', ok: 'Usuń z akcji', danger: true })) return; await removeMember(id); render(true); })));
   app.querySelectorAll('[data-revoke]').forEach((b) => (b.onclick = () => act(async () => { if (await askConfirm(`Odebrać dostęp ${label(+b.dataset.revoke)}?`)) { await revoke(+b.dataset.revoke); render(true); } })));
@@ -7402,7 +7445,15 @@ function bind() {
   if ($('pingAll')) $('pingAll').onclick = () => act(async () => { await ping(255); toast('Ping do wszystkich radiów — wynik po ok. 25 s', 3000); render(); });
   document.querySelectorAll('[data-beat]').forEach((b) => (b.onclick = () => { setBeatMin(+b.dataset.beat); render(); }));
   { const sc = document.getElementById('sigCompat'); if (sc) sc.onchange = () => { setSigCompat(sc.checked); render(); }; }
-  if ($('joinBtn')) $('joinBtn').onclick = () => { joinOffered(); restoreTracks().then(() => render()).catch(() => {}); go('mapa'); };
+  if ($('navMinus')) { const st = (d) => { const e = $('navCnt'); e.textContent = String(Math.max(1, Math.min(15, (+e.textContent || 1) + d))); }; $('navMinus').onclick = () => st(-1); $('navPlus').onclick = () => st(1); }
+  if ($('joinBtn')) $('joinBtn').onclick = () => {
+    if ($('navFull') && !demo.on) {   // demo: bez obowiązkowych danych
+      const v = navFormRead();
+      if (v.full.split(' ').length < 2) { toast('Wpisz imię i nazwisko', 2500); $('navFull').focus(); return; }
+      if (v.phone.replace(/\D/g, '').length < 9) { toast('Wpisz numer telefonu (9 cyfr)', 2500); $('navPhone').focus(); return; }
+      setNavInfo(v);
+    }
+    joinOffered(); restoreTracks().then(() => render()).catch(() => {}); go('mapa'); };
   if ($('endBtn')) $('endBtn').onclick = async () => {
     if (!await askConfirm(me.isCmd ? 'Zakończyć akcję dla wszystkich?\n\nZapisz najpierw „Raport + GPX” — po zakończeniu dane osoby zaginionej zostaną usunięte z telefonu.' : 'Opuścić akcję?')) return;
     act(async () => {

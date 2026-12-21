@@ -548,10 +548,15 @@ export function teamStatus(t) {
   for (const e of A.log) if (e.kind === 'status' && t.ids.includes(e.id) && e.ts >= best.at) best = { status: e.code, at: e.ts };
   return best;
 }
+/* 21.12.2026: dane nawigatora wpisane przy dołączaniu — do zatwierdzenia i raportu (u dowódcy: A.pending / A.approved[id].nav) */
+export const navInfo = () => store.get('navInfo', null);
+export const setNavInfo = (v) => store.set('navInfo', v);
+const navOf = (f) => (f.full ? { full: f.full, phone: f.phone || '', unit: f.unit || '', persons: f.persons || 1 } : null);
 /* ratownik przedstawia się dowódcy: numer, zespół, kryptonim, znacznik urządzenia */
 export async function hello() {
   if (me.isCmd || !A.action) return;
-  await tx({ type: T.HELLO, team: me.team || 0, flags: (pos.src === 'wio' ? 1 : 0) | (amApproved() ? 0 : 2), tag: me.tag, name: roster()[me.id] || me.name || '' });
+  const nav = amApproved() ? null : navInfo();   // 21.12.2026: dane nawigatora (imię i nazwisko, telefon, liczba osób) idą tylko do zatwierdzenia
+  await tx({ type: T.HELLO, team: me.team || 0, flags: (pos.src === 'wio' ? 1 : 0) | (amApproved() ? 0 : 2), tag: me.tag, name: roster()[me.id] || me.name || '', ...(nav && nav.full ? { full: nav.full, phone: nav.phone, unit: nav.unit, persons: nav.persons } : {}) });
 }
 /* przedstawienie co 10 min; dopóki dowódca nie zatwierdzi — co minutę (zgłoszenie do akcji) */
 let helloAt = 0;
@@ -571,7 +576,7 @@ export const setAutoApprove = (v) => { store.set('autoApprove', !!v); if (v) for
 export async function approve(id) {
   const p = A.pending.get(id), m = A.members.get(id) || {};
   const tag = (p && p.tag) || m.tag || 0, code = 1000 + Math.floor(Math.random() * 9000);
-  A.approved.set(id, { tag, code, ts: now() }); A.pending.delete(id);
+  A.approved.set(id, { tag, code, ts: now(), ...(p && p.nav ? { nav: p.nav } : {}) }); A.pending.delete(id);
   logEntry({ id, kind: 'zatwierdzenie', text: `Zatwierdzono ${label(id)} do akcji (kod ${code})` });
   changed();
   await tx({ type: T.APPROVE, target: id, tag, code, ok: true });
@@ -954,8 +959,8 @@ function onTextIn(fromName, text, meta = {}) {
         if (ap && ap.tag && f.tag && ap.tag !== f.tag) { A.approved.delete(f.id); }            // inne urządzenie z tym numerem — od nowa
         if (A.approved.has(f.id)) {
           if ((f.flags & 2) && now() - (reApproveAt.get(f.id) || 0) > 30e3) { reApproveAt.set(f.id, now()); const a = A.approved.get(f.id); tx({ type: T.APPROVE, target: f.id, tag: a.tag || f.tag, code: a.code, ok: true }).catch(() => {}); }
-        } else if (autoApprove() && !follower()) { A.pending.set(f.id, { tag: f.tag, name: f.name, ts: now() }); approve(f.id).catch(() => {}); }
-        else { const isNew = !A.pending.has(f.id); A.pending.set(f.id, { tag: f.tag, name: f.name, ts: now() }); if (isNew) sar.emit('pending', f.id); }
+        } else if (autoApprove() && !follower()) { A.pending.set(f.id, { tag: f.tag, name: f.name, ts: now(), nav: navOf(f) }); approve(f.id).catch(() => {}); }
+        else { const old = A.pending.get(f.id), isNew = !old; A.pending.set(f.id, { tag: f.tag, name: f.name, ts: old ? old.ts : now(), nav: navOf(f) || (old && old.nav) || null }); if (isNew) sar.emit('pending', f.id); }
         const t = teamOf(f.id);
         if (f.team && t && t !== f.team) { const tt = A.teams.get(t); if (tt) sendTeamFrame(tt).catch(() => {}); } // radio ma stary skład — przypomnij
       }

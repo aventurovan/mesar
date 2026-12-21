@@ -122,7 +122,9 @@ export function encode(f, base) {
     /* ZESPÓŁ (≤ 27 B, dowódca): nr, rodzaj, nawigator, liczba ratowników z radiem k ≤ 8, ich numery, nazwa (reszta, ≤ 11 B) */
     case T.TEAM: { const ids = (f.ids || []).slice(0, 8); w.u8(f.no).u8(f.kind || 0).u8(f.nav || 0).u8(ids.length).bytes(ids).bytes(te.encode(cutText(f.name, 19 - ids.length))); break; }
     /* PRZEDSTAWIENIE (≤ 20 B, ratownik): zespół, flagi, znacznik urządzenia (wykrywanie dwóch radiów z tym samym numerem), kryptonim ≤ 12 B */
-    case T.HELLO: w.u8(f.team || 0).u8(f.flags || 0).u16(f.tag || 0).bytes(te.encode(cutText(f.name))); break;
+    // 21.12.2026: nawigator przed zatwierdzeniem dokłada dane do raportu: kryptonim␟imię i nazwisko␟telefon␟jednostka; liczba osób w zespole w bitach 4–7 flag
+    case T.HELLO: w.u8(f.team || 0).u8(((f.flags || 0) & 15) | ((Math.min(15, Math.max(0, f.persons | 0))) << 4)).u16(f.tag || 0)
+      .bytes(te.encode(cutText(f.name) + (f.full ? '\x1f' + cutText(f.full, 32) + '\x1f' + cutText(String(f.phone || '').replace(/[^\d+]/g, ''), 12) + '\x1f' + cutText(f.unit || '', 16) : ''))); break;
     /* PUNKT (≤ 26 B, dowódca): nr, rodzaj (255 = usuń), pozycja, promień w m (0 = bez okręgu), nazwa ≤ 12 B */
     case T.APPROVE: w.u8(f.target).u16(f.tag || 0).u16(f.code || 0).u8(f.ok ? 1 : 0); break;
     case T.POINT: w.u8(f.no).u8(f.kind ?? 7); pos(w, f, base).u16(Math.min(65535, Math.round(f.radius || 0))).bytes(te.encode(cutText(f.name))); break;
@@ -190,7 +192,7 @@ export function decode(bytes, base) {
     case T.DEBRIEF: f.no = r.u8(); f.pct = r.u8(); f.cond = r.u8(); f.clues = r.u8(); f.text = td.decode(r.rest()); break;
     case T.DRONE: f.no = r.u8(); rpos(); f.h = r.i16(); f.spd = r.u8() / 2; break;
     case T.TEAM: { f.no = r.u8(); f.kind = r.u8(); f.nav = r.u8(); const k = Math.min(8, r.u8()); f.ids = []; for (let i = 0; i < k; i++) f.ids.push(r.u8()); f.name = td.decode(r.rest()); break; }
-    case T.HELLO: f.team = r.u8(); f.flags = r.u8(); f.tag = r.u16(); f.name = td.decode(r.rest()); break;
+    case T.HELLO: { f.team = r.u8(); const fl = r.u8(); f.flags = fl & 15; f.persons = fl >> 4; f.tag = r.u16(); const p = td.decode(r.rest()).split('\x1f'); f.name = p[0]; if (p.length > 1) { f.full = p[1] || ''; f.phone = p[2] || ''; f.unit = p[3] || ''; } break; }
     case T.APPROVE: f.target = r.u8(); f.tag = r.u16(); f.code = r.u16(); f.ok = !!r.u8(); break;
     case T.POINT: f.no = r.u8(); f.kind = r.u8(); rpos(); f.radius = r.u16(); f.name = td.decode(r.rest()); break;
     case T.GRANT: f.target = r.u8(); f.perms = r.u16(); break;
