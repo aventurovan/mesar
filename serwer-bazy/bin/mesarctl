@@ -864,7 +864,7 @@ def fw_zapisz(d):
 
 def fw_sprawdz():
     """Sprawdza wydanie fw-latest na GitHubie (repo publiczne) i pobiera na serwer nowe pliki .uf2 dla RAK 11300.
-    Nowy plik = inna nazwa (wersja) albo nowsza kompilacja tej samej wersji. Każdy nowy plik trafia do dziennika wgrywania jako informacja."""
+    Do dziennika trafia tylko nowy numer wersji: GitHub przy każdej budowie wysyła na nowo wszystkie pliki, więc ta sama wersja jest podmieniana po cichu."""
     d = fw_stan()
     d['czas'] = int(time.time())
     try:
@@ -895,8 +895,9 @@ def fw_sprawdz():
                     pass
             wer = (re.search(r'-(\d+(?:\.\d+)+)\.uf2$', a['name']) or [None, '?'])[1]
             d['pliki'][rola] = {'plik': a['name'], 'wersja': wer, 'wydano': a.get('updated_at', ''), 'rozmiar': n, 'pobrano': int(time.time())}
-            co = f'nowa wersja {wer} (była {stary["wersja"]})' if stary.get('wersja') and stary['wersja'] != wer else f'nowa kompilacja wersji {wer}' if stary.get('plik') else f'wersja {wer}'
-            fw_wpis(time.strftime('%Y%m%d%H%M%S') + rola, '', rola, 'nowe firmware', f'na serwer trafiło firmware {FW_NAZWA[rola]}: {co} · {a["name"]} · {n // 1024} kB · wydane {a.get("updated_at", "?")[:16].replace("T", " ")} UTC', None)
+            co = f'nowa wersja {wer} (była {stary["wersja"]})' if stary.get('wersja') else f'wersja {wer}'
+            if stary.get('wersja') != wer:
+                fw_wpis(time.strftime('%Y%m%d%H%M%S') + rola, '', rola, 'nowe firmware', f'na serwer trafiło firmware {FW_NAZWA[rola]}: {co} · {a["name"]} · {n // 1024} kB · wydane {a.get("updated_at", "?")[:16].replace("T", " ")} UTC', None)
         d['blad'] = ''
     except Exception as e:
         d['blad'] = ('brak połączenia z GitHubem' if isinstance(e, (urllib.error.URLError, OSError)) else 'błąd sprawdzania: ') + ('' if isinstance(e, (urllib.error.URLError, OSError)) else str(e)[:120])

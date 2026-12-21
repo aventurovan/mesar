@@ -80,14 +80,13 @@ const zwin = (k, t, h, open) => `<details class="zw" data-k="${k}" ${open ? 'ope
 const czas = (x) => (x >= 86400 ? Math.floor(x / 86400) + ' d ' + Math.floor((x % 86400) / 3600) + ' h' : x >= 3600 ? Math.floor(x / 3600) + ' h ' + Math.floor((x % 3600) / 60) + ' min' : x >= 60 ? Math.floor(x / 60) + ' min' : x + ' s');
 
 function fwStan(r) {   // czy na serwerze jest nowsze firmware niż w radiu
-  const FW = S.fw || { pliki: {}, wgrane: {} }, k = r.rola === 'przekaźnik' ? 'rpt' : r.rola === 'companion' ? 'companion' : '', F = k && FW.pliki[k], w = FW.wgrane[r.sn];
+  const FW = S.fw || { pliki: {}, wgrane: {} }, k = r.rola === 'przekaźnik' ? 'rpt' : r.rola === 'companion' ? 'companion' : '', F = k && FW.pliki[k];
   const cmp = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
   if (!F || r.vid !== '2e8a') return null;
   if (r.fw_mesar && cmp(F.wersja, r.fw_mesar) > 0) return { nowe: true, t: `jest nowsze: ${F.wersja}` };
   if (!r.fw_mesar) return { nowe: true, t: `na serwerze jest ${F.wersja}` };
-  if (w && w.plik === F.plik && w.wydano === F.wydano) return { nowe: false, t: 'aktualne' };
-  if (w) return { nowe: true, t: 'jest nowsza kompilacja tej wersji' };
-  return { nowe: false, t: 'ta sama wersja co na serwerze' };
+  // decyduje tylko numer wersji: GitHub przy każdej budowie wysyła na nowo wszystkie pliki, także te bez zmian
+  return cmp(F.wersja, r.fw_mesar) < 0 ? { nowe: false, t: `nowsze niż na serwerze (${F.wersja})` } : { nowe: false, t: 'aktualne' };
 }
 const fwBtn = (r, k, t, acc) => `<button class="btn ${acc ? 'acc' : ''}" data-fw="${k}" data-sn="${esc(r.sn)}">${t}</button>`;
 function radioV(rola) {

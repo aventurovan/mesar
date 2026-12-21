@@ -75,7 +75,7 @@ M.urllib.request.urlopen = udawany; open(M.RADIA_LOG, 'w').close()
 d = M.fw_sprawdz(); assert d['pliki']['rpt']['wersja'] == '0.5.0' and d['pliki']['companion']['wersja'] == '0.15.1' and not d['blad'] and os.path.exists(M.FW_DIR + '/MeSAR-Repeater-RAK11310-0.5.0.uf2'), d
 assert [w['krok'] for w in M.fw_dziennik()] == ['nowe firmware'] * 2
 M.fw_sprawdz(); assert len(M.fw_dziennik()) == 2, 'bez zmian na GitHubie — bez nowych wpisów'
-wydane['t'] = '2026-12-21T09:00:00Z'; M.fw_sprawdz(); assert 'nowa kompilacja wersji 0.5.0' in M.fw_dziennik()[-1]['tekst']
+wydane['t'] = '2026-12-21T09:00:00Z'; n0 = len(M.fw_dziennik()); M.fw_sprawdz(); assert len(M.fw_dziennik()) == n0 and M.fw_stan()['pliki']['rpt']['wydano'] == wydane['t']   # ta sama wersja zbudowana jeszcze raz: bez wpisu
 wydane['v'] = '0.5.1'; d = M.fw_sprawdz(); assert 'nowa wersja 0.5.1 (była 0.5.0)' in M.fw_dziennik()[-1]['tekst'] and not os.path.exists(M.FW_DIR + '/MeSAR-Repeater-RAK11310-0.5.0.uf2') and d['pliki']['rpt']['wersja'] == '0.5.1'
 def padl(req, timeout=0): raise U.URLError('brak sieci')
 M.urllib.request.urlopen = padl; d = M.fw_sprawdz(); assert 'GitHub' in d['blad'] and d['pliki']['rpt']['wersja'] == '0.5.1', d   # bez internetu zostaje kopia

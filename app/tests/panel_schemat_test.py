@@ -16,7 +16,7 @@ S = {'host': '349S14', 'nazwa': 'Serwer bazy', 'czas': T, 'uptime_s': 190000, 'c
      'restart_wymagany': False, 'konta': {'ok': T - 100, 'konta': 6, 'token': True}, 'ekrany': [{'nazwa': 'tv1', 'kiedy': '2026-12-17'}, {'nazwa': 'tv2', 'kiedy': '2026-12-17'}],
      'radia': {'czas': T, 'radia': [{'rola': 'przekaźnik', 'nazwa': 'MeSAR RPT', 'vid': '2e8a', 'sn': 'E66AAAA1', 'fw_mesar': '0.5.7', 'freq': '869.618', 'bw': '62.5', 'sf': '6', 'moc': '22', 'uklad': 'RP2040', 'dev': '/dev/ttyACM0', 'zegar': '22:20', 'stat': {'uptime_secs': 7000, 'recv': 62, 'sent': 41, 'noise_floor': -117, 'last_rssi': -45, 'last_snr': 10.8}},
                                     {'rola': 'companion', 'nazwa': 'MeSAR Baza', 'vid': '2e8a', 'sn': 'E66BBBB2', 'fw_mesar': '0.15.7', 'freq': '869.618', 'sf': '6', 'moc': '22 dBm', 'uklad': 'RP2040', 'dev': '/dev/ttyACM1'}]},
-     'fw': {'czas': T, 'pliki': {'rpt': {'wersja': '0.5.8', 'plik': 'a', 'wydano': 'x', 'pobrano': T}, 'companion': {'wersja': '0.15.7', 'plik': 'b', 'wydano': 'y', 'pobrano': T}}, 'wgrane': {'E66BBBB2': {'plik': 'b', 'wydano': 'y', 'kiedy': T}}},
+     'fw': {'czas': T, 'pliki': {'rpt': {'wersja': '0.5.8', 'plik': 'a', 'wydano': 'x', 'pobrano': T}, 'companion': {'wersja': '0.15.7', 'plik': 'b', 'wydano': 'y', 'pobrano': T}}, 'wgrane': {'E66BBBB2': {'plik': 'b', 'wydano': 'wcześniej', 'kiedy': T}}},
      'radia_log': [{'t': T - 9000, 'proba': 'p1', 'rola': 'rpt', 'sn': 'E66AAAA1', 'krok': 'koniec', 'tekst': 'gotowe', 'ok': True}],
      'most': {'companion': {'jest': True, 'klienci': 2, 'rx': 40, 'tx': 90, 'ostatnia_rx': T - 600}, 'rid': {'jest': False, 'n': 0, 'fw': ''},
               'rpt': {'jest': True, 'odczyt': T, 'blad': '', 'gps': {'fix': True, 'lat': 49.81966, 'lon': 18.98935, 'wys': 359, 'sat': 9, 'wiek': 0}, 'sasiedzi': 'D9009CF6:600:-5',
@@ -42,6 +42,7 @@ with sync_playwright() as p:
     assert '7 sat.' in v() and g.locator('details[data-k=dtrpt]').get_attribute('open') is not None, 'rozwinięcie znikło po odświeżeniu'
     g.screenshot(path=OUT + '/k4_rpt.png')
     g.click('[data-ru=advert]'); g.wait_for_timeout(400); assert ('radio-ust', 'E66AAAA1', 'advert') in CTL, CTL
+    g.click('.nd:has-text("Companion")'); g.wait_for_timeout(300); t = v(); assert '0.15.7, aktualne' in t and 'Wgraj nowe firmware' not in t, t   # ta sama wersja, tylko później zbudowana
     for h, sl in (('LoRa', 'Przekaźnik'), ('Mapy offline', 'Lasy, wody, budynki'), ('Zdalne zarządzanie', 'zatwierdzone'), ('Urządzenia', 'Usługi'), ('Sieć i łącza', 'local.mesar.pl'), ('Kopie i aktualizacje', 'mesar-20261221-0300'), ('Companion', 'Ostatnia ramka z radia'), ('Ekrany TV', 'tv2'), ('Urządzenia dowódcy', 'app.mesar.pl'), ('Dziennik', 'wpis dziennika'), ('Odbiornik Remote ID', 'Odbiornik na USB'.upper())):
         g.evaluate('h => { location.hash = h; }', h); g.wait_for_timeout(700); assert sl in v(), (h, v()[:300]); g.screenshot(path=f'{OUT}/k4_{h.split()[0]}.png')
         assert g.evaluate("(() => { const e = document.querySelector('#view'); return e.scrollWidth <= e.clientWidth + 1; })()"), 'szerokość ' + h

@@ -408,3 +408,4 @@ Dowódca z tabletem poza siecią wozu (app.mesar.pl, internet komórkowy) nadaje
 - Stare adresy działają: `#LoRa` → Przekaźnik, `#Mapy offline` → Mapy, `#Urządzenia` → Serwer, `#Sieć i łącza` → Internet, `#Kopie i aktualizacje` → Kopia zapasowa, `#Zdalne zarządzanie` → Aktualizacje (`ALIAS` w `widok.js`).
 - Do 1100 px szerokości (tablet pionowo, telefon) schemat zamienia się w listę, a szczegóły otwierają się na całym ekranie.
 - Test: `app/tests/panel_schemat_test.py`.
+- **Firmware radiów: o aktualizacji decyduje tylko numer wersji** (22.12.2026). Budowa na GitHubie wysyła na nowo wszystkie pliki, także niezmienione, dlatego data pliku nic nie mówi. Każda zmiana w firmware musi podnieść `SAR_FW_VERSION` (companion) albo `SAR_RPT_VERSION` (przekaźnik), inaczej panel jej nie pokaże.
