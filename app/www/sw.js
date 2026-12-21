@@ -13,7 +13,31 @@ const UNIQUE = [...new Set(FILES)];
 /* instalacja nie może się wywrócić przez jeden plik — każdy osobno (Cache.addAll odrzuca całość przy duplikacie albo błędzie) */
 /* 15.12.2026: bez samoczynnego skipWaiting — nowa wersja czeka, aż strona sama ją przyjmie (poza akcją i bez radia, albo przyciskiem
    „Odśwież” na pasku), żeby nie przeładować aplikacji dowódcy w trakcie akcji i nie zerwać połączenia z radiem */
-self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => Promise.all(UNIQUE.map((f) => c.add(new Request(f, { cache: 'reload' })).catch(() => {}))))); });
+/* 21.12.2026 (noc): do pamięci trafia tylko PRAWDZIWY plik. Bramka logowania app.mesar.pl przy chwilowym błędzie sprawdzenia sesji
+   przekierowywała pojedyncze pliki na stronę logowania — instalacja zapisała ją jako handover.js / account.js / maptools.js i aplikacja
+   po włączeniu tej wersji nie startowała (czarny ekran) aż do następnego wydania. Teraz: odpowiedź przekierowana, z innego adresu albo
+   strona HTML zamiast skryptu / stylu / czcionki / obrazka nie jest zapisywana; plik pobieramy do 3 razy, po 6 naraz (nie 118 naraz);
+   gdy nie uda się pobrać skryptu, stylu albo strony — instalacja się NIE udaje i zostaje poprzednia, działająca wersja
+   (przeglądarka spróbuje ponownie przy następnym sprawdzeniu). Brak pliku (404) dalej nie wywraca instalacji. */
+const NIE_HTML = /\.(js|css|json|webmanifest|svg|png|jpe?g|woff2?)$/;
+const dobry = (r, p) => !!r && r.ok && !r.redirected && (r.type === 'basic' || r.type === 'default') && !(NIE_HTML.test(p) && /text\/html/i.test(r.headers.get('content-type') || ''));
+const KONIECZNY = (p) => p.endsWith('/') || /\.(html|js|css)$/.test(p);
+async function pobierz(c, f) {
+  const p = new URL(f, self.location).pathname;
+  for (let i = 0; i < 3; i++) {
+    let r = null;
+    try { r = await fetch(new Request(f, { cache: 'reload' })); } catch { r = null; }
+    if (dobry(r, p)) { await c.put(new Request(f), r); return; }
+    try { if (r && r.body) await r.body.cancel(); } catch { /* nic */ }   // nieużyta odpowiedź musi być zamknięta — inaczej następne pobranie tego samego adresu czeka
+    if (r && r.status === 404) return;
+  }
+  if (KONIECZNY(p)) throw new Error('MeSAR: nie pobrano ' + p);
+}
+self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then(async (c) => {
+  const q = [...UNIQUE]; let blad = null;
+  await Promise.all(Array.from({ length: 6 }, async () => { while (q.length && !blad) { try { await pobierz(c, q.shift()); } catch (err) { blad = err; } } }));
+  if (blad) { await caches.delete(VERSION); throw blad; }
+})); });
 self.addEventListener('message', (e) => { if (e.data === 'skipWaiting') self.skipWaiting(); });
 /* 20.12.2026 (noc): po włączeniu nowej wersji service worker sam przeładowuje WSZYSTKIE otwarte karty aplikacji (także te ze starym kodem,
    które same by się nie przeładowały). Karty z różnymi wersjami kodu dzielą dane i psuły je sobie nawzajem (zakończona akcja wracała).
@@ -38,8 +62,10 @@ self.addEventListener('fetch', (e) => {
   if (/^\/(radio|auth|admin|net|tiles|api)\//.test(u.pathname)) return;
   e.respondWith(caches.open(VERSION).then(async (c) => {
     const hit = await c.match(e.request, { ignoreSearch: true });
-    if (hit && OWN.has(u.pathname)) return hit;
-    const net = fetch(e.request, { cache: 'no-cache' }).then((r) => { if (r.ok) c.put(e.request, r.clone()); return r; });
+    const ok = hit && dobry(hit, u.pathname);   // zła kopia (strona logowania zapisana jako plik) nie jest używana — idziemy do sieci
+    if (ok && OWN.has(u.pathname)) return hit;
+    const net = fetch(e.request, { cache: 'no-cache' }).then((r) => { if (dobry(r, u.pathname)) c.put(e.request, r.clone()); return r; });
+    if (hit && !ok) return net;
     return hit ? net.catch(() => hit) : net;
   }));
 });
