@@ -1,5 +1,5 @@
 /* MeSAR — interfejs: ratownik (telefon) i dowódca (tablet). Motyw A (noc) / B (dzień), przełączany wg słońca. */
-import { ble, connect, connectSerial, connectBaza, bazaStan, setBazaApi, disconnect, startScan, stopScan } from './ble.js';
+import { ble, connect, connectSerial, connectBaza, bazaStan, setBazaApi, setBazaTunel, disconnect, startScan, stopScan } from './ble.js';
 import { ensureChannel, rehandshake } from './session.js';
 import { session, S, sendChannel, battPct, channelCfg, setChannelCfg, pushSarVars, setSarVar, getRegion, setRegion } from './session.js';
 import {
@@ -1804,11 +1804,31 @@ let uzycieAt = Date.now();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { uzycieAt = Date.now(); setTimeout(() => { bzTick(); zmPoked = true; }, 50); } });
 const wUzyciu = () => !!A.action || (!document.hidden && Date.now() - uzycieAt < 600e3);
 const bazaRadio = () => !!(me.isCmd && BZ.stan && !BZ.zdalny && (BZ.stan.companion.jest || (ble.device && ble.device.baza)));
+/* bilet do radia bazy przez tunel: jedno zapytanie do api.mesar.pl na 12 h (zapamiętany w tej przeglądarce); konto bez serwera bazy pyta raz na 6 h */
+let biletAt = 0;
+async function bazaBilet(odnow = false) {
+  let t = store.get('bazaBilet', null);
+  if (odnow) t = null;
+  if (t && t.bilet && t.exp - Date.now() > 600e3) { setBazaTunel(t); return t; }
+  if (t && t.brak && Date.now() - t.at < 6 * 3600e3 && !odnow) return null;
+  if (Date.now() - biletAt < 600e3) return null;
+  biletAt = Date.now();
+  try {
+    const r = await apiCall('/auth/radio/bilet');
+    if (r.ok && r.bilet) { t = { url: r.url, bilet: r.bilet, exp: r.exp }; store.set('bazaBilet', t); setBazaTunel(t); return t; }
+    if (r.ok && r.brak) store.set('bazaBilet', { brak: true, at: Date.now() });
+  } catch { /* brak sieci */ }
+  setBazaTunel(null); return null;
+}
 async function bzTick() {
   if (!me.isCmd || demo.on) return;
   let j = await bazaStan(), zdalny = false, wiek = 0;
-  if (!j && ACC.web && ACC.user) {   // poza serwerem bazy: ten sam stan z chmury (serwer bazy wysyła go co 20 s)
-    try { const r = await apiCall('/auth/radio'); if (r.ok && r.stan && r.stan.companion) { j = r.stan; zdalny = true; wiek = Math.max(0, r.now - r.at); } } catch { /* brak sieci */ }
+  if (!j && ACC.web && ACC.user) {   // poza serwerem bazy (app.mesar.pl): ten sam most radiowy przez tunel serwera bazy, z biletem z konta
+    if (await bazaBilet()) {
+      j = await bazaStan(true);
+      if (j && j.bilet === false) { j = null; if (await bazaBilet(true)) j = await bazaStan(true); if (j && j.bilet === false) j = null; }
+      if (j) zdalny = true;
+    }
   }
   BZ.at = Date.now(); BZ.stan = j; BZ.zdalny = zdalny; BZ.wiek = wiek; if (j) BZ.baza = true;
   if (ble.device && ble.device.zdalna && ble.state === 'on' && !wUzyciu()) { try { await disconnect(); } catch { /* nic */ } }   // nieużywana karta zwalnia radio bazy przez internet (wróci po pierwszym dotknięciu)

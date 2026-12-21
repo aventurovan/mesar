@@ -121,52 +121,17 @@ def radio_petla():
         req = urllib.request.Request(url, data=json.dumps(body).encode(), method='POST', headers={'Content-Type': 'application/json', 'User-Agent': 'mesar-baza', **(headers or {})})
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.load(r)
-    # 21.12.2026: oszczędzanie zapytań do chmury (limit dzienny Cloudflare). Dwa wątki zamiast pętli co sekundę:
-    #  - ten (A): bez urządzeń pyta chmurę co 12 s; z urządzeniem czeka w zapytaniu do 15 s na ramkę do nadania;
-    #  - eter (B): czeka lokalnie na ramki z radia i wysyła je do chmury tylko wtedy, gdy są.
-    R = {'aktywni': [], 'jest': None}
-    tok = lambda: open(TOKEN_FILE).read().strip()
-
-    def eter():
-        while True:
-            try:
-                kl = list(R['aktywni'])
-                if not kl:
-                    time.sleep(1); continue
-                l = post(RADIO_URL + '/wewn/zdalny', {'tx': [], 'klienci': kl, 'czekaj': 5}, timeout=9)
-                zmiana = R['jest'] is not None and R['jest'] != bool(l.get('jest'))   # companion odłączony / podłączony — chmura dowiaduje się od razu
-                R['jest'] = bool(l.get('jest'))
-                if l.get('rx') or zmiana:
-                    post(api_base() + '/auth/radio/most', {'rx': l.get('rx') or [], 'jest': R['jest'], 'czekaj': 0}, {'x-baza-token': tok()})
-                    time.sleep(0.3)            # ramki z eteru paczkami, nie każda osobnym zapytaniem
-            except Exception:
-                time.sleep(3)
-    threading.Thread(target=eter, daemon=True).start()
-    stan_at = 0
+    # 21.12.2026 (wieczór): ramki radia NIE idą już przez chmurę — aplikacja z app.mesar.pl łączy się z mostem radiowym prosto przez tunel
+    # (radio.mesar.pl, bilet sprawdza /auth/bilet). Do chmury zostaje tylko znak „serwer bazy jest” co 10 minut (144 zapytania na dobę),
+    # po którym api.mesar.pl wie, że może wydawać bilety.
     while True:
         try:
-            szybko = bool(R['aktywni'])
-            body = {'rx': [], 'czekaj': 15000 if szybko else 0}
-            if R['jest'] is not None:
-                body['jest'] = R['jest']
-            if time.time() - stan_at > 30:
-                try:
-                    with urllib.request.urlopen(RADIO_URL + '/radio/stan', timeout=4) as r:
-                        body['stan'] = json.load(r)
-                except Exception:
-                    body['jest'] = False
-                stan_at = time.time()
-            j = post(api_base() + '/auth/radio/most', body, {'x-baza-token': tok()}, timeout=30)
-            R['aktywni'] = j.get('aktywni') or []
-            if j.get('tx'):
-                l = post(RADIO_URL + '/wewn/zdalny', {'tx': j['tx'], 'klienci': R['aktywni'], 'czekaj': 0}, timeout=6)
-                R['jest'] = bool(l.get('jest'))
-                if l.get('rx'):                # odpowiedź radia na polecenie — od razu do chmury
-                    post(api_base() + '/auth/radio/most', {'rx': l['rx'], 'jest': R['jest'], 'czekaj': 0}, {'x-baza-token': tok()})
+            with urllib.request.urlopen(RADIO_URL + '/radio/stan', timeout=4) as r:
+                stan = json.load(r)
+            post(api_base() + '/auth/radio', {'stan': stan}, {'x-baza-token': open(TOKEN_FILE).read().strip()})
         except Exception:
-            time.sleep(4)
-        if not R['aktywni']:
-            time.sleep(12)                # nikt nie korzysta z radia przez internet
+            pass
+        time.sleep(600)
 
 
 def sync_petla():
@@ -304,6 +269,8 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path)
         p = u.path
+        if p == '/auth/bilet':      # radio.mesar.pl (tunel): bilet z chmury zamiast sesji — 21.12.2026
+            return self.bilet()
         if p == '/auth/gate':
             return self.gate()
         if p == '/logowanie':
@@ -331,6 +298,22 @@ class H(BaseHTTPRequestHandler):
         if p.startswith('/auth/'):
             return self.proxy_or(None)
         return self.send(404, {'error': 'not_found'})
+
+    def bilet(self):
+        """Bramka mostu radiowego przez tunel (Caddy forward_auth dla radio.mesar.pl). Bilet wydaje api.mesar.pl dowódcy:
+        „<ważny do ms>.<id>.<HMAC-SHA256 tokenem tego serwera>” — w adresie (?b=), bo strumień zdarzeń nie wysyła nagłówków."""
+        try:
+            b = (parse_qs(urlparse(self.headers.get('X-Forwarded-Uri') or '/').query).get('b') or [''])[0]
+            exp, uid, sig = b.split('.')
+            tok = open(TOKEN_FILE).read().strip()
+            if len(tok) < 32 or int(exp) < time.time() * 1000 or int(exp) > time.time() * 1000 + 13 * 3600e3:
+                return self.send(403, {'error': 'bilet'})
+            dobry = hmac.new(tok.encode(), ('radio-bilet:' + exp + '.' + uid).encode(), hashlib.sha256).hexdigest()
+            if not hmac.compare_digest(dobry, sig):
+                return self.send(403, {'error': 'bilet'})
+            return self.send(204, headers=[('X-Mesar-User', uid[:40])])
+        except Exception:
+            return self.send(403, {'error': 'bilet'})
 
     def gate(self):
         uri = self.headers.get('X-Forwarded-Uri') or '/'

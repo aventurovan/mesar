@@ -77,6 +77,33 @@
 # sieć wozu: http://10.10.0.10/ (ekrany TV, panel, aplikacja bez instalacji)
 # zdalny dostęp przez tunel Cloudflare (Host: baza.mesar.pl, Cloudflare Access + hasło): wyłącznie panel
 :80 {
+	# most radiowy dla app.mesar.pl przez tunel (Host: radio.mesar.pl, bez Cloudflare Access): wyłącznie /radio/*, wstęp za biletem z api.mesar.pl — 21.12.2026
+	@radio host radio.mesar.pl
+	handle @radio {
+		header {
+			Access-Control-Allow-Origin "https://app.mesar.pl"
+			Access-Control-Allow-Methods "GET, POST, OPTIONS"
+			Access-Control-Allow-Headers "Content-Type"
+			Access-Control-Max-Age "86400"
+			Vary "Origin"
+			-Server
+		}
+		@opt method OPTIONS
+		handle @opt {
+			respond 204
+		}
+		handle /radio/* {
+			forward_auth 127.0.0.1:9101 {
+				uri /auth/bilet
+			}
+			reverse_proxy 127.0.0.1:9103 {
+				flush_interval -1
+			}
+		}
+		handle {
+			respond 404
+		}
+	}
 	@zdalny host baza.mesar.pl
 	handle @zdalny {
 		handle /admin/* {

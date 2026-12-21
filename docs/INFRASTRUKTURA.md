@@ -357,3 +357,13 @@ Dowódca z tabletem poza siecią wozu (app.mesar.pl, internet komórkowy) nadaje
 - **Karta nieużywana** (bez akcji, ukryta albo bez dotknięcia od 10 minut) zwalnia radio bazy przez internet, pyta o stan radiów co 5 min i uzgadnia rekordy co 2 min; pierwsze dotknięcie przywraca wszystko. W trakcie akcji nic nie jest ograniczane. Z kanałem na żywo okresowe uzgodnienie rekordów jest co 30 s (zmiany i tak przychodzą od razu).
 - local.mesar.pl (serwer bazy) nie zużywa limitu na radio — tam radio idzie bezpośrednio przez `mesar-radio`.
 - Zużycie: panel Cloudflare → Workers & Pages → konto → Usage. Jeśli limit okaże się za ciasny przy kilku dowódcach naraz, zostaje plan Workers Paid (decyzja właściciela konta).
+
+### Radio bazy z app.mesar.pl przez tunel — bez Workera (21.12.2026 wieczór)
+
+- **Powód:** 21.12 ok. 16:30 skończył się dzienny limit 100 tys. zapytań Workera; radio bazy „przez internet” pompowało ramki przez `api.mesar.pl`. Oszczędniejsze odpytywanie (wyżej) nie usuwało przyczyny.
+- **Teraz:** aplikacja na app.mesar.pl łączy się z mostem radiowym serwera bazy bezpośrednio przez tunel Cloudflare `mesar-baza`, pod adresem **`https://radio.mesar.pl/radio/*`** (strumień `/radio/strumien`, `/radio/tx`, `/radio/stan` — te same co w sieci wozu). Ruch przez tunel nie liczy się do limitu Workera.
+- **Wstęp:** `radio.mesar.pl` nie jest za Cloudflare Access. Aplikacja bierze z `GET api.mesar.pl/auth/radio/bilet` (tylko dowódca) bilet `<ważny do>.<id>.<HMAC-SHA256>` podpisany tokenem serwera bazy (`BAZA_SYNC_TOKEN` = `/etc/mesar/sync-token`), ważny 12 h, trzymany w przeglądarce (`bazaBilet`, nie synchronizowany). Bilet idzie w adresie (`?b=`). Caddy (blok `@radio host radio.mesar.pl`) pyta `mesar-auth` `/auth/bilet`; zły / przeterminowany bilet = 403. Poza `/radio/*` ten adres zwraca 404. CORS tylko dla `https://app.mesar.pl`.
+- **Zużycie Workera na radio:** jedno zapytanie o bilet na 12 h na przeglądarkę + znak „serwer bazy jest” co 10 min z serwera (144 na dobę). Kolejka ramek w chmurze (`/auth/radio/most|tx|rx`) została w kodzie Workera, ale nikt jej już nie używa.
+- **Tunel i DNS:** zadanie `tunel` workflow „Serwer bazy” wystawia oba adresy (`baza.mesar.pl` → panel za Access, `radio.mesar.pl` → most radiowy) i zakłada rekord CNAME `radio`. Adres można zmienić zmienną Workera `BAZA_RADIO_URL`.
+- Starsze wydania aplikacji (IPA 0.1.38 i wcześniejsze) nie znają tunelu — na telefonie i tak używają radia przez Bluetooth.
+- Test: `app/tests/radio_tunel_test.py` (bilet, bramka, aplikacja przez „tunel”; w 40 s pracy 2 zapytania do chmury).

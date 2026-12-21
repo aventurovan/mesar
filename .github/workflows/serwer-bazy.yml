@@ -91,11 +91,16 @@ jobs:
               else echo "Cloudflare Access dla $NAME już jest"; fi
               TID=$(cf "$API/accounts/$ACC/cfd_tunnel?name=mesar-baza&is_deleted=false" | jq -r '.result[0].id // empty')
               [ -n "$TID" ] || TID=$(cf -X POST "$API/accounts/$ACC/cfd_tunnel" --data '{"name":"mesar-baza","config_src":"cloudflare"}' | jq -r .result.id)
-              cf -X PUT "$API/accounts/$ACC/cfd_tunnel/$TID/configurations" --data "$(jq -nc --arg h "$NAME" '{config:{ingress:[{hostname:$h,service:"http://localhost:80"},{service:"http_status:404"}]}}')" >/dev/null
+              cf -X PUT "$API/accounts/$ACC/cfd_tunnel/$TID/configurations" --data "$(jq -nc --arg h "$NAME" '{config:{ingress:[{hostname:$h,service:"http://localhost:80"},{hostname:"radio.mesar.pl",service:"http://localhost:80"},{service:"http_status:404"}]}}')" >/dev/null
               ZONE=$(cf "$API/zones?name=mesar.pl" | jq -r '.result[0].id')
               REC=$(cf "$API/zones/$ZONE/dns_records?name=$NAME" | jq -r '.result[0].id // empty')
               BODY=$(jq -nc --arg c "$TID.cfargotunnel.com" '{type:"CNAME",name:"baza",content:$c,proxied:true}')
               if [ -n "$REC" ]; then cf -X PUT "$API/zones/$ZONE/dns_records/$REC" --data "$BODY" >/dev/null; else cf -X POST "$API/zones/$ZONE/dns_records" --data "$BODY" >/dev/null; fi
+              # radio.mesar.pl: most radiowy dla app.mesar.pl (bez Cloudflare Access — wstęp za biletem z api.mesar.pl, sprawdza go serwer bazy) — 21.12.2026
+              REC2=$(cf "$API/zones/$ZONE/dns_records?name=radio.mesar.pl" | jq -r '.result[0].id // empty')
+              BODY2=$(jq -nc --arg c "$TID.cfargotunnel.com" '{type:"CNAME",name:"radio",content:$c,proxied:true}')
+              if [ -n "$REC2" ]; then cf -X PUT "$API/zones/$ZONE/dns_records/$REC2" --data "$BODY2" >/dev/null; else cf -X POST "$API/zones/$ZONE/dns_records" --data "$BODY2" >/dev/null; fi
+              echo "Most radiowy: https://radio.mesar.pl/radio/ (tylko z biletem)"
               TOK=$(cf "$API/accounts/$ACC/cfd_tunnel/$TID/token" | jq -r .result)
               echo "::add-mask::$TOK"
               printf '%s' "$TOK" | $CTL tunel

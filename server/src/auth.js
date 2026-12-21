@@ -439,6 +439,21 @@ export class Accounts {
       const n2 = Date.now(), z2 = n2 - Q.most < 45000;
       return json({ ok: true, f, jest: z2 && Q.jest, szybka: z2 && n2 - (Q.fast || 0) < 30000 });
     }
+    /* 21.12.2026: radio bazy z app.mesar.pl idzie PROSTO do serwera bazy przez tunel Cloudflare (radio.mesar.pl) — bez Workera, więc bez limitu
+       zapytań. Worker wydaje tylko bilet (raz na 12 h na urządzenie): „<ważny do>.<id użytkownika>.<podpis HMAC-SHA256 tokenem serwera bazy>”.
+       Serwer bazy sprawdza podpis u siebie (mesar-auth, /auth/bilet). */
+    if (p === '/radio/bilet') {
+      const s = await this.session(req);
+      if (!s) return json({ error: 'unauthorized' }, 401);
+      if (s.u.role === 'ratownik' || s.u.kind === 'device') return json({ error: 'forbidden' }, 403);
+      const tok = this.env.BAZA_SYNC_TOKEN || '';
+      const r = [...this.sql.exec('SELECT t FROM ubaza WHERE k = ?', 'radio')][0];
+      if (!tok || tok.length < 32 || !r) return json({ ok: true, brak: true });   // konto bez serwera bazy
+      const exp = Date.now() + 12 * 3600e3, msg = exp + '.' + s.u.id;
+      const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(tok), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+      const sig = [...new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode('radio-bilet:' + msg)))].map((x) => x.toString(16).padStart(2, '0')).join('');
+      return json({ ok: true, bilet: msg + '.' + sig, exp, url: this.env.BAZA_RADIO_URL || 'https://radio.mesar.pl', at: r.t });
+    }
     if (p === '/radio') {
       if (req.method === 'POST') {
         const need = this.env.BAZA_SYNC_TOKEN || '', got = req.headers.get('x-baza-token') || '';

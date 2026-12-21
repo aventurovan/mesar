@@ -249,51 +249,32 @@ if (navigator.serial && !NATIVE) navigator.serial.addEventListener('disconnect',
 const bazaId = (() => { try { let v = sessionStorage.getItem('mesar.bazaId'); if (!v) { v = 'd' + Math.random().toString(36).slice(2, 12) + Date.now().toString(36); sessionStorage.setItem('mesar.bazaId', v); } return v; } catch { return 'd' + Math.random().toString(36).slice(2, 12); } })();
 let bazaEs = null;
 /** stan mostu radiowego serwera bazy albo null, gdy aplikacja nie działa z serwera bazy (np. app.mesar.pl) */
-export async function bazaStan() {
-  if (NATIVE) return null;
+export async function bazaStan(zdalna = false) {
+  if (NATIVE || (zdalna && !bazaTunel)) return null;
   try {
-    const r = await fetch('/radio/stan', { cache: 'no-store', headers: { Accept: 'application/json' } });
+    const r = await fetch(bzU(zdalna, '/radio/stan'), zdalna ? { cache: 'no-store' } : { cache: 'no-store', headers: { Accept: 'application/json' } });
+    if (zdalna && r.status === 403) return { bilet: false };   // bilet odrzucony — aplikacja poprosi o nowy
     if (!r.ok || !/json/.test(r.headers.get('content-type') || '')) return null;
     const j = await r.json();
     return j && j.companion ? j : null;
   } catch { return null; }
 }
-function closeBaza() { if (bazaEs) { try { bazaEs.close(); } catch { /* nic */ } bazaEs = null; } bazaPoll++; }
-/* Radio bazy przez internet (app.mesar.pl, tablet poza siecią wozu): te same ramki przez chmurę — serwer bazy pompuje je między api.mesar.pl a companionem.
-   Odbiór: zapytanie, które serwer trzyma do 2,5 s, aż przyjdzie ramka z radia (ramka dociera od razu, a zapytań jest mało). */
-let bazaApi = null, bazaPoll = 0, bazaAct = 0;
-export function setBazaApi(fn) { bazaApi = fn; }
-async function openBazaZdalna(dev) {
-  if (!bazaApi) throw new Error('Brak połączenia z kontem MeSAR');
-  closeBaza();
-  const my = ++bazaPoll, t0 = Date.now();
-  for (;;) {   // czekamy, aż serwer bazy zobaczy to urządzenie i zacznie szybko pompować ramki
-    const r = await bazaApi('/auth/radio/rx?c=' + bazaId).catch(() => ({ ok: false }));
-    if (my !== bazaPoll) throw new Error('przerwane');
-    if (r.ok && r.jest && r.szybka) break;
-    if (Date.now() - t0 > 30000) throw new Error(r.ok && !r.jest ? 'Serwer bazy nie ma teraz radia albo internetu' : 'Serwer bazy nie odpowiada przez internet');
-    await sleep(1500);   // serwer bazy bez urządzeń pyta chmurę co 12 s — pierwsze połączenie trwa do kilkunastu sekund
-  }
-  bazaAct = Date.now();
-  (async () => {
-    let fail = 0;
-    while (my === bazaPoll) {
-      const r = await bazaApi('/auth/radio/rx?c=' + bazaId + '&czekaj=15000').catch(() => ({ ok: false }));   // serwer trzyma zapytanie, aż przyjdzie ramka z radia
-      if (my !== bazaPoll) return;
-      if (r.ok && r.jest) { fail = 0; for (const f of r.f || []) { bazaAct = Date.now(); try { ble.emit('frame', unb64(f)); } catch { /* zła ramka */ } } }
-      else if (++fail >= 6) { if (ble.device === dev && ble.state === 'on') onDrop(); return; }
-      await sleep(r.ok && r.jest ? 60 : 1500);
-    }
-  })();
-}
+function closeBaza() { if (bazaEs) { try { bazaEs.close(); } catch { /* nic */ } bazaEs = null; } }
+/* Radio bazy przez internet (app.mesar.pl, tablet poza siecią wozu) — 21.12.2026 wieczór: ten sam most radiowy co w sieci wozu, tylko przez tunel
+   serwera bazy (radio.mesar.pl) z biletem z api.mesar.pl w adresie. Ramki nie przechodzą przez Workera, więc nie zużywają dziennego limitu
+   zapytań Cloudflare (wcześniejsza wersja pompowała je przez chmurę i wyczerpała limit 100 tys. zapytań). */
+let bazaTunel = null;   // { url, bilet, exp }
+export function setBazaTunel(t) { bazaTunel = t && t.url && t.bilet ? t : null; }
+export function setBazaApi() { /* zostaje dla zgodności — radio nie idzie już przez api.mesar.pl */ }
+const bzU = (zdalna, path) => (zdalna ? bazaTunel.url + path + (path.includes('?') ? '&' : '?') + 'b=' + encodeURIComponent(bazaTunel.bilet) : path);
 function openBaza(dev) {
-  if (dev.zdalna) return openBazaZdalna(dev);
+  if (dev.zdalna && !bazaTunel) return Promise.reject(new Error('Brak biletu do radia bazy (konto MeSAR)'));
   closeBaza();
   return new Promise((res, rej) => {
-    const es = new EventSource('/radio/strumien?c=' + bazaId); bazaEs = es;
+    const es = new EventSource(bzU(!!dev.zdalna, '/radio/strumien?c=' + bazaId)); bazaEs = es;
     let ok = false;
     const fail = (m) => { clearTimeout(to); if (bazaEs === es) bazaEs = null; es.close(); rej(new Error(m)); };
-    const to = setTimeout(() => { if (!ok) fail('Serwer bazy nie odpowiada (most radiowy)'); }, 8000);
+    const to = setTimeout(() => { if (!ok) fail('Serwer bazy nie odpowiada (most radiowy)'); }, dev.zdalna ? 15000 : 8000);
     es.addEventListener('stan', (e) => {
       let j = {}; try { j = JSON.parse(e.data); } catch { /* nic */ }
       if (!ok) { if (j.jest) { ok = true; clearTimeout(to); res(); } else fail('Companion nie jest podłączony do serwera bazy'); }
@@ -378,14 +359,9 @@ ble.canRepair = () => !!(MOCK() || (ble.native && PLATFORM === 'android'));
 export function send(bytes) {
   const job = wq.then(async () => {
     if (ble.state !== 'on') throw new Error('Radio rozłączone');
-    if (ble.device && ble.device.zdalna) {
-      bazaAct = Date.now();
-      const r = await bazaApi('/auth/radio/tx', { method: 'POST', body: { c: bazaId, f: [b64(bytes)] } });
-      if (!r.ok) throw new Error(r.message || 'Serwer bazy nie przyjął ramki przez internet');
-      return;
-    }
     if (ble.device && ble.device.baza) {
-      const r = await fetch('/radio/tx?c=' + bazaId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ f: [b64(bytes)] }) });
+      const zd = !!ble.device.zdalna;   // przez tunel jako zwykły tekst — przeglądarka nie wysyła wtedy dodatkowego zapytania wstępnego (CORS)
+      const r = await fetch(bzU(zd, '/radio/tx?c=' + bazaId), { method: 'POST', headers: { 'Content-Type': zd ? 'text/plain' : 'application/json' }, body: JSON.stringify({ f: [b64(bytes)] }) });
       if (!r.ok) throw new Error(r.status === 503 ? 'Companion nie jest podłączony do serwera bazy' : 'Serwer bazy nie przyjął ramki (' + r.status + ')');
       return;
     }
