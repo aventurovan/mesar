@@ -670,8 +670,8 @@ void SarCore::actionVerifyLoop() {
   _verified = true; onFrame(vb, n, _pend_snr); _verified = false;
 }
 void SarCore::loop() {
+  actionVerifyLoop();   // 0.15.6: PRZED odczytem czasu — w 0.15.5 akcja przyjęta tutaj miała _action_heard późniejsze niż `now`, różnica „przekręcała się” i akcja od razu wygasała (ekran: „Nowa akcja — dołączono”, a obok „Brak akcji”)
   unsigned long now = millis();
-  actionVerifyLoop();
   headingLoop(now);
   // 0.10.0: SF9 — po restarcie (zostaje, gdy przełączenie < 2 h temu), zaplanowane przełączenie, powrót po 10 min ciszy
   if (_p_boot) {
@@ -681,21 +681,9 @@ void SarCore::loop() {
   }
   if (_sw_at && (long)(now - _sw_at) >= 0) { _sw_at = 0; setPreset(_sw_to, "od dowódcy"); }
   if (_preset && now - _p_heard > SF9_SILENCE_MS) setPreset(0, "10 min ciszy na SF9");
-  if (_action && now - _action_heard > ACTION_TTL_MS) { _action = false; if (_preset) setPreset(0, "koniec akcji"); }
-  if (!_action || _id > SAR_MAX_ID) return;
-  // pozycja z GPS radia, gdy telefon nie jest polaczony (telefon wysyla ja sam)
-  if (_id >= 1 && !phone()) {
-    unsigned long iv = (unsigned long) (_ui[1] ? _ui[1] * 5 : _interval) * 1000UL;   // odstęp z ustawień radia albo od dowódcy
-    int32_t la, lo; int sats;
-    if (gps(la, lo, sats)) {
-      bool moved = abs(la - _pos_lat) + abs(lo - _pos_lon) > 300;
-      if (_pos_at == 0 || now - _pos_at >= iv * 3 || (now - _pos_at >= iv && moved)) sendPos();
-    }
-  }
-  geoLoop(now);
-  // discover: po 5 min bez pakietów od dowódcy pytamy o przekaźniki, co 5 min, aż łączność wróci
-  if (_disc_tag && now - _disc_ms > 60000UL) _disc_tag = 0;
-  if (_id >= 1 && now - _car_ms > 300000UL && (!_disc_ms || now - _disc_ms > 300000UL)) discover();
+  if (_action && (long)(now - _action_heard) > (long) ACTION_TTL_MS) { _action = false; if (_preset) setPreset(0, "koniec akcji"); }
+  /* 0.15.6 (21.12.2026): advert, zgłoszenie po włączeniu i odpowiedź na PING działają także BEZ akcji. Do 0.15.5 stały za bramką
+     „brak akcji → koniec”, więc radio bez akcji nie nadawało nic: nie było go u przekaźnika i nie odpowiadało na ping. */
   // 0.15.4: advert (0 skoków) 12 s po włączeniu, po pingu dowódcy i co 15 min — radio MeSAR widać u przekaźnika wozu i w sieci tak jak zwykłego companiona,
   // także gdy nie ma jeszcze numeru ani akcji. Wcześniej radio MeSAR nie rozgłaszało się samo wcale.
   if (!_adv_boot && now > 12000UL) { _adv_boot = true; if (!_adv_at) _adv_at = now + random(0, 3000) + 1; }
@@ -709,6 +697,20 @@ void SarCore::loop() {
     uint8_t b[10]; int i = header(b, sar::PONG, ++_seq); w16(b, i, _pong_nonce); b[i++] = (uint8_t) _pong_snr; b[i++] = battPct(); b[i++] = _preset;   // 0.10.0: preset radia
     send(b, i);
   }
+  if (!_action || _id > SAR_MAX_ID) return;   // dalej: tylko w trakcie akcji
+  // pozycja z GPS radia, gdy telefon nie jest polaczony (telefon wysyla ja sam)
+  if (_id >= 1 && !phone()) {
+    unsigned long iv = (unsigned long) (_ui[1] ? _ui[1] * 5 : _interval) * 1000UL;   // odstęp z ustawień radia albo od dowódcy
+    int32_t la, lo; int sats;
+    if (gps(la, lo, sats)) {
+      bool moved = abs(la - _pos_lat) + abs(lo - _pos_lon) > 300;
+      if (_pos_at == 0 || now - _pos_at >= iv * 3 || (now - _pos_at >= iv && moved)) sendPos();
+    }
+  }
+  geoLoop(now);
+  // discover: po 5 min bez pakietów od dowódcy pytamy o przekaźniki, co 5 min, aż łączność wróci
+  if (_disc_tag && now - _disc_ms > 60000UL) _disc_tag = 0;
+  if (_id >= 1 && now - _car_ms > 300000UL && (!_disc_ms || now - _disc_ms > 300000UL)) discover();
   // odpowiedz na apel
   if (_apel_at && (long)(now - _apel_at) >= 0) {
     _apel_at = 0;

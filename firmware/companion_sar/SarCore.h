@@ -16,7 +16,7 @@
 #include <Arduino.h>
 #include <Mesh.h>
 
-#define SAR_FW_VERSION "0.15.5"   // 0.15.1 (20.12.2026): wersja MeSAR w odpowiedzi DEVICE_INFO (odczyt po USB na serwerze bazy)
+#define SAR_FW_VERSION "0.15.6"   // 0.15.1 (20.12.2026): wersja MeSAR w odpowiedzi DEVICE_INFO (odczyt po USB na serwerze bazy)
 #define MESAR_DATA_TYPE 0xFF50   // 0.13.0: typy GRP_DATA ramek MeSAR: FF50–FF5F (zakres testowy MeshCore FF00–FFFF); dolne 4 bity = część numeru próby
 #define MESAR_IS_DT(t) (((t) & 0xFFF0) == MESAR_DATA_TYPE)
 #define SAR_LOG_N 16   // dziennik radia: tyle ostatnich wiadomości i rozkazów dowódcy (0.12.1: było 10)

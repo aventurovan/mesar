@@ -162,7 +162,9 @@ function maybeSendPos(force) {
   if (!A.action || !A.action.joined || pos.lat == null || !transport) return;
   if (!inRange(pos.lat, pos.lon, base())) return;
   const iv = (A.action.interval || 60) * 1000, since = now() - lastSentAt;
-  if (force || since >= iv * 3 || (since >= iv && moved() > 20)) sendPos().catch(() => {});
+  /* 21.12.2026: czas próby zapisany PRZED wysłaniem. Wysyłka przez serwer bazy trwa chwilę, a pozycja przychodziła co sekundę —
+     każde wywołanie zaczynało nową wysyłkę, zanim poprzednia się skończyła: dowódca nadawał POS co sekundę i zapychał kanał akcji. */
+  if (force || since >= iv * 3 || (since >= iv && moved() > 20)) { lastSentAt = now(); sendPos().catch(() => {}); }
 }
 export async function sendPos() {
   const flags = (moved() > 20 ? POS_FLAG.MOVING : 0) | (A.mySos ? POS_FLAG.SOS : 0) | (A.mySector ? POS_FLAG.IN_SECTOR : 0) | (pos.src === 'wio' ? POS_FLAG.RADIO_GPS : 0);
