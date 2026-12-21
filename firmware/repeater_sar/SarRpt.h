@@ -26,7 +26,7 @@
   #include "SarKey.h"                // tylko w buildzie z sekretem MESAR_CHANNEL_KEY
 #endif
 
-#define SAR_RPT_VERSION  "0.5.5"   // 0.5.4 (20.12.2026): lista słyszanych czyta też ramki binarne GRP_DATA (od companiona 0.13.0 tak idą wszystkie ramki MeSAR, w 0.5.2/0.5.3 lista była przez to pusta); 0.5.3 (20.12.2026): „sar heard” podaje liczniki diagnostyczne (ile pakietów SAR, ile z przekaźników, ile nieodszyfrowanych); 0.5.2 (20.12.2026): „sar heard” — kogo z kanału akcji przekaźnik słyszy bezpośrednio (nazwa, nr, SNR, RSSI, wiek); 0.5.1 (20.12.2026): GPS RAK12501 w przekaźniku na RAK 11300 (SarGps.h, „sar gps”); 0.5.0: tryb SF9 usunięty — repeater zawsze na SF6
+#define SAR_RPT_VERSION  "0.5.6"   // 0.5.4 (20.12.2026): lista słyszanych czyta też ramki binarne GRP_DATA (od companiona 0.13.0 tak idą wszystkie ramki MeSAR, w 0.5.2/0.5.3 lista była przez to pusta); 0.5.3 (20.12.2026): „sar heard” podaje liczniki diagnostyczne (ile pakietów SAR, ile z przekaźników, ile nieodszyfrowanych); 0.5.2 (20.12.2026): „sar heard” — kogo z kanału akcji przekaźnik słyszy bezpośrednio (nazwa, nr, SNR, RSSI, wiek); 0.5.1 (20.12.2026): GPS RAK12501 w przekaźniku na RAK 11300 (SarGps.h, „sar gps”); 0.5.0: tryb SF9 usunięty — repeater zawsze na SF6
 // 0.4.0: tryb awaryjny SF9 od dowódcy (ramka PRZEŁĄCZ PRESET w kanale akcji) — 869,432 MHz · BW 62,5 · SF9 · CR 4/5,
 // powrót na SF6: ramka od dowódcy, koniec akcji, 10 min ciszy na SF9, restart
 #define SAR_SF9_FREQ 869.432f

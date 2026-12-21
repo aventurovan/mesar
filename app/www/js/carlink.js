@@ -49,7 +49,7 @@ async function discovery() {
   pend = { tag, hit: null };
   const r = await ask(Uint8Array.of(55, 0x80 | 1, 1 << 2, ...u32(tag)), [RESP.OK, RESP.ERR], 3000);
   if (r[0] !== RESP.OK) { pend = null; throw new Error('radio bez discovery (stary firmware)'); }
-  await new Promise((res) => setTimeout(res, 5000));
+  for (let i = 0; i < 16 && !pend.hit; i++) await new Promise((res) => setTimeout(res, 500));   // do 8 s (przekaźnik w trakcie akcji odpowiada z opóźnieniem)
   const hit = pend.hit; pend = null;
   return hit;
 }

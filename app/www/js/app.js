@@ -1782,6 +1782,8 @@ function carLinkLine() {
   if (!C.rpt) return `<div class="t13 muted">Przekaźnik bazy: nie wybrano (Ustawienia → Przekaźnik bazy)</div>`;
   const l = C.last;
   if (!l) return `<div class="t13 muted">Przekaźnik bazy ${esc(C.rpt.name)}: jeszcze nie sprawdzano</div>`;
+  // 21.12.2026: pojedynczy brak odpowiedzi to zwykle limit odpowiedzi przekaźnika (publiczna sieć), nie brak zasięgu — ostrzeżenie dopiero po 10 min bez odpowiedzi
+  if (!l.ok && C.lastOk && Date.now() - C.lastOk < 10 * 60e3) return `<div class="t13 muted">Przekaźnik bazy ${esc(C.rpt.name)}: ostatnia odpowiedź ${hhmm(C.lastOk)}</div>`;
   if (!l.ok) return `<div class="t13 warn">Przekaźnik bazy ${esc(C.rpt.name)}: brak odpowiedzi ${hhmm(l.at)}${l.err ? ' · ' + esc(l.err) : ''}</div>`;
   return `<div class="t13">Baza <b class="${snrClass(l.snrDown)}">↓ ${fmtDb(l.snrDown)} dB</b> · <b class="${snrClass(l.snrUp)}">↑ ${fmtDb(l.snrUp)} dB</b> · ${l.hops ? l.hops + ' hop · ' + l.ms + ' ms' : 'bezpośrednio'} · ${hhmm(l.at)}</div>`;
 }

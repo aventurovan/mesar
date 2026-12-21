@@ -40,6 +40,10 @@ edit("MyMesh.cpp",
      r"(    if \(parser\.isValid\(\) && parser\.getType\(\) == ADV_TYPE_REPEATER\) \{[^\n]*\n      putNeighbour\([^\n]*\n    \})",
      r"\1\n    if (parser.isValid() && parser.getType() != ADV_TYPE_REPEATER && parser.hasName()) sarRpt.noteAdvert(parser.getName(), packet);   // MeSAR")
 
+# 0.5.6: odpowiedzi na discovery — limit 16 na 2 min zamiast 4. Przekaźnik wozu stoi w publicznej sieci SF6: discovery z cudzych
+# aplikacji i co minutę z telefonów ratowników (sprawdzenie łączności z wozem) zjadały limit i telefony widziały „brak odpowiedzi”.
+edit("MyMesh.cpp", r"discover_limiter\(4, 120\)", "discover_limiter(16, 120)")
+
 # opoznienie retransmisji: pierwszenstwo SAR
 edit("MyMesh.cpp",
      r"(uint32_t MyMesh::getRetransmitDelay\(const mesh::Packet \*packet\) \{\n  uint32_t t = [^\n]*\n)  return getRNG\(\)->nextInt\(0, 5\*t \+ 1\);",
