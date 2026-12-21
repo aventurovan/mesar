@@ -139,7 +139,7 @@ const V = {
     const E = elementy(), zle = Object.values(E).filter((e) => e.c === 'bad' || e.c === 'wa'), d0 = S.dyski[0], d1 = S.dyski[1], pr = (d) => Math.round(100 * d.uzyte / d.razem);
     return `<div class="tyt"><div><h1>${zle.length ? `Do sprawdzenia: ${zle.length}` : 'Wszystko działa'}</h1><p>${S.prosby.length ? 'Nowa wersja czeka na Twoją zgodę.' : 'Kliknij element na schemacie, żeby zobaczyć szczegóły.'}</p></div></div>${askCard()}`
       + zle.map((e) => `<button class="prob ${e.c}" data-v="${esc(e.v)}">${ik(e.ic, KOL[e.c], 26)}<span><b>${esc(e.n)}</b><small>${esc(e.s)}</small></span></button>`).join('')
-      + sek('Komputer', wr('Procesor', `${S.cpu}%${S.temp != null ? `, ${S.temp}°C` : ''}`, S.temp > 85 ? 'bad' : '') + wr('Pamięć', `${gb(S.ram.uzyte)} z ${gb(S.ram.razem)}`) + (d0 ? wr('Dysk systemu', `zajęte ${pr(d0)}%`, pr(d0) > 90 ? 'bad' : '') : '') + (d1 ? wr('Dysk danych', `zajęte ${pr(d1)}%`, pr(d1) > 90 ? 'bad' : '') : ''))
+      + sek('Komputer', wr('Procesor', `${S.cpu}%${S.temp != null ? `, ${S.temp}°C` : ''}`, S.temp > 85 ? 'bad' : '') + wr('Pamięć', `${gb(S.ram.uzyte)} z ${gb(S.ram.razem)}`) + (d0 ? wr('Dysk systemu', `zajęte ${pr(d0)}%`, pr(d0) > 90 ? 'bad' : '') : '') + (d1 ? wr('Dysk danych', `zajęte ${pr(d1)}%`, pr(d1) > 90 ? 'bad' : '') : '')) + wykresy()
       + sek('Bezpieczeństwo', trybAkcji()) + '<div class="cz"><button class="btn" data-v="Dziennik">Dziennik zdarzeń</button></div>';
   },
   'Przekaźnik': () => radioV('przekaźnik'), 'Companion': () => radioV('companion'),
@@ -147,7 +147,7 @@ const V = {
   'Serwer': () => {
     const p = S.ups || {}, g = S.gps || {};
     return tyt('Serwer', `${esc(S.nazwa)}, komputer ${esc(S.host)}`) + wr('Działa bez przerwy', czas(S.uptime_s)) + wr('Restart systemu', S.restart_wymagany ? 'potrzebny po aktualizacji' : '', 'wa') + wr('Zasilanie awaryjne', p.bateria ? `${p.bateria}%${p.stan === 'OB' ? ', praca na baterii' : ''}` : 'brak UPS', p.stan === 'OB' ? 'bad' : '') + wr('Dokładność zegara', g.stratum ? `±${liczba(g.odchylka_ms)} ms` : 'brak danych')
-      + sek('Usługi', uslT()) + sek('Urządzenia USB', `<div class="scr">${devCard()}</div>`) + zwin('usb', 'Wszystko na USB', `<pre class="log">${esc(S.usb.join('\n') || 'brak')}</pre>`) + '<div class="cz"><button class="btn" data-v="Dziennik">Dziennik zdarzeń</button></div>';
+      + wykresy() + sek('Usługi', uslT()) + sek('Urządzenia USB', `<div class="scr">${devCard()}</div>`) + zwin('usb', 'Wszystko na USB', `<pre class="log">${esc(S.usb.join('\n') || 'brak')}</pre>`) + '<div class="cz"><button class="btn" data-v="Dziennik">Dziennik zdarzeń</button></div>';
   },
   'Usługi': () => tyt('Logi: ' + esc(logU), esc(OPIS[logU] || '')) + `<div class="cz"><button class="btn" data-log="${esc(logU)}">Odśwież</button><button class="btn" data-v="Serwer">Wróć do serwera</button></div><pre class="log" id="logBox">…</pre>`,
   'Internet': () => { const n = S.siec; return tyt('Internet', n.internet_ms == null ? 'Brak internetu. Mapy, logowanie i radio w bazie działają dalej.' : 'Połączenie bazy ze światem.') + wr('Stan', n.internet_ms != null ? `działa, ${n.internet_ms} ms` : 'brak', n.internet_ms != null ? 'ok' : 'bad') + wr('Router', `${esc(n.brama || '?')} przez ${esc(n.interfejs || '?')}`)
@@ -170,10 +170,10 @@ function rysuj() {
   const sch = schemat(), i = $('#schIn'); if (i._h !== sch) { i._h = sch; i.innerHTML = sch; } skaluj();
   const box = $('#view');
   if (view === RIDV) { ostHtml = ''; if (ostView !== view) { box.scrollTop = 0; $('.main').scrollTop = 0; } ostView = view; ridOpen(); return; }
-  const h = V[view](), zm = ostView !== view; if (!zm && h === ostHtml) return;
+  const h = V[view](), zm = ostView !== view; if (!zm && h === ostHtml) { wykLoad(); return; }
   const otw = {}, top = box.scrollTop; box.querySelectorAll('details[data-k]').forEach((d) => (otw[d.dataset.k] = d.open));
-  const zach = ['#hist', '#dzBox', '#logBox'].map((q) => [q, $(q) && $(q).innerHTML, $(q) && $(q).scrollTop]);
+  const zach = ['#hist', '#dzBox', '#logBox', '#wyk'].map((q) => [q, $(q) && $(q).innerHTML, $(q) && $(q).scrollTop]);
   box.innerHTML = h; ostHtml = h; ostView = view;
   if (!zm) { box.querySelectorAll('details[data-k]').forEach((d) => { if (d.dataset.k in otw) d.open = otw[d.dataset.k]; }); zach.forEach(([q, t, s]) => { const e = $(q); if (e && t) { e.innerHTML = t; e.scrollTop = s; } }); }
-  box.scrollTop = zm ? 0 : top; if (zm) $('.main').scrollTop = 0;
+  wykLoad(); box.scrollTop = zm ? 0 : top; if (zm) $('.main').scrollTop = 0;
 }

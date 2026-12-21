@@ -5,7 +5,7 @@ Caddy sprawdza hasło panelu i dokleja nagłówek X-Mesar-Panel z sekretem — b
 (runner GitHub na tym samym komputerze nie zna sekretu, więc nie zatwierdzi sam swojej prośby).
 Wszystkie zmiany idą przez `sudo mesarctl` z listą dozwolonych poleceń (sudoers).
 """
-import json, os, re, subprocess, time, hmac, urllib.error, urllib.request
+import collections, glob, json, os, re, subprocess, threading, time, hmac, urllib.error, urllib.request
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
@@ -47,6 +47,101 @@ def stan():
             raise RuntimeError(e.strip()[-300:] or 'mesarctl stan nie działa')
         _cache['v'] = o; _cache['t'] = time.time()
     return _cache['v']
+
+
+# ---------- pomiary: procesor, pamięć, temperatura co minutę, pamięć 48 godzin (22.12.2026) ----------
+POM_PLIK = os.path.join(os.environ.get('STATE_DIRECTORY', '/var/lib/mesar-panel'), 'pomiary.jsonl')
+POM_CO, POM_ILE = 60, 48 * 3600
+POM = collections.deque()              # [czas, cpu %, ram %, temp °C]
+_pom_lock = threading.Lock()
+
+
+def pom_cpu():
+    with open('/proc/stat') as f:
+        v = list(map(int, f.readline().split()[1:9]))
+    return sum(v), v[3] + v[4]
+
+
+def pom_ram():
+    m = {}
+    with open('/proc/meminfo') as f:
+        for line in f:
+            k, v = line.split(':'); m[k] = int(v.split()[0])
+    return 100 * (1 - m['MemAvailable'] / m['MemTotal']), m['MemTotal'] * 1024 / 1e9
+
+
+def pom_temp():
+    best = None
+    for d in glob.glob('/sys/class/hwmon/hwmon*'):
+        try:
+            name = open(f'{d}/name').read().strip(); v = int(open(f'{d}/temp1_input').read()) / 1000
+        except Exception:
+            continue
+        if name in ('k10temp', 'coretemp', 'zenpower', 'acpitz') and (best is None or name != 'acpitz'):
+            best = v
+    return best
+
+
+def pom_wczytaj():
+    od = time.time() - POM_ILE
+    try:
+        with open(POM_PLIK) as f:
+            for line in f:
+                try:
+                    w = json.loads(line)
+                    if len(w) == 4 and od <= w[0] <= time.time() + 60:
+                        POM.append(w)
+                except (ValueError, TypeError):
+                    pass                # urwany zapis po zaniku zasilania
+    except OSError:
+        pass
+
+
+def pom_przepisz():
+    """Raz na dobę i przy starcie: w pliku zostaje tylko 48 godzin"""
+    try:
+        with open(POM_PLIK + '.tmp', 'w') as f:
+            f.writelines(json.dumps(w) + '\n' for w in list(POM))
+        os.replace(POM_PLIK + '.tmp', POM_PLIK)
+    except OSError:
+        pass
+
+
+def pom_petla():
+    pom_wczytaj(); pom_przepisz()
+    s0, i0 = pom_cpu(); n = 0
+    while True:
+        time.sleep(POM_CO)
+        try:
+            s1, i1 = pom_cpu(); t = pom_temp()
+            w = [int(time.time()), round(100 * (1 - (i1 - i0) / max(1, s1 - s0)), 1), round(pom_ram()[0], 1), None if t is None else round(t, 1)]   # procesor: średnia z całej minuty
+            s0, i0 = s1, i1
+            with _pom_lock:
+                POM.append(w)
+                while POM and POM[0][0] < w[0] - POM_ILE:
+                    POM.popleft()
+            with open(POM_PLIK, 'a') as f:
+                f.write(json.dumps(w) + '\n')
+            n += 1
+            if n % 1440 == 0:
+                pom_przepisz()
+        except Exception as e:
+            print('pomiary:', e, flush=True)
+
+
+def pomiary():
+    """Punkty wykresu [czas, cpu, cpu max, ram, temp, temp max]: do 4 h co minutę, dłużej średnie z 5 minut"""
+    with _pom_lock:
+        d = [w for w in POM if w[0] >= time.time() - POM_ILE]
+    krok = 300 if d and d[-1][0] - d[0][0] > 4 * 3600 else 60
+    k = {}
+    for w in d:
+        k.setdefault(w[0] // krok, []).append(w)
+    out = []
+    for g in sorted(k):
+        a = k[g]; te = [w[3] for w in a if w[3] is not None]; sr = lambda v: round(sum(v) / len(v), 1)
+        out.append([a[len(a) // 2][0], sr([w[1] for w in a]), max(w[1] for w in a), sr([w[2] for w in a]), sr(te) if te else None, max(te) if te else None])
+    return {'krok': krok, 'ram_gb': round(pom_ram()[1], 1), 'p': out}
 
 
 class H(BaseHTTPRequestHandler):
@@ -93,6 +188,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, json.dumps({'tekst': o}, ensure_ascii=False))
             if p == '/admin/api/rid':
                 return self.send(*radio('/wewn/rid'))
+            if p == '/admin/api/pomiary':
+                return self.send(200, json.dumps(pomiary()))
             if p == '/admin/api/rid-historia':
                 return self.send(*radio('/wewn/rid-historia'))
             if p == '/admin/api/rid-csv':
@@ -188,4 +285,5 @@ class H(BaseHTTPRequestHandler):
 
 
 if __name__ == '__main__':
+    threading.Thread(target=pom_petla, daemon=True).start()
     ThreadingHTTPServer(('127.0.0.1', 9100), H).serve_forever()

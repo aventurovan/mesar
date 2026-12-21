@@ -8,6 +8,8 @@ Group=mesar-panel
 ExecStart=/usr/bin/python3 -I /opt/mesar/panel/agent.py
 Restart=always
 RestartSec=3
+# pomiary procesora, pamięci i temperatury (48 h) → /var/lib/mesar-panel
+StateDirectory=mesar-panel
 PrivateTmp=yes
 ProtectHome=yes
 

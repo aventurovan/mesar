@@ -3,6 +3,12 @@ import http.server, importlib.util, json, os, threading, time
 from playwright.sync_api import sync_playwright
 HERE = os.path.dirname(os.path.abspath(__file__)); SB = os.path.join(HERE, '..', '..', 'serwer-bazy'); OUT = os.path.join(HERE, 'out')
 sp = importlib.util.spec_from_file_location('agent', SB + '/panel/agent.py'); A = importlib.util.module_from_spec(sp); sp.loader.exec_module(A); A.SECRET = 'x'
+import math, tempfile
+A.POM_PLIK = tempfile.mkdtemp() + '/pomiary.jsonl'; t = int(time.time())
+def pom(m): c = 5 + 4 * math.sin(m / 90) + (55 if 700 < m < 760 else 0) + (m * 7919 % 7); return [t - m * 60, round(c, 1), round(26 + 3 * math.sin(m / 400), 1), round(41 + c / 4, 1)]
+with open(A.POM_PLIK, 'w') as f: f.writelines(json.dumps(pom(m)) + '\n' for m in range(3600, 0, -1) if not 1500 < m < 1620); f.write('[17978')   # 60 h, dziura 2 h (serwer wyłączony), urwany zapis
+A.pom_wczytaj(); assert 2700 < len(A.POM) <= 2881, len(A.POM); A.pom_przepisz(); assert len(open(A.POM_PLIK).readlines()) == len(A.POM)
+D = A.pomiary(); assert D['krok'] == 300 and 540 < len(D['p']) < 580 and max(p[2] for p in D['p']) > 60, len(D['p'])
 T = int(time.time()); W16 = ['02', '04', '06', '08', '10', '12', '14', '16', '18', '20', '22', '24', '26', '28', '30', '32']
 woj = [{'kod': k, 'nazwa': k, 'zbudowane': '2026-12-08', 'bajty': 8e8, 'komplet': True} for k in W16]
 def w(i, n, **k): return {'id': i, 'nazwa': n, 'zrodlo': 'R2', 'pliki': 20, 'bajty': 9e9, 'r2_pliki': 20, 'wersja': '2026-12-08', **k}
@@ -38,6 +44,8 @@ with sync_playwright() as p:
     assert 'wóz' not in (s + v()).lower() and 'wozu' not in g.inner_text('body').lower()
     g.screenshot(path=OUT + '/k4_dom.png')
     z = g.inner_text('#zegar'); import datetime, zoneinfo; pl = datetime.datetime.now(zoneinfo.ZoneInfo('Europe/Warsaw')); assert pl.strftime('%H:') in z and str(pl.year) in z, z
+    assert g.locator('#wyk svg').count() == 3 and 'najwięcej' in v() and g.locator('#wyk .wy[data-w=cpu] svg > path[stroke-linejoin]').get_attribute('d').count('M') == 2, 'wykresy albo przerwa po wyłączeniu'
+    g.hover('#wyk .wy[data-w=ram] svg', position={'x': 300, 'y': 60}); g.wait_for_timeout(200); assert 'Temperatura procesora:' in g.inner_text('#wykT') and g.locator('.kur:not([hidden])').count() == 3; g.screenshot(path=OUT + '/k4_wykres.png')
     g.click('.nd:has-text("Przekaźnik")'); g.wait_for_timeout(300); t = v(); assert 'zgodne z serwerem' in t and 'GPS bazy' in t and 'jest nowsze: 0.5.8' in t and 'sygnał bardzo dobry, +10,3 dB' in t and 'Wgraj nowe firmware' in t, t
     g.click('summary:has-text("Dane techniczne")'); S['most']['rpt']['gps']['sat'] = 7; g.wait_for_timeout(5800)
     assert '7 sat.' in v() and g.locator('details[data-k=dtrpt]').get_attribute('open') is not None, 'rozwinięcie znikło po odświeżeniu'
