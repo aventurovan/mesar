@@ -372,3 +372,7 @@ Dowódca z tabletem poza siecią wozu (app.mesar.pl, internet komórkowy) nadaje
 - **Tunel i DNS:** zadanie `tunel` workflow „Serwer bazy” wystawia oba adresy (`baza.mesar.pl` → panel za Access, `radio.mesar.pl` → most radiowy) i zakłada rekord CNAME `radio`. Adres można zmienić zmienną Workera `BAZA_RADIO_URL`.
 - Starsze wydania aplikacji (IPA 0.1.38 i wcześniejsze) nie znają tunelu — na telefonie i tak używają radia przez Bluetooth.
 - Test: `app/tests/radio_tunel_test.py` (bilet, bramka, aplikacja przez „tunel”; w 40 s pracy 2 zapytania do chmury).
+
+### 21.12.2026 — przekaźnik SAR 0.5.8: 2 bajty klucza w liście „słyszy bezpośrednio”
+- Każdy wpis z advertu ma 2 pierwsze bajty klucza publicznego radia (`sar heard` → 7. pole, np. `AB12`). Panel serwera i Łączność dowódcy pokazują je szarym po nazwie.
+- Wpis z samych ramek akcji (bez advertu) nie ma klucza. Scalanie wpisów po numerze MeSAR (0.5.7) działa tylko, gdy radio ratownika ma companion ≥ 0.15.7 (numer w advercie).

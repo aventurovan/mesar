@@ -241,14 +241,14 @@ def pytaj(fd, cmd, sekundy=1.5):
 
 
 def slyszy_parsuj(strony):
-    """„H 5|Paweł;3;-18;-97;12;40|…” → [{nazwa, nr, snr, rssi, wiek, ile}]"""
+    """„H 5|Paweł;3;-18;-97;12;40;AB12|…” → [{nazwa, nr, snr, rssi, wiek, ile, klucz}] (klucz od przekaźnika 0.5.8)"""
     out = []
     for s in strony:
         for w in (s or '').split('|')[1:]:
             p = w.split(';')
             if len(p) >= 6:
                 try:
-                    out.append({'nazwa': p[0].strip(), 'nr': None if p[1] == '255' else int(p[1]), 'snr': int(p[2]) / 4, 'rssi': int(p[3]), 'wiek': int(p[4]), 'ile': int(p[5])})
+                    out.append({'nazwa': p[0].strip(), 'nr': None if p[1] == '255' else int(p[1]), 'snr': int(p[2]) / 4, 'rssi': int(p[3]), 'wiek': int(p[4]), 'ile': int(p[5]), 'klucz': (p[6].strip().upper() if len(p) > 6 and p[6].strip() else None)})   # 0.5.8: 2 bajty klucza
                 except ValueError:
                     pass
     return out
