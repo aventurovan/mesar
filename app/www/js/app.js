@@ -5895,6 +5895,15 @@ function radioMore() {
 }
 /* ---------- dowódca: Łączność (LoRa / MeshCore) — tylko dla dowódcy, nie idzie na ekrany sztabowe ---------- */
 /* ping radia ratownika (5.12.2026): odpowiada samo radio (firmware 0.8.0) — wynik w tabeli Łączność */
+/* 21.12.2026: co słyszy przekaźnik bazy (advert / ramka bezpośrednio) — ms od ostatniego usłyszenia radia o numerze nr; Infinity, gdy nie słyszał */
+function rptHeardAgo(nr) {
+  const p = BZ.stan && BZ.stan.rpt; if (!p || !p.slyszy) return Infinity;
+  const h = p.slyszy.find((x) => x.nr === nr); if (!h) return Infinity;
+  const lag = Math.max(0, Math.round((Date.now() - BZ.at + BZ.wiek) / 1000) + (BZ.stan.czas - (p.odczyt || BZ.stan.czas)));
+  return (h.wiek + lag) * 1000;
+}
+/* radio żyje u przekaźnika, a jego ramki SAR nie dochodzą do aplikacji — wspólny opis dla pingu i tabeli */
+const ALIVE_TIP = 'Przekaźnik wozu słyszy advert tego radia, ale ramki kanału akcji (PONG, pozycja, status) od niego nie dochodzą do bazy. Najczęściej radio nie ma kanału akcji albo akcji (np. po wgraniu firmware) — połącz je z telefonem i dołącz do akcji albo zresetuj.';
 function pingCell(m) {
   const p = m.ping, btn = `<button class="btn small" data-ping="${m.id}" ${A.action && S.connected ? '' : 'disabled'}>Ping</button>`;
   if (!p) return btn;
@@ -5902,6 +5911,8 @@ function pingCell(m) {
   const ago = ' · ' + shortAgo(Date.now() - p.at) + ' temu';
   if (p.state === 'ok') return `${btn} <span class="ok" title="SNR: radio ratownika słyszało ping / dowódca słyszy odpowiedź">✓ ${(p.rtt / 1000).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} s · ${p.snrUp != null ? fmtDb(p.snrUp) : '—'}/${p.snrDown != null ? fmtDb(p.snrDown) : '—'} dB${p.hops != null ? ' · ' + hopTxt(p.hops) : ''}${p.preset === 1 ? ' · SF9' : p.preset === 0 ? ' · SF6' : ''}${ago}</span>`;
   if (p.state === 'err') return `${btn} <span class="bad">${esc(p.err || 'błąd')}</span>`;
+  const ra = rptHeardAgo(m.id);
+  if (ra < Date.now() - p.at + 120e3) return `${btn} <span class="warn" title="${esc(ALIVE_TIP)}">brak PONG${ago} · radio nadaje (przekaźnik słyszy je ${shortAgo(ra)} temu), ramki akcji nie dochodzą</span>`;
   return `${btn} <span class="bad" title="Radio nie odpowiedziało — poza zasięgiem, wyłączone albo firmware starszy niż 0.8.0">brak odpowiedzi radiem${ago}</span>`;
 }
 /* ping radiów LoRa bez akcji (Łączność): kto w zasięgu odpowiada */
@@ -5910,7 +5921,7 @@ function pingRadiaBox() {
   const on = [...PINGR.on.entries()].sort((a, b) => b[1].at - a[1].at);
   const onTxt = on.length ? `<div class="t13" style="margin:6px 0"><b>Zgłosiły się po włączeniu:</b> ${on.map(([id, r]) => `<span style="white-space:nowrap;margin-right:14px"><b>${id}</b> ${esc(label(id))} · ${hhmm(r.at)} · <span class="${snrClass(r.snrDown)}">↓ ${fmtDb(r.snrDown)} dB</span>${r.hops ? ' · ' + r.hops + ' skok.' : ' · bezpośr.'}${r.bat != null ? ' · ' + batTxt(r.bat) : ''}</span>`).join('')}</div>` : '';
   if (!PINGR.nonce) return onTxt;
-  return `${onTxt}<div class="t13" style="margin:6px 0"><b>Ping radiów${run ? ' — czekam na odpowiedzi (' + Math.ceil((PINGR.until - n) / 1000) + ' s)' : ' ' + hhmm(PINGR.at)}:</b> ${PINGR.err ? `<span class="bad">${esc(PINGR.err)}</span>` : rs.length ? rs.map(([id, r]) => `<span style="white-space:nowrap;margin-right:14px"><b>${id}</b> ${esc(label(id))} · <span class="${snrClass(r.snrDown)}">↓ ${fmtDb(r.snrDown)} dB</span> <span class="${snrClass(r.snrUp)}">↑ ${fmtDb(r.snrUp)} dB</span>${r.hops ? ' · ' + r.hops + ' skok.' : ' · bezpośr.'}${r.bat != null ? ' · ' + batTxt(r.bat) : ''}</span>`).join('') : run ? '<span class="muted">jeszcze nikt</span>' : '<span class="warn">żadne radio nie odpowiedziało</span>'}</div>`;
+  return `${onTxt}<div class="t13" style="margin:6px 0"><b>Ping radiów${run ? ' — czekam na odpowiedzi (' + Math.ceil((PINGR.until - n) / 1000) + ' s)' : ' ' + hhmm(PINGR.at)}:</b> ${PINGR.err ? `<span class="bad">${esc(PINGR.err)}</span>` : rs.length ? rs.map(([id, r]) => `<span style="white-space:nowrap;margin-right:14px"><b>${id}</b> ${esc(label(id))} · <span class="${snrClass(r.snrDown)}">↓ ${fmtDb(r.snrDown)} dB</span> <span class="${snrClass(r.snrUp)}">↑ ${fmtDb(r.snrUp)} dB</span>${r.hops ? ' · ' + r.hops + ' skok.' : ' · bezpośr.'}${r.bat != null ? ' · ' + batTxt(r.bat) : ''}</span>`).join('') : run ? '<span class="muted">jeszcze nikt</span>' : (() => { const al = membersList().filter((m) => m.id && rptHeardAgo(m.id) < n - PINGR.at + 120e3); return al.length ? `<span class="warn" title="${esc(ALIVE_TIP)}">żadne radio nie odpowiedziało PONG — przekaźnik słyszy jednak: ${al.map((m) => `<b>${m.id}</b> ${esc(label(m.id))} (${shortAgo(rptHeardAgo(m.id))} temu)`).join(', ')}; ich ramki akcji nie dochodzą</span>` : '<span class="warn">żadne radio nie odpowiedziało</span>'; })()}</div>`;
 }
 const pingRadiaBtn = () => `<button class="btn small acc" id="pingRadia" ${S.connected && !(PINGR.until > Date.now()) ? '' : 'disabled'} title="Odpowiada samo radio — bez akcji i bez potwierdzania przez ratownika">Ping radiów LoRa</button>`;
 function scrLacznosc() {
@@ -5920,7 +5931,7 @@ function scrLacznosc() {
   const mhz = sf.freqKhz ? sf.freqKhz / 1000 : null, tenPct = mhz && mhz >= 869.4 && mhz <= 869.65;
   const rows = [...ms].sort((a, b) => heard(b) - heard(a)).map((m) => {
     const h = heard(m), cls = m.sos ? 'bad' : h > 10 * 60e3 ? 'bad' : h > 3 * 60e3 ? 'warn' : 'ok', t = teamOf(m.id);
-    return `<tr><td><b>${m.id}</b></td><td>${esc(label(m.id))}</td><td>${t ? esc(teamName(t)) : '<span class="muted">—</span>'}</td><td class="${cls}" style="font-weight:700">${m.sos ? 'SOS · ' : ''}${m.heard ? shortAgo(h) + ' temu' : 'nie słyszany'}</td><td>${m.hops == null ? '—' : m.hops === 0 ? 'bezpośr.' : m.hops}</td><td class="${snrClass(m.snr)}">${m.snr == null ? '—' : fmtDb(m.snr) + ' dB'}</td><td>${batTxt(m.bat)}</td><td>${m.sector ? secName(m.sector) : '—'}</td><td style="white-space:nowrap">${pingCell(m)}</td></tr>`;
+    return `<tr><td><b>${m.id}</b></td><td>${esc(label(m.id))}</td><td>${t ? esc(teamName(t)) : '<span class="muted">—</span>'}</td><td class="${cls}" style="font-weight:700">${m.sos ? 'SOS · ' : ''}${m.heard ? shortAgo(h) + ' temu' : 'nie słyszany'}${(() => { const ra = rptHeardAgo(m.id); return ra < h - 60e3 && ra < 10 * 60e3 ? `<div class="t12 warn" style="font-weight:400" title="${esc(ALIVE_TIP)}">przekaźnik słyszy radio ${shortAgo(ra)} temu — ramki akcji nie dochodzą</div>` : ''; })()}</td><td>${m.hops == null ? '—' : m.hops === 0 ? 'bezpośr.' : m.hops}</td><td class="${snrClass(m.snr)}">${m.snr == null ? '—' : fmtDb(m.snr) + ' dB'}</td><td>${batTxt(m.bat)}</td><td>${m.sector ? secName(m.sector) : '—'}</td><td style="white-space:nowrap">${pingCell(m)}</td></tr>`;
   }).join('');
   const kv = (k, v, cls = '') => `<div><span>${k}</span><b class="${cls}">${v}</b></div>`;
   if (BZ.stan && me.isCmd) {   // 20.12.2026: companion i przekaźnik wpięte w serwer bazy — u dowódcy same informacje, zarządzanie w panelu serwera (LoRa)

@@ -381,3 +381,7 @@ Dowódca z tabletem poza siecią wozu (app.mesar.pl, internet komórkowy) nadaje
 - Gdy radio bazy jest w serwerze: bez klucza publicznego radia, bez karty „Przekaźnik bazy” (wybór z kontaktów) i bez osobnych kart ustawień companiona/przekaźnika — jedna notka z odsyłaczem do panelu serwera (LoRa). Telefon ratownika z companionem po BT ma te karty jak dotąd.
 - Usunięte ustawienie regionu (scope) MeshCore.
 - Ślad zespołu na mapce w Zespołach: żółty (#ffd400), gruby, z ciemną obwódką.
+
+### 21.12.2026 — spójna informacja o pingu (Łączność dowódcy)
+- Gdy radio nie odpowiada PONG, a przekaźnik wozu słyszy jego advert (lista „słyszy bezpośrednio”), aplikacja pisze „brak PONG · radio nadaje …, ramki akcji nie dochodzą” zamiast samego „brak odpowiedzi”. To samo w „Ping radiów” i w kolumnie „Ostatnio słyszany”.
+- Taki stan oznacza zwykle radio bez kanału/akcji (np. po wgraniu firmware): połączyć z telefonem i dołączyć do akcji.
