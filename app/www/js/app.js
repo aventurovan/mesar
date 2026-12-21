@@ -405,7 +405,9 @@ function secStyle(s) {
   if (s.status === 0) return isDayTheme() ? { c: cssv('--text'), w: 1.5, o: 0.6, d: '6 6', f: 0.03 } : { c: '#ffd400', w: 2.5, o: 0.95, d: '8 5', f: 0.04 };   // noc: żółta granica (13.12.2026 — biała słabo widoczna)
   return { c: secCol(s.status), w: 2, o: 0.9, d: s.status === 5 ? null : '7 6', f: s.status === 5 ? 0.35 : 0.13 };
 }
-const secCol = (st) => cssv(SEC_VAR[st] || '--red');
+/* 21.12.2026: jeden kolor statusu na mapie i w legendzie / przyciskach. Wcześniej przyciski brały kolory z CSS („do przeszukania” i „w trakcie”
+   były prawie tym samym czerwonym, „nad wodą” i „dron” tym samym niebieskim), a mapa rysowała inne. */
+const secCol = (st) => (st === 0 ? (isDayTheme() ? cssv('--text') : '#ffd400') : st === 1 ? MK.rd : st === 2 ? MK.gr : st === 3 ? '#40C4FF' : st === 4 ? MK.mg : st === 5 ? '#9aa3ad' : st === 6 ? MK.am : cssv(SEC_VAR[st] || '--red'));
 /* nazwa radia: ta ustawiona w companionie (SELF_INFO), a nie nazwa Bluetooth z kluczem (np. „MeshCore-1a2b3c4d”) — 6.12.2026 */
 const radioName = () => (demo.on ? 'Demo' : S.connected ? ((S.self && S.self.name ? S.self.name.trim() : '') || (ble.device?.name || 'Radio').replace(/^(MeshCore|MeSAR)-?/i, '') || 'Radio') : 'Radio');
 
@@ -935,12 +937,25 @@ function drawSectors(mine) {
       const sb = map ? pg.getBounds() : null, sw = sb ? Math.abs(map.latLngToLayerPoint(sb.getNorthEast()).x - map.latLngToLayerPoint(sb.getSouthWest()).x) : 999;
     if (sw < 120) tip(pg, `<div class="seclab" style="border-color:${ss ? ss.c : col};padding:1px 6px"><b>${esc(secName(s.no))}</b></div>`, 'mlbox seclabw', 'center', [0, 0]);
     else tip(pg, `<div class="seclab" style="border-color:${ss ? ss.c : col}"><b>${esc(secName(s.no))}${s.team ? ' · ' + esc(teamName(s.team)) : ''}</b><span>${areaHa(s.points).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} ha${s.pct ? ' · ' + s.pct + '%' : ''}${secPoaTxt(s.no)}</span></div>`, 'mlbox seclabw', 'center', [0, 0]);
-      if (sel && dtab === 'sektory' && !drawPts) {   // narożniki do przeciągania
+      if (sel && dtab === 'sektory' && !drawPts && shapeEd === s.no) {   // narożniki do przeciągania + punkty na środkach boków (dodanie narożnika)
         const cur = shape.map((p) => ({ lat: p.lat, lon: p.lon }));
+        const keep = () => { if (!edit) edit = { status: s.status, team: s.team || 0 }; edit.points = cur.map((x) => ({ ...x })); };
+        const ico = (sz, html) => L.divIcon({ className: '', iconSize: [sz, sz], iconAnchor: [sz / 2, sz / 2], html });
         cur.forEach((p, i) => {
-          const mk = L.marker([p.lat, p.lon], { draggable: true, zIndexOffset: 1200, icon: L.divIcon({ className: '', iconSize: [24, 24], iconAnchor: [12, 12], html: `<div style="width:20px;height:20px;margin:2px;border-radius:50%;background:#fff;border:3px solid ${cssv('--red')};box-sizing:border-box;cursor:move"></div>` }) }).addTo(layers);
+          const mk = L.marker([p.lat, p.lon], { draggable: true, zIndexOffset: 1200, icon: ico(24, `<div style="width:20px;height:20px;margin:2px;border-radius:50%;background:#fff;border:3px solid ${cssv('--red')};box-sizing:border-box;cursor:move"></div>`) }).addTo(layers);
           mk.on('drag', () => { const q = mk.getLatLng(); cur[i] = { lat: q.lat, lon: q.lng }; pg.setLatLngs(cur.map((x) => [x.lat, x.lon])); });
-          mk.on('dragend', () => { if (!edit) edit = { status: s.status, team: s.team || 0 }; edit.points = cur.map((x) => ({ ...x })); renderSide(); });
+          mk.on('dragend', () => { keep(); renderSide(); updateMap(); });
+          mk.on('contextmenu', () => { if (cur.length <= 3) return toast('Sektor musi mieć co najmniej 3 narożniki', 2500); cur.splice(i, 1); keep(); renderSide(); updateMap(); });   // prawy klik: usuń narożnik
+        });
+        if (cur.length < SEC_MAX) cur.forEach((p, i) => {   // środek każdego boku: przeciągnij (albo kliknij), żeby dodać narożnik — do SEC_MAX
+          const q = cur[(i + 1) % cur.length], mid = { lat: (p.lat + q.lat) / 2, lon: (p.lon + q.lon) / 2 };
+          const mk = L.marker([mid.lat, mid.lon], { draggable: true, zIndexOffset: 1100, icon: ico(20, `<div title="Dodaj narożnik" style="width:14px;height:14px;margin:3px;border-radius:50%;background:${cssv('--red')};border:2px solid #fff;box-sizing:border-box;opacity:.85;cursor:copy"></div>`) }).addTo(layers);
+          let added = false;
+          const add = () => { if (!added) { added = true; cur.splice(i + 1, 0, { ...mid }); } };
+          mk.on('dragstart', add);
+          mk.on('drag', () => { const ll = mk.getLatLng(); cur[i + 1] = { lat: ll.lat, lon: ll.lng }; pg.setLatLngs(cur.map((x) => [x.lat, x.lon])); });
+          mk.on('dragend', () => { keep(); renderSide(); updateMap(); });
+          mk.on('click', () => { add(); keep(); renderSide(); updateMap(); });
         });
       }
     } else {
@@ -3822,6 +3837,7 @@ function teamSheet(no) {
 
 /* ---------- dowódca: Sektory (rysowanie i edycja) ---------- */
 let edit = null; // {status, team}
+let shapeEd = 0;   // 21.12.2026: numer sektora, którego kształt edytujemy — narożniki do przeciągania dopiero po „Edytuj kształt”
 let genZone = null, genN = 6;
 /* Wzorzec rozmiaru sektora (standard szkoleń SAR, np. NASAR / Alpine Rescue / ASRC): sektor = obszar, który jeden zespół
  * przeszuka w 4–6 h, ok. 0,25 mi² = 0,4 km² = 40 ha. Powyżej 2× wzorca podpowiadamy podział. Kręgi odległości: ISRID (isrid.js). */
@@ -3919,7 +3935,7 @@ function secPopup(no, ll, mode = '') {
   L.DomEvent.disableClickPropagation(el);
   if (!mode) { secInfoLine(el, ll); const tg = terrTags(secTerrain(s)); if (tg) { const g = el.querySelector('.spgrid'); if (g) g.insertAdjacentHTML('afterend', tg); } }
   const side = (sel) => () => $('side')?.querySelector(sel)?.click();
-  const acts = { cls: () => secPopup(no, ll, mode === 'cls' ? '' : 'cls'), team: () => secPopup(no, ll, mode === 'team' ? '' : 'team'), st: () => secPopup(no, ll, mode === 'st' ? '' : 'st'), task: () => jump('zadania'), edit: () => jump('sektory'), merge: () => jump('sektory', () => $('side')?.querySelector('[data-merge]')?.scrollIntoView({ block: 'center' })),
+  const acts = { cls: () => secPopup(no, ll, mode === 'cls' ? '' : 'cls'), team: () => secPopup(no, ll, mode === 'team' ? '' : 'team'), st: () => secPopup(no, ll, mode === 'st' ? '' : 'st'), task: () => jump('zadania'), edit: () => { shapeEd = no; jump('sektory'); }, merge: () => jump('sektory', () => $('side')?.querySelector('[data-merge]')?.scrollIntoView({ block: 'center' })),
     ns: () => jump('sektory', side('[data-split="ns"]')), pok: () => jump('pokrycie'), more: () => jump('sektory') };
   el.querySelectorAll('[data-sp]').forEach((b) => (b.onclick = () => acts[b.dataset.sp]()));
   el.querySelectorAll('[data-spt]').forEach((b) => (b.onclick = () => act(async () => { const team = +b.dataset.spt; if (team !== (s.team || 0)) await sendSector({ ...s, team }); toast(team ? `${secName(no)} → ${teamName(team)}${A.action ? ' (wysłano)' : ''}` : `${secName(no)} bez zespołu`, 2000); map.closePopup(); render(true); })));
@@ -5528,6 +5544,7 @@ function renderSide() {
   if (dtab === 'bsp') { bspUi(); return; }
   const el = $('side'); if (!el) return;
   if (dtab === 'cele') { celeSide(el); return; }
+  if (shapeEd && (shapeEd !== selSector || dtab !== 'sektory')) shapeEd = 0;   // edycja kształtu kończy się po zmianie sektora albo widoku
   if (linePts) { lineSide(el); return; }
   if (areaPts) { splitSide(el); return; }
   const drawing = !!drawPts, s = selSector ? A.sectors.get(selSector) : null;
@@ -5569,7 +5586,7 @@ function renderSide() {
     return;
   }
   const no = drawing ? Math.max(0, ...A.sectors.keys()) + 1 : s.no;
-  const pts = drawing ? drawPts : s.points;
+  const pts = drawing ? drawPts : (edit && edit.points) || s.points;   // 21.12.2026: liczba narożników i powierzchnia z kształtu w edycji
   if (!edit) edit = { status: drawing ? 0 : s.status, team: drawing ? 0 : s.team || 0 };
   el.innerHTML = `<div class="field"><label>Nazwa</label><input value="${secName(no)}" readonly></div>
     <div class="row"><div class="kpi grow"><span>Powierzchnia</span><b>${areaHa(pts).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} ha</b></div><div class="kpi grow"><span>Punkty</span><b>${pts.length} / ${SEC_MAX}</b></div></div>${pts.length >= 3 ? segHint(areaHa(pts)) : ''}
@@ -5579,7 +5596,8 @@ function renderSide() {
     <div class="sec">Przydziel</div>
     <div class="row" style="flex-wrap:wrap;gap:6px">${[...teamList().map((t) => [t.no, t.name]), [0, 'Nikt']].map(([n, nm]) => `<button class="chipsel ${edit.team === n ? 'on' : ''}" data-edteam="${n}">${esc(nm)}</button>`).join('')}</div>
     ${drawing ? '' : `<div class="sec">Kształt</div>
-    <div class="t12 muted">Przeciągnij narożniki na mapie${edit.points ? ' — zmiana czeka na „Zapisz”' : ''}.</div>
+    ${shapeEd === no ? `<div class="t12 muted">Przeciągnij narożnik albo kropkę na środku boku (nowy narożnik). Prawy klik na narożniku — usuń. ${pts.length}/${SEC_MAX} narożników${pts.length >= SEC_MAX ? ' — limit radia, nowych nie dodasz' : ''}${edit.points ? ' · zmiana czeka na „Zapisz”' : ''}.</div><button class="btn small" id="shapeOff">Koniec edycji kształtu</button>`
+      : `<button class="btn small acc" id="shapeOn">Edytuj kształt</button>${edit.points ? '<div class="t12 muted">Zmiana kształtu czeka na „Zapisz”.</div>' : ''}`}
     <div class="row" style="flex-wrap:wrap;gap:6px"><button class="btn small" data-split="ns">Podziel: zachód | wschód</button><button class="btn small" data-split="we">Podziel: północ | południe</button></div>
     ${A.sectors.size > 1 ? `<div class="t13 muted">Połącz z:</div><div class="row" style="flex-wrap:wrap;gap:6px">${[...A.sectors.values()].filter((x) => x.no !== no && x.points && x.points.length >= 3).sort((a, b) => a.no - b.no).map((x) => `<button class="chipsel" data-merge="${x.no}">${secName(x.no)}</button>`).join('')}</div>` : ''}
     <button class="btn small" id="secDel">Usuń sektor</button>`}
@@ -5592,6 +5610,8 @@ function renderSide() {
   el.querySelectorAll('[data-edteam]').forEach((b) => (b.onclick = () => { edit.team = +b.dataset.edteam; renderSide(); }));
   $('secCancel').onclick = () => { drawPts = null; selSector = null; edit = null; render(true); };
   if ($('secFinish')) $('secFinish').onclick = () => newSecSheet();
+  if ($('shapeOn')) $('shapeOn').onclick = () => { shapeEd = selSector; updateMap(); renderSide(); };
+  if ($('shapeOff')) $('shapeOff').onclick = () => { shapeEd = 0; updateMap(); renderSide(); };
   if ($('secDel')) $('secDel').onclick = () => act(async () => {
     if (!await askConfirm(`Usunąć ${secName(no)}? Zniknie też u zespołów.`)) return;
     await deleteSector(no); selSector = null; edit = null; toast(`Usunięto ${secName(no)}`, 2000); render(true);
