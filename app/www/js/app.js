@@ -971,6 +971,14 @@ function drawMembers() {
     const pillT = visOn('podpisy') ? `${esc(t.name || teamName(t.no))} · ${ms.length} os.${lo <= 100 ? ' · ' + lo + '%' : ''}` : '';
     mks.push({ ll: [at.lat, at.lng], z: 320, col: kindCol(t.kind || 0), icon: teamIcon(lead, { ring: age > watchMin() * 60e3 || lo < rules().lowBat ? 'lost' : age > rules().lateMin * 60e3 ? 'late' : 'ok', pill: pillT, bad: false, count: ms.length, k: map.getZoom() >= 16 ? 1 : map.getZoom() >= 14 ? 0.78 : 0.6 }) });
   }
+  /* 21.12.2026: na mapie dowódcy zespół = jeden znacznik nawigatora (gdy nie ma pozycji nawigatora — pierwszego ratownika zespołu z pozycją),
+     podpisany nazwą zespołu, nie nazwiskiem. Pozostali ratownicy zespołu nie są rysowani, chyba że mają SOS albo brak kontaktu. */
+  const navOf = new Map();
+  if (me.isCmd) for (const t of A.teams.values()) {
+    const ids = t.ids || [], ok = (id) => { const x = A.members.get(id); return x && x.lat != null; };
+    const n = ok(t.nav) && ids.includes(t.nav) ? t.nav : ids.find(ok);
+    if (n != null) navOf.set(t.no, n);
+  }
   for (const m of A.members.values()) {
     if (m.lat == null) continue;
     if (grouped.has(m.id)) continue;
@@ -983,10 +991,13 @@ function drawMembers() {
     const col = m.sos || lost ? sosC : unapp ? cssv('--muted') : silent ? warn : ok;
     if (me.isCmd && visMapTab() && visOn('dokl') && m.acc > 0) L.circle([m.lat, m.lon], { radius: Math.min(m.acc, 500), color: col, weight: 1, fillColor: col, fillOpacity: 0.08, interactive: false }).addTo(layers);
     if (m.sos) L.circleMarker([m.lat, m.lon], { radius: 14, color: sosC, weight: 3, fill: false }).addTo(layers);
+    const tno = me.isCmd && m.id ? teamOf(m.id) : null, tm = tno ? A.teams.get(tno) : null;
+    if (tm && navOf.get(tno) !== m.id && !m.sos && !lost) continue;   // ratownik zespołu, który nie jest nawigatorem — zespół pokazuje nawigator
     if (me.isCmd) {   // dowódca: kształt według rodzaju zespołu, pierścień łączności, stożek kursu, etykieta z baterią
       const age = m.heard ? Date.now() - m.heard : Infinity, lowBat = Math.min(m.bat || 101, m.pbat ?? 101) < rules().lowBat;
       const ringM = m.sos || lost || age > watchMin() * 60e3 || lowBat ? 'lost' : age > rules().lateMin * 60e3 ? 'late' : 'ok';
-      const pillT = visOn('podpisy') || m.sos || lost ? `${esc(label(m.id))}${m.bat ? ' · ' + m.bat + '%' : ''}${m.sos ? ' · SOS' : lost ? ' · brak kontaktu' : unapp ? ' · niezatwierdzony' : ''}` : '';
+      const kto = tm && !m.sos && !lost ? `${esc(tm.name || teamName(tno))}${(tm.ids || []).length > 1 ? ' · ' + tm.ids.length + ' os.' : ''}` : esc(label(m.id));
+      const pillT = visOn('podpisy') || m.sos || lost ? `${kto}${m.bat ? ' · ' + m.bat + '%' : ''}${m.sos ? ' · SOS' : lost ? ' · brak kontaktu' : unapp ? ' · niezatwierdzony' : ''}` : '';
       mks.push({ m, ll: [m.lat, m.lon], z: m.sos ? 900 : 300, col: m.sos || lost ? MK.rd : kindCol(kindOf(m.id)), icon: teamIcon(m, { ring: ringM, grey: unapp && !m.sos, pill: pillT, bad: m.sos || lost, k: map.getZoom() >= 16 ? 1 : map.getZoom() >= 14 ? 0.78 : 0.6 }) });
       continue;
     }
