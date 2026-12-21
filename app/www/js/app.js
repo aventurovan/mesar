@@ -554,7 +554,14 @@ function ensureMap(el) {
     if (tropMode && me.isCmd) { tropMode = false; tropSheet({ lat: e.latlng.lat, lon: e.latlng.lng }); }
     else if (pointMode && me.isCmd) { pointMode = false; const b = $('ptBtn'); if (b) b.classList.remove('on'); pointSheet(null, { lat: e.latlng.lat, lon: e.latlng.lng }); }
     else if (measPts && oneMap()) { measPts.push({ lat: e.latlng.lat, lon: e.latlng.lng }); updateMap(); renderMeas(); }
-    else if (celAdd && me.isCmd && dtab === 'cele') { const own = celeOwn(); const o = { id: 'own' + Date.now().toString(36), name: 'Cel ' + (own.length + 1), lat: e.latlng.lat, lon: e.latlng.lng }; store.set('celeOwn', [...own, o].slice(-20)); celAdd = false; celAddUi(); pickCel({ type: 'own', ...o }); }
+    else if (celAdd && me.isCmd && dtab === 'cele') { const own = celeOwn(); const o = { id: 'own' + Date.now().toString(36), name: 'Cel ' + (own.length + 1), lat: e.latlng.lat, lon: e.latlng.lng }; store.set('celeOwn', [...own, o].slice(-20)); celAdd = false; celAddUi(); pickCel({ type: 'own', ...o });
+      // 21.12.2026: od razu nazwa i wysłanie zespołom jako punkt na mapie (zadanie można dodać później); „✕” = cel zostaje tylko u dowódcy
+      if (A.action) pointSheet(null, { lat: o.lat, lon: o.lon, kind: 8, name: '', note: '', radius: 0, focusName: true, onSaved: (no) => {
+        const pt = A.points.get(no); celLink(o.id, no);
+        if (pt && pt.name) store.set('celeOwn', celeOwn().map((y) => (y.id === o.id ? { ...y, name: pt.name } : y)));
+        if (celSel && celSel.id === o.id && pt && pt.name) celSel = { ...celSel, name: pt.name };
+        renderSide(); updateMap();
+      } }); }
     else if (me.isCmd && dtab === 'teren' && TR.pick) terPick(e.latlng);
     else if (me.isCmd && dtab === 'bsp' && BU.pick) bspPick(e.latlng);
     else if (me.isCmd && dtab === 'pogoda') wxMeteo(e.latlng.lat, e.latlng.lng, `${e.latlng.lat.toFixed(3)} N ${e.latlng.lng.toFixed(3)} E`);
@@ -1131,6 +1138,7 @@ function pointSheet(no, at) {
       <div class="row" style="gap:6px;flex-wrap:wrap">${[0, 50, 100, 200, 500].map((r) => `<button class="chipsel ${p.radius === r ? 'on' : ''}" data-pr="${r}">${r ? r + ' m' : 'bez okręgu'}</button>`).join('')}</div>
       <div class="field"><label for="ptNote">Notatka (tylko u dowódcy)</label><input id="ptNote" value="${esc(p.note || '')}"></div>
       <div class="row">${isNew ? '' : '<button class="btn small" id="ptDel">Usuń</button>'}<button class="btn acc grow" id="ptSave">${A.action ? 'Zapisz i wyślij do zespołów' : 'Zapisz'}</button></div>`;
+    if (at && at.focusName && !at._fo) { at._fo = true; setTimeout(() => { const n = box.querySelector('#ptName'); if (n) { n.focus(); n.select(); n.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const sv = box.querySelector('#ptSave'); if (sv && !sv.disabled) sv.click(); } }); } }, 60); }
     const keep = () => { p.name = box.querySelector('#ptName').value.trim(); p.radius = Math.max(0, +box.querySelector('#ptRad').value || 0); p.note = box.querySelector('#ptNote').value.trim(); };
     box.querySelector('[data-x]').onclick = () => el.remove();
     box.querySelectorAll('[data-pk]').forEach((b) => (b.onclick = () => { keep(); p.kind = +b.dataset.pk; draw(); }));
