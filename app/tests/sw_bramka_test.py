@@ -23,6 +23,7 @@ class Q(http.server.SimpleHTTPRequestHandler):
         if TRYB['t'] == 'chwilowe' and re.search(r'\.(js|css|woff2)$', p) and p != '/sw.js':
             with LOCK:
                 if p not in WIDZIANE: WIDZIANE.add(p); zly = True
+        if p == '/index.html': self.send_response(308); self.send_header('Location', '/'); self.end_headers(); return   # jak Cloudflare Pages
         if zly: self.send_response(302); self.send_header('Location', '/login.html'); self.end_headers(); return
         return super().do_GET()
 srv = http.server.ThreadingHTTPServer(('127.0.0.1', 8872), functools.partial(Q, directory=WWW)); srv.daemon_threads = True; threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -45,8 +46,15 @@ with sync_playwright() as pw:
     print('zła wersja nie weszła, stara działa')
     # 2) przekierowanie chwilowe: instalacja ponawia i zapisuje prawdziwe pliki
     wersja('mesar-b-3'); TRYB['t'] = 'chwilowe'
-    assert k.evaluate(UPD % 120) is True, 'wersja z chwilowymi przekierowaniami instaluje się po ponowieniu'
-    bad, n = k.evaluate(ZLE, 'mesar-b-3'); assert bad == [] and n > 100, (bad, n)
+    try: k.evaluate(UPD % 120)      # aplikacja poza akcją sama przyjmuje nową wersję i przeładowuje stronę — to może przerwać wywołanie
+    except Exception: pass
+    t = time.time()
+    while time.time() - t < 40:
+        try:
+            if 'mesar-b-3' in k.evaluate('caches.keys()') and k.evaluate("(async () => { const r = await navigator.serviceWorker.getRegistration(); return !r.installing; })()"): break
+        except Exception: pass
+        time.sleep(0.4)
+    bad, n = k.evaluate(ZLE, 'mesar-b-3'); assert bad == [] and n > 100, ('wersja z chwilowymi przekierowaniami instaluje się po ponowieniu', bad, n)
     try: k.evaluate("(async () => { const r = await navigator.serviceWorker.getRegistration(); window.__mesarSwApply = true; r.waiting && r.waiting.postMessage('skipWaiting'); })()")
     except Exception: pass
     t = time.time()

@@ -20,14 +20,18 @@ const UNIQUE = [...new Set(FILES)];
    gdy nie uda się pobrać skryptu, stylu albo strony — instalacja się NIE udaje i zostaje poprzednia, działająca wersja
    (przeglądarka spróbuje ponownie przy następnym sprawdzeniu). Brak pliku (404) dalej nie wywraca instalacji. */
 const NIE_HTML = /\.(js|css|json|webmanifest|svg|png|jpe?g|woff2?)$/;
-const dobry = (r, p) => !!r && r.ok && !r.redirected && (r.type === 'basic' || r.type === 'default') && !(NIE_HTML.test(p) && /text\/html/i.test(r.headers.get('content-type') || ''));
+/* przekierowanie w obrębie tego samego adresu jest w porządku (Cloudflare Pages: /index.html → /); strona logowania leży pod innym adresem */
+const swoj = (r) => { try { return !r.redirected || !r.url || new URL(r.url).origin === self.location.origin; } catch { return false; } };
+const dobry = (r, p) => !!r && r.ok && swoj(r) && (r.type === 'basic' || r.type === 'default') && !(NIE_HTML.test(p) && /text\/html/i.test(r.headers.get('content-type') || ''));
+/* odpowiedzi po przekierowaniu nie wolno oddać na otwarcie strony — do pamięci idzie jej czysta kopia */
+const czysta = async (r) => (r.redirected ? new Response(await r.blob(), { status: r.status, statusText: r.statusText, headers: r.headers }) : r);
 const KONIECZNY = (p) => p.endsWith('/') || /\.(html|js|css)$/.test(p);
 async function pobierz(c, f) {
   const p = new URL(f, self.location).pathname;
   for (let i = 0; i < 3; i++) {
     let r = null;
     try { r = await fetch(new Request(f, { cache: 'reload' })); } catch { r = null; }
-    if (dobry(r, p)) { await c.put(new Request(f), r); return; }
+    if (dobry(r, p)) { await c.put(new Request(f), await czysta(r)); return; }
     try { if (r && r.body) await r.body.cancel(); } catch { /* nic */ }   // nieużyta odpowiedź musi być zamknięta — inaczej następne pobranie tego samego adresu czeka
     if (r && r.status === 404) return;
   }
@@ -64,7 +68,7 @@ self.addEventListener('fetch', (e) => {
     const hit = await c.match(e.request, { ignoreSearch: true });
     const ok = hit && dobry(hit, u.pathname);   // zła kopia (strona logowania zapisana jako plik) nie jest używana — idziemy do sieci
     if (ok && OWN.has(u.pathname)) return hit;
-    const net = fetch(e.request, { cache: 'no-cache' }).then((r) => { if (dobry(r, u.pathname)) c.put(e.request, r.clone()); return r; });
+    const net = fetch(e.request, { cache: 'no-cache' }).then((r) => { if (dobry(r, u.pathname) && !r.redirected) c.put(e.request, r.clone()); return r; });
     if (hit && !ok) return net;
     return hit ? net.catch(() => hit) : net;
   }));
