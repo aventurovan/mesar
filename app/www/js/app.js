@@ -1797,6 +1797,12 @@ const presetTxt = () => (S.self && S.self.sf ? `${(S.self.freqKhz / 1000).toFixe
  * a w Łączności pokazuje tylko informacje o urządzeniach; zarządzanie nimi jest w panelu serwera (zakładka LoRa). */
 const BZ = { stan: null, at: 0, baza: false, key: '', zdalny: false, wiek: 0, reczne: false };   // reczne: dowódca sam rozłączył radio bazy przez internet (np. łączy własne) — nie łączymy ponownie sami
 setBazaApi((path, opts) => apiCall(path, opts));   // zdalny: podgląd przez internet (app.mesar.pl) — stan wysłany przez serwer bazy do chmury
+/* 21.12.2026: oszczędzanie zapytań do chmury (dzienny limit Cloudflare). „W użyciu” = trwa akcja albo ktoś dotykał tej karty w ostatnich
+   10 minutach i karta jest widoczna. Karta zostawiona na noc nie trzyma radia bazy przez internet i rzadziej pyta o stan. */
+let uzycieAt = Date.now();
+['pointerdown', 'keydown', 'touchstart'].forEach((e) => window.addEventListener(e, () => { const spal = !wUzyciu(); uzycieAt = Date.now(); if (spal) setTimeout(() => { bzTick(); zmPoked = true; }, 50); }, { passive: true, capture: true }));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { uzycieAt = Date.now(); setTimeout(() => { bzTick(); zmPoked = true; }, 50); } });
+const wUzyciu = () => !!A.action || (!document.hidden && Date.now() - uzycieAt < 600e3);
 const bazaRadio = () => !!(me.isCmd && BZ.stan && !BZ.zdalny && (BZ.stan.companion.jest || (ble.device && ble.device.baza)));
 async function bzTick() {
   if (!me.isCmd || demo.on) return;
@@ -1805,7 +1811,8 @@ async function bzTick() {
     try { const r = await apiCall('/auth/radio'); if (r.ok && r.stan && r.stan.companion) { j = r.stan; zdalny = true; wiek = Math.max(0, r.now - r.at); } } catch { /* brak sieci */ }
   }
   BZ.at = Date.now(); BZ.stan = j; BZ.zdalny = zdalny; BZ.wiek = wiek; if (j) BZ.baza = true;
-  if (j && zdalny && j.companion.jest && wiek < 60e3 && ble.state === 'off' && !BZ.reczne && !ble.native) { try { await connectBaza(true); } catch (e) { console.warn('Radio bazy przez internet:', (e && e.message) || e); } }
+  if (ble.device && ble.device.zdalna && ble.state === 'on' && !wUzyciu()) { try { await disconnect(); } catch { /* nic */ } }   // nieużywana karta zwalnia radio bazy przez internet (wróci po pierwszym dotknięciu)
+  if (j && zdalny && j.companion.jest && wiek < 90e3 && wUzyciu() && ble.state === 'off' && !BZ.reczne && !ble.native) { try { await connectBaza(true); } catch (e) { console.warn('Radio bazy przez internet:', (e && e.message) || e); } }
   if (j && !zdalny && j.companion.jest && ble.state === 'off') { try { await connectBaza(); } catch (e) { console.warn('Radio bazy:', (e && e.message) || e); } }
   // kanał akcji nieustawiony po połączeniu przez serwer (np. odpowiedź radia przyszła za późno) — próbujemy ponownie
   if (S.connected && !S.self && ble.device && ble.device.baza && !BZ.kanal) { BZ.kanal = true; rehandshake().catch(() => {}).finally(() => { BZ.kanal = false; }); }   // radio nie odpowiedziało na powitanie (np. właśnie startowało) — witamy się ponownie
@@ -1818,7 +1825,7 @@ async function bzTick() {
   else if (dtab === 'ustawienia' && key !== BZ.key && !(document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))) render(true);
   BZ.key = key;
 }
-setInterval(() => { if (BZ.baza || Date.now() - BZ.at > 60000) bzTick(); }, 10000);
+setInterval(() => { const co = BZ.baza && !BZ.zdalny ? 10e3 : wUzyciu() ? (BZ.baza ? 30e3 : 120e3) : 300e3; if (Date.now() - BZ.at >= co - 500) bzTick(); }, 10000);   // lokalnie (serwer bazy) co 10 s; przez chmurę co 30 s, a w nieużywanej karcie co 5 min
 setTimeout(bzTick, 2500);
 const bazaNote = (co) => `<div class="t13 muted">${co} jest wpięty w serwer bazy — tutaj widać tylko informacje (zakładka Łączność). Nazwę, advert, discovery, restart, zegar i firmware ustawia się w panelu serwera, w zakładce <b>LoRa</b>.</div><a class="btn small" href="${BZ.zdalny ? 'https://baza.mesar.pl/admin/#LoRa' : '/admin/#LoRa'}" target="_blank" rel="noopener">Otwórz panel serwera — LoRa</a>`;
 function radioCfgCard() {
@@ -2322,7 +2329,7 @@ async function zmTick() {
   if (!zmReady()) { if (ZM.on && !ZM.err) { ZM.err = 'brak sieci'; stanHdr(); } return; }
   if (stanFirst && stanReady()) return;   // pierwsze uzgodnienie migawki (etap 1) jeszcze trwa
   if (ZM.conflict) { if (!zmSheet && !stanAsked) zmConflictSheet(); return; }
-  const due = Date.now() - zmAt > (zmLiveOn() ? 10000 : 5000);
+  const due = Date.now() - zmAt > (!wUzyciu() ? 120000 : zmLiveOn() ? 30000 : (BZ.baza && !BZ.zdalny) ? 5000 : 8000);   // 21.12.2026: z kanałem na żywo zmiany przychodzą od razu — okresowe uzgodnienie tylko jako zabezpieczenie
   if (!dirty && !zmPoked && !due) return;
   zmPoked = false; zmAt = Date.now();
   const r = await zmSync();
@@ -5806,7 +5813,7 @@ function scrLacznosc() {
   if (BZ.stan && me.isCmd) {   // 20.12.2026: companion i przekaźnik wpięte w serwer bazy — u dowódcy same informacje, zarządzanie w panelu serwera (LoRa)
     const c = BZ.stan.companion, p = BZ.stan.rpt, t = p.stat || {}, g = p.gps, lag = Math.max(0, Math.round((n - BZ.at + BZ.wiek) / 1000) + (BZ.stan.czas - (p.odczyt || BZ.stan.czas)));
     const wiek = (w) => shortAgo((w + lag) * 1000) + ' temu';
-    const hrows = (p.slyszy || []).slice().sort((a, b) => a.wiek - b.wiek).map((h) => `<tr><td><b>${esc(/^nr \d+$/.test(h.nazwa) ? (h.nr === 0 ? 'Baza (companion)' : label(h.nr)) : h.nazwa)}</b></td><td>${h.nr == null ? '—' : h.nr === 0 ? 'dowódca' : h.nr}</td><td class="${snrClass(h.snr)}" style="font-weight:700">${fmtDb(h.snr)} dB</td><td>${String(h.rssi).replace('-', '−')} dBm</td><td class="${h.wiek + lag > 600 ? 'bad' : h.wiek + lag > 180 ? 'warn' : 'ok'}">${wiek(h.wiek)}</td></tr>`).join('');
+    const hrows = (p.slyszy || []).slice().sort((a, b) => a.wiek - b.wiek).map((h) => `<tr><td><b>${esc(/^nr \d+$/.test(h.nazwa) ? (h.nr === 0 ? 'Baza (companion)' : label(h.nr)) : h.nazwa)}</b></td><td>${h.nr == null ? '—' : h.nr === 0 ? '0 · dowódca' : h.nr}</td><td class="${snrClass(h.snr)}" style="font-weight:700">${fmtDb(h.snr)} dB</td><td>${String(h.rssi).replace('-', '−')} dBm</td><td class="${h.wiek + lag > 600 ? 'bad' : h.wiek + lag > 180 ? 'warn' : 'ok'}">${wiek(h.wiek)}</td></tr>`).join('');
     const ns = (p.sasiedzi || '').split('\n').map((l) => l.trim().split(':')).filter((a) => a.length >= 3);
     return `${dHeader()}<div class="dgrid c3" style="grid-template-rows:auto minmax(0,1fr)">
     <div class="card"><div class="sec">Companion bazy · na serwerze</div>

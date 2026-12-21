@@ -397,11 +397,11 @@ export class Accounts {
       const Q = this.rq || (this.rq = { tx: [], rx: new Map(), seen: new Map(), most: 0, most0: 0, jest: false, txW: null, rxW: new Map() });
       const hold = (ms, set) => new Promise((res) => { const t = setTimeout(res, ms); set(() => { clearTimeout(t); res(); }); });   // czekanie na ramkę zamiast gęstego odpytywania
       const now = Date.now(), okC = (c) => typeof c === 'string' && /^[A-Za-z0-9_-]{4,40}$/.test(c);
-      for (const [c, t] of Q.seen) if (now - t > 15000) { Q.seen.delete(c); Q.rx.delete(c); }
+      for (const [c, t] of Q.seen) if (now - t > 45000) { Q.seen.delete(c); Q.rx.delete(c); }
       if (p === '/radio/most') {
         const need = this.env.BAZA_SYNC_TOKEN || '', got = req.headers.get('x-baza-token') || '';
         if (req.method !== 'POST' || !need || need.length < 32 || !eq(got, need)) return json({ error: 'forbidden' }, 403);
-        Q.most0 = Q.most; Q.most = now;
+        Q.most0 = Q.most; Q.most = now; if (body.czekaj) Q.fast = now;   // czekaj > 0 = serwer bazy jest w trybie szybkim (ktoś korzysta z radia)
         if (body.stan && typeof body.stan === 'object') {
           const t = JSON.stringify(body.stan);
           if (t.length <= 30000) { this.sql.exec('INSERT INTO ubaza (k, t, body) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET t = excluded.t, body = excluded.body', 'radio', now, t); Q.jest = !!(body.stan.companion && body.stan.companion.jest); }
@@ -411,7 +411,7 @@ export class Accounts {
           if (!r || typeof r.f !== 'string' || r.f.length > 800) continue;
           for (const c of (okC(r.c) ? [r.c] : [...Q.seen.keys()])) { if (!Q.seen.has(c)) continue; const q = Q.rx.get(c) || []; q.push(r.f); if (q.length > 300) q.shift(); Q.rx.set(c, q); const w = Q.rxW.get(c); if (w) { Q.rxW.delete(c); w(); } }
         }
-        if (!Q.tx.length && Q.seen.size && body.czekaj) { await hold(Math.min(1500, +body.czekaj || 0), (f) => { Q.txW = f; }); Q.txW = null; Q.most = Date.now(); }   // serwer bazy czeka tu na ramkę do nadania
+        if (!Q.tx.length && Q.seen.size && body.czekaj) { await hold(Math.min(20000, +body.czekaj || 0), (f) => { Q.txW = f; }); Q.txW = null; Q.most = Date.now(); Q.fast = Q.most; }   // serwer bazy czeka tu na ramkę do nadania
         const tx = Q.tx.filter((x) => now - x.t < 20000).map((x) => ({ c: x.c, f: x.f })); Q.tx = [];
         return json({ ok: true, tx, aktywni: [...Q.seen.keys()] });
       }
@@ -421,7 +421,10 @@ export class Accounts {
       const c = req.method === 'POST' ? body.c : url.searchParams.get('c');
       if (!okC(c)) return json({ error: 'bad_request' }, 400);
       Q.seen.set(c, now);
-      const zywa = now - Q.most < 8000;
+      /* 21.12.2026: oszczędzanie zapytań (limit 100 tys. dziennie w planie darmowym). Bez urządzeń serwer bazy pyta co 12 s; z urządzeniem
+         czeka w zapytaniu do 15 s na ramkę do nadania, a aplikacja do 15 s na ramkę z radia. Wcześniej: ok. 1 zapytanie na sekundę z serwera
+         i co 2,5 s z każdej otwartej karty — sama otwarta karta zużywała ponad 100 tys. zapytań na dobę. */
+      const zywa = now - Q.most < 45000;
       if (p === '/radio/tx') {
         if (req.method !== 'POST') return json({ error: 'bad_request' }, 400);
         if (!zywa || !Q.jest) return json({ error: 'no_radio', message: zywa ? 'Companion nie jest podłączony do serwera bazy' : 'Serwer bazy nie ma połączenia z internetem' }, 503);
@@ -430,11 +433,11 @@ export class Accounts {
         if (Q.txW) Q.txW();
         return json({ ok: true });
       }
-      const czekaj = Math.min(3000, +url.searchParams.get('czekaj') || 0);
+      const czekaj = Math.min(20000, +url.searchParams.get('czekaj') || 0);
       if (czekaj && zywa && Q.jest && !(Q.rx.get(c) || []).length) { await hold(czekaj, (f) => { Q.rxW.set(c, f); }); Q.rxW.delete(c); Q.seen.set(c, Date.now()); }   // aplikacja czeka tu na ramkę z radia
       const f = Q.rx.get(c) || []; Q.rx.set(c, []);
-      const n2 = Date.now(), z2 = n2 - Q.most < 8000;
-      return json({ ok: true, f, jest: z2 && Q.jest, szybka: z2 && Q.most - Q.most0 < 2500 });
+      const n2 = Date.now(), z2 = n2 - Q.most < 45000;
+      return json({ ok: true, f, jest: z2 && Q.jest, szybka: z2 && n2 - (Q.fast || 0) < 30000 });
     }
     if (p === '/radio') {
       if (req.method === 'POST') {

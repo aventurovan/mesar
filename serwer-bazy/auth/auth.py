@@ -121,32 +121,52 @@ def radio_petla():
         req = urllib.request.Request(url, data=json.dumps(body).encode(), method='POST', headers={'Content-Type': 'application/json', 'User-Agent': 'mesar-baza', **(headers or {})})
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.load(r)
-    stan_at = 0; rx = []; jest = None
+    # 21.12.2026: oszczędzanie zapytań do chmury (limit dzienny Cloudflare). Dwa wątki zamiast pętli co sekundę:
+    #  - ten (A): bez urządzeń pyta chmurę co 12 s; z urządzeniem czeka w zapytaniu do 15 s na ramkę do nadania;
+    #  - eter (B): czeka lokalnie na ramki z radia i wysyła je do chmury tylko wtedy, gdy są.
+    R = {'aktywni': [], 'jest': None}
+    tok = lambda: open(TOKEN_FILE).read().strip()
+
+    def eter():
+        while True:
+            try:
+                kl = list(R['aktywni'])
+                if not kl:
+                    time.sleep(1); continue
+                l = post(RADIO_URL + '/wewn/zdalny', {'tx': [], 'klienci': kl, 'czekaj': 5}, timeout=9)
+                zmiana = R['jest'] is not None and R['jest'] != bool(l.get('jest'))   # companion odłączony / podłączony — chmura dowiaduje się od razu
+                R['jest'] = bool(l.get('jest'))
+                if l.get('rx') or zmiana:
+                    post(api_base() + '/auth/radio/most', {'rx': l.get('rx') or [], 'jest': R['jest'], 'czekaj': 0}, {'x-baza-token': tok()})
+                    time.sleep(0.3)            # ramki z eteru paczkami, nie każda osobnym zapytaniem
+            except Exception:
+                time.sleep(3)
+    threading.Thread(target=eter, daemon=True).start()
+    stan_at = 0
     while True:
-        aktywni = []
         try:
-            tok = open(TOKEN_FILE).read().strip()
-            body = {'rx': rx, 'czekaj': 0 if rx else 900}   # chmura trzyma zapytanie do 0,9 s, aż aplikacja coś nada (bez gęstego odpytywania)
-            if jest is not None:
-                body['jest'] = jest
-            if time.time() - stan_at > 20:
+            szybko = bool(R['aktywni'])
+            body = {'rx': [], 'czekaj': 15000 if szybko else 0}
+            if R['jest'] is not None:
+                body['jest'] = R['jest']
+            if time.time() - stan_at > 30:
                 try:
                     with urllib.request.urlopen(RADIO_URL + '/radio/stan', timeout=4) as r:
                         body['stan'] = json.load(r)
                 except Exception:
                     body['jest'] = False
                 stan_at = time.time()
-            j = post(api_base() + '/auth/radio/most', body, {'x-baza-token': tok})
-            rx = []
-            aktywni = j.get('aktywni') or []
-            if aktywni or j.get('tx'):
-                l = post(RADIO_URL + '/wewn/zdalny', {'tx': j.get('tx') or [], 'klienci': aktywni, 'czekaj': 0 if j.get('tx') else 0.25}, timeout=6)
-                rx = l.get('rx') or []; jest = bool(l.get('jest'))
+            j = post(api_base() + '/auth/radio/most', body, {'x-baza-token': tok()}, timeout=30)
+            R['aktywni'] = j.get('aktywni') or []
+            if j.get('tx'):
+                l = post(RADIO_URL + '/wewn/zdalny', {'tx': j['tx'], 'klienci': R['aktywni'], 'czekaj': 0}, timeout=6)
+                R['jest'] = bool(l.get('jest'))
+                if l.get('rx'):                # odpowiedź radia na polecenie — od razu do chmury
+                    post(api_base() + '/auth/radio/most', {'rx': l['rx'], 'jest': R['jest'], 'czekaj': 0}, {'x-baza-token': tok()})
         except Exception:
-            rx = []
             time.sleep(4)
-        if not aktywni:
-            time.sleep(5)                 # nikt nie korzysta z radia przez internet — tylko stan co 20 s
+        if not R['aktywni']:
+            time.sleep(12)                # nikt nie korzysta z radia przez internet
 
 
 def sync_petla():

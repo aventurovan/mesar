@@ -347,3 +347,12 @@ Dowódca z tabletem poza siecią wozu (app.mesar.pl, internet komórkowy) nadaje
 - **Poprawka w bramce:** brak sesji to tylko 401 / 403; inne odpowiedzi → druga próba, potem 503. Przekierowanie na logowanie dostaje tylko strona (`Sec-Fetch-Dest: document`), plik aplikacji dostaje 401.
 - **Naprawa urządzenia, które ma złą wersję:** zamknąć wszystkie karty app.mesar.pl i otworzyć ponownie (nowa wersja włącza się sama, gdy aplikacja nie wystartowała — `index.html`, po 4 s). W razie potrzeby: wyczyścić dane witryny.
 - Test: `app/tests/sw_bramka_test.py` (na starym `sw.js` pada).
+
+### Limit zapytań Cloudflare (21.12.2026)
+
+- Konto Cloudflare (kontakt@mesar.pl) jest w planie darmowym: **100 000 zapytań dziennie** łącznie dla Workera `api.mesar.pl` i funkcji Pages (bramka app.mesar.pl). Licznik zeruje się o 00:00 UTC (01:00 czasu polskiego). Po przekroczeniu API i logowanie przestają odpowiadać do wyzerowania. 21.12 przyszło ostrzeżenie o 75%.
+- **Przyczyna:** radio bazy przez internet z 20.12 — serwer bazy pytał chmurę ok. raz na sekundę, gdy jakakolwiek karta app.mesar.pl była otwarta (ponad 86 tys. zapytań na dobę), karta pytała o ramki co 2,5 s (34 tys.), o stan radiów co 10 s (8,6 tys.) i uzgadniała rekordy co 5–10 s (do 17 tys.).
+- **Po poprawce:** serwer bazy bez urządzeń pyta co 12 s (ok. 7 tys. na dobę); z urządzeniem serwer i aplikacja czekają w zapytaniu do 15 s na ramkę (pomiar: 4 zapytania na 30 s bez ruchu zamiast ok. 42). Ramki z eteru idą do chmury osobnym wątkiem tylko wtedy, gdy są. Pierwsze połączenie z radiem bazy przez internet trwa przez to do kilkunastu sekund.
+- **Karta nieużywana** (bez akcji, ukryta albo bez dotknięcia od 10 minut) zwalnia radio bazy przez internet, pyta o stan radiów co 5 min i uzgadnia rekordy co 2 min; pierwsze dotknięcie przywraca wszystko. W trakcie akcji nic nie jest ograniczane. Z kanałem na żywo okresowe uzgodnienie rekordów jest co 30 s (zmiany i tak przychodzą od razu).
+- local.mesar.pl (serwer bazy) nie zużywa limitu na radio — tam radio idzie bezpośrednio przez `mesar-radio`.
+- Zużycie: panel Cloudflare → Workers & Pages → konto → Usage. Jeśli limit okaże się za ciasny przy kilku dowódcach naraz, zostaje plan Workers Paid (decyzja właściciela konta).

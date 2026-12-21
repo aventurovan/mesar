@@ -37,7 +37,7 @@ assert call('/auth/radio/most', {'rx': []}).get('http') == 403 and call('/auth/r
 r = call('/auth/radio/tx', {'c': 'tablet1', 'f': ['AA==']}, TK); assert r.get('http') == 503, r        # serwer bazy jeszcze się nie zgłosił
 threading.Thread(target=A.radio_petla, daemon=True).start()
 rx = lambda c, w=0: call('/auth/radio/rx?c=' + c + (f'&czekaj={w}' if w else ''), tok=TK)
-def czekaj(f, s=15, co=''):
+def czekaj(f, s=35, co=''):
     t = time.time()
     while time.time() - t < s:
         v = f()
