@@ -19,8 +19,9 @@ with sync_playwright() as p:
     assert r == [2, 3, 11, 'Tyraliera', '!PNZ'], r
     c.evaluate("(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()"); c.wait_for_timeout(9000)
     c.click('.dtabs [data-go="@mapa"]'); c.wait_for_timeout(1200)
-    assert c.locator('.mkteam svg').count() >= 3, 'brak znaczników zespołów'
-    assert c.locator('.mkpill').count() >= 3 and '%' in c.locator('.mkpill').first.inner_text()
+    # 21.12.2026: zespół = jeden znacznik nawigatora podpisany nazwą zespołu (demo: 2 zespoły z ratownikami)
+    assert c.locator('.mkteam svg').count() >= 2, 'brak znaczników zespołów'
+    pills = c.locator('.mkpill').all_inner_texts(); assert len(pills) >= 2 and all('STP-' in x for x in pills) and any('%' in x for x in pills), pills
     # rodzaj zespołu: tyraliera → prostokąt z trzema kreskami
     c.evaluate("""async () => { const s = await import('./js/sar.js'); for (const t of s.A.teams.values()) t.kind = 8; s.sar.emit('change'); return [...s.A.teams.values()].map((t) => [t.no, t.kind, (t.ids || []).length]); }""")
     c.wait_for_timeout(700)

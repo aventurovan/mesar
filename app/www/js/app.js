@@ -570,6 +570,7 @@ function ensureMap(el) {
     else if (drawPts && drawPts.length >= 3 && map.latLngToContainerPoint([drawPts[0].lat, drawPts[0].lon]).distanceTo(e.containerPoint) < 16) newSecSheet();   // klik w pierwszy narożnik = koniec rysowania
     else if (drawPts && drawPts.length < SEC_MAX) { drawPts.push(snapLL(e.latlng)); updateMap(); renderSide(); if (drawPts.length === SEC_MAX) newSecSheet(); }
     else if (me.isCmd && dtab === 'wywiad') setLkp(e.latlng.lat, e.latlng.lng);
+    else if (Date.now() - memDownAt < 800) { /* puszczenie po kliknięciu znacznika ratownika / zespołu */ }
     else if (!me.isCmd || MAPTABS.includes(dtab)) mapInfo(e.latlng);   // pusta mapa: wydzielenie leśne i strefy PANSA (8.12.2026)
   });
   if (!keepView && !lastView && !me.isCmd && pos.lat != null && !A.action) map.setView([pos.lat, pos.lon], 16);
@@ -976,7 +977,7 @@ function drawMembers() {
     const now = Date.now(), age = Math.min(...ms.map((m) => (m.heard ? now - m.heard : Infinity))), lo = Math.min(...ms.map((m) => Math.min(m.bat || 101, m.pbat ?? 101)));
     const lead = ms.find((m) => m.id === t.nav) || ms[0], at = map.layerPointToLatLng(L.point(cx, cy));
     const pillT = visOn('podpisy') ? `${esc(t.name || teamName(t.no))} · ${ms.length} os.${lo <= 100 ? ' · ' + lo + '%' : ''}` : '';
-    mks.push({ ll: [at.lat, at.lng], z: 320, col: kindCol(t.kind || 0), icon: teamIcon(lead, { ring: age > watchMin() * 60e3 || lo < rules().lowBat ? 'lost' : age > rules().lateMin * 60e3 ? 'late' : 'ok', pill: pillT, bad: false, count: ms.length, k: map.getZoom() >= 16 ? 1 : map.getZoom() >= 14 ? 0.78 : 0.6 }) });
+    mks.push({ m: lead, ll: [at.lat, at.lng], z: 320, col: kindCol(t.kind || 0), icon: teamIcon(lead, { ring: age > watchMin() * 60e3 || lo < rules().lowBat ? 'lost' : age > rules().lateMin * 60e3 ? 'late' : 'ok', pill: pillT, bad: false, count: ms.length, k: map.getZoom() >= 16 ? 1 : map.getZoom() >= 14 ? 0.78 : 0.6 }) });
   }
   /* 21.12.2026: na mapie dowódcy zespół = jeden znacznik nawigatora (gdy nie ma pozycji nawigatora — pierwszego ratownika zespołu z pozycją),
      podpisany nazwą zespołu, nie nazwiskiem. Pozostali ratownicy zespołu nie są rysowani, chyba że mają SOS albo brak kontaktu. */
@@ -3815,9 +3816,12 @@ function areaHa(pts) {
 /* Makieta 3: szybkie menu po kliknięciu sektora na mapie — przydział zespołu i status od ręki, reszta skokiem do właściwej zakładki */
 /* znaczniki ratowników są przebudowywane przy każdej ramce — zwykły „click” Leafleta ginie między naciśnięciem a puszczeniem,
  * dlatego okienko otwieramy już przy naciśnięciu (jeden nasłuch na całym dokumencie) */
+/* 21.12.2026: znacznik przebudowuje się między naciśnięciem a puszczeniem, więc „click” trafia potem w pustą mapę — ta otwierała okienko
+   „Sprawdzam, co tu jest…” (las / strefy) i zamykała je, a razem z nim okienko zespołu. Klik mapy tuż po otwarciu okienka jest pomijany. */
+let memDownAt = 0;
 document.addEventListener('pointerdown', (e) => {
   const t = me.isCmd && e.button === 0 && e.target.closest && e.target.closest('#map [data-mid]'); if (!t) return;
-  e.stopPropagation(); e.preventDefault(); memPopup(+t.dataset.mid, t.dataset.mll.split(',').map(Number));
+  e.stopPropagation(); e.preventDefault(); memDownAt = Date.now(); memPopup(+t.dataset.mid, t.dataset.mll.split(',').map(Number));
 }, true);
 /* okienko ratownika po kliknięciu na mapie dowódcy: zespół, sektor, bateria, zasięg, ostatni kontakt radiem i internetem */
 const agoTxt = (t) => (t ? shortAgo(Date.now() - t) + ' temu' : 'nigdy');
