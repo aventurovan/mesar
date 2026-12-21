@@ -47,8 +47,8 @@ PROSBY = f'{STATE}/prosby'
 AKCJA = f'{STATE}/akcja'
 
 USLUGI_DOCKER = ['caddy', 'kafle', 'valhalla', 'mosquitto', 'mediamtx', 'cloudflared', 'readsb']
-USLUGI_SYSTEM = {'panel': 'mesar-panel', 'auth': 'mesar-auth', 'radio': 'mesar-radio', 'gpsd': 'gpsd', 'chrony': 'chrony', 'ups': 'nut-monitor', 'docker': 'docker'}
-URZADZENIA = {'gps': 'GPS (VK-162)', 'sdr_adsb': 'SDR ADS-B (NESDR)', 'rid': 'Odbiornik Remote ID'}
+USLUGI_SYSTEM = {'panel': 'mesar-panel', 'auth': 'mesar-auth', 'radio': 'mesar-radio', 'chrony': 'chrony', 'ups': 'nut-monitor', 'docker': 'docker'}
+URZADZENIA = {'sdr_adsb': 'SDR ADS-B (NESDR)', 'rid': 'Odbiornik Remote ID'}
 ZGODA_MIN = 30
 
 
@@ -280,10 +280,6 @@ def uslugi():
         st = o.strip()
         if st != 'active' and k == 'ups':
             continue          # UPS jeszcze nieustawiony (nut) — nie pokazujemy jako awarii
-        if st in ('inactive', 'unknown', '') and k == 'gpsd':
-            rc2, o2, _ = run(['systemctl', 'list-unit-files', unit + '.service', '--no-legend'], timeout=10)
-            if not o2.strip():
-                continue
         out.append({'nazwa': k, 'rodzaj': 'system', 'stan': 'dziala' if st == 'active' else st, 'opis': unit})
     return out
 
@@ -300,6 +296,7 @@ def urzadzenia():
 
 
 def gps():
+    """Czas serwera (chrony). Pozycję wozu podaje GPS przekaźnika LoRa: most → rpt.gps (21.12.2026; osobnego GPS na USB już nie ma)"""
     rc, o, _ = run(['chronyc', '-c', 'tracking'], timeout=5)
     d = {}
     if rc == 0 and o:
@@ -308,16 +305,6 @@ def gps():
             d = {'zrodlo': f[1], 'stratum': int(f[2]), 'odchylka_ms': round(float(f[4]) * 1000, 2)}
         except Exception:
             pass
-    o = run(['gpspipe', '-w', '-n', '8', '-x', '2'], timeout=4)[1] if os.path.exists('/dev/gps') else ''
-    for line in o.splitlines():
-        try:
-            j = json.loads(line)
-        except Exception:
-            continue
-        if j.get('class') == 'SKY':
-            d['satelity'] = sum(1 for s in j.get('satellites', []) if s.get('used'))
-        if j.get('class') == 'TPV' and j.get('mode', 0) >= 2:
-            d['fix'] = j.get('mode'); d['lat'] = j.get('lat'); d['lon'] = j.get('lon')
     return d
 
 
@@ -1198,6 +1185,9 @@ def zainstaluj_system(src):
         shutil.copy(f'{sb}/chrony-mesar.conf', '/etc/chrony/conf.d/mesar.conf')
         run(['systemctl', 'try-restart', 'chrony'])
     run(['systemctl', 'daemon-reload'])
+    for u in ('gpsd.socket', 'gpsd.service'):                 # GPS VK-162 na USB wycofany (21.12.2026) — pozycję wozu podaje przekaźnik LoRa
+        if run(['systemctl', 'is-enabled', u], timeout=10)[1].strip() in ('enabled', 'enabled-runtime') or run(['systemctl', 'is-active', u], timeout=10)[1].strip() == 'active':
+            run(['systemctl', 'disable', '--now', u], timeout=30)
 
 
 def _get200(path):

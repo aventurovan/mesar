@@ -31,7 +31,7 @@ tty_read() { local __v; if [ "$TEST" = 1 ]; then __v=""; else read -r "$@" __v <
 krok "1/7 Pakiety systemowe"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
-PK="python3 python3-bcrypt gpsd gpsd-clients chrony nut-client usbutils curl jq git rsync ca-certificates"
+PK="python3 python3-bcrypt chrony nut-client usbutils curl jq git rsync ca-certificates"
 docker compose version >/dev/null 2>&1 || PK="$PK docker.io docker-compose-v2"
 apt-get install -y -q $PK
 systemctl enable --now docker
@@ -71,15 +71,7 @@ if [ ! -f $B/sekrety/panel.env ]; then
   unset H1 H2
 else echo "Hasło już ustawione (zmiana: usuń $B/sekrety/panel.env i uruchom skrypt ponownie)."; fi
 
-krok "4/7 GPS i czas"
-cat > /etc/default/gpsd <<'EOF'
-DEVICES="/dev/gps"
-GPSD_OPTIONS="-n"
-USBAUTO="false"
-START_DAEMON="true"
-EOF
-systemctl enable gpsd >/dev/null 2>&1 || true
-systemctl restart gpsd >/dev/null 2>&1 || true
+krok "4/7 Czas (chrony ustawia pierwsze wdrożenie)"
 
 krok "5/7 Drugi dysk na dane (mapy, nagrania)"
 if [ "$TEST" = 0 ] && ! findmnt -n $B/data >/dev/null; then

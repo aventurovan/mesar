@@ -399,3 +399,4 @@ Dowódca z tabletem poza siecią wozu (app.mesar.pl, internet komórkowy) nadaje
 - Aplikacja dowódcy: `GET /radio/rid` (za /auth/gate albo biletem przez radio.mesar.pl), co 2 s gdy coś leci, inaczej co 10 s. Bez odbiornika na laptopie.
 - Firmware **0.2.0**: ruch na kanałach (`w`), liczniki ramek (`fr`), drony bez pozycji co 3 s, nasłuch wszystkich kanałów 1–13.
 - Test: `app/tests/rid_serwer_test.py` (udawany ESP32 na pty → usługa → panel → aplikacja).
+- **GPS wozu:** odbiornik VK-162 na USB (`/dev/gps`, gpsd) wycofany; wdrożenie samo wyłącza gpsd. Pozycję podaje GPS przekaźnika LoRa (RAK12501), jego stan jest w pasku panelu („GPS wozu 9 sat.”) i na kaflu w Przeglądzie. Czas serwera: chrony z internetu, bez internetu zegar serwera.

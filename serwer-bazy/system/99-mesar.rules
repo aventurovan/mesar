@@ -1,8 +1,5 @@
-# Stałe nazwy urządzeń USB serwera bazy MeSAR (panel pokazuje /dev/gps, /dev/sdr_adsb, /dev/rid; radia LoRa mają własną zakładkę i są rozpoznawane po numerze seryjnym).
+# Stałe nazwy urządzeń USB serwera bazy MeSAR (panel pokazuje /dev/sdr_adsb, /dev/rid; radia LoRa mają własną zakładkę i są rozpoznawane po numerze seryjnym).
 # Identyfikatory sprawdzimy na prawdziwym sprzęcie (panel → Urządzenia → „Wszystko na USB”) i poprawimy tutaj.
-
-# GPS VK-162 (u-blox 7) — gpsd + chrony (czas dla sieci wozu)
-SUBSYSTEM=="tty", ATTRS{idVendor}=="1546", ATTRS{idProduct}=="01a7", SYMLINK+="gps", GROUP="dialout", MODE="0660"
 
 # Radia LoRa na nRF52 / Seeed (RAK4631, XIAO, Wio) — bez stałej nazwy /dev/lora (20.12.2026): rozpoznaje je `mesarctl radia` po numerze seryjnym
 SUBSYSTEM=="tty", ATTRS{idVendor}=="2886", GROUP="dialout", MODE="0660"

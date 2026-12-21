@@ -98,6 +98,7 @@ with sync_playwright() as p:
     a.screenshot(path=OUT + "/rid_app.png")
     a.get_by_text('Mapa', exact=True).first.click(); a.wait_for_timeout(4000); a.screenshot(path=OUT + '/rid_app_mapa.png')
     assert 'BSP-1 Mavic · obcy' in a.inner_text('#map'), a.inner_text('#map')[:300]
+    g.evaluate("location.hash = 'Przegląd'"); g.wait_for_timeout(700); assert 'GPS wozu' in g.inner_text('#hDots'), g.inner_text('#hDots')
     run[0] = False; os.close(m)                          # odłączony odbiornik
     czekaj("async () => (await import('./js/drones.js')).DR.state === 'off'", 30)
     assert not errs, errs

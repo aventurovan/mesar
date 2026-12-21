@@ -14,7 +14,7 @@ const IC = {
 const NAV = [['home', 'Przegląd'], ['box', 'Usługi'], ['radio', 'LoRa'], ['dron', 'Odbiornik Remote ID'], ['usb', 'Urządzenia'], ['map', 'Mapy offline'], ['tv', 'Ekrany TV'], ['net', 'Sieć i łącza'], ['save', 'Kopie i aktualizacje'], ['key', 'Zdalne zarządzanie'], ['log', 'Dziennik']];
 const OPIS = {
   caddy: 'Strona: aplikacja MeSAR i panel', mosquitto: 'MQTT dla dronów DJI', mediamtx: 'Wideo z dronów (RTMP → WebRTC)', cloudflared: 'Tunel zdalnego panelu',
-  readsb: 'ADS-B 1090 MHz', panel: 'Ten panel', radio: 'Most radiowy: companion i przekaźnik po USB', auth: 'Logowanie do aplikacji (bez internetu)', gpsd: 'Odbiornik GPS', chrony: 'Czas (NTP) dla sieci wozu', ups: 'Monitor UPS', docker: 'Kontenery usług', runner: 'Zadania z GitHub',
+  readsb: 'ADS-B 1090 MHz', panel: 'Ten panel', radio: 'Most radiowy: companion i przekaźnik po USB', auth: 'Logowanie do aplikacji (bez internetu)', chrony: 'Czas (NTP) dla sieci wozu', ups: 'Monitor UPS', docker: 'Kontenery usług', runner: 'Zadania z GitHub',
 };
 let S = null, view = 'Przegląd', logU = 'caddy', nowyEkran = null;
 const tvUrl = (k) => `${S.tls ? 'https://' + S.tls : 'http://' + (S.siec?.adresy?.[0] || '10.10.0.10')}/tv/${k}`;
@@ -37,14 +37,23 @@ function nav() {
     + `<div class="foot">W sieci wozu: http://${esc(S?.siec?.adresy?.[0] || '10.10.0.10')}/admin<br>Zdalnie: baza.mesar.pl</div>`;
 }
 
+/* pozycja wozu z GPS przekaźnika LoRa (21.12.2026) — odczyt mostu radiowego co 30 s */
+function gpsWozu() {
+  const p = ((S.most || {}).rpt) || {}, g = p.gps, w = g ? Math.max(0, Date.now() / 1000 - (p.odczyt || 0)) + (g.wiek || 0) : 0;
+  if (!p.jest) return { k: 'off', t: 'GPS wozu: brak przekaźnika', big: '—', sm: 'przekaźnik LoRa nie jest podłączony' };
+  if (!g) return { k: 'off', t: 'GPS wozu: brak', big: '—', sm: 'przekaźnik nie podaje GPS' };
+  if (!g.fix) return { k: 'wa', t: `GPS wozu szuka (${g.sat || 0} sat.)`, big: 'szuka', sm: g.opis || `widać ${g.sat || 0} satelitów` };
+  const poz = `${g.lat.toFixed(5)}, ${g.lon.toFixed(5)} · ${g.wys} m n.p.m.`;
+  return w > 300 ? { k: 'wa', t: `GPS wozu sprzed ${Math.round(w / 60)} min`, big: g.sat + ' sat.', sm: `${poz} · sprzed ${Math.round(w / 60)} min` } : { k: 'ok', t: `GPS wozu ${g.sat} sat.`, big: g.sat + ' sat.', sm: poz };
+}
+
 function header() {
   $('#hName').textContent = S.nazwa + ' · ' + S.host;
-  const u = (k) => S.urzadzenia.find((d) => d.nazwa === k);
-  const g = S.gps || {}, p = S.ups || {}, n = S.siec || {};
+  const p = S.ups || {}, n = S.siec || {};
   $('#hDots').innerHTML = esc((n.adresy || [])[0] || '') + ' · '
     + ((rr) => dot(rr.some((r) => !r.blad) ? 'ok' : rr.length ? 'wa' : 'off', rr.length ? `LoRa ${rr.filter((r) => !r.blad).length}/${rr.length}` : 'LoRa'))((S.radia || {}).radia || [])   // radia rozpoznane na USB (mesarctl radia)
     + ((r) => (r && r.jest ? dot('ok', r.n ? `Drony ${r.n}` : 'Remote ID') : ''))((S.most || {}).rid)
-    + dot(u('gps')?.jest ? (g.satelity ? 'ok' : 'wa') : 'off', g.satelity != null ? `GPS ${g.satelity} sat.` : 'GPS')
+    + ((x) => dot(x.k, x.t))(gpsWozu())
     + dot(n.internet_ms == null ? 'bad' : n.internet_ms > 400 ? 'wa' : 'ok', n.internet_ms == null ? 'Internet: brak' : `Internet ${n.internet_ms} ms`)
     + dot(p.bateria ? (+p.bateria > 50 ? 'ok' : 'wa') : 'off', p.bateria ? `UPS ${p.bateria}%` : 'UPS');
   const b = $('#akcjaBtn'); b.textContent = S.akcja ? 'TRWA AKCJA — zdalne zmiany wstrzymane' : 'Tryb akcji: wyłączony'; b.classList.toggle('on', S.akcja);
@@ -65,7 +74,7 @@ function tiles() {
     + t('Pamięć', gb(ram.uzyte), 'z ' + gb(ram.razem), bar(100 * ram.uzyte / ram.razem))
     + t('Dysk', d0 ? gb(d0.uzyte) : '?', d0 ? `system ${gb(d0.razem)}${dd ? ` · dane ${gb(dd.uzyte)} / ${gb(dd.razem)}` : ''}` : '', d0 ? bar(100 * d0.uzyte / d0.razem) : '')
     + t('UPS', p.bateria ? p.bateria + '%' : '—', p.stan ? `${p.stan === 'OL' ? 'z sieci 230 V' : p.stan === 'OB' ? 'NA BATERII' : p.stan}${p.czas_s ? ' · ' + Math.round(p.czas_s / 60) + ' min' : ''}` : 'nie podłączony / nie ustawiony')
-    + t('GPS i czas', g.satelity != null ? g.satelity + ' sat.' : '—', g.stratum ? `stratum ${g.stratum} · ${g.zrodlo || ''} · ±${g.odchylka_ms} ms` : 'brak danych z chrony')
+    + ((x) => t('GPS wozu (LoRa)', x.big, `${esc(x.sm)}<br>czas serwera: ${g.stratum ? `±${g.odchylka_ms} ms` : 'brak danych'}`))(gpsWozu())
     + t('Internet', n.internet_ms != null ? n.internet_ms + ' ms' : 'brak', `przez ${esc(n.brama || '?')} (${esc(n.interfejs || '?')})`)
     + `</div>`;
 }

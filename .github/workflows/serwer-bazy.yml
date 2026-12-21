@@ -13,7 +13,7 @@ on:
         options: [stan, logi, restart, wdroz, cofnij, kopia, konta, certyfikat, tunel, mapy, aktualizuj-system, restart-serwera, dziennik, radia, rak-przekaznik, rak-companion, radia-dziennik]
         default: stan
       usluga:
-        description: Usługa (logi, restart) — caddy, kafle, valhalla, mosquitto, mediamtx, cloudflared, panel, gpsd, chrony, runner
+        description: Usługa (logi, restart) — caddy, kafle, valhalla, mosquitto, mediamtx, cloudflared, panel, chrony, runner
         default: caddy
       radio:
         description: Radio (rak-przekaznik, rak-companion) — końcówka numeru seryjnego z zadania „radia”; puste = jedyne radio, które ma już tę rolę
