@@ -1,7 +1,7 @@
 /* MeSAR — interfejs: ratownik (telefon) i dowódca (tablet). Motyw A (noc) / B (dzień), przełączany wg słońca. */
 import { ble, connect, connectSerial, connectBaza, bazaStan, setBazaApi, setBazaTunel, disconnect, startScan, stopScan } from './ble.js';
 import { ensureChannel, rehandshake } from './session.js';
-import { session, S, sendChannel, battPct, channelCfg, setChannelCfg, pushSarVars, setSarVar, getRegion, setRegion } from './session.js';
+import { session, S, sendChannel, battPct, channelCfg, setChannelCfg, pushSarVars, setSarVar } from './session.js';
 import {
   sar, A, me, pos, setMyPos, setTransport, hasTransport, onText, startAction, joinOffered, endAction, report, setStatus,
   sos, cancelSos, ack, apel, sendSector, deleteSector, sectorStatus, membersList, silentFor, label, roster, setRoster, setMySector, myAirPct,
@@ -176,7 +176,7 @@ async function applyGroupChannel() {
 }
 session.on('log', (m) => { console.log('[radio]', m); dlog('ble', { m: String(m) }); });
 session.on('ready', () => dlog('ble', { ready: 1, name: radioName(), fw: S.dev?.version, sf: S.self?.sf }));
-session.on('ready', () => { RG.cur = undefined; pushSarVars(me.id, me.team).then(() => setSarVar('sar_preset', 0).catch(() => {})); });   // SF9 usunięty 15.12.2026: radio po starej wersji wraca na SF6
+session.on('ready', () => { pushSarVars(me.id, me.team).then(() => setSarVar('sar_preset', 0).catch(() => {})); });   // SF9 usunięty 15.12.2026: radio po starej wersji wraca na SF6
 let varsAct = null;   // zmiana akcji (dołączenie, koniec) → radio dostaje sar_act przez Bluetooth
 sar.on('change', () => { const k = A.action && A.action.joined ? A.action.id + ':' + A.action.name : 0; if (k !== varsAct) { varsAct = k; pushSarVars(me.id, me.team); } });
 sar.on('idChanged', (n) => pushSarVars(n, me.team));
@@ -1893,7 +1893,7 @@ setTimeout(bzTick, 2500);
 const bazaNote = (co) => `<div class="t13 muted">${co} jest wpięty w serwer bazy — tutaj widać tylko informacje (zakładka Łączność). Nazwę, advert, discovery, restart, zegar i firmware ustawia się w panelu serwera, w zakładce <b>LoRa</b>.</div><a class="btn small" href="${BZ.zdalny ? 'https://baza.mesar.pl/admin/#LoRa' : '/admin/#LoRa'}" target="_blank" rel="noopener">Otwórz panel serwera — LoRa</a>`;
 function radioCfgCard() {
   if (!me.isCmd) return '';
-  if (bazaRadio()) return `<div class="card" id="rcCard"><div class="sec">Ustawienia radia (companion)</div>${bazaNote('Companion')}</div>`;
+  if (bazaRadio()) return '';   // 21.12.2026: radio w serwerze — odsyłacz do panelu jest w karcie „Radio”
   const head = '<div class="sec">Ustawienia radia (companion)</div>';
   if (!S.connected || !S.self) return `<div class="card" id="rcCard">${head}<div class="t13 muted">Połącz radio dowódcy, żeby zmienić jego nazwę, pozycję, GPS, adverty i zegar. Presetu radia (częstotliwość, pasmo, SF, CR) aplikacja nie zmienia.</div></div>`;
   const s = S.self, o = otherParams(), v = RC.vars, d = clockDrift(), busy = RC.busy ? 'disabled' : '';
@@ -1933,7 +1933,7 @@ function radioCfgCard() {
 function rptCfgCard() {
   if (!me.isCmd) return '';
   const head = '<div class="sec">Przekaźnik bazy — ustawienia</div>';
-  if (BZ.stan && BZ.stan.rpt.jest) return `<div class="card" id="rptCard">${head}${bazaNote('Przekaźnik')}</div>`;
+  if (bazaRadio() || (BZ.stan && BZ.stan.rpt.jest)) return '';
   if (!C.rpt) return `<div class="card" id="rptCard">${head}<div class="t13 muted">Wybierz najpierw przekaźnik bazy (karta „Przekaźnik bazy”). Po zalogowaniu hasłem administratora zmienisz tu jego nazwę, pozycję, adverty, GPS, zegar i tryb MeSAR — bez presetu radia.</div></div>`;
   const mine = RPT.pk === C.rpt.pk, on = mine && RPT.loggedIn && S.connected, busy = RPT.busy ? 'disabled' : '', vals = mine ? RPT.vals : {};
   if (!on) return `<div class="card" id="rptCard">${head}
@@ -1979,14 +1979,6 @@ function pkBox() {
   return `<div class="field"><label>Klucz publiczny radia (64 znaki)</label><div style="font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-all;font-size:14px;line-height:1.5;user-select:all;padding:8px 10px;border:1px solid var(--bord);border-radius:10px">${esc(k.match(/.{1,8}/g).join(' '))}</div>
     <div class="row"><button class="btn small grow" id="pkCopy">Kopiuj</button><button class="btn small grow" id="pkHide">Ukryj</button></div><div class="t12 muted">Klucz publiczny można pokazywać — to nie jest klucz kanału akcji.</div></div>`;
 }
-/* region (scope) MeshCore w companionie — tylko ręcznie z Ustawień, domyślnie bez regionu (5.12.2026) */
-const RG = { cur: undefined, busy: false };
-function regionBox() {
-  if (RG.cur === undefined && !RG.busy) { RG.busy = true; getRegion().then((r) => { RG.cur = r; RG.busy = false; render(true); }).catch(() => { RG.busy = false; }); }
-  const cur = RG.cur == null ? (RG.busy ? 'odczyt…' : 'nie wiadomo') : RG.cur ? '#' + RG.cur : 'bez regionu';
-  return `<div class="field"><label for="rgName">Region (scope) radia — teraz: <b>${esc(cur)}</b></label><div class="row"><input id="rgName" maxlength="30" placeholder="np. sar-osp-sb" value="${esc(RG.cur || '')}"><button class="btn small" id="rgSet">Ustaw</button><button class="btn small" id="rgOff">Bez regionu</button></div>
-    <div class="t12 muted">Pakiety z regionem przekazują tylko przekaźniki z tym samym regionem. Przekaźniki bez regionu (większość sieci) ich nie przekażą — mniejszy zasięg, mniej ruchu w sieci.</div></div>`;
-}
 /* nowa akcja (6.12.2026): sektory i zespoły zostałe z archiwum / poprzedniej akcji — wybór, co usunąć; domyślnie wszystko zaznaczone */
 function leftoversBox() {
   const ns = A.sectors.size, nt = A.teams.size;
@@ -2004,10 +1996,10 @@ function settingsBody() {
   const cfg = channelCfg();
   return `<div class="card"><div class="sec">Radio</div>
       <div class="t13 muted">${S.connected ? `Połączono: ${esc(ble.device?.name || '')}${S.self ? ' · ' + esc(S.self.name) : ''} · bateria ${batTxt(battPct())}` : demo.on ? 'Tryb demo (bez radia)' : 'Nie połączono'}</div>
-      ${S.connected && S.self && S.self.pubKey ? pkBox() : ''}
-      ${S.connected ? regionBox() : ''}
+      ${S.connected && S.self && S.self.pubKey && !bazaRadio() ? pkBox() : ''}
       ${me.isCmd && BZ.stan && BZ.zdalny ? `<div class="t13">Radio bazy (serwer w wozie): companion <b class="${BZ.stan.companion.jest ? 'ok' : 'bad'}">${BZ.stan.companion.jest ? 'podłączony' : 'niepodłączony'}</b>, przekaźnik <b class="${BZ.stan.rpt.jest ? 'ok' : 'bad'}">${BZ.stan.rpt.jest ? 'podłączony' : 'niepodłączony'}</b>${BZ.wiek > 120e3 ? ` · <span class="warn">serwer bazy nie zgłasza się od ${shortAgo(BZ.wiek)}</span>` : ''}. Szczegóły w zakładce Łączność. ${ble.device && ble.device.zdalna && S.connected ? 'To urządzenie nadaje i odbiera radiem bazy przez internet.' : BZ.reczne ? 'Radio bazy przez internet rozłączone ręcznie — <button class="btn small" id="bzZdalne">Połącz ponownie</button>' : 'Aplikacja połączy się z radiem bazy przez internet sama.'}</div>` : ''}
       ${bazaRadio() ? `<div class="t13">Radio bazy: companion wpięty w serwer — <b class="${S.connected ? 'ok' : 'warn'}">${S.connected ? 'połączone przez serwer' : 'łączę…'}</b>. Każde urządzenie dowódcy zalogowane na serwerze bazy używa tego samego radia, bez kabla i bez Bluetooth.</div>` : S.connected ? '<button class="btn small" id="discBtn">Rozłącz</button>' : `<div class="row">${me.isCmd && ble.serialAvailable() ? '<button class="btn acc grow" id="usbBtn">Połącz przez USB</button>' : ''}<button class="btn ${me.isCmd && ble.serialAvailable() ? '' : 'acc'} grow" id="connBtn">${ble.native ? 'Szukaj radia' : 'Bluetooth'}</button></div>`}
+      ${bazaRadio() ? bazaNote('Companion i przekaźnik') .replace('Companion i przekaźnik jest wpięty w serwer bazy — tutaj widać tylko informacje (zakładka Łączność).', 'Companion i przekaźnik bazy są wpięte w serwer — stan widać w zakładce Łączność.') : ''}
       ${scanList.map((d) => `<button class="item" data-dev="${esc(d.id)}"><b>${esc(d.name || d.id)}</b></button>`).join('')}
     </div>
     <div class="card"><div class="sec">Demo i pokaz</div>
@@ -2030,14 +2022,14 @@ function settingsBody() {
       ${ACC.web && ACC.user && !me.isCmd ? '' : `<div class="field"><label for="myName">Kryptonim (do 12 znaków, widzi go dowódca)</label><input id="myName" maxlength="20" value="${esc(roster()[me.id] || '')}" placeholder="np. Żbik-3"></div>`}
       ${me.isCmd ? '<button class="btn small" id="pinBtn">Zmień PIN dowódcy</button>' : ACC.web && ACC.user && ACC.user.netno ? `<div class="t13">Numer w sieci <b>${ACC.user.netno}</b> (stały, z konta) · kryptonim <b>${esc(roster()[me.id] || '')}</b><br><span class="muted">Zespół: <b>${esc(myTeamTxt())}</b> — przydziela dowódca.</span></div>` : `<div class="row" style="align-items:flex-end"><div class="field" style="width:40%"><label for="myNo">Numer w sieci (1–${MAX_ID})</label><input id="myNo" type="number" min="1" max="${MAX_ID}" value="${me.id}"></div><div class="t13 muted grow">Zespół: <b>${esc(myTeamTxt())}</b><br>przydziela dowódca. Numer wybrany losowo; gdy ktoś ma ten sam, aplikacja sama zmieni.</div></div>`}
     </div>
-    <div class="card"><div class="sec">Przekaźnik bazy</div>
+    ${bazaRadio() ? '' : `<div class="card"><div class="sec">Przekaźnik bazy</div>
       <div class="t13 muted">Repeater w bazie musi być zapisany w kontaktach radia. Aplikacja co minutę sprawdza go discovery (SNR w obie strony), a gdy jest dalej — trace po zapamiętanej trasie.</div>
       <div class="t13">${C.rpt ? `Wybrany: <b>${esc(C.rpt.name)}</b> <span class="muted">${esc(C.rpt.pk.slice(0, 8).toUpperCase())}</span>` : 'Nie wybrano'}</div>
       ${carLinkLine()}
       <div class="row"><button class="btn small grow" id="rptLoad" ${S.connected ? '' : 'disabled'}>${rptList ? 'Odśwież listę' : 'Wybierz z kontaktów radia'}</button>${C.rpt ? `<button class="btn small grow" id="rptPing" ${S.connected && !C.busy ? '' : 'disabled'}>${C.busy ? 'Sprawdzam…' : 'Sprawdź teraz'}</button>` : ''}</div>
       ${rptList ? (rptList.length ? `<div class="list">${rptList.map((c) => `<button class="item ${C.rpt && C.rpt.pk === c.pubKey ? 'sel' : ''}" data-rpt="${c.pubKey}"><span class="col"><b>${esc(c.name)}</b><span class="s">${c.pubKey.slice(0, 8).toUpperCase()} · ${c.outPathLen < 0 ? 'trasa nieznana' : c.outPathLen === 0 ? 'bezpośrednio' : (c.outPathLen & 63) + ' hop'}</span></span></button>`).join('')}</div>` : '<div class="t13 muted">Brak przekaźników MeSAR w kontaktach radia (nazwa musi zawierać „MeSAR”) — dodaj RPT bazy w MeshSpeed albo poczekaj na jego advert.</div>') : ''}
       ${C.rpt ? '<button class="btn small" id="rptClear">Usuń wybór</button>' : ''}
-    </div>
+    </div>`}
     ${rptCfgCard()}
     <div class="card"><div class="sec">Łącze internetowe</div>
       <div class="t13 muted">Drugie łącze obok radia: gdy jest zasięg komórkowy, ramki idą też przez internet (szyfrowane kluczem kanału akcji). ${me.isCmd ? 'Dowódca przekazuje ramki między radiem a internetem (most w bazie).' : ''}</div>
@@ -3206,7 +3198,7 @@ function zMapMount() {
   }
   for (const m of i.ms) {
     const tr = (m.track || []).slice(-120).map((q) => [q[0], q[1]]);
-    if (tr.length > 1) L.polyline(tr, { color: cssv('--text'), weight: 2.5, dashArray: '1 6', lineCap: 'round', interactive: false }).addTo(zMapGroup);
+    if (tr.length > 1) { L.polyline(tr, { color: '#1a1a1a', weight: 7, opacity: 0.55, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(zMapGroup); L.polyline(tr, { color: '#ffd400', weight: 4, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(zMapGroup); }   // 21.12.2026: ślad zespołu żółty z ciemną obwódką (był kropkowany, ledwo widoczny)
     if (m.lat != null) { const bad = m.sos || A.alarms.some((x) => x.kind === 'kontakt' && x.id === m.id); fit.push([m.lat, m.lon]); L.circleMarker([m.lat, m.lon], { radius: 7, color: '#fff', weight: 2.5, fillColor: cssv(bad ? '--red' : '--ok'), fillOpacity: 1, interactive: false }).addTo(zMapGroup).bindTooltip(esc(label(m.id)), { permanent: true, direction: 'right', offset: [8, 0], className: 'seclab' }); }
   }
   for (const g of GS.list) if (g.status === 'approved' && g.team === t.name && g.lat != null) { fit.push([g.lat, g.lon]); L.circleMarker([g.lat, g.lon], { radius: 6, color: '#000', weight: 2, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(zMapGroup).bindTooltip(esc(String(g.name).split(' ')[0]), { permanent: true, direction: 'right', offset: [8, 0], className: 'seclab' }); }
@@ -7391,8 +7383,6 @@ function bind() {
   if ($('measBtn')) $('measBtn').onclick = () => { measPts = measPts ? null : []; pointMode = false; render(true); };
   renderMeas();
   if ($('bcBtn')) $('bcBtn').onclick = () => act(async () => { const t = $('bcText').value.trim(); if (!t) return; await broadcast(t); $('bcText').value = ''; toast('Wysłano do wszystkich', 2000); });
-  if ($('rgSet')) $('rgSet').onclick = () => act(async () => { const n = $('rgName').value.trim(); if (!n) return toast('Wpisz nazwę regionu', 2000); await setRegion(n); RG.cur = n.replace(/^#/, ''); toast('Region radia: #' + RG.cur, 2500); render(true); });
-  if ($('rgOff')) $('rgOff').onclick = () => act(async () => { await setRegion(''); RG.cur = ''; toast('Radio bez regionu', 2000); render(true); });
   if ($('pkShow')) $('pkShow').onclick = () => { pkShow = true; render(true); };
   if ($('pkHide')) $('pkHide').onclick = () => { pkShow = false; render(true); };
   if ($('pkCopy')) $('pkCopy').onclick = () => { navigator.clipboard.writeText(S.self.pubKey.toUpperCase()).then(() => toast('Skopiowano klucz', 2000), () => toast('Nie udało się skopiować — zaznacz klucz ręcznie', 3000)); };
