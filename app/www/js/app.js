@@ -916,14 +916,16 @@ function visTop(pts, scr, m = 80, edge = false) {   // edge: lewy brzeg widoczne
 function drawSectors(mine) {
   for (const s of A.sectors.values()) {
     if (!s.points || s.points.length < 3) continue;
-    const col = secCol(s.status), dashed = [0, 1, 6].includes(s.status);
-    const isMine = mine && s.no === A.mySector, sel = me.isCmd && (selSector === s.no || secMulti.has(s.no));
+    const isMine = mine && (s.no === A.mySector || (me.team && s.team === me.team));   // 21.12.2026: „mój” = mój sektor albo sektor mojego zespołu
+    const grey = !me.isCmd && !isMine;   // ratownik: cudze sektory szare, żeby własny był od razu widoczny
+    const col = grey ? '#8a929b' : secCol(s.status), dashed = [0, 1, 6].includes(s.status);
+    const sel = me.isCmd && (selSector === s.no || secMulti.has(s.no));
     const shape = sel && edit && edit.points ? edit.points : s.points;   // wybrany sektor: kształt w trakcie edycji
     const ss = me.isCmd ? secStyle(s) : null;
     if (ss) L.polygon(shape.map((p) => [p.lat, p.lon]), { color: MK.halo, weight: ss.w + 3, opacity: 0.85, fill: false, interactive: false }).addTo(layers);   // ciemna obwódka pod linią
     const tcol = ss && s.team && A.teams.has(s.team) && s.status !== 2 && s.status !== 5 ? teamCol(s.team) : null;   // 21.12.2026: obrys w kolorze zespołu (przeszukany i zakaz wejścia — kolor statusu)
     const pg = ss ? L.polygon(shape.map((p) => [p.lat, p.lon]), { color: sel ? cssv('--text') : tcol || ss.c, weight: sel ? 3.5 : tcol ? Math.max(ss.w, 3) : ss.w, opacity: sel ? 1 : tcol ? 0.95 : ss.o, dashArray: ss.d, fillColor: ss.c, fillOpacity: ss.f }).addTo(layers)
-      : L.polygon(shape.map((p) => [p.lat, p.lon]), { color: sel ? cssv('--text') : col, weight: sel ? 3 : 2, dashArray: dashed ? '7 6' : null, fillColor: col, fillOpacity: s.status === 5 ? 0.35 : 0.13 }).addTo(layers);
+      : L.polygon(shape.map((p) => [p.lat, p.lon]), { color: sel ? cssv('--text') : col, weight: sel ? 3 : 2, dashArray: dashed ? '7 6' : null, opacity: grey ? 0.7 : 1, fillColor: col, fillOpacity: grey ? 0.06 : s.status === 5 ? 0.35 : 0.13 }).addTo(layers);
     if (ss && s.status === 1 && !sel) hatchFill(pg);
     /* przyciski „Połącz S-xx + S-yy” na mapie usunięte 5.12.2026 (zasłaniały mapę) — łączenie zostaje w panelu sektora */
     if (me.isCmd) {
@@ -948,10 +950,10 @@ function drawSectors(mine) {
       let top = s.points.reduce((a, p) => (scr(p).y < scr(a).y ? p : a), s.points[0]);
       if (isMine && map) top = visTop(s.points, scr) || top;   // własny sektor: przy górnej krawędzi WIDOCZNEJ części (pod nagłówkiem), nie poza ekranem
       const st = (SECTOR_STATUS[s.status] || '').toLowerCase(), c2 = ss ? ss.c : col;
-      if (isMine) tip(L.circleMarker([top.lat, top.lon], { radius: 0, opacity: 0, interactive: false }).addTo(layers), `<div class="seclab mysec" style="border-color:${c2}"><b>${esc(secName(s.no))} · MÓJ</b><span>${esc(st)}</span></div>`, 'mlbox seclabw', 'top', [0, -4]);
+      if (isMine) tip(L.circleMarker([top.lat, top.lon], { radius: 0, opacity: 0, interactive: false }).addTo(layers), `<div class="seclab mysec" style="border-color:${c2}"><b>${esc(secName(s.no))}${s.team ? ' · ' + esc(teamName(s.team)) : ''}</b><span>${esc(st)}</span></div>`, 'mlbox seclabw', 'top', [0, -4]);
       else if (map && (() => { const c = map.latLngToContainerPoint(pg.getBounds().getCenter()), orr = document.querySelector('.ov-right .ibtn, .ov-right button'), r = map.getContainer().getBoundingClientRect(); return orr && c.x > orr.getBoundingClientRect().left - r.left - 60; })() && (top = visTop(s.points, scr, 4, true)))   // środek pod przyciskami z prawej — podpis w widocznej części
-        tip(L.circleMarker([top.lat, top.lon], { radius: 0, opacity: 0, interactive: false }).addTo(layers), `<div class="seclab sm" style="border-color:${c2}"><b>${esc(secName(s.no))}${s.team ? ' · ' + esc(teamName(s.team)) : ''}</b></div>`, 'mlbox seclabw', 'right', [0, 0]);
-      else tip(pg, `<div class="seclab sm" style="border-color:${c2}"><b>${esc(secName(s.no))}${s.team ? ' · ' + esc(teamName(s.team)) : ''}</b></div>`, 'mlbox seclabw', 'center', [0, 0]);
+        tip(L.circleMarker([top.lat, top.lon], { radius: 0, opacity: 0, interactive: false }).addTo(layers), `<div class="seclab sm${grey ? ' grey' : ''}" style="border-color:${c2}"><b>${esc(secName(s.no))}${s.team ? ' · ' + esc(teamName(s.team)) : ''}</b></div>`, 'mlbox seclabw', 'right', [0, 0]);
+      else tip(pg, `<div class="seclab sm${grey ? ' grey' : ''}" style="border-color:${c2}"><b>${esc(secName(s.no))}${s.team ? ' · ' + esc(teamName(s.team)) : ''}</b></div>`, 'mlbox seclabw', 'center', [0, 0]);
     }
   }
 }

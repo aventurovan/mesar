@@ -1069,3 +1069,5 @@ body.wxon #drCam { bottom: 150px; }
 .tmmeta { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted); } .tmmeta .bad { color: var(--red-t); font-weight: 700; }
 .lkd { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; background: var(--muted); vertical-align: 0; }
 .lkd.ok { background: var(--ok); } .lkd.warn { background: var(--warn); } .lkd.bad { background: var(--red); } .lkd.off { background: var(--bord); }
+
+.seclab.grey { opacity: .75; } .seclab.grey b { color: #c3c9cf; }   /* ratownik: cudze sektory (21.12.2026) */
