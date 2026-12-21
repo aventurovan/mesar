@@ -516,15 +516,11 @@ void SarCore::onFrame(const uint8_t* f, int n, float snr, bool local) {
     // 0.15.2: ta sama odrzucona ramka (powtórzenia dowódcy, kopie z przekaźników) nie jest liczona drugi raz — sprawdzenie podpisu trwa i blokowało przyciski
     uint32_t rk = key ^ ((uint32_t) n << 8);
     for (int i = 0; i < 4; i++) if (_rej_key[i] == rk && _rej_ms[i] && millis() - _rej_ms[i] < 300000UL) return;
-    int why = cmdVerify(f, n);
-    if (why) {
-      _rej_key[_rej_i & 3] = rk; _rej_ms[_rej_i & 3] = millis() ? millis() : 1; _rej_i++;
-      // ramka bez podpisu obok ważnej podpisanej (tryb zgodności ze starszymi radiami u dowódcy) to nie błąd — bez wpisu
-      bool cicho = why == 1 && _cmd_ok_ms && millis() - _cmd_ok_ms < 900000UL;
-      if (!cicho && (!_cmd_rej_ms || millis() - _cmd_rej_ms > 600000UL)) { _cmd_rej_ms = millis();
-        logAdd(1, why == 1 ? "Odrzucono AKCJA bez podpisu dowództwa" : why == 2 ? "Odrzucono AKCJA: zły podpis dowództwa" : "Odrzucono AKCJA: stary czas podpisu (sprawdź zegar radia)"); }
-      return;
-    }
+    /* 0.15.5 (21.12.2026): podpis NIE jest już sprawdzany tutaj, w głębi odbioru pakietu. Radio ratownika (nRF52) po odebraniu podpisanej
+       AKCJI zawieszało się — ekran stał, radio nie odbierało i nie nadawało (dziennik pusty, brak advertu i odpowiedzi na ping).
+       Sprawdzenie Ed25519 potrzebuje dużo stosu, a tu jesteśmy kilka funkcji w głąb z buforami pakietu. Ramka czeka w _pend,
+       a podpis liczy pętla główna (loop → actionVerifyLoop), z płytkiego stosu — tak samo jak mesh sprawdza adverty. */
+    if (!_verified) { if (!_pend_n && n <= (int) sizeof(_pend)) { memcpy(_pend, f, n); _pend_n = n; _pend_snr = snr; } return; }
   }
   _seen[_seen_i++ & 31] = key;
   if (from == 0 && !local) { _car_heard = the_mesh.getRTCClock()->getCurrentTime(); _car_snr = (int8_t)(snr * 4); _car_ms = millis(); }
@@ -656,8 +652,26 @@ void SarCore::airAdd(uint32_t ms) {
 uint32_t SarCore::airUsed() { airAdd(0); uint32_t s = 0; for (int i = 0; i < 60; i++) s += _air[i]; return s; }
 
 // ---------------- petla ----------------
+// 0.15.5: sprawdzenie podpisu AKCJI z pętli głównej (patrz onFrame)
+void SarCore::actionVerifyLoop() {
+  if (!_pend_n) return;
+  static uint8_t vb[128]; int n = _pend_n; memcpy(vb, _pend, n); _pend_n = 0;
+  uint8_t type = vb[0], from = vb[1]; uint16_t seq = vb[2] | (vb[3] << 8);
+  uint32_t rk = (((uint32_t) from << 16) | seq | ((uint32_t) type << 24)) ^ ((uint32_t) n << 8);
+  int why = cmdVerify(vb, n);
+  if (why) {
+    _rej_key[_rej_i & 3] = rk; _rej_ms[_rej_i & 3] = millis() ? millis() : 1; _rej_i++;
+    // ramka bez podpisu obok ważnej podpisanej (tryb zgodności ze starszymi radiami u dowódcy) to nie błąd — bez wpisu
+    bool cicho = why == 1 && _cmd_ok_ms && millis() - _cmd_ok_ms < 900000UL;
+    if (!cicho && (!_cmd_rej_ms || millis() - _cmd_rej_ms > 600000UL)) { _cmd_rej_ms = millis();
+      logAdd(1, why == 1 ? "Odrzucono AKCJA bez podpisu dowództwa" : why == 2 ? "Odrzucono AKCJA: zły podpis dowództwa" : "Odrzucono AKCJA: stary czas podpisu (sprawdź zegar radia)"); }
+    return;
+  }
+  _verified = true; onFrame(vb, n, _pend_snr); _verified = false;
+}
 void SarCore::loop() {
   unsigned long now = millis();
+  actionVerifyLoop();
   headingLoop(now);
   // 0.10.0: SF9 — po restarcie (zostaje, gdy przełączenie < 2 h temu), zaplanowane przełączenie, powrót po 10 min ciszy
   if (_p_boot) {
