@@ -65,7 +65,7 @@ import { screens, SCR, initScreens, addLink, removeLink, screenUrl, pairScreen, 
 import { osm, OS, OSM_CATS, OSM_PRESETS, presetFor, catOf, setOsmCats, setOsmOn, clearOsm, loadOsm, localJson, osmPoints, osmTitle, TAG_PL, osmUrl, osmEditUrl } from './osm.js';
 import { notify, N as NT, notifCfg, setNotifCfg, initNotify, askNotify, push as pushNote, keepScreen, refreshKeep } from './notify.js';
 import { car, C, setCarRpt, loadRepeaters, pingCar, startCarLink, snrClass, fmtDb, carRptPos } from './carlink.js';
-import { MK, kindCol, headingOf, teamSvg, pointSvg, TEAM_S, spread } from './symbols.js';
+import { MK, kindCol, teamCol, headingOf, teamSvg, pointSvg, TEAM_S, spread } from './symbols.js';
 import * as TER from './teren.js';
 import * as WED from './wedrowka.js';
 import { rasterPod, cleanTrack, wFromRd, RD_K, speedFactor, droneSensor } from './podraster.js';
@@ -921,7 +921,8 @@ function drawSectors(mine) {
     const shape = sel && edit && edit.points ? edit.points : s.points;   // wybrany sektor: kształt w trakcie edycji
     const ss = me.isCmd ? secStyle(s) : null;
     if (ss) L.polygon(shape.map((p) => [p.lat, p.lon]), { color: MK.halo, weight: ss.w + 3, opacity: 0.85, fill: false, interactive: false }).addTo(layers);   // ciemna obwódka pod linią
-    const pg = ss ? L.polygon(shape.map((p) => [p.lat, p.lon]), { color: sel ? cssv('--text') : ss.c, weight: sel ? 3.5 : ss.w, opacity: sel ? 1 : ss.o, dashArray: ss.d, fillColor: ss.c, fillOpacity: ss.f }).addTo(layers)
+    const tcol = ss && s.team && A.teams.has(s.team) && s.status !== 2 && s.status !== 5 ? teamCol(s.team) : null;   // 21.12.2026: obrys w kolorze zespołu (przeszukany i zakaz wejścia — kolor statusu)
+    const pg = ss ? L.polygon(shape.map((p) => [p.lat, p.lon]), { color: sel ? cssv('--text') : tcol || ss.c, weight: sel ? 3.5 : tcol ? Math.max(ss.w, 3) : ss.w, opacity: sel ? 1 : tcol ? 0.95 : ss.o, dashArray: ss.d, fillColor: ss.c, fillOpacity: ss.f }).addTo(layers)
       : L.polygon(shape.map((p) => [p.lat, p.lon]), { color: sel ? cssv('--text') : col, weight: sel ? 3 : 2, dashArray: dashed ? '7 6' : null, fillColor: col, fillOpacity: s.status === 5 ? 0.35 : 0.13 }).addTo(layers);
     if (ss && s.status === 1 && !sel) hatchFill(pg);
     /* przyciski „Połącz S-xx + S-yy” na mapie usunięte 5.12.2026 (zasłaniały mapę) — łączenie zostaje w panelu sektora */
@@ -958,7 +959,8 @@ function drawSectors(mine) {
 const kindOf = (id) => { const no = me.isCmd ? teamOf(id) : null, t = no ? A.teams.get(no) : null; return t ? t.kind || 0 : 0; };
 function teamIcon(m, o) {
   const k = kindOf(m.id);
-  return L.divIcon({ className: 'mkteam', iconSize: [TEAM_S, TEAM_S], iconAnchor: [TEAM_S / 2, TEAM_S / 2], html: teamSvg({ kind: k, text: o.count ? '×' + o.count : m.id, heading: headingOf(m), ring: o.ring, grey: o.grey, pill: o.pill, bad: o.bad, k: o.k }) });
+  const no = me.isCmd && m.id ? teamOf(m.id) : null;
+  return L.divIcon({ className: 'mkteam', iconSize: [TEAM_S, TEAM_S], iconAnchor: [TEAM_S / 2, TEAM_S / 2], html: teamSvg({ kind: k, text: o.text ?? (o.count ? '×' + o.count : m.id), heading: headingOf(m), ring: o.ring, grey: o.grey, col: no && !o.bad ? teamCol(no) : null, pill: o.pill, bad: o.bad, k: o.k }) });
 }
 function drawMembers() {
   const ok = cssv('--ok'), warn = cssv('--warn'), sosC = cssv('--sos'), bg = cssv('--bg');
@@ -977,7 +979,7 @@ function drawMembers() {
     const now = Date.now(), age = Math.min(...ms.map((m) => (m.heard ? now - m.heard : Infinity))), lo = Math.min(...ms.map((m) => Math.min(m.bat || 101, m.pbat ?? 101)));
     const lead = ms.find((m) => m.id === t.nav) || ms[0], at = map.layerPointToLatLng(L.point(cx, cy));
     const pillT = visOn('podpisy') ? `${esc(t.name || teamName(t.no))} · ${ms.length} os.${lo <= 100 ? ' · ' + lo + '%' : ''}` : '';
-    mks.push({ m: lead, ll: [at.lat, at.lng], z: 320, col: kindCol(t.kind || 0), icon: teamIcon(lead, { ring: age > watchMin() * 60e3 || lo < rules().lowBat ? 'lost' : age > rules().lateMin * 60e3 ? 'late' : 'ok', pill: pillT, bad: false, count: ms.length, k: map.getZoom() >= 16 ? 1 : map.getZoom() >= 14 ? 0.78 : 0.6 }) });
+    mks.push({ m: lead, tno: t.no, ll: [at.lat, at.lng], z: 320, col: teamCol(t.no), icon: teamIcon(lead, { ring: age > watchMin() * 60e3 || lo < rules().lowBat ? 'lost' : age > rules().lateMin * 60e3 ? 'late' : 'ok', pill: pillT, bad: false, count: ms.length, k: map.getZoom() >= 16 ? 1 : map.getZoom() >= 14 ? 0.78 : 0.6 }) });
   }
   /* 21.12.2026: na mapie dowódcy zespół = jeden znacznik nawigatora (gdy nie ma pozycji nawigatora — pierwszego ratownika zespołu z pozycją),
      podpisany nazwą zespołu, nie nazwiskiem. Pozostali ratownicy zespołu nie są rysowani, chyba że mają SOS albo brak kontaktu. */
@@ -1004,9 +1006,11 @@ function drawMembers() {
     if (me.isCmd) {   // dowódca: kształt według rodzaju zespołu, pierścień łączności, stożek kursu, etykieta z baterią
       const age = m.heard ? Date.now() - m.heard : Infinity, lowBat = Math.min(m.bat || 101, m.pbat ?? 101) < rules().lowBat;
       const ringM = m.sos || lost || age > watchMin() * 60e3 || lowBat ? 'lost' : age > rules().lateMin * 60e3 ? 'late' : 'ok';
-      const kto = tm && !m.sos && !lost ? `${esc(tm.name || teamName(tno))}${(tm.ids || []).length > 1 ? ' · ' + tm.ids.length + ' os.' : ''}` : esc(label(m.id));
-      const pillT = visOn('podpisy') || m.sos || lost ? `${kto}${m.bat ? ' · ' + m.bat + '%' : ''}${m.sos ? ' · SOS' : lost ? ' · brak kontaktu' : unapp ? ' · niezatwierdzony' : ''}` : '';
-      mks.push({ m, ll: [m.lat, m.lon], z: m.sos ? 900 : 300, col: m.sos || lost ? MK.rd : kindCol(kindOf(m.id)), icon: teamIcon(m, { ring: ringM, grey: unapp && !m.sos, pill: pillT, bad: m.sos || lost, k: map.getZoom() >= 16 ? 1 : map.getZoom() >= 14 ? 0.78 : 0.6 }) });
+      const tSecs = tm ? teamSectors(tno).map((x) => secName(x.no)).join(', ') : '', nOs = tm ? (tm.ids || []).length + (tm.extra || 0) : 0;
+      const tLo = tm ? Math.min(...(tm.ids || []).map((i) => A.members.get(i)).filter(Boolean).map(batMin)) : 101;
+      const kto = tm && !m.sos && !lost ? `${esc(tm.name || teamName(tno))}${tSecs ? ' · ' + esc(tSecs) : ''}${nOs > 1 ? ' · ' + nOs + ' os.' : ''}` : esc(label(m.id));
+      const pillT = visOn('podpisy') || m.sos || lost ? `${kto}${tm && !m.sos && !lost ? (tLo <= 100 ? ' · ' + tLo + '%' : '') : m.bat ? ' · ' + m.bat + '%' : ''}${m.sos ? ' · SOS' : lost ? ' · brak kontaktu' : unapp ? ' · niezatwierdzony' : ''}` : '';
+      mks.push({ m, tno: tm && !m.sos && !lost ? tno : 0, ll: [m.lat, m.lon], z: m.sos ? 900 : 300, col: m.sos || lost ? MK.rd : tm ? teamCol(tno) : kindCol(kindOf(m.id)), icon: teamIcon(m, { ring: ringM, grey: unapp && !m.sos, pill: pillT, bad: m.sos || lost, text: tm && !m.sos && !lost && [0, 7].includes(tm.kind || 0) ? nOs : undefined, k: map.getZoom() >= 16 ? 1 : map.getZoom() >= 14 ? 0.78 : 0.6 }) });
       continue;
     }
     const mk = L.circleMarker([m.lat, m.lon], { radius: 7, color: bg, weight: 2, fillColor: col, fillOpacity: 1 }).addTo(layers);
@@ -1017,7 +1021,7 @@ function drawMembers() {
     mks.forEach((x, i) => {
       if (sp[i].moved) { L.polyline([x.ll, sp[i].ll], { color: x.col, weight: 1.5, opacity: 0.75, interactive: false }).addTo(layers); L.circleMarker(x.ll, { radius: 3.5, color: MK.halo, weight: 1.5, fillColor: x.col, fillOpacity: 1, interactive: false }).addTo(layers); }
       const mk = L.marker(sp[i].ll, { icon: x.icon, interactive: !!x.m, zIndexOffset: x.z }).addTo(layers);
-      const el = x.m && ((mk.getElement && mk.getElement()) || mk.__glEl); if (el) { el.dataset.mid = x.m.id; const q = L.latLng(sp[i].ll); el.dataset.mll = q.lat + ',' + q.lng; }   // klik obsługuje memDown (znaczniki są przebudowywane co chwilę)
+      const el = x.m && ((mk.getElement && mk.getElement()) || mk.__glEl); if (el) { el.dataset.mid = x.m.id; if (x.tno) el.dataset.tno = x.tno; else delete el.dataset.tno; const q = L.latLng(sp[i].ll); el.dataset.mll = q.lat + ',' + q.lng; }   // klik obsługuje memDown (znaczniki są przebudowywane co chwilę)
     });
   }
 }
@@ -2495,7 +2499,7 @@ function mapSide() {
   const ib = (k, ic, t) => `<button data-ms="${k}" class="${sidePop === k ? 'on' : ''}" aria-label="${t}" title="${t}">${svg(ic)}</button>`;
   const pop = sidePop === 'vis' ? `<div class="mspop"><div class="sec">Co widać na mapie</div>${VIS.map(([k, n]) => `<label class="vischk" style="font-size:13px"><input type="checkbox" data-visq="${k}" ${visOn(k) ? 'checked' : ''}> ${n}</label>`).join('')}</div>`
     : sidePop === 'leg' ? `<div class="mspop legpop"><div class="sec">Legenda</div>${[
-      [`<rect x="-9" y="-9" width="18" height="18" fill="${MK.cy}" transform="rotate(45)"/>`, 'Zespół pieszy / szybka trójka (numer ratownika)'], [`<rect x="-15" y="-10" width="30" height="20" rx="3" fill="${MK.cy}"/><path d="M-7 -5v10M0 -5v10M7 -5v10" stroke="#000" stroke-width="2.5"/>`, 'Tyraliera'], [`<circle r="12" fill="${MK.am}"/>`, 'Zespół z psem (T tropiący, R rewirowy)'], [`<path d="M-9 -9L9 9M9 -9L-9 9" stroke="${MK.am}" stroke-width="3"/><circle cx="-10" cy="-10" r="5" fill="none" stroke="${MK.am}" stroke-width="2"/><circle cx="10" cy="-10" r="5" fill="none" stroke="${MK.am}" stroke-width="2"/><circle cx="-10" cy="10" r="5" fill="none" stroke="${MK.am}" stroke-width="2"/><circle cx="10" cy="10" r="5" fill="none" stroke="${MK.am}" stroke-width="2"/>`, 'Dron'], [`<rect x="-15" y="-9" width="30" height="18" rx="6" fill="${MK.bl}"/>`, 'Pojazd terenowy'],
+      [`<rect x="-9" y="-9" width="18" height="18" fill="${MK.cy}" transform="rotate(45)"/>`, 'Zespół — kolor zespołu, liczba osób w środku (kształt: rodzaj zespołu)'], [`<rect x="-15" y="-10" width="30" height="20" rx="3" fill="${MK.cy}"/><path d="M-7 -5v10M0 -5v10M7 -5v10" stroke="#000" stroke-width="2.5"/>`, 'Tyraliera'], [`<circle r="12" fill="${MK.am}"/>`, 'Zespół z psem (T tropiący, R rewirowy)'], [`<path d="M-9 -9L9 9M9 -9L-9 9" stroke="${MK.am}" stroke-width="3"/><circle cx="-10" cy="-10" r="5" fill="none" stroke="${MK.am}" stroke-width="2"/><circle cx="10" cy="-10" r="5" fill="none" stroke="${MK.am}" stroke-width="2"/><circle cx="-10" cy="10" r="5" fill="none" stroke="${MK.am}" stroke-width="2"/><circle cx="10" cy="10" r="5" fill="none" stroke="${MK.am}" stroke-width="2"/>`, 'Dron'], [`<rect x="-15" y="-9" width="30" height="18" rx="6" fill="${MK.bl}"/>`, 'Pojazd terenowy'],
       [`<circle r="13" fill="none" stroke="${MK.cy}" stroke-width="2.5"/>`, 'Pakiet świeży'], [`<circle r="13" fill="none" stroke="${MK.am}" stroke-width="2.5" stroke-dasharray="5 4"/>`, `Cisza ${rules().lateMin}–${watchMin()} min`], [`<circle class="mkpulse" r="13" fill="none" stroke="${MK.rd}" stroke-width="2.5"/>`, `Brak łączności ponad ${watchMin()} min, SOS albo bateria poniżej ${rules().lowBat}%`],
       [`<circle r="11" fill="none" stroke="${MK.mg}" stroke-width="2.5"/><path d="M-16 0h32M0 -16v32" stroke="${MK.mg}" stroke-width="1.5"/>`, 'Ostatnie znane miejsce i kręgi'], [`<path d="M0 15C-8 4-11 0-11-5a11 11 0 0 1 22 0c0 5-3 9-11 20z" fill="${MK.am}"/>`, 'Trop (biała kropka = zdjęcie)'], [`<polygon points="0,-15 4,-6 14,-6 6,1 9,12 0,6 -9,12 -6,1 -14,-6 -4,-6" fill="${MK.mg}"/>`, 'Odnalezienie'],
       [`<rect x="-15" y="-8" width="30" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="6 6"/>`, 'Sektor do przeszukania'], [`<rect x="-15" y="-8" width="30" height="16" fill="rgba(255,171,0,.15)" stroke="${MK.am}" stroke-width="2.5"/>`, 'Sektor w trakcie'], [`<rect x="-15" y="-8" width="30" height="16" fill="rgba(0,230,118,.18)" stroke="${MK.gr}" stroke-width="2"/>`, 'Sektor przeszukany'], [`<rect x="-15" y="-8" width="30" height="16" fill="rgba(255,23,68,.18)" stroke="${MK.rd}" stroke-width="2.5" stroke-dasharray="10 4"/>`, 'Sektor do ponownego'],
@@ -2616,7 +2620,7 @@ function alarmBar() {
   const act = activeAlarms();
   const tired = me.isCmd ? tiredTeams().filter(({ t, w }) => !wtAcked.has(t.no + ':' + w.level)) : [];
   if (!act.length && !tired.length) return '';
-  return `<div class="alarms">${tired.map(({ t, w }) => `<div class="alarm" style="${w.level === 'warn' ? 'border-color:var(--warn)' : ''}"><span class="d" style="${w.level === 'warn' ? 'background:var(--warn)' : ''}"></span><b style="${w.level === 'warn' ? 'color:var(--warn)' : ''}">${esc(t.name || teamName(t.no))}: ${w.level === 'total' ? `łącznie ${wtHm(w.total)} w terenie — czas na zmianę` : `${wtHm(w.cont)} w terenie bez przerwy`}</b><span style="flex:1"></span><button class="btn small" data-go="zespoly">Zespoły</button><button class="btn small acc" data-wtack="${t.no}:${w.level}">Odnotuj</button></div>`).join('')}${act.map((a) => `<div class="alarm"><span class="d"></span><b>${esc(alarmText(a))}</b><span style="flex:1"></span>${a.kind === 'gsos' || a.kind === 'loc' ? `<button class="btn small" data-go="mapa">Mapa</button>` : a.kind === 'kontakt' ? `<button class="btn small" data-call="${a.id}">Wywołaj</button>` : `<button class="btn small" data-go="zadania" data-tsel="${a.id}">Karta</button>`}<button class="btn small acc" data-alack="${a.kind}:${a.id}">Przyjmij</button></div>`).join('')}</div>`;
+  return `<div class="alarms">${tired.map(({ t, w }) => `<div class="alarm" style="${w.level === 'warn' ? 'border-color:var(--warn)' : ''}"><span class="d" style="${w.level === 'warn' ? 'background:var(--warn)' : ''}"></span><b style="${w.level === 'warn' ? 'color:var(--warn)' : ''}">${esc(t.name || teamName(t.no))}: ${w.level === 'total' ? `łącznie ${wtHm(w.total)} w terenie — czas na zmianę` : `${wtHm(w.cont)} w terenie bez przerwy`}</b><span style="flex:1"></span><button class="btn small" data-go="zespoly">Zespoły</button><button class="btn small acc" data-wtack="${t.no}:${w.level}">Odnotuj</button></div>`).join('')}${act.map((a) => `<div class="alarm"><span class="d"></span><b>${esc(alarmText(a))}</b><span style="flex:1"></span>${a.kind === 'gsos' || a.kind === 'loc' ? `<button class="btn small" data-go="mapa">Mapa</button>` : a.kind === 'kontakt' ? `<button class="btn small" data-call="${a.id}">Wywołaj</button>` : ['powrot', 'praca'].includes(a.kind) ? `<button class="btn small" data-go="zadania" data-tsel="${a.id}">Karta</button>` : `<button class="btn small" data-alshow="${a.id}">Pokaż</button>`}<button class="btn small acc" data-alack="${a.kind}:${a.id}">Przyjmij</button></div>`).join('')}</div>`;
 }
 
 /* ---------- dowódca: Wywiad ---------- */
@@ -2936,19 +2940,35 @@ function drawLkp(light, rings = true) {   // LKP zawsze na mapie (od 5.12.2026);
 const bat2 = (m) => (m.batRadio ? `radio ${batTxt(m.bat)}${m.pbat != null ? ` · tel. ${m.pbat}%` : ''}` : m.pbat != null ? `tel. ${m.pbat}%` : batTxt(m.bat));
 const batMin = (m) => Math.min(m.bat || 101, m.pbat ?? 101);
 /* lista Zespoły: nagłówek zespołu (sektory, najsłabsza bateria, ostatni pakiet), pod nim ratownicy */
+/* 21.12.2026 (makieta „Zespoły na mapie”): na mapie dowódcy lista zespołów zamiast listy ludzi — od najpilniejszych (SOS, brak kontaktu,
+   cisza), w kolorze zespołu; łączność radiem i internetem, postęp sektora, najsłabsza bateria. Klik: mapa na zespół i jego karta. */
+const agoOr = (t) => (t ? shortAgo(Date.now() - t) : '—');
+function teamLink(ms) {
+  const r = Math.max(0, ...ms.map((m) => m.rxRadio || 0)), n = Math.max(0, ...ms.map((m) => m.rxNet || 0));
+  const cls = (t, lim) => (!t ? 'off' : Date.now() - t < lim * 60e3 ? 'ok' : Date.now() - t < watchMin() * 60e3 ? 'warn' : 'bad');
+  return { r, n, rc: cls(r, rules().lateMin), nc: cls(n, rules().lateMin) };
+}
+function teamMini(t, n, bad) {
+  const c = bad ? MK.rd : teamCol(t.no);
+  return `<svg width="30" height="30" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="14" fill="${c}" stroke="#fff" stroke-width="2"/><text x="17" y="22" text-anchor="middle" fill="#fff" font-size="13" font-weight="800">${n}</text></svg>`;
+}
+function teamCardHtml(ti) {
+  const t = ti.t, nav = ti.ms.find((m) => m.id === t.nav) || ti.ms[0], lk = teamLink(ti.ms), lo = ti.ms.length ? Math.min(...ti.ms.map(batMin)) : 101;
+  const sec = ti.secs[0], pct = sec ? Math.round(sec.pct || 0) : null, bad = ti.level === 2, warn = ti.level === 1;
+  const chip = bad ? `<span class="tmchip bad">${esc(ti.why.split(' · ')[0])}</span>` : warn ? `<span class="tmchip warn">${esc(ti.why)}</span>` : `<span class="tmchip ${ti.inField ? 'ok' : ''}">${esc((REPORT_LABEL[ti.st.status] || 'w gotowości').toLowerCase())}</span>`;
+  const sub = [TEAM_TYPE[t.kind || 0], nav ? 'nawigator ' + label(nav.id) : t.unit, ti.secs.map((x) => secName(x.no)).join(', ')].filter(Boolean).map(esc).join(' · ');
+  return `<div class="tmcard ${bad ? 'bad' : warn ? 'warn' : ''}" data-tmcard="${t.no}" role="button" tabindex="0" style="--tc:${teamCol(t.no)}">
+    <div class="row" style="gap:10px;align-items:center">${teamMini(t, ti.persons, bad)}<div class="col grow" style="gap:0;min-width:0"><b class="tmname">${esc(t.name || teamName(t.no))}${bad && ti.sos ? ` <span class="bad t12">${esc(ti.why)}</span>` : ''}</b><span class="t12 muted tmsub">${sub || 'bez sektora'}</span></div>${chip}</div>
+    ${pct != null ? `<div class="tmbar"><i style="width:${Math.min(100, pct)}%"></i></div>` : ''}
+    <div class="tmmeta"><span><i class="lkd ${lk.rc}"></i>radio ${agoOr(lk.r)}</span><span><i class="lkd ${lk.nc}"></i>internet ${agoOr(lk.n)}</span>${pct != null ? `<span>sektor ${pct}%</span>` : ''}<span class="${lo < rules().lowBat ? 'bad' : ''}">bat. ${lo <= 100 ? lo + '%' : '—'}</span></div>${ti.ms.filter((m) => m.sos || A.alarms.some((x) => x.kind === 'kontakt' && x.id === m.id)).map(obsadaItem).join('')}</div>`;   // SOS / brak kontaktu: ratownik z przyciskiem „Przyjmij” / „Wywołaj” w karcie zespołu
+}
+const obsTitle = (list) => { const n = teamList().filter((t) => (t.ids || []).length || t.extra).length; return n ? `Zespoły · ${n} · ${list.length} os.` : `Obsada · ${list.length}`; };
 function obsadaHtml(list) {
-  if (!list.length) return '<div class="t13 muted">Nikt jeszcze nie nadaje</div>';
-  const used = new Set(), out = [];
-  for (const t of [...A.teams.values()].sort((a, b) => a.no - b.no)) {
-    const ms = list.filter((m) => (t.ids || []).includes(m.id)); if (!ms.length) continue;
-    ms.forEach((m) => used.add(m.id));
-    const heard = ms.filter((m) => m.heard), last = heard.length ? Math.max(...heard.map((m) => m.heard)) : 0, age = last ? Date.now() - last : null;
-    const lo = Math.min(...ms.map(batMin)), sos = ms.some((m) => m.sos), secs = [...A.sectors.values()].filter((x) => x.team === t.no).map((x) => secName(x.no)).join(', ');
-    out.push(`<div class="tmhead ${sos ? 'sos' : age != null && age > 5 * 60e3 ? 'warn' : ''}"><div class="row between"><b>${esc(t.name)}</b><b class="${lo < rules().lowBat ? 'bad' : ''}">${lo <= 100 ? lo + '%' : '—'}</b></div><div class="row between"><span>${secs ? 'sektor ' + esc(secs) : 'bez sektora'} · ${ms.length} os.</span><span>pakiet: ${age == null ? 'brak' : shortAgo(age) + ' temu'}</span></div></div>` + ms.map(obsadaItem).join(''));
-  }
+  const tis = zesSorted().filter((ti) => ti.ids.length || ti.persons);
+  const used = new Set(tis.flatMap((ti) => ti.ids));
   const rest = list.filter((m) => !used.has(m.id));
-  if (rest.length) out.push((out.length ? '<div class="tmhead"><b>Bez zespołu</b></div>' : '') + rest.map(obsadaItem).join(''));
-  return out.join('');
+  if (!tis.length && !rest.length) return '<div class="t13 muted">Nikt jeszcze nie nadaje</div>';
+  return tis.map(teamCardHtml).join('') + (rest.length ? (tis.length ? '<div class="tmhead"><b>Bez zespołu</b></div>' : '') + rest.map(obsadaItem).join('') : '');
 }
 function obsadaItem(m) {
   const sec = m.sector ? ` · sektor ${secName(m.sector)}` : '';
@@ -3095,7 +3115,7 @@ const apelTxt = (list) => (A.apel ? `Ostatni apel ${hhmm(A.apel.at)} · ${A.apel
 function scrMapaD() {
   const list = membersList().filter((m) => m.id !== 0);
   return `${dHeader()}<div class="${onemapCls()}">${rail()}
-    <div class="dcol l">${A.action ? `<div class="sec" id="attN">Wymaga uwagi · ${attnItems().length}</div><div class="list" id="attn">${attnHtml()}</div>` : ''}<div class="row between"><div class="sec" id="obsN">Obsada · ${list.length}</div>${visChk('ludzie')}</div><div class="list" id="obsada">${obsadaHtml(list)}</div>
+    <div class="dcol l">${A.action ? `<div class="sec" id="attN">Wymaga uwagi · ${attnItems().length}</div><div class="list" id="attn">${attnHtml()}</div>` : ''}<div class="row between"><div class="sec" id="obsN">${obsTitle(list)}</div>${visChk('ludzie')}</div><div class="list" id="obsada">${obsadaHtml(list)}</div>
       <div id="droneList">${droneListHtml()}</div>
       <div style="flex:1"></div><div class="t12 muted" id="apelInfo" style="border:1px dashed var(--bord);border-radius:12px;padding:10px 12px">${apelTxt(list)}</div>
       <div class="row"><input id="bcText" maxlength="24" placeholder="Wiadomość do wszystkich" aria-label="Wiadomość do wszystkich (do 12 znaków)"><button class="btn acc small" id="bcBtn" style="min-height:48px">Wyślij</button></div>
@@ -3821,8 +3841,42 @@ function areaHa(pts) {
 let memDownAt = 0;
 document.addEventListener('pointerdown', (e) => {
   const t = me.isCmd && e.button === 0 && e.target.closest && e.target.closest('#map [data-mid]'); if (!t) return;
-  e.stopPropagation(); e.preventDefault(); memDownAt = Date.now(); memPopup(+t.dataset.mid, t.dataset.mll.split(',').map(Number));
+  e.stopPropagation(); e.preventDefault(); memDownAt = Date.now(); const ll = t.dataset.mll.split(',').map(Number);
+  if (t.dataset.tno && A.teams.has(+t.dataset.tno)) teamPopup(+t.dataset.tno, ll); else memPopup(+t.dataset.mid, ll);
 }, true);
+/* 21.12.2026: alarm o ratowniku (bateria, poza sektorem, bezruch, teren) — „Pokaż” otwiera mapę na nim i jego okienko; „Karta” (zadanie) tylko przy alarmach sektora */
+document.addEventListener('click', (e) => {
+  const bt = e.target.closest && e.target.closest('[data-alshow]'); if (!bt || !me.isCmd) return;
+  const m = A.members.get(+bt.dataset.alshow); if (!m) return;
+  const open = () => { if (!map || m.lat == null) return toast('Brak pozycji tego ratownika', 2500); map.setView([m.lat, m.lon], Math.max(map.getZoom(), 16)); memDownAt = Date.now(); memPopup(m.id, [m.lat, m.lon]); };
+  if (!MAPTABS.includes(dtab)) { go('mapa'); setTimeout(open, 600); } else open();
+});
+/* wiersz listy zespołów (panel mapy, kafelek pulpitu): mapa przesuwa się na zespół i otwiera jego kartę; lista bywa przebudowywana — jeden nasłuch */
+const tmCardGo = (no) => { if (!me.isCmd) return; if (!MAPTABS.includes(dtab)) { go('mapa'); setTimeout(() => teamPopup(no), 600); } else teamPopup(no); };
+document.addEventListener('click', (e) => { const c = e.target.closest && e.target.closest('[data-tmcard]'); if (c && !e.target.closest('button,a,input')) tmCardGo(+c.dataset.tmcard); });
+document.addEventListener('keydown', (e) => { if (e.key !== 'Enter' && e.key !== ' ') return; const c = e.target.closest && e.target.closest('[data-tmcard]'); if (c && c === e.target) { e.preventDefault(); tmCardGo(+c.dataset.tmcard); } });
+/* karta zespołu po kliknięciu znacznika zespołu albo wiersza listy (21.12.2026, makieta „Zespoły na mapie”) */
+function teamPopup(no, ll) {
+  const t = A.teams.get(no); if (!t || !map) return;
+  const ti = teamInfo(t), nav = ti.ms.find((m) => m.id === t.nav) || ti.ms[0], lk = teamLink(ti.ms), sec = ti.secs[0];
+  if (!ll) { const p = (nav && nav.lat != null ? nav : ti.ms.find((m) => m.lat != null)); if (!p) return; ll = [p.lat, p.lon]; map.setView(ll, Math.max(map.getZoom(), 16)); }
+  const row = (k, v, cls = '') => `<span>${k}</span><b class="${cls}">${v}</b>`;
+  const sklad = ti.ms.map((m) => `${esc(label(m.id))}${m.id === t.nav ? ' ★' : ''} <span class="${batMin(m) < rules().lowBat ? 'bad' : 'muted'}">${batMin(m) <= 100 ? batMin(m) + '%' : '—'}</span>`).join(' · ') + (t.extra ? ` · +${t.extra} bez radia` : '');
+  const html = `<div class="secpop-in"><div class="row" style="gap:10px;align-items:center">${teamMini(t, ti.persons, ti.level === 2)}<div class="col grow" style="gap:0"><b style="font-size:18px">${esc(t.name || teamName(no))}</b><span class="t12 muted">${esc([TEAM_TYPE[t.kind || 0], t.unit].filter(Boolean).join(' · '))}</span></div>${ti.level ? `<span class="tmchip ${ti.level === 2 ? 'bad' : 'warn'}">${esc(ti.why)}</span>` : ''}</div>
+    <div class="spgrid">${row('Sektor', sec ? `${esc(ti.secs.map((x) => secName(x.no)).join(', '))} · ${Math.round(sec.pct || 0)}% · ${areaHa(sec.points).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} ha` : 'nie przydzielony')}
+      ${row('Skład', sklad || '—')}
+      ${row('Łączność', `radio ${agoOr(lk.r)} · internet ${agoOr(lk.n)}`, lk.rc === 'ok' || lk.nc === 'ok' ? 'ok' : lk.rc === 'bad' && lk.nc !== 'ok' ? 'bad' : '')}
+      ${ti.task ? row('Zadanie', `${esc((TASK_KIND[ti.task.kind] || 'Zadanie') + ' · ' + secName(ti.task.no))}${ti.task.due ? ' · do ' + hhmm(ti.task.due) : ''}`, ti.late ? 'bad' : '') : ''}</div>
+    <div class="grid2" style="gap:6px;grid-template-columns:1fr 1fr 1fr"><button class="btn small" data-tpcall>Wywołaj</button><button class="btn small" data-tpmsg>Wiadomość</button><button class="btn small" data-tpsec ${sec ? '' : 'disabled'}>Sektor</button><button class="btn small acc" data-tpgo style="grid-column:span 3">Zespoły — pełny obraz</button></div></div>`;
+  const pop = L.popup({ className: 'secpop', maxWidth: 380, minWidth: 300, autoPanPadding: [20, 70], offset: [0, -14], closeOnClick: false }).setLatLng(ll).setContent(html); map.openPopup(pop);
+  const el = pop.getElement(); if (!el) return;
+  L.DomEvent.disableClickPropagation(el);
+  const nm = t.name || teamName(no);
+  el.querySelector('[data-tpcall]').onclick = () => act(async () => { await broadcast(cutText(`${nm} odezwij`)); toast(`Wywołano ${nm}`, 2000); map.closePopup(); });
+  el.querySelector('[data-tpmsg]').onclick = () => { map.closePopup(); const i = $('bcText'); if (i) { i.value = cutText(nm + ' '); i.focus(); } };
+  el.querySelector('[data-tpsec]').onclick = () => { if (!sec) return; map.closePopup(); selSector = sec.no; edit = null; go('sektory'); };
+  el.querySelector('[data-tpgo]').onclick = () => { map.closePopup(); zesSel = no; go('zespoly'); };
+}
 /* okienko ratownika po kliknięciu na mapie dowódcy: zespół, sektor, bateria, zasięg, ostatni kontakt radiem i internetem */
 const agoTxt = (t) => (t ? shortAgo(Date.now() - t) + ' temu' : 'nigdy');
 function memPopup(id, ll) {
@@ -7026,7 +7080,7 @@ function render(force) {
     if (me.isCmd) {
       const list = membersList().filter((m) => m.id !== 0);
       const o = $('obsada'); if (o) o.innerHTML = obsadaHtml(list);
-      if ($('obsN')) $('obsN').textContent = 'Obsada · ' + list.length;
+      if ($('obsN')) $('obsN').textContent = obsTitle(list);
       if ($('attn')) { $('attn').innerHTML = attnHtml(); $('attN').textContent = 'Wymaga uwagi · ' + attnItems().length; }
       if ($('apelInfo')) $('apelInfo').textContent = apelTxt(list);
       if ($('secChips')) $('secChips').innerHTML = secChips();

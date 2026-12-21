@@ -3,6 +3,10 @@
 export const MK = { cy: '#00E5FF', am: '#FFAB00', bl: '#40C4FF', mg: '#E040FB', rd: '#FF1744', gr: '#00E676', halo: '#05070A' };
 /* kolor według rodzaju zespołu: psy i dron — bursztyn, quad/4x4 — niebieski, piesi — cyjan */
 export const kindCol = (k) => ([1, 2, 9, 10].includes(k) ? MK.am : k === 3 ? MK.bl : MK.cy);
+/* 21.12.2026 (makieta „Zespoły na mapie”): każdy zespół ma swój stały kolor — znacznik i obrys jego sektora. Bez czerwieni i bursztynu
+   (zarezerwowane dla SOS i ciszy) i bez cyjanu (ratownik bez zespołu). */
+export const TEAM_PAL = ['#1E88E5', '#8E24AA', '#00897B', '#D81B60', '#3949AB', '#7CB342', '#6D4C41', '#5E35B1', '#9E9D24', '#00838F'];
+export const teamCol = (no) => TEAM_PAL[((+no || 1) - 1) % TEAM_PAL.length];
 
 /* kurs z ostatnich pozycji (co najmniej 10 m ruchu, ślad młodszy niż 3 min); stoi → brak stożka */
 export function headingOf(m) {
@@ -20,10 +24,10 @@ export const TEAM_S = 76;   // bok pola znacznika; sam symbol z pierścieniem ma
    pierścień łączności (ok / late / lost), stożek kursu, etykieta pod spodem.
    o: { kind, text, heading, ring, grey, pill (gotowy HTML), bad, k (skala) } → HTML do L.divIcon */
 export function teamSvg(o) {
-  const k = o.kind || 0, c = o.grey ? '#9aa3ad' : kindCol(k), hd = o.heading, S = TEAM_S, C = S / 2;
+  const k = o.kind || 0, c = o.grey ? '#9aa3ad' : o.col || kindCol(k), hd = o.heading, S = TEAM_S, C = S / 2, tc = o.col && !o.grey ? '#fff' : '#000';
   const cone = hd == null ? '' : (() => { const a1 = (hd - 22.5 - 90) * Math.PI / 180, a2 = (hd + 22.5 - 90) * Math.PI / 180, r = 36; return `<path d="M${C} ${C}L${(C + r * Math.cos(a1)).toFixed(1)} ${(C + r * Math.sin(a1)).toFixed(1)}A${r} ${r} 0 0 1 ${(C + r * Math.cos(a2)).toFixed(1)} ${(C + r * Math.sin(a2)).toFixed(1)}Z" fill="${c}" opacity=".28"/>`; })();
   const ring = o.ring === 'lost' ? `<circle class="mkpulse" cx="${C}" cy="${C}" r="22" fill="none" stroke="${MK.rd}" stroke-width="2.5"/>` : o.ring === 'late' ? `<circle cx="${C}" cy="${C}" r="22" fill="none" stroke="${MK.am}" stroke-width="2.5" stroke-dasharray="5 4"/>` : `<circle cx="${C}" cy="${C}" r="22" fill="none" stroke="${c}" stroke-width="2.5"/>`;
-  const txt = (t, fs = 12) => `<text x="${C}" y="${C + fs / 2.6}" font-size="${fs}" font-weight="800" text-anchor="middle" fill="#000" font-family="Inter,sans-serif">${t}</text>`;
+  const txt = (t, fs = 12) => `<text x="${C}" y="${C + fs / 2.6}" font-size="${fs}" font-weight="800" text-anchor="middle" fill="${tc}" font-family="Inter,sans-serif">${t}</text>`;
   const label = String(o.text ?? '');
   const shape = k === 2 ? `<path d="M${C - 11} ${C - 11}L${C + 11} ${C + 11}M${C + 11} ${C - 11}L${C - 11} ${C + 11}" stroke="${MK.halo}" stroke-width="6" stroke-linecap="round"/><path d="M${C - 11} ${C - 11}L${C + 11} ${C + 11}M${C + 11} ${C - 11}L${C - 11} ${C + 11}" stroke="${c}" stroke-width="3" stroke-linecap="round"/>${[[-12, -12], [12, -12], [-12, 12], [12, 12]].map(([x, y]) => `<circle cx="${C + x}" cy="${C + y}" r="6.5" fill="rgba(5,7,10,.85)" stroke="${c}" stroke-width="2.5"/>`).join('')}<rect x="${C - 6}" y="${C - 5}" width="12" height="10" rx="3" fill="${c}" stroke="${MK.halo}" stroke-width="1.5"/>`
     : k === 3 ? `<rect x="${C - 19}" y="${C - 12}" width="38" height="24" rx="8" fill="${c}" stroke="${MK.halo}" stroke-width="2"/>${txt('4x4', 11)}`

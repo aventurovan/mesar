@@ -1053,3 +1053,19 @@ body.wxon #drCam { bottom: 150px; }
   .wybar { position: static; border-bottom: 1px solid var(--bord); border-radius: 16px; gap: 12px; }
   .wybar .field, .wybar .btn.big { width: 100% !important; }
 }
+
+/* lista zespołów na mapie dowódcy i karta zespołu (21.12.2026, makieta „Zespoły na mapie”) */
+.tmcard { margin-top: 8px; padding: 10px 12px; border-radius: 12px; background: var(--surf); border: 1px solid var(--bord); border-left: 4px solid var(--tc, var(--bord)); display: flex; flex-direction: column; gap: 6px; cursor: pointer; }
+.tmcard:hover, .tmcard:focus-visible { border-color: var(--tc, var(--muted)); outline: none; }
+.tmcard.warn { border-color: var(--warn); border-left-color: var(--warn); }
+.tmcard.bad { border-color: var(--red); border-left-color: var(--red); background: var(--red-bg); }
+.tmcard .tmname { font-size: 15px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tmcard .tmsub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tmchip { flex: none; font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--bord); color: var(--muted); white-space: nowrap; }
+.tmchip.ok { color: var(--ok-t); border-color: var(--ok-b); background: var(--ok-bg); }
+.tmchip.warn { color: var(--warn); border-color: var(--warn); background: var(--warn-bg); }
+.tmchip.bad { color: #fff; border-color: var(--red); background: var(--red); }
+.tmbar { height: 5px; border-radius: 3px; background: var(--bord); overflow: hidden; } .tmbar i { display: block; height: 100%; background: var(--ok); }
+.tmmeta { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted); } .tmmeta .bad { color: var(--red-t); font-weight: 700; }
+.lkd { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; background: var(--muted); vertical-align: 0; }
+.lkd.ok { background: var(--ok); } .lkd.warn { background: var(--warn); } .lkd.bad { background: var(--red); } .lkd.off { background: var(--bord); }
