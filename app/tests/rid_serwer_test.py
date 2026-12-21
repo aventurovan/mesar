@@ -43,7 +43,7 @@ print('SERWER RID OK')
 # panel: prawdziwy agent z podstawionym mesarctl (udawany stan)
 A = mod('agent', SB + '/panel/agent.py'); A.SECRET = 'x'
 STAN = {'host': 'test', 'nazwa': 'Serwer bazy', 'czas': int(time.time()), 'uptime_s': 9, 'cpu': 3, 'load': .1, 'rdzenie': 4, 'temp': 40, 'ram': {'razem': 8e9, 'uzyte': 2e9}, 'dyski': [{'razem': 1e11, 'uzyte': 1e10}], 'uslugi': [],
-        'urzadzenia': [{'nazwa': 'rid', 'opis': 'Odbiornik Remote ID', 'jest': False, 'cel': ''}], 'usb': [], 'gps': {}, 'ups': {}, 'siec': {'adresy': ['10.10.0.10'], 'internet_ms': 20}, 'runner': {}, 'tunel': False, 'tls': None, 'akcja': False,
+        'urzadzenia': [{'nazwa': 'rid', 'opis': 'Odbiornik Remote ID', 'jest': False, 'cel': ''}], 'usb': [], 'gps': {}, 'kafle': None, 'ups': {}, 'siec': {'adresy': ['10.10.0.10'], 'internet_ms': 20}, 'runner': {}, 'tunel': False, 'tls': None, 'akcja': False,
         'wersja': {'sha': 'abc', 'kiedy': ''}, 'prosby': [], 'kopie': [], 'ekrany': [], 'konta': {}, 'radia': {}, 'radia_log': [], 'fw': {'pliki': {}, 'wgrane': {}}}
 A.stan = lambda: json.dumps({**STAN, 'most': R.stan(True)})
 _r = A.radio
@@ -60,8 +60,8 @@ with sync_playwright() as p:
     c = b.new_context(viewport={'width': 1920, 'height': 1080}, extra_http_headers={'X-Mesar-Panel': 'x'}); g = c.new_page()
     g.on('pageerror', lambda e: errs.append(str(e))); g.on('dialog', lambda x: errs.append('okno: ' + x.message))
     g.goto('http://127.0.0.1:19204/admin/#Odbiornik%20Remote%20ID'); g.wait_for_selector('#ridTab table', timeout=15000)
-    t = g.inner_text('#ridRoot'); assert '1581F5FKD23A0012' in t and 'brak pozycji GPS wozu' not in t and 'bez pozycji' in t and 'W powietrzu 3' in t, t[:900]
-    assert g.locator('#nav .on').inner_text().startswith('Odbiornik Remote ID')
+    t = g.inner_text('#ridRoot'); assert '1581F5FKD23A0012' in t and 'brak pozycji GPS bazy' not in t and 'bez pozycji' in t and 'W powietrzu 3' in t, t[:900]
+    assert 'Odbiornik dronów' in g.locator('#schIn .on').inner_text()
     mapa = g.evaluate("() => { window.__m = document.querySelector('#ridMap'); return !!window.__m._leaflet_id; }"); assert mapa
     h[0] = 131; g.wait_for_function("document.querySelector('#ridAlert').innerText.includes('Powyżej 120 m')", timeout=9000)
     g.select_option('[data-rc="1581F5FKD23A0012"]', 'obcy'); g.wait_for_timeout(2500)
@@ -94,11 +94,11 @@ with sync_playwright() as p:
             a.wait_for_timeout(500)
         raise AssertionError('nie doczekałem: ' + js)
     czekaj("async () => { const d = await import('./js/drones.js'); return d.DR.via === 'serwer' && d.activeDrones().length === 1 && d.droneName([...d.DR.list.values()][0]) === 'BSP-1 Mavic'; }", 40)
-    a.wait_for_timeout(1500); assert 'Otwórz panel serwera — Odbiornik Remote ID' in a.inner_text('#app')
+    a.wait_for_timeout(1500); assert 'Otwórz panel serwera — odbiornik dronów' in a.inner_text('#app')
     a.screenshot(path=OUT + "/rid_app.png")
     a.get_by_text('Mapa', exact=True).first.click(); a.wait_for_timeout(4000); a.screenshot(path=OUT + '/rid_app_mapa.png')
     assert 'BSP-1 Mavic · obcy' in a.inner_text('#map'), a.inner_text('#map')[:300]
-    g.evaluate("location.hash = 'Przegląd'"); g.wait_for_timeout(700); assert 'GPS wozu' in g.inner_text('#hDots'), g.inner_text('#hDots')
+    g.evaluate("location.hash = 'Przegląd'"); g.wait_for_timeout(700); assert 'GPS bazy' in g.inner_text('#hDots'), g.inner_text('#hDots')
     run[0] = False; os.close(m)                          # odłączony odbiornik
     czekaj("async () => (await import('./js/drones.js')).DR.state === 'off'", 30)
     assert not errs, errs

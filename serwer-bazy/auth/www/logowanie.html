@@ -27,7 +27,7 @@ button:disabled { opacity: .6; }
 <body>
 <form id="f">
   <div class="logo">Me<span>SAR</span></div>
-  <div class="sub">Serwer bazy w wozie · logowanie działa także bez internetu</div>
+  <div class="sub">Serwer bazy · logowanie działa także bez internetu</div>
   <label>E-mail<input id="email" type="email" autocomplete="username" required autofocus></label>
   <label>Hasło<input id="pass" type="password" autocomplete="current-password" required></label>
   <button id="go">Zaloguj</button>
@@ -46,7 +46,7 @@ $('#f').addEventListener('submit', async (e) => {
     localStorage.setItem('mesar.authToken', JSON.stringify(j.token));
     localStorage.setItem('mesar.account', JSON.stringify(j.user));
     $('#msg').className = 'ok';
-    $('#msg').textContent = j.offline ? 'Zalogowano bez internetu (z kopii kont w wozie).' : 'Zalogowano.';
+    $('#msg').textContent = j.offline ? 'Zalogowano bez internetu (z kopii kont na serwerze bazy).' : 'Zalogowano.';
     const next = new URLSearchParams(location.search).get('next') || '/';
     setTimeout(() => location.replace(next.startsWith('/') && !next.startsWith('//') ? next : '/'), j.offline ? 900 : 200);
   } catch (err) { $('#msg').textContent = err.message; $('#go').disabled = false; }

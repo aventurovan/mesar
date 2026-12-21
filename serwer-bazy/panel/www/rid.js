@@ -33,7 +33,7 @@ function ridSymDane() {
 
 /* ---------- widok ---------- */
 function ridView() {
-  return `<div id="ridRoot"><div class="ridtop"><h1>${RIDV}</h1><span class="grow"></span><button class="btn sm" id="ridSym"></button></div>
+  return `<div id="ridRoot">${tyt('Odbiornik dronów', 'Drony, które nadają Remote ID w pobliżu bazy.')}<div><button class="btn sm" id="ridSym"></button></div>
     <div id="ridAlert"></div><div class="tiles" id="ridTiles"></div>
     <div class="cols ridcols"><div class="card"><div class="cap"><span>Mapa</span><span class="ridleg"><i style="background:#46C37B"></i>nasz <i style="background:#F5A524"></i>obcy <i style="background:#4DA3FF"></i>nieoznaczony <i style="background:#E5484D"></i>powyżej ${LIMIT_H} m <button class="btn sm" id="ridFit">Pokaż wszystkie</button></span></div><div id="ridMap"></div></div>
       <div class="ridside"><div class="card" id="ridDev"></div><div class="card" id="ridKan"></div></div></div>
@@ -64,7 +64,7 @@ function ridDraw() {
   ridSet('#ridTiles', t('Odbiornik', D.jest ? 'działa' : 'brak', D.jest ? `firmware ${esc((D.hb || {}).v || '?')} · kanał ${(D.hb || {}).ch ?? '—'}` : esc(D.blad || 'podłącz ESP32 do USB serwera'))
     + t('W powietrzu', akt.length, akt.length ? 'słyszane w ostatniej minucie' : 'nic nie słychać')
     + t('Obce i nieoznaczone', obce.length, `nasze: ${akt.length - obce.length}`)
-    + t('Najbliżej wozu', naj ? ridM(naj.o.m) : '—', naj ? `${esc(ridNazwa(naj.x))} · ${ridStrona(naj.o.az)}` : woz ? 'brak drona z pozycją' : 'brak pozycji GPS wozu')
+    + t('Najbliżej bazy', naj ? ridM(naj.o.m) : '—', naj ? `${esc(ridNazwa(naj.x))} · ${ridStrona(naj.o.az)}` : woz ? 'brak drona z pozycją' : 'brak pozycji GPS bazy')
     + t('Najwyżej', hh ? Math.round(hh.h) + ' m' : '—', hh ? esc(ridNazwa(hh)) + ' · nad startem' : 'nad miejscem startu')
     + t('Najsilniejszy sygnał', sil ? Math.round(sil.rssi) + ' dBm' : '—', sil ? esc(ridNazwa(sil)) : 'brak sygnału'));
 
@@ -79,7 +79,7 @@ function ridDraw() {
   const l = D.drony.filter((x) => Rid.flt === 'wszystkie' || (Rid.flt === 'aktywne' ? x.wiek < 60 : x.wiek < 60 && x.czyj !== 'nasz')).sort((a, b) => a.pierwszy - b.pierwszy);
   if (!(document.activeElement && document.activeElement.closest && document.activeElement.closest('#ridTab') && /INPUT|SELECT/.test(document.activeElement.tagName))) {
     ridSet('#ridTab', `<div class="cap"><span>Wykryte drony</span><span class="ridflt">${[['aktywne', `W powietrzu ${akt.length}`], ['obce', `Obce ${obce.length}`], ['wszystkie', `Ostatnie 6 h ${D.drony.length}`]].map(([k, n]) => `<button class="btn sm ${Rid.flt === k ? 'acc' : ''}" data-rflt="${k}">${n}</button>`).join('')}</span></div>`
-      + (l.length ? `<div class="ridscr"><table><tr><th>Dron</th><th>Czyj</th><th>Wysokość</th><th>Prędkość</th><th>Od wozu</th><th>Pilot od wozu</th><th>Sygnał</th><th>Ostatnio</th><th></th></tr>${l.map((x) => { const o = od(x), p = woz && x.plat != null ? ridOdl(woz, { lat: x.plat, lon: x.plon }) : null;
+      + (l.length ? `<div class="ridscr"><table><tr><th>Dron</th><th>Czyj</th><th>Wysokość</th><th>Prędkość</th><th>Od bazy</th><th>Pilot od bazy</th><th>Sygnał</th><th>Ostatnio</th><th></th></tr>${l.map((x) => { const o = od(x), p = woz && x.plat != null ? ridOdl(woz, { lat: x.plat, lon: x.plon }) : null;
         return `<tr class="${x.wiek > 60 ? 'old' : ''}"><td><span class="riddot" style="background:${ridKol(x)}"></span><input class="ridinp" data-rn="${esc(x.klucz)}" data-c="${esc(x.czyj)}" value="${esc(x.nazwa)}" placeholder="${esc(x.id || 'bez numeru')}" maxlength="24" aria-label="Nazwa drona"><div class="mu ridid">${esc(x.id || 'numer jeszcze nie przyszedł')} · ${esc(x.mac)}${x.op ? ' · operator ' + esc(x.op) : ''}</div></td>
           <td><select class="ridinp" data-rc="${esc(x.klucz)}" data-n="${esc(x.nazwa)}" aria-label="Czyj dron">${[['', 'nieoznaczony'], ['nasz', 'nasz'], ['obcy', 'obcy']].map(([k, n]) => `<option value="${k}" ${x.czyj === k ? 'selected' : ''}>${n}</option>`).join('')}</select></td>
           <td><b style="${x.h > LIMIT_H ? 'color:var(--bad)' : ''}">${x.h != null ? Math.round(x.h) + ' m' : '—'}</b><div class="mu">${x.alt != null ? Math.round(x.alt) + ' m n.p.m.' : ''}</div></td><td>${ridKm(x.spd)}</td>
@@ -89,11 +89,11 @@ function ridDraw() {
   }
   ridSet('#ridHist', `<div class="cap"><span>Przeloty z ostatnich 7 dni lotnych</span><span>${(D.dni || []).length ? `<select class="ridinp" id="ridDz" aria-label="Dzień do pobrania">${D.dni.map((x) => `<option>${esc(x)}</option>`).join('')}</select> <button class="btn sm" id="ridCsv">Pobierz CSV</button>` : ''}</span></div>`
     + ((Rid.hist || []).length ? `<div class="ridscr"><table><tr><th>Kiedy</th><th>Dron</th><th>Czyj</th><th>Czas w zasięgu</th><th>Najwyżej</th><th>Najszybciej</th><th>Najlepszy sygnał</th></tr>${Rid.hist.slice(0, 40).map((p) => `<tr><td>${ridDzien(p.start)} ${ridHm(p.start)}–${ridHm(p.koniec)}</td><td><b>${esc(p.nazwa || p.klucz)}</b>${p.nazwa ? `<div class="mu ridid">${esc(p.klucz)}</div>` : ''}</td><td>${esc(p.czyj || 'nieoznaczony')}</td><td>${ridWiek(Math.max(1, p.koniec - p.start))}</td><td style="${p.maxh > LIMIT_H ? 'color:var(--bad);font-weight:700' : ''}">${p.maxh != null ? Math.round(p.maxh) + ' m' : '—'}</td><td>${ridKm(p.maxspd)}</td><td>${p.rssi != null ? Math.round(p.rssi) + ' dBm' : '—'}</td></tr>`).join('')}</table></div>` : '<div class="mu">Jeszcze nic nie zapisano. Serwer sam zapisuje każdy usłyszany dron i trzyma zapis 30 dni.</div>'));
-  ridSet('#ridInfo', `<div class="cap"><span>Co odbiornik widzi, a czego nie</span></div><ul class="pts"><li>Widzi drony, które nadają Remote ID przez Wi-Fi 2,4 GHz albo Bluetooth. Zasięg to zwykle kilkaset metrów, więcej z anteną wysoko na zewnątrz wozu.</li><li>Nie widzi dronów bez Remote ID: samoróbek FPV, starszych modeli i dronów z wyłączonym nadawaniem. Pusta lista nie znaczy, że niebo jest puste.</li><li>Pozycję, wysokość i numer podaje sam dron. Tych danych nikt nie potwierdza.</li><li>Dowódca widzi te drony na mapie i w zakładce BSP w aplikacji, bez podłączania odbiornika do laptopa.</li></ul>`);
+  ridSet('#ridInfo', `<div class="cap"><span>Co odbiornik widzi, a czego nie</span></div><ul class="pts"><li>Widzi drony, które nadają Remote ID przez Wi-Fi 2,4 GHz albo Bluetooth. Zasięg to zwykle kilkaset metrów, więcej z anteną wysoko na dachu.</li><li>Nie widzi dronów bez Remote ID: samoróbek FPV, starszych modeli i dronów z wyłączonym nadawaniem. Pusta lista nie znaczy, że niebo jest puste.</li><li>Pozycję, wysokość i numer podaje sam dron. Tych danych nikt nie potwierdza.</li><li>Dowódca widzi te drony na mapie i w zakładce BSP w aplikacji, bez podłączania odbiornika do laptopa.</li></ul>`);
 
   if (Rid.map) {
     Rid.lay.clearLayers(); const pts = [];
-    if (woz) { L.circleMarker([woz.lat, woz.lon], { radius: 8, color: '#000', weight: 2, fillColor: '#FFD400', fillOpacity: 1 }).bindTooltip('Wóz', { permanent: true, direction: 'bottom', className: 'ridlab' }).addTo(Rid.lay); pts.push([woz.lat, woz.lon]); }
+    if (woz) { L.circleMarker([woz.lat, woz.lon], { radius: 8, color: '#000', weight: 2, fillColor: '#FFD400', fillOpacity: 1 }).bindTooltip('Baza', { permanent: true, direction: 'bottom', className: 'ridlab' }).addTo(Rid.lay); pts.push([woz.lat, woz.lon]); }
     for (const x of D.drony) {
       if (x.lat == null || (x.wiek > 60 && Rid.flt !== 'wszystkie')) continue;
       const c = ridKol(x); pts.push([x.lat, x.lon]);

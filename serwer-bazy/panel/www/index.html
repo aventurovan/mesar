@@ -9,7 +9,7 @@
 </head>
 <body>
 <header class="top">
-  <div class="logo">Me<span>SAR</span></div>
+  <button class="logo" data-v="Przegląd" title="Schemat bazy">Me<span>SAR</span></button>
   <div class="sep"></div>
   <div class="who">
     <div class="l1"><span class="mu">Serwer bazy ·</span> <b id="hName">…</b></div>
@@ -20,12 +20,14 @@
   <a class="btn" href="/" id="openApp">Otwórz MeSAR</a>
 </header>
 <div class="main">
-  <nav id="nav"></nav>
-  <section id="view"><div class="card">Ładuję stan serwera…</div></section>
+  <section id="sch" aria-label="Schemat bazy"><div id="schIn"></div>
+    <div class="leg"><span><i class="l ok"></i>działa</span><span><i class="l wa"></i>słabe połączenie albo coś do sprawdzenia</span><span><i class="l ask"></i>czeka na Ciebie</span><span><i class="l off"></i>niepodłączone</span></div></section>
+  <section id="view"><p class="mu">Ładuję stan serwera…</p></section>
 </div>
 <div id="toast"></div>
 <script src="leaflet.js"></script>
 <script src="rid.js"></script>
+<script src="widok.js"></script>
 <script src="panel.js"></script>
 </body>
 </html>

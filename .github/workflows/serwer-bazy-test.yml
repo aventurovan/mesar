@@ -156,7 +156,7 @@ jobs:
               pg = b.new_page(viewport={'width': 1920, 'height': 1080}, http_credentials={'username': 'admin', 'password': os.environ['PH']})
               lp = b.new_page(viewport={'width': 1920, 'height': 1080})
               lp.goto('http://127.0.0.1/logowanie'); lp.wait_for_timeout(1000); lp.screenshot(path='panel-logowanie.png'); lp.screenshot(path='panel-logowanie.jpg', type='jpeg', quality=70)
-              for name, hash_ in [('przeglad', ''), ('uslugi', '#Usługi'), ('mapy', '#Mapy offline'), ('zdalne', '#Zdalne zarządzanie'), ('dziennik', '#Dziennik')]:
+              for name, hash_ in [('przeglad', ''), ('uslugi', '#Serwer'), ('mapy', '#Mapy offline'), ('zdalne', '#Zdalne zarządzanie'), ('dziennik', '#Dziennik'), ('radia', '#LoRa')]:
                   pg.goto('http://127.0.0.1/admin/' + hash_); pg.wait_for_selector('#view h1', timeout=30000); pg.wait_for_timeout(1500)
                   if name == 'uslugi':
                       pg.click('[data-log="caddy"]'); pg.wait_for_timeout(1500)

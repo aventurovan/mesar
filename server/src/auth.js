@@ -601,14 +601,14 @@ export class Accounts {
         return json({ code, expiresMin: 15 });
       }
       if (m[2] === '/unpair' && req.method === 'POST') { this.sql.exec('DELETE FROM sessions WHERE uid = ?', u.id); this.sql.exec('UPDATE users SET holder = NULL WHERE id = ?', u.id); return json({ user: this.pub(this.user('id = ?', u.id)) }); }
-      if (m[2] === '/link' && u.kind === 'device') return json({ error: 'device', message: 'Telefon z wozu paruje się kodem, nie linkiem.' }, 400);
+      if (m[2] === '/link' && u.kind === 'device') return json({ error: 'device', message: 'Telefon z bazy paruje się kodem, nie linkiem.' }, 400);
       if (m[2] === '/link' && req.method === 'POST') return this.sendLink(u, false);
       if (!m[2] && req.method === 'PATCH') {
         if (u.id === s.u.id && (body.role && body.role !== 'admin' || body.active === false)) return json({ error: 'self', message: 'Nie możesz odebrać sobie roli admina ani wyłączyć swojego konta.' }, 400);
         if (body.name != null) this.sql.exec('UPDATE users SET name = ? WHERE id = ?', String(body.name).trim().slice(0, 40), u.id);
         if (body.phone != null) this.sql.exec('UPDATE users SET phone = ? WHERE id = ?', String(body.phone).replace(/[^\d+ ]/g, '').trim().slice(0, 20), u.id);
         if (body.holder != null && u.kind === 'device') this.sql.exec('UPDATE users SET holder = ? WHERE id = ?', String(body.holder).trim().slice(0, 30), u.id);
-        if (u.kind === 'device' && body.role != null && body.role !== 'ratownik') return json({ error: 'role', message: 'Telefon z wozu ma rolę ratownika.' }, 400);
+        if (u.kind === 'device' && body.role != null && body.role !== 'ratownik') return json({ error: 'role', message: 'Telefon z bazy ma rolę ratownika.' }, 400);
         if (body.role != null) { if (!ROLES.includes(body.role)) return json({ error: 'role' }, 400); this.sql.exec('UPDATE users SET role = ? WHERE id = ?', body.role, u.id); }
         if (body.resetPin) this.sql.exec('UPDATE users SET pin_salt = NULL, pin_hash = NULL WHERE id = ?', u.id);
         if (body.active != null) { this.sql.exec('UPDATE users SET active = ? WHERE id = ?', body.active ? 1 : 0, u.id); if (!body.active) { this.sql.exec('DELETE FROM sessions WHERE uid = ?', u.id); this.sql.exec('DELETE FROM links WHERE uid = ?', u.id); } }

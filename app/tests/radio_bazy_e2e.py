@@ -92,7 +92,7 @@ with sync_playwright() as p:
     # ustawienia: bez przycisków łączenia, zarządzanie odsyła do panelu serwera
     c.click('[data-go=ustawienia]'); c.wait_for_timeout(800)
     u = c.inner_text('body'); assert 'połączone przez serwer' in u and c.locator('#usbBtn').count() == 0 and c.locator('#connBtn').count() == 0 and c.locator('#discBtn').count() == 0, u[:400]
-    assert c.locator('a[href="/admin/#LoRa"]').count() >= 1
+    assert c.locator('a[href="/admin/#Przekaźnik"]').count() >= 1
     # companion znika z serwera (wgrywanie firmware) → aplikacja pokazuje przerwę i sama wraca
     urllib.request.urlopen(urllib.request.Request(f'http://127.0.0.1:{RP}/wewn/zwolnij', data=b'{"s": 4}', headers={'Content-Type': 'application/json'}))
     c.click('.dtabs [data-go=lacznosc]')

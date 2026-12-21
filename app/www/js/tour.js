@@ -549,7 +549,7 @@ async function run() {
   await moveTo('.card', 700); await until(199);
 
   // 3:19 Ekran sztabu
-  cap(10, 'Ekran sztabu', 'Drugi ekran — telewizor w wozie albo laptop policji — łączy się kodem QR. Pokazuje mapę i tablicę zespołów, ale bez danych osobowych zaginionego.');
+  cap(10, 'Ekran sztabu', 'Drugi ekran — telewizor w bazie albo laptop policji — łączy się kodem QR. Pokazuje mapę i tablicę zespołów, ale bez danych osobowych zaginionego.');
   phone(null);
   await nav('zespoly');
   if (!SCR.links.some((l) => l.id === 'demo')) SCR.links.push({ id: 'demo', name: 'Policja KMP — sztab', k: 'DEMO', w: 0, at: Date.now() });
