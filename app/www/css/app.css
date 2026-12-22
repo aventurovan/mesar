@@ -1089,6 +1089,12 @@ body.wxon #drCam { bottom: 150px; }
   .zl { grid-template-columns: 40px minmax(0, 1fr) auto auto; grid-template-areas: "i n s w" "i t c c"; row-gap: 4px; }
   .zl > :nth-child(1) { grid-area: i; } .zl > .zn { grid-area: n; } .zl > .zs { grid-area: s; display: block; } .zl > .zst { grid-area: t; } .zl > .zc { grid-area: c; display: block; text-align: right; } .zl > .zw { grid-area: w; }
 }
+@media (max-width: 1150px) {   /* tablet pionowo: ten sam wiersz w dwóch liniach */
+@container (max-width: 860px) {
+  .zl { grid-template-columns: 40px minmax(0, 1fr) auto auto; grid-template-areas: "i n s w" "i t c c"; row-gap: 4px; }
+  .zl > :nth-child(1) { grid-area: i; } .zl > .zn { grid-area: n; } .zl > .zs { grid-area: s; display: block; } .zl > .zst { grid-area: t; } .zl > .zc { grid-area: c; display: block; text-align: right; } .zl > .zw { grid-area: w; }
+}
+}
 /* karty jedna pod drugą mają swoją wysokość, nie wchodzą na siebie */
 @media (max-width: 1150px) {
   .dgrid.zes2, .dgrid.dz2 { grid-template-rows: none; grid-auto-rows: max-content; }
@@ -1122,3 +1128,5 @@ body.wxon #drCam { bottom: 150px; }
 .wy2 > .card { position: relative; z-index: 640; }   /* karta „Plan z SARIA” przy przewijaniu idzie nad przyklejoną mapą, nie pod nią */
 /* okno kamery drona nie zasłania otwartej listy zestawów ani wyboru warstwy pogody */
 .dmap .rt { z-index: 645 !important; } body.wxon #drCam { right: 250px; }
+/* pogoda na niskim telefonie: wybór warstwy w dwóch kolumnach nad skalą */
+@media (max-width: 700px) and (max-height: 740px) { .wxlyr { top: 66px; right: 66px; display: grid; grid-template-columns: 1fr 1fr; } .wxlyr button { min-width: 0; min-height: 40px; padding: 5px 10px; } .wxlyr button small { display: none; } }
