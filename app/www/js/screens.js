@@ -2,6 +2,8 @@
  *
  * Źródła dla ekranu (strona ekran.html, w sieci także https://<domena>/e/):
  *  - drugie okno tej samej przeglądarki (BroadcastChannel „mesar-ekran”) — bez internetu, np. telewizor przez HDMI z laptopa dowódcy;
+ *  - telewizory w bazie (22.12.2026): migawka idzie na serwer bazy (/ekrany/migawka), telewizor bierze ją stamtąd — bez internetu;
+ *    co pokazuje który telewizor, ustawia dowódca (SCR.baza.ekrany, serwer bazy pamięta);
  *  - internet: każdy link ekranu ma własny klucz i pokój na serwerze (scrwire.js); linki są osobne dla „naszych ekranów”
  *    i dla każdej innej służby — każdy można zamknąć osobno.
  *
@@ -17,14 +19,18 @@ import { teamWork } from './worktime.js';
 import { GS } from './guests.js';
 import { netUrl } from './net.js';
 import { apiCall } from './account.js';
+import { bazaDroga, bazaEkrany } from './ble.js';
 import { linkKeys, sealSnap, newLinkKey, newWriteToken, boxFor } from './scrwire.js';
 
 export const screens = new Emitter(); // change
-export const SCR = { links: store.get('scrLinks', []), conn: {} }; // link: {id, name, k, w, at, own}; conn[id]: {state, n, err}
+export const SCR = { links: store.get('scrLinks', []), conn: {}, baza: null }; // link: {id, name, k, w, at, own, st (stały: przeżywa koniec akcji), ust (co pokazuje)}; conn[id]: {state, n, err}; baza: {ekrany, linki, src}
 const saveLinks = () => store.set('scrLinks', SCR.links);
 const changed = () => screens.emit('change');
 export const SCR_ROLES = [['tablica', 'Tablica zespołów'], ['mapa', 'Mapa sztabowa']];
-export const OUR_LINK = 'Ekrany w bazie';
+export const OUR_LINK = 'Ekrany sparowane kodem';
+/* co może pokazywać ekran (telewizor w bazie albo stały link) */
+export const SCR_WID = [['mapa', 'Mapa'], ['tablica', 'Zespoły'], ['podzial', 'Mapa i zespoły'], ['drony', 'Drony'], ['pogoda', 'Pogoda i zmrok'], ['auto', 'Na zmianę']];
+export const UST_DEF = { widok: 'mapa', auto: ['mapa', 'tablica'], co: 30, base: 'mapa', sledz: 'akcja', zesp: '', m: null, d3: false, sos: true };
 
 let linkInfo = () => ({});
 export function initScreens(opts = {}) { if (opts.linkInfo) linkInfo = opts.linkInfo; startBc(); for (const l of SCR.links) open(l); }
@@ -78,11 +84,11 @@ export function snapshot() {
   }
   for (const c of cl) if (c.found) alarms.push({ k: 'found', at: c.ts, team: c.team, sec: c.sec, lat: c.lat, lon: c.lon });
   const pts = [...A.points.values()].filter((p) => p.kind !== 1 && !p.sensitive).map((p) => ({ k: POINT_KIND[p.kind] || 'Punkt', kind: p.kind, lat: r6(p.lat), lon: r6(p.lon), rad: p.radius || 0 }));
-  const li = linkInfo() || {};
+  const li = linkInfo() || {}, ex = act && li.extra ? li.extra() : {};
   return {
     v: 1, ts: t,
     act: act ? { name: act.name || 'Akcja', start: act.startedAt || null, base: [r6(act.baseLat), r6(act.baseLon)] } : null,
-    teams, members, secs, clues: cl, alarms, pts,
+    teams, members, secs, clues: cl, alarms, pts, dr: ex.dr || [], pog: ex.pog || null,
     link: { radio: !!li.radio, demo: !!li.demo },
   };
 }
@@ -115,7 +121,9 @@ function close(id) { const s = ws[id], c = SCR.conn[id]; if (c) { clearTimeout(c
 async function push(l, _force = false, snap = null) {
   const s = ws[l.id], c = SCR.conn[l.id];
   if (!s || s.readyState !== 1 || !c || !c.keys) return;
-  const d = await sealSnap(c.keys.aes, snap || snapshot());
+  const x = snap || snapshot();
+  const d = await sealSnap(c.keys.aes, l.st ? { ...x, st: 1, ust: { ...UST_DEF, ...l.ust } } : x);
+  c.act = !!x.act; c.sent = Date.now();
   try { s.send(JSON.stringify({ t: 'm', d, w: l.w })); } catch { /* rozłączony */ }
 }
 
@@ -126,8 +134,53 @@ function flush() {
   if (!me.isCmd) return;
   const snap = snapshot();
   if (bc) bc.postMessage({ t: 'snap', snap });
-  for (const l of SCR.links) push(l, true, snap);
+  // stały link bez trwającej akcji: wystarczy raz na 5 min; gdy nadaje inne urządzenie dowódcy, ono obsługuje też wspólne linki
+  for (const l of SCR.links) { const c = SCR.conn[l.id] || {}; if (l.st && ((!snap.act && !c.act && Date.now() - (c.sent || 0) < 300e3) || (l.baza && SCR.zrodlo === false))) continue; push(l, true, snap); }
+  toBaza(snap);
 }
+/* ---------- telewizory w bazie: serwer bazy (22.12.2026) ---------- */
+const SRC = 'a' + Math.random().toString(36).slice(2, 12);
+let bzBusy = false, bzNext = null;
+async function toBaza(snap) {
+  if (!SCR.baza || !SCR.baza.ekrany.length || !bazaDroga()) return;
+  if (bzBusy) { bzNext = snap; return; }
+  bzBusy = true;
+  try { const r = await bazaEkrany('migawka', { src: SRC, snap }); if (r && !r.blad) SCR.zrodlo = r.zrodlo; else SCR.zrodlo = undefined; } finally { bzBusy = false; }
+  if (bzNext) { const n = bzNext; bzNext = null; toBaza(n); }
+}
+let bzAt = 0, bzPierwszy = true;
+/** lista telewizorów i stałych linków z serwera bazy; co = co ile ms najwyżej pytać */
+export async function bazaOdswiez(co = 0) {
+  if (!me.isCmd || !bazaDroga() || Date.now() - bzAt < co) return;
+  bzAt = Date.now();
+  const r = await bazaEkrany('stan'), bylo = JSON.stringify(SCR.baza);
+  if (!r || r.blad) { if (SCR.baza && Date.now() - (SCR.bazaAt || 0) > 60e3) { SCR.baza = null; SCR.zrodlo = undefined; changed(); } return; }
+  SCR.baza = r; SCR.bazaAt = Date.now();
+  const ids = new Set(r.linki.map((l) => l.id)); let zm = false;
+  for (const l of r.linki) { const m = SCR.links.find((x) => x.id === l.id); if (!m) { const n = { ...l, baza: true }; SCR.links.push(n); open(n); zm = true; } else if (JSON.stringify(m.ust) !== JSON.stringify(l.ust) && Date.now() - (m.zmAt || 0) > 5000) { m.ust = l.ust; zm = true; push(m, true); } }
+  for (const l of [...SCR.links]) {
+    if (l.baza && !ids.has(l.id)) { close(l.id); SCR.links = SCR.links.filter((x) => x !== l); delete SCR.conn[l.id]; zm = true; }   // zamknięty na innym urządzeniu
+    else if (l.st && !l.baza) { const w = await bazaEkrany('link', { link: czysty(l) }); if (w && w.ok) { l.baza = true; zm = true; } }   // utworzony bez serwera bazy
+  }
+  if (zm) saveLinks();
+  if (bzPierwszy) { bzPierwszy = false; scheduleScreens(); }
+  if (zm || bylo !== JSON.stringify(r)) changed();
+}
+const czysty = (l) => ({ id: l.id, k: l.k, w: l.w, name: l.name, at: l.at, ust: { ...UST_DEF, ...l.ust } });
+/** co ma pokazywać telewizor w bazie: zmiana widoczna od razu */
+export async function ustawEkran(nazwa, zmiana) {
+  const e = SCR.baza && SCR.baza.ekrany.find((x) => x.nazwa === nazwa); if (!e) throw new Error('Serwer bazy nie odpowiada.');
+  const bylo = e.ust; e.ust = { ...e.ust, ...zmiana }; bzAt = Date.now(); changed();
+  const r = await bazaEkrany('ust', { nazwa, ust: e.ust });
+  if (!r || r.blad) { e.ust = bylo; changed(); throw new Error((r && r.blad) || 'Serwer bazy nie odpowiada. Ekran bez zmian.'); }
+  e.ust = r.ust; changed(); setTimeout(() => bazaOdswiez(0), 2500);
+}
+export async function ustawLink(id, zmiana) {
+  const l = SCR.links.find((x) => x.id === id); if (!l) return;
+  l.ust = { ...UST_DEF, ...l.ust, ...zmiana }; l.zmAt = Date.now(); saveLinks(); changed(); push(l, true);
+  if (l.baza || bazaDroga()) { const r = await bazaEkrany('link', { link: czysty(l) }); if (r && r.ok) { l.baza = true; saveLinks(); } }
+}
+setInterval(() => bazaOdswiez(30e3), 5000);
 export function scheduleScreens() { if (pend) return; pend = true; setTimeout(flush, Math.max(200, 2000 - (Date.now() - lastAt))); }
 sar.on('change', scheduleScreens);
 setInterval(() => { if (Date.now() - lastAt > 14000) flush(); }, 5000);
@@ -137,26 +190,31 @@ export function screenUrl(l, role = '') {
   const h = location.hostname, base = /^app\./.test(h) ? `https://${h.replace(/^app\./, '')}/e/` : location.origin + location.pathname.replace(/[^/]*$/, '') + 'ekran.html';
   return `${base}#k=${l.k}${role ? '&r=' + role : ''}`;
 }
-export function addLink(name, own = false) {
+export function addLink(name, own = false, staly = false) {
   if (SCR.links.length >= 8) throw new Error('Najwyżej 8 linków naraz — zamknij nieużywany.');
-  const l = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: (name || '').trim().slice(0, 40) || 'Ekran', k: newLinkKey(), w: newWriteToken(), at: Date.now(), own };
+  const l = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: (name || '').trim().slice(0, 40) || 'Ekran', k: newLinkKey(), w: newWriteToken(), at: Date.now(), own, ...(staly ? { st: true, ust: { ...UST_DEF } } : {}) };
   SCR.links.push(l); saveLinks(); open(l); changed();
+  if (staly && bazaDroga()) bazaEkrany('link', { link: czysty(l) }).then((r) => { if (r && r.ok) { l.baza = true; saveLinks(); } });
   return l;
 }
 /** zamknięcie linku: ekrany z tym linkiem dostają „link zamknięty” i przestają dostawać dane */
 export async function removeLink(id) {
   const l = SCR.links.find((x) => x.id === id); if (!l) return;
+  if (l.baza) { const r = await bazaEkrany('link', { usun: id }); if (!r || r.blad) throw new Error('Serwer bazy nie odpowiada. Link jest dalej otwarty, spróbuj ponownie.'); }
   await push(l, true, { v: 1, ts: Date.now(), end: 'zamkniety' }).catch(() => {});
   setTimeout(() => close(id), 800);
   SCR.links = SCR.links.filter((x) => x.id !== id); delete SCR.conn[id]; saveLinks(); changed();
 }
-export const ourLink = () => SCR.links.find((l) => l.own) || addLink(OUR_LINK, true);
+export const ourLink = () => SCR.links.find((l) => l.st && l.name === OUR_LINK) || addLink(OUR_LINK, true, true);   // stały: sparowany ekran działa też przy następnych akcjach
 /** koniec akcji: wszystkie ekrany pokazują „Akcja zakończona”, linki są zamykane */
 export async function endScreens() {
   const snap = { v: 1, ts: Date.now(), end: 'koniec' };
   if (bc) bc.postMessage({ t: 'snap', snap });
-  for (const l of [...SCR.links]) { await push(l, true, snap).catch(() => {}); setTimeout(() => close(l.id), 800); }
-  SCR.links = []; SCR.conn = {}; saveLinks(); changed();
+  await toBaza(snap);
+  for (const l of [...SCR.links]) { await push(l, true, snap).catch(() => {}); if (!l.st) { setTimeout(() => close(l.id), 800); } }
+  SCR.links = SCR.links.filter((l) => l.st);   // stałe linki czekają na następną akcję
+  setTimeout(() => { for (const id of Object.keys(SCR.conn)) if (!SCR.links.some((l) => l.id === id)) delete SCR.conn[id]; }, 1000);
+  saveLinks(); changed();
 }
 
 /** parowanie: dowódca wpisuje 6-cyfrowy kod z ekranu; link „Ekrany w wozie” idzie do ekranu zaszyfrowany jego kluczem */

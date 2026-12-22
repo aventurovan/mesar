@@ -4,6 +4,7 @@
  * Logika połączenia jak w Mapperze SF6: kontrola MTU, ponowienie powiadomień przy timeoucie, kolejka zapisów.
  * WiFi (tylko aplikacja): połączenie TCP z radiem (firmware MeshCore 1.18+, port 5000) przez wtyczkę MeshTcp —
  * te same ramki co przez Bluetooth, w kopercie: „<” + długość (2 B LE) do radia, „>” + długość z radia. */
+import { BAZA } from './config.js';
 import { NUS, NUS_RX, NUS_TX } from './protocol.js';
 import { Emitter, sleep } from './util.js';
 
@@ -263,6 +264,16 @@ export async function bazaStan(zdalna = false) {
 export async function bazaRid(zdalna = false) {
   if (NATIVE || (zdalna && !bazaTunel)) return null;
   try { const r = await fetch(bzU(zdalna, '/radio/rid'), { cache: 'no-store' }); return r.ok && /json/.test(r.headers.get('content-type') || '') ? await r.json() : null; } catch { return null; }
+}
+/** zapytanie do serwera bazy o ekrany TV (/ekrany/…): z sieci bazy prosto, z app.mesar.pl przez tunel z biletem; null = nie ma drogi do serwera */
+export const bazaDroga = () => (NATIVE ? '' : BAZA ? 'baza' : bazaTunel ? 'tunel' : '');
+export async function bazaEkrany(path, body) {
+  const d = bazaDroga(); if (!d) return null;
+  try {
+    const r = await fetch(bzU(d === 'tunel', '/ekrany/' + path), { cache: 'no-store', ...(body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) });
+    if (!/json/.test(r.headers.get('content-type') || '')) return null;
+    const j = await r.json(); return r.ok ? j : { blad: j.message || 'Serwer bazy odrzucił zmianę (' + r.status + ')' };
+  } catch { return null; }
 }
 function closeBaza() { if (bazaEs) { try { bazaEs.close(); } catch { /* nic */ } bazaEs = null; } }
 /* Radio bazy przez internet (app.mesar.pl, tablet poza siecią wozu) — 21.12.2026 wieczór: ten sam most radiowy co w sieci wozu, tylko przez tunel

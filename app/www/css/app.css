@@ -1071,3 +1071,13 @@ body.wxon #drCam { bottom: 150px; }
 .lkd.ok { background: var(--ok); } .lkd.warn { background: var(--warn); } .lkd.bad { background: var(--red); } .lkd.off { background: var(--bord); }
 
 .seclab.grey { opacity: .75; } .seclab.grey b { color: #c3c9cf; }   /* ratownik: cudze sektory (21.12.2026) */
+
+/* Ekrany: telewizory w bazie, linki, drugie okno (22.12.2026) */
+.ekpad { max-width: 1500px; margin: 0 auto; width: 100%; padding-top: 16px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.ekkol { display: flex; flex-direction: column; gap: 12px; } .ekpad > .t13 { grid-column: 1 / -1; }
+.ekr { border-top: 1px solid var(--bord); padding-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+.ekch { gap: 6px; flex-wrap: wrap; } .ekcb { font-size: 14px; color: var(--text); min-height: 32px; }
+.ekw { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 8px 10px; align-items: center; }
+.ekw select { min-height: 40px; width: auto; max-width: 200px; } .ekw select.on { border-color: var(--acc); color: var(--acc); }
+@media (max-width: 1150px) { .ekpad { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 480px) { .ekw { grid-template-columns: minmax(0, 1fr); } }

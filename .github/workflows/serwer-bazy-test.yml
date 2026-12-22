@@ -115,6 +115,16 @@ jobs:
           [ "$(curl -s -b tv -o /dev/null -w '%{http_code}' $U/ekran.html)" = 200 ]
           [ "$(curl -s -b tv -o /dev/null -w '%{http_code}' $U/js/ekran.js)" = 200 ]
           [ "$(curl -s -b tv -o /dev/null -w '%{http_code}' $U/)" = 302 ]
+          # co pokazuje telewizor: ustawienie tylko od dowódcy, telewizor czyta swoje; ścieżka wewnętrzna zamknięta
+          curl -fsS -b tv "$U/ekrany/moj?nr=0" | jq -e '.nazwa == "tv2" and .ust.widok == "tablica"'
+          [ "$(curl -s -b tv -o /dev/null -w '%{http_code}' $U/ekrany/stan)" = 401 ]
+          [ "$(curl -s -b tv -o /dev/null -w '%{http_code}' -H "$J" -d '{"nazwa":"tv2","ust":{}}' $U/ekrany/ust)" = 401 ]
+          curl -s $U/wewn/ekrany | grep -q '"temu"' && exit 1
+          curl -s -c jar2 -o /dev/null -H "$J" -d '{"email":"dowodca@test.pl","password":"haslo-testowe-1"}' $U/auth/login
+          curl -fsS -b jar2 -H "$J" -d '{"nazwa":"tv2","ust":{"widok":"drony"}}' $U/ekrany/ust | jq -e '.ok'
+          curl -fsS -b jar2 -H "$J" -d '{"src":"t","snap":{"act":{"name":"x"}}}' $U/ekrany/migawka | jq -e '.zrodlo'
+          curl -fsS -b tv "$U/ekrany/moj?nr=0" | jq -e '.ust.widok == "drony" and .snap.act.name == "x"'
+          curl -fsS -u admin:$PH $P/stan | jq -e '.ekrany[0].temu < 60'
           [ "$(curl -s -o /dev/null -w '%{http_code}' $U/tv/zlyklucz)" = 403 ]
           curl -fsS -u admin:$PH $P/stan | jq -e '.ekrany[0].nazwa == "tv2"'
           curl -fsS -u admin:$PH -H 'X-Mesar: 1' -H "$J" -d '{"nazwa":"tv2"}' $P/ekran-usun

@@ -20,6 +20,7 @@ try:
     import rekordy
 except Exception:      # bez modułu zostaje logowanie; /auth/rec idzie wtedy do chmury
     rekordy = None
+import ekrany as ekr
 REKORDY = f'{DIR}/rekordy.db'
 KONTA = f'{DIR}/konta.json'
 SESJE = f'{DIR}/sesje.json'
@@ -196,6 +197,9 @@ def ekrany():
     return wczytaj(EKRANY, {})
 
 
+EK = ekr.Ekrany(f'{DIR}/ekrany-ust.json', lambda: ekrany())     # co pokazują telewizory w bazie (22.12.2026)
+
+
 # ---------- chmura ----------
 
 def chmura(method, path, token=None, body=None, timeout=6):
@@ -273,6 +277,15 @@ class H(BaseHTTPRequestHandler):
             return self.bilet()
         if p == '/auth/gate':
             return self.gate()
+        if p == '/wewn/ekrany':     # dla panelu serwera; Caddy tej ścieżki tu nie kieruje
+            return self.send(200, EK.krotko())
+        if p == '/ekrany/moj':      # telewizor z kluczem
+            n = self.ekran_tv()
+            q = parse_qs(u.query)
+            nr = (q.get('nr') or ['0'])[0]
+            return self.send(200, EK.moj(n, (q.get('w') or [''])[0], int(nr) if nr.isdigit() else 0)) if n else self.send(401, {'error': 'unauthorized'})
+        if p == '/ekrany/stan':
+            return self.send(200, EK.stan()) if self.dowodca() else self.send(401, {'error': 'unauthorized'})
         if p == '/logowanie':
             return self.send(200, raw=open(f'{WWW}/logowanie.html', 'rb').read(), ctype='text/html; charset=utf-8')
         if p.startswith('/tv/'):
@@ -302,18 +315,33 @@ class H(BaseHTTPRequestHandler):
     def bilet(self):
         """Bramka mostu radiowego przez tunel (Caddy forward_auth dla radio.mesar.pl). Bilet wydaje api.mesar.pl dowódcy:
         „<ważny do ms>.<id>.<HMAC-SHA256 tokenem tego serwera>” — w adresie (?b=), bo strumień zdarzeń nie wysyła nagłówków."""
+        uid = self.bilet_ok(self.headers.get('X-Forwarded-Uri') or '/')
+        return self.send(204, headers=[('X-Mesar-User', uid[:40])]) if uid else self.send(403, {'error': 'bilet'})
+
+    def bilet_ok(self, uri):
+        """→ id konta dowódcy albo '' (zły lub przeterminowany bilet)"""
         try:
-            b = (parse_qs(urlparse(self.headers.get('X-Forwarded-Uri') or '/').query).get('b') or [''])[0]
-            exp, uid, sig = b.split('.')
+            exp, uid, sig = (parse_qs(urlparse(uri).query).get('b') or [''])[0].split('.')
             tok = open(TOKEN_FILE).read().strip()
             if len(tok) < 32 or int(exp) < time.time() * 1000 or int(exp) > time.time() * 1000 + 13 * 3600e3:
-                return self.send(403, {'error': 'bilet'})
+                return ''
             dobry = hmac.new(tok.encode(), ('radio-bilet:' + exp + '.' + uid).encode(), hashlib.sha256).hexdigest()
-            if not hmac.compare_digest(dobry, sig):
-                return self.send(403, {'error': 'bilet'})
-            return self.send(204, headers=[('X-Mesar-User', uid[:40])])
+            return uid if hmac.compare_digest(dobry, sig) else ''
         except Exception:
-            return self.send(403, {'error': 'bilet'})
+            return ''
+
+    def dowodca(self):
+        """Ekrany TV ustawia dowódca: zalogowany w sieci bazy albo z biletem (app.mesar.pl przez tunel)"""
+        x, us = sesja(self.token())
+        if x:
+            return us.get('role') != 'ratownik' and us.get('kind') != 'device'
+        return bool(self.bilet_ok(self.path))
+
+    def ekran_tv(self):
+        """Nazwa telewizora z jego klucza (ciasteczko) albo ''"""
+        k = self.cookie('mesar_tv')
+        h = sha(k) if k else ''
+        return next((n for n, v in ekrany().items() if h and hmac.compare_digest(v.get('hash', ''), h)), '')
 
     def gate(self):
         uri = self.headers.get('X-Forwarded-Uri') or '/'
@@ -375,9 +403,16 @@ class H(BaseHTTPRequestHandler):
     # --- POST / PATCH ---
     def do_POST(self):
         p = urlparse(self.path).path
-        b = self.body(4000000 if p in ('/auth/rec', '/auth/state', '/auth/arch') else 65536)   # stan akcji i paczki rekordów są większe niż formularze
+        b = self.body(4000000 if p in ('/auth/rec', '/auth/state', '/auth/arch', '/ekrany/migawka') else 65536)   # stan akcji i paczki rekordów są większe niż formularze
         if b is None:
             return self.send(400, {'error': 'bad_json'})
+        if p.startswith('/ekrany/'):
+            f = {'/ekrany/ust': EK.ustaw, '/ekrany/link': EK.link, '/ekrany/migawka': EK.migawka}.get(p)
+            if not self.dowodca():
+                return self.send(401, {'error': 'unauthorized'})
+            if not f or not isinstance(b, dict):
+                return self.send(404, {'error': 'not_found'})
+            return self.send(*f(b))
         if p == '/auth/rec' and rekordy:
             return self.rec(b)
         if p == '/auth/login':

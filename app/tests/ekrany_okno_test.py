@@ -44,7 +44,7 @@ with sync_playwright() as p:
         assert e.locator('#map .maplibregl-marker').count() > 3, 'brak znaczników na mapie ekranu'
         e.evaluate("document.querySelector('#ctl [data-d3]').click()"); e.wait_for_timeout(1500); assert e.locator('#ctl [data-d3].on').count() == 1; e.screenshot(path=f'{OUT}/ekran_mapa_3d.png'); e.evaluate("document.querySelector('#ctl [data-d3]').click()"); e.wait_for_timeout(600)
     e.screenshot(path=f'{OUT}/ekran_mapa.png')
-    assert e.locator('#ctl [data-role]').count() == 2, 'ekran Łączność ma nie być udostępniany'
+    assert e.locator('#ctl [data-role]').count() == 5 and 'czno' not in e.inner_text('#ctl'), 'ekran Łączność ma nie być udostępniany'
     # Łączność — osobna zakładka tylko u dowódcy
     c.click('[data-go=lacznosc]'); c.wait_for_selector('.tbl'); c.wait_for_timeout(500)
     assert 'ratownicy w sieci' in c.inner_text('#app').lower()

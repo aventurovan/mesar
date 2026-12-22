@@ -19,7 +19,7 @@ S = {'host': '349S14', 'nazwa': 'Serwer bazy', 'czas': T, 'uptime_s': 190000, 'c
      'siec': {'adresy': ['192.168.1.13'], 'brama': '192.168.1.1', 'interfejs': 'enp1s0', 'internet_ms': 20}, 'runner': {'zainstalowany': True, 'stan': 'active'}, 'tunel': True, 'tls': 'local.mesar.pl', 'akcja': False, 'wersja': {'sha': 'b50fb3baaa', 'kiedy': '2026-12-21 23:20'},
      'prosby': [], 'kopie': [{'plik': 'mesar-20261221-0300.tar.gz', 'rozmiar': 91000}], 'mapy': 3.1e11, 'kafle': {'local': 900, 'remote': 12, 'miss': 1, 'netDown': False},
      'mapy_spis': {'kiedy': 'x', 'ostatnia_kopia': {'kiedy': '2026-12-20 03:10', 'pobrane': 4, 'bledy': 0}, 'warstwy': [w('tiles/bdot', 'BDOT10k', woj=woj), w('osmv', 'OSM'), w('tiles/nmt', 'NMT', woj=woj), w('osm', 'Obiekty'), w('trasy', 'Trasy'), w('nmt1', 'NMT 1 m')]},
-     'restart_wymagany': False, 'konta': {'ok': T - 100, 'konta': 6, 'token': True}, 'ekrany': [{'nazwa': 'tv1', 'kiedy': '2026-12-17'}, {'nazwa': 'tv2', 'kiedy': '2026-12-17'}],
+     'restart_wymagany': False, 'konta': {'ok': T - 100, 'konta': 6, 'token': True}, 'ekrany': [{'nazwa': 'tv1', 'kiedy': '2026-12-17', 'temu': 2, 'widok': 'mapa'}, {'nazwa': 'tv2', 'kiedy': '2026-12-17'}],
      'radia': {'czas': T, 'radia': [{'rola': 'przekaźnik', 'nazwa': 'MeSAR RPT', 'vid': '2e8a', 'sn': 'E66AAAA1', 'fw_mesar': '0.5.7', 'freq': '869.618', 'bw': '62.5', 'sf': '6', 'moc': '22', 'uklad': 'RP2040', 'dev': '/dev/ttyACM0', 'zegar': '22:20', 'zegar_roznica': 0, 'stat': {'uptime_secs': 7000, 'recv': 62, 'sent': 41, 'noise_floor': -117, 'last_rssi': -45, 'last_snr': 10.8}},
                                     {'rola': 'companion', 'nazwa': 'MeSAR Baza', 'vid': '2e8a', 'sn': 'E66BBBB2', 'fw_mesar': '0.15.7', 'zegar_roznica': -7200, 'freq': '869.618', 'sf': '6', 'moc': '22 dBm', 'uklad': 'RP2040', 'dev': '/dev/ttyACM1'}]},
      'fw': {'czas': T, 'pliki': {'rpt': {'wersja': '0.5.8', 'plik': 'a', 'wydano': 'x', 'pobrano': T}, 'companion': {'wersja': '0.15.7', 'plik': 'b', 'wydano': 'y', 'pobrano': T}}, 'wgrane': {'E66BBBB2': {'plik': 'b', 'wydano': 'wcześniej', 'kiedy': T}}},
@@ -40,7 +40,7 @@ with sync_playwright() as p:
     g.goto(U); g.wait_for_selector('.nd'); g.wait_for_timeout(400)
     v = lambda: g.inner_text('#view')
     assert 'Wszystko działa' in v(), v()[:300]
-    s = g.inner_text('#schIn'); assert all(x in s for x in ('MeSAR R1', 'D9009CF6', 'Companion', 'Baza', 'z dostępem: 2', 'ostatnia 21.12 03:00', 'komplet')), s
+    s = g.inner_text('#schIn'); assert all(x in s for x in ('MeSAR R1', 'D9009CF6', 'Companion', 'Baza', 'działa 1 z 2', 'ostatnia 21.12 03:00', 'komplet')), s
     assert 'wóz' not in (s + v()).lower() and 'wozu' not in g.inner_text('body').lower()
     g.screenshot(path=OUT + '/k4_dom.png')
     z = g.inner_text('#zegar'); import datetime, zoneinfo; pl = datetime.datetime.now(zoneinfo.ZoneInfo('Europe/Warsaw')); assert pl.strftime('%H:') in z and str(pl.year) in z, z
@@ -52,7 +52,7 @@ with sync_playwright() as p:
     g.screenshot(path=OUT + '/k4_rpt.png')
     g.click('[data-ru=advert]'); g.wait_for_timeout(400); assert ('radio-ust', 'E66AAAA1', 'advert') in CTL, CTL
     g.click('.nd:has-text("Companion")'); g.wait_for_timeout(300); t = v(); assert 'spóźnia się o 2 h 0 min' in t and '0.15.7, aktualne' in t and 'Wgraj nowe firmware' not in t, t   # ta sama wersja, tylko później zbudowana
-    for h, sl in (('LoRa', 'Przekaźnik'), ('Mapy offline', 'Lasy, wody, budynki'), ('Zdalne zarządzanie', 'zatwierdzone'), ('Urządzenia', 'Usługi'), ('Sieć i łącza', 'local.mesar.pl'), ('Kopie i aktualizacje', 'mesar-20261221-0300'), ('Companion', 'Ostatnia ramka z radia'), ('Ekrany TV', 'tv2'), ('Urządzenia dowódcy', 'app.mesar.pl'), ('Dziennik', 'wpis dziennika'), ('Odbiornik Remote ID', 'Odbiornik na USB'.upper())):
+    for h, sl in (('LoRa', 'Przekaźnik'), ('Mapy offline', 'Lasy, wody, budynki'), ('Zdalne zarządzanie', 'zatwierdzone'), ('Urządzenia', 'Usługi'), ('Sieć i łącza', 'local.mesar.pl'), ('Kopie i aktualizacje', 'mesar-20261221-0300'), ('Companion', 'Ostatnia ramka z radia'), ('Ekrany TV', 'teraz: mapa'), ('Urządzenia dowódcy', 'app.mesar.pl'), ('Dziennik', 'wpis dziennika'), ('Odbiornik Remote ID', 'Odbiornik na USB'.upper())):
         g.evaluate('h => { location.hash = h; }', h); g.wait_for_timeout(700); assert sl in v(), (h, v()[:300]); g.screenshot(path=f'{OUT}/k4_{h.split()[0]}.png')
         assert g.evaluate("(() => { const e = document.querySelector('#view'); return e.scrollWidth <= e.clientWidth + 1; })()"), 'szerokość ' + h
     g.evaluate("location.hash = 'Serwer'"); g.wait_for_timeout(400); g.click('[data-log=caddy]'); g.wait_for_timeout(600); assert 'log usługi' in v()

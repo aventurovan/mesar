@@ -394,7 +394,13 @@ def ekrany_wczytaj():
 
 
 def ekrany_lista():
-    return [{'nazwa': k, 'kiedy': v.get('kiedy', '')} for k, v in sorted(ekrany_wczytaj().items())]
+    e = ekrany_wczytaj()
+    try:                                                      # mesar-auth wie, kiedy telewizor ostatnio pytał o obraz i co pokazuje
+        with urllib.request.urlopen('http://127.0.0.1:9101/wewn/ekrany', timeout=2) as f:
+            w = json.load(f)
+    except Exception:
+        w = {}
+    return [{'nazwa': k, 'kiedy': v.get('kiedy', ''), **w.get(k, {})} for k, v in sorted(e.items())]
 
 
 def ekrany_zapisz(d):

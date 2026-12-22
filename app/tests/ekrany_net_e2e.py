@@ -28,12 +28,12 @@ with sync_playwright() as p:
     scr.goto('http://127.0.0.1:8783/ekran.html'); scr.wait_for_selector('.code .n', timeout=15000)
     scr.screenshot(path=f'{OUT}/ekran_parowanie.png')
     code = scr.inner_text('.code .n').replace(' ', ''); assert len(code) == 6, code
-    cmd.click('.ztools [data-ext=ekr]'); cmd.click('#scrPair'); cmd.fill('#spCode', code); cmd.click('#spGo')
+    cmd.click('.dhead [data-go=ekrany]'); cmd.click('#scrPair'); cmd.fill('#spCode', code); cmd.click('#spGo')
     scr.wait_for_selector('.tile', timeout=25000); scr.wait_for_timeout(1500)
     assert 'Internet' in scr.inner_text('#top'), scr.inner_text('#top')
     scr.screenshot(path=f'{OUT}/ekran_net_tablica.png')
     # link dla służby
-    cmd.wait_for_timeout(600); cmd.click('#scrNew'); cmd.fill('#slName', 'Policja KMP'); cmd.click('#slMake'); cmd.wait_for_selector('#slCopy')
+    cmd.wait_for_timeout(600); cmd.click('#scrNew'); cmd.fill('#slName', 'Policja KMP'); cmd.click('[data-slst="0"]'); assert cmd.input_value('#slName') == 'Policja KMP'; cmd.click('#slMake'); cmd.wait_for_selector('#slCopy')
     links = cmd.evaluate("JSON.parse(localStorage.getItem('mesar.scrLinks'))"); assert len(links) == 2, links
     pol = [l for l in links if l['name'] == 'Policja KMP'][0]
     ectx = b.new_context(viewport={'width': 1280, 'height': 800}); ext = ectx.new_page(); ext.on('pageerror', lambda e: errs.append('służba ' + str(e)))
@@ -53,6 +53,18 @@ with sync_playwright() as p:
     ext.wait_for_function("document.body.innerText.toLowerCase().includes('zamknięty')", timeout=15000)
     scr.wait_for_timeout(4000); assert scr.locator('.tile').count() > 0, 'ekran w wozie zgasł'
     ext.screenshot(path=f'{OUT}/ekran_net_zamkniety.png')
+    # stały link: widok zmieniany z aplikacji, bez logowania, działa po końcu akcji i pokazuje następną
+    cmd.click('#scrNew'); cmd.fill('#slName', 'Sztab'); cmd.click('#slMake'); cmd.wait_for_selector('#slCopy'); cmd.click('#sheet [data-x]'); cmd.wait_for_timeout(500)
+    st = [l for l in cmd.evaluate("JSON.parse(localStorage.getItem('mesar.scrLinks'))") if l['name'] == 'Sztab'][0]; assert st['st']
+    nctx = b.new_context(viewport={'width': 1920, 'height': 1080}); s2 = nctx.new_page(); s2.on('pageerror', lambda e: errs.append('stały ' + str(e))); s2.add_init_script(f"window.MESAR_SCR_API = '{API}';")
+    s2.goto(f"http://127.0.0.1:8783/ekran.html#k={st['k']}"); s2.wait_for_selector('#view.v-mapa', timeout=25000)
+    cmd.click(f"[data-ekust=\"ln:{st['id']}|widok|podzial\"]"); s2.wait_for_selector('#view.v-podzial .li', timeout=8000)
+    s2.keyboard.press('1'); s2.wait_for_selector('#view.v-tablica .tile', timeout=4000); cmd.click(f"[data-ekust=\"ln:{st['id']}|widok|drony\"]"); s2.wait_for_selector('#view.v-drony', timeout=8000)
+    cmd.screenshot(path=f'{OUT}/ekran_net_app.png')
+    demo = "(document.querySelector('#fullDemoBtn') || (document.querySelector('[data-go=ustawienia]').click(), document.querySelector('#fullDemoBtn'))).click()"
+    cmd.evaluate(demo); s2.wait_for_function("/zakończona|Brak aktywnej/.test(document.body.innerText)", timeout=20000)
+    assert {l['name'] for l in cmd.evaluate("JSON.parse(localStorage.getItem('mesar.scrLinks'))")} == {'Sztab', 'Ekrany sparowane kodem'}
+    cmd.wait_for_timeout(1500); cmd.evaluate(demo); s2.wait_for_selector('#view.v-drony', timeout=30000)
     assert not [e for e in errs if 'leaflet_pos' not in e], errs
     b.close()
 srv.shutdown(); print('EKRANY NET OK')

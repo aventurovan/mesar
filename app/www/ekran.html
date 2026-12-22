@@ -77,6 +77,18 @@ button{font:inherit;color:inherit;cursor:pointer}
 @media (prefers-reduced-motion:reduce){.mkpulse{animation:none}}
 .manual{left:50%;transform:translateX(-50%);bottom:1.5rem;font-size:1.1rem}
 .ticker{padding:.7rem 2rem;border-top:1px solid var(--bord);font-size:1.2rem;display:flex;gap:1.8rem;white-space:nowrap;overflow:hidden}
+/* widoki: mapa cała, mapa + lista, tablica, pogoda (22.12.2026) */
+#mapHost{position:absolute;inset:0}#bok{height:100%;display:flex;flex-direction:column;position:relative}
+.v-mapa #bok{display:none}.v-tablica #mapHost,.v-pogoda #mapHost{visibility:hidden;pointer-events:none}.v-tablica #bok,.v-pogoda #bok{background:var(--bg);z-index:600}
+.v-podzial #mapHost,.v-drony #mapHost{right:34%}.v-podzial #bok,.v-drony #bok{margin-left:66%;border-left:1px solid var(--bord);overflow:hidden}
+.v-podzial .legend,.v-drony .legend{display:none}.v-tablica .grid{flex:1;min-height:0;height:auto}
+.lst{display:flex;flex-direction:column;gap:.7rem;padding:1.2rem;overflow:hidden}
+.li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.35rem 1rem;align-items:center;padding:.8rem 1.1rem;border-radius:.9rem;background:var(--surf);border:.15rem solid var(--bord);font-size:1.2rem}
+.li.warn{border-color:var(--warn)}.li.sos{border-color:var(--red);background:var(--red-bg);animation:sos 1.2s infinite}
+.li>b{font-size:1.7rem;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.li .b{padding:.25rem .8rem;border-radius:.6rem;color:#111;font-weight:800;font-size:1.15rem;white-space:nowrap}.li>span:not(.b){color:var(--muted)}.li em{font-style:normal;text-align:right;white-space:nowrap}
+.pog{height:100%;display:flex;flex-direction:column;justify-content:center;gap:2.2rem;padding:2rem 3rem}.pgs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.6rem}
+.pg{border-radius:1.2rem;background:var(--surf);border:1px solid var(--bord);padding:1.6rem 2rem}.pg span{font-size:1.5rem;color:var(--muted)}.pg b{display:block;font-size:4.6rem;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums}.pg em{font-style:normal;font-size:1.4rem;color:var(--muted)}
+.pgh{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:.8rem}.pgh>div{text-align:center;border-radius:.9rem;background:var(--surf);border:1px solid var(--bord);padding:.9rem .4rem}.pgh span,.pgh em,.pgh i{display:block;font-style:normal;font-size:1.15rem;color:var(--muted)}.pgh b{font-size:2rem;font-weight:800}
 /* łączność */
 .lac{padding:0 2rem;height:100%;overflow:hidden;display:flex;flex-direction:column;gap:1rem}
 table{width:100%;border-collapse:collapse;font-size:1.3rem}th{text-align:left;color:var(--muted);font-weight:600;font-size:1rem;padding:.4rem .6rem;border-bottom:1px solid var(--bord)}

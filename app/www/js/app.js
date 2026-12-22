@@ -61,7 +61,7 @@ import { voiceSupported, voiceStart, voiceStop, classify as voiceClassify } from
 import { replay, RP, rpOpen, rpClose, rpSet, rpStart, posAt, trackTo, restoreTracks, saveTracks } from './replay.js';
 import { worktime, teamWork, tiredTeams, wtCfg, setWtCfg, WT_DEF, hm as wtHm, wtReload } from './worktime.js';
 import { chat, messages as chatMsgs, unread as chatUnread, markSeen as chatSeen, sendChat, convOf as chatConvOf, pendingOut as chatPending, clearChat, chatPhotoKey, chatReload } from './chat.js';
-import { screens, SCR, initScreens, addLink, removeLink, screenUrl, pairScreen, endScreens, OUR_LINK } from './screens.js';
+import { screens, SCR, SCR_WID, UST_DEF, ustawEkran, ustawLink, bazaOdswiez, initScreens, addLink, removeLink, screenUrl, pairScreen, endScreens, OUR_LINK } from './screens.js';
 import { osm, OS, OSM_CATS, OSM_PRESETS, presetFor, catOf, setOsmCats, setOsmOn, clearOsm, loadOsm, localJson, osmPoints, osmTitle, TAG_PL, osmUrl, osmEditUrl } from './osm.js';
 import { notify, N as NT, notifCfg, setNotifCfg, initNotify, askNotify, push as pushNote, keepScreen, refreshKeep } from './notify.js';
 import { car, C, setCarRpt, loadRepeaters, pingCar, startCarLink, snrClass, fmtDb, carRptPos } from './carlink.js';
@@ -512,9 +512,10 @@ let map = null, layers = null, drawPts = null, mapLayers = {}, selSector = null;
 let keepView = null; // widok mapy do zachowania przy przebudowie ekranu (zmiana dzień/noc)
 // lastView: widok mapy z poprzedniej zakładki — po przejściu na inną zakładkę z mapą wracamy do niego bez ponownego dopasowania (obraz nie skacze)
 // Wywiad ma własny mały podgląd (ostatnie znane miejsce), więc pamiętamy osobno widok Wywiadu i widok pozostałych map.
+let lastMapView = null;   // ostatni widok mapy dowódcy (dla ekranów: „Mój widok mapy”)
 const lastViews = {}; let mapKey = 'm', lastView = null;
 const viewKey = () => (me.isCmd && dtab === 'wywiad' ? 'w' : 'm');
-function destroyMap() { celFit = false; if (map) { try { lastViews[mapKey] = { c: map.getCenter(), z: map.getZoom(), fa: fittedAll, fs: fittedSector }; } catch { /* mapa bez widoku */ } map.stop(); map._animatingZoom = false; map.remove(); map = null; layers = null; mapLayers = {}; fittedSector = null; fittedAll = 0; } } // _animatingZoom: zaplanowane zakończenie animacji zoomu nie sięga do usuniętej mapy
+function destroyMap() { celFit = false; if (map) { try { lastMapView = { c: map.getCenter(), z: map.getZoom() }; lastViews[mapKey] = { c: map.getCenter(), z: map.getZoom(), fa: fittedAll, fs: fittedSector }; } catch { /* mapa bez widoku */ } map.stop(); map._animatingZoom = false; map.remove(); map = null; layers = null; mapLayers = {}; fittedSector = null; fittedAll = 0; } } // _animatingZoom: zaplanowane zakończenie animacji zoomu nie sięga do usuniętej mapy
 /* nowa mapa: zabezpieczenie po powrocie z innej strony (np. Ustawień), gdy podkład się nie narysował —
  * utrata kontekstu WebGL (przeglądarka zabiera go przy wielu mapach naraz) albo podkład bez kafelków po wczytaniu:
  * jedna ponowna próba podkładu, a przy utracie kontekstu nowa mapa (5.12.2026) */
@@ -2172,7 +2173,7 @@ const SET_CATS = [
   ['app', 'Aplikacja i wygląd', ['Wygląd', 'Dziennik diagnostyczny']],
 ];
 function arrangeSettings() {
-  const pad = app.querySelector('.scroll > .pad'); if (!pad || !me.isCmd || innerWidth < 900 || pad.dataset.arr) return;
+  const pad = app.querySelector('.scroll > .pad:not(.ekpad)'); if (!pad || !me.isCmd || innerWidth < 900 || pad.dataset.arr) return;
   const cards = [...pad.children], cat = (c) => { const t = (c.querySelector('.sec') || {}).textContent || ''; const hit = SET_CATS.find(([, , keys]) => keys.some((k) => t.trim().startsWith(k))); return hit ? hit[0] : 'app'; };
   const cur = SET_CATS.some(([k]) => k === store.get('setCat', 'radio')) ? store.get('setCat', 'radio') : 'radio', by = new Map(SET_CATS.map(([k]) => [k, []]));
   cards.forEach((c) => by.get(cat(c)).push(c));
@@ -2235,7 +2236,7 @@ function bdotDraw() {
 function scrUstawienia() { return `${subHeader('Ustawienia', '', 'start')}<div class="scroll"><div class="pad">${settingsBody()}</div></div>`; }
 
 /* ---------- dowódca: wspólny nagłówek ---------- */
-const DSUB = { pulpit: 'własny układ okien', lacznosc: 'radio dowódcy, przekaźnik bazy, eter, słyszalność ratowników', warunki: 'pogoda IMGW, warunki BSP, prognoza, słońce, ostrzeżenia', wywiad: 'przygotowanie akcji', zespoly: 'zespoły i kontrola czasu', sektory: 'rysowanie sektora', zadania: 'karty zadań i raporty po powrocie', znaleziska: 'rejestr znalezisk', pokrycie: 'pokrycie terenu ze śladów', ustawienia: 'ustawienia' };
+const DSUB = { pulpit: 'własny układ okien', lacznosc: 'radio dowódcy, przekaźnik bazy, eter, słyszalność ratowników', warunki: 'pogoda IMGW, warunki BSP, prognoza, słońce, ostrzeżenia', wywiad: 'przygotowanie akcji', zespoly: 'zespoły i kontrola czasu', sektory: 'rysowanie sektora', zadania: 'karty zadań i raporty po powrocie', znaleziska: 'rejestr znalezisk', pokrycie: 'pokrycie terenu ze śladów', ustawienia: 'ustawienia', ekrany: 'co pokazują telewizory i linki' };
 /* znaczki stanu w nagłówku (Internet, Radio, BSP, szum) — odświeżane także wtedy, gdy reszta ekranu się nie przerysowuje */
 /* ---------- stan akcji na koncie (stan.js): jedno urządzenie prowadzi, pozostałe podglądają ---------- */
 /* etap 2 (zmiany.js): gdy konto ma rekordy, wszystkie urządzenia edytują naraz; „nadaje” jedno (ZM.lead), reszta przekazuje mu polecenia */
@@ -2637,12 +2638,12 @@ function dHeader() {
     const l1 = act ? `<span class="muted">${actNoTxt(act)} ·</span>${name}` : `<span class="muted">Brak akcji</span>`;
     return `<div class="dhead lk"><div class="row lkl">${mLogo()}<i class="lksep" aria-hidden="true"></i><div class="lkact"><div class="l1">${l1}</div><div class="l2">${l2}</div></div>${pHead() ? pChips() : ''}</div>
       <div class="dtabs">${tabs}</div>
-      <div class="row lkr">${pHead() ? '' : statusPills()}<span id="hdrChips" class="row">${hdrChips()}</span>${A.action ? chatBtn() : ''}${themeBtn()}${keys}<button class="ibtn" data-scrwin="mapa" title="Ekran sztabu — otwórz w drugim oknie (na telewizor)" aria-label="Ekran sztabu">${svg('<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>')}</button>${tail}<button class="ibtn" data-go="ustawienia" aria-label="Ustawienia" title="Ustawienia">${svg(IC.gear)}</button><button class="btn acc small" id="apelBtn">Apel</button></div></div>
+      <div class="row lkr">${pHead() ? '' : statusPills()}<span id="hdrChips" class="row">${hdrChips()}</span>${A.action ? chatBtn() : ''}${themeBtn()}${keys}<button class="ibtn ${dtab === 'ekrany' ? 'on' : ''}" data-go="ekrany" title="Ekrany: telewizory w bazie, linki przez internet, drugie okno" aria-label="Ekrany">${svg('<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>')}</button>${tail}<button class="ibtn" data-go="ustawienia" aria-label="Ustawienia" title="Ustawienia">${svg(IC.gear)}</button><button class="btn acc small" id="apelBtn">Apel</button></div></div>
       <div id="alarmBar">${alarmBar()}</div>`;
   }
   const phl1 = act ? `${act.no ? esc(act.no) + ' · ' : ''}<span data-clock="${act.startedAt}">${fmtClock(Date.now() - act.startedAt)}</span> ·` : 'brak akcji ·';
   return `<div class="dhead"><div class="row hl" style="gap:14px;min-width:0">${mLogo()}<div class="lkact ph"><div class="l1 t12 muted">${phl1}<span class="lkdots" data-lkdots data-short="1">${lkDots(true)}</span></div><h1>${act ? `<button class="actname" id="actRename" title="Zmień nazwę akcji" aria-label="Zmień nazwę akcji: ${esc(act.name)}">${esc(act.name)} <span aria-hidden="true">✎</span></button>` : '[Nazwa akcji]'}</h1></div>${act && dtab === 'mapa' ? '' : `<span class="t13 muted dsub" style="white-space:nowrap">${sub}</span>`}${pHead() ? pChips() : ''}</div>
-    <div class="row"><span id="hdrChips" class="row">${hdrChips()}</span>${A.action ? chatBtn() : ''}${themeBtn()}${innerWidth >= 900 && keysOn() ? '<button class="ibtn" id="keysBtn" aria-label="Skróty klawiszowe" title="Skróty klawiszowe (?)" style="font-weight:800;font-size:18px">?</button>' : ''}${innerWidth >= 900 ? '<button class="btn small" data-scrwin="mapa" style="min-height:44px" title="Otwórz ekran sztabu w drugim oknie (na telewizor)">Ekran sztabu</button>' : ''}${pHead() ? `<button class="btn small ${pEdit ? 'acc' : ''}" id="pEditBtn" style="min-height:44px">${pEdit ? 'Gotowe' : 'Edytuj układ'}</button>` : ''}${PH() && deskView() ? '<button class="btn small acc" id="phViewBtn" style="min-height:44px">Widok telefonu</button>' : ''}<button class="ibtn" data-go="ustawienia" aria-label="Ustawienia">${svg(IC.gear)}</button><button class="ibtn phonly" id="phMoreBtn" aria-label="Więcej: czat, ustawienia" style="font-weight:800;font-size:20px">⋯</button><button class="btn acc small" id="apelBtn" style="min-height:44px;min-width:80px">Apel</button></div></div>
+    <div class="row"><span id="hdrChips" class="row">${hdrChips()}</span>${A.action ? chatBtn() : ''}${themeBtn()}<button class="ibtn ${dtab === 'ekrany' ? 'on' : ''}" data-go="ekrany" title="Ekrany: telewizory w bazie, linki przez internet, drugie okno" aria-label="Ekrany">${svg('<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>')}</button>${innerWidth >= 900 && keysOn() ? '<button class="ibtn" id="keysBtn" aria-label="Skróty klawiszowe" title="Skróty klawiszowe (?)" style="font-weight:800;font-size:18px">?</button>' : ''}${pHead() ? `<button class="btn small ${pEdit ? 'acc' : ''}" id="pEditBtn" style="min-height:44px">${pEdit ? 'Gotowe' : 'Edytuj układ'}</button>` : ''}${PH() && deskView() ? '<button class="btn small acc" id="phViewBtn" style="min-height:44px">Widok telefonu</button>' : ''}<button class="ibtn" data-go="ustawienia" aria-label="Ustawienia">${svg(IC.gear)}</button><button class="ibtn phonly" id="phMoreBtn" aria-label="Więcej: czat, ustawienia" style="font-weight:800;font-size:20px">⋯</button><button class="btn acc small" id="apelBtn" style="min-height:44px;min-width:80px">Apel</button></div></div>
     <div class="dtabs">${DTABS.map(([k, n]) => `<button data-go="${k}" class="${dtab === k || (k === '@mapa' && MAPTABS.includes(dtab) && dtab !== 'plan') ? 'on' : ''}">${n}${k === 'dziennik' ? ` <span class="badge ${logUnacked() ? '' : 'hidden'}" data-railb="dziennik">${logUnacked()}</span>` : ''}</button>`).join('')}${statusPills()}</div>
     <div id="alarmBar">${alarmBar()}</div>`;
 }
@@ -3334,7 +3335,7 @@ function scrZespoly() {
   if (!list.some((i) => i.t.no === zesSel)) zesSel = list.length ? list[0].t.no : 0;
   const cur = list.find((i) => i.t.no === zesSel);
   const gPend = GS.list.filter((g) => g.status === 'pending'), wait = A.pending.size + gPend.length + free.length;
-  const panel = extTab === 'zgl' ? approvalCard() : extTab === 'lok' ? locatorCard() : extTab === 'gos' ? guestsCard() : extTab === 'ekr' ? screensCard() : extTab === 'pak' ? packCard() : extTab === 'trk' ? extCard() : extTab === 'zas' && A.action ? deputyCard() : '';
+  const panel = extTab === 'zgl' ? approvalCard() : extTab === 'lok' ? locatorCard() : extTab === 'gos' ? guestsCard() : extTab === 'pak' ? packCard() : extTab === 'trk' ? extCard() : extTab === 'zas' && A.action ? deputyCard() : '';
   const fch = (k, name, cls = '') => `<button class="chipsel ${zesFilter === k ? 'on' : ''}" data-zf="${k}">${name} <b class="${cls}">${groups[k].length}</b></button>`;
   return `${dHeader()}<div class="dgrid zes2">
     <div class="zbar"><b style="font-size:22px">Zespoły</b><span class="t13 muted">${list.length} · osób ${persons} · w terenie ${inField}</span><span class="grow"></span>
@@ -3683,23 +3684,64 @@ function guestsCard() {
 }
 /* ---------- ekrany sztabowe (telewizory w wozie, laptopy, link dla innych służb) ---------- */
 const SCR_STATE = { on: ['połączony', 'ok'], connecting: ['łączę', 'warn'], off: ['rozłączony', 'warn'], 'brak serwera': ['brak serwera', 'bad'] };
+/* Ekrany (22.12.2026): telewizory w bazie (obraz z serwera bazy, bez internetu), stałe linki przez internet i drugie okno. Każdemu ustawia się, co pokazuje. */
+const UST_BASE = [['mapa', 'Mapa'], ['orto', 'Lotnicza'], ['topo', 'Topograficzna']];
+function ekrUst(id, u0) {   // id: „tv:tv1” albo „ln:<id linku>”
+  const u = { ...UST_DEF, ...u0 }, ch = (k, l, v) => `<div class="row ekch" role="group">${l.map(([w, n]) => `<button class="chipsel ${v === w ? 'on' : ''}" aria-pressed="${v === w}" data-ekust="${esc(id)}|${k}|${w}">${n}</button>`).join('')}</div>`;
+  const mapa = u.widok === 'mapa' || u.widok === 'podzial' || (u.widok === 'auto' && u.auto.some((w) => w === 'mapa' || w === 'podzial')), ts = teamList();
+  return `${ch('widok', SCR_WID, u.widok)}
+    ${u.widok === 'auto' ? `<div class="ekw"><span class="t13 muted">Zmieniaj</span><div class="row ekch">${SCR_WID.slice(0, -1).map(([w, n]) => `<label class="vischk ekcb"><input type="checkbox" data-ekauto="${esc(id)}|${w}" ${u.auto.includes(w) ? 'checked' : ''}> ${n}</label>`).join('')}</div><span class="t13 muted">Co ile</span>${ch('co', [[15, '15 s'], [30, '30 s'], [60, '1 min'], [120, '2 min']], u.co)}</div>` : ''}
+    ${mapa ? `<div class="ekw"><span class="t13 muted">Podkład</span>${ch('base', UST_BASE, u.base)}<span class="t13 muted">Pokazuj</span><div class="row ekch"><button class="chipsel ${u.sledz === 'akcja' ? 'on' : ''}" data-ekust="${esc(id)}|sledz|akcja">Całą akcję</button>
+      <select data-ekzesp="${esc(id)}" class="${u.sledz === 'zespol' ? 'on' : ''}" aria-label="Pokazuj jeden zespół"><option value="">Jeden zespół…</option>${ts.map((t) => { const n = t.name || teamName(t.no); return `<option ${u.sledz === 'zespol' && u.zesp === n ? 'selected' : ''}>${esc(n)}</option>`; }).join('')}${u.sledz === 'zespol' && !ts.some((t) => (t.name || teamName(t.no)) === u.zesp) ? `<option selected>${esc(u.zesp)}</option>` : ''}</select>
+      <button class="chipsel ${u.sledz === 'miejsce' ? 'on' : ''}" data-ekm="${esc(id)}" title="Ekran pokaże ten sam fragment mapy, który ostatnio był na Twojej mapie">Mój widok mapy</button></div>
+      <span class="t13 muted">Widok</span>${ch('d3', [[false, 'Z góry'], [true, '3D']], u.d3)}</div>` : ''}
+    <label class="vischk ekcb"><input type="checkbox" data-eksos="${esc(id)}" ${u.sos !== false ? 'checked' : ''}> Przy SOS od razu pokaż miejsce na mapie</label>`;
+}
 function screensCard() {
-  const native = !!window.Capacitor?.isNativePlatform?.(), canNet = !!netUrl();
-  return `<div class="card" style="grid-column:1/3"><div class="row between" style="flex-wrap:wrap"><div class="sec">Ekrany sztabowe · tylko podgląd</div>
-      <div class="row" style="gap:6px;flex-wrap:wrap">${native ? '' : '<button class="btn small" data-scrwin="tablica">Okno: Tablica</button><button class="btn small" data-scrwin="mapa">Okno: Mapa</button>'}
-        <button class="btn small ${apiReady() ? 'acc' : ''}" id="scrPair" ${apiReady() && canNet ? '' : 'disabled'}>Sparuj ekran kodem</button><button class="btn small" id="scrNew" ${canNet ? '' : 'disabled'}>+ Link dla służby</button></div></div>
-    <div class="t13 muted">Tablica zespołów i mapa sztabowa na telewizorach w bazie albo u innej służby. ${native ? '' : '„Okno” działa bez internetu — przeciągnij je na telewizor podłączony do tego komputera. '}Laptop bez aplikacji: otwórz na nim <b>${esc(screenUrl({ k: '' }).replace(/#k=$/, ''))}</b> i wpisz pokazany kod. Na ekranach nie ma danych z wywiadu ani imion ratowników (tylko numer radia i kryptonim zespołu), tropy bez treści. Nazwa akcji jest widoczna — nie wpisuj w niej nazwiska.</div>
-    ${SCR.links.map((l) => { const c = SCR.conn[l.id] || {}, st = SCR_STATE[c.state] || [c.state || '—', 'warn']; return `<div class="row" style="flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--bord);padding-top:8px">
-      <span class="t13 grow"><b>${esc(l.name)}</b> · <span class="${c.err ? 'bad' : st[1]}">${c.err ? esc(c.err) : st[0]}</span>${c.state === 'on' ? ` · ogląda ${c.n || 0}` : ''} · od ${hhmm(l.at)}</span>
-      <button class="btn small" data-scrqr="${l.id}">QR</button><button class="btn small" data-scrcopy="${l.id}">Kopiuj link</button><button class="btn small redline" data-scrdel="${l.id}">Zamknij link</button></div>`; }).join('')}
-  </div>`;
+  const native = !!window.Capacitor?.isNativePlatform?.(), canNet = !!netUrl(), B = SCR.baza, st = SCR.links.filter((l) => l.st), cz = SCR.links.filter((l) => !l.st);
+  const nazwaW = (w) => (SCR_WID.find((x) => x[0] === w) || [])[1];
+  const tv = !B ? `<div class="t13 muted">${native ? 'Telewizory w bazie ustawisz w przeglądarce, pod adresem app.mesar.pl albo local.mesar.pl.' : 'Nie widzę teraz serwera bazy. Gdy odpowie, pojawią się tu telewizory.'}</div>`
+    : !B.ekrany.length ? '<div class="t13 muted">Nie ma jeszcze żadnego telewizora. Dodaj go w panelu serwera bazy, w elemencie „Ekrany TV”. Panel poda adres do wpisania na Raspberry Pi.</div>'
+      : B.ekrany.map((e) => { const ok = e.temu != null && e.temu < 20; return `<div class="ekr"><div class="row" style="gap:10px;flex-wrap:wrap"><b class="t17">${esc(e.nazwa.toUpperCase())}</b><span class="t13 ${ok ? 'ok' : 'muted'}">${ok ? '● ' : '○ '}${ok ? `działa${e.teraz ? ', teraz: ' + esc(String(nazwaW(e.teraz) || '').toLowerCase()) : ', czeka na akcję'}` : e.temu != null ? `wyłączony od ${shortAgo(e.temu * 1000)}` : 'jeszcze się nie połączył'}</span></div>${ekrUst('tv:' + e.nazwa, e.ust)}</div>`; }).join('');
+  const lin = (l) => { const c = SCR.conn[l.id] || {}, s = SCR_STATE[c.state] || [c.state || '—', 'warn'], url = screenUrl(l); return `<div class="ekr"><div class="row" style="gap:10px;flex-wrap:wrap"><b class="t17">${esc(l.name)}</b><span class="t13 grow"><span class="${c.err ? 'bad' : s[1]}">${c.err ? esc(c.err) : s[0]}</span>${c.state === 'on' ? ` · ogląda ${c.n || 0}` : ''} · ${l.st ? 'działa na stałe' : 'do końca akcji'}</span></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><input class="grow ekurl" readonly value="${esc(url)}" aria-label="Adres ekranu ${esc(l.name)}" style="min-width:220px"><button class="btn small acc" data-scrcopy="${l.id}">Kopiuj</button><button class="btn small" data-scrqr="${l.id}">QR</button><button class="btn small redline" data-scrdel="${l.id}">Zamknij</button></div>${l.st ? ekrUst('ln:' + l.id, l.ust) : ''}</div>`; };
+  return `<div class="card ekkol"><div class="sec">Telewizory w bazie</div><div class="t13 muted">Obraz idzie z serwera bazy, także bez internetu. Zmiana jest widoczna od razu.</div>${tv}</div>
+    <div class="card ekkol"><div class="row between" style="flex-wrap:wrap;gap:8px"><div class="sec">Ekrany przez internet, bez logowania</div><div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn small acc" id="scrNew" ${canNet ? '' : 'disabled'}>+ Nowy link</button><button class="btn small" id="scrPair" ${apiReady() && canNet ? '' : 'disabled'}>Sparuj ekran kodem</button></div></div>
+      <div class="t13 muted">Otwierasz adres na dowolnym komputerze, telewizorze albo telefonie. Kto ma adres, widzi akcję i nic nie może zmienić.</div>
+      ${st.map(lin).join('')}${cz.map(lin).join('')}${SCR.links.length ? '' : '<div class="t13 muted">Nie ma jeszcze żadnego linku.</div>'}</div>
+    ${native ? '' : `<div class="card ekkol"><div class="sec">Drugie okno na tym komputerze</div><div class="t13 muted">Działa bez internetu. Przeciągnij okno na telewizor podłączony do tego komputera.</div><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn small" data-scrwin="mapa">Otwórz mapę</button><button class="btn small" data-scrwin="tablica">Otwórz tablicę zespołów</button></div></div>`}
+    <div class="t13 muted">Na ekranach nie ma danych z wywiadu ani imion ratowników, jest tylko numer radia i nazwa zespołu. Nazwa akcji jest widoczna, więc nie wpisuj w niej nazwiska.</div>`;
+}
+const scrEkrany = () => `${ZC() ? zHead('Ekrany') : dHeader()}<div class="scroll"><div class="pad ekpad">${screensCard()}</div></div>`;
+const ekrZmien = (id, z) => act(async () => { const [r, n] = [id.slice(0, 2), id.slice(3)]; if (r === 'tv') await ustawEkran(n, z); else await ustawLink(n, z); });
+const ekrUstOf = (id) => ({ ...UST_DEF, ...(id.startsWith('tv:') ? (SCR.baza?.ekrany.find((e) => e.nazwa === id.slice(3)) || {}).ust : (SCR.links.find((l) => l.id === id.slice(3)) || {}).ust) });
+function bindEkrany() {
+  app.querySelectorAll('[data-ekust]').forEach((b) => (b.onclick = () => { const [id, k, v] = b.dataset.ekust.split('|'); ekrZmien(id, { [k]: k === 'co' ? +v : k === 'd3' ? v === 'true' : v }); }));
+  app.querySelectorAll('[data-ekauto]').forEach((b) => (b.onchange = () => { const [id, w] = b.dataset.ekauto.split('|'), a = ekrUstOf(id).auto.filter((x) => x !== w); if (b.checked) a.push(w); if (!a.length) { b.checked = true; toast('Zostaw co najmniej jeden widok', 2500); return; } ekrZmien(id, { auto: SCR_WID.map((x) => x[0]).filter((x) => a.includes(x)) }); }));
+  app.querySelectorAll('[data-eksos]').forEach((b) => (b.onchange = () => ekrZmien(b.dataset.eksos, { sos: b.checked })));
+  app.querySelectorAll('[data-ekzesp]').forEach((b) => (b.onchange = () => ekrZmien(b.dataset.ekzesp, b.value ? { sledz: 'zespol', zesp: b.value } : { sledz: 'akcja' })));
+  app.querySelectorAll('[data-ekm]').forEach((b) => (b.onclick = () => { const v = lastMapView; if (!v) { toast('Najpierw otwórz mapę i ustaw na niej widok', 3000); return; } ekrZmien(b.dataset.ekm, { sledz: 'miejsce', m: [+v.c.lat.toFixed(5), +v.c.lng.toFixed(5), Math.round(v.z * 10) / 10] }); }));
+  app.querySelectorAll('.ekurl').forEach((i) => (i.onclick = () => i.select()));
+}
+/* pogoda, słońce i drony do obrazu na ekranach (bez pozycji pilota i numerów operatora) */
+let ekrPogAt = 0;
+function ekrExtra() {
+  const c = wxPoint(), chce = (u) => u && (u.widok === 'pogoda' || (u.widok === 'auto' && u.auto.includes('pogoda')));
+  if (c && !demo.on && navigator.onLine !== false && Date.now() - ekrPogAt > 600e3 && Date.now() - (lastMeteo()?.at || 0) > 1800e3 && [...(SCR.baza?.ekrany || []), ...SCR.links].some((e) => chce(e.ust))) { ekrPogAt = Date.now(); Promise.all([loadConditions(c.lat, c.lon), loadMeteo(c.lat, c.lon)]).catch(() => {}); }   // ekran pokazuje pogodę: dane odświeżają się same co pół godziny
+  const stn = (lastConditions() || {}).station, r = nowRow(lastMeteo()), b = r ? bsp(r) : null; let pog = null;
+  if (c) {
+    const noon = new Date(); noon.setHours(12, 0, 0, 0); const s = sunInfo(c.lat, c.lon, noon), s2 = sunInfo(c.lat, c.lon, new Date(+noon + 864e5)), g = meteoNext(lastMeteo(), 8);
+    pog = { rise: s.rise, set: s.set, dusk: s.dusk, dawn: s.dawn, dawn2: s2.dawn, t: stn?.temp ?? r?.temperature_2m ?? null, odcz: r?.apparent_temperature ?? null, w: stn?.wind ?? r?.wind_speed_10m ?? null, kier: dirName(stn?.dir ?? r?.wind_direction_10m) === '—' ? '' : 'wiatr z ' + dirName(stn?.dir ?? r?.wind_direction_10m), por: r?.wind_gusts_10m ?? null,
+      bsp: b ? [['Dobre warunki', 'Z ograniczeniami', 'Nie latać'][b.lvl], b.lvl, ((b.why || [])[0] || '').replace(/(\d)\.(\d)/g, '$1,$2')] : null, godz: g.map((x) => ({ t: x.t, te: x.temperature_2m, w: x.wind_speed_10m, op: x.precipitation || 0 })), zr: [stn && stn.name ? 'IMGW ' + stn.name : '', r ? 'prognoza Open-Meteo' : ''].filter(Boolean).join(', '), at: lastMeteo()?.at || null };
+  }
+  return { pog, dr: activeDrones(60e3).map((d) => ({ n: ((n) => (/^[0-9A-Z]{12,}$/.test(n) ? 'Dron …' + n.slice(-4) : n.slice(0, 24)))(String(droneName(d))), lat: Math.round(d.lat * 1e5) / 1e5, lon: Math.round(d.lon * 1e5) / 1e5, h: isFinite(d.h) ? Math.round(d.h) : null, v: isFinite(d.spd) ? d.spd : null, bat: isFinite(d.bat) ? Math.round(d.bat) : null, cz: d.czyj || (acForDrone(d) ? 'nasz' : '') })) };
 }
 function screenLinkSheet(l) {
   const url = screenUrl(l), el = openSheet('', () => {}), box = el.querySelector('.sheetbox');
   box.innerHTML = `<div class="row between"><div class="t17">Ekran: ${esc(l.name)}</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
     <div style="display:flex;justify-content:center;padding:8px;background:#fff;border-radius:12px">${qrSvg(url, Math.min(360, innerWidth - 80))}</div>
     <div class="t12" style="word-break:break-all">${esc(url)}</div>
-    <div class="t13 muted">Kto ma ten link, widzi tablicę i mapę tej akcji (bez danych osobowych) i nic nie może zmienić. Link działa do „Zamknij link” albo zakończenia akcji.</div>
+    <div class="t13 muted">Kto ma ten link, widzi tablicę i mapę tej akcji (bez danych osobowych) i nic nie może zmienić. ${l.st ? 'Adres działa na stałe, także przy następnych akcjach, aż go zamkniesz.' : 'Adres działa do zakończenia akcji albo do zamknięcia.'}</div>
     <div class="row"><button class="btn acc grow" id="slCopy">Kopiuj link</button>${navigator.share ? '<button class="btn grow" id="slShare">Wyślij</button>' : ''}</div>`;
   box.querySelector('[data-x]').onclick = () => el.remove();
   box.querySelector('#slCopy').onclick = () => copyScreenLink(l);
@@ -3707,19 +3749,24 @@ function screenLinkSheet(l) {
 }
 async function copyScreenLink(l) { try { await navigator.clipboard.writeText(screenUrl(l)); toast('Skopiowano link ekranu', 2500); } catch { await askPrompt('Skopiuj link ekranu:', screenUrl(l)); } }
 function screenNewSheet() {
-  const el = openSheet('', () => {}), box = el.querySelector('.sheetbox');
-  box.innerHTML = `<div class="row between"><div class="t17">Link do ekranu dla służby</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
-    <div class="field"><label for="slName">Dla kogo (widzisz tylko Ty)</label><input id="slName" maxlength="40" placeholder="np. Policja KMP, PSP sztab, Gmina"></div>
-    <div class="t13 muted">Każda służba dostaje osobny link — możesz go zamknąć, nie ruszając pozostałych ekranów.</div>
+  const el = openSheet('', () => {}), box = el.querySelector('.sheetbox'); let st = true;
+  const draw = () => {
+    const n = $('slName')?.value || '';
+    box.innerHTML = `<div class="row between"><div class="t17">Nowy link do ekranu</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
+    <div class="field"><label for="slName">Nazwa (widzisz ją tylko Ty)</label><input id="slName" maxlength="40" placeholder="np. Sztab, Policja, Gmina" value="${esc(n)}"></div>
+    <div class="sec">Jak długo ma działać</div><div class="row" style="gap:8px;flex-wrap:wrap"><button class="chipsel ${st ? 'on' : ''}" data-slst="1" aria-pressed="${st}">Na stałe</button><button class="chipsel ${st ? '' : 'on'}" data-slst="0" aria-pressed="${!st}">Do końca tej akcji</button></div>
+    <div class="t13 muted">${st ? 'Dla Waszych ekranów. Ten sam adres pokaże każdą następną akcję, dopóki go nie zamkniesz. Nie dawaj go innym służbom.' : 'Dla innych służb. Po zakończeniu akcji adres przestaje działać.'}</div>
     <button class="btn acc" id="slMake">Utwórz link</button>`;
-  box.querySelector('[data-x]').onclick = () => el.remove();
-  box.querySelector('#slMake').onclick = () => act(async () => { const l = addLink($('slName').value || 'Służba'); el.remove(); render(true); screenLinkSheet(l); });
-  setTimeout(() => $('slName')?.focus(), 50);
+    box.querySelector('[data-x]').onclick = () => el.remove();
+    box.querySelectorAll('[data-slst]').forEach((b) => (b.onclick = () => { st = b.dataset.slst === '1'; draw(); }));
+    box.querySelector('#slMake').onclick = () => act(async () => { const l = addLink($('slName').value || (st ? 'Sztab' : 'Służba'), false, st); el.remove(); render(true); screenLinkSheet(l); });
+  };
+  draw(); setTimeout(() => $('slName')?.focus(), 50);
 }
 function screenPairSheet() {
   const el = openSheet('', () => {}), box = el.querySelector('.sheetbox');
   box.innerHTML = `<div class="row between"><div class="t17">Sparuj ekran</div><button class="ibtn" data-x aria-label="Zamknij">✕</button></div>
-    <div class="t13 muted">Na laptopie przy telewizorze otwórz <b>${esc(screenUrl({ k: '' }).replace(/#k=$/, ''))}</b>, wybierz widok i wpisz tu 6 cyfr z ekranu. Wszystkie sparowane ekrany używają linku „${OUR_LINK}”.</div>
+    <div class="t13 muted">Na laptopie przy telewizorze otwórz <b>${esc(screenUrl({ k: '' }).replace(/#k=$/, ''))}</b>, wybierz widok i wpisz tu 6 cyfr z ekranu. Potem ustawisz na liście, co mają pokazywać ekrany „${OUR_LINK}”.</div>
     <div class="field"><label for="spCode">Kod z ekranu</label><input id="spCode" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="000 000" style="font-size:28px;letter-spacing:.15em;text-align:center"></div>
     <div class="t13 bad" id="spErr" role="alert"></div>
     <button class="btn acc" id="spGo">Sparuj</button>`;
@@ -7121,7 +7168,7 @@ function zBind() {
     else if (k === 'apel') askConfirm('Ogłosić apel? Każde radio odpowie automatycznie.').then((ok) => ok && act(async () => { await deputyOp({ op: 6 }); toast('Apel ogłoszony', 2000); }));
     else if (k === 'meld') go('meldunki');
     else if (k === 'end') askConfirm('Zakończyć akcję dla wszystkich?\n\nUzgodnij to wcześniej z dowódcą przez radio.').then((ok) => ok && act(async () => { await deputyOp({ op: 11 }); toast('Polecenie zakończenia wysłane do dowódcy', 2500); }));
-    else if (k === 'tv') { if (me.isCmd) { extTab = 'ekr'; go('zespoly'); } }
+    else if (k === 'tv') { if (me.isCmd) go('ekrany'); }
     else if (k === 'desk') { store.set('deskView', true); phSetFull(false); go('mapa'); }
   }));
   app.querySelectorAll('[data-zok]').forEach((b) => (b.onclick = () => act(async () => { await deputyOp({ op: 1, who: +b.dataset.zok }); toast(me.isCmd ? 'Zatwierdzono' : 'Wysłano do dowódcy', 2000); })));
@@ -7136,7 +7183,7 @@ function zBind() {
 
 /* ---------- render ---------- */
 const SCR_R = { mapa: scrMapaR, meldunki: scrMeldunki, wiad: scrWiad, punkt: scrPunkt, start: scrStart, ustawienia: scrUstawienia, slady: scrSlady, zpulpit: scrZPulpit, zobsada: scrZObsada };
-const SCR_D = { plan: scrPlan, zpulpit: scrZPulpit, zobsada: scrZObsada, zmenu: scrZMenu, warunki: scrWarunki, wywiad: scrWywiad, mapa: scrMapaD, zespoly: scrZespoly, lacznosc: scrLacznosc, sektory: scrSektory, cele: scrCele, teren: scrTeren, pogoda: scrPogoda, bsp: scrBsp, zadania: scrZadania, znaleziska: scrZnaleziska, pokrycie: scrPokrycie, dziennik: scrDziennik, pulpit: scrPulpit, akcje: scrAkcje, ustawienia: scrDUst };
+const SCR_D = { plan: scrPlan, zpulpit: scrZPulpit, zobsada: scrZObsada, zmenu: scrZMenu, warunki: scrWarunki, wywiad: scrWywiad, mapa: scrMapaD, zespoly: scrZespoly, lacznosc: scrLacznosc, sektory: scrSektory, cele: scrCele, teren: scrTeren, pogoda: scrPogoda, bsp: scrBsp, ekrany: scrEkrany, zadania: scrZadania, znaleziska: scrZnaleziska, pokrycie: scrPokrycie, dziennik: scrDziennik, pulpit: scrPulpit, akcje: scrAkcje, ustawienia: scrDUst };
 let lastFull = 0, sosShown = false;
 function render(force) {
   if (!me.isCmd && !ZR() && ['zpulpit', 'zobsada'].includes(screen)) screen = 'mapa';
@@ -7386,7 +7433,7 @@ function bind() {
   app.querySelectorAll('[data-wt]').forEach((b) => (b.onclick = () => { const [k, v] = b.dataset.wt.split(':'); setWtCfg(k, +v); if (wtCfg().alarm <= wtCfg().warn) setWtCfg('alarm', wtCfg().warn + 60); render(true); }));
   if ($('keysBtn')) $('keysBtn').onclick = () => keysSheet();
   if ($('keysSet')) $('keysSet').onclick = () => keysSheet();
-  app.querySelectorAll('[data-ext]').forEach((b) => (b.onclick = () => { extTab = extTab === b.dataset.ext && !b.dataset.keep ? '' : b.dataset.ext; if (!extTab) zesDismiss = true; render(true); }));
+  app.querySelectorAll('[data-ext]').forEach((b) => (b.onclick = () => { if (b.dataset.ext === 'ekr') { go('ekrany'); return; } extTab = extTab === b.dataset.ext && !b.dataset.keep ? '' : b.dataset.ext; if (!extTab) zesDismiss = true; render(true); }));
   /* Zespoły (makieta B): wybór zespołu, filtr, narzędzia, progi, mapa, karta, przydział osoby z sieci */
   app.querySelectorAll('[data-zsel]').forEach((b) => (b.onclick = () => { zesSel = +b.dataset.zsel; if (extTab) { extTab = ''; zesDismiss = true; } render(true); }));
   app.querySelectorAll('[data-zf]').forEach((b) => (b.onclick = () => { zesFilter = b.dataset.zf; render(true); }));
@@ -7398,6 +7445,7 @@ function bind() {
   app.querySelectorAll('[data-zmap]').forEach((b) => (b.onclick = () => { const i = teamInfo(A.teams.get(+b.dataset.zmap)); const pts = [...i.ms.filter((m) => m.lat != null).map((m) => [m.lat, m.lon]), ...i.secs.flatMap((x) => (x.points || []).map((q) => [q.lat, q.lon]))]; if (!showOnMap(pts, 16)) toast('Zespół nie ma jeszcze sektora ani pozycji', 2500); }));
   bindExt();
   if ($('scrNew')) $('scrNew').onclick = () => screenNewSheet();
+  if (dtab === 'ekrany') bindEkrany();
   app.querySelectorAll('[data-scrqr]').forEach((b) => (b.onclick = () => screenLinkSheet(SCR.links.find((l) => l.id === b.dataset.scrqr))));
   app.querySelectorAll('[data-scrcopy]').forEach((b) => (b.onclick = () => copyScreenLink(SCR.links.find((l) => l.id === b.dataset.scrcopy))));
   app.querySelectorAll('[data-scrdel]').forEach((b) => (b.onclick = async () => { const l = SCR.links.find((x) => x.id === b.dataset.scrdel); if (l && await askConfirm(`Zamknąć link „${l.name}”? Ekrany z tym linkiem przestaną pokazywać akcję.`)) act(async () => { await removeLink(l.id); render(true); }); }));
@@ -8266,8 +8314,9 @@ document.addEventListener('keydown', (e) => {
 });
 
 if (A.action) restoreTracks();   // też ratownik: po ponownym uruchomieniu aplikacji wraca jego ślad
-initScreens({ linkInfo: () => ({ radio: S.connected, radioName: S.connected ? radioName() : '', net: NS.state, peers: NS.peers, air: myAirPct(), demo: demo.on }) });
-screens.on('change', () => { if (me.isCmd && dtab === 'zespoly' && !$('sheet')) render(); });
+initScreens({ linkInfo: () => ({ radio: S.connected, radioName: S.connected ? radioName() : '', net: NS.state, peers: NS.peers, air: myAirPct(), demo: demo.on, extra: ekrExtra }) });
+screens.on('change', () => { if (me.isCmd && dtab === 'ekrany' && !$('sheet') && !/^(SELECT|INPUT)$/.test((document.activeElement || {}).tagName === 'INPUT' && document.activeElement.type === 'checkbox' ? '' : (document.activeElement || {}).tagName || '')) render(true); });
+setInterval(() => { if (me.isCmd && dtab === 'ekrany' && !document.hidden) bazaOdswiez(4000); }, 2000);
 refreshAccount();
 const last = store.get('device', null);
 if (last && ble.native) connect(last).catch(() => {});

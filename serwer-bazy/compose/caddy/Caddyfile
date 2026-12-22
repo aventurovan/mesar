@@ -39,6 +39,10 @@
 	handle /tv/* {
 		reverse_proxy 127.0.0.1:9101
 	}
+	# co pokazują telewizory w bazie (22.12.2026): telewizor wchodzi swoim kluczem, dowódca sesją — sprawdza mesar-auth
+	handle /ekrany/* {
+		reverse_proxy 127.0.0.1:9101
+	}
 	# most radiowy (usługa mesar-radio): companion i przekaźnik po USB dla aplikacji dowódcy — 20.12.2026; /auth/gate wpuszcza tu tylko dowódcę
 	handle /radio/* {
 		forward_auth 127.0.0.1:9101 {
@@ -99,6 +103,10 @@
 			reverse_proxy 127.0.0.1:9103 {
 				flush_interval -1
 			}
+		}
+		# ustawienia i obraz akcji dla telewizorów w bazie z app.mesar.pl (bilet sprawdza mesar-auth)
+		handle /ekrany/* {
+			reverse_proxy 127.0.0.1:9101
 		}
 		handle {
 			respond 404
