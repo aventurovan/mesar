@@ -24,7 +24,7 @@ with sync_playwright() as p:
     bx = c.evaluate("(() => { const e = document.querySelector('#map [data-mid]'); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()")
     assert bx, 'znaczniki ratowników nieklikalne'
     c.mouse.click(*bx); c.wait_for_timeout(500)
-    txt = c.inner_text('.secpop'); assert 'Kontakt radio' in txt and 'Bateria' in txt and 'Sektor' in txt, txt
+    txt = c.inner_text('.secpop'); assert 'Sektor' in txt and ('Łączność' in txt and 'Skład' in txt or 'Kontakt radio' in txt and 'Bateria' in txt), txt   # znacznik zespołu albo pojedynczego ratownika
     c.screenshot(path=os.path.join(T, 'out', 'ratownik_okienko' + ('_gl' if os.environ.get('GL') else '') + '.png'))
     bg = c.evaluate("(() => { const e = document.querySelector('.maplibregl-popup-content, .leaflet-popup-content-wrapper'); return getComputedStyle(e).backgroundColor; })()")
     assert bg not in ('rgb(255, 255, 255)',) or c.evaluate("document.documentElement.dataset.theme") == 'dzien', bg
@@ -33,7 +33,7 @@ with sync_playwright() as p:
     for no in nos[:2]:
         xy = c.evaluate(SEC, no); c.keyboard.down('Control'); c.mouse.click(*xy); c.keyboard.up('Control'); c.wait_for_timeout(400)
     assert c.query_selector('#secMulti'), 'brak paska zaznaczenia'
-    assert all(secn in c.inner_text('#secMulti') for secn in ['S-%02d' % nos[0], 'S-%02d' % nos[1]]), (nos, c.inner_text('#secMulti'))
+    assert 'Zaznaczone:' in c.inner_text('#secMulti') and '2 sekt.' in c.inner_text('#secMulti'), (nos, c.inner_text('#secMulti'))
     c.screenshot(path=os.path.join(T, 'out', 'sektory_zaznaczone.png'))
     t = c.query_selector_all('#secMulti [data-smteam]')[0].get_attribute('data-smteam')
     c.click(f'#secMulti [data-smteam="{t}"]'); c.wait_for_timeout(500)

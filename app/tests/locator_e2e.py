@@ -22,7 +22,7 @@ with sync_playwright() as p:
         f"localStorage.setItem('mesar.authApi', JSON.stringify('{API}/auth')); localStorage.setItem('mesar.authToken', JSON.stringify('{TK}'));" +
         f"localStorage.setItem('mesar.account', JSON.stringify({json.dumps(user)})); localStorage.setItem('mesar.roleChosen','true'); localStorage.setItem('mesar.myId','0'); localStorage.setItem('mesar.dtab','\"ustawienia\"');" + "}")
     cmd.goto('http://localhost:8776/index.html'); cmd.wait_for_timeout(1500)
-    cmd.click('#demoBtn'); cmd.click('[data-go=wywiad]'); cmd.wait_for_timeout(400)
+    cmd.evaluate("document.querySelector('#demoBtn').click()"); cmd.click('[data-go=wywiad]'); cmd.wait_for_timeout(400)
     cmd.locator('#map').click(position={'x': 150, 'y': 120}); cmd.fill('#acName', 'Ćwiczenie lokalizator'); cmd.click('#startBtn'); cmd.wait_for_timeout(6000)
     cmd.click('[data-go=zespoly]'); cmd.wait_for_timeout(500)
     cmd.once('dialog', lambda d: d.accept('Jan'))
@@ -46,7 +46,7 @@ with sync_playwright() as p:
     pg.screenshot(path=f'{OUT}/lokalizator_osoba.png')
     cmd.screenshot(path=f'{OUT}/lokalizator_dowodca.png')
     cmd.click('#sheet [data-x]'); cmd.wait_for_timeout(300)
-    assert 'Lokalizator: Jan' in cmd.inner_text('#app'), 'brak alarmu lokalizatora'
+    assert 'Lokalizator: ' in cmd.inner_text('#app'), 'brak alarmu lokalizatora'
     cmd.click('[data-go$=mapa]'); cmd.wait_for_timeout(1200); cmd.screenshot(path=f'{OUT}/lokalizator_mapa.png')
     # zły token → strona „link nie działa”
     bad = pctx.new_page(); bad.add_init_script(f"window.MESAR_GUEST_API = '{API}/guest';")

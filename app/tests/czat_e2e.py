@@ -16,11 +16,11 @@ with sync_playwright() as p:
     b = p.chromium.launch(); errs = []
     cctx = b.new_context(viewport={'width': 1920, 'height': 945}); cmd = cctx.new_page(); cmd.on('pageerror', lambda e: errs.append('cmd ' + str(e)))
     cmd.add_init_script(init(0, "localStorage.setItem('mesar.dtab','\"wywiad\"');"))
-    cmd.goto('http://127.0.0.1:8770/index.html'); cmd.wait_for_selector('.chip.ok:has-text("Internet")', timeout=10000)
+    cmd.goto('http://127.0.0.1:8770/index.html'); cmd.wait_for_selector('.chip.ok:has-text("Internet"), .lkdots .lk.ok:has-text("Internet")', timeout=10000)
     cmd.fill('#acName', 'Test czatu'); cmd.click('#startBtn'); cmd.wait_for_timeout(1500)
     rctx = b.new_context(viewport={'width': 390, 'height': 844}); r = rctx.new_page(); r.on('pageerror', lambda e: errs.append('r ' + str(e)))
     r.add_init_script(init(2, "localStorage.setItem('mesar.screen','\"start\"');"))
-    r.goto('http://127.0.0.1:8770/index.html'); r.wait_for_selector('#joinBtn', timeout=10000); r.click('#joinBtn'); r.wait_for_timeout(800)
+    r.goto('http://127.0.0.1:8770/index.html'); r.wait_for_selector('#joinBtn', timeout=10000); r.fill('#navFull', 'Jan Borsuk'); r.fill('#navPhone', '600100200'); r.click('#joinBtn'); r.wait_for_timeout(800)
     # dowódca → wszyscy
     cmd.click('.dhead [data-chat]'); cmd.wait_for_selector('#chatIn'); cmd.fill('#chatIn', 'Zbiórka przy wozie o 15:00, weźcie czołówki'); cmd.keyboard.press('Enter')
     cmd.wait_for_selector('.cmsg.mine'); cmd.wait_for_timeout(1500)

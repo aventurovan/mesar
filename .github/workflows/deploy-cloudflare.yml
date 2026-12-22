@@ -11,6 +11,8 @@ on:
 
 concurrency: { group: cloudflare, cancel-in-progress: false }
 
+permissions: { contents: read }   # token zadania tylko do odczytu repo (22.12.2026)
+
 jobs:
   deploy:
     runs-on: ubuntu-latest

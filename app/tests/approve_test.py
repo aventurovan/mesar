@@ -37,12 +37,12 @@ with sync_playwright() as p:
     res = r.evaluate("""async () => {
       const m = await import('./js/sar.js'); const P = await import('./js/sarproto.js');
       const base = { lat: 49.8, lon: 19.05 };
-      m.onText('dow', P.toText({ type: P.T.ACTION, id: 0, seq: 1, action: 777, interval: 60, baseLat: base.lat, baseLon: base.lon }, null));
+      m.onText('dow', P.toText({ type: P.T.ACTION, id: 0, seq: 1, action: 777, interval: 60, baseLat: base.lat, baseLon: base.lon }, null), { via: 'net' });
       m.joinOffered();
       const s1 = m.amApproved();
-      m.onText('dow', P.toText({ type: P.T.APPROVE, id: 0, seq: 2, target: 37, tag: 999, code: 1111, ok: true }, base));
+      m.onText('dow', P.toText({ type: P.T.APPROVE, id: 0, seq: 2, target: 37, tag: 999, code: 1111, ok: true }, base), { via: 'net' });
       const s2 = m.amApproved();
-      m.onText('dow', P.toText({ type: P.T.APPROVE, id: 0, seq: 3, target: 37, tag: 4660, code: 4821, ok: true }, base));
+      m.onText('dow', P.toText({ type: P.T.APPROVE, id: 0, seq: 3, target: 37, tag: 4660, code: 4821, ok: true }, base), { via: 'net' });
       return [s1, s2, m.amApproved(), m.A.myApproval && m.A.myApproval.code];
     }""")
     assert res == [False, False, True, 4821], res

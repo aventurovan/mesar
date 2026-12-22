@@ -25,6 +25,8 @@
  *             POST /guest/<kod>/event {kind, text, lat, lon, photo} (Bearer) — kind: sos | sos_end | meldunek | znalezisko | ack (text = id komunikatu) | koniec
  *             GET  /guest/<kod>/me zwraca też: others (inne sektory: nazwa + obrys), msgs (rozmowa z dowódcą i komunikaty), sos, sosAck
  */
+import { corsHeaders } from './auth.js';
+
 const CODE_RE = /^[A-HJ-NP-Z2-9]{8}$/;
 const HOURS = 24;
 const enc = new TextEncoder();
@@ -43,19 +45,19 @@ const txt = (v, n) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().sl
 /* CORS: strona gościa (dowolny telefon — przeglądarka) i aplikacja dowódcy */
 function cors(req) {
   const o = req.headers.get('Origin') || '';
-  return { 'Access-Control-Allow-Origin': o || '*', 'Access-Control-Allow-Credentials': 'true', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', Vary: 'Origin' };
+  return { 'Access-Control-Allow-Origin': o || '*', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', Vary: 'Origin' };
 }
 
 export async function guestRoute(req, env, url) {
-  const ch = cors(req);
-  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: ch });
   const parts = url.pathname.split('/').filter(Boolean); // ['guest', kod|'new', …]
   const isCmdPath = parts[1] === 'new' || ['state', 'decide', 'points', 'photo', 'end', 'loc', 'say', 'sosack'].includes(parts[2]);
+  const own = corsHeaders(req, env), ch = isCmdPath && own['Access-Control-Allow-Origin'] ? own : cors(req);   // ciasteczko sesji dowódcy działa tylko z naszych stron (22.12.2026); inne adresy (serwer bazy po IP) — tylko token w nagłówku
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: ch });
   let cmd = null;
   if (isCmdPath) {
     // dowódca: sesja konta (ciasteczko albo Bearer) sprawdzana przez Accounts
     const acc = env.ACCOUNTS.get(env.ACCOUNTS.idFromName('main'));
-    const h = new Headers(); for (const k of ['Cookie', 'Authorization']) if (req.headers.get(k)) h.set(k, req.headers.get(k));
+    const h = new Headers(); for (const k of req.headers.get('Origin') && ch !== own ? ['Authorization'] : ['Cookie', 'Authorization']) if (req.headers.get(k)) h.set(k, req.headers.get(k));
     const r = await acc.fetch(new Request('https://x/auth/check?role=dowodca', { headers: h }));
     if (r.status !== 204) return json({ error: r.status === 403 ? 'forbidden' : 'unauthorized', message: 'Dostęp gości prowadzi zalogowany dowódca.' }, r.status === 403 ? 403 : 401, ch);
     cmd = r.headers.get('x-role') || 'dowodca';

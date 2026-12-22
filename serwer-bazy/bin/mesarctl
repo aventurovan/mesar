@@ -20,7 +20,7 @@ Polecenia:
   decyzja <id> tak|nie          zgoda na prośbę (tylko panel / konsola)
   prosby                        lista próśb o zgodę (JSON)
   dziennik [linie]              dziennik mesarctl
-  konta-token                   token synchronizacji kont (tworzy, gdy brak; tylko dla zadania „konta”)
+  konta-token                   token synchronizacji kont (tworzy, gdy brak; tylko dla zadania „konta”)   [zgoda]
   ekrany | ekran-dodaj <nazwa> | ekran-usun <nazwa>   klucze ekranów TV (panel)
   radia [--json]                odczyt radiów LoRa podpiętych po USB (przekaźnik, companion)
   radio-wgraj rpt|companion [numer]   firmware MeSAR na RAK 11300 po USB (z wydania fw-latest)   [zgoda]
@@ -438,6 +438,7 @@ def secrets_hex(n):
 def konta_token():
     if kto() not in ('runner', 'konsola'):
         die('Token kont tylko dla zadania „konta”', 5)
+    zgoda('Wydanie tokenu synchronizacji kont (kopia kont, kanał grupy, klucz dowództwa)')   # 22.12.2026: runner nie dostaje go sam
     p = f'{ETC}/sync-token'
     if not os.path.exists(p):
         with open(p, 'w') as f:

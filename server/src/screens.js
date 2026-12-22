@@ -10,16 +10,18 @@
  *   GET  /scr/pair/<kod>                 → {pub} | {box, epub}   dowódca czyta klucz ekranu; ekran czeka na zaszyfrowany link
  *   POST /scr/pair/<kod> {box, epub}     (dowódca, sesja konta)  → 204   link zaszyfrowany dla tego ekranu
  * Kod: 6 cyfr, ważny 10 min, jednorazowy. Treść linku szyfruje aplikacja dowódcy kluczem ECDH — serwer jej nie odczyta. */
+import { corsHeaders } from './auth.js';
+
 const PAIR_RE = /^\d{6}$/;
 const PAIR_MS = 10 * 60 * 1000;
 const json = (o, status = 200, h = {}) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...h } });
 function cors(req) {
   const o = req.headers.get('Origin') || '';
-  return { 'Access-Control-Allow-Origin': o || '*', 'Access-Control-Allow-Credentials': 'true', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', Vary: 'Origin' };
+  return { 'Access-Control-Allow-Origin': o || '*', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', Vary: 'Origin' };
 }
 
 export async function screenRoute(req, env, url) {
-  const ch = cors(req);
+  const own = corsHeaders(req, env), ch = own['Access-Control-Allow-Origin'] ? own : cors(req);   // ciasteczko sesji tylko z naszych stron (22.12.2026)
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: ch });
   const parts = url.pathname.split('/').filter(Boolean); // ['scr', 'pair', kod?]
   if (parts[1] !== 'pair') return json({ error: 'not_found' }, 404, ch);
@@ -27,7 +29,7 @@ export async function screenRoute(req, env, url) {
   if (code && !PAIR_RE.test(code)) return json({ error: 'bad_code', message: 'Kod ma 6 cyfr.' }, 400, ch);
   if (code && req.method === 'POST') {
     const acc = env.ACCOUNTS.get(env.ACCOUNTS.idFromName('main'));
-    const h = new Headers(); for (const k of ['Cookie', 'Authorization']) if (req.headers.get(k)) h.set(k, req.headers.get(k));
+    const h = new Headers(); for (const k of req.headers.get('Origin') && ch !== own ? ['Authorization'] : ['Cookie', 'Authorization']) if (req.headers.get(k)) h.set(k, req.headers.get(k));
     const r = await acc.fetch(new Request('https://x/auth/check?role=dowodca', { headers: h }));
     if (r.status !== 204) return json({ error: 'unauthorized', message: 'Ekran paruje zalogowany dowódca.' }, r.status === 403 ? 403 : 401, ch);
   }

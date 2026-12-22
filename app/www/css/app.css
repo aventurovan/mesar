@@ -795,7 +795,7 @@ body.lekki .mtools .btn { min-height: 32px; padding: 0 11px; border-radius: 8px;
 .lyoth { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 40px; padding: 0 12px; border: 1px dashed var(--bord); border-radius: 9px; background: transparent; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
 .lyonr .lyi { color: var(--acc); flex: none; }
 .lygrp .lyi { color: var(--acc); }
-div.rt:has(> [data-layers]) { pointer-events: none; } div.rt:has(> [data-layers]) > * { pointer-events: auto; }   /* szeroki szybki przełącznik nie zasłania przycisków narzędzi pod spodem */
+div.rt { pointer-events: none; } div.rt > * { pointer-events: auto; }   /* szeroki szybki przełącznik nie zasłania przycisków narzędzi pod spodem */
 .lyqrow, .lyquick > .row { pointer-events: none; } .lyqrow > *, .lyquick > .row > *, .lymenu { pointer-events: auto; }
 .lybm img.thdark { filter: invert(1) hue-rotate(180deg) brightness(.6) contrast(1.15) saturate(.35); }   /* miniatura jak podkład z .basedark */
 .lybm img.thlight { filter: invert(1) hue-rotate(180deg) brightness(1.15) saturate(.8); }   /* jasna wektorowa (tymczasowo z nocnego zrzutu) */
@@ -1081,3 +1081,44 @@ body.wxon #drCam { bottom: 150px; }
 .ekw select { min-height: 40px; width: auto; max-width: 200px; } .ekw select.on { border-color: var(--acc); color: var(--acc); }
 @media (max-width: 1150px) { .ekpad { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 480px) { .ekw { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- 22.12.2026 (audyt): układ w mniejszych oknach ---------- */
+/* Zespoły: gdy lista jest wąska (laptop, tablet, telefon), wiersz ma dwie linie — nazwa i sektor nie znikają */
+.zes2 .zleft { container-type: inline-size; }
+@container (max-width: 620px) {
+  .zl { grid-template-columns: 40px minmax(0, 1fr) auto auto; grid-template-areas: "i n s w" "i t c c"; row-gap: 4px; }
+  .zl > :nth-child(1) { grid-area: i; } .zl > .zn { grid-area: n; } .zl > .zs { grid-area: s; display: block; } .zl > .zst { grid-area: t; } .zl > .zc { grid-area: c; display: block; text-align: right; } .zl > .zw { grid-area: w; }
+}
+/* karty jedna pod drugą mają swoją wysokość, nie wchodzą na siebie */
+@media (max-width: 1150px) {
+  .dgrid.zes2, .dgrid.dz2 { grid-template-rows: none; grid-auto-rows: max-content; }
+  .zes2 .zleft, .zes2 .zright, .dz2 .dzleft, .dz2 .dzright { min-height: auto; overflow: visible; }
+  .zes2 .zlist { flex: none; }
+}
+@media (max-width: 899px) {
+  .dgrid:not(.zes2):not(.dz2):not(.wy2) { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: none !important; grid-auto-rows: max-content; }
+  .dgrid > .card { min-width: 0; overflow-x: auto; }
+}
+@media (max-width: 700px) { .kpi.grow { flex: 1 1 28%; min-width: 90px; } .dzr.lg { flex-wrap: wrap; gap: 6px 10px; } .dzr.lg .dztx { flex: 1 1 100%; order: 5; } }
+/* Wywiad: mapa nie wychodzi ze swojej karty; w niskim oknie prawa kolumna przewija się razem ze stroną */
+@media (min-width: 1151px) { .wy2r { height: auto; min-height: max(600px, calc(100vh - 178px)); } .wy2 .wymap { flex: 1 0 auto; } .lkpbox > #map { position: absolute; inset: 0; height: auto; } }
+@media (min-width: 1151px) and (max-height: 899px) { .wy2r { position: static; } }
+@media (min-width: 1151px) and (max-width: 1500px) { .wybar { gap: 12px; } .wyurg { max-width: 280px; } }
+/* tło obok przycisków podkładu nie zasłania narzędzi mapy pod spodem */
+.rt > .lyquick { pointer-events: none; } .lyquick button { pointer-events: auto; }
+@media (max-width: 1300px) { .dhead:not(.lk) .dsub { display: none; } .plan3 .lyqrow { display: none; } }
+/* najmniejsze telefony (320 px) */
+@media (max-width: 350px) { .ov-bottom .btn, .ov-bottom button { font-size: 11.5px; padding-left: 2px; padding-right: 2px; } .ov-bottom .row { gap: 5px; } .stbtn { font-size: 10px; padding: 4px 1px; } .ov-right { gap: 4px; } .ov-right .ibtn { width: 38px; height: 38px; min-height: 0; } }
+/* ratownik: przyciski mapy między kartami (wysokość liczy ovFit), a telefon poziomo — karty po lewej, mapa po prawej */
+.ov-right { flex-wrap: wrap-reverse; align-content: flex-start; }
+@media (max-height: 480px) and (orientation: landscape) {
+  .ov-top { right: auto; width: min(48%, 420px); gap: 5px; } .ov-top .card { padding: 6px 12px !important; }
+  .ov-bottom { right: auto; width: min(48%, 420px); padding: 10px 12px; gap: 6px; border-radius: 16px; } .ov-bottom .btn { min-height: 44px; }
+  .ov-right { bottom: auto; top: 12px; gap: 6px; } .ov-right .ibtn { width: 42px; height: 42px; min-height: 0; }
+}
+/* Wywiad w jednej kolumnie (tablet, telefon): mapa, karta SARIA i pasek startu jedno pod drugim, bez nachodzenia; przewijanie do pola nie chowa go pod paskiem */
+.dgrid.wy2 { scroll-padding-bottom: 120px; }
+@media (max-width: 1150px) { .dgrid.wy2 { grid-template-rows: none; grid-auto-rows: max-content; } .wy2r { min-height: auto; } }
+.wy2 > .card { position: relative; z-index: 640; }   /* karta „Plan z SARIA” przy przewijaniu idzie nad przyklejoną mapą, nie pod nią */
+/* okno kamery drona nie zasłania otwartej listy zestawów ani wyboru warstwy pogody */
+.dmap .rt { z-index: 645 !important; } body.wxon #drCam { right: 250px; }

@@ -22,7 +22,7 @@ with sync_playwright() as p:
         f"localStorage.setItem('mesar.authApi', JSON.stringify('{API}/auth')); localStorage.setItem('mesar.authToken', JSON.stringify('{TK}'));" +
         f"localStorage.setItem('mesar.account', JSON.stringify({json.dumps(user)})); localStorage.setItem('mesar.roleChosen','true'); localStorage.setItem('mesar.myId','0'); localStorage.setItem('mesar.dtab','\"ustawienia\"');}}")
     cmd.goto('http://localhost:8774/index.html'); cmd.wait_for_timeout(1500)
-    cmd.click('#demoBtn'); cmd.click('[data-go=wywiad]'); cmd.wait_for_timeout(400)
+    cmd.evaluate("document.querySelector('#demoBtn').click()"); cmd.click('[data-go=wywiad]'); cmd.wait_for_timeout(400)
     cmd.locator('#map').click(position={'x': 150, 'y': 120}); cmd.fill('#acName', 'Ćwiczenie gości'); cmd.click('#startBtn'); cmd.wait_for_timeout(8000)
     cmd.click('[data-go=zespoly]'); cmd.wait_for_timeout(500)
     cmd.click('.ztools [data-ext=gos]'); cmd.click('#gOpen'); cmd.wait_for_selector('#sheet svg'); cmd.screenshot(path=f'{OUT}/goscie_qr.png'); cmd.click('#sheet [data-x]')

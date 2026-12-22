@@ -29,6 +29,8 @@ on:
 
 concurrency: { group: serwer-bazy, cancel-in-progress: false }
 
+permissions: { contents: read }   # token zadania tylko do odczytu repo (22.12.2026)
+
 jobs:
   baza:
     if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.zadanie != 'mapy'

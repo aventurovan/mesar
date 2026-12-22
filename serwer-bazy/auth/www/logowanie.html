@@ -48,7 +48,8 @@ $('#f').addEventListener('submit', async (e) => {
     $('#msg').className = 'ok';
     $('#msg').textContent = j.offline ? 'Zalogowano bez internetu (z kopii kont na serwerze bazy).' : 'Zalogowano.';
     const next = new URLSearchParams(location.search).get('next') || '/';
-    setTimeout(() => location.replace(next.startsWith('/') && !next.startsWith('//') ? next : '/'), j.offline ? 900 : 200);
+    const cel = (n) => { try { const u = new URL(n, location.origin); return u.origin === location.origin ? u.href : '/'; } catch { return '/'; } };   // tylko ten serwer („/\obca.pl” to też obcy adres)
+    setTimeout(() => location.replace(cel(next)), j.offline ? 900 : 200);
   } catch (err) { $('#msg').textContent = err.message; $('#go').disabled = false; }
 });
 </script>

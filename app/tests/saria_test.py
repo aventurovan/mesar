@@ -18,7 +18,7 @@ try:
         pg.goto('http://127.0.0.1:8768/index.html'); pg.wait_for_timeout(500)
         pg.click('[data-setcat=integ]'); pg.wait_for_timeout(200); pg.click('#srTest'); pg.wait_for_timeout(800)
         assert 'aktywnych akcji: 1' in pg.inner_text('#app'), 'brak połączenia z atrapą'
-        pg.click('[data-setcat=radio]'); pg.click('#demoBtn'); pg.click('.dtabs [data-go=wywiad]'); pg.wait_for_timeout(400)
+        pg.click('[data-setcat=radio]'); pg.evaluate("document.querySelector('#demoBtn').click()"); pg.click('.dtabs [data-go=wywiad]'); pg.wait_for_timeout(400)
         pg.click('[data-sract="act_TEST_BESKIDY"]'); pg.wait_for_timeout(1200)
         t = pg.inner_text('#app')
         assert 'wersja 1' in t.lower() and '50%' in t and 'tylko dowódca' in t, t[-800:]

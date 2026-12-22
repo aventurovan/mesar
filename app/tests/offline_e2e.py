@@ -26,11 +26,11 @@ with sync_playwright() as p:
     b = p.chromium.launch(); errs = []
     cmd = b.new_context(viewport={'width': 1194, 'height': 834}).new_page(); cmd.on('pageerror', lambda e: errs.append('cmd ' + str(e)))
     cmd.add_init_script(init(0, "localStorage.setItem('mesar.dtab','\"wywiad\"');"))
-    cmd.goto('http://127.0.0.1:8771/index.html'); cmd.wait_for_selector('.chip.ok:has-text("Internet")', timeout=10000)
+    cmd.goto('http://127.0.0.1:8771/index.html'); cmd.wait_for_selector('.chip.ok:has-text("Internet"), .lkdots .lk.ok:has-text("Internet")', timeout=10000)
     cmd.fill('#acName', 'Test offline'); cmd.click('#startBtn'); cmd.wait_for_timeout(1500)
     r = b.new_context(viewport={'width': 390, 'height': 844}).new_page(); r.on('pageerror', lambda e: errs.append('r ' + str(e)))
     r.add_init_script(init(2, "localStorage.setItem('mesar.screen','\"start\"');"))
-    r.goto('http://127.0.0.1:8771/index.html'); r.wait_for_selector('#joinBtn', timeout=10000); r.click('#joinBtn'); r.wait_for_timeout(1500)
+    r.goto('http://127.0.0.1:8771/index.html'); r.wait_for_selector('#joinBtn', timeout=10000); r.fill('#navFull', 'Jan Borsuk'); r.fill('#navPhone', '600100200'); r.click('#joinBtn'); r.wait_for_timeout(1500)
     # brak łączności: internet wyłączony, radia nie ma
     r.evaluate("import('./js/net.js').then((m) => m.setNet(false))"); r.wait_for_timeout(800)
     n = r.evaluate("""import('./js/sar.js').then(async (s) => { const b = { lat: s.A.action.baseLat, lon: s.A.action.baseLon };

@@ -18,7 +18,7 @@ def osmand(t, lat, lon):
 with sync_playwright() as p:
     b = p.chromium.launch(); errs = []
     c = b.new_page(viewport={'width': 1440, 'height': 900}); c.on('pageerror', lambda e: errs.append(str(e)))
-    c.add_init_script(INIT); c.goto('http://127.0.0.1:8772/index.html'); c.wait_for_selector('.chip.ok:has-text("Internet")', timeout=10000)
+    c.add_init_script(INIT); c.goto('http://127.0.0.1:8772/index.html'); c.wait_for_selector('.chip.ok:has-text("Internet"), .lkdots .lk.ok:has-text("Internet")', timeout=10000)
     c.fill('#acName', 'Test trackerów'); c.click('#startBtn'); c.wait_for_timeout(1500)
     lat, lon = c.evaluate("import('./js/sar.js').then((s) => [s.A.action.baseLat, s.A.action.baseLon])")
     c.click('[data-go=zespoly]'); c.wait_for_timeout(500); c.click('.ztools [data-ext=trk]'); c.wait_for_selector('#extAddBtn')

@@ -22,7 +22,7 @@ with sync_playwright() as p:
     r.add_init_script(init(2, "localStorage.setItem('mesar.screen','\"start\"');"))
     r.goto('http://127.0.0.1:8769/index.html')
     r.wait_for_selector('#joinBtn', timeout=10000)   # oferta akcji z historii pokoju
-    r.click('#joinBtn'); r.wait_for_timeout(500)
+    r.fill('#navFull', 'Jan Borsuk'); r.fill('#navPhone', '600100200'); r.click('#joinBtn'); r.wait_for_timeout(500)
     r.click('[data-go=meldunki]'); r.fill('#repText', 'czapka')
     r.click('[data-rep="3"]'); r.wait_for_selector('#clSend'); r.click('#clSend')
     r.wait_for_selector('text=✓ Dowódca', timeout=10000)

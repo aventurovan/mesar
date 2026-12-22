@@ -20,7 +20,7 @@ with sync_playwright() as p:
     k0 = kinds(c); assert k0[:3] == ['liczniki', 'minimapa', 'zespoly'] and len(k0) == 8, k0
     # okna mają dane z akcji demo
     assert int(c.locator('.pkpi b').first.inner_text()) > 0
-    assert c.locator('[data-pk=zespoly] .tmhead').count() > 0 and c.locator('[data-pk=dziennik] .lg').count() > 0
+    assert c.locator('[data-pk=zespoly] [data-tmcard]').count() > 0 and c.locator('[data-pk=dziennik] .lg').count() > 0
     assert c.locator('[data-pk=sektory] tbody tr').count() > 0 and 'Pokrycie śladem' in c.locator('[data-pk=sektory]').inner_text()
     assert c.locator('#pmap .leaflet-pane, #pmap .maplibregl-canvas').count() > 0 and c.locator('#pmap .leaflet-marker-icon').count() > 0   # stara albo nowa mapa
     txt = c.locator('.pgrid').inner_text(); assert 'POD' not in txt and 'POA' not in txt

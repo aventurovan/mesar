@@ -407,7 +407,12 @@ async function run() {
   modal(SARIA); await sleep(1200);
   await moveTo('#sariaGo', 900); await until(28); ripple(); await sleep(300); modal(null); await sleep(400);
   const F = [['kto', 'Jan Testowy'], ['wiek', '78'], ['ubior', 'brązowa kurtka, beżowa czapka, laska; ok. 170 cm, siwe włosy, okulary'], ['zdrowie', 'demencja, leki na serce'], ['kiedy', 'dziś ' + LS], ['ktoWidzial', 'córka (parking przy zaporze)'], ['kierunek', 'spacer wokół jeziora'], ['zglaszajacy', 'córka · 600 000 000'], ['swd', 'SWD 2026/12/0457']];
-  for (const [k, v] of F) await type(`[data-w="${k}"]`, v, 12);
+  for (const [k, v] of F) {
+    const kal = k === 'kiedy' && $('#kiedyCal');   // od 20.12.2026 (Wywiad W2) godzina jest w kalendarzu, nie w polu tekstowym
+    if (!kal) { await type(`[data-w="${k}"]`, v, 12); continue; }
+    await moveTo(kal, 450); ripple(); const d = new Date(Date.now() - 3 * 3600e3), p = (n) => String(n).padStart(2, '0');
+    kal.value = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; kal.dispatchEvent(new Event('change', { bubbles: true })); await sleep(200);
+  }
   for (const [k, v] of [['plec', 'M'], ['transport', 'pieszo']]) { const e = $(`select[data-w="${k}"]`); if (e) { e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); } }
   sariaPlan(); api.render(true); await sleep(700);
   cap(2, 'Plan z SARIA: miejsce i cele', 'Z SARIA przychodzi też miejsce ostatniego widzenia i cele w kolejności sprawdzania: ławka nad jeziorem, przystanek przy zaporze, dawna działka nad potokiem. Jednym kliknięciem miejsce trafia do wywiadu.', true);
@@ -554,7 +559,7 @@ async function run() {
   await nav('zespoly');
   if (!SCR.links.some((l) => l.id === 'demo')) SCR.links.push({ id: 'demo', name: 'Policja KMP — sztab', k: 'DEMO', w: 0, at: Date.now() });
   SCR.conn.demo = { state: 'on', n: 1 };
-  api.ext('ekr'); await sleep(600);
+  await nav('ekrany'); await sleep(600);   // od 22.12.2026 ekrany mają własną stronę
   await click('[data-scrqr="demo"]', 700); await until(205);
   document.querySelectorAll('#sheet [data-x], .sheet [data-x]').forEach((b) => b.click());
   api.ext('');

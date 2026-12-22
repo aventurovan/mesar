@@ -396,7 +396,13 @@ const secName = (no) => secLabel(A.sectors.get(no) || { no });
 /* kolory statusów sektora: 0 do przeszukania, 1 do ponownego, 2 przeszukany, 3 nad wodą, 4 dron, 5 zakaz, 6 w trakcie */
 const SEC_VAR = ['--red', '--warn', '--ok', '--blue', '--blue', '--bord2', '--acc'];
 const SEC_CLS = ['bad', 'warn', 'ok', '', '', '', 'acc'];
-const cssv = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+/* 22.12.2026: kolor z motywu pamiętany do końca bieżącego zadania — rysowanie mapy pytało o niego setki razy, a każde pytanie liczyło style od nowa */
+let cssvM = null, cssvT = '';
+const cssv = (v) => {
+  const t = document.documentElement.dataset.theme + document.body.className;
+  if (!cssvM || cssvT !== t) { cssvM = new Map(); cssvT = t; setTimeout(() => { cssvM = null; }, 0); }
+  let x = cssvM.get(v); if (x === undefined) { x = getComputedStyle(document.documentElement).getPropertyValue(v).trim(); cssvM.set(v, x); } return x;
+};
 /* styl sektora na mapie dowódcy: do przeszukania — przerywana w kolorze tekstu, w trakcie — bursztynowa, przeszukany — zielona, do ponownego — czerwona przerywana */
 function secStyle(s) {
   if (s.status === 6) return { c: MK.am, w: 2.5, o: 0.95, d: null, f: 0.10 };
@@ -1354,10 +1360,10 @@ function droneItem(d) {
  * Obraz prawdziwy przyjdzie z serwera bazy (wideo DJI → MediaMTX); w demo i bez serwera jest poglądowy (dronview.drawCam). */
 let camT = null;
 function camDrone() { return [...DR.list.values()].find((d) => hasCam(d) && Date.now() - d.seen < 15e3 && (!camState.mac || d.mac === camState.mac)); }
-function camTick() {
+function camTick() {   // w Wywiadzie i na wąskiej mapie okna nie ma — zasłaniałoby mapę
   const d = camDrone(), mapEl = document.querySelector('.dmap #map, #map');
   let box = document.getElementById('drCam');
-  if (!me.isCmd || !d || camState.closed || !mapEl || !mapEl.parentElement || innerWidth < 900) { if (box) box.remove(); return; }
+  if (!me.isCmd || !d || camState.closed || !mapEl || !mapEl.parentElement || innerWidth < 900 || mapEl.clientWidth < 520 || dtab === 'wywiad') { if (box) box.remove(); return; }
   if (!box || box.parentElement !== mapEl.parentElement) {
     if (box) box.remove();
     box = document.createElement('div'); box.id = 'drCam';
@@ -1380,6 +1386,13 @@ function camTick() {
   hb.style.display = hi.style.display = h ? 'block' : 'none';
   if (h) { const k = cv.clientWidth / cv.width; hb.style.left = (h.x * k - 17) + 'px'; hb.style.top = (cv.offsetTop + h.y * k - 17) + 'px'; }
 }
+/* ratownik, mapa: kolumna przycisków stoi nad dolną kartą i pod górną, choćby karty urosły (długa nazwa, mały telefon) — 22.12.2026 */
+function ovFit() {
+  const r = document.querySelector('.ov-right'), d = document.querySelector('.ov-bottom'), g = document.querySelector('.ov-top'); if (!r || !d || !g || !r.parentElement) return;
+  if (innerHeight < 480 && innerWidth > innerHeight) { r.style.bottom = r.style.maxHeight = ''; return; }   // telefon poziomo: układ z CSS
+  r.style.bottom = d.offsetHeight + 24 + 'px'; r.style.maxHeight = Math.max(90, r.parentElement.clientHeight - d.offsetHeight - g.offsetHeight - 48) + 'px';
+}
+addEventListener('resize', ovFit);
 function camLoop() { if (camT) return; camT = setInterval(() => { try { camTick(); } catch (e) { console.warn('[kamera]', e); } }, 500); }
 /* przekazywanie pozycji drona do ratowników (radio + internet), co minutę */
 setInterval(() => { if (!me.isCmd || !A.action || !store.get('droneRelay', false)) return; activeDrones(30e3).forEach((d, i) => setTimeout(() => sendDrone(d).catch(() => {}), i * 2000)); }, 60e3);
@@ -1500,7 +1513,27 @@ function rubberBind(m) {
   });
   el.addEventListener('mouseleave', () => { rubberLL = null; rubberOff(); });
 }
+/* 22.12.2026: podpisy na mapie. Leaflet mierzy każdy podpis zaraz po dodaniu, a każdy pomiar przelicza układ całej strony.
+   W czasie rysowania odkładamy ustawianie podpisów, na końcu mierzymy wszystkie naraz i dopiero wtedy je ustawiamy. */
+let tipQ = null;
+if (typeof L !== 'undefined' && L.Tooltip) {
+  const poz = L.Tooltip.prototype._updatePosition;
+  L.Tooltip.prototype._updatePosition = function () { if (tipQ) tipQ.add(this); else poz.call(this); };
+  L.Tooltip.prototype._mesarPoz = function (w, h) {
+    const c = this._container; if (!c || !this._map) return;
+    Object.defineProperty(c, 'offsetWidth', { value: w, configurable: true }); Object.defineProperty(c, 'offsetHeight', { value: h, configurable: true });
+    try { poz.call(this); } finally { delete c.offsetWidth; delete c.offsetHeight; }
+  };
+}
 function updateMap() {
+  if (tipQ) return updateMap1();
+  tipQ = new Set();
+  try { return updateMap1(); } finally {
+    const l = [...tipQ].filter((t) => t._container && t._map); tipQ = null;
+    const m = l.map((t) => [t._container.offsetWidth, t._container.offsetHeight]); l.forEach((t, i) => t._mesarPoz(m[i][0], m[i][1]));
+  }
+}
+function updateMap1() {
   if (!map) return;
   if (map.gl && map.gl.isMoving() && !drawPts && !linePts && !measPts && !areaPts) { if (!umWait) { umWait = true; map.gl.once('moveend', () => { umWait = false; updateMap(); }); } return; }
   refreshTools();   // pasek narzędzi nadąża za stanem (rysowanie, pomiar, liczba obiektów)
@@ -5809,14 +5842,14 @@ function scrZadania() {
   const t = s ? A.tasks.get(s.no) : null;
   if (!taskDraft || taskDraft.no !== taskSel) taskDraft = s ? { no: s.no, kind: t?.kind ?? 1, prio: t?.prio ?? 2, goal: t?.goal || '', due: t?.due || null, notes: t?.notes || '' } : null;
   const d = taskDraft;
-  const list = secs.map((x) => { const k = A.tasks.get(x.no), [st, cls] = taskState(k); return `<button class="item ${x.no === taskSel ? 'sel' : ''}" data-tsel="${x.no}"><span class="row" style="gap:10px;min-width:0"><span class="sq" style="background:${secCol(x.status)}"></span><span class="col"><b>${secName(x.no)}${teamsOfSec(x).length ? ' · ' + teamsOfSec(x).join(', ') : ''}</b><span class="s">${k && k.sentAt ? esc(TASK_KIND[k.kind] || '') + (k.goal ? ' · ' + esc(k.goal) : '') : 'brak karty'}</span></span></span><b class="t12 ${cls}">${st}</b></button>`; }).join('');
+  const list = secs.map((x) => { const k = A.tasks.get(x.no), [st, cls] = taskState(k); return `<button class="item ${x.no === taskSel ? 'sel' : ''}" data-tsel="${x.no}"><span class="row" style="gap:10px;min-width:0"><span class="sq" style="background:${secCol(x.status)}"></span><span class="col"><b>${secName(x.no)}${teamsOfSec(x).length ? ' · ' + esc(teamsOfSec(x).join(', ')) : ''}</b><span class="s">${k && k.sentAt ? esc(TASK_KIND[k.kind] || '') + (k.goal ? ' · ' + esc(k.goal) : '') : 'brak karty'}</span></span></span><b class="t12 ${cls}">${st}</b></button>`; }).join('');
   let right = '<div class="t13 muted">Najpierw narysuj sektor w zakładce Sektory.</div>';
   if (s && d) {
     const assigned = s.team ? ((A.teams.get(s.team) || {}).ids || []) : [];
     const acks = t && t.sentAt ? assigned.map((i) => `<span class="${t.acks.includes(i) ? 'ok' : 'warn'}" style="font-weight:700">${esc(label(i))} ${t.acks.includes(i) ? '✓' : '…'}</span>`).join(' · ') : '';
     const db = t && t.debrief;
     const pod = db ? Math.round(db.pct * [0.8, 0.6, 0.4][db.cond || 0]) : null;
-    right = `<div class="row between"><div class="t20">${secName(s.no)}</div><span class="t13 muted">${areaHa(s.points).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} ha · ${teamsOfSec(s).join(', ') || 'nieprzydzielony'}</span></div>
+    right = `<div class="row between"><div class="t20">${secName(s.no)}</div><span class="t13 muted">${areaHa(s.points).toLocaleString('pl-PL', { maximumFractionDigits: 1 })} ha · ${esc(teamsOfSec(s).join(', ') || 'nieprzydzielony')}</span></div>
       <div class="sec">Rodzaj przeszukania</div>
       <div class="grid2" style="gap:8px">${TASK_KIND.map((n, i) => `<button class="stbtn ${d.kind === i ? 'on' : ''}" style="font-size:13px" data-tkind="${i}">${n}</button>`).join('')}</div>
       <div class="row" style="align-items:flex-end;flex-wrap:wrap">
@@ -7257,6 +7290,7 @@ function render(force) {
   app.innerHTML = html;
   if (keepMap && $('map')) $('map').replaceWith(keepMap); else if (keepMap) destroyMap();
   const newSc = app.querySelector('.scroll, .dgrid'); if (newSc && keepTop) newSc.scrollTop = keepTop;
+  ovFit();
   app.classList.toggle('cmd', me.isCmd);
   bind();
   if ($('map')) { const fresh = !map, kv = keepView || (fresh ? lastViews[viewKey()] || null : null); ensureMap($('map')); updateMap(); setTimeout(() => { if (!map) return; map.invalidateSize({ pan: false }); if (kv) map.setView(kv.c, kv.z, { animate: false }); else if (fresh) { fittedAll = 0; fittedSector = null; } updateMap(); }, 60); }
@@ -7275,7 +7309,14 @@ app.addEventListener('input', (ev) => { const i = ev.target; if (i && i.dataset 
 app.addEventListener('change', (ev) => { const i = ev.target; if (i && i.dataset && i.dataset.rc) rcDraft[i.dataset.rc] = i.value; });
 app.addEventListener('input', (ev) => { const i = ev.target; if (i && i.dataset && i.dataset.rule) setRules({ [i.dataset.rule]: ruleVal(i) }, true); });
 app.addEventListener('change', (ev) => { const i = ev.target; if (i && i.dataset && i.dataset.rule) { const v = ruleVal(i); i.value = v; setRules({ [i.dataset.rule]: v }); } });
-sar.on('change', () => { if (EX.batch) { EX.dirty = true; return; } render(); });   // ćwiczenie: paczka ramek z jednego kroku = jedno odświeżenie
+/* seria zmian (np. 20 nowych sektorów, paczka ramek): pierwsza rysuje od razu, reszta raz na 150 ms */
+let rsT = null, rsAt = -1e9;
+function renderSoon() {
+  if (rsT) return; const d = 150 - (performance.now() - rsAt);
+  if (d <= 0) { try { render(); } finally { rsAt = performance.now(); } return; }
+  rsT = setTimeout(() => { rsT = null; try { render(); } finally { rsAt = performance.now(); } }, d);
+}
+sar.on('change', () => { if (EX.batch) { EX.dirty = true; return; } renderSoon(); });   // ćwiczenie: paczka ramek z jednego kroku = jedno odświeżenie
 setInterval(() => { // zegar akcji i licznik SOS co sekundę, bez przebudowy ekranu
   document.querySelectorAll('[data-clock]').forEach((e) => { e.textContent = fmtClock(Date.now() - +e.dataset.clock); });
   document.querySelectorAll('[data-lkdots]').forEach((e) => { const h = lkDots(!!e.dataset.short); if (e.innerHTML !== h) e.innerHTML = h; });

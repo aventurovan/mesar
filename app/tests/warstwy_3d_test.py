@@ -21,7 +21,7 @@ with sync_playwright() as p:
     c.evaluate("import('./js/mapstyle.js').then(m=>{m.setStyleOpts({bld3dOp:90}); })"); c.wait_for_timeout(300)
     c.evaluate("window.mesarMap.set3D(false)"); c.wait_for_timeout(500); c.evaluate("window.mesarMap.set3D(true)"); c.wait_for_timeout(1500)
     ids = c.evaluate("window.mesarMap.gl.getStyle().layers.map((l) => l.id)")
-    assert ids[-1] == 'bud3d', ids
+    assert [i for i in ids if not i.startswith('dr-')][-1] == 'bud3d', ids   # nad budynkami tylko drony
     assert ids.index('s-fill') > max(i for i, x in enumerate(ids) if x.startswith('t')), ids
     assert c.evaluate("window.mesarMap.gl.getPaintProperty('bud3d', 'fill-extrusion-opacity')") < 0.2
     assert not errs, errs

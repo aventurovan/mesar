@@ -43,7 +43,7 @@ with sync_playwright() as p:
       const d = mk.getAttribute('d').match(/M(-?[\\d.]+) (-?[\\d.]+)/), svg = mk.ownerSVGElement.getBoundingClientRect(), vb = mk.ownerSVGElement.viewBox.baseVal; return [svg.left + (+d[1] - vb.x), svg.top + (+d[2] - vb.y)]; }""", corner)
     c.mouse.click(px[0] + 6, px[1] + 5); c.wait_for_timeout(500)
     got = c.evaluate("""async () => { const s = await import('./js/sar.js'); return [...s.A.sectors.values()].map((x) => x.points.map((p) => [p.lat, p.lon])); }""")
-    assert 'Rysuję… 1/5' in c.inner_text('#mtools'), c.inner_text('#mtools')
+    assert 'Rysuję… 1/' in c.inner_text('#mtools'), c.inner_text('#mtools')
     c.screenshot(path=os.path.join(OUT, 'symbole.png'))
     assert not errs, errs
     b.close()

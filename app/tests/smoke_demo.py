@@ -15,7 +15,7 @@ def run(page, role, theme):
     page.on('console', lambda m: m.type == 'error' and 'tile.openstreetmap' not in m.text and 'Failed to load resource' not in m.text and errors.append(f'{role} console: {m.text}'))
     page.add_init_script(f"localStorage.clear(); localStorage.setItem('mesar.roleChosen','true'); localStorage.setItem('mesar.myId', '{0 if role == 'dowodca' else 1}'); localStorage.setItem('mesar.theme', '\"{theme}\"'); localStorage.setItem('mesar.screen', '\"ustawienia\"'); localStorage.setItem('mesar.dtab', '\"ustawienia\"'); localStorage.setItem('mesar.demoSilent', '8'); localStorage.setItem('mesar.watchMin', '0.25');")
     page.goto('http://127.0.0.1:8765/index.html')
-    page.click('#demoBtn')
+    page.evaluate("document.querySelector('#demoBtn').click()")
     shot = lambda n: page.screenshot(path=f'{OUT}/{role}_{n}_{theme}.png')
     if role == 'dowodca':
         page.click('[data-go=wywiad]'); page.wait_for_timeout(500); shot('wywiad')
@@ -34,7 +34,7 @@ def run(page, role, theme):
         page.click('#alarmBar [data-alack]'); page.wait_for_timeout(300)
         page.click('[data-go=zespoly]'); page.wait_for_timeout(500); shot('zespoly')
         assert 'STP-01' in page.inner_text('#app') and 'P-01 PSP' in page.inner_text('#app'), 'brak zespołów'
-        page.click('[data-tedit="1"]'); page.wait_for_selector('#sheet'); shot('zespol_edycja'); page.click('#sheet [data-x]')
+        page.click('[data-zsel="1"]'); page.wait_for_timeout(400); page.click('[data-tedit="1"]'); page.wait_for_selector('#sheet'); shot('zespol_edycja'); page.click('#sheet [data-x]')
         page.click('#teamAdd'); page.wait_for_selector('#sheet'); page.fill('#tmName', 'D-01 dron'); page.click('#sheet [data-tk="2"]'); page.click('#tmSave'); page.wait_for_timeout(600)
         assert 'D-01 dron' in page.inner_text('#app'), 'nie dodano zespołu'
         page.click('.dtabs [data-go=zadania]'); page.wait_for_timeout(500)

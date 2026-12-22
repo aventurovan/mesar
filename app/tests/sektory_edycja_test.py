@@ -33,6 +33,7 @@ with sync_playwright() as p:
     c.screenshot(path=f'{OUT}/sektory_podzial.png')
     # narożnik: przeciągnięcie pierwszego kółka
     sel()
+    if c.locator('#shapeOn').count(): c.click('#shapeOn'); c.wait_for_timeout(700)   # od 21.12.2026 narożniki dopiero po „Edytuj kształt”
     mk = c.locator('.leaflet-marker-draggable').first; box = mk.bounding_box()
     before = c.evaluate(f"JSON.stringify({secs}.find(x=>x[0]=={first})[1].points)")
     c.mouse.move(box['x'] + 12, box['y'] + 12); c.mouse.down(); c.mouse.move(box['x'] + 40, box['y'] + 30, steps=6); c.mouse.up(); c.wait_for_timeout(400)

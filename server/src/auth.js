@@ -120,6 +120,7 @@ export class Accounts {
   /* limit prób: 10 na 15 min na klucz (adres e-mail, IP) */
   limited(...keys) {
     const win = Math.floor(Date.now() / 900000);
+    this.sql.exec('DELETE FROM tries WHERE win < ?', win - 1);   // stare okna nie zbierają się w bazie
     for (const k of keys.filter(Boolean)) {
       const r = [...this.sql.exec('SELECT win, n FROM tries WHERE k = ?', k)][0];
       const n = r && r.win === win ? r.n + 1 : 1;

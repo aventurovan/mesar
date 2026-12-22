@@ -9,7 +9,9 @@ const RULES = [
 
 export async function onRequest(ctx) {
   const url = new URL(ctx.request.url);
-  const rule = RULES.find(([re]) => re.test(url.pathname));
+  let sciezka = url.pathname; try { sciezka = decodeURIComponent(sciezka); } catch { /* zły zapis procentowy — zostaje, jak jest */ }
+  sciezka = sciezka.replace(/\/{2,}/g, '/').toLowerCase();   // „//admin”, „/%61dmin”, „/ADMIN” — ta sama reguła
+  const rule = RULES.find(([re]) => re.test(sciezka));
   if (!rule) return ctx.next();
   const host = url.hostname.endsWith('.pages.dev') ? 'mesar.pl' : url.hostname.replace(/^www\./, '');
   let status = 401;
@@ -20,6 +22,8 @@ export async function onRequest(ctx) {
   if (status === 204) {
     const res = await ctx.next();
     const out = new Response(res.body, res);
+    out.headers.set('X-Frame-Options', 'SAMEORIGIN');   // obca strona nie osadzi aplikacji w ramce
+    out.headers.set('X-Content-Type-Options', 'nosniff');
     out.headers.set('Cache-Control', 'private, no-store');
     return out;
   }

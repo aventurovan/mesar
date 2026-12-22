@@ -8,7 +8,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(); errs = []
     pg = b.new_page(viewport={'width': 1280, 'height': 800}); pg.on('pageerror', lambda e: errs.append(str(e)))
     pg.add_init_script("localStorage.clear(); localStorage.setItem('mesar.roleChosen','true'); localStorage.setItem('mesar.myId','0'); localStorage.setItem('mesar.dtab','\"ustawienia\"');")
-    pg.goto('http://127.0.0.1:8778/index.html'); pg.click('#demoBtn')
+    pg.goto('http://127.0.0.1:8778/index.html'); pg.evaluate("document.querySelector('#demoBtn').click()")
     pg.click('[data-go=wywiad]'); pg.wait_for_timeout(400)
     pg.locator('#map').click(position={'x': 150, 'y': 120}); pg.fill('#acName', 'Test tropów'); pg.click('#startBtn'); pg.wait_for_timeout(1500)
     pg.click('.dtabs [data-go="@mapa"]'); pg.click('.rail [data-go=znaleziska]'); pg.wait_for_timeout(600)

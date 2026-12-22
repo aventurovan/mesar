@@ -73,7 +73,7 @@ Pakiet `https://mesar.pl/baza/serwer-bazy.tgz` buduje workflow „Wdróż na Clo
 | `cofnij` | ✅ | poprzednia wersja |
 | `aktualizuj-system` | ✅ | `apt upgrade`; panel pokaże, czy trzeba restartu |
 | `restart-serwera` | ✅ | restart komputera po 1 min |
-| `konta` | — | token synchronizacji kont → sekret Workera `BAZA_SYNC_TOKEN`, pierwsza kopia kont |
+| `konta` | ✅ | token synchronizacji kont → sekret Workera `BAZA_SYNC_TOKEN`, pierwsza kopia kont |
 | `certyfikat` | — | Let's Encrypt dla `local.mesar.pl` przez DNS Cloudflare (sekret `CLOUDFLARE_API_TOKEN` albo węższy `CF_DNS_TOKEN`), certyfikat na 90 dni |
 | `tunel` | — | Cloudflare Access dla `baza.mesar.pl` (najpierw), tunel `mesar-baza`, rekord DNS, token zapisany na serwerze |
 

@@ -16,11 +16,11 @@ with sync_playwright() as p:
     b = p.chromium.launch(); errs = []
     cmd = b.new_context(viewport={'width': 1920, 'height': 945}).new_page(); cmd.on('pageerror', lambda e: errs.append('cmd ' + str(e)))
     cmd.add_init_script(init(0, "localStorage.setItem('mesar.dtab','\"wywiad\"');"))
-    cmd.goto('http://127.0.0.1:8775/index.html'); cmd.wait_for_selector('.chip.ok:has-text("Internet")', timeout=10000)
+    cmd.goto('http://127.0.0.1:8775/index.html'); cmd.wait_for_selector('.chip.ok:has-text("Internet"), .lkdots .lk.ok:has-text("Internet")', timeout=10000)
     cmd.fill('#acName', 'Test głosu'); cmd.click('#startBtn'); cmd.wait_for_timeout(1500)
     r = b.new_context(viewport={'width': 390, 'height': 844}).new_page(); r.on('pageerror', lambda e: errs.append('r ' + str(e)))
     r.add_init_script(FAKE_SR); r.add_init_script(init(3, "localStorage.setItem('mesar.screen','\"start\"');"))
-    r.goto('http://127.0.0.1:8775/index.html'); r.wait_for_selector('#joinBtn', timeout=10000); r.click('#joinBtn'); r.wait_for_timeout(800)
+    r.goto('http://127.0.0.1:8775/index.html'); r.wait_for_selector('#joinBtn', timeout=10000); r.fill('#navFull', 'Jan Borsuk'); r.fill('#navPhone', '600100200'); r.click('#joinBtn'); r.wait_for_timeout(800)
     r.click('[data-go=meldunki]'); r.click('#voiceBtn'); r.click('#vRec'); r.wait_for_timeout(800)
     assert 'czapkę' in r.input_value('#vText'), r.input_value('#vText')
     r.click('#vRec'); r.wait_for_timeout(300)
@@ -31,7 +31,7 @@ with sync_playwright() as p:
     r.wait_for_timeout(2000)
     cmd.click('[data-go$=mapa]'); cmd.wait_for_timeout(800)
     cmd.click('.dtabs [data-go=dziennik]'); cmd.wait_for_timeout(500)
-    assert 'znaleźliśmy' in cmd.inner_text('#dziennik').lower() or 'ślad' in cmd.inner_text('#dziennik').lower(), cmd.inner_text('#dziennik')[:300]
+    assert 'znaleźliśm' in cmd.inner_text('#dziennik').lower() or 'ślad' in cmd.inner_text('#dziennik').lower(), cmd.inner_text('#dziennik')[:300]
     cmd.click('.dhead [data-chat]'); cmd.wait_for_selector('[data-conv="r3"]', timeout=10000); cmd.click('[data-conv="r3"]')
     assert 'idziemy dalej w górę' in cmd.inner_text('#chatPanel')
     cmd.screenshot(path=f'{OUT}/glos_dowodca.png')

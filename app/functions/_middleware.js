@@ -19,6 +19,8 @@ export async function onRequest(ctx) {
   if (status === 204) {
     const res = await ctx.next();
     const out = new Response(res.body, res);
+    out.headers.set('X-Frame-Options', 'SAMEORIGIN');   // obca strona nie osadzi aplikacji w ramce
+    out.headers.set('X-Content-Type-Options', 'nosniff');
     out.headers.set('Cache-Control', 'private, no-cache');
     return out;
   }

@@ -8,6 +8,8 @@ on:
     branches: [main]
     paths: ['serwer-bazy/**', '.github/workflows/serwer-bazy*.yml', 'server/src/tiles.js', 'server/src/bdot.js', 'server/src/r2src.js', 'server/package*.json']
 
+permissions: { contents: read }   # token zadania tylko do odczytu repo (22.12.2026)
+
 jobs:
   test:
     runs-on: ubuntu-24.04
