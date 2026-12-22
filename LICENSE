@@ -1,0 +1,36 @@
+MeSAR — wszelkie prawa zastrzeżone
+Copyright (c) 2026 aventurovan (https://github.com/aventurovan), kontakt@mesar.pl
+
+Ten kod, dokumentacja, grafiki, układ i teksty ekranów są chronione prawem autorskim. Repozytorium jest
+publiczne tylko ze względów technicznych. Publiczny dostęp nie jest licencją i nie daje prawa do użycia.
+
+Bez pisemnej zgody właściciela praw nie wolno, w całości ani w części:
+  1. używać tego oprogramowania ani go uruchamiać,
+  2. kopiować go, rozpowszechniać, udostępniać ani sprzedawać,
+  3. zmieniać go ani tworzyć na jego podstawie innych programów,
+  4. używać nazwy MeSAR i jej logo dla innych produktów lub usług.
+
+Zgodę mają osoby, którym właściciel założył konto w MeSAR lub które zaprosił do akcji: mogą używać aplikacji
+i firmware MeSAR zgodnie z ich przeznaczeniem. Nie obejmuje to prawa do kopiowania ani zmiany kodu.
+
+Zapis nie ogranicza praw, których nie można wyłączyć z mocy prawa, ani praw, które użytkownicy GitHuba mają
+na podstawie regulaminu GitHuba (oglądanie i kopiowanie repozytorium w ramach serwisu, tzw. fork).
+
+Wyjątki. Nie obejmuje on cudzych części: bibliotek, czcionek, firmware MeshCore, danych map i materiałów
+przekazanych przez inne osoby. Mają one własne licencje, które pozostają w mocy (LICENCJE-OBCE.md
+i firmware/THIRD_PARTY_LICENSES.md). Logo i nazwy innych podmiotów należą do ich właścicieli.
+
+Oprogramowanie jest dostarczane w stanie, w jakim jest, bez żadnej gwarancji, w zakresie dozwolonym przez prawo.
+
+Prośby o zgodę: kontakt@mesar.pl
+
+----------------------------------------------------------------------------------------------------------
+English summary (the Polish text prevails)
+
+MeSAR — All rights reserved. Copyright (c) 2026 aventurovan.
+This repository is publicly visible for technical reasons only. No licence is granted: you may not use, run,
+copy, modify, distribute or sell this software, in whole or in part, without prior written permission
+(kontakt@mesar.pl). People invited by the owner may use the MeSAR app and firmware for their intended purpose.
+Rights that cannot be excluded by law, and rights granted to GitHub users by the GitHub Terms of Service, are
+not affected. Third-party components keep their own licences: see LICENCJE-OBCE.md and
+firmware/THIRD_PARTY_LICENSES.md. Provided "as is", without warranty of any kind, to the extent permitted by law.

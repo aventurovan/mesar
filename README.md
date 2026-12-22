@@ -38,3 +38,7 @@ app/         aplikacja MeSAR — MVP (rdzeń z MeshSpeed), opis: app/README.md
 firmware/    firmware MeSAR RPT dla Wio Tracker L1 Pro i repeaterów OSP
 panel/       panel na żywo dla służb (tylko podgląd)
 ```
+
+## Licencja
+
+**Wszelkie prawa zastrzeżone.** Repozytorium jest publiczne, ale kodu nie wolno używać, kopiować ani zmieniać bez pisemnej zgody (kontakt@mesar.pl). Szczegóły: [LICENSE](LICENSE). Biblioteki, czcionki i dane map mają własne licencje: [LICENCJE-OBCE.md](LICENCJE-OBCE.md).
