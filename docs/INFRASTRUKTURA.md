@@ -420,3 +420,4 @@ Dowódca z tabletem poza siecią wozu (app.mesar.pl, internet komórkowy) nadaje
 - Widoki: mapa, zespoły, mapa i zespoły, drony, pogoda i zmrok, na zmianę. Nieprzyjęty SOS przełącza każdy ekran na mapę (można wyłączyć dla ekranu). Miejsce na DJI: nowy widok w `ROLES`/`rola()` (`ekran.js`), `SCR_WID` (`screens.js`) i `WIDOKI` (`ekrany.py`).
 - **Linki przez internet bez logowania:** `https://mesar.pl/e/#k=…`, na stałe (przeżywają koniec akcji, wspólne dla urządzeń dowódcy przez serwer bazy) albo do końca akcji (dla innych służb). Klucz jest w części adresu po `#`, więc nie trafia na serwer.
 - Testy: `ekrany_baza_test.py`, `ekrany_okno_test.py`, `ekrany_net_e2e.py` (wymaga `wrangler dev`).
+- **Raspberry Pi do telewizorów: jeszcze niekupione** (22.12.2026; 2 telewizory, każdy z własnym Raspberry). Lista zakupów, uruchomienie i lista sprawdzeń: `docs/serwer-bazy/RPi-TV-kiosk.md`.
