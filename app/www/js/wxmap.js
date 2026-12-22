@@ -1,4 +1,4 @@
-/* MeSAR — pogoda na mapie dowódcy w stylu Windy (makieta docs/makiety/pogoda, zaakceptowana 11.12.2026).
+/* MeSAR — pogoda na mapie dowódcy (makieta docs/makiety/pogoda, zaakceptowana 11.12.2026).
  * Siatka prognozy godzinowej (Open-Meteo, bez klucza) 9×7 punktów wokół akcji (ok. 80×65 km), −6 h … +48 h, modele ICON (DWD: D2 2,2 km do ok. 18,5°E, dalej ICON-EU 7 km — sam icon_d2 nie obejmuje Beskidów) / ECMWF / GFS.
  * Kolorowe pole (wiatr, porywy, opady, temperatura, chmury, burze z CAPE) + cząstki wiatru na kanwie nad mapą, oś czasu z odtwarzaniem,
  * meteogram w punkcie (z porównaniem trzech modeli), ostrzeżenia liczone dla miejsca akcji. Ostatnia siatka zostaje w pamięci (bez internetu).
@@ -68,7 +68,7 @@ export function sample(g, k, lat, lon, h) {
 }
 export const hourIdx = (g, ts = Date.now()) => { if (!g) return 0; const n = g.t.findIndex((x) => x > ts); return n <= 0 ? (n === 0 ? 0 : g.t.length - 1) : n - 1 + (ts - g.t[n - 1]) / (g.t[n] - g.t[n - 1]); };
 
-/* ---------- kolory jak w Windy ---------- */
+/* ---------- kolory pól ---------- */
 export const PAL = {
   wind: { k: 'spd', n: 'Wiatr', s: '10 m', u: 'm/s', st: [[0, [98, 113, 183]], [3, [57, 97, 159]], [6, [74, 148, 169]], [9, [77, 141, 123]], [12, [83, 165, 83]], [15, [195, 163, 38]], [18, [205, 99, 43]], [22, [180, 45, 75]], [28, [125, 40, 130]]], tk: [0, 5, 10, 15, 20, 25] },
   gust: { k: 'gust', n: 'Porywy', s: '', u: 'm/s', st: [[0, [98, 113, 183]], [5, [57, 97, 159]], [10, [77, 141, 123]], [15, [83, 165, 83]], [20, [195, 163, 38]], [25, [205, 99, 43]], [30, [180, 45, 75]], [40, [125, 40, 130]]], tk: [0, 10, 20, 30, 40] },

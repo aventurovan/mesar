@@ -1,6 +1,6 @@
 /* MeSAR — wywiad: pytania zależne od kategorii, miejsca z wywiadu i ostrzeżenia (14.12.2026).
  *
- * Pytania są pisane dla MeSAR (nie kopia list innych systemów). ★ = najważniejsze, pytać najpierw.
+ * Pytania są pisane dla MeSAR. ★ = najważniejsze, pytać najpierw.
  * Miejsca z wywiadu (dom, dawne adresy, praca, działka, grób bliskich…) stają się Celami na mapie
  * i dostają część POA w modelu planowania (plan.js: poaModel, targets).
  * Bez DOM — rysuje app.js. Test: app/tests/plan.test.mjs. */

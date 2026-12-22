@@ -19,7 +19,6 @@
 | [docs/PROTOKOL-SAR.md](docs/PROTOKOL-SAR.md) | Specyfikacja protokołu: ramki, region SAR, tryb akcji, przekazywanie, ramki sterujące, tryb awaryjny |
 | [docs/DECYZJE.md](docs/DECYZJE.md) | Dziennik ustaleń projektowych |
 | [docs/APLIKACJA.md](docs/APLIKACJA.md) | Ekrany i przepływ pracy ratownika i dowódcy |
-| [docs/SIRON-ANALIZA.md](docs/SIRON-ANALIZA.md) | Co przejmujemy funkcjonalnie z systemu SIRON (poszukiwania.org) |
 
 Makieta ekranów i tablica architektury są w Claude (artefakty „MeSAR – makieta” i „MeSAR – architektura”).
 

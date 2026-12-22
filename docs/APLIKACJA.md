@@ -118,7 +118,7 @@ punktu z podpowiedzianą nazwą, rodzajem (zagrożenie / inny) i notatką — po
 Źródło planu (MeSAR / SARIA / SARIA z zapasem, w akcji zmiana z PIN-em i wpisem w dzienniku), profil zaginionego z pilnością (7 czynników 1–3, korekta ręczna), podpowiedź kategorii z wywiadu, obszar z pierścieniami i źródłem. Na mapie zawsze jeden plan. Szczegóły: docs/PLANOWANIE.md, „Etap P1”.
 
 ## Wywiad: pytania, miejsca, ostrzeżenia (14.12.2026)
-- Pod Wywiadem karta **„Pytania do wywiadu · kategoria”**: pytania zależne od kategorii zachowania (`wywiad.js questions`; grupy: demencja, kryzys/depresja, dziecko, autyzm i choroba psychiczna, teren — grzybiarz, turysta, myśliwy — plus pytania wspólne). ★ = pytać najpierw; licznik odpowiedzi i ★ bez odpowiedzi. Odpowiedzi w `wywiad.odp` (usuwane z danymi osobowymi po akcji). Pytania pisane dla MeSAR — porównano z wywiadem SIRON (baza wiedzy Grampian + pytania WGPR, bez zapisu odpowiedzi) i SAR TRACK (formularz sekcjami, miejsca z wywiadu).
+- Pod Wywiadem karta **„Pytania do wywiadu · kategoria”**: pytania zależne od kategorii zachowania (`wywiad.js questions`; grupy: demencja, kryzys/depresja, dziecko, autyzm i choroba psychiczna, teren — grzybiarz, turysta, myśliwy — plus pytania wspólne). ★ = pytać najpierw; licznik odpowiedzi i ★ bez odpowiedzi. Odpowiedzi w `wywiad.odp` (usuwane z danymi osobowymi po akcji). Pytania pisane dla MeSAR.
 - **Ostrzeżenia** (`warnings`): demencja i wiek ≥ 65 (albo nieznany) → „Oceń ryzyko samobójstwa”; depresja → to samo z podpowiedzią zmiany kategorii; odpowiedź o śmierci / liście przy depresji i kryzysie → „Sygnały zamiaru samobójczego” (czerwone); brak środka transportu → „Ustal środek transportu”.
 - **Miejsca z wywiadu → Cele**: rodzaj (dom, dawny adres, praca, działka, kościół, cmentarz, sklep, ulubione, poprzednie odnalezienie, cel wyjścia, inne) + adres (PRG/OSM/Nominatim jak przy ostatnim miejscu) albo współrzędne. Każde miejsce z położeniem jest od razu własnym Celem (`celeOwn`, id `wyw:…`, w Celach oznaczone „wywiad”); usunięcie w Wywiadzie albo w Celach zdejmuje oba (z pytaniem o punkt u zespołów).
 - W modelu POA (`poaModel`, `targets`) miejsca dostają razem **20%** masy w kołach 200 m (dom, cel wyjścia i poprzednie odnalezienie ×2), pierścienie resztę — założenie do sprawdzenia (PLANOWANIE.md, P6).
@@ -178,7 +178,7 @@ punktu z podpowiedzianą nazwą, rodzajem (zagrożenie / inny) i notatką — po
   W motywie dziennym zestawy z Mapą wektorową biorą jej jasną odmianę. Zestaw „Topo + rzeźba terenu” usunięty (zostaje domyślnym układem nowego dowódcy).
   Offline działają Mapa MeSAR, topo MeSAR i OSM MeSAR oraz nakładki zagłębień i wydzieleń; reszta wymaga internetu, a obejrzane kafelki zostają w pamięci.
 - **Nakładka „Wydzielenia leśne, młodniki — offline”** (`OVERLAYS.lasy`, 8.12.2026): warstwy `lasy-*` z naszych kafelków BDOT nad dowolnym podkładem (np. zdjęciem). Definicja z polem `only: 'lasy'` — `bdotStyleFor` w `mapstyle.js` zostawia tylko te warstwy, bez tła i rzeźby. Nad podkładem BDOT jest pomijana (podkład już je ma).
-- **Wiatr i Temperatura z Open-Meteo** (siatka strzałek i etykiet °C) — dodane i usunięte 9.12.2026, źle wyglądały. Do zrobienia później w ładniejszej formie (jak Windy): temperatura przy gruncie, na 2 m, odczuwalna, wiatr. Zapisane ustawienia z tymi nakładkami czyści `mapCfg`.
+- **Wiatr i Temperatura z Open-Meteo** (siatka strzałek i etykiet °C) — dodane i usunięte 9.12.2026, źle wyglądały. Do zrobienia później w ładniejszej formie: temperatura przy gruncie, na 2 m, odczuwalna, wiatr. Zapisane ustawienia z tymi nakładkami czyści `mapCfg`.
 - **Remiza zawsze na mapie** (9.12.2026, 🚒, `drawUnit` w `app.js`, punkt z Ustawienia → Remiza) u dowódcy i ratowników. Nie liczy się do „Dopasuj do całej akcji” (`fitAll` bierze tylko sektory i ludzi), więc nie oddala widoku.
 - **Nakładka „Repeatery SF6” usunięta** (9.12.2026) — zapisane ustawienia z nią są czyszczone przy odczycie (`mapCfg`).
 - **Hydranty i punkty czerpania wody** (Overpass/OSM, od zbliżenia 12): od 9.12.2026 jedno zapytanie o wszystkie brakujące pola siatki 0,05°, punkty zostają na mapie aż nowe są gotowe, spóźnione odpowiedzi są pomijane (wcześniej znikały przy przybliżaniu). Pola zapamiętane w urządzeniu (`water:<pole>`). Test: `app/tests/hydranty_test.py`.
@@ -222,7 +222,7 @@ Meldunek → **🎤 MELDUNEK GŁOSEM**: dotknij i mów, tekst pojawia się na ż
 
 ## Remiza — punkt wyjazdu (dowódca, 3.12.2026)
 
-Domyślnie OSP Stare Bielsko, ul. Jana III Sobieskiego 307a, Bielsko-Biała — 49.820372, 18.995509 (te same współrzędne co „Remiza” w danych jednostki SAR TRACK). Dowódca zmienia w Ustawieniach → „Remiza — punkt wyjazdu” (`store 'unitBase'`, stała `UNIT_DEF` w `app.js`). Do czego: start mapy, gdy nie ma akcji ani GPS; w Wywiadzie pod mapą „🚒 Z remizy: km · min” do ostatniego znanego miejsca (trasa drogowa z publicznego serwera OSRM `router.project-osrm.org`, bez korków; bez internetu szacunek 1,35 × linia prosta przy 45 km/h) i link „trasa” do nawigacji; znacznik remizy i przerywana linia na mapie Wywiadu; u ratownika cel „Remiza · powrót do bazy” w „Prowadź do punktu”. Test: `app/tests/remiza_test.py`.
+Domyślnie OSP Stare Bielsko, ul. Jana III Sobieskiego 307a, Bielsko-Biała — 49.820372, 18.995509. Dowódca zmienia w Ustawieniach → „Remiza — punkt wyjazdu” (`store 'unitBase'`, stała `UNIT_DEF` w `app.js`). Do czego: start mapy, gdy nie ma akcji ani GPS; w Wywiadzie pod mapą „🚒 Z remizy: km · min” do ostatniego znanego miejsca (trasa drogowa z publicznego serwera OSRM `router.project-osrm.org`, bez korków; bez internetu szacunek 1,35 × linia prosta przy 45 km/h) i link „trasa” do nawigacji; znacznik remizy i przerywana linia na mapie Wywiadu; u ratownika cel „Remiza · powrót do bazy” w „Prowadź do punktu”. Test: `app/tests/remiza_test.py`.
 
 ## Odtwarzanie akcji i przekazanie zmiany (dowódca, 3.12.2026)
 
@@ -475,8 +475,7 @@ Uzupełnione na mapie dowódcy:
   i niezatwierdzeni są zawsze osobno. Etykieta sektora węższego niż 120 px na ekranie pokazuje samą nazwę.
 - **Ustawienia dowódcy** (od 900 px): te same karty ułożone w grupach — Radio i łączność, Jednostka i konto,
   Akcja i alarmy, Mapy, SARIA i integracje, Aplikacja i wygląd — w dwóch kolumnach, z menu po lewej, które przewija
-  do grupy (`arrangeSettings`, lista `SET_CATS`). Na telefonie bez zmian. Układ wzorowany na zakładkach konfiguracji
-  SAR TRACK (dane jednostki, reguły akcji, GPS i zespoły, pokrycie, mapy, aplikacja…).
+  do grupy (`arrangeSettings`, lista `SET_CATS`). Na telefonie bez zmian.
 - **Instrukcja** (`site/public/instrukcja/`): przepisane rozdziały Sektory, Cele i trasy, Mapa akcji, Tropy, Pokrycie,
   Odtwarzanie; nowe: Symbole na mapie, Dziennik, Ustawienia; u ratownika — stan osoby przy ODNALEZIONO, powiadomienia
   i ekran. Nowe zrzuty z demo: `d-mapa`, `d-legenda`, `d-dziennik`, `d-ustawienia` (bez podkładu mapy — środowisko
@@ -498,7 +497,7 @@ domyślne w `RULES_DEF` w `sar.js`). Dotyczą stanowiska dowódcy, nie idą radi
 | Sektor „pokryty” od | 90% | kolor i dopisek w panelu Pokrycie |
 | Kontrola „czy wszystko OK?” | 0 (ręcznie) | automatyczny apel co N minut |
 
-Nie ma (inaczej niż w SAR TRACK): pomijania małych luk w pokryciu (pokrycie liczymy siatką, bez wielokątów luk),
+Nie ma: pomijania małych luk w pokryciu (pokrycie liczymy siatką, bez wielokątów luk),
 osobnego progu „GPS nieaktualny” i wymuszania dźwięków na telefonach ratowników. Test: `app/tests/reguly_test.py`.
 
 ### Ustawienia radia (companion) i przekaźnika wozu (4.12.2026)
@@ -915,7 +914,7 @@ Plan wdrożenia z opisu „Architektura Offline-First” (etapy 1–6). Zrobione
 - **Demo akcji**: obok drona Remote ID lata BSP-2 (Dock 3 + M4TD) zygzakiem nad S-02, z punktem ciepła. **demo.mesar.pl**: nowy rozdział „Dron” (4:50–5:16): Remote ID → DJI przez serwer bazy → punkt ciepła z obrazu; demo trwa 7:56 (lot drona w 3D usunięty z samouczka 11.12.2026 na prośbę Pawła).
 - Test: `app/tests/dron_test.py`; `demo_tour_test.py` sprawdza punkt z kamery.
 
-## Pogoda w stylu Windy — 11.12.2026 (makieta `docs/makiety/pogoda/`, zaakceptowana)
+## Pogoda na mapie — 11.12.2026 (makieta `docs/makiety/pogoda/`, zaakceptowana)
 - Pulpit dowódcy: zakładka mapy i pozycja w pasku „Pogoda” (`app/www/js/wxmap.js` + `wxSideHtml/scrPogoda` w app.js).
 - Dane: Open-Meteo, siatka 9×7 punktów (~80×65 km wokół akcji), co godzinę, −6…+48 h; modele ICON (`icon_seamless`, domyślny — ICON-D2 kończy się ok. 18,5°E, więc dla Bielska Open-Meteo zwraca błąd „No data is available for this location”; seamless daje D2 tam, gdzie jest, dalej ICON-EU 7 km), ECMWF IFS 0,25°, GFS. Odświeżanie co 3 h, po zmianie modelu albo przesunięciu akcji. Ostatnia siatka w pamięci urządzenia (`wxGrid`) — działa bez internetu.
 - Warstwy: Wiatr i Porywy (z cząsteczkami wiatru; przy pozostałych warstwach cząsteczki są wyłączone), Opady, Temperatura, Chmury, Burze (CAPE), Radar (istniejąca warstwa RainViewer). Pole koloru pod znacznikami (GL: za canvasem mapy; Leaflet: panel `wxPane` z 350).

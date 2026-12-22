@@ -12,8 +12,8 @@ Stan na 30.11.2026.
 
 ## Aplikacja
 - Budowana na bazie **MeshSpeed** (Capacitor). Ratownicy mają różne telefony: Android i iPhone.
-- Funkcje wzorowane na SIRON (poszukiwania.org): statusy zespołów, statusy i kolory sektorów, pokrycie terenu z lukami, punkty-znaleziska, prowadzenie do punktu, wywiad.
-- Przewagi nad SIRON: pełny offline przez mesh, potwierdzenia (ACK), iPhone, alarm braku sygnału, apel.
+- Funkcje: statusy zespołów, statusy i kolory sektorów, pokrycie terenu z lukami, punkty-znaleziska, prowadzenie do punktu, wywiad.
+- Najważniejsze cechy: pełny offline przez mesh, potwierdzenia (ACK), iPhone, alarm braku sygnału, apel.
 
 ## Sieć
 - **Główna: sieć SF6** (MeshCore Południe) z **regionem SAR**.
@@ -91,9 +91,9 @@ Wspólne:
 - Rejestracja własnego numeru typu danych w MeshCore — nie teraz (zostajemy w zakresie testowym).
 
 ## Własne planowanie poszukiwań i symulator (12–13.12.2026)
-- **Własny moduł planowania w MeSAR** (zmienia wcześniejsze ustalenie, że strefy i POA liczy tylko SARIA). Autor SARIA zgodził się, żeby wzorować się na SARIA; MeSAR pisze własny kod, bez kopiowania SARIA ani SAR TRACK 1:1.
+- **Własny moduł planowania w MeSAR** (zmienia wcześniejsze ustalenie, że strefy i POA liczy tylko SARIA). Autor SARIA zgodził się, żeby wzorować się na SARIA; MeSAR pisze własny kod, bez kopiowania SARIA 1:1.
 - W ustawieniach dowódcy **Źródło planu**: MeSAR / SARIA / SARIA z zapasem. W akcji zawsze jedno aktywne źródło; zmiana wymaga PIN-u i trafia do dziennika.
-- Plan: docs/PLANOWANIE.md (z porównaniem SARIA i SAR TRACK z 13.12.2026).
+- Plan: docs/PLANOWANIE.md.
 - **Symulator szkoleniowy** (tryb Ćwiczenie) z zespołami AI, jak najbardziej realistyczny — osobna opcja MeSAR. Plan: docs/SYMULATOR.md. Publiczna gra odrzucona.
 
 ## Nagłówek aplikacji (15.12.2026)

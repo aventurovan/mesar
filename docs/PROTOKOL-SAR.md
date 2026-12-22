@@ -124,7 +124,7 @@ Rodzaje znalezisk (meldunek z pozycją, tekst = opis do 12 B; zdjęcie tylko ł�
 | 0x35 | Ślady pobytu (ognisko, opakowania) |
 | 0x36 | Inne |
 
-Kody statusu zespołu (jak w SIRON):
+Kody statusu zespołu:
 
 | Kod | Status |
 |---|---|
@@ -163,7 +163,7 @@ Nagłówek 4 + nr sektora 1 + **nr zespołu** 1 (0 = nieprzydzielony; w protokol
 ### 0x09 STATUS SEKTORA (7 B)
 Nagłówek 4 + nr sektora 1 + status 1 + pokrycie % 1.
 
-Statusy sektora (kolory jak w SIRON):
+Statusy i kolory sektora:
 
 | Kod | Status | Kolor |
 |---|---|---|

@@ -1,4 +1,4 @@
-"""Pogoda na mapie w stylu Windy: panel Pogoda, pole i cząstki wiatru, warstwy, oś czasu, ostrzeżenia, meteogram. Open-Meteo podstawione (route)."""
+"""Pogoda na mapie: panel Pogoda, pole i cząstki wiatru, warstwy, oś czasu, ostrzeżenia, meteogram. Open-Meteo podstawione (route)."""
 import http.server, threading, functools, os, json, math, time, re
 from urllib.parse import urlparse, parse_qs
 from playwright.sync_api import sync_playwright

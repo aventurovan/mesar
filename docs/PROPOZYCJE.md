@@ -19,4 +19,4 @@ Stan: **1 (lokalizator) i 4 (tablica tropów) zrobione 2.12.2026** — opis w `A
 
 Sugerowana kolejność: 1, 5, 4 (dużo za mało pracy) → 11 (po odpowiedzi SARIA) → 3 → 2 (po teście w terenie).
 
-Kontekst: `docs/KONKURENCJA-SARTRACK.md` (przegląd innego systemu). Pomysł 11 jest odpowiedzią na metody „planowania od końca” i „hipotetycznego punktu końcowego” prezentowane przez inną grupę — znamy je tylko z dwóch zdań opisu, budujemy własne narzędzie.
+Pomysł 11 to własne narzędzie do planowania od możliwego miejsca końcowego.

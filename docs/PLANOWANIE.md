@@ -14,25 +14,25 @@ W danej akcji zawsze aktywne jest jedno źródło. Zmiana źródła w trakcie ak
 
 Moduł obejmuje: profil zaginionego, obszar poszukiwań, podział na sektory, prawdopodobieństwo obszaru (POA), skuteczność przeszukania (POD), aktualizację planu po każdym zadaniu i rekomendacje przydziału. Ten sam moduł zasila symulator szkoleniowy.
 
-## Co robią SARIA i SAR TRACK
+## Co robi SARIA
 
-SARIA liczy plan automatycznie z profilu, terenu i wywiadu. SAR TRACK zostawia POA dowódcy, ale dokładnie rozlicza przeszukania. MeSAR łączy oba podejścia: automat jako punkt startu i pełną kontrolę ręczną. Stan na 13.12.2026, przegląd panelu bez wprowadzania zmian.
+SARIA liczy plan automatycznie z profilu, terenu i wywiadu. MeSAR bierze automat jako punkt startu, a dowódca zachowuje pełną kontrolę ręczną i dokładnie rozlicza przeszukania. Stan na 13.12.2026.
 
-| Funkcja | SARIA | SAR TRACK | MeSAR (plan) |
-| --- | --- | --- | --- |
-| Profile | 8 profili, wiek, płeć, środek transportu | 16 kategorii, własne kategorie jednostki | kategorie ISRID + własne, środek transportu |
-| Pierścienie | liczone automatycznie, ze źródłem statystyki i typem terenu | promienie 25/50/75/95% wpisuje jednostka | automatycznie z możliwością nadpisania i podaniem źródła |
-| Zasięg marszu | mniejsza z wartości: prędkość × czas lub zasięg statystyczny; limit obszaru pieszego | brak | to samo plus nachylenie i przeszkody z modelu terenu |
-| Wywiad | pola wpływające na sektory (dom, praca, zakupy, poprzednie odnalezienie, telefon) | 16 pytań z ★ zależnych od kategorii, miejsca z wywiadu, szyfrowanie i rejestr dostępu | pytania zależne od kategorii i od razu wpływające na plan |
-| Sektory | typy: rdzeń statystyczny, przy wodzie, kierunek do celu, wzdłuż drogi, wzdłuż bariery | rysowane ręcznie | automatyczne typy jak w SARIA, granice z BDOT10k, edycja ręczna |
-| POA | automatycznie po strefach, ROW | ręcznie; szybkie wypełnienie po równo lub proporcjonalnie do powierzchni; normalizacja z ROW | model + konsensus + ręczna korekta |
-| POD | brak rozliczania przeszukania w podglądzie | 3 metody: ocena zespołu, szerokość efektywna i odstęp, pokrycie śladem GPS; 8 środków | te same 3 metody, domyślnie ślad GPS |
-| Kolejność | „Następny ruch” z uzasadnieniem | ranking według gęstości POA na km² | ranking według szansy na godzinę pracy, z uzasadnieniem |
-| Inne | posty blokujące wyloty, re-kotwiczenie po obserwacji, przystanki komunikacji, pogoda i ryzyko hipotermii, AI z walidatorem nazw, nauka modelu na zamkniętych akcjach | zmiany operacyjne z migawką przekazania, karta A4 z QR | wszystkie te elementy, własnym kodem |
+| Funkcja | SARIA | MeSAR (plan) |
+| --- | --- | --- |
+| Profile | 8 profili, wiek, płeć, środek transportu | kategorie ISRID + własne, środek transportu |
+| Pierścienie | liczone automatycznie, ze źródłem statystyki i typem terenu | automatycznie z możliwością nadpisania i podaniem źródła |
+| Zasięg marszu | mniejsza z wartości: prędkość × czas lub zasięg statystyczny; limit obszaru pieszego | to samo plus nachylenie i przeszkody z modelu terenu |
+| Wywiad | pola wpływające na sektory (dom, praca, zakupy, poprzednie odnalezienie, telefon) | pytania zależne od kategorii i od razu wpływające na plan |
+| Sektory | typy: rdzeń statystyczny, przy wodzie, kierunek do celu, wzdłuż drogi, wzdłuż bariery | automatyczne typy jak w SARIA, granice z BDOT10k, edycja ręczna |
+| POA | automatycznie po strefach, ROW | model + konsensus + ręczna korekta |
+| POD | brak rozliczania przeszukania w podglądzie | 3 metody: ocena zespołu, szerokość efektywna i odstęp, pokrycie śladem GPS (domyślna) |
+| Kolejność | „Następny ruch” z uzasadnieniem | ranking według szansy na godzinę pracy, z uzasadnieniem |
+| Inne | posty blokujące wyloty, re-kotwiczenie po obserwacji, przystanki komunikacji, pogoda i ryzyko hipotermii, AI z walidatorem nazw, nauka modelu na zamkniętych akcjach | wszystkie te elementy, własnym kodem |
 
 **Co z tego wynika dla MeSAR:**
 
-- **Dwa tryby POA:** automatyczne POA jako propozycja, ale z polami ręcznymi i szybkimi przyciskami jak w SAR TRACK. Dowódca zawsze może nadpisać wynik.
+- **Dwa tryby POA:** automatyczne POA jako propozycja, ale z polami ręcznymi i szybkimi przyciskami. Dowódca zawsze może nadpisać wynik.
 - **Typowane sektory:** zamiast samych pierścieni sektory z powodem (woda, droga, bariera, cel), jak w SARIA. Dowódca widzi, dlaczego sektor powstał.
 - **Zamknięcie obszaru:** posty na wylotach dróg i w wąskich przejściach jako osobne zadanie dla zespołu.
 - **Re-kotwiczenie:** późniejsza obserwacja przesuwa środek obszaru.
@@ -130,7 +130,7 @@ Do potwierdzenia z autorem SARIA: czy SARIA przyjmie eksport planu z MeSAR (dzi�
 
 ## Offline i architektura
 
-Całe planowanie działa bez internetu, zgodnie z zasadą, że MeSAR zawsze wyprzedza inne systemy w pracy offline.
+Całe planowanie działa bez internetu, zgodnie z zasadą, że praca offline jest w MeSAR najważniejsza.
 
 - **Obliczenia:** silnik planowania w przeglądarce dowódcy (Web Worker w PWA), a przy większej akcji na serwerze bazy w wozie (ThinkCentre). Ten sam kod w obu miejscach.
 - **Dane:** BDOT10k i obiekty OSM już są w MeSAR. Dochodzi numeryczny model terenu do nachylenia i widoczności, w tym samym schemacie co mapy offline (Cloudflare R2 do pracy z internetem, kopia na serwerze bazy).

@@ -1,5 +1,5 @@
-<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><title>MeSAR — pogoda na mapie w stylu Windy · makieta</title>
-<meta name="claude:search" content="Animowana makieta ekranu dowódcy MeSAR w Full HD z warstwą pogody w stylu Windy: kolorowe pole wiatru, opadów, temperatury, chmur i burz, ruchome cząstki wiatru, oś czasu z odtwarzaniem, meteogram w punkcie i ostrzeżenia dla akcji oraz lotu drona.">
+<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><title>MeSAR — pogoda na mapie · makieta</title>
+<meta name="claude:search" content="Animowana makieta ekranu dowódcy MeSAR w Full HD z warstwą pogody: kolorowe pole wiatru, opadów, temperatury, chmur i burz, ruchome cząstki wiatru, oś czasu z odtwarzaniem, meteogram w punkcie i ostrzeżenia dla akcji oraz lotu drona.">
 <meta name="viewport" content="width=device-width">
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap');
@@ -73,7 +73,7 @@ h2{font-size:26px;padding:28px 40px 0}
 .n b.t{color:#ffd400;font-size:16px;display:block;margin-bottom:4px}
 .badge{display:inline-flex;width:24px;height:24px;border-radius:50%;background:#ffd400;color:#000;font-weight:900;font-size:13px;align-items:center;justify-content:center;margin-right:8px}
 </style></head><body>
-<h2>MeSAR — pogoda na mapie dowódcy w stylu Windy · makieta (Full HD)</h2>
+<h2>MeSAR — pogoda na mapie dowódcy · makieta (Full HD)</h2>
 <div class="lead">Kolorowe pole pogody z ruchomymi cząstkami wiatru nad mapą terenu akcji, oś czasu od −6 h do +48 h z odtwarzaniem, warstwy po prawej, meteogram w punkcie akcji i ostrzeżenia liczone dla akcji i lotu drona. Dane w makiecie są zmyślone (przejście frontu z opadami wieczorem). Animacja leci sama; kliknij warstwę, oś czasu albo dowolne miejsce na mapie. Kolory i czcionki aplikacji bez zmian.</div>
 <div class="scr">
   <div class="top"><h1>Ćwiczenie Wapienica</h1><span class="sub">czas akcji 01:12:40</span><div class="sp"></div>
@@ -134,7 +134,7 @@ function wx(u, v, t) {
   const st = Math.min(100, 100 * Math.exp(-(((f - 0.05) / 0.05) ** 2)) * vn(u * 8 + 2, v * 8 + t * 0.2) * 1.5);
   return { spd, dir, gust, pr, tmp, cl, st };
 }
-// ===== kolory jak w Windy =====
+// ===== kolory pól =====
 const PAL = {
   wind: { k: 'spd', u: 'm/s', st: [[0, [98, 113, 183]], [3, [57, 97, 159]], [6, [74, 148, 169]], [9, [77, 141, 123]], [12, [83, 165, 83]], [15, [195, 163, 38]], [18, [205, 99, 43]], [22, [180, 45, 75]], [28, [125, 40, 130]]], tk: [0, 5, 10, 15, 20, 25] },
   gust: { k: 'gust', u: 'm/s', st: [[0, [98, 113, 183]], [5, [57, 97, 159]], [10, [77, 141, 123]], [15, [83, 165, 83]], [20, [195, 163, 38]], [25, [205, 99, 43]], [30, [180, 45, 75]], [40, [125, 40, 130]]], tk: [0, 10, 20, 30, 40] },
@@ -230,7 +230,7 @@ const MK = [[1, 1215, 40], [2, 760, 900], [3, ACT[0] - 560, ACT[1] - 270], [4, 6
 for (const [n, x, y] of MK) map.insertAdjacentHTML('beforeend', `<div class="mk" style="left:${x}px;top:${y}px">${n}</div>`);
 document.querySelector('.panel').insertAdjacentHTML('beforeend', '<div class="mk" style="left:410px;top:250px">5</div>');
 document.getElementById('notes').innerHTML = `
-<div class="n"><b class="t"><span class="badge">1</span>Warstwy po prawej, jak w Windy</b>Wiatr (10 m), porywy, opady, temperatura, chmury, burze — kolorowe pole nad mapą (przezroczyste, teren i sektory widać spod spodu) i białe cząstki płynące z wiatrem. Radar IMGW jako ostatnia warstwa, tylko dla „teraz” i ostatnich 2 godzin.</div>
+<div class="n"><b class="t"><span class="badge">1</span>Warstwy po prawej</b>Wiatr (10 m), porywy, opady, temperatura, chmury, burze — kolorowe pole nad mapą (przezroczyste, teren i sektory widać spod spodu) i białe cząstki płynące z wiatrem. Radar IMGW jako ostatnia warstwa, tylko dla „teraz” i ostatnich 2 godzin.</div>
 <div class="n"><b class="t"><span class="badge">2</span>Oś czasu −6 h … +48 h</b>Przycisk odtwarzania przewija prognozę godzina po godzinie; klik w oś skacze do godziny. Żółta kreska to „teraz”, czerwona przerywana ramka to okno, w którym zjawisko z ostrzeżeń jest nad akcją.</div>
 <div class="n"><b class="t"><span class="badge">3</span>Meteogram w punkcie</b>Klik w mapę: 48 h temperatury, opadów i wiatru (strzałki w kolorze prędkości) w tym miejscu. Na starcie otwarty dla punktu akcji. Dodatkowo szacunek wiatru na 120 m dla drona.</div>
 <div class="n"><b class="t"><span class="badge">4</span>Legenda i model</b>Pasek kolorów bieżącej warstwy. Domyślnie ICON-D2 (2,2 km — najlepszy w górach), do wyboru ECMWF i GFS oraz „Porównaj” (trzy modele obok siebie w meteogramie). Dane godzinowe np. z Open-Meteo; ostrzeżenia i radar z IMGW.</div>

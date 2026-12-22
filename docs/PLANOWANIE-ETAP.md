@@ -7,7 +7,7 @@ Dokument zbiorczy: co powstało w etapie planowania (P1–P6 i uzupełnienia), j
 - MeSAR ma **własne planowanie poszukiwań**, wzorowane na SARIA (za zgodą jej autora, Łukasza). Dowódca wybiera **źródło planu**: MeSAR, SARIA albo „SARIA z zapasem”.
 - Domyślne źródło: **MeSAR**, dopóki SARIA nie udostępni API (decyzja 13.12.2026).
 - Plan liczy się w laptopie dowódcy, **także bez internetu** (teren i drogi z paczek MeSAR).
-- MeSAR nie kopiuje 1:1 cudzych rozwiązań (SARIA, SAR TRACK, SIRON) — przegląda je i robi własne, lepiej dopasowane do grupy.
+- MeSAR nie kopiuje 1:1 cudzych rozwiązań — robi własne, lepiej dopasowane do grupy.
 - Liczby są **podpowiedziami**. Każde zatwierdzenie i każda zmiana trafia do dziennika z autorem i powodem; decyzja zawsze należy do dowódcy.
 - Szerokości przeszukania zostają **standardowe** (z literatury) do czasu pomiarów grupy (decyzja 14.12.2026).
 
@@ -41,7 +41,7 @@ Dokument zbiorczy: co powstało w etapie planowania (P1–P6 i uzupełnienia), j
 
 ### 3.2 Wywiad
 - **Pola**: płeć, wiek, środek transportu (pieszo, rower, samochód, komunikacja, inny, nie wiadomo — domyślnie „nie wiadomo”), wyposażenie, zagrożenia w terenie, zdrowie, cel wyjścia.
-- **Pytania do wywiadu** zależne od kategorii (grupy: demencja; kryzys i depresja; dzieci i młodzież; autyzm i choroba psychiczna; teren — grzybiarz, turysta, myśliwy; plus pytania wspólne). ★ = pytać najpierw, licznik odpowiedzi i ★ bez odpowiedzi. Pytania napisane dla MeSAR (porównane z SIRON — baza wiedzy Grampian i pytania WGPR bez zapisu odpowiedzi — oraz z SAR TRACK — formularz sekcjami, miejsca z wywiadu). Odpowiedzi znikają z danymi osobowymi po akcji.
+- **Pytania do wywiadu** zależne od kategorii (grupy: demencja; kryzys i depresja; dzieci i młodzież; autyzm i choroba psychiczna; teren — grzybiarz, turysta, myśliwy; plus pytania wspólne). ★ = pytać najpierw, licznik odpowiedzi i ★ bez odpowiedzi. Pytania napisane dla MeSAR. Odpowiedzi znikają z danymi osobowymi po akcji.
 - **Ostrzeżenia**: demencja i wiek ≥ 65 lub nieznany → „Oceń ryzyko samobójstwa”; depresja → to samo z podpowiedzią zmiany kategorii; odpowiedź o liście / wypowiedziach o śmierci → czerwone „Sygnały zamiaru samobójczego”; brak transportu → „Ustal środek transportu”.
 - **Miejsca z wywiadu** (dom, dawny adres, praca, działka, kościół, cmentarz, sklep/apteka, ulubione, poprzednie odnalezienie, cel wyjścia, inne): adres albo współrzędne → od razu **Cel** na mapie (oznaczony „wywiad”), a w modelu POA razem **20% masy** w kołach 200 m (dom, cel wyjścia i poprzednie odnalezienie ×2). Usunięcie w Wywiadzie albo w Celach zdejmuje oba.
 - **Podpowiedź kategorii** z wywiadu (np. „depresja” w zdrowiu → Depresja; list, myśli samobójcze → Osoba w kryzysie).

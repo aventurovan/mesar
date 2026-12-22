@@ -2668,7 +2668,7 @@ function drawUnit() {
     .addTo(layers).bindTooltip('Remiza · ' + esc(u.name), { className: 'mlbox' });
 }
 /* ---------- remiza: punkt wyjazdu do planowania (dojazd do miejsca zdarzenia, start mapy, „powrót do bazy”) ----------
- * Domyślnie OSP Stare Bielsko (jak w danych jednostki SAR TRACK); dowódca może zmienić w Ustawieniach. Adres jednostki, nie dane osobowe. */
+ * Domyślnie OSP Stare Bielsko; dowódca może zmienić w Ustawieniach. Adres jednostki, nie dane osobowe. */
 const UNIT_DEF = { name: 'OSP Stare Bielsko', addr: 'ul. Jana III Sobieskiego 307a, Bielsko-Biała', lat: 49.820372, lon: 18.995509 };
 const unitBase = () => { const u = { ...UNIT_DEF, ...store.get('unitBase', {}) }; return isFinite(u.lat) && isFinite(u.lon) ? u : UNIT_DEF; };
 const driveCache = new Map(); // „lat,lon→lat,lon” → { km, min, src }
@@ -4358,7 +4358,7 @@ function bindTer(el) {
   el.querySelectorAll('[data-teriso]').forEach((b) => (b.onclick = () => { TR.pick = 'iso'; terPick({ lat: A.action.baseLat, lng: A.action.baseLon }); }));
   const hz = el.querySelector('#terHaz'); if (hz) hz.onchange = () => { TR.haz = hz.checked; store.set('terHaz', TR.haz); if (TR.haz) terHazLoad(); else terDraw(); terUi(); };
 }
-/* ---------- pogoda na mapie w stylu Windy (wxmap.js; makieta docs/makiety/pogoda, 11.12.2026) ---------- */
+/* ---------- pogoda na mapie (wxmap.js; makieta docs/makiety/pogoda, 11.12.2026) ---------- */
 const wxCenter = () => (A.action ? [A.action.baseLat, A.action.baseLon] : map ? [map.getCenter().lat, map.getCenter().lng] : [unitBase().lat, unitBase().lon]);
 function wxSideHtml() {
   const g = WX.g, [la, lo] = wxCenter(), h = g ? wxHour(g) : 0;
