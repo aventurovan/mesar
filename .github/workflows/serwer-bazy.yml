@@ -10,7 +10,7 @@ on:
       zadanie:
         description: Co zrobić
         type: choice
-        options: [stan, logi, restart, wdroz, cofnij, kopia, konta, certyfikat, tunel, mapy, aktualizuj-system, restart-serwera, dziennik, radia, rak-przekaznik, rak-companion, radia-dziennik]
+        options: [stan, logi, restart, wdroz, cofnij, kopia, konta, certyfikat, tunel, mapy, aktualizuj-system, restart-serwera, dziennik, radia, rak-przekaznik, rak-companion, radia-dziennik, nmt]
         default: stan
       usluga:
         description: Usługa (logi, restart) — caddy, kafle, valhalla, mosquitto, mediamtx, cloudflared, panel, chrony, runner
@@ -56,6 +56,9 @@ jobs:
           set -euo pipefail
           case "$Z" in
             stan)               ;;
+            nmt)                # pobieranie terenu z Geoportalu na serwerze: czy jest połączenie i ile już gotowe (23.12.2026)
+                                U1='https://mapy.geoportal.gov.pl/wss/service/PZGIK/NMT/GRID1/WCS/DigitalTerrainModelFormatTIFF?SERVICE=WCS&REQUEST=GetCapabilities'
+                                { curl -sS -o /dev/null -m 60 -w 'Geoportal: kod %{http_code}, połączenie %{time_connect} s, całość %{time_total} s\n' "$U1" || echo 'Geoportal: brak połączenia'; cat /opt/mesar/data/tiles/.stan/nmt.json 2>/dev/null || echo 'Pobieranie terenu: jeszcze nie działa'; echo; } | tee -a "$GITHUB_STEP_SUMMARY" ;;
             dziennik)           $CTL dziennik 300 ;;
             radia)              { $CTL fw-sprawdz; echo; $CTL radia; } | tee -a "$GITHUB_STEP_SUMMARY" ;;
             radia-dziennik)     { echo '```'; $CTL radio-dziennik 150; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY" ;;
