@@ -107,7 +107,7 @@ def zbior(i):
         f.write(f'<WCS_GDAL><ServiceURL>{WCS}?</ServiceURL><CoverageName>{COVERAGE}</CoverageName><Timeout>600</Timeout><BlockXSize>2048</BlockXSize><BlockYSize>2048</BlockYSize></WCS_GDAL>')
     ks = [(f'{tmp}/{int(x)}_{int(y)}.tif', x, y) for x, y in kawalki(bbox, c)]
     ile = lambda: sum(os.path.exists(f) for f, _, _ in ks)
-    nowe = 0
+    nowe = pod_rzad = 0
     for proba in range(PROBY):
         for f, x, y in ks:
             if os.path.exists(f):
@@ -119,10 +119,15 @@ def zbior(i):
                 blad = pobierz(f, x, y, c, res, svc)
                 if not blad:
                     nowe += 1
+                    pod_rzad = 0
                     print(f'{opis}: {os.path.basename(f)} OK, {time.time() - t:.0f} s', flush=True)
                     break
                 print(f'{opis}: {os.path.basename(f)} błąd: {blad}', flush=True)
+                pod_rzad += 1
                 if zyje():
+                    if pod_rzad >= 3:                     # opis usługi działa, a danych nie wydaje — nie męczymy jej
+                        stan(stan='czeka', teraz=opis)
+                        time.sleep(PRZERWA)
                     break                                 # Geoportal działa, tylko ten kawałek się nie udał — wrócimy do niego w następnej rundzie
                 stan(stan='czeka', teraz=opis, blad='Geoportal nie odpowiada')
                 while not zyje():

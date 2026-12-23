@@ -8,6 +8,8 @@ ConditionPathExists=!/opt/mesar/stan/akcja
 [Service]
 User=mesar-runner
 Group=mesar-runner
+# sterownik WCS w GDAL trzyma podręczne pliki w $HOME/.gdal; bez zapisu tam odmawia („not recognized as a supported file format”)
+Environment=HOME=/tmp
 ExecStart=/usr/bin/python3 -I -u /opt/mesar/teren/teren.py
 Restart=on-failure
 RestartSec=300

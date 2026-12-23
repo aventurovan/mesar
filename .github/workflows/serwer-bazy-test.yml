@@ -150,7 +150,9 @@ jobs:
           set -x
           command -v gdalwarp
           for i in $(seq 20); do [ -s /opt/mesar/data/tiles/.stan/nmt.json ] && break; sleep 3; done
-          sudo -n /opt/mesar/bin/mesarctl logi teren 20
+          for i in $(seq 25); do sudo -n /opt/mesar/bin/mesarctl logi teren 60 | grep -qE "OK, |błąd:" && break; sleep 6; done
+          sudo -n /opt/mesar/bin/mesarctl logi teren 60 | tee teren.log
+          ! grep -q "not recognized" teren.log
           jq -e '.zbiory | length == 13' /opt/mesar/data/tiles/.stan/nmt.json
           [ "$(systemctl is-active mesar-teren)" = active ]
           curl -fsS -u admin:$PH $P/stan | jq -e '.teren.usluga == "active"'
