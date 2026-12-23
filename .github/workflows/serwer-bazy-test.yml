@@ -145,6 +145,20 @@ jobs:
           sudo -n /opt/mesar/bin/mesarctl restart nieistniejaca; [ $? = 2 ] || exit 1
           echo OK
 
+      - name: Pobieranie terenu w tle — usługa, tryb akcji, postęp w panelu
+        run: |
+          set -x
+          command -v gdalwarp
+          for i in $(seq 20); do [ -s /opt/mesar/data/tiles/.stan/nmt.json ] && break; sleep 3; done
+          sudo -n /opt/mesar/bin/mesarctl logi teren 20
+          jq -e '.zbiory | length == 13' /opt/mesar/data/tiles/.stan/nmt.json
+          [ "$(systemctl is-active mesar-teren)" = active ]
+          curl -fsS -u admin:$PH $P/stan | jq -e '.teren.usluga == "active"'
+          curl -fsS -u admin:$PH -H 'X-Mesar: 1' -H 'Content-Type: application/json' -d '{"on":true}' $P/akcja; sleep 18
+          [ "$(systemctl is-active mesar-teren)" != active ]
+          curl -fsS -u admin:$PH -H 'X-Mesar: 1' -H 'Content-Type: application/json' -d '{"on":false}' $P/akcja; sleep 3
+          [ "$(systemctl is-active mesar-teren)" = active ]
+
       - name: Usługi, porty, logi, kopia
         run: |
           set -x

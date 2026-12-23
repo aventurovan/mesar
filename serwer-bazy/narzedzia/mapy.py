@@ -79,7 +79,7 @@ def spis(cel):
     except Exception: r2 = {'grupy': {}}
     g = {}
     for root, dirs, files in os.walk(cel):
-        dirs[:] = [d for d in dirs if not d.startswith('.')]
+        dirs[:] = [d for d in dirs if not d.startswith(('.', 'tmp-'))]   # tmp-*: kawałki terenu w trakcie pobierania
         for f in files:
             if f.endswith('.part'): continue
             p = os.path.join(root, f); k = os.path.relpath(p, cel)

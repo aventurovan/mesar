@@ -1,0 +1,26 @@
+[Unit]
+Description=MeSAR — pobieranie modelu terenu z Geoportalu na serwer bazy (w tle, wznawialne)
+After=network-online.target
+Wants=network-online.target
+# tryb akcji: łącze jest dla akcji (mesarctl akcja on zatrzymuje, off uruchamia)
+ConditionPathExists=!/opt/mesar/stan/akcja
+
+[Service]
+User=mesar-runner
+Group=mesar-runner
+ExecStart=/usr/bin/python3 -I -u /opt/mesar/teren/teren.py
+Restart=on-failure
+RestartSec=300
+TimeoutStopSec=15
+Nice=15
+IOSchedulingClass=idle
+CPUQuota=150%
+MemoryMax=4G
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/mesar/data/tiles
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -42,6 +42,7 @@ SEK = f'{BASE}/sekrety'        # hasła i tokeny (root 700) — nigdy w repo
 STATE = f'{BASE}/stan'         # tryb akcji, prośby o zgodę
 PREV = f'{BASE}/poprzednia'    # poprzednia wersja do „cofnij”
 KOPIE = f'{BASE}/kopie'
+TEREN = f'{BASE}/teren'        # pobieranie modelu terenu z Geoportalu w tle (usługa mesar-teren) — 23.12.2026
 LOG = f'{BASE}/log/mesarctl.log'
 PROSBY = f'{STATE}/prosby'
 AKCJA = f'{STATE}/akcja'
@@ -237,6 +238,17 @@ def mapy_spis(mapy):
         return {'razem': katalog_rozmiar(mapy) if os.path.isdir(mapy) else 0, 'warstwy': []}
 
 
+def teren_stan():
+    """Postęp usługi mesar-teren (plik pisze ona sama) albo None, gdy jeszcze nie działała"""
+    try:
+        with open(f'{DATA}/tiles/.stan/nmt.json') as f:
+            d = json.load(f)
+    except Exception:
+        return None
+    d['usluga'] = run(['systemctl', 'is-active', 'mesar-teren'], timeout=5)[1].strip()
+    return d
+
+
 def kafle_stan():
     try:
         with urllib.request.urlopen('http://127.0.0.1:9102/kafle-stan', timeout=2) as r:
@@ -368,7 +380,7 @@ def stan_dict():
         'tunel': os.path.exists(f'{SEK}/tunel.env'), 'tls': s.get('tls_host') if os.path.exists(f'{SEK}/caddy/fullchain.pem') else None,
         'akcja': akcja_trwa(), 'wersja': wersja(), 'prosby': prosby(),
         'kopie': [{'plik': os.path.basename(k), 'rozmiar': os.path.getsize(k)} for k in kopie[-7:]],
-        'mapy': mapy_spis(mapy).get('razem', 0), 'mapy_spis': mapy_spis(mapy), 'kafle': kafle_stan(),
+        'mapy': mapy_spis(mapy).get('razem', 0), 'mapy_spis': mapy_spis(mapy), 'kafle': kafle_stan(), 'teren': teren_stan(),
         'restart_wymagany': os.path.exists('/var/run/reboot-required'),
         'konta': konta_stan(), 'ekrany': ekrany_lista(), 'radia': radia(False), 'radia_log': fw_dziennik(80), 'fw': fw_stan(True),
         'most': most('/wewn/stan', timeout=2),               # usługa mesar-radio: companion dla aplikacji dowódcy, kogo słyszy przekaźnik
@@ -1202,6 +1214,29 @@ def zbuduj_www(src, sha, cel):
         open(sw, 'w').write(t)
 
 
+def teren_zainstaluj(src, ru):
+    """Pobieranie terenu w tle: program, gdal i usługa. Błąd tutaj nie zatrzymuje wdrożenia (to tylko mapy dla drona)."""
+    if run(['id', ru])[0] or not os.path.exists(f'{src}/serwer-bazy/narzedzia/teren.py'):
+        return
+    if not shutil.which('gdalwarp'):
+        env = {**os.environ, 'DEBIAN_FRONTEND': 'noninteractive'}
+        run(['apt-get', 'update'], timeout=300, env=env)
+        rc, o, e = run(['apt-get', 'install', '-y', '-q', '--no-install-recommends', 'gdal-bin'], timeout=900, env=env)
+        if rc:
+            log('Pobieranie terenu: gdal-bin się nie zainstalował — ' + (e or o).strip()[-200:])
+            return
+    os.makedirs(TEREN, exist_ok=True)
+    for f in ('teren.py', 'mapy.py'):
+        shutil.copy(f'{src}/serwer-bazy/narzedzia/{f}', f'{TEREN}/{f}')
+    run(['chown', '-R', 'root:root', TEREN]); run(['chmod', '-R', 'a+rX', TEREN])
+    t = open(f'{src}/serwer-bazy/system/mesar-teren.service').read().replace('mesar-runner', ru)
+    with open('/etc/systemd/system/mesar-teren.service', 'w') as f:
+        f.write(t)
+    run(['systemctl', 'daemon-reload'])
+    run(['systemctl', 'enable', 'mesar-teren'])
+    run(['systemctl', 'restart', '--no-block', 'mesar-teren'])
+
+
 def zainstaluj_system(src):
     """Pliki systemowe z repo: reguły udev, sudoers (po visudo -c), jednostki systemd, chrony."""
     sb = f'{src}/serwer-bazy/system'
@@ -1227,6 +1262,7 @@ def zainstaluj_system(src):
     if not run(['id', ru])[0]:
         for d in (f'{DATA}/tiles', f'{DATA}/tiles/trasy'):
             run(['chown', f'{ru}:{ru}', d]); os.chmod(d, 0o755)
+    teren_zainstaluj(src, ru)
     run(['chown', 'mesar-auth:mesar-auth', f'{DATA}/auth']); os.chmod(f'{DATA}/auth', 0o700)
     for f in (f'{ETC}/sync-token', f'{ETC}/ekrany.json'):
         if os.path.exists(f):
@@ -1375,7 +1411,7 @@ def cofnij():
 # ---------- pozostałe ----------
 
 def nazwa_uslugi(n):
-    if n in USLUGI_DOCKER or n in USLUGI_SYSTEM or n == 'runner':
+    if n in USLUGI_DOCKER or n in USLUGI_SYSTEM or n in ('runner', 'teren'):
         return n
     die(f'Nieznana usługa: {n}')
 
@@ -1387,7 +1423,7 @@ def logi(n, linie='200'):
         rc, o, e = compose('logs', '--no-color', '--timestamps', '--tail', linie, n, timeout=30)
         print(o + e)
     else:
-        unit = runner_stan().get('usluga', '') if n == 'runner' else USLUGI_SYSTEM[n]
+        unit = runner_stan().get('usluga', '') if n == 'runner' else 'mesar-teren' if n == 'teren' else USLUGI_SYSTEM[n]
         rc, o, e = run(['journalctl', '-u', unit, '-n', linie, '--no-pager', '-o', 'short-iso'], timeout=30)
         print(o + e)
 
@@ -1400,7 +1436,7 @@ def restart(n):
     if n in USLUGI_DOCKER:
         rc, o, e = compose('restart', n, timeout=180)
     else:
-        unit = runner_stan().get('usluga', '') if n == 'runner' else USLUGI_SYSTEM[n]
+        unit = runner_stan().get('usluga', '') if n == 'runner' else 'mesar-teren' if n == 'teren' else USLUGI_SYSTEM[n]
         if n == 'runner' and kto() == 'runner':
             die('Runner nie restartuje sam siebie')
         rc, o, e = run(['systemctl', 'restart', unit], timeout=180)
@@ -1508,6 +1544,8 @@ def akcja(on):
         open(AKCJA, 'w').write(str(int(time.time())))
     elif os.path.exists(AKCJA):
         os.unlink(AKCJA)
+    if os.path.exists('/etc/systemd/system/mesar-teren.service'):     # pobieranie terenu nie zabiera łącza w czasie akcji
+        run(['systemctl', 'stop' if on else 'start', '--no-block', 'mesar-teren'], timeout=20)
     log('Tryb akcji: ' + ('WŁĄCZONY' if on else 'wyłączony'))
 
 

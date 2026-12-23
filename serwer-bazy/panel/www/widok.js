@@ -122,12 +122,22 @@ function zasiegT(L) {
   return `${L.blad ? `<p class="wa">${esc(L.blad)}</p>` : ''}${z.length ? z.map((x) => { const [c, t] = sygnal(x.snr), p = Math.max(6, Math.min(100, (x.snr + 12) / 24 * 100)); return `<div class="zas"><span class="pas"><i style="width:${p}%;background:${KOL[c]}"></i></span><span><b>${esc(x.n)}</b><small>${[x.obcy ? 'sąsiedni przekaźnik' : x.nr ? 'nr ' + x.nr : '', x.kl ? esc(x.kl) : '', `sygnał ${t}, ${db(x.snr)}`, x.rssi != null ? x.rssi + ' dBm' : ''].filter(Boolean).join(' · ')}</small></span><em>${wiekS(x.w)}</em></div>`; }).join('') : '<p class="mu">Przekaźnik nie słyszał jeszcze żadnego radia bezpośrednio.</p>'}`;
 }
 
+// pobieranie terenu z Geoportalu w tle (usługa mesar-teren): jeden wiersz z postępem, po skończeniu znika
+function terenW() {
+  const t = S.teren;
+  if (!t || t.stan === 'gotowe') return '';
+  const z = t.zbiory || [], b = z.find((x) => x.opis === t.teraz), g = z.filter((x) => x.koniec).length;
+  const co = S.akcja ? 'wstrzymane na czas akcji' : t.usluga !== 'active' ? (t.stan === 'braki' ? 'części jeszcze brakuje' : 'zatrzymane') : t.stan === 'czeka' ? 'Geoportal nie odpowiada, czeka' : t.stan === 'składa' ? 'składa gotowy plik' : 'pobiera się';
+  return wr(`Teren dla drona z Geoportalu<small>${b ? `${esc(b.opis)}: ${b.gotowe} z ${b.razem} części. ` : ''}Gotowe zbiory: ${g} z ${z.length}.</small>`, co, 'wa');
+}
+
 function mapyV() {
   const sp = S.mapy_spis || {}, M = sp.warstwy || [], k = S.kafle, o = sp.ostatnia_kopia, br = M.filter(mapaBrak);
   const kol = Object.keys(MAPA), lista = M.slice().sort((a, b) => (kol.indexOf(a.id) + 1 || 99) - (kol.indexOf(b.id) + 1 || 99));
   const wj = M.filter((w) => (w.woj || []).length), stanW = (kod) => { const x = wj.map((w) => [w, w.woj.find((q) => String(q.kod).padStart(2, '0') === kod)]); const jest = x.filter(([, q]) => q && q.komplet !== false).length; return { c: jest === x.length ? 'ok' : jest ? 'wa' : 'off', t: x.map(([w, q]) => `${(MAPA[w.id] || [w.nazwa])[0]}: ${q && q.komplet !== false ? 'jest' : 'brak'}`).join('\n') }; };
   return tyt('Mapy', !M.length ? 'Nie ma jeszcze spisu map na serwerze.' : br.length ? 'Części map brakuje. Z internetem aplikacja dobierze je sama.' : 'Działają w bazie bez internetu.')
     + lista.map((w) => { const b = mapaBrak(w); return wr(`${esc((MAPA[w.id] || [w.nazwa])[0])}`, b ? esc(b) : esc(mapaObszar(w)), b ? 'wa' : 'ok'); }).join('')
+    + terenW()
     + (wj.length ? `<div class="pol">${WOJ.map(([kod, n, x, y]) => { const s = stanW(kod); return `<span class="${s.c}" style="grid-column:${x};grid-row:${y}" title="${esc(s.t)}">${n}</span>`; }).join('')}</div>` : '')
     + sek('Kopia i miejsce', wr('Razem na dysku', S.mapy ? gb(S.mapy) : 'pusto') + wr('Ostatnia kopia', o ? `${esc(o.kiedy)}${o.bledy ? `, błędy: ${o.bledy}` : ''}` : 'jeszcze nie było', o && o.bledy ? 'wa' : '') + wr('Następna', 'w niedzielę w nocy') + wr('Usługa map', k ? (k.netDown ? 'działa bez internetu' : 'działa') : 'nie odpowiada', k ? 'ok' : 'bad'))
     + zwin('mp', 'Pliki, rozmiary i źródła', `<div class="scr"><table><tr><th>Warstwa</th><th>Źródło</th><th>Pliki</th><th>Rozmiar</th><th>Wersja</th><th>Stan</th></tr>${M.map((w) => `<tr><td><b>${esc(w.nazwa)}</b><div class="mu">${esc(w.id)}${w.zmax ? ' · do z' + w.zmax : ''}</div></td><td>${esc(w.zrodlo)}</td><td>${w.pliki.toLocaleString('pl-PL')}</td><td>${mb(w.bajty)}</td><td>${esc(w.wersja || w.zmieniono || '—')}</td><td>${mapyStan(w)}</td></tr>`).join('')}</table></div>${k ? `<p class="mu">Od startu: z dysku ${k.local}, z internetu ${k.remote}, brak ${k.miss}.</p>` : ''}`);

@@ -13,7 +13,7 @@ on:
         options: [stan, logi, restart, wdroz, cofnij, kopia, konta, certyfikat, tunel, mapy, aktualizuj-system, restart-serwera, dziennik, radia, rak-przekaznik, rak-companion, radia-dziennik, nmt]
         default: stan
       usluga:
-        description: Usługa (logi, restart) — caddy, kafle, valhalla, mosquitto, mediamtx, cloudflared, panel, chrony, runner
+        description: Usługa (logi, restart) — caddy, kafle, valhalla, mosquitto, mediamtx, cloudflared, panel, chrony, runner, teren
         default: caddy
       radio:
         description: Radio (rak-przekaznik, rak-companion) — końcówka numeru seryjnego z zadania „radia”; puste = jedyne radio, które ma już tę rolę
@@ -164,10 +164,17 @@ jobs:
           # OSM wektorowa (Protomaps, cała Polska) i NMT 5 m (dla drona: stożek kamery, misje) — gotowe pliki województw, bez kawałków tmp-* (18.12.2026)
           rclone copy gdrive:MeSAR-mapy/osm "$CEL/osmv" --include 'polska.pmtiles' --include 'build.txt' --transfers 2 --stats 5m --stats-one-line -v 2>&1 | grep -v DEBUG | tail -5
           if rclone lsf gdrive:MeSAR-mapy --dirs-only 2>/dev/null | grep -qx 'nmt5/'; then   # folder powstaje po pierwszym województwie
-            rclone copy gdrive:MeSAR-mapy/nmt5 "$CEL/nmt5" --include '/*.tif' --transfers 2 --stats 5m --stats-one-line -v 2>&1 | grep -v DEBUG | tail -10
+            rclone copy gdrive:MeSAR-mapy/nmt5 "$CEL/nmt5" --include '/*.tif' --update --transfers 2 --stats 5m --stats-one-line -v 2>&1 | grep -v DEBUG | tail -10
+            # kawałki niedokończonych województw — dalej pobiera je sam serwer (usługa mesar-teren, 23.12.2026)
+            for w in 12 18 10 02 06 14 30 08 04 20 28 32; do
+              [ -e "$CEL/.stan/teren/$w.gotowe" ] || rclone copy "gdrive:MeSAR-mapy/nmt5/tmp-$w" "$CEL/nmt5/tmp-$w" --include '*.tif' --ignore-existing --transfers 8 --checkers 16 --stats 5m --stats-one-line 2>&1 | tail -2 || true
+              echo "kawałki $w: $(ls "$CEL/nmt5/tmp-$w" 2>/dev/null | grep -c 'tif$' || true)"
+            done
           else echo "NMT 5 m: na Dysku jeszcze nic"; fi
           if rclone lsf gdrive:MeSAR-mapy --dirs-only 2>/dev/null | grep -qx 'nmt1/'; then   # NMT 1 m — powiat bielski z górami (19.12.2026)
-            rclone copy gdrive:MeSAR-mapy/nmt1 "$CEL/nmt1" --include '/*.tif' --transfers 2 --stats 5m --stats-one-line -v 2>&1 | grep -v DEBUG | tail -5
+            rclone copy gdrive:MeSAR-mapy/nmt1 "$CEL/nmt1" --include '/*.tif' --update --transfers 2 --stats 5m --stats-one-line -v 2>&1 | grep -v DEBUG | tail -5
+            [ -e "$CEL/.stan/teren/bielski.gotowe" ] || rclone copy gdrive:MeSAR-mapy/nmt1/tmp-bielski "$CEL/nmt1/tmp-bielski" --include '*.tif' --ignore-existing --transfers 8 --stats 5m --stats-one-line 2>&1 | tail -2 || true
+            echo "kawałki bielski: $(ls "$CEL/nmt1/tmp-bielski" 2>/dev/null | grep -c 'tif$' || true)"
           fi
           # nowy graf → przeładuj usługę tras
           if grep -qE "valhalla_tiles.tar: .*Copied" trasy.log; then $CTL restart valhalla || echo "::warning::restart valhalla nie wyszedł — zrobi się przy następnym wdrożeniu"; fi
