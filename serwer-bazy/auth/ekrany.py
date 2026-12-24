@@ -246,15 +246,20 @@ class Ekrany:
                         z['sos'] = False
             r = radio or {}
             nr = MAPA.odswiez(mapa_ekran.dane(MIG['snap'], lambda n: poz_zespolu((MIG['snap'] or {}).get('members') or [], n), r.get('poz'))) if u['widok'] == 'radar' else ''
-            return {'lora': bool(r.get('lora')), 'gps': bool(r.get('gps')), 'mapa': nr, 'nazwa': nazwa, 'widok': u['widok'], 'al': u['al'], 'dz': u['dz'], 'czas': int(t), 'net': bool(net), 'wiek': round(wiek) if wiek is not None else None,
+            return {'lora': bool(r.get('lora')), 'gps': bool(r.get('gps')), 'mapa': nr, 'mapaz': len(MAPA.z.get(nr, b'')), 'nazwa': nazwa, 'widok': u['widok'], 'al': u['al'], 'dz': u['dz'], 'czas': int(t), 'net': bool(net), 'wiek': round(wiek) if wiek is not None else None,
                     'akcja': o if u['widok'] != 'qr' else ({'demo': o['demo']} if o else None), 'alarm': a, 'qr': MIG['qr'] if u['widok'] == 'qr' and o else ''}
 
-    def maly_mapa(self, nazwa):
+    def maly_mapa(self, nazwa, nr='', od=0):
         """Obraz mapy (surowe RGB565) — tylko dla ekranu, który ma pokazywać mapę, nie dla kodu QR przy wejściu"""
         with LOCK:
             w = maly_czyste(self.wczytaj()['ekrany'].get(nazwa), nazwa)['widok']
         with MAPA.lock:
-            return (MAPA.nr, MAPA.raw) if w == 'radar' and MAPA.raw else None
+            if w != 'radar':
+                return None
+            if nr:                       # program od 0.2.1: kawałek spakowanej mapy
+                z = MAPA.z.get(nr, b'')[od:od + 8192]
+                return (nr, z) if z else None
+            return (MAPA.nr, MAPA.raw) if MAPA.raw else None
 
     def maly_ok(self, idn):
         with LOCK:

@@ -21,12 +21,12 @@ Trzy ekrany dotykowe Guition JC3248W535 (ESP32-S3 N16R8, 480 × 320). Łączą s
 - Alarmy: SOS (dopóki trwa i dowódca go nie przyjął), Wsparcie i Odnaleziony (do 30 min, dopóki dowódca nie potwierdził ich w Dzienniku). „Przyjąłem” wycisza wszystkie małe ekrany, w aplikacji nic nie zmienia. Kropka zespołu z SOS zostaje czerwona do końca SOS.
 - Bez danych osobowych: numer radia zamiast imienia.
 - **Ograniczenie:** dane idą z aplikacji dowódcy. Gdy nie jest otwarta na żadnym urządzeniu, ekran pokazuje „Otwórz aplikację” i alarmy nie dojdą. Mały ekran nie zastępuje alarmu w laptopie i telefonie.
-- Bez kontaktu z serwerem przez 12 s: „Brak łączności z bazą”. Kod QR zostaje na ekranie.
+- Bez kontaktu z serwerem przez 20 s: „Brak łączności z bazą”. Kod QR zostaje na ekranie.
 
 ## Technicznie
 - Klucz ekranu: serwer trzyma tylko skrót (`ekrany-ust.json`, pole `male`), ekran w pamięci NVS. Nowy kod albo „Odbierz dostęp” kasuje poprzedni klucz.
 - Ekran pyta `GET /ekrany/maly` co 1,5 s; geometrię (odległość, azymut od bazy) liczy serwer (`ekrany.py`, `maly_obraz`).
-- Mapę rysuje serwer: `auth/mapa_ekran.py` (Pillow, pakiet `python3-pil`), 330 × 320, surowe RGB565, najwyżej co 3 s i tylko po zmianie. Kafle: usługa `kafle`, warstwa `mapa` (OSM: powiat bielski na dysku, reszta z internetu i pamięci); gdy brakuje ponad ćwierci, ortofotomapa z dysku. Odpowiedź `/ekrany/maly` ma numer obrazu `mapa`, ekran pobiera `GET /ekrany/maly/mapa` (211 KB) po zmianie numeru. Ekran z kodem QR mapy nie dostanie (404).
+- Mapę rysuje serwer: `auth/mapa_ekran.py` (Pillow, pakiet `python3-pil`), 330 × 320, surowe RGB565, najwyżej co 5 s i tylko po zmianie. Kafle: usługa `kafle`, warstwa `mapa` (OSM: powiat bielski na dysku, reszta z internetu i pamięci); gdy brakuje ponad ćwierci, ortofotomapa z dysku. Odpowiedź `/ekrany/maly` ma numer obrazu `mapa`, ekran pobiera po zmianie numeru `GET /ekrany/maly/mapa?nr=<numer>&od=<bajt>`: paczka zlib (paleta 256 kolorów i numery kolorów, `mapaz` bajtów) w kawałkach po 8 KB, osobnym zadaniem i połączeniem. Bez `nr` serwer oddaje surowy obraz 211 KB dla programu 0.2.0, w którym urwane pobieranie wstrzymywało pytania o alarmy i dawało „Brak łączności” (24.12.2026). Ekran z kodem QR mapy nie dostanie (404).
 - Program 0.1.0 dalej działa z nowym serwerem (pokazuje radar).
 - Wygląd (`lib/ui`, LVGL 9.2.2) działa też bez sprzętu: `sim/` robi obrazy i test, uruchamia go każdy build. Czcionki i logo: `tools/zasoby.sh`.
 - Piny: QSPI CS45 SCK47 D0–D3 21/48/40/39, podświetlenie 1, dotyk I2C SDA4 SCL8 adres 0x3B, głośnik I2S BCLK42 LRCK2 DOUT41. Sterownik AXS15231B dostaje zawsze całą klatkę.

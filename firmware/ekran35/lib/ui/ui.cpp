@@ -10,7 +10,7 @@ LV_FONT_DECLARE(f16) LV_FONT_DECLARE(f18) LV_FONT_DECLARE(f23) LV_FONT_DECLARE(f
 extern "C" { extern const lv_image_dsc_t logo142, logo164; }
 
 static const uint32_t TLO = 0x101215, POLE = 0x1D2126, LIN = 0x3A4048, BIEL = 0xFFFFFF, SZARY = 0xB9BEC5, ZOL = 0xFFD400, CZER = 0xB8141B, JCZER = 0xFF5A5F, ZIEL = 0x5FD08A, POM = 0xFFB74D;
-static const int BRAK_MS = 12000, STARE_S = 45;
+static const int BRAK_MS = 20000, STARE_S = 45;
 
 static UiAkcje A; static UiUst U; static Stan S; static bool byloDane = false;
 static int pierwsze = 0;                          // krok pierwszego uruchomienia

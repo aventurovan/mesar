@@ -4,8 +4,8 @@
   bierze ortofotomapę, która jest na dysku dla całej Polski (działa bez internetu).
 - Na mapie: sektory w kolorach statusu z aplikacji, zespoły z numerem (SOS czerwony), baza. Bez imion.
 - Kadr sam obejmuje całą akcję i nie skacze przy każdym ruchu zespołu. Po zmroku podkład jest ciemny jak w aplikacji.
-Rysowanie idzie w osobnym wątku, najwyżej co 3 s i tylko po zmianie; ekran pobiera obraz, gdy zmieni się jego numer."""
-import hashlib, io, math, os, threading, time, urllib.request
+Rysowanie idzie w osobnym wątku, najwyżej co 5 s i tylko po zmianie; ekran pobiera obraz, gdy zmieni się jego numer."""
+import hashlib, io, math, os, threading, time, urllib.request, zlib
 try:
     from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFont
 except ImportError:                      # bez python3-pil reszta usługi działa normalnie
@@ -203,11 +203,18 @@ def rgb565(o):
     return bytes(w)
 
 
+def paczka(o):
+    """Mapa dla programu od 0.2.1: zlib(paleta 256 × RGB565 + numery kolorów). Kilka razy mniejsza niż surowa, a zlib sam sprawdza, czy doszła cała"""
+    p = o.quantize(256, dither=Image.Dither.NONE)
+    pal = (p.getpalette() or [])[:768]
+    return zlib.compress(rgb565(Image.frombytes('RGB', (256, 1), bytes(pal + [0] * (768 - len(pal))))) + p.tobytes(), 9)
+
+
 class MapaEkranu:
     """Wspólny obraz dla wszystkich małych ekranów"""
     def __init__(self):
         self.lock = threading.Lock()
-        self.nr, self.raw, self.png = '', b'', None
+        self.nr, self.raw, self.z = '', b'', {}     # z: numer → paczka; sześć ostatnich, bo ekran pobiera mapę po kawałku
         self.k, self.slad, self.at, self.trwa, self.komplet = None, None, 0.0, False, True
 
     def odswiez(self, d):
@@ -217,12 +224,12 @@ class MapaEkranu:
         with self.lock:
             k = kadr(d, self.k if d['sek'] or d['zes'] else None)
             if not k:                    # po akcji, bez pozycji bazy: stara mapa z zespołami nie zostaje na ekranie
-                self.nr, self.raw, self.k, self.slad = '', b'', None, None
+                self.nr, self.raw, self.k, self.slad, self.z = '', b'', None, None, {}
                 return ''
             c = noc(*(d['baza'] or (d['zes'][0][1] if d['zes'] else d['sek'][0][2][0])))
             slad = (repr(d), k, c)
             t = time.time()
-            if not self.trwa and ((slad != self.slad and t - self.at > 3) or (not self.komplet and t - self.at > 30)):
+            if not self.trwa and ((slad != self.slad and t - self.at > 5) or (not self.komplet and t - self.at > 30)):
                 self.k, self.trwa = k, True
                 threading.Thread(target=self._rysuj, args=(d, k, c, slad), daemon=True).start()
             return self.nr
@@ -230,9 +237,14 @@ class MapaEkranu:
     def _rysuj(self, d, k, c, slad):
         try:
             o, kom = rysuj(d, k, c)
-            raw = rgb565(o)
+            raw, z = rgb565(o), paczka(o)
+            nr = hashlib.sha1(raw).hexdigest()[:12]
             with self.lock:
-                self.raw, self.nr, self.komplet, self.slad = raw, hashlib.sha1(raw).hexdigest()[:12], kom, slad
+                self.z.pop(nr, None)
+                self.z[nr] = z
+                while len(self.z) > 6:
+                    self.z.pop(next(iter(self.z)))
+                self.raw, self.nr, self.komplet, self.slad = raw, nr, kom, slad
         except Exception as e:
             print('mapa ekranu:', repr(e)[:200], flush=True)
             with self.lock:

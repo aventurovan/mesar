@@ -9,6 +9,7 @@ struct Stan {
   char widok[8] = "radar";     // radar | qr | off
   bool al = true, dz = true;   // pokazywać alarmy, dźwięk
   bool net = false, lora = false, gps = false;   // baza: internet, radio LoRa, pozycja GPS
+  int mapaz = 0;               // rozmiar spakowanej mapy (bajty)
   char mapa[16] = "";          // numer obrazu mapy na serwerze (pusty: nie ma czego pokazać)
   int32_t wiek = -1;           // s od ostatnich danych z aplikacji dowódcy (-1: nie było)
   bool akcja = false, demo = false;
@@ -18,6 +19,9 @@ struct Stan {
   char qr[128] = "";
   uint32_t odebrano = 0;       // millis() odbioru — liczniki czasu tykają między pytaniami
 };
+/* spakowana mapa z serwera (zlib: paleta 256 × RGB565, potem numery kolorów) → obraz RGB565; rob: bufor roboczy MAPA_ROB. false: paczka uszkodzona */
+static const int MAPA_ROB = 512 + MAPA_W * MAPA_H, MAPA_MAX = 120000;
+bool mapaRozpakuj(const uint8_t* z, int n, uint8_t* rob, uint16_t* px);
 /* false: to nie jest odpowiedź serwera bazy (stan bez zmian) */
 bool stanZJson(const char* json, Stan& s, long* czas);
 

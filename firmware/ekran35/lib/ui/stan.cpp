@@ -7,7 +7,7 @@ bool stanZJson(const char* json, Stan& s, long* czas) {
   if (deserializeJson(d, json) || !d["widok"].is<const char*>()) return false;
   Stan n; n.lacze = true;
   cp(n.nazwa, sizeof n.nazwa, d["nazwa"]); cp(n.widok, sizeof n.widok, d["widok"]);
-  n.al = d["al"] | true; n.dz = d["dz"] | false; n.net = d["net"] | false; n.lora = d["lora"] | false; n.gps = d["gps"] | false; cp(n.mapa, sizeof n.mapa, d["mapa"]); n.wiek = d["wiek"].isNull() ? -1 : d["wiek"].as<int32_t>();
+  n.al = d["al"] | true; n.dz = d["dz"] | false; n.net = d["net"] | false; n.lora = d["lora"] | false; n.gps = d["gps"] | false; cp(n.mapa, sizeof n.mapa, d["mapa"]); n.mapaz = d["mapaz"] | 0; n.wiek = d["wiek"].isNull() ? -1 : d["wiek"].as<int32_t>();
   if (czas) *czas = d["czas"] | 0L;
   JsonObject a = d["akcja"];
   if (!a.isNull()) {

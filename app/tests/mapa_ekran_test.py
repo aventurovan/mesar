@@ -21,7 +21,7 @@ snap = {'act': {'base': ll(628, 408)}, 'secs': [{'name': n, 'st': st, 'pts': [ll
 poz = dict(zip(('Z1', 'Z2', 'Z3', 'Z4'), [ll(520, 345), ll(655, 333), ll(515, 485), ll(665, 465)])); d = M.dane(snap, poz.get)
 assert len(d['sek']) == 4 and len(d['zes']) == 4 and d['zes'][1][2] is True, d
 k = M.kadr(d); assert 13 <= k[2] <= 15, k; assert all(M._pasuje(k, M._ramka([p])) for _, _, ps in d['sek'] for p in ps), 'cała akcja w kadrze'
-o, kom = M.rysuj(d, k, False); assert kom and o.size == (330, 320); o.save(OUT + '/mapa_dzien.png'); open(OUT + '/mapa.raw', 'wb').write(M.rgb565(o)); M.rysuj(d, k, True)[0].save(OUT + '/mapa_noc.png')
+o, kom = M.rysuj(d, k, False); assert kom and o.size == (330, 320); o.save(OUT + '/mapa_dzien.png'); open(OUT + '/mapa.raw', 'wb').write(M.rgb565(o)); z = M.paczka(o); open(OUT + '/mapa.z', 'wb').write(z); print('paczka', len(z)); assert 5000 < len(z) < 110000 and len(__import__('zlib').decompress(z)) == 512 + 330 * 320; M.rysuj(d, k, True)[0].save(OUT + '/mapa_noc.png')
 # kadr nie skacze przy małym ruchu, a poszerza się, gdy zespół wychodzi poza widok; daleka baza nie pomniejsza mapy
 d2 = M.dane(snap, {**poz, 'Z1': ll(530, 350)}.get); assert M.kadr(d2, k) == k; d3 = M.dane(snap, {**poz, 'Z1': ll(100, 100)}.get); k3 = M.kadr(d3, k); assert k3 != k and k3[2] < k[2]; assert M.kadr(d, k3) == k3 or k3[2] < k[2] - .8
 s4 = {**snap, 'act': {'base': [49.82, 19.45]}}; assert abs(M.kadr(M.dane(s4, poz.get))[2] - k[2]) < .6, 'baza 30 km dalej'

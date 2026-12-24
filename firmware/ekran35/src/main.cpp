@@ -40,16 +40,33 @@ static int zapytaj(const char* sciezka, const char* tresc, String& odp, bool zKl
   int k = tresc ? http.POST(String(tresc)) : http.GET();
   odp = k > 0 ? http.getString() : String(); http.end(); return k;
 }
-/* mapa: dwa bufory — sieć pisze do tego, którego ekran akurat nie pokazuje */
-static uint16_t* mapa[2]; static volatile int mapaEk = 0; static volatile bool mapaCzeka = false; static char mapaNr[16] = "";
-static void pobierzMape() {
-  static const size_t N = MAPA_W * MAPA_H * 2; if (mapaCzeka || !mapa[0] || !mapa[1]) return;
-  http.setReuse(true); http.setConnectTimeout(2500); http.setTimeout(4000);
-  if (!http.begin(kl, String("http://") + serwer + "/ekrany/maly/mapa")) return;
-  static const char* h[] = { "X-Mapa" }; http.collectHeaders(h, 1); http.addHeader("X-Mesar-Ekran", klucz);
-  int k = http.GET(), i = 1 - mapaEk; bool ok = k == 200 && http.getSize() == (int)N && http.getStream().readBytes((char*)mapa[i], N) == N; String nr = http.header("X-Mapa"); http.end();
-  if (!ok) { if (k == 200) kl.stop(); return; }
-  strlcpy(mapaNr, nr.c_str(), sizeof mapaNr); mapaCzeka = true; Odp o{}; o.o = O_MAPA; o.n = i; if (xQueueSend(doUi, &o, pdMS_TO_TICKS(1000)) != pdTRUE) { mapaCzeka = false; mapaNr[0] = 0; }
+/* mapa: osobne zadanie i osobne połączenie, żeby pobieranie nigdy nie wstrzymało pytań o alarmy. Kawałki po 8 KB, każdy z powtórką — działa też
+ * na słabym Wi-Fi. Dwa bufory obrazu: pisze do tego, którego ekran akurat nie pokazuje. */
+static uint16_t* mapa[2]; static uint8_t *mapaZ, *mapaRob; static volatile int mapaEk = 0; static volatile bool mapaCzeka = false;
+struct Zlec { char nr[16]; int n; }; static QueueHandle_t doMapy;
+static bool pobierzMape(const Zlec& z, HTTPClient& h, WiFiClient& c) {
+  int od = 0, zle = 0; uint32_t t0 = millis();
+  while (od < z.n) {
+    if (zle > 8 || millis() - t0 > 60000 || WiFi.status() != WL_CONNECTED) return false;
+    char u[120]; snprintf(u, sizeof u, "http://%s/ekrany/maly/mapa?nr=%s&od=%d", serwer, z.nr, od); int ma = min(8192, z.n - od), k = -1, b = 0;
+    h.setReuse(true); h.setConnectTimeout(2500); h.setTimeout(3000);
+    if (h.begin(c, u)) {
+      h.addHeader("X-Mesar-Ekran", klucz); k = h.GET();
+      if (k == 200 && h.getSize() == ma) for (uint32_t t = millis(); b < ma && millis() - t < 3000;) { int d = c.available(); if (d > 0) { int r = c.read(mapaZ + od + b, min(d, ma - b)); if (r > 0) { b += r; t = millis(); } } else if (!c.connected()) break; else delay(3); }
+      if (b != ma) c.stop(); h.end();
+    }
+    if (k == 401 || k == 404) return false;                      // na serwerze jest już nowsza mapa albo ekran pokazuje co innego
+    od += b; if (b == ma) zle = 0; else { if (!b) zle++; c.stop(); delay(200); }   // niepełny kawałek: dalej od miejsca, w którym się urwał
+  }
+  return true;
+}
+static void zadMapa(void*) {
+  static HTTPClient h; static WiFiClient c; char mam[16] = ""; Zlec z;
+  for (;;) {
+    if (xQueueReceive(doMapy, &z, portMAX_DELAY) != pdTRUE || mapaCzeka || !strcmp(z.nr, mam)) continue;
+    int i = 1 - mapaEk; if (!pobierzMape(z, h, c) || !mapaRozpakuj(mapaZ, z.n, mapaRob, mapa[i])) { delay(2000); continue; }
+    mapaCzeka = true; Odp o{}; o.o = O_MAPA; o.n = i; if (xQueueSend(doUi, &o, pdMS_TO_TICKS(1000)) == pdTRUE) strlcpy(mam, z.nr, sizeof mam); else mapaCzeka = false;
+  }
 }
 static bool toBaza(const char* ip) {
   char byl[40]; strlcpy(byl, serwer, sizeof byl); strlcpy(serwer, ip, sizeof serwer);
@@ -97,20 +114,21 @@ static void obsluz(const Pol& p) {
   }
 }
 static void zadSiec(void*) {
-  int zle = 0, odm = 0; bool bezDostepu = false; uint32_t pyt = 0, ustAt = 0, bezWifi = millis(), szukAt = 0;
+  int zle = 0, odm = 0; bool bezDostepu = false; uint32_t pyt = 0, ustAt = 0, bezWifi = millis(), szukAt = 0, dobrze = 0;
   if (cfg.ssid[0]) WiFi.begin(cfg.ssid, haslo[0] ? haslo : nullptr);
   for (;;) {
     Pol p; if (xQueueReceive(doSieci, &p, pdMS_TO_TICKS(50)) == pdTRUE) { obsluz(p); continue; }
     if (millis() - ustAt > 5000) { ustAt = millis(); dajUst(); }
     if (WiFi.status() != WL_CONNECTED) { if (cfg.ssid[0] && millis() - bezWifi > 20000) { bezWifi = millis(); WiFi.disconnect(); WiFi.begin(cfg.ssid, haslo[0] ? haslo : nullptr); } continue; }
     bezWifi = millis(); if (!klucz[0] || millis() - pyt < (bezDostepu ? 10000 : 1500)) continue; pyt = millis();
-    if (!serwer[0] || zle >= 4) { bool cala = !szukAt || millis() - szukAt > 120000; if (cala) szukAt = millis(); if (znajdzSerwer(cala)) zle = 0; else { zle = 4; delay(1500); continue; } }
+    if (!serwer[0] || zle >= 4) { bool cala = (!dobrze || millis() - dobrze > 60000) && (!szukAt || millis() - szukAt > 120000);   /* przegląd podsieci trwa pół minuty: nie przy chwilowym zaniku */
+      if (cala) szukAt = millis(); if (znajdzSerwer(cala)) zle = 0; else { zle = 4; delay(1500); continue; } }
     char u[64]; snprintf(u, sizeof u, "/ekrany/maly?rssi=%d&fw=" EKRAN_WERSJA, (int)WiFi.RSSI()); String o; int k = zapytaj(u, nullptr, o, true);
     if (k == 200) {
       Stan* s = new Stan; long c = 0; if (!stanZJson(o.c_str(), *s, &c)) { delete s; zle++; continue; }
-      zle = odm = 0; if (c > 1700000000L && labs(c - (long)time(nullptr)) > 2) { timeval tv = { c, 0 }; settimeofday(&tv, nullptr); }
+      zle = odm = 0; dobrze = millis(); if (c > 1700000000L && labs(c - (long)time(nullptr)) > 2) { timeval tv = { c, 0 }; settimeofday(&tv, nullptr); }
       if (bezDostepu) { bezDostepu = false; krokUi(0); }
-      bool nowa = !strcmp(s->widok, "radar") && s->mapa[0] && strcmp(s->mapa, mapaNr); Odp w{}; w.o = O_STAN; w.s = s; uiWyslij(w); if (nowa) pobierzMape();
+      if (!strcmp(s->widok, "radar") && s->mapa[0] && s->mapaz > 0 && s->mapaz <= MAPA_MAX && mapaRob) { Zlec z{}; strlcpy(z.nr, s->mapa, sizeof z.nr); z.n = s->mapaz; xQueueOverwrite(doMapy, &z); } Odp w{}; w.o = O_STAN; w.s = s; uiWyslij(w);
     } else if (k == 401) { if (!bezDostepu && ++odm >= 3) { odm = 0; bezDostepu = true; krokUi(2);   /* klucz zostaje: gdy serwer znów go przyjmie, ekran wróci sam */ wynik(false, "Ten ekran nie ma dostępu. Wpisz nowy kod z panelu."); } }
     else { zle++; kl.stop(); }
   }
@@ -166,10 +184,11 @@ void setup() {
   Serial.printf("MeSAR ekran %s, wyświetlacz %s, PSRAM %u KB\n", EKRAN_WERSJA, ok ? "OK" : "BŁĄD", (unsigned)(ESP.getPsramSize() / 1024));
   if (!bufor || !obrot) { Serial.println("Brak PSRAM"); delay(5000); ESP.restart(); }
   for (auto& m : mapa) m = (uint16_t*)heap_caps_calloc(MAPA_W * MAPA_H, 2, MALLOC_CAP_SPIRAM);
+  mapaZ = (uint8_t*)heap_caps_malloc(MAPA_MAX, MALLOC_CAP_SPIRAM); if (mapa[0] && mapa[1] && mapaZ) mapaRob = (uint8_t*)heap_caps_malloc(MAPA_ROB, MALLOC_CAP_SPIRAM);
   Wire.begin(T_SDA, T_SCL, 400000); Wire.setTimeOut(20);
   i2s_config_t ic = {}; ic.mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX); ic.sample_rate = 22050; ic.bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT; ic.channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT; ic.communication_format = I2S_COMM_FORMAT_STAND_I2S; ic.dma_buf_count = 4; ic.dma_buf_len = 256; ic.tx_desc_auto_clear = true;
   i2s_driver_install(I2S_NUM_0, &ic, 0, nullptr); i2s_pin_config_t ip = {}; ip.mck_io_num = I2S_PIN_NO_CHANGE; ip.bck_io_num = A_BCLK; ip.ws_io_num = A_LRCK; ip.data_out_num = A_DOUT; ip.data_in_num = I2S_PIN_NO_CHANGE; i2s_set_pin(I2S_NUM_0, &ip);
-  doSieci = xQueueCreate(8, sizeof(Pol)); doUi = xQueueCreate(8, sizeof(Odp));
+  doSieci = xQueueCreate(8, sizeof(Pol)); doUi = xQueueCreate(8, sizeof(Odp)); doMapy = xQueueCreate(1, sizeof(Zlec));
   lv_init(); lv_tick_set_cb([]() -> uint32_t { return millis(); });
   lv_display_t* d = lv_display_create(480, 320); lv_display_set_buffers(d, bufor, nullptr, 480 * 320 * 2, LV_DISPLAY_RENDER_MODE_DIRECT); lv_display_set_flush_cb(d, naEkran);
   lv_indev_t* i = lv_indev_create(); lv_indev_set_type(i, LV_INDEV_TYPE_POINTER); lv_indev_set_read_cb(i, dotyk); lv_indev_set_long_press_time(i, 2000);
@@ -179,7 +198,7 @@ void setup() {
   a.probaDzwieku = []() { probka = 1; };
   WiFi.persistent(false); WiFi.mode(WIFI_STA); WiFi.setSleep(false); WiFi.setHostname("mesar-ekran");
   uiStart(a, cfg); if (!cfg.ssid[0]) uiPierwsze(1); else if (!klucz[0]) uiPierwsze(2);
-  xTaskCreatePinnedToCore(zadSiec, "siec", 12288, nullptr, 1, nullptr, 0); xTaskCreatePinnedToCore(zadDzwiek, "dzwiek", 4096, nullptr, 3, nullptr, 0);
+  xTaskCreatePinnedToCore(zadSiec, "siec", 12288, nullptr, 2, nullptr, 0); xTaskCreatePinnedToCore(zadMapa, "mapa", 8192, nullptr, 1, nullptr, 0); xTaskCreatePinnedToCore(zadDzwiek, "dzwiek", 4096, nullptr, 3, nullptr, 0);
   enableLoopWDT();
 }
 void loop() {

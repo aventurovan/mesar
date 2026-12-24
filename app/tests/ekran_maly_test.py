@@ -53,6 +53,9 @@ E.MIG.update(snap={**sn, 'act': {**sn['act'], 'base': [None, None]}}, at=time.ti
 A.RADIO.update(A.radio_skrot({'czas': 1000, 'companion': {'jest': True, 'blad': ''}, 'rpt': {'jest': True, 'odczyt': 990, 'gps': {'fix': True, 'lat': 49.8, 'lon': 19.0}}})); mig(sn); t0 = time.time(); d = {'mapa': ''}
 while not d['mapa'] and time.time() - t0 < 15: d = rq('/ekrany/maly', **K(k1))[1]; time.sleep(.2)
 assert len(d['mapa']) == 12 and d['lora'] and d['gps'], d; r = urllib.request.urlopen(urllib.request.Request(U + '/ekrany/maly/mapa', headers={'X-Mesar-Ekran': k1['klucz']})); assert len(r.read()) == 330 * 320 * 2 and r.headers['X-Mapa'] == d['mapa']
+import zlib; z = b''
+while len(z) < d['mapaz']: r = urllib.request.urlopen(urllib.request.Request(U + f"/ekrany/maly/mapa?nr={d['mapa']}&od={len(z)}", headers={'X-Mesar-Ekran': k1['klucz']})).read(); assert 0 < len(r) <= 8192; z += r
+assert len(z) == d['mapaz'] and len(zlib.decompress(z)) == 512 + 330 * 320, 'mapa w kawałkach'
 def kod(k):
     try: return urllib.request.urlopen(urllib.request.Request(U + '/ekrany/maly/mapa', headers={'X-Mesar-Ekran': k})).status
     except urllib.error.HTTPError as e: return e.code

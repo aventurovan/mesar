@@ -326,7 +326,9 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, {'mesar': 'baza'})
         if p == '/ekrany/maly/mapa':
             n = EK.maly_nazwa(self.headers.get('X-Mesar-Ekran') or '')
-            m = EK.maly_mapa(n) if n else None
+            q = parse_qs(u.query)
+            nr, od = (q.get('nr') or [''])[0][:16], (q.get('od') or ['0'])[0]
+            m = EK.maly_mapa(n, nr, int(od) if re.fullmatch(r'\d{1,6}', od) else 0) if n else None
             return self.send(200, raw=m[1], ctype='application/octet-stream', headers=[('X-Mapa', m[0])]) if m else self.send(404 if n else 401, {'error': 'no_map'})
         if p == '/ekrany/maly':         # mały ekran 3,5" z kluczem w nagłówku
             n = EK.maly_nazwa(self.headers.get('X-Mesar-Ekran') or '')
