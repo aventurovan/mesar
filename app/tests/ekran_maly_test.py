@@ -61,6 +61,7 @@ def kod(k):
     except urllib.error.HTTPError as e: return e.code
 assert kod(k2['klucz']) == 404 and kod('x') == 401 and rq('/ekrany/maly', **K(k2))[1]['mapa'] == '', 'ekran przy wejściu nie dostaje mapy'
 assert A.radio_skrot({'czas': 1000, 'companion': {'jest': False}, 'rpt': {'jest': True, 'odczyt': 700, 'gps': {'fix': True, 'lat': 1, 'lon': 1}}}) == {'lora': False, 'gps': False} and A.radio_skrot({}) == {'lora': False, 'gps': False}
+assert E.na_ekran('ĆWICZENIE — Senior z demencją — zapora Wapienica') == 'ĆWICZENIE – Senior z demencją – zapora Wapienica' and E.na_ekran('Žilina 🚨 „Żółw”  Müller') == 'Zilina „Żółw” Muller' and E.na_ekran(None) == ''
 # kod QR zna tylko jedno urządzenie: drugie bez kodu go nie kasuje, zamknięcie dostępu tak; urządzenie bez akcji nie przejmuje ekranów po chwili ciszy
 M2 = lambda src, s, **k: rq('/ekrany/migawka', {'src': src, 'snap': s, **k}, Cookie='mesar_l=dow')[1]; Q1 = 'https://mesar.pl/g/?k=ABCD2345'; qr = lambda: rq('/ekrany/maly', **K(k2))[1]['qr']
 M2('t', sn, qr=Q1); assert qr() == Q1; E.MIG['at'] -= E.CISZA + 1; assert M2('u', sn)['zrodlo'] and qr() == Q1, 'inne urządzenie przejęło nadawanie, kod zostaje'

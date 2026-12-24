@@ -4,7 +4,7 @@ Aplikacja dowódcy wysyła tu „migawkę” akcji bez danych osobowych (screens
 Migawka jest tylko w pamięci. Ustawienia telewizorów i stałe linki internetowe leżą w ekrany-ust.json (tylko dla mesar-auth).
 Prowadzą te same trasy z sieci bazy (sesja dowódcy) i z app.mesar.pl przez tunel (bilet)."""
 import mapa_ekran
-import hashlib, hmac, json, math, os, re, secrets, threading, time
+import hashlib, hmac, json, math, os, re, secrets, threading, time, unicodedata
 
 WIDOKI = ('mapa', 'tablica', 'podzial', 'drony', 'pogoda', 'auto')
 LOCK = threading.Lock()
@@ -72,6 +72,17 @@ def poz_zespolu(mem, nazwa):
     return (c[0]['lat'], c[0]['lon']) if c else None
 
 
+# znaki, które są w czcionkach małego ekranu (firmware/ekran35/tools/zasoby.sh, R)
+ZNAKI = set(map(chr, range(0x20, 0x7F))) | set('°·óÓĄąĆćĘęŁłŃńŚśŹźŻż–”„…')
+ZAMIEN = str.maketrans({'—': '–', '―': '–', '‒': '–', '‑': '-', '−': '–', '’': "'", '‘': "'", '“': '”', '«': '„', '»': '”', '•': '·', '→': '-', '×': 'x', '\u00a0': ' '})
+
+
+def na_ekran(t):
+    """Tekst tylko ze znaków, które mały ekran umie narysować: długi myślnik → krótki, obce litery bez ogonków, emoji znikają (zamiast pustych kratek)"""
+    o = ''.join(c if c in ZNAKI else ''.join(x for x in unicodedata.normalize('NFKD', c) if x in ZNAKI) for c in unicodedata.normalize('NFC', str(t or '')).translate(ZAMIEN))
+    return re.sub(r'\s+', ' ', o).strip()
+
+
 def maly_obraz(snap, wiek):
     """Z migawki akcji (bez danych osobowych) liczy to, co rysuje mały ekran: zespoły względem bazy i alarmy"""
     act = (snap or {}).get('act')
@@ -84,7 +95,7 @@ def maly_obraz(snap, wiek):
     for t in tms:
         g = odl_az(baza, poz(t.get('name')))
         if g:
-            zes.append({'n': str(t.get('no', '')), 'km': round(g[0], 2), 'az': g[1], 'sos': bool(t.get('sos'))})
+            zes.append({'n': na_ekran(t.get('no', '')), 'km': round(g[0], 2), 'az': g[1], 'sos': bool(t.get('sos'))})
         else:
             bez += 1
     al = []
@@ -97,7 +108,7 @@ def maly_obraz(snap, wiek):
         nz = str(tm or '')
         if t and re.fullmatch(r'Z(espół )?\s?\d+', nz):
             nz = f"Zespół {t.get('no')}"
-        al.append({'id': f'{k}:{tm}:{at}'[:80], 'k': k, 'zes': nz[:16], 'od': s, 'sek': str((t or {}).get('sec') or '')[:8], 'bat': (t or {}).get('bat'), 'r': str(r or '')[:5],
+        al.append({'id': f'{k}:{tm}:{at}'[:80], 'k': k, 'zes': na_ekran(nz)[:16], 'od': s, 'sek': na_ekran((t or {}).get('sec'))[:8], 'bat': (t or {}).get('bat'), 'r': str(r or '')[:5],
                    **({'km': round(g[0], 2), 'az': g[1], 'ki': kier(g[1])} if g else {})})
     for a in snap.get('alarms') or []:
         if a.get('k') == 'sos' and not a.get('acked'):
@@ -296,7 +307,7 @@ class Ekrany:
             kod, kodn = self.qr_teraz(t) if u['widok'] == 'qr' else ('', '')
             nr = MAPA.odswiez(mapa_ekran.dane(MIG['snap'], lambda n: poz_zespolu((MIG['snap'] or {}).get('members') or [], n), r.get('poz'))) if u['widok'] == 'radar' else ''
             return {'lora': bool(r.get('lora')), 'gps': bool(r.get('gps')), 'mapa': nr, 'mapaz': len(MAPA.z.get(nr, b'')), 'nazwa': nazwa, 'widok': u['widok'], 'al': u['al'], 'dz': u['dz'], 'czas': int(t), 'net': bool(net), 'wiek': round(wiek) if wiek is not None else None,
-                    'akcja': o if u['widok'] != 'qr' else ({'demo': o['demo']} if o else None), 'alarm': a, 'qr': kod, 'qrn': kodn}
+                    'akcja': o if u['widok'] != 'qr' else ({'demo': o['demo']} if o else None), 'alarm': a, 'qr': kod, 'qrn': na_ekran(kodn)}
 
     def maly_mapa(self, nazwa, nr='', od=0):
         """Obraz mapy (surowe RGB565) — tylko dla ekranu, który ma pokazywać mapę, nie dla kodu QR przy wejściu"""
