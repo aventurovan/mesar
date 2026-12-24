@@ -90,6 +90,17 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
 </style>
 </head>
 <body>
+<!-- 0. aplikacja czy przeglądarka (24.12.2026) — tylko gdy dla tego telefonu jest link do instalacji (APKA niżej) -->
+<div class="wrap hidden" id="vPick">
+  <div class="logo"><img src="/icon-192.png" alt=""><div><div class="muted">MeSAR · GPR OSP Stare Bielsko</div><h1 id="pAct">Dołącz do akcji</h1></div></div>
+  <div class="card"><b style="font-size:18px">W aplikacji MeSAR</b><p class="muted" style="margin:6px 0 0">Dowódca widzi Cię także przy zgaszonym ekranie, więc telefon może być w kieszeni. Konto nie jest potrzebne.</p>
+    <a class="btn" id="pInst" style="text-decoration:none" rel="noopener">Zainstaluj aplikację</a>
+    <a class="btn sec" id="pOpen" style="text-decoration:none">Mam już aplikację, otwórz</a>
+    <p class="muted" id="pHint" style="margin:12px 0 0"></p></div>
+  <div class="card"><b style="font-size:18px">W przeglądarce</b><p class="muted" style="margin:6px 0 0">Bez instalowania, od razu. Ekran musi być cały czas włączony.</p>
+    <button class="btn sec" id="pWeb">Dołącz w przeglądarce</button></div>
+</div>
+
 <!-- 1. zgłoszenie -->
 <div class="wrap hidden" id="vJoin">
   <div class="logo"><img src="/icon-192.png" alt=""><div><div class="muted">MeSAR · GPR OSP Stare Bielsko</div><h1 id="jAct">Dołącz do akcji</h1></div></div>
@@ -168,7 +179,7 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
   const stopBg = () => { if (BGP) BGP.stop().catch(() => {}); };
   const toApp = () => { stopBg(); localStorage.removeItem('mesar.guestMode'); location.replace('../index.html'); };
   let st = null, pos = null, map = null, layers = null, meMk = null, fitted = false, target = null;
-  const views = ['vJoin', 'vWait', 'vMsg', 'field'];
+  const views = ['vPick', 'vJoin', 'vWait', 'vMsg', 'field'];
   const show = (v) => views.forEach((x) => $(x).classList.toggle('hidden', x !== v));
   const msg = (t, d) => { $('mTitle').textContent = t; $('mText').textContent = d || ''; show('vMsg'); if (NAT) { $('mApp').classList.remove('hidden'); $('mApp').onclick = toApp; } };
   const call = async (path, body, keepalive) => {
@@ -668,6 +679,31 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
   let toastT = 0;
   function toast(t) { let el = $('toast'); if (!el) { el = document.createElement('div'); el.id = 'toast'; el.style.cssText = 'position:fixed;left:50%;bottom:120px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:10px;z-index:1200;font-weight:600'; document.body.appendChild(el); } el.textContent = t; el.style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(() => (el.style.display = 'none'), 2500); }
 
+  /* ---------- aplikacja albo przeglądarka (24.12.2026) ----------
+   * Linki do instalacji wpisuje się tutaj; puste = strona od razu pokazuje zgłoszenie w przeglądarce, jak dotąd.
+   * Wpisywać dopiero dla wersji aplikacji, które otwierają kod QR (build po 24.12.2026). */
+  const APKA = window.MESAR_APKA || { android: '', ios: '' };
+  function wybor() {
+    const droid = /Android/.test(navigator.userAgent), link = NAT ? '' : droid ? APKA.android : iOS ? APKA.ios : '';
+    if (!link) return false;
+    const tu = `https://${host}/g/?k=${code}`, brak = q.get('a') === 'brak', inst = $('pInst'), otw = $('pOpen'), hint = $('pHint');
+    const potem = 'Po instalacji wróć tutaj i naciśnij „Otwórz w aplikacji” albo zeskanuj kod jeszcze raz.';
+    inst.href = link; otw.href = droid ? `intent://g?k=${code}#Intent;scheme=mesar;package=pl.meshcoresouth.mesar;S.browser_fallback_url=${encodeURIComponent(tu + '&a=brak')};end` : `mesar://g?k=${code}`;
+    hint.textContent = brak ? 'Nie znalazłem aplikacji MeSAR w tym telefonie. Zainstaluj ją albo dołącz w przeglądarce.' : (droid ? 'Telefon zapyta o zgodę na instalację spoza sklepu. ' : 'Instalacja idzie przez TestFlight, bezpłatną aplikację Apple. ') + potem;
+    inst.onclick = () => { otw.textContent = 'Otwórz w aplikacji'; otw.classList.remove('sec'); inst.classList.add('sec'); hint.textContent = potem; };
+    $('pWeb').onclick = () => show('vJoin'); show('vPick'); return true;
+  }
+  /* aplikacja otwarta na stronie gościa, a ktoś zeskanował kod innej akcji */
+  const APP = NAT && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+  const zLinku = (url) => {
+    const b = sessionStorage.getItem('mesar.guestLinks') || ''; if (url && !b.split(' ').includes(url)) sessionStorage.setItem('mesar.guestLinks', b + ' ' + url);   // ten sam zapis co w gosc.js
+    const m = /^(?:mesar:\/\/g\/?|https:\/\/(?:www\.)?([a-z0-9.-]+)\/g\/?)\?k=([A-Za-z0-9]{8})$/.exec(url || ''); if (!m || (m[1] && m[1] !== dom)) return;
+    const k = m[2].toUpperCase(); if (k === code || (me && !confirm('Zeskanowano kod innej akcji. Przejść do niej? Dowódca obecnej akcji przestanie widzieć Twoją pozycję.'))) return;
+    stopBg(); localStorage.setItem('mesar.guestMode', k); location.replace(`index.html?k=${k}&d=${dom}`);
+  };
+  if (APP && APP.addListener) APP.addListener('appUrlOpen', (e) => zLinku(e && e.url));
+  if (APP && APP.getLaunchUrl) APP.getLaunchUrl().then((r) => { if (r && r.url && !(sessionStorage.getItem('mesar.guestLinks') || '').split(' ').includes(r.url)) zLinku(r.url); }).catch(() => {});
+
   /* ---------- start ---------- */
   if (!/^[A-Z0-9]{8}$/.test(code)) { msg('Brak kodu akcji', 'Zeskanuj kod QR od dowódcy akcji.'); return; }
   if (me) {
@@ -677,7 +713,7 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
   call('/info').then((r) => {
     if (!r.ok) return msg('Nie ma takiej akcji', 'Sprawdź kod QR u dowódcy.');
     if (!r.open) return msg('Akcja zakończona', 'Dostęp do tej akcji jest już zamknięty.');
-    $('jAct').textContent = r.name; show('vJoin');
+    $('jAct').textContent = $('pAct').textContent = r.name; if (!wybor()) show('vJoin');
   }).catch(() => msg('Brak internetu', 'Do dołączenia potrzebny jest internet. Spróbuj ponownie.'));
 })();
 </script>

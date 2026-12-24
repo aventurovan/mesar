@@ -22,6 +22,21 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- 24.12.2026: kod QR akcji. mesar:// działa zawsze (przycisk na stronie gościa); https:// otwiera aplikację prosto z aparatu,
+                 gdy mesar.pl/.well-known/assetlinks.json ma odcisk klucza, którym podpisano APK -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="mesar" android:host="g" />
+            </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="mesar.pl" android:pathPrefix="/g" />
+            </intent-filter>
+
         </activity>
 
         <provider

@@ -13,6 +13,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 export function guestCode(text) {
   const t = String(text || '').trim();
   if (/^[A-Za-z0-9]{8}$/.test(t)) return t.toUpperCase();
+  const m = /^mesar:\/\/g\/?\?k=([A-Za-z0-9]{8})$/.exec(t); if (m) return m[1].toUpperCase();   // przycisk „Otwórz w aplikacji” na stronie gościa
   let u; try { u = new URL(t); } catch { return null; }
   if (u.protocol !== 'https:' || u.hostname.replace(/^www\./, '') !== DOMAIN || !/^\/g\/?$/.test(u.pathname)) return null;
   const k = (u.searchParams.get('k') || '').toUpperCase();
@@ -29,6 +30,29 @@ async function open(code) {
 export function guestResume() {
   const c = localStorage.getItem(MODE);
   if (c && /^[A-Z0-9]{8}$/.test(c)) open(c);
+}
+
+/* 24.12.2026: kod QR (albo „Otwórz w aplikacji” na stronie gościa) otwiera zainstalowaną aplikację. Bez konta: od razu zgłoszenie do akcji.
+ * Z kontem ratownika albo dowódcy: najpierw pytanie, bo gość nie ma radia, zespołu ani narzędzi dowódcy. konto: nazwa konta albo ''. */
+export function guestLinks(konto) {
+  const P = window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins?.App; if (!P) return;
+  const wejdz = (url) => {
+    const c = guestCode(url); if (!c || document.getElementById('guestAsk')) return;
+    document.getElementById('guestScan')?.remove();
+    const nie = () => ask('Ta wersja aplikacji nie ma widoku gościa', 'Otwórz kod jeszcze raz w przeglądarce telefonu.', '', null);
+    const idz = () => open(c).then((ok) => { if (!ok) nie(); });
+    if (konto) ask('Dołączyć do akcji jako gość?', `W aplikacji jest konto: ${konto}. Jako gość nie używasz radia ani swojego zespołu. Do konta wrócisz po naciśnięciu „Kończę udział w akcji”.`, 'Dołącz jako gość', idz); else idz();
+  };
+  /* adres startowy zostaje w systemie do zamknięcia aplikacji, a strona może się przeładować — obsłużone adresy pamięta sesja (wspólnie ze stroną gościa) */
+  const byl = (u) => (sessionStorage.getItem('mesar.guestLinks') || '').split(' ').includes(u), zapisz = (u) => { if (!byl(u)) sessionStorage.setItem('mesar.guestLinks', `${sessionStorage.getItem('mesar.guestLinks') || ''} ${u}`); };
+  P.getLaunchUrl?.().then((r) => { const u = r?.url; if (!u || byl(u) || localStorage.getItem(MODE)) return; zapisz(u); wejdz(u); }).catch(() => {});   // gość w trakcie akcji: otwiera się strona gościa i ona sprawdzi ten adres
+  P.addListener?.('appUrlOpen', (e) => { if (e?.url) { zapisz(e.url); wejdz(e.url); } });
+}
+function ask(tyt, txt, tak, fn) {
+  const el = document.createElement('div'); el.id = 'guestAsk'; el.setAttribute('role', 'dialog');
+  el.style.cssText = 'position:fixed;inset:0;z-index:2300;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:16px';
+  el.innerHTML = `<div style="max-width:380px;width:100%;display:flex;flex-direction:column;gap:12px"><div class="t20">${esc(tyt)}</div><div class="t13 muted">${esc(txt)}</div>${tak ? `<button class="btn acc big" id="gaTak">${esc(tak)}</button>` : ''}<button class="btn" id="gaNie">${tak ? 'Zostań na swoim koncie' : 'Zamknij'}</button></div>`;
+  document.body.appendChild(el); el.querySelector('#gaNie').onclick = () => el.remove(); if (tak) el.querySelector('#gaTak').onclick = () => { el.remove(); fn(); };
 }
 
 let jsqr = null;

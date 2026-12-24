@@ -247,6 +247,16 @@ Decyzje: gość widzi swój sektor na żółto i wszystkie inne na szaro (same n
   - uprawnienia: Android `CAMERA` w manifeście, iOS `NSCameraUsageDescription`. Ekran logowania podniesiony nad paski mapy (z-index 2200).
 - Testy: `app/tests/gosc_strona_test.py` (strona, etap 1–2), `app/tests/gosc_aplikacja_test.py` (etap 3, udawany aparat i wtyczka), `app/tests/guests_api_test.py` (serwer; `wrangler dev --port 8788 --var DEBUG_LINKS:1 --var ADMIN_EMAIL:boss@mesar.pl`).
 
+### Goście przez QR — kod otwiera aplikację (24.12.2026)
+
+Kod QR się nie zmienił (`https://mesar.pl/g/?k=KOD`). Test: `app/tests/gosc_link_test.py`.
+- **Wybór na stronie:** aplikacja albo przeglądarka, osobno dla Androida (APK) i iPhone'a (TestFlight). Pojawia się dopiero po wpisaniu linków w stałej `APKA` w `site/public/g/index.html`; pusty link = strona działa jak dotąd. Wpisywać po wydaniu wersji zbudowanej po 24.12.2026, starsze nie reagują na link.
+- **Przycisk „Otwórz w aplikacji”** (`mesar://g?k=KOD`, na Androidzie `intent://` z powrotem na stronę, gdy aplikacji nie ma) działa w każdej nowej wersji, bez względu na podpis.
+- **Prosto z aparatu, bez przeglądarki:** potrzebne pliki `/.well-known/`, robi je wdrożenie strony (`tools/linki_aplikacji.py`) ze zmiennych repo (jawne, Settings → Secrets and variables → Actions → Variables):
+  - `MESAR_APK_SHA256` — odcisk SHA-256 klucza podpisu APK. **Dziś APK jest w wersji debug i każdy build ma inny podpis**, więc najpierw trzeba stałego klucza podpisu;
+  - `MESAR_APPLE_TEAM_ID` — 10 znaków z konta Apple Developer. Do buildu na TestFlight trzeba jeszcze dodać uprawnienie `com.apple.developer.associated-domains` = `applinks:mesar.pl` (celowo nie ma go w `app/native/App.entitlements`: IPA podpisywane w Signulous go nie obsłuży).
+- **W aplikacji** (`app/www/js/gosc.js`, `guestLinks`, wtyczka `@capacitor/app`): bez konta od razu zgłoszenie do akcji; z kontem najpierw pytanie „Dołączyć do akcji jako gość?”; gość w trakcie innej akcji jest pytany o przejście. Kod z innej domeny jest ignorowany.
+
 ## Gdzie leży stan akcji dowódcy (stan na 20.12.2026)
 - Stan dowódcy (akcja, sektory, zespoły, dziennik, wywiad, zadania, ustawienia, motyw) leży w przeglądarce: `localStorage` (klucze `mesar.*`) i IndexedDB (ślady, archiwum akcji `mesar-archive`, kolejka wysyłki). Żaden serwer go nie trzyma — chmura (`api.mesar.pl`) i serwer bazy tylko przekazują ramki i trzymają gości QR, zdjęcia, trackery, ekrany.
 - Przeglądarka dzieli dane według adresu: `https://local.mesar.pl` i `https://app.mesar.pl` to dwa osobne zestawy danych, także na tym samym komputerze. Akcja założona pod jednym adresem nie jest widoczna pod drugim.

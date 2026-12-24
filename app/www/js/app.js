@@ -74,7 +74,7 @@ import { initBsp, bsp as bspEv, B as BD, save as bspSave, remove as bspRemove, a
 import { forestAt, forestFind, parseForestQuery, sectorForest, nrsShort } from './forest.js';
 import { pulpit, CATALOG, COLS as P_COLS, MIN_W as P_MIN_W, MAX_H as P_MAX_H, MAX_PULPITS, catOf as pCatOf, pulpits, current as curPulpit, selectPulpit, addPulpit, renamePulpit, removePulpit, resetPulpit, hasKind as pHasKind, addItem, removeItem, moveItem, shiftItem, resizeItem, setItemText } from './pulpit.js';
 import { rcfg, RC, RP as RPT, RPT_FIELDS, readCompanion, clockDrift, setName as rcSetName, setPosition as rcSetPos, setTxPower as rcSetTx, otherParams, setOther as rcSetOther, setVar as rcSetVar, sendAdvert as rcAdvert, syncClock as rcSyncClock, rebootCompanion, loginRpt, logoutRpt, readRpt, setRptField, rptCmd, rebootRpt, cliBlocked } from './radiocfg.js';
-import { guestEntry, guestResume } from './gosc.js';
+import { guestEntry, guestResume, guestLinks } from './gosc.js';
 const GUEST_IN_APP = !!window.Capacitor?.isNativePlatform?.() || localStorage.getItem('mesar.guestTest') === '1';   // wejście gościa: tylko aplikacja natywna (strona gościa w paczce)
 
 const $ = (id) => document.getElementById(id);
@@ -7787,7 +7787,9 @@ const guestSecList = () => [...A.sectors.values()].filter((x) => x.points && x.p
 setInterval(() => { if (me.isCmd && guestsOn()) guestPoints(guestSecList()).catch(() => {}); }, 60e3);
 sar.on('pending', (id) => { if (!me.isCmd) return; toast(`Zgłoszenie do akcji: ${label(id)} · nr ${id} — zatwierdź w Zespołach`, 5000); if (dtab === 'zespoly') render(!typing()); });
 render(true);
-if (needLogin()) loginScreen(); else { if (ACC.web && ACC.user && !canCommand()) store.set('roleChosen', true); roleChooser(); }
+guestLinks(needLogin() ? '' : ACC.user?.name || 'w tym telefonie');
+if (needLogin()) loginScreen(); else { guestResume();   // konto + udział jako gość: po ponownym otwarciu wracamy do akcji
+  if (ACC.web && ACC.user && !canCommand()) store.set('roleChosen', true); roleChooser(); }
 setTimeout(() => packFromHash(), 900);
 /* pozostałość po pokazie zakończonym przed 10.12.2026 (wywiad nie był czyszczony) */
 if (!A.action && !show.on && !demo.full && /\((POKAZ|DEMO)\)/.test(wyw.kto || "")) clearWyw();

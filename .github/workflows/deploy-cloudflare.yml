@@ -20,6 +20,8 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       DOMAIN: ${{ vars.MESAR_DOMAIN }}
+      MESAR_APPLE_TEAM_ID: ${{ vars.MESAR_APPLE_TEAM_ID }}
+      MESAR_APK_SHA256: ${{ vars.MESAR_APK_SHA256 }}
       SARIA_KEY: ${{ secrets.SARIA_KEY }}
       DJI_API_KEY: ${{ secrets.DJI_API_KEY }}
       DEMO_PIN: ${{ secrets.DEMO_PIN }}
@@ -152,6 +154,8 @@ jobs:
           tar czf site/public/baza/serwer-bazy.tgz --owner=0 --group=0 --exclude='__pycache__' serwer-bazy
           (cd site/public/baza && sha256sum serwer-bazy.tgz > serwer-bazy.tgz.sha256)
           cp serwer-bazy/start.sh site/public/baza/start.sh
+          # kod QR otwiera aplikację prosto z aparatu (mesar.pl/g/): zmienne repo MESAR_APPLE_TEAM_ID (10 znaków) i MESAR_APK_SHA256 (odcisk klucza podpisu APK, AA:BB:…) — obie jawne
+          python3 tools/linki_aplikacji.py site/public
           # z katalogu site/: pliki w public/, bramka /admin i /instrukcja w functions/_middleware.js
           cd site
           ../server/node_modules/.bin/wrangler pages project create mesar-www --production-branch main 2>/dev/null || true
