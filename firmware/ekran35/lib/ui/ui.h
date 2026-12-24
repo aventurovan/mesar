@@ -16,7 +16,7 @@ struct Stan {
   int32_t trwa = -1; int zesp = 0, osob = 0, bez = 0;
   bool alarm = false; char alId[84] = "", alK[6] = "", alZes[36] = "", alSek[20] = "", alR[8] = "", alKi[4] = "";
   int32_t alOd = 0; float alKm = -1; int alAz = -1, alBat = -1, jeszcze = 0;
-  char qr[128] = "";
+  char qr[128] = "", qrn[64] = "";   // kod dla gości i nazwa akcji, do której prowadzi
   uint32_t odebrano = 0;       // millis() odbioru — liczniki czasu tykają między pytaniami
 };
 /* spakowana mapa z serwera (zlib: paleta 256 × RGB565, potem numery kolorów) → obraz RGB565; rob: bufor roboczy MAPA_ROB. false: paczka uszkodzona */
@@ -36,6 +36,7 @@ struct UiAkcje {
   void (*probaDzwieku)();
 };
 void uiStart(const UiAkcje& a, const UiUst& u);
+void uiPamiec(const char* qr, const char* nazwa);      // po włączeniu: kod z pamięci, zanim odezwie się baza (także bez Wi-Fi)
 void uiStan(const Stan& s);                            // nowe dane (z wątku LVGL)
 void uiMapa(const uint16_t* px);                       // nowy obraz mapy; bufor należy do wołającego i ma zostać do następnego wywołania
 void uiWifiLista(const char* nazwy[], const int* sila, int n);

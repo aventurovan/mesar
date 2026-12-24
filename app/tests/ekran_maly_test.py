@@ -61,11 +61,18 @@ def kod(k):
     except urllib.error.HTTPError as e: return e.code
 assert kod(k2['klucz']) == 404 and kod('x') == 401 and rq('/ekrany/maly', **K(k2))[1]['mapa'] == '', 'ekran przy wejściu nie dostaje mapy'
 assert A.radio_skrot({'czas': 1000, 'companion': {'jest': False}, 'rpt': {'jest': True, 'odczyt': 700, 'gps': {'fix': True, 'lat': 1, 'lon': 1}}}) == {'lora': False, 'gps': False} and A.radio_skrot({}) == {'lora': False, 'gps': False}
+# kod QR zna tylko jedno urządzenie: drugie bez kodu go nie kasuje, zamknięcie dostępu tak; urządzenie bez akcji nie przejmuje ekranów po chwili ciszy
+M2 = lambda src, s, **k: rq('/ekrany/migawka', {'src': src, 'snap': s, **k}, Cookie='mesar_l=dow')[1]; Q1 = 'https://mesar.pl/g/?k=ABCD2345'; qr = lambda: rq('/ekrany/maly', **K(k2))[1]['qr']
+M2('t', sn, qr=Q1); assert qr() == Q1; E.MIG['at'] -= E.CISZA + 1; assert M2('u', sn)['zrodlo'] and qr() == Q1, 'inne urządzenie przejęło nadawanie, kod zostaje'
+E.MIG['at'] -= E.CISZA + 1; assert not M2('w', {**sn, 'act': None})['zrodlo'] and qr() == Q1; E.MIG['at'] -= E.TRZYMAJ; assert M2('w', {**sn, 'act': None})['zrodlo'] and qr() == Q1, 'obce urządzenie bez akcji nie kasuje kodu'
+M2('t', sn, qr=Q1); d = rq('/ekrany/maly', **K(k2))[1]; assert d['qr'] == Q1 and d['qrn'] == 'x', d; E.QR.update(url='', nazwa='', plik=''); E.MIG.update(snap=None, at=0, src=''); assert qr() == Q1, 'kod przeżywa restart serwera'; M2('t', sn, qr=Q1)
+M2('u', sn, qrk=Q1); assert qr() == '', 'zamknięty dostęp'; M2('t', sn, qr=Q1); assert qr() == '', 'drugie urządzenie nie wskrzesza zamkniętego kodu'
+M2('t', sn, qr=Q1 + '6'); assert qr() == Q1 + '6'; M2('t', {**sn, 'act': {**sn['act'], 'start': now}}); assert qr() == '', 'nowa akcja'; E.QR['koniec'] = ''; M2('t', sn, qr=Q1); assert qr() == Q1; M2('t', {**sn, 'act': None}); assert qr() == '', 'koniec akcji'; M2('t', sn, qr=Q1); E.QR['do'] = 1; assert qr() == '', 'po terminie'; mig(sn)
 s, j = rq('/ekrany/ust', {'nazwa': 'Dowódca', 'ust': {'widok': 'off', 'al': True, 'dz': False, 'obce': 1}}, Cookie='mesar_l=dow'); assert j['ust'] == {'widok': 'off', 'al': True, 'dz': False}, j
 rq('/ekrany/ust', {'nazwa': 'Dowódca', 'ust': {}}, Cookie='mesar_l=dow')
 L['Wejście'] = wpis('77778888'); zap(); assert rq('/ekrany/maly', **K(k2))[0] == 401, 'nowy kod odbiera dostęp'; k2 = rq('/ekrany/maly/paruj', {'kod': '77778888'})[1]; assert rq('/ekrany/maly', **K(k2))[0] == 200
 for _ in range(12): s = rq('/ekrany/maly/paruj', {'kod': '1'})[0]
-assert s == 429; E.MIG.update(snap=None, at=0, src='', qr=''); E.OK_AL.clear(); print('MAŁY EKRAN: SERWER OK')
+assert s == 429; E.MIG.update(snap=None, at=0, src=''); E.QR.update(url='', koniec=''); E.OK_AL.clear(); print('MAŁY EKRAN: SERWER OK')
 with sync_playwright() as p:
     b = p.chromium.launch(args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']); errs = []
     cc = b.new_context(viewport={'width': 1920, 'height': 1080}); cc.add_cookies([{'name': 'mesar_l', 'value': 'dow', 'url': U}]); c = cc.new_page(); c.on('pageerror', lambda e: errs.append(str(e)))

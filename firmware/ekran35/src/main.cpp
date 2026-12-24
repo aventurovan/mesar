@@ -169,6 +169,12 @@ static void dotyk(lv_indev_t*, lv_indev_data_t* p) {
   int x = (b[2] & 0x0F) << 8 | b[3], y = (b[4] & 0x0F) << 8 | b[5]; if (x >= 320 || y >= 480) return;
   p->point.x = cfg.obrot ? 479 - y : y; p->point.y = cfg.obrot ? x : 319 - x; p->state = LV_INDEV_STATE_PRESSED;
 }
+/* kod QR w pamięci stałej: po zaniku prądu albo bez Wi-Fi ekran przy wejściu dalej go pokazuje; zmienia go tylko odpowiedź serwera bazy */
+static char pQr[128] = "", pNaz[64] = "";
+static void pamietajQr(const Stan& s) {
+  const char *q = strcmp(s.widok, "qr") ? "" : s.qr, *n = q[0] ? s.qrn : ""; if (!strcmp(q, pQr) && !strcmp(n, pNaz)) return;
+  strlcpy(pQr, q, sizeof pQr); strlcpy(pNaz, n, sizeof pNaz); pam.putString("qr", pQr); pam.putString("qrn", pNaz);
+}
 static void swiatlo(bool on) { static int byl = -1; int v = on ? 8 + cfg.jasn * 247 / 100 : 0; if (v != byl) { byl = v; ledcWrite(0, v); } }
 static void polecenie(uint8_t k, const char* a = "", const char* b = "") { Pol p{}; p.k = k; strlcpy(p.a, a, sizeof p.a); strlcpy(p.b, b, sizeof p.b); xQueueSend(doSieci, &p, 0); }
 
@@ -197,7 +203,8 @@ void setup() {
   a.ust = [](const UiUst& u) { bool o = cfg.obrot != u.obrot; cfg.glos = u.glos; cfg.jasn = u.jasn; cfg.obrot = u.obrot; pam.putInt("glos", u.glos); pam.putInt("jasn", u.jasn); pam.putBool("obrot", u.obrot); if (o) lv_obj_invalidate(lv_screen_active()); };
   a.probaDzwieku = []() { probka = 1; };
   WiFi.persistent(false); WiFi.mode(WIFI_STA); WiFi.setSleep(false); WiFi.setHostname("mesar-ekran");
-  uiStart(a, cfg); if (!cfg.ssid[0]) uiPierwsze(1); else if (!klucz[0]) uiPierwsze(2);
+  uiStart(a, cfg); strlcpy(pQr, pam.getString("qr", "").c_str(), sizeof pQr); strlcpy(pNaz, pam.getString("qrn", "").c_str(), sizeof pNaz);
+  if (!cfg.ssid[0]) uiPierwsze(1); else if (!klucz[0]) uiPierwsze(2); else if (pQr[0]) uiPamiec(pQr, pNaz);
   xTaskCreatePinnedToCore(zadSiec, "siec", 12288, nullptr, 2, nullptr, 0); xTaskCreatePinnedToCore(zadMapa, "mapa", 8192, nullptr, 1, nullptr, 0); xTaskCreatePinnedToCore(zadDzwiek, "dzwiek", 4096, nullptr, 3, nullptr, 0);
   enableLoopWDT();
 }
@@ -205,7 +212,7 @@ void loop() {
   static uint32_t t = 0; Odp o;
   while (xQueueReceive(doUi, &o, 0) == pdTRUE) {
     if (o.o == O_MAPA) { uiMapa(mapa[o.n]); mapaEk = o.n; mapaCzeka = false; }
-    else if (o.o == O_STAN) { o.s->odebrano = lv_tick_get(); uiStan(*o.s); delete o.s; }
+    else if (o.o == O_STAN) { o.s->odebrano = lv_tick_get(); uiStan(*o.s); pamietajQr(*o.s); delete o.s; }
     else if (o.o == O_SIECI) { const char* n[12]; for (int i = 0; i < o.n; i++) n[i] = o.sieci[i]; uiWifiLista(n, o.sila, o.n); delete[] o.sieci; delete[] o.sila; }
     else if (o.o == O_WYNIK) uiWynik(o.ok, o.t); else if (o.o == O_KROK) uiPierwsze(o.n);
     else if (o.o == O_UST) { cfg.rssi = o.n; strlcpy(cfg.ip, o.t, sizeof cfg.ip); strlcpy(cfg.serwer, serwer, sizeof cfg.serwer); cfg.klucz = klucz[0]; uiUst(cfg); }

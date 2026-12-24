@@ -41,6 +41,27 @@ static lv_obj_t* guzT(lv_obj_t* b) { return lv_obj_get_child(b, 0); }
 static void czasTekst(char* b, size_t n, long s, bool sek) { if (s < 0) s = 0; if (!sek) snprintf(b, n, "%ld:%02ld", s / 3600, s / 60 % 60); else if (s < 3600) snprintf(b, n, "%ld:%02ld", s / 60, s % 60); else snprintf(b, n, "%ld:%02ld h", s / 3600, s / 60 % 60); }
 static void kmTekst(char* b, size_t n, float km) { if (km < 0.95f) snprintf(b, n, "%d m", (int)lroundf(km * 100) * 10); else { snprintf(b, n, km < 9.95f && fabsf(km - roundf(km)) > 0.04f ? "%.1f km" : "%.0f km", km); for (char* p = b; *p; p++) if (*p == '.') *p = ','; } }
 
+/* ---------- stan na każdym ekranie: siła Wi-Fi (cztery słupki) i połączenie z bazą ---------- */
+static lv_obj_t* znakTu(lv_obj_t* r, int x, int y) {   // kółko stanu: zielone z „ptaszkiem” albo pomarańczowe z „!”
+  lv_obj_t* k = pud(r, x, y, 20, 20, ZIEL, LV_RADIUS_CIRCLE);
+  static lv_point_precise_t p[] = { { 5, 10 }, { 9, 14 }, { 15, 6 } }; lv_obj_t* l = lv_line_create(k); lv_line_set_points(l, p, 3); lv_obj_set_style_line_width(l, 3, 0); lv_obj_set_style_line_color(l, kol(0), 0);
+  lv_obj_t* w = tx(k, 0, 0, &f18, 0, "!"); lv_obj_center(w); return k;
+}
+static void znakS(lv_obj_t* k, bool ok) { lv_obj_set_style_bg_color(k, kol(ok ? ZIEL : POM), 0); widac(lv_obj_get_child(k, 0), ok); widac(lv_obj_get_child(k, 1), !ok); }
+struct Pasek { lv_obj_t *sl[4], *wn, *bz, *bn; uint32_t fg; bool opis; };
+static Pasek pasM, pasA, pasQ, pasB, pasO;
+static int wifiMoc() { return !U.rssi ? 0 : U.rssi >= -60 ? 4 : U.rssi >= -70 ? 3 : U.rssi >= -80 ? 2 : 1; }
+static bool bazaOk() { return byloDane && S.lacze && U.rssi && lv_tick_elaps(S.odebrano) < 7000; }
+static void budujPasek(Pasek& p, lv_obj_t* r, int x, int y, uint32_t fg, int x2, int y2, bool opis = false) {
+  p.fg = fg; p.opis = opis; for (int i = 0; i < 4; i++) p.sl[i] = pud(r, x + i * 5, y + 14 - i * 4, 4, 5 + i * 4, fg, 1);
+  p.wn = tx(r, x + 28, y, &f16, fg, "Wi-Fi"); p.bz = znakTu(r, x2, y2); p.bn = tx(r, x2 + 28, y2, &f16, fg, "Baza");
+}
+static void rysujPasek(Pasek& p) {
+  static const char* op[] = { "Wi-Fi: brak sieci", "Wi-Fi: bardzo słabe", "Wi-Fi: słabe", "Wi-Fi: dobre", "Wi-Fi: bardzo dobre" };
+  int m = wifiMoc(); bool b = bazaOk(); for (int i = 0; i < 4; i++) { lv_obj_set_style_bg_color(p.sl[i], kol(p.fg), 0); lv_obj_set_style_bg_opa(p.sl[i], i < m ? LV_OPA_COVER : LV_OPA_30, 0); }
+  ust(p.wn, p.opis ? op[m] : m ? "Wi-Fi" : "brak"); kolT(p.wn, p.fg); znakS(p.bz, b); if (!b && !p.fg) { lv_obj_set_style_bg_color(p.bz, kol(CZER), 0); } kolT(lv_obj_get_child(p.bz, 1), !b && !p.fg ? BIEL : 0);   /* na żółtym i pomarańczowym tle: czerwone */ ust(p.bn, p.opis ? (b ? "Baza: odpowiada" : "Baza: nie odpowiada") : "Baza"); kolT(p.bn, p.fg);
+}
+
 /* ---------- mapa akcji: obraz z serwera bazy i kolumna obok ---------- */
 static lv_obj_t *raZeg, *raTrwa, *raZes, *raOs, *raBez, *raOst, *raLora, *raNet, *raGps, *raDemo, *raMapa, *raPusta;
 static lv_image_dsc_t mapaD;
@@ -48,20 +69,16 @@ static lv_obj_t* krag(lv_obj_t* r, int cx, int cy, int pr, uint32_t bg, bool wyp
   lv_obj_t* o = pud(r, cx - pr, cy - pr, 2 * pr, 2 * pr, bg, LV_RADIUS_CIRCLE); if (!wyp) lv_obj_set_style_bg_opa(o, LV_OPA_TRANSP, 0);
   lv_obj_set_style_border_width(o, gr, 0); lv_obj_set_style_border_color(o, kol(ob), 0); return o;
 }
-static lv_obj_t* znak(lv_obj_t* r, int x, int y, const char* t) {   // kółko stanu z podpisem: zielone z „ptaszkiem” albo pomarańczowe z „!”
-  lv_obj_t* k = pud(r, x, y, 20, 20, ZIEL, LV_RADIUS_CIRCLE); tx(r, x + 28, y - 1, &f18, BIEL, t);
-  static lv_point_precise_t p[] = { { 5, 10 }, { 9, 14 }, { 15, 6 } }; lv_obj_t* l = lv_line_create(k); lv_line_set_points(l, p, 3); lv_obj_set_style_line_width(l, 3, 0); lv_obj_set_style_line_color(l, kol(0), 0);
-  lv_obj_t* w = tx(k, 0, 0, &f18, 0, "!"); lv_obj_center(w); return k;
-}
-static void znakS(lv_obj_t* k, bool ok) { lv_obj_set_style_bg_color(k, kol(ok ? ZIEL : POM), 0); widac(lv_obj_get_child(k, 0), ok); widac(lv_obj_get_child(k, 1), !ok); }
+static lv_obj_t* znak(lv_obj_t* r, int x, int y, const char* t) { tx(r, x + 28, y, &f16, BIEL, t); return znakTu(r, x, y); }
 static void budujMape() {
   lv_obj_t* e = ek[E_MAPA]; const int X = MAPA_W + 7; pud(e, 0, 0, MAPA_W, MAPA_H, POLE);
   raPusta = tx(e, 25, 130, &f18, SZARY, "", MAPA_W - 50, LV_TEXT_ALIGN_CENTER); raMapa = lv_image_create(e); lv_obj_set_pos(raMapa, 0, 0); widac(raMapa, false);
   raDemo = tx(e, 0, 0, &f16, 0, "ĆWICZENIE"); lv_obj_set_style_bg_color(raDemo, kol(POM), 0); lv_obj_set_style_bg_opa(raDemo, LV_OPA_COVER, 0); lv_obj_set_style_pad_hor(raDemo, 8, 0); lv_obj_set_style_pad_ver(raDemo, 3, 0);
   logo(e, X, 10, &logo142, ZOL);
-  raZeg = tx(e, X, 56, &f46, BIEL, ""); raTrwa = tx(e, X, 106, &f16, SZARY, "", 142); raZes = tx(e, X, 131, &f23, BIEL, ""); raOs = tx(e, X, 157, &f23, BIEL, ""); raBez = tx(e, X, 186, &f16, SZARY, "");
-  raOst = tx(e, X, 209, &f16, POM, "", 142);
-  raLora = znak(e, X, 236, "Radio LoRa"); raNet = znak(e, X, 264, "Internet"); raGps = znak(e, X, 292, "GPS baza");
+  raZeg = tx(e, X, 56, &f46, BIEL, ""); raTrwa = tx(e, X, 106, &f16, SZARY, "", 142); raZes = tx(e, X, 131, &f23, BIEL, ""); raOs = tx(e, X, 157, &f23, BIEL, ""); raBez = tx(e, X, 183, &f16, SZARY, "");
+  raOst = tx(e, X, 183, &f16, POM, "", 142);
+  budujPasek(pasM, e, X, 206, BIEL, X, 229);
+  raLora = znak(e, X, 252, "Radio LoRa"); raNet = znak(e, X, 275, "Internet"); raGps = znak(e, X, 298, "GPS baza");
 }
 static void rysujMape() {
   char b[48]; bool stare = S.wiek < 0 || S.wiek + (long)(lv_tick_get() - S.odebrano) / 1000 > STARE_S;
@@ -70,11 +87,11 @@ static void rysujMape() {
   else {
     snprintf(b, sizeof b, "%d %s", S.zesp, S.zesp == 1 ? "zespół" : lm(S.zesp) ? "zespoły" : "zespołów"); ust(raZes, b);
     snprintf(b, sizeof b, "%d %s", S.osob, S.osob == 1 ? "osoba" : lm(S.osob) ? "osoby" : "osób"); ust(raOs, b);
-    if (S.bez) snprintf(b, sizeof b, "%d bez pozycji", S.bez); ust(raBez, S.bez ? b : "");
+    if (S.bez) snprintf(b, sizeof b, "%d bez pozycji", S.bez); ust(raBez, S.bez && !(stare && S.al) ? b : "");
     if (S.trwa < 0) ust(raTrwa, ""); else { char t[16]; czasTekst(t, sizeof t, S.trwa + (long)(lv_tick_get() - S.odebrano) / 1000, false); snprintf(b, sizeof b, "Akcja trwa %s", t); ust(raTrwa, b); }
   }
   bool jest = S.mapa[0] && mapaD.data; widac(raMapa, jest); ust(raPusta, jest ? "" : S.mapa[0] ? "Wczytuję mapę…" : S.akcja ? "Czekam na mapę. Potrzebna jest pozycja bazy, sektor albo zespół." : "Mapa pojawi się po rozpoczęciu akcji.");
-  znakS(raLora, S.lora); znakS(raNet, S.net); znakS(raGps, S.gps); ust(raOst, stare && S.al ? "Otwórz aplikację" : ""); widac(raDemo, S.demo);
+  znakS(raLora, S.lora); znakS(raNet, S.net); znakS(raGps, S.gps); ust(raOst, stare && S.al ? "Otwórz aplikację" : ""); widac(raDemo, S.demo); rysujPasek(pasM);
 }
 void uiMapa(const uint16_t* px) {
   if (mapaD.data) lv_image_cache_drop(&mapaD);
@@ -100,6 +117,7 @@ static void budujAlarm() {
   alNap = tx(e, 204, 10, &f62, BIEL, "SOS"); alCzas = tx(e, 356, 28, &f28, BIEL, "", 110, LV_TEXT_ALIGN_RIGHT);
   alZes = tx(e, 204, 84, &f36, BIEL, ""); alKm = tx(e, 204, 127, &f28, BIEL, ""); alSek = tx(e, 204, 164, &f18, BIEL, ""); alR = tx(e, 204, 188, &f18, BIEL, "");
   alInne = tx(e, 330, 188, &f18, BIEL, "", 136, LV_TEXT_ALIGN_RIGHT);
+  budujPasek(pasA, e, 316, 209, BIEL, 394, 209);
   alGuz = guz(e, 14, 232, 452, 76, "Przyjąłem", &f28, BIEL, 0x9E0F15, naPrzyjalem);
 }
 static void rysujAlarm() {
@@ -111,22 +129,25 @@ static void rysujAlarm() {
   ust(alZes, S.alZes); lv_obj_set_style_text_font(alZes, strlen(S.alZes) > 11 ? &f28 : &f36, 0);
   if (S.alKm >= 0) { kmTekst(b, 32, S.alKm); strcat(b, " na "); strcat(b, S.alKi); } else strcpy(b, "Bez pozycji GPS"); ust(alKm, b); alKat = S.alKm >= 0 ? S.alAz : -1; ust(alN, S.alKm >= 0 ? "N" : "?"); lv_obj_set_style_text_font(alN, S.alKm >= 0 ? &f18 : &f36, 0); lv_obj_set_y(alN, S.alKm >= 0 ? 6 : 58); lv_obj_invalidate(alTar);
   b[0] = 0; if (S.alSek[0]) snprintf(b, sizeof b, "Sektor %s", S.alSek); if (S.alBat > 0) snprintf(b + strlen(b), sizeof b - strlen(b), "%s %d%%", b[0] ? ", bateria" : "Bateria", S.alBat); ust(alSek, b);
-  b[0] = 0; if (S.alR[0]) snprintf(b, sizeof b, "Radio %s", S.alR); ust(alR, b); b[0] = 0; if (S.jeszcze > 0) snprintf(b, sizeof b, "+%d %s", S.jeszcze, S.jeszcze == 1 ? "alarm" : S.jeszcze < 5 ? "alarmy" : "alarmów"); ust(alInne, b);
+  b[0] = 0; if (S.alR[0]) snprintf(b, sizeof b, "Radio %s", S.alR); ust(alR, b); pasA.fg = alFg; rysujPasek(pasA); b[0] = 0; if (S.jeszcze > 0) snprintf(b, sizeof b, "+%d %s", S.jeszcze, S.jeszcze == 1 ? "alarm" : S.jeszcze < 5 ? "alarmy" : "alarmów"); ust(alInne, b);
   lv_obj_set_style_bg_color(alGuz, kol(w ? 0 : BIEL), 0); kolT(guzT(alGuz), w ? BIEL : f ? 0x0E5228 : 0x9E0F15);
 }
 
 /* ---------- kod QR przy wejściu ---------- */
-static lv_obj_t *qrKod, *qrTlo, *qrTxt; static char qrMa[128] = "";
+static lv_obj_t *qrKod, *qrTlo, *qrTxt, *qrNaz; static char qrMa[128] = "";
 static void krok(lv_obj_t* e, int y, const char* n, const char* t) { lv_obj_t* k = pud(e, 320, y, 30, 30, 0, LV_RADIUS_CIRCLE); lv_obj_center(tx(k, 0, 0, &f18, ZOL, n)); tx(e, 358, strlen(t) > 13 ? y - 7 : y + 4, &f18, 0, t, 120); }
 static void budujQr() {
   lv_obj_t* e = ek[E_QR]; lv_obj_set_style_bg_color(e, kol(ZOL), 0); qrTlo = pud(e, 12, 12, 296, 296, BIEL, 12);
-  qrKod = lv_qrcode_create(qrTlo); lv_qrcode_set_size(qrKod, 252); lv_qrcode_set_dark_color(qrKod, kol(0)); lv_qrcode_set_light_color(qrKod, kol(BIEL)); lv_obj_center(qrKod);
+  qrKod = lv_qrcode_create(qrTlo); lv_qrcode_set_size(qrKod, 232); lv_qrcode_set_dark_color(qrKod, kol(0)); lv_qrcode_set_light_color(qrKod, kol(BIEL)); lv_obj_set_pos(qrKod, 32, 12);
+  qrNaz = tx(qrTlo, 8, 250, &f18, 0, "", 280, LV_TEXT_ALIGN_CENTER); lv_label_set_long_mode(qrNaz, LV_LABEL_LONG_DOT);
   qrTxt = tx(qrTlo, 20, 0, &f23, 0, "", 256, LV_TEXT_ALIGN_CENTER); lv_obj_align(qrTxt, LV_ALIGN_CENTER, 0, 0);
   logo(e, 320, 14, &logo142, 0); lv_obj_t* n = tx(e, 320, 62, &f28, 0, "Dołącz\ndo akcji", 154); lv_obj_set_style_text_line_space(n, -4, 0);
-  krok(e, 150, "1", "Zeskanuj kod"); krok(e, 206, "2", "Podaj imię i telefon"); krok(e, 262, "3", "Czekaj na zgodę");
+  krok(e, 136, "1", "Zeskanuj kod"); krok(e, 185, "2", "Podaj imię i telefon"); krok(e, 236, "3", "Czekaj na zgodę"); budujPasek(pasQ, e, 322, 288, 0, 398, 288);
 }
 static void rysujQr() {
+  rysujPasek(pasQ);
   bool jest = S.qr[0]; widac(qrKod, jest); widac(qrTxt, !jest); ust(qrTxt, S.akcja ? "Dowódca nie włączył jeszcze dołączania kodem QR." : "Teraz nie ma akcji.");
+  widac(qrNaz, jest); if (jest) { bool dl = strlen(S.qrn) > 24; lv_obj_set_height(qrNaz, dl ? 44 : 30); lv_obj_set_y(qrNaz, dl ? 248 : 254); lv_obj_set_style_text_font(qrNaz, dl ? &f18 : &f23, 0); ust(qrNaz, S.qrn); }
   if (jest && strcmp(qrMa, S.qr)) { strcpy(qrMa, S.qr); lv_qrcode_update(qrKod, S.qr, strlen(S.qr)); }
 }
 
@@ -134,10 +155,10 @@ static void rysujQr() {
 static lv_obj_t *brOst, *offN;
 static char brCzas[8] = "";
 static void budujBrak() {
-  lv_obj_t* e = ek[E_BRAK]; logo(e, 24, 20, &logo164, BIEL); tx(e, 24, 92, &f36, POM, "Brak łączności z bazą"); tx(e, 24, 148, &f23, BIEL, "Alarmy nie dojdą na ten ekran.\nPatrz na laptop dowódcy.", 440); brOst = tx(e, 24, 230, &f18, SZARY, "");
+  lv_obj_t* e = ek[E_BRAK]; logo(e, 24, 20, &logo164, BIEL); tx(e, 24, 92, &f36, POM, "Brak łączności z bazą"); tx(e, 24, 148, &f23, BIEL, "Alarmy nie dojdą na ten ekran.\nPatrz na laptop dowódcy.", 440); brOst = tx(e, 24, 212, &f18, SZARY, ""); budujPasek(pasB, e, 24, 246, BIEL, 256, 246, true);
   tx(e, 24, 280, &f16, SZARY, "Ustawienia: przytrzymaj ekran 2 sekundy");
 }
-static void budujOff() { offN = tx(ek[E_OFF], 0, 140, &f23, 0x8A9098, "", 480, LV_TEXT_ALIGN_CENTER); lv_obj_set_style_bg_color(ek[E_OFF], kol(0), 0); }
+static void budujOff() { offN = tx(ek[E_OFF], 0, 140, &f23, 0x8A9098, "", 480, LV_TEXT_ALIGN_CENTER); budujPasek(pasO, ek[E_OFF], 170, 286, 0x8A9098, 248, 286); lv_obj_set_style_bg_color(ek[E_OFF], kol(0), 0); }
 
 /* ---------- pierwsze uruchomienie: Wi-Fi i kod; ustawienia ---------- */
 static lv_obj_t *stTyt, *stLista, *stInfo, *stPole, *stKlaw, *stCyf, *stWroc, *stSzuk; static char stSsid[33] = ""; static bool czekam = false;
@@ -215,11 +236,12 @@ void uiLoop() {
   char b[80], z[8]; zegarTekst(z, sizeof z); ust(raZeg, z);
   if (pierwsze || (teraz == E_START && !jestAlarm())) return;   // zmiana Wi-Fi z ustawień: alarm i tak wchodzi na ekran
   if (wUst) { if (jestAlarm()) wUst = false; else { pokaz(E_UST); return; } }
-  int i = wybierz(); if (i == E_BRAK) { if (byloDane) snprintf(b, sizeof b, "Ostatni kontakt: %s", brCzas); else snprintf(b, sizeof b, "Szukam serwera bazy…"); ust(brOst, b); }
+  int i = wybierz(); if (i == E_BRAK) { if (byloDane) snprintf(b, sizeof b, "Ostatni kontakt: %s", brCzas); else snprintf(b, sizeof b, "Szukam serwera bazy…"); ust(brOst, b); rysujPasek(pasB); }
   if (i == E_MAPA) rysujMape();
-  else if (i == E_ALARM) rysujAlarm(); else if (i == E_QR) rysujQr(); else if (i == E_OFF) { snprintf(b, sizeof b, "%s%s%s", podgladDo > lv_tick_get() ? S.nazwa : "", podgladDo > lv_tick_get() ? "\nEkran wygaszony" : "", ""); ust(offN, b); }
+  else if (i == E_ALARM) rysujAlarm(); else if (i == E_QR) rysujQr(); else if (i == E_OFF) { snprintf(b, sizeof b, "%s%s%s", podgladDo > lv_tick_get() ? S.nazwa : "", podgladDo > lv_tick_get() ? "\nEkran wygaszony" : "", ""); ust(offN, b); rysujPasek(pasO); }
   pokaz(i);
 }
+void uiPamiec(const char* qr, const char* nazwa) { strcpy(S.widok, "qr"); strncpy(S.qr, qr, sizeof S.qr - 1); strncpy(S.qrn, nazwa, sizeof S.qrn - 1); S.lacze = false; byloDane = true; uiLoop(); }
 void uiStan(const Stan& s) { S = s; if (s.lacze) { byloDane = true; zegarTekst(brCzas, sizeof brCzas); } if (!s.alarm) przyjety[0] = 0; uiLoop(); }
 int uiDzwiek() { return teraz == E_ALARM && S.dz ? (!strcmp(S.alK, "sos") ? 1 : !strcmp(S.alK, "wsp") ? 2 : 3) : 0; }
 bool uiSwieci() { return teraz != E_OFF || podgladDo > lv_tick_get(); }

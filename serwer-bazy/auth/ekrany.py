@@ -8,7 +8,9 @@ import hashlib, hmac, json, math, os, re, secrets, threading, time
 
 WIDOKI = ('mapa', 'tablica', 'podzial', 'drony', 'pogoda', 'auto')
 LOCK = threading.Lock()
-MIG = {'snap': None, 'at': 0.0, 'src': '', 'nr': 0, 'qr': ''}
+QR = {'url': '', 'nazwa': '', 'start': None, 'demo': False, 'do': 0.0, 'koniec': '', 'plik': ''}     # kod dla gości: osobno od migawki, bo zna go tylko urządzenie, na którym dowódca otworzył dostęp (24.12.2026)
+TRZYMAJ = 180                # s: urządzenie bez akcji (albo z demo) nie przejmuje ekranów od milczącego urządzenia z akcją szybciej niż po tym czasie
+MIG = {'snap': None, 'at': 0.0, 'src': '', 'nr': 0}
 MALY = ('radar', 'qr', 'off')    # widoki małego ekranu 3,5" (ESP32, 24.12.2026)
 MAPA = mapa_ekran.MapaEkranu()
 OK_AL = {}           # alarmy przyjęte na małych ekranach („Przyjąłem”): id → czas; wycisza wszystkie małe ekrany, dowódca potwierdza osobno w aplikacji
@@ -190,11 +192,57 @@ class Ekrany:
         waga = lambda s: 0 if not s or not s.get('act') else 1 if (s.get('link') or {}).get('demo') else 2
         with LOCK:
             t = time.time()
-            if src != MIG['src'] and t - MIG['at'] < CISZA and waga(snap) <= waga(MIG['snap']):
+            self.kod_gosci(b, snap, t)
+            if src != MIG['src'] and t - MIG['at'] < (TRZYMAJ if waga(snap) < waga(MIG['snap']) else CISZA) and waga(snap) <= waga(MIG['snap']):
                 return 200, {'zrodlo': False}
-            qr = str(b.get('qr') or '')
-            MIG.update(snap=snap, at=t, src=src, nr=MIG['nr'] + 1, qr=qr if re.fullmatch(r'https://[\w./?=&-]{5,120}', qr) else '')
+            MIG.update(snap=snap, at=t, src=src, nr=MIG['nr'] + 1)
         return 200, {'zrodlo': True}
+
+    def kod_gosci(self, b, snap, t):
+        """Kod QR podaje dowolne urządzenie dowódcy, które go zna. Brak kodu w migawce innego urządzenia go nie kasuje. Znika tylko, gdy:
+        dowódca zamknął dostęp (qrk = zamknięty adres), minął termin, akcję zakończono na nadającym urządzeniu albo trwa już inna akcja."""
+        self.qr_wczytaj()
+        byl, src, act = dict(QR), str(b.get('src', '')), snap.get('act') or {}
+        qr, zam, demo = str(b.get('qr') or ''), str(b.get('qrk') or ''), bool((snap.get('link') or {}).get('demo'))
+        if zam and zam == QR['url']:
+            QR.update(url='', koniec=zam)
+        if qr and qr != QR['koniec'] and act and re.fullmatch(r'https://[\w./?=&-]{5,120}', qr) and not (demo and QR['url'] and not QR['demo']):
+            do = b.get('qrdo')
+            QR.update(url=qr, nazwa=str(act.get('name') or 'Akcja')[:60], start=act.get('start'), demo=demo, do=do / 1000 if isinstance(do, (int, float)) and do > 0 else t + 86400)
+        elif QR['url'] and src == MIG['src'] and (not act or (act.get('start') != QR['start'] and demo == QR['demo'])):
+            QR.update(url='')
+        if QR != byl and not (QR['demo'] and byl.get('demo')):
+            self.qr_zapisz()
+
+    def qr_wczytaj(self):
+        """Kod przeżywa restart usługi i serwera (demo nie)"""
+        if QR['plik'] == self.plik:
+            return
+        try:
+            with open(self.plik + '.qr') as f:
+                d = json.load(f)
+            QR.update({k: d[k] for k in ('url', 'nazwa', 'start', 'do', 'koniec') if k in d}, demo=False)
+        except (OSError, ValueError, TypeError):
+            pass
+        QR['plik'] = self.plik
+
+    def qr_zapisz(self):
+        d = {k: QR[k] for k in ('url', 'nazwa', 'start', 'do', 'koniec')}
+        if QR['demo']:
+            d['url'] = ''
+        try:
+            with open(self.plik + '.qr.tmp', 'w') as f:
+                json.dump(d, f, ensure_ascii=False)
+            os.replace(self.plik + '.qr.tmp', self.plik + '.qr')
+        except OSError:
+            pass
+
+    def qr_teraz(self, t):
+        self.qr_wczytaj()
+        if QR['url'] and (t > QR['do'] or (QR['demo'] and t - MIG['at'] > 120)):
+            QR.update(url='')
+            self.qr_zapisz()
+        return (QR['url'], QR['nazwa']) if QR['url'] else ('', '')
 
     def krotko(self):
         """Dla panelu serwera (tylko z tego komputera): kiedy ekran ostatnio pytał i co pokazuje"""
@@ -245,9 +293,10 @@ class Ekrany:
                     for z in o['zes']:
                         z['sos'] = False
             r = radio or {}
+            kod, kodn = self.qr_teraz(t) if u['widok'] == 'qr' else ('', '')
             nr = MAPA.odswiez(mapa_ekran.dane(MIG['snap'], lambda n: poz_zespolu((MIG['snap'] or {}).get('members') or [], n), r.get('poz'))) if u['widok'] == 'radar' else ''
             return {'lora': bool(r.get('lora')), 'gps': bool(r.get('gps')), 'mapa': nr, 'mapaz': len(MAPA.z.get(nr, b'')), 'nazwa': nazwa, 'widok': u['widok'], 'al': u['al'], 'dz': u['dz'], 'czas': int(t), 'net': bool(net), 'wiek': round(wiek) if wiek is not None else None,
-                    'akcja': o if u['widok'] != 'qr' else ({'demo': o['demo']} if o else None), 'alarm': a, 'qr': MIG['qr'] if u['widok'] == 'qr' and o else ''}
+                    'akcja': o if u['widok'] != 'qr' else ({'demo': o['demo']} if o else None), 'alarm': a, 'qr': kod, 'qrn': kodn}
 
     def maly_mapa(self, nazwa, nr='', od=0):
         """Obraz mapy (surowe RGB565) — tylko dla ekranu, który ma pokazywać mapę, nie dla kodu QR przy wejściu"""

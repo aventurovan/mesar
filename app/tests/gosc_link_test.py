@@ -26,7 +26,7 @@ with sync_playwright() as p:
         if init: g.add_init_script(init)
         return g
     G = U + '/g/index.html?k=ABCDEFGH'
-    g = str_(AND); g.goto(G); g.wait_for_selector('#vJoin:not(.hidden)'); assert g.locator('#vPick.hidden').count() == 1, 'bez linków: jak dotąd'
+    g = str_(IPH, "window.MESAR_APKA={android:'',ios:''};"); g.goto(G); g.wait_for_selector('#vJoin:not(.hidden)'); assert g.locator('#vPick.hidden').count() == 1, 'bez linków: jak dotąd'
     for ua, n in ((AND, 'android'), (IPH, 'ios')):
         g = str_(ua, APKA); g.goto(G); g.wait_for_selector('#vPick:not(.hidden)'); assert 'Dębowiec' in g.inner_text('#pAct'); h = g.get_attribute('#pOpen', 'href'); g.wait_for_timeout(300); g.screenshot(path=f'{OUT}/gosc_wybor_{n}.png')
         if n == 'ios': assert h == 'mesar://g?k=ABCDEFGH' and 'testflight' in g.get_attribute('#pInst', 'href') and 'TestFlight' in g.inner_text('#pHint')

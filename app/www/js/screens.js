@@ -150,7 +150,7 @@ async function toBaza(snap) {
   if (!SCR.baza || !SCR.baza.ekrany.length || !bazaDroga()) return;
   if (bzBusy) { bzNext = snap; return; }
   bzBusy = true;
-  try { const r = await bazaEkrany('migawka', { src: SRC, snap, qr: snap.act && GS.act && GS.act.expires > Date.now() ? GS.act.url : '' }); if (r && !r.blad) SCR.zrodlo = r.zrodlo; else SCR.zrodlo = undefined; } finally { bzBusy = false; }
+  try { const r = await bazaEkrany('migawka', { src: SRC, snap, qr: snap.act && GS.act && GS.act.expires > Date.now() ? GS.act.url : '', qrdo: GS.act?.expires || 0, qrk: store.get('guestClosed', '') }); if (r && !r.blad) SCR.zrodlo = r.zrodlo; else SCR.zrodlo = undefined; } finally { bzBusy = false; }
   if (bzNext) { const n = bzNext; bzNext = null; toBaza(n); }
 }
 let bzAt = 0, bzPierwszy = true;

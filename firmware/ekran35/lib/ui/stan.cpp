@@ -20,6 +20,6 @@ bool stanZJson(const char* json, Stan& s, long* czas) {
     cp(n.alR, sizeof n.alR, x["r"]); cp(n.alKi, sizeof n.alKi, x["ki"]); n.alOd = x["od"] | 0; n.alBat = x["bat"].isNull() ? -1 : x["bat"].as<int>(); n.jeszcze = x["jeszcze"] | 0;
     if (!x["km"].isNull()) { n.alKm = x["km"]; n.alAz = x["az"] | 0; }
   }
-  cp(n.qr, sizeof n.qr, d["qr"]);
+  cp(n.qr, sizeof n.qr, d["qr"]); cp(n.qrn, sizeof n.qrn, d["qrn"]);
   s = n; return true;
 }

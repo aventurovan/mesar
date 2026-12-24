@@ -682,7 +682,7 @@ button,.bar,#pocket,#sosOn{-webkit-user-select:none;user-select:none;-webkit-tou
   /* ---------- aplikacja albo przeglądarka (24.12.2026) ----------
    * Linki do instalacji wpisuje się tutaj; puste = strona od razu pokazuje zgłoszenie w przeglądarce, jak dotąd.
    * Wpisywać dopiero dla wersji aplikacji, które otwierają kod QR (build po 24.12.2026). */
-  const APKA = window.MESAR_APKA || { android: '', ios: '' };
+  const APKA = window.MESAR_APKA || { android: 'https://mesar.pl/apk', ios: '' };
   function wybor() {
     const droid = /Android/.test(navigator.userAgent), link = NAT ? '' : droid ? APKA.android : iOS ? APKA.ios : '';
     if (!link) return false;

@@ -51,6 +51,7 @@ export async function closeGuests() {
   for (const g of GS.list) clearAlarm('gsos', g.gid);
   addLog({ id: 0, kind: 'goście', text: `Zakończono dostęp gości (${GS.list.filter((g) => g.status === 'approved').length} zatwierdzonych)` });
   for (const l of GS.locs) clearAlarm('loc', l.lid);
+  store.set('guestClosed', GS.act.url || '');   // małe ekrany w bazie: ten kod QR ma zniknąć, także gdy obraz wysyła inne urządzenie
   GS.act = null; GS.list = []; GS.events = []; GS.locs = []; store.set('guestAction', null); changed();
 }
 export async function decide(gid, fields) {
