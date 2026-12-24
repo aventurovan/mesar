@@ -7,10 +7,11 @@ Użytkownik mesar-auth, 127.0.0.1:9101, za Caddy.
 - Logowanie: z internetem — przez serwer w chmurze (on decyduje), bez internetu — z kopii kont.
 - Sesja 30 dni (od ostatniego użycia): ciasteczko mesar_l + ten sam token w aplikacji (nagłówek Authorization).
 - Bramka (Caddy forward_auth → /auth/gate): bez sesji przekierowanie na /logowanie.
+- Małe ekrany 3,5" (firmware/ekran35): kod z panelu → stały klucz w nagłówku X-Mesar-Ekran, wpuszcza tylko do /ekrany/maly.
 - Ekrany TV: stały klucz (/etc/mesar/ekrany.json, tylko skróty), wpuszcza wyłącznie do widoku ekranu.
 - Wspólna edycja akcji (POST /auth/rec): własna kopia rekordów stanu w rekordy.db + lustro z chmurą (rekordy.py) — działa bez internetu.
 """
-import hashlib, hmac, json, os, secrets, sys, threading, time, urllib.request, urllib.error
+import hashlib, hmac, json, os, re, secrets, socket, sys, threading, time, urllib.request, urllib.error
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, quote
 
@@ -133,6 +134,24 @@ def radio_petla():
         except Exception:
             pass
         time.sleep(600)
+
+
+NET = {'ok': False}
+
+
+def net_petla():
+    """Czy baza ma internet (dla małych ekranów): samo połączenie TCP, bez zapytań do naszej chmury"""
+    while True:
+        ok = False
+        for h in ('1.1.1.1', '8.8.8.8'):
+            try:
+                socket.create_connection((h, 443), timeout=4).close()
+                ok = True
+                break
+            except OSError:
+                pass
+        NET['ok'] = ok
+        time.sleep(20)
 
 
 def sync_petla():
@@ -284,6 +303,13 @@ class H(BaseHTTPRequestHandler):
             q = parse_qs(u.query)
             nr = (q.get('nr') or ['0'])[0]
             return self.send(200, EK.moj(n, (q.get('w') or [''])[0], int(nr) if nr.isdigit() else 0)) if n else self.send(401, {'error': 'unauthorized'})
+        if p == '/ekrany/maly/jest':    # mały ekran szuka serwera bazy w sieci
+            return self.send(200, {'mesar': 'baza'})
+        if p == '/ekrany/maly':         # mały ekran 3,5" z kluczem w nagłówku
+            n = EK.maly_nazwa(self.headers.get('X-Mesar-Ekran') or '')
+            q = parse_qs(u.query)
+            rs, fw = (q.get('rssi') or [''])[0], re.sub(r'[^\w.-]', '', (q.get('fw') or [''])[0])
+            return self.send(200, EK.maly(n, int(rs) if re.fullmatch(r'-\d{1,3}', rs) else None, fw, NET['ok'])) if n else self.send(401, {'error': 'unauthorized'})
         if p == '/ekrany/stan':
             return self.send(200, EK.stan()) if self.dowodca() else self.send(401, {'error': 'unauthorized'})
         if p == '/logowanie':
@@ -367,7 +393,7 @@ class H(BaseHTTPRequestHandler):
         for nazwa, v in ekrany().items():
             if hmac.compare_digest(v.get('hash', ''), h):
                 return self.send(302, headers=[self.set_cookie('mesar_tv', klucz, 10 * 365 * 86400), ('Location', '/ekran.html')])
-        return self.send(403, raw='Nieznany klucz ekranu. Dodaj ekran w panelu serwera (Ekrany TV).'.encode(), ctype='text/plain; charset=utf-8')
+        return self.send(403, raw='Nieznany klucz ekranu. Dodaj ekran w panelu serwera (Ekrany).'.encode(), ctype='text/plain; charset=utf-8')
 
     def me(self):
         t = self.token()
@@ -407,6 +433,14 @@ class H(BaseHTTPRequestHandler):
         if b is None:
             return self.send(400, {'error': 'bad_json'})
         if p.startswith('/ekrany/'):
+            if p == '/ekrany/maly/paruj':
+                if limit('ek:' + self.ip(), 'ek'):
+                    return self.send(429, {'error': 'too_many', 'message': 'Za dużo prób. Spróbuj za 15 minut'})
+                return self.send(*EK.paruj(b.get('kod') if isinstance(b, dict) else ''))
+            if p == '/ekrany/maly/ok':
+                if not EK.maly_nazwa(self.headers.get('X-Mesar-Ekran') or ''):
+                    return self.send(401, {'error': 'unauthorized'})
+                return self.send(*EK.maly_ok(b.get('id') if isinstance(b, dict) else ''))
             f = {'/ekrany/ust': EK.ustaw, '/ekrany/link': EK.link, '/ekrany/migawka': EK.migawka}.get(p)
             if not self.dowodca():
                 return self.send(401, {'error': 'unauthorized'})
@@ -477,6 +511,7 @@ class H(BaseHTTPRequestHandler):
 if __name__ == '__main__':
     os.makedirs(DIR, exist_ok=True)
     threading.Thread(target=sync_petla, daemon=True).start()
+    threading.Thread(target=net_petla, daemon=True).start()
     threading.Thread(target=radio_petla, daemon=True).start()
     if rekordy:
         threading.Thread(target=rekordy.lustro_petla, args=(REKORDY, api_base, TOKEN_FILE, lambda: konta()['users']), daemon=True).start()

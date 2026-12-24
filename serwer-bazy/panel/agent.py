@@ -263,15 +263,16 @@ class H(BaseHTTPRequestHandler):
                 return self.send(*radio('/wewn/rid-szukaj', {}))
             elif p == '/admin/api/ekran':
                 n = str(body.get('nazwa', ''))
-                if not re.fullmatch(r'[a-z0-9-]{2,20}', n):
-                    return self.err(400, 'Nazwa: małe litery, cyfry, myślnik (np. tv2)')
-                rc, o, e = ctl('ekran-dodaj', n)
+                maly = body.get('typ') == 'maly'               # mały ekran 3,5" dostaje kod do wpisania, telewizor adres
+                if not re.fullmatch(r'\w[\w -]{1,19}' if maly else r'[a-z0-9-]{2,20}', n):
+                    return self.err(400, 'Nazwa: 2–20 znaków, litery, cyfry, spacja, myślnik' if maly else 'Nazwa: małe litery, cyfry, myślnik (np. tv2)')
+                rc, o, e = ctl('ekran-dodaj', n, *(['maly'] if maly else []))
                 if rc == 0:
                     _cache['t'] = 0
                     return self.send(200, o.strip())
             elif p == '/admin/api/ekran-usun':
                 n = str(body.get('nazwa', ''))
-                if not re.fullmatch(r'[a-z0-9-]{2,20}', n):
+                if not re.fullmatch(r'\w[\w -]{1,19}', n):
                     return self.err(400, 'zła nazwa')
                 rc, o, e = ctl('ekran-usun', n)
             else:

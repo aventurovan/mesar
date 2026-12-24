@@ -4,7 +4,7 @@
 const W = 1240, H = 790;     // pole schematu; skaluje się do okna
 const KOL = { ok: '#46C37B', wa: '#F5A524', bad: '#FF6B6F', off: '#8F949B', ask: '#FFD400' };
 /* stare adresy zakładek (linki z aplikacji, zakładki przeglądarki) */
-const ALIAS = { 'LoRa': 'Przekaźnik', 'Urządzenia': 'Serwer', 'Mapy offline': 'Mapy', 'Sieć i łącza': 'Internet', 'Kopie i aktualizacje': 'Kopia zapasowa', 'Zdalne zarządzanie': 'Aktualizacje' };
+const ALIAS = { 'Ekrany TV': 'Ekrany', 'LoRa': 'Przekaźnik', 'Urządzenia': 'Serwer', 'Mapy offline': 'Mapy', 'Sieć i łącza': 'Internet', 'Kopie i aktualizacje': 'Kopia zapasowa', 'Zdalne zarządzanie': 'Aktualizacje' };
 const ik = (k, c, s = 30) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k]}</svg>`;
 const wiekS = (s) => (s < 90 ? Math.round(s) + ' s temu' : s < 5400 ? Math.round(s / 60) + ' min temu' : s < 172800 ? Math.round(s / 3600) + ' h temu' : Math.round(s / 86400) + ' dni temu');
 const sygnal = (snr) => (snr >= 5 ? ['ok', 'bardzo dobry'] : snr >= 0 ? ['ok', 'dobry'] : snr >= -8 ? ['wa', 'słaby'] : ['bad', 'bardzo słaby']);
@@ -30,6 +30,8 @@ const mapaObszar = (w) => ((w.woj || []).length ? (w.woj.length >= 16 && w.woj.e
 const WOJ = [['32', 'Zachodnio-pomorskie', 1, 1], ['22', 'Pomorskie', 2, 1], ['28', 'Warmińsko-mazurskie', 4, 1], ['20', 'Podlaskie', 5, 1], ['08', 'Lubuskie', 1, 2], ['30', 'Wielko\u00adpolskie', 2, 2], ['04', 'Kujawsko-pomorskie', 3, 2], ['14', 'Mazowieckie', 4, 2], ['02', 'Dolno\u00adśląskie', 1, 3], ['16', 'Opolskie', 2, 3], ['10', 'Łódzkie', 3, 3], ['26', 'Święto\u00adkrzyskie', 4, 3], ['06', 'Lubelskie', 5, 3], ['24', 'Śląskie', 2, 4], ['12', 'Mało\u00adpolskie', 4, 4], ['18', 'Pod\u00adkarpackie', 5, 4]];
 
 const tvZyje = (e) => e.temu != null && e.temu < 20;
+const MALY_WIDOK = { radar: 'radar', qr: 'kod QR', off: 'wygaszony' };
+const wifiS = (r) => (r >= -60 ? 'bardzo dobry' : r >= -70 ? 'dobry' : r >= -80 ? 'słaby' : 'bardzo słaby');
 const TV_WIDOK = { mapa: 'mapa', tablica: 'tablica zespołów', podzial: 'mapa i zespoły', drony: 'drony', pogoda: 'pogoda i zmrok', auto: 'widoki na zmianę' };
 /* ---------- elementy schematu: v = widok szczegółów, c = stan ---------- */
 function elementy() {
@@ -44,7 +46,7 @@ function elementy() {
     akt: { v: 'Aktualizacje', ic: 'up', n: pros ? 'Czeka na zgodę' : 'Aktualizacje', c: pros ? 'ask' : 'ok', s: pros ? S.prosby[0].opis : `wersja ${(S.wersja.sha || '—').slice(0, 7)}` },
     dow: { v: 'Urządzenia dowódcy', ic: 'tab', n: 'Dowódca', c: c.klienci ? 'ok' : 'off', s: c.klienci ? `połączone urządzenia: ${c.klienci}` : 'nikt nie jest połączony' },
     map: { v: 'Mapy', ic: 'map', n: 'Mapy', c: !w.length ? 'off' : brakM.length ? 'wa' : 'ok', s: !w.length ? 'brak spisu map' : brakM.length ? `niekompletne: ${brakM.length} z ${w.length}` : 'komplet, bez internetu' },
-    tv: { v: 'Ekrany TV', ic: 'tv', n: 'Ekrany TV', c: S.ekrany.some(tvZyje) ? 'ok' : 'off', s: S.ekrany.length ? (S.ekrany.some(tvZyje) ? `działa ${S.ekrany.filter(tvZyje).length} z ${S.ekrany.length}` : `wyłączone (${S.ekrany.length})`) : 'brak' },
+    tv: { v: 'Ekrany', ic: 'tv', n: 'Ekrany', c: S.ekrany.some(tvZyje) ? 'ok' : 'off', s: S.ekrany.length ? (S.ekrany.some(tvZyje) ? `działa ${S.ekrany.filter(tvZyje).length} z ${S.ekrany.length}` : `wyłączone (${S.ekrany.length})`) : 'brak' },
     kop: { v: 'Kopia zapasowa', ic: 'save', n: 'Kopia zapasowa', c: k.length ? 'ok' : 'wa', s: kd[3] ? `ostatnia ${+kd[3]}.${kd[2]}${kd[5] ? ` ${kd[4]}:${kd[5]}` : ''}` : k.length ? `zapisane: ${k.length}` : 'jeszcze nie było' },
   };
 }
@@ -168,8 +170,12 @@ const V = {
     + zwin('zab', 'Zabezpieczenia', '<ul class="pts"><li>GitHub wykonuje tylko polecenia z listy, jako osobny użytkownik.</li><li>Wdrożenie, cofnięcie, aktualizacja systemu i restart komputera czekają na „Zatwierdź” tutaj.</li><li>W trybie akcji zdalne zmiany są odrzucane od razu.</li><li>Hasła i tokeny leżą tylko na serwerze, nie w repozytorium.</li></ul>'),
   'Urządzenia dowódcy': () => { const c = most().companion || {}; return tyt('Urządzenia dowódcy', 'Laptop, tablet i telefon dowódcy używają radia bazy bez kabla i bez Bluetooth.') + wr('Połączone teraz', String(c.klienci || 0), c.klienci ? 'ok' : '') + wr('Radio dowódcy', c.jest ? 'działa' : 'niepodłączone', c.jest ? 'ok' : 'bad')
     + sek('Jak się połączyć', wr('W sieci bazy', S.tls ? 'https://' + esc(S.tls) : `http://${esc((S.siec.adresy || ['10.10.0.10'])[0])}`) + wr('Z internetu', 'https://app.mesar.pl')) + sek('Konta', wr('Konta na serwerze', S.konta.ok ? `${S.konta.konta}, ${ago(S.konta.ok)}` : 'jeszcze nie pobrane', S.konta.ok && Date.now() / 1000 - S.konta.ok < 900 ? 'ok' : 'wa') + '<p class="mu">Dzięki kopii kont można się zalogować w bazie także bez internetu.</p>'); },
-  'Ekrany TV': () => tyt('Ekrany TV', 'Tu dodajesz telewizor i dajesz mu adres. Co ma pokazywać, ustawia dowódca w aplikacji MeSAR: ikona telewizora na górze.') + (nowyEkran ? `<div class="card ask"><b>Adres ekranu ${esc(nowyEkran.nazwa)}</b><span class="mu">Pokazany tylko raz. Wpisz go w Raspberry Pi przy telewizorze.</span><pre class="log" style="font-size:15px">${esc(tvUrl(nowyEkran.klucz))}</pre></div>` : '')
-    + (S.ekrany.map((e) => `<div class="wr"><span>${esc(e.nazwa)}<small>${tvZyje(e) ? `teraz: ${TV_WIDOK[e.widok] || 'czeka na akcję'}` : e.temu != null ? 'ostatnio działał ' + wiekS(e.temu) : 'jeszcze się nie połączył'} · dodany ${esc(e.kiedy)}</small></span><b class="${tvZyje(e) ? 'ok' : ''}">${tvZyje(e) ? 'działa' : 'wyłączony'}</b><button class="btn sm bad" data-ekdel="${esc(e.nazwa)}">Odbierz dostęp</button></div>`).join('') || '<p class="mu">Żaden ekran nie ma jeszcze dostępu.</p>') + '<div class="cz"><button class="btn acc" id="ekranAdd">Dodaj ekran</button></div>',
+  Ekrany: () => { const male = S.ekrany.filter((e) => e.typ === 'maly'), tv = S.ekrany.filter((e) => e.typ !== 'maly'), N = nowyEkran;
+    const w = (e) => `<div class="wr ekw"><span>${esc(e.nazwa)}<small>${tvZyje(e) ? `teraz: ${(e.typ === 'maly' ? MALY_WIDOK : TV_WIDOK)[e.widok] || 'czeka na akcję'}${e.rssi != null ? ' · Wi-Fi: sygnał ' + wifiS(e.rssi) : ''}${e.fw ? ' · wersja ' + esc(e.fw) : ''}` : e.temu != null ? 'ostatnio działał ' + wiekS(e.temu) : 'jeszcze się nie połączył'}</small></span><b class="${tvZyje(e) ? 'ok' : ''}">${tvZyje(e) ? 'podłączony' : 'niepodłączony'}</b>${e.typ === 'maly' ? `<button class="btn sm" data-ekkod="${esc(e.nazwa)}">Nowy kod</button>` : ''}<button class="btn sm bad" data-ekdel="${esc(e.nazwa)}">Odbierz dostęp</button></div>`;
+    return tyt('Ekrany', 'Tu dodajesz ekran i widzisz, czy jest podłączony. Co ma pokazywać, ustawia dowódca w aplikacji MeSAR: ikona telewizora na górze.')
+      + (N && N.kod ? `<div class="card ask"><b>Kod ekranu ${esc(N.nazwa)}</b><span class="mu">Wpisz go na małym ekranie. Ważny 30 minut, działa raz.</span><pre class="log" style="font-size:30px;letter-spacing:.08em">${esc(N.kod.replace(/(\d{4})(\d{4})/, '$1 $2'))}</pre><span class="mu">Adres serwera: ${esc((S.siec?.adresy || [])[0] || '10.10.0.10')}. Ekran zwykle znajdzie go sam.</span></div>` : N ? `<div class="card ask"><b>Adres ekranu ${esc(N.nazwa)}</b><span class="mu">Pokazany tylko raz. Wpisz go w Raspberry Pi przy telewizorze.</span><pre class="log" style="font-size:15px">${esc(tvUrl(N.klucz))}</pre></div>` : '')
+      + sek('Małe ekrany', male.map(w).join('') || '<p class="mu">Nie ma jeszcze małego ekranu.</p>') + '<div class="cz"><button class="btn acc" id="malyAdd">Dodaj mały ekran</button></div>'
+      + sek('Telewizory', tv.map(w).join('') || '<p class="mu">Nie ma jeszcze telewizora.</p>') + '<div class="cz"><button class="btn acc" id="ekranAdd">Dodaj telewizor</button></div>'; },
   'Kopia zapasowa': () => tyt('Kopia zapasowa', 'Dane i ustawienia serwera, 7 ostatnich kopii.') + (S.kopie.slice().reverse().map((k) => wr(esc(k.plik), `${Math.round(k.rozmiar / 1024)} kB`)).join('') || '<p class="mu">Jeszcze nie ma żadnej kopii.</p>') + '<div class="cz"><button class="btn acc" id="kopiaBtn">Zrób kopię teraz</button></div>',
   'Dziennik': () => tyt('Dziennik zdarzeń') + '<pre class="log" id="dzBox">…</pre>',
 };

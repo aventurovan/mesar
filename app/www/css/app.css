@@ -1075,6 +1075,7 @@ body.wxon #drCam { bottom: 150px; }
 /* Ekrany: telewizory w bazie, linki, drugie okno (22.12.2026) */
 .ekpad { max-width: 1500px; margin: 0 auto; width: 100%; padding-top: 16px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
 .ekkol { display: flex; flex-direction: column; gap: 12px; } .ekpad > .t13 { grid-column: 1 / -1; }
+.ekm { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; } .ekmini { width: 192px; height: 128px; flex: none; border-radius: 8px; border: 1px solid var(--bord); } .ekmu { display: flex; flex-direction: column; gap: 10px; min-width: 0; flex: 1 1 260px; }
 .ekr { border-top: 1px solid var(--bord); padding-top: 14px; display: flex; flex-direction: column; gap: 10px; }
 .ekch { gap: 6px; flex-wrap: wrap; } .ekcb { font-size: 14px; color: var(--text); min-height: 32px; }
 .ekw { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 8px 10px; align-items: center; }

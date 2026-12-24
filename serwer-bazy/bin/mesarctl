@@ -21,7 +21,7 @@ Polecenia:
   prosby                        lista próśb o zgodę (JSON)
   dziennik [linie]              dziennik mesarctl
   konta-token                   token synchronizacji kont (tworzy, gdy brak; tylko dla zadania „konta”)   [zgoda]
-  ekrany | ekran-dodaj <nazwa> | ekran-usun <nazwa>   klucze ekranów TV (panel)
+  ekrany | ekran-dodaj <nazwa> [maly] | ekran-usun <nazwa>   klucze ekranów TV i kody małych ekranów (panel)
   radia [--json]                odczyt radiów LoRa podpiętych po USB (przekaźnik, companion)
   radio-wgraj rpt|companion [numer]   firmware MeSAR na RAK 11300 po USB (z wydania fw-latest)   [zgoda]
   radio-dziennik [linie] [--json]     dziennik wgrywania firmware (każdy krok z czasem i wynikiem)
@@ -412,7 +412,7 @@ def ekrany_lista():
             w = json.load(f)
     except Exception:
         w = {}
-    return [{'nazwa': k, 'kiedy': v.get('kiedy', ''), **w.get(k, {})} for k, v in sorted(e.items())]
+    return [{'nazwa': k, 'typ': v.get('typ', 'tv'), 'kiedy': v.get('kiedy', ''), **w.get(k, {})} for k, v in sorted(e.items())]
 
 
 def ekrany_zapisz(d):
@@ -421,6 +421,22 @@ def ekrany_zapisz(d):
         json.dump(d, f)
     run(['chown', 'root:mesar-auth', tmp]); os.chmod(tmp, 0o640)
     os.replace(tmp, f'{ETC}/ekrany.json')
+
+
+def ekran_maly(nazwa):
+    """Mały ekran 3,5" (ESP32): 8-cyfrowy kod do wpisania na ekranie, ważny 30 min. Nowy kod dla tej samej nazwy odbiera dostęp poprzedniemu ekranowi."""
+    if not re.fullmatch(r'\w[\w -]{1,19}', nazwa):
+        die('Nazwa ekranu: 2–20 znaków, litery, cyfry, spacja, myślnik')
+    d = ekrany_wczytaj()
+    if nazwa in d and d[nazwa].get('typ') != 'maly':
+        die('Taką nazwę ma już telewizor')
+    if nazwa not in d and sum(v.get('typ') == 'maly' for v in d.values()) >= 12:
+        die('Najwyżej 12 małych ekranów')
+    kod = str(10 ** 7 + int(secrets_hex(8), 16) % (9 * 10 ** 7))
+    d[nazwa] = {'typ': 'maly', 'kod': hashlib.sha256(kod.encode()).hexdigest(), 'kod_do': int(time.time()) + 1800, 'kiedy': time.strftime('%Y-%m-%d %H:%M')}
+    ekrany_zapisz(d)
+    log(f'Mały ekran dodany: {nazwa}')
+    print(json.dumps({'nazwa': nazwa, 'kod': kod}, ensure_ascii=False))
 
 
 def ekran_dodaj(nazwa):
@@ -440,7 +456,7 @@ def ekran_usun(nazwa):
         die('Nie ma takiego ekranu')
     d.pop(nazwa)
     ekrany_zapisz(d)
-    log(f'Ekran TV usunięty: {nazwa}')
+    log(f'Ekran usunięty: {nazwa}')
 
 
 def secrets_hex(n):
@@ -1611,6 +1627,8 @@ def main(a):
         print(json.dumps(ekrany_lista(), ensure_ascii=False))
     elif c == 'ekran-dodaj' and len(r) == 1:
         ekran_dodaj(r[0])
+    elif c == 'ekran-dodaj' and len(r) == 2 and r[1] == 'maly':
+        ekran_maly(r[0])
     elif c == 'ekran-usun' and len(r) == 1:
         ekran_usun(r[0])
     elif c == 'caddy-env':

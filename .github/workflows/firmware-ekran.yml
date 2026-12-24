@@ -1,0 +1,48 @@
+# Program małego ekranu 3,5" (Guition JC3248W535). Buduje się po zmianach w firmware/ekran35/; pełny plik .bin (od adresu 0x0) w wydaniu „ekran-latest”.
+name: Firmware małego ekranu
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['firmware/ekran35/**', '.github/workflows/firmware-ekran.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Interfejs na komputerze (test i obrazy)
+        run: |
+          git clone -q --depth 1 -b v9.2.2 https://github.com/lvgl/lvgl /tmp/lvgl
+          git clone -q --depth 1 -b v7.2.1 https://github.com/bblanchon/ArduinoJson /tmp/aj
+          cmake -S firmware/ekran35/sim -B /tmp/simb -DLVGL=/tmp/lvgl -DAJ=/tmp/aj >/dev/null
+          make -C /tmp/simb -j4 2>&1 | tail -3
+          mkdir -p /tmp/obrazy && /tmp/simb/sim /tmp/obrazy
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - uses: actions/cache@v4
+        with: { path: ~/.platformio, key: pio-ekran35-1 }
+      - run: pip install -U platformio
+      - name: Buduj
+        working-directory: firmware/ekran35
+        run: |
+          pio run -e jc3248w535
+          V=$(grep -oP 'EKRAN_WERSJA=\\"\K[^\\]+' platformio.ini); B=.pio/build/jc3248w535; mkdir -p ../../out
+          python3 $HOME/.platformio/packages/tool-esptoolpy/esptool.py --chip esp32s3 merge_bin -o ../../out/MeSAR-Ekran35-JC3248W535-$V.bin --flash_mode dio --flash_freq 80m --flash_size 16MB \
+            0x0 $B/bootloader.bin 0x8000 $B/partitions.bin 0xe000 $HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin 0x10000 $B/firmware.bin
+          ls -la ../../out
+      - uses: actions/upload-artifact@v4
+        with: { name: MeSAR-ekran35, path: out/ }
+      - name: Wydanie
+        if: github.ref == 'refs/heads/main'
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          N="Program małego ekranu 3,5\" MeSAR (Guition JC3248W535), commit ${GITHUB_SHA::7}. Pełny plik: wgraj od adresu 0x0 na stronie https://espressif.github.io/esptool-js/ (Chrome). Instrukcja: docs/serwer-bazy/MALE-EKRANY.md."
+          gh release view ekran-latest >/dev/null 2>&1 || gh release create ekran-latest --prerelease --title "Mały ekran 3,5\" — najnowszy program" --notes "$N" --target "$GITHUB_SHA"
+          gh release edit ekran-latest --notes "$N" --prerelease
+          for a in $(gh release view ekran-latest --json assets -q '.assets[].name'); do gh release delete-asset ekran-latest "$a" -y; done
+          gh release upload ekran-latest out/* --clobber

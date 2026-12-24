@@ -161,8 +161,9 @@ document.addEventListener('click', async (ev) => {
     else if (b.dataset.rs) { if (!confirm(`Zrestartować usługę ${b.dataset.rs}?`)) return; b.disabled = true; await api('restart', { u: b.dataset.rs }); toast('Zrestartowano ' + b.dataset.rs); load(); }
     else if (b.dataset.dec) { b.disabled = true; await api('decyzja', { id: b.dataset.dec, tak: b.dataset.tak === '1' }); toast(b.dataset.tak === '1' ? 'Zatwierdzone — zadanie rusza' : 'Odrzucone'); load(); }
     else if (b.id === 'akcjaBtn' || b.dataset.akcja) { const on = !S.akcja; if (!confirm(on ? 'Włączyć tryb akcji? Zdalne wdrożenia i restarty będą odrzucane.' : 'Wyłączyć tryb akcji?')) return; await api('akcja', { on }); load(); }
-    else if (b.id === 'ekranAdd') { const n = (prompt('Nazwa ekranu (np. tv2, tv3-zewnatrz):') || '').trim().toLowerCase(); if (!n) return; nowyEkran = await api('ekran', { nazwa: n }); await load(); }
-    else if (b.dataset.ekdel) { if (!confirm(`Odebrać dostęp ekranowi ${b.dataset.ekdel}? Telewizor przestanie pokazywać MeSAR.`)) return; await api('ekran-usun', { nazwa: b.dataset.ekdel }); nowyEkran = null; toast('Dostęp odebrany'); load(); }
+    else if (b.id === 'malyAdd' || b.dataset.ekkod) { const st = b.dataset.ekkod, n = st || (prompt('Nazwa małego ekranu (np. Dowódca, Wejście):') || '').trim(); if (!n) return; if (st && !confirm(`Nowy kod dla ekranu ${n}? Jeśli ekran działa, trzeba będzie wpisać na nim ten kod.`)) return; nowyEkran = await api('ekran', { nazwa: n, typ: 'maly' }); await load(); }
+    else if (b.id === 'ekranAdd') { const n = (prompt('Nazwa telewizora (np. tv2, tv3-zewnatrz):') || '').trim().toLowerCase(); if (!n) return; nowyEkran = await api('ekran', { nazwa: n }); await load(); }
+    else if (b.dataset.ekdel) { if (!confirm(`Odebrać dostęp ekranowi ${b.dataset.ekdel}? Przestanie pokazywać MeSAR.`)) return; await api('ekran-usun', { nazwa: b.dataset.ekdel }); nowyEkran = null; toast('Dostęp odebrany'); load(); }
     else if (b.id === 'kopiaBtn') { b.disabled = true; b.textContent = 'Robię kopię…'; await api('kopia', {}); toast('Kopia zrobiona'); load(); }
   } catch (e) { toast(e.message, 1); b.disabled = false; }
 });

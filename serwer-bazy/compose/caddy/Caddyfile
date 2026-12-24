@@ -106,6 +106,9 @@
 			}
 		}
 		# ustawienia i obraz akcji dla telewizorów w bazie z app.mesar.pl (bilet sprawdza mesar-auth)
+		handle /ekrany/maly* {
+			respond 404
+		}
 		handle /ekrany/* {
 			reverse_proxy 127.0.0.1:9101
 		}

@@ -31,7 +31,7 @@ Stan: przygotowane 16.12.2026, sprawdzone na wirtualnym Ubuntu 24.04 (workflow �
 - Logowanie: z internetem decyduje serwer w chmurze (token chmury, wszystkie funkcje), bez internetu — kopia kont (sesja lokalna; funkcje wymagające internetu odpowiadają „Ta funkcja wymaga internetu”). Konto wyłączone w panelu admina przestaje działać w wozie po najbliższej synchronizacji.
 - Sesja 30 dni od ostatniego użycia: ciasteczko `mesar_l` + ten sam token w aplikacji. PIN dowódcy jak dotąd (sprawdzany w aplikacji, działa bez internetu).
 - Aplikacja wie, że działa z serwera bazy, z flagi `BAZA` w `js/config.js` (wpisuje ją `mesarctl wdroz`): logowanie i `/auth/…` przez serwer bazy, pozostałe usługi (`/guest`, `/mapy`…) wprost z `api.mesar.pl`. Worker wpuszcza origin `https://local.mesar.pl` (CORS).
-- Ekrany TV (Raspberry Pi): panel → Ekrany TV → „Dodaj ekran” daje jednorazowo adres `…/tv/<klucz>`. RPi otwiera go raz, dostaje ciasteczko na 10 lat i widzi wyłącznie `ekran.html` z plikami (bez logowania, bez reszty aplikacji). „Odbierz dostęp” unieważnia klucz. Na serwerze tylko skróty kluczy (`/etc/mesar/ekrany.json`).
+- Ekrany TV (Raspberry Pi): panel → Ekrany → „Dodaj telewizor” daje jednorazowo adres `…/tv/<klucz>`. RPi otwiera go raz, dostaje ciasteczko na 10 lat i widzi wyłącznie `ekran.html` z plikami (bez logowania, bez reszty aplikacji). „Odbierz dostęp” unieważnia klucz. Na serwerze tylko skróty kluczy (`/etc/mesar/ekrany.json`).
 
 ## Pliki w repo (`serwer-bazy/`)
 

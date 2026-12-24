@@ -20,7 +20,7 @@ Bateria zegara (RTC) nie jest potrzebna: telewizor bierze czas z serwera bazy.
 **Najpierw kupić jedną sztukę** i sprawdzić płynność mapy, także 3D, zanim dokupimy drugą. Przy dronach DJI ważny będzie format obrazu: Pi 5 dekoduje sprzętowo tylko H.265 (HEVC), H.264 liczy procesorem. Sprawdzić na pierwszej sztuce przed drugim zakupem.
 
 ### Uruchomienie po zakupie
-1. Panel serwera bazy → „Ekrany TV” → „Dodaj ekran”: `tv1`, potem `tv2`. Zapisać adres, bo pokazuje się tylko raz. Zgubiony: „Odbierz dostęp” i dodać od nowa.
+1. Panel serwera bazy → „Ekrany” → „Dodaj telewizor”: `tv1`, potem `tv2`. Zapisać adres, bo pokazuje się tylko raz. Zgubiony: „Odbierz dostęp” i dodać od nowa.
 2. Na Raspberry używać adresu **po numerze IP serwera i http**: `http://<IP serwera>/tv/<klucz>`. Panel podaje `https://local.mesar.pl/tv/<klucz>`; ten bez internetu zadziała tylko wtedy, gdy router sam zna `local.mesar.pl`, a do tego wymaga dobrego zegara w Raspberry. Klucz jest ten sam, wystarczy podmienić początek adresu.
 3. W routerze zarezerwować stały adres IP dla serwera (plan: 10.10.0.10; 22.12.2026 w testach 192.168.1.13).
 4. Raspberry po włączeniu prądu ma samo otwierać ten adres na pełnym ekranie. Otwieranie pełnego adresu z kluczem przy każdym starcie jest celowe: działa też z kartą zabezpieczoną przed zapisem, gdy przeglądarka niczego nie pamięta.

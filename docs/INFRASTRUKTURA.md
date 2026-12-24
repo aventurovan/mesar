@@ -412,8 +412,13 @@ Dowódca z tabletem poza siecią wozu (app.mesar.pl, internet komórkowy) nadaje
 - **Zegary radiów i czas w panelu** (22.12.2026): w radiu zawsze jest UTC (tego wymaga MeshCore, znaczniki czasu idą w ramkach), a panel pokazuje czas polski, zimowy i letni. `mesarctl radia` czyta zegar przekaźnika (`clock`) i companiona (CMD 5), zapisuje `zegar_roznica` (sekundy, radio minus serwer) i sam ustawia spóźniony zegar. MeshCore nie pozwala cofnąć zegara: gdy radio się spieszy, trzeba je zrestartować. Po restarcie z panelu serwer od razu ustawia czas. Wdrożenie ustawia strefę serwera na Europe/Warsaw. Zegar w pasku pokazuje czas serwera.
 - **Wykresy obciążenia (48 h)**: agent panelu co minutę zapisuje procesor (średnia minuty), pamięć i temperaturę do `/var/lib/mesar-panel/pomiary.jsonl` (`StateDirectory`), starsze niż 48 h usuwa. `GET /admin/api/pomiary` oddaje średnie z 5 minut; rysuje `panel/www/wykres.js` (podsumowanie i „Serwer”).
 
+## Małe ekrany 3,5" w bazie (24.12.2026)
+- Szczegóły i instrukcja: `docs/serwer-bazy/MALE-EKRANY.md`. Program `firmware/ekran35` (Guition JC3248W535), build `firmware-ekran.yml`, wydanie `ekran-latest`.
+- Dostęp i podgląd połączenia: panel → „Ekrany” (kod 8 cyfr). Co pokazuje każdy ekran: aplikacja dowódcy → ikona telewizora → „Małe ekrany w bazie”.
+- Trasy mesar-auth: `GET /ekrany/maly` (klucz w `X-Mesar-Ekran`), `POST /ekrany/maly/paruj`, `POST /ekrany/maly/ok`, `GET /ekrany/maly/jest`. Tylko sieć bazy, przez tunel `radio.mesar.pl` zwracają 404.
+
 ## Ekrany TV i linki do ekranów (22.12.2026)
-- **Gdzie co się ustawia:** panel serwera bazy → „Ekrany TV”: dodanie telewizora i jego adres `/tv/<klucz>` (raz na Raspberry). Co telewizor pokazuje: aplikacja dowódcy, ikona telewizora u góry (telefon: Menu → Ekrany TV).
+- **Gdzie co się ustawia:** panel serwera bazy → „Ekrany”: dodanie telewizora i jego adres `/tv/<klucz>` (raz na Raspberry). Co telewizor pokazuje: aplikacja dowódcy, ikona telewizora u góry (telefon: Menu → Ekrany TV).
 - **Telewizory w bazie bez internetu:** aplikacja wysyła migawkę (bez danych osobowych) na `POST /ekrany/migawka`, telewizor co 1,5 s pyta `GET /ekrany/moj` (ciasteczko `mesar_tv`). Obsługuje to mesar-auth (`serwer-bazy/auth/ekrany.py`). Migawka jest tylko w pamięci; ustawienia i stałe linki w `/opt/mesar/data/auth/ekrany-ust.json`. Z app.mesar.pl te same trasy idą przez tunel `radio.mesar.pl/ekrany/*` z biletem.
 - Zegar telewizora bierze czas z serwera bazy (Raspberry nie ma zegara z podtrzymaniem).
 - Kilka urządzeń dowódcy: obraz nadaje jedno; drugie przejmuje po 20 s ciszy albo gdy ma prawdziwą akcję, a pierwsze nie.

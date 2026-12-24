@@ -1,0 +1,11 @@
+# Podgląd ekranu bez sprzętu: cmake -S sim -B /tmp/simb -DLVGL=<lvgl 9.2.2> -DAJ=<ArduinoJson 7> && make -C /tmp/simb && /tmp/simb/sim <katalog na obrazy>
+cmake_minimum_required(VERSION 3.16)
+project(sim C CXX)
+set(CMAKE_BUILD_TYPE Release)
+set(CMAKE_CXX_STANDARD 17)
+file(GLOB_RECURSE LV ${LVGL}/src/*.c)
+file(GLOB UI ../lib/ui/*.c ../lib/ui/*.cpp)
+add_executable(sim ${LV} ${UI} main.cpp)
+target_include_directories(sim PRIVATE ../lib/ui ${LVGL} ${AJ}/src)
+target_compile_definitions(sim PRIVATE LV_CONF_INCLUDE_SIMPLE LV_LVGL_H_INCLUDE_SIMPLE)
+target_link_libraries(sim m)

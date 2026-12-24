@@ -130,6 +130,15 @@ jobs:
           [ "$(curl -s -o /dev/null -w '%{http_code}' $U/tv/zlyklucz)" = 403 ]
           curl -fsS -u admin:$PH $P/stan | jq -e '.ekrany[0].nazwa == "tv2"'
           curl -fsS -u admin:$PH -H 'X-Mesar: 1' -H "$J" -d '{"nazwa":"tv2"}' $P/ekran-usun
+          # mały ekran 3,5": kod z panelu → klucz → obraz; usunięcie w panelu odbiera dostęp
+          KOD=$(curl -fsS -u admin:$PH -H 'X-Mesar: 1' -H "$J" -d '{"nazwa":"Wejście 1","typ":"maly"}' $P/ekran | jq -r .kod); [ ${#KOD} = 8 ]
+          KL=$(curl -fsS -H "$J" -d "{\"kod\":\"$KOD\"}" $U/ekrany/maly/paruj | jq -r .klucz); [ ${#KL} = 48 ]
+          curl -fsS -H "X-Mesar-Ekran: $KL" "$U/ekrany/maly?rssi=-60&fw=0.1.0" | jq -e '.nazwa == "Wejście 1" and .widok == "qr" and .al == false'
+          curl -fsS -u admin:$PH $P/stan | jq -e '.ekrany[0] | .typ == "maly" and .rssi == -60'
+          [ "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: radio.mesar.pl' http://127.0.0.1/ekrany/maly/jest)" = 404 ]
+          [ "$(curl -s http://127.0.0.1/ekrany/maly/jest | jq -r .mesar)" = baza ]
+          curl -fsS -u admin:$PH -H 'X-Mesar: 1' -H "$J" -d '{"nazwa":"Wejście 1"}' $P/ekran-usun
+          [ "$(curl -s -o /dev/null -w '%{http_code}' -H "X-Mesar-Ekran: $KL" $U/ekrany/maly)" = 401 ]
           [ "$(curl -s -b tv -o /dev/null -w '%{http_code}' $U/ekran.html)" = 302 ]
 
       - name: Odmowy — runner sam nie zatwierdza, tryb akcji blokuje

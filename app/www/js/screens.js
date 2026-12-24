@@ -30,6 +30,8 @@ export const SCR_ROLES = [['tablica', 'Tablica zespołów'], ['mapa', 'Mapa szta
 export const OUR_LINK = 'Ekrany sparowane kodem';
 /* co może pokazywać ekran (telewizor w bazie albo stały link) */
 export const SCR_WID = [['mapa', 'Mapa'], ['tablica', 'Zespoły'], ['podzial', 'Mapa i zespoły'], ['drony', 'Drony'], ['pogoda', 'Pogoda i zmrok'], ['auto', 'Na zmianę']];
+/* mały ekran 3,5" w bazie (ESP32, 24.12.2026) */
+export const MALY_WID = [['radar', 'Radar'], ['qr', 'Kod QR do akcji'], ['off', 'Wygaszony']];
 export const UST_DEF = { widok: 'mapa', auto: ['mapa', 'tablica'], co: 30, base: 'mapa', sledz: 'akcja', zesp: '', m: null, d3: false, sos: true };
 
 let linkInfo = () => ({});
@@ -83,12 +85,15 @@ export function snapshot() {
     else if (a.kind === 'gsos') alarms.push({ k: 'sos', at: a.at, team: 'gość', acked: !!a.acked });
   }
   for (const c of cl) if (c.found) alarms.push({ k: 'found', at: c.ts, team: c.team, sec: c.sec, lat: c.lat, lon: c.lon });
+  /* prośby o wsparcie i odnalezienie z ostatniej pół godziny, których dowódca jeszcze nie potwierdził w Dzienniku — dla małych ekranów w bazie */
+  const swieze = (code) => A.log.filter((e) => !e.deleted && e.code === code && e.id && !e.seen && t - e.ts < 1800e3).slice(-6).map((e) => { const tm = teamOfId.get(e.id); return { at: e.ts, team: tm ? tm.name || teamName(tm.no) : 'R' + e.id, r: 'R' + e.id, lat: r6(e.lat), lon: r6(e.lon) }; });
+  const wsp = swieze(REPORT.NEED_HELP), fnd = swieze(REPORT.FOUND);
   const pts = [...A.points.values()].filter((p) => p.kind !== 1 && !p.sensitive).map((p) => ({ k: POINT_KIND[p.kind] || 'Punkt', kind: p.kind, lat: r6(p.lat), lon: r6(p.lon), rad: p.radius || 0 }));
   const li = linkInfo() || {}, ex = act && li.extra ? li.extra() : {};
   return {
     v: 1, ts: t,
     act: act ? { name: act.name || 'Akcja', start: act.startedAt || null, base: [r6(act.baseLat), r6(act.baseLon)] } : null,
-    teams, members, secs, clues: cl, alarms, pts, dr: ex.dr || [], pog: ex.pog || null,
+    teams, members, secs, clues: cl, alarms, wsp, fnd, pts, dr: ex.dr || [], pog: ex.pog || null,
     link: { radio: !!li.radio, demo: !!li.demo },
   };
 }
@@ -145,7 +150,7 @@ async function toBaza(snap) {
   if (!SCR.baza || !SCR.baza.ekrany.length || !bazaDroga()) return;
   if (bzBusy) { bzNext = snap; return; }
   bzBusy = true;
-  try { const r = await bazaEkrany('migawka', { src: SRC, snap }); if (r && !r.blad) SCR.zrodlo = r.zrodlo; else SCR.zrodlo = undefined; } finally { bzBusy = false; }
+  try { const r = await bazaEkrany('migawka', { src: SRC, snap, qr: snap.act && GS.act && GS.act.expires > Date.now() ? GS.act.url : '' }); if (r && !r.blad) SCR.zrodlo = r.zrodlo; else SCR.zrodlo = undefined; } finally { bzBusy = false; }
   if (bzNext) { const n = bzNext; bzNext = null; toBaza(n); }
 }
 let bzAt = 0, bzPierwszy = true;
