@@ -2,17 +2,17 @@
 #pragma once
 #include <stdint.h>
 
-struct Zespol { char n[6]; float km; int az; bool sos; };
+static const int MAPA_W = 330, MAPA_H = 320;       // obraz mapy z serwera bazy, RGB565
 struct Stan {
   bool lacze = false;          // serwer bazy odpowiada
   char nazwa[44] = "";         // nazwa ekranu z panelu
   char widok[8] = "radar";     // radar | qr | off
   bool al = true, dz = true;   // pokazywać alarmy, dźwięk
-  bool net = false;            // baza ma internet
+  bool net = false, lora = false, gps = false;   // baza: internet, radio LoRa, pozycja GPS
+  char mapa[16] = "";          // numer obrazu mapy na serwerze (pusty: nie ma czego pokazać)
   int32_t wiek = -1;           // s od ostatnich danych z aplikacji dowódcy (-1: nie było)
   bool akcja = false, demo = false;
-  int32_t trwa = -1; int zesp = 0, osob = 0, bez = 0; float zasieg = 2;
-  int nz = 0; Zespol z[24];
+  int32_t trwa = -1; int zesp = 0, osob = 0, bez = 0;
   bool alarm = false; char alId[84] = "", alK[6] = "", alZes[36] = "", alSek[20] = "", alR[8] = "", alKi[4] = "";
   int32_t alOd = 0; float alKm = -1; int alAz = -1, alBat = -1, jeszcze = 0;
   char qr[128] = "";
@@ -33,6 +33,7 @@ struct UiAkcje {
 };
 void uiStart(const UiAkcje& a, const UiUst& u);
 void uiStan(const Stan& s);                            // nowe dane (z wątku LVGL)
+void uiMapa(const uint16_t* px);                       // nowy obraz mapy; bufor należy do wołającego i ma zostać do następnego wywołania
 void uiWifiLista(const char* nazwy[], const int* sila, int n);
 void uiWynik(bool ok, const char* tekst);              // wynik łączenia z Wi-Fi albo kodu
 void uiUst(const UiUst& u);                            // odświeża dane na karcie ustawień

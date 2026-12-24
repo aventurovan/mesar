@@ -31,7 +31,7 @@ export const OUR_LINK = 'Ekrany sparowane kodem';
 /* co może pokazywać ekran (telewizor w bazie albo stały link) */
 export const SCR_WID = [['mapa', 'Mapa'], ['tablica', 'Zespoły'], ['podzial', 'Mapa i zespoły'], ['drony', 'Drony'], ['pogoda', 'Pogoda i zmrok'], ['auto', 'Na zmianę']];
 /* mały ekran 3,5" w bazie (ESP32, 24.12.2026) */
-export const MALY_WID = [['radar', 'Radar'], ['qr', 'Kod QR do akcji'], ['off', 'Wygaszony']];
+export const MALY_WID = [['radar', 'Mapa'], ['qr', 'Kod QR do akcji'], ['off', 'Wygaszony']];
 export const UST_DEF = { widok: 'mapa', auto: ['mapa', 'tablica'], co: 30, base: 'mapa', sledz: 'akcja', zesp: '', m: null, d3: false, sos: true };
 
 let linkInfo = () => ({});

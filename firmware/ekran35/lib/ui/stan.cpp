@@ -7,13 +7,12 @@ bool stanZJson(const char* json, Stan& s, long* czas) {
   if (deserializeJson(d, json) || !d["widok"].is<const char*>()) return false;
   Stan n; n.lacze = true;
   cp(n.nazwa, sizeof n.nazwa, d["nazwa"]); cp(n.widok, sizeof n.widok, d["widok"]);
-  n.al = d["al"] | true; n.dz = d["dz"] | false; n.net = d["net"] | false; n.wiek = d["wiek"].isNull() ? -1 : d["wiek"].as<int32_t>();
+  n.al = d["al"] | true; n.dz = d["dz"] | false; n.net = d["net"] | false; n.lora = d["lora"] | false; n.gps = d["gps"] | false; cp(n.mapa, sizeof n.mapa, d["mapa"]); n.wiek = d["wiek"].isNull() ? -1 : d["wiek"].as<int32_t>();
   if (czas) *czas = d["czas"] | 0L;
   JsonObject a = d["akcja"];
   if (!a.isNull()) {
     n.akcja = true; n.demo = a["demo"] | false; n.trwa = a["trwa"].isNull() ? -1 : a["trwa"].as<int32_t>();
-    n.zesp = a["zesp"] | 0; n.osob = a["osob"] | 0; n.bez = a["bez"] | 0; n.zasieg = a["zasieg"] | 2.0f; if (n.zasieg <= 0) n.zasieg = 2;
-    for (JsonObject z : a["zes"].as<JsonArray>()) { if (n.nz >= 24) break; Zespol& t = n.z[n.nz++]; cp(t.n, sizeof t.n, z["n"]); t.km = z["km"] | 0.0f; t.az = z["az"] | 0; t.sos = z["sos"] | false; }
+    n.zesp = a["zesp"] | 0; n.osob = a["osob"] | 0; n.bez = a["bez"] | 0;
   }
   JsonObject x = d["alarm"];
   if (!x.isNull()) {

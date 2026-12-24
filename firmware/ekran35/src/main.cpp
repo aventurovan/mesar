@@ -22,7 +22,7 @@ static uint16_t *bufor, *obrot;
 /* ---------- polecenia z ekranu do sieci i odpowiedzi ---------- */
 enum { K_SZUKAJ, K_POLACZ, K_KOD, K_OK };
 struct Pol { uint8_t k; char a[84]; char b[64]; };
-enum { O_STAN, O_SIECI, O_WYNIK, O_KROK, O_UST };
+enum { O_MAPA, O_STAN, O_SIECI, O_WYNIK, O_KROK, O_UST };
 struct Odp { uint8_t o; bool ok; int n; char t[100]; Stan* s; char (*sieci)[33]; int* sila; };
 static QueueHandle_t doSieci, doUi;
 static void uiWyslij(Odp& o) { if (xQueueSend(doUi, &o, pdMS_TO_TICKS(200)) != pdTRUE) { delete o.s; delete[] o.sieci; delete[] o.sila; } }
@@ -39,6 +39,17 @@ static int zapytaj(const char* sciezka, const char* tresc, String& odp, bool zKl
   if (tresc) http.addHeader("Content-Type", "application/json");
   int k = tresc ? http.POST(String(tresc)) : http.GET();
   odp = k > 0 ? http.getString() : String(); http.end(); return k;
+}
+/* mapa: dwa bufory — sieć pisze do tego, którego ekran akurat nie pokazuje */
+static uint16_t* mapa[2]; static volatile int mapaEk = 0; static volatile bool mapaCzeka = false; static char mapaNr[16] = "";
+static void pobierzMape() {
+  static const size_t N = MAPA_W * MAPA_H * 2; if (mapaCzeka || !mapa[0] || !mapa[1]) return;
+  http.setReuse(true); http.setConnectTimeout(2500); http.setTimeout(4000);
+  if (!http.begin(kl, String("http://") + serwer + "/ekrany/maly/mapa")) return;
+  static const char* h[] = { "X-Mapa" }; http.collectHeaders(h, 1); http.addHeader("X-Mesar-Ekran", klucz);
+  int k = http.GET(), i = 1 - mapaEk; bool ok = k == 200 && http.getSize() == (int)N && http.getStream().readBytes((char*)mapa[i], N) == N; String nr = http.header("X-Mapa"); http.end();
+  if (!ok) { if (k == 200) kl.stop(); return; }
+  strlcpy(mapaNr, nr.c_str(), sizeof mapaNr); mapaCzeka = true; Odp o{}; o.o = O_MAPA; o.n = i; if (xQueueSend(doUi, &o, pdMS_TO_TICKS(1000)) != pdTRUE) { mapaCzeka = false; mapaNr[0] = 0; }
 }
 static bool toBaza(const char* ip) {
   char byl[40]; strlcpy(byl, serwer, sizeof byl); strlcpy(serwer, ip, sizeof serwer);
@@ -99,7 +110,7 @@ static void zadSiec(void*) {
       Stan* s = new Stan; long c = 0; if (!stanZJson(o.c_str(), *s, &c)) { delete s; zle++; continue; }
       zle = odm = 0; if (c > 1700000000L && labs(c - (long)time(nullptr)) > 2) { timeval tv = { c, 0 }; settimeofday(&tv, nullptr); }
       if (bezDostepu) { bezDostepu = false; krokUi(0); }
-      Odp w{}; w.o = O_STAN; w.s = s; uiWyslij(w);
+      bool nowa = !strcmp(s->widok, "radar") && s->mapa[0] && strcmp(s->mapa, mapaNr); Odp w{}; w.o = O_STAN; w.s = s; uiWyslij(w); if (nowa) pobierzMape();
     } else if (k == 401) { if (!bezDostepu && ++odm >= 3) { odm = 0; bezDostepu = true; krokUi(2);   /* klucz zostaje: gdy serwer znów go przyjmie, ekran wróci sam */ wynik(false, "Ten ekran nie ma dostępu. Wpisz nowy kod z panelu."); } }
     else { zle++; kl.stop(); }
   }
@@ -154,6 +165,7 @@ void setup() {
   bufor = (uint16_t*)heap_caps_calloc(480 * 320, 2, MALLOC_CAP_SPIRAM); obrot = (uint16_t*)heap_caps_calloc(480 * 320, 2, MALLOC_CAP_SPIRAM);
   Serial.printf("MeSAR ekran %s, wyświetlacz %s, PSRAM %u KB\n", EKRAN_WERSJA, ok ? "OK" : "BŁĄD", (unsigned)(ESP.getPsramSize() / 1024));
   if (!bufor || !obrot) { Serial.println("Brak PSRAM"); delay(5000); ESP.restart(); }
+  for (auto& m : mapa) m = (uint16_t*)heap_caps_calloc(MAPA_W * MAPA_H, 2, MALLOC_CAP_SPIRAM);
   Wire.begin(T_SDA, T_SCL, 400000); Wire.setTimeOut(20);
   i2s_config_t ic = {}; ic.mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_TX); ic.sample_rate = 22050; ic.bits_per_sample = I2S_BITS_PER_SAMPLE_16BIT; ic.channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT; ic.communication_format = I2S_COMM_FORMAT_STAND_I2S; ic.dma_buf_count = 4; ic.dma_buf_len = 256; ic.tx_desc_auto_clear = true;
   i2s_driver_install(I2S_NUM_0, &ic, 0, nullptr); i2s_pin_config_t ip = {}; ip.mck_io_num = I2S_PIN_NO_CHANGE; ip.bck_io_num = A_BCLK; ip.ws_io_num = A_LRCK; ip.data_out_num = A_DOUT; ip.data_in_num = I2S_PIN_NO_CHANGE; i2s_set_pin(I2S_NUM_0, &ip);
@@ -173,7 +185,8 @@ void setup() {
 void loop() {
   static uint32_t t = 0; Odp o;
   while (xQueueReceive(doUi, &o, 0) == pdTRUE) {
-    if (o.o == O_STAN) { o.s->odebrano = lv_tick_get(); uiStan(*o.s); delete o.s; }
+    if (o.o == O_MAPA) { uiMapa(mapa[o.n]); mapaEk = o.n; mapaCzeka = false; }
+    else if (o.o == O_STAN) { o.s->odebrano = lv_tick_get(); uiStan(*o.s); delete o.s; }
     else if (o.o == O_SIECI) { const char* n[12]; for (int i = 0; i < o.n; i++) n[i] = o.sieci[i]; uiWifiLista(n, o.sila, o.n); delete[] o.sieci; delete[] o.sila; }
     else if (o.o == O_WYNIK) uiWynik(o.ok, o.t); else if (o.o == O_KROK) uiPierwsze(o.n);
     else if (o.o == O_UST) { cfg.rssi = o.n; strlcpy(cfg.ip, o.t, sizeof cfg.ip); strlcpy(cfg.serwer, serwer, sizeof cfg.serwer); cfg.klucz = klucz[0]; uiUst(cfg); }

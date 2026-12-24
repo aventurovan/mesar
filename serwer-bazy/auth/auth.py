@@ -137,6 +137,7 @@ def radio_petla():
 
 
 NET = {'ok': False}
+RADIO = {'lora': False, 'gps': False, 'poz': None}      # stan radia i GPS bazy dla małych ekranów
 
 
 def net_petla():
@@ -152,6 +153,24 @@ def net_petla():
                 pass
         NET['ok'] = ok
         time.sleep(20)
+
+
+def radio_stan_petla():
+    """Małe ekrany: czy radio LoRa bazy działa (companion podłączony, bez błędu) i czy GPS bazy ma pozycję (przekaźnik) — z usługi mesar-radio"""
+    while True:
+        try:
+            with urllib.request.urlopen(RADIO_URL + '/radio/stan', timeout=5) as r:
+                RADIO.update(radio_skrot(json.loads(r.read())))
+        except Exception:
+            RADIO.update(lora=False, gps=False)
+        time.sleep(5)
+
+
+def radio_skrot(d):
+    c, r = d.get('companion') or {}, d.get('rpt') or {}
+    g = r.get('gps') or {}
+    fix = bool(r.get('jest') and g.get('fix')) and (d.get('czas') or 0) - (r.get('odczyt') or 0) < 180
+    return {'lora': bool(c.get('jest') and not c.get('blad')), 'gps': fix, **({'poz': [g['lat'], g['lon']]} if fix and 'lat' in g else {})}
 
 
 def sync_petla():
@@ -305,11 +324,15 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, EK.moj(n, (q.get('w') or [''])[0], int(nr) if nr.isdigit() else 0)) if n else self.send(401, {'error': 'unauthorized'})
         if p == '/ekrany/maly/jest':    # mały ekran szuka serwera bazy w sieci
             return self.send(200, {'mesar': 'baza'})
+        if p == '/ekrany/maly/mapa':
+            n = EK.maly_nazwa(self.headers.get('X-Mesar-Ekran') or '')
+            m = EK.maly_mapa(n) if n else None
+            return self.send(200, raw=m[1], ctype='application/octet-stream', headers=[('X-Mapa', m[0])]) if m else self.send(404 if n else 401, {'error': 'no_map'})
         if p == '/ekrany/maly':         # mały ekran 3,5" z kluczem w nagłówku
             n = EK.maly_nazwa(self.headers.get('X-Mesar-Ekran') or '')
             q = parse_qs(u.query)
             rs, fw = (q.get('rssi') or [''])[0], re.sub(r'[^\w.-]', '', (q.get('fw') or [''])[0])
-            return self.send(200, EK.maly(n, int(rs) if re.fullmatch(r'-\d{1,3}', rs) else None, fw, NET['ok'])) if n else self.send(401, {'error': 'unauthorized'})
+            return self.send(200, EK.maly(n, int(rs) if re.fullmatch(r'-\d{1,3}', rs) else None, fw, NET['ok'], RADIO)) if n else self.send(401, {'error': 'unauthorized'})
         if p == '/ekrany/stan':
             return self.send(200, EK.stan()) if self.dowodca() else self.send(401, {'error': 'unauthorized'})
         if p == '/logowanie':
@@ -512,6 +535,7 @@ if __name__ == '__main__':
     os.makedirs(DIR, exist_ok=True)
     threading.Thread(target=sync_petla, daemon=True).start()
     threading.Thread(target=net_petla, daemon=True).start()
+    threading.Thread(target=radio_stan_petla, daemon=True).start()
     threading.Thread(target=radio_petla, daemon=True).start()
     if rekordy:
         threading.Thread(target=rekordy.lustro_petla, args=(REKORDY, api_base, TOKEN_FILE, lambda: konta()['users']), daemon=True).start()

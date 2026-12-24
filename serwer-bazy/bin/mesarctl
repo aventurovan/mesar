@@ -1278,6 +1278,12 @@ def zainstaluj_system(src):
     if not run(['id', ru])[0]:
         for d in (f'{DATA}/tiles', f'{DATA}/tiles/trasy'):
             run(['chown', f'{ru}:{ru}', d]); os.chmod(d, 0o755)
+    if run(['dpkg', '-s', 'python3-pil'], timeout=20)[0]:      # mapa na małych ekranach (auth/mapa_ekran.py); bez tego reszta działa
+        env = {**os.environ, 'DEBIAN_FRONTEND': 'noninteractive'}
+        run(['apt-get', 'update'], timeout=300, env=env)
+        rc, o, e = run(['apt-get', 'install', '-y', '-q', '--no-install-recommends', 'python3-pil'], timeout=600, env=env)
+        if rc:
+            log('Mapa na małych ekranach: python3-pil się nie zainstalował — ' + (e or o).strip()[-200:])
     teren_zainstaluj(src, ru)
     run(['chown', 'mesar-auth:mesar-auth', f'{DATA}/auth']); os.chmod(f'{DATA}/auth', 0o700)
     for f in (f'{ETC}/sync-token', f'{ETC}/ekrany.json'):

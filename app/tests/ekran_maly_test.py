@@ -49,6 +49,15 @@ for _ in range(3): x = rq('/ekrany/maly', **K(k1))[1]['alarm']; kol.append((x['k
 assert kol == [('sos', 'Zespół 2'), ('wsp', 'Kobra'), ('fnd', 'Zespół 1')], kol; d = rq('/ekrany/maly', **K(k1))[1]; assert d['alarm'] is None and d['akcja']['zes'][1]['sos'], 'po „Przyjąłem” kropka zostaje czerwona'
 mig({**sn, 'act': None}); assert rq('/ekrany/maly', **K(k1))[1]['akcja'] is None; mig({'v': 1, 'ts': now, 'end': 'koniec'}); assert rq('/ekrany/maly', **K(k1))[1]['akcja'] is None
 E.MIG.update(snap={**sn, 'act': {**sn['act'], 'base': [None, None]}}, at=time.time()); assert rq('/ekrany/maly', **K(k1))[1]['akcja']['bez'] == 4, 'akcja bez pozycji bazy'
+# mapa: numer w odpowiedzi, obraz tylko dla ekranu z mapą; stan radia i GPS
+A.RADIO.update(A.radio_skrot({'czas': 1000, 'companion': {'jest': True, 'blad': ''}, 'rpt': {'jest': True, 'odczyt': 990, 'gps': {'fix': True, 'lat': 49.8, 'lon': 19.0}}})); mig(sn); t0 = time.time(); d = {'mapa': ''}
+while not d['mapa'] and time.time() - t0 < 15: d = rq('/ekrany/maly', **K(k1))[1]; time.sleep(.2)
+assert len(d['mapa']) == 12 and d['lora'] and d['gps'], d; r = urllib.request.urlopen(urllib.request.Request(U + '/ekrany/maly/mapa', headers={'X-Mesar-Ekran': k1['klucz']})); assert len(r.read()) == 330 * 320 * 2 and r.headers['X-Mapa'] == d['mapa']
+def kod(k):
+    try: return urllib.request.urlopen(urllib.request.Request(U + '/ekrany/maly/mapa', headers={'X-Mesar-Ekran': k})).status
+    except urllib.error.HTTPError as e: return e.code
+assert kod(k2['klucz']) == 404 and kod('x') == 401 and rq('/ekrany/maly', **K(k2))[1]['mapa'] == '', 'ekran przy wejściu nie dostaje mapy'
+assert A.radio_skrot({'czas': 1000, 'companion': {'jest': False}, 'rpt': {'jest': True, 'odczyt': 700, 'gps': {'fix': True, 'lat': 1, 'lon': 1}}}) == {'lora': False, 'gps': False} and A.radio_skrot({}) == {'lora': False, 'gps': False}
 s, j = rq('/ekrany/ust', {'nazwa': 'Dowódca', 'ust': {'widok': 'off', 'al': True, 'dz': False, 'obce': 1}}, Cookie='mesar_l=dow'); assert j['ust'] == {'widok': 'off', 'al': True, 'dz': False}, j
 rq('/ekrany/ust', {'nazwa': 'Dowódca', 'ust': {}}, Cookie='mesar_l=dow')
 L['Wejście'] = wpis('77778888'); zap(); assert rq('/ekrany/maly', **K(k2))[0] == 401, 'nowy kod odbiera dostęp'; k2 = rq('/ekrany/maly/paruj', {'kod': '77778888'})[1]; assert rq('/ekrany/maly', **K(k2))[0] == 200

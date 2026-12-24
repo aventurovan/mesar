@@ -30,7 +30,7 @@ const mapaObszar = (w) => ((w.woj || []).length ? (w.woj.length >= 16 && w.woj.e
 const WOJ = [['32', 'Zachodnio-pomorskie', 1, 1], ['22', 'Pomorskie', 2, 1], ['28', 'Warmińsko-mazurskie', 4, 1], ['20', 'Podlaskie', 5, 1], ['08', 'Lubuskie', 1, 2], ['30', 'Wielko\u00adpolskie', 2, 2], ['04', 'Kujawsko-pomorskie', 3, 2], ['14', 'Mazowieckie', 4, 2], ['02', 'Dolno\u00adśląskie', 1, 3], ['16', 'Opolskie', 2, 3], ['10', 'Łódzkie', 3, 3], ['26', 'Święto\u00adkrzyskie', 4, 3], ['06', 'Lubelskie', 5, 3], ['24', 'Śląskie', 2, 4], ['12', 'Mało\u00adpolskie', 4, 4], ['18', 'Pod\u00adkarpackie', 5, 4]];
 
 const tvZyje = (e) => e.temu != null && e.temu < 20;
-const MALY_WIDOK = { radar: 'radar', qr: 'kod QR', off: 'wygaszony' };
+const MALY_WIDOK = { radar: 'mapa', qr: 'kod QR', off: 'wygaszony' };
 const wifiS = (r) => (r >= -60 ? 'bardzo dobry' : r >= -70 ? 'dobry' : r >= -80 ? 'słaby' : 'bardzo słaby');
 const TV_WIDOK = { mapa: 'mapa', tablica: 'tablica zespołów', podzial: 'mapa i zespoły', drony: 'drony', pogoda: 'pogoda i zmrok', auto: 'widoki na zmianę' };
 /* ---------- elementy schematu: v = widok szczegółów, c = stan ---------- */

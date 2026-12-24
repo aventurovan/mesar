@@ -1,4 +1,4 @@
-// MeSAR — mały ekran 3,5": układ z zaakceptowanych makiet „Wybrane: Radar” (24.12.2026). Poziomo 480 × 320.
+// MeSAR — mały ekran 3,5": układ z zaakceptowanych makiet „Wybrane” i M3 (mapa zamiast radaru, 24.12.2026). Poziomo 480 × 320.
 #include "ui.h"
 #include <lvgl.h>
 #include <math.h>
@@ -14,7 +14,7 @@ static const int BRAK_MS = 12000, STARE_S = 45;
 
 static UiAkcje A; static UiUst U; static Stan S; static bool byloDane = false;
 static int pierwsze = 0;                          // krok pierwszego uruchomienia
-enum { E_RADAR, E_ALARM, E_QR, E_OFF, E_BRAK, E_START, E_UST, E_N };
+enum { E_MAPA, E_ALARM, E_QR, E_OFF, E_BRAK, E_START, E_UST, E_N };
 static lv_obj_t* ek[E_N]; static int teraz = -1; static bool wUst = false; static uint32_t podgladDo = 0;
 static char przyjety[84] = "";                    // alarm przyjęty na tym ekranie — znika od razu, zanim serwer potwierdzi
 
@@ -41,58 +41,45 @@ static lv_obj_t* guzT(lv_obj_t* b) { return lv_obj_get_child(b, 0); }
 static void czasTekst(char* b, size_t n, long s, bool sek) { if (s < 0) s = 0; if (!sek) snprintf(b, n, "%ld:%02ld", s / 3600, s / 60 % 60); else if (s < 3600) snprintf(b, n, "%ld:%02ld", s / 60, s % 60); else snprintf(b, n, "%ld:%02ld h", s / 3600, s / 60 % 60); }
 static void kmTekst(char* b, size_t n, float km) { if (km < 0.95f) snprintf(b, n, "%d m", (int)lroundf(km * 100) * 10); else { snprintf(b, n, km < 9.95f && fabsf(km - roundf(km)) > 0.04f ? "%.1f km" : "%.0f km", km); for (char* p = b; *p; p++) if (*p == '.') *p = ','; } }
 
-/* ---------- radar ---------- */
-static lv_obj_t *raZeg, *raTrwa, *raZes, *raOs, *raBez, *raBaza, *raNet, *raBazaK, *raNetK, *raOst, *raKm1, *raKm2, *raPole, *raKr[24], *raNr[24], *raDemo;
-static const int RC = 152, RR = 138;               // środek i promień zewnętrznego kręgu (piksele w polu 304 × 304)
-static void rysDom(lv_event_t* e) {
-  lv_layer_t* w = lv_event_get_layer(e); lv_area_t a; lv_obj_get_coords((lv_obj_t*)lv_event_get_target(e), &a); int cx = a.x1 + RC, cy = a.y1 + RC;
-  lv_draw_triangle_dsc_t t; lv_draw_triangle_dsc_init(&t); t.bg_color = kol(BIEL); t.bg_opa = LV_OPA_COVER;
-  t.p[0].x = cx; t.p[0].y = cy - 16; t.p[1].x = cx + 17; t.p[1].y = cy; t.p[2].x = cx - 17; t.p[2].y = cy; lv_draw_triangle(w, &t);
-  lv_draw_rect_dsc_t r; lv_draw_rect_dsc_init(&r); r.bg_color = kol(BIEL); lv_area_t p = { cx - 14, cy, cx + 14, cy + 12 }; lv_draw_rect(w, &r, &p);
-}
+/* ---------- mapa akcji: obraz z serwera bazy i kolumna obok ---------- */
+static lv_obj_t *raZeg, *raTrwa, *raZes, *raOs, *raBez, *raOst, *raLora, *raNet, *raGps, *raDemo, *raMapa, *raPusta;
+static lv_image_dsc_t mapaD;
 static lv_obj_t* krag(lv_obj_t* r, int cx, int cy, int pr, uint32_t bg, bool wyp, uint32_t ob, int gr) {
   lv_obj_t* o = pud(r, cx - pr, cy - pr, 2 * pr, 2 * pr, bg, LV_RADIUS_CIRCLE); if (!wyp) lv_obj_set_style_bg_opa(o, LV_OPA_TRANSP, 0);
   lv_obj_set_style_border_width(o, gr, 0); lv_obj_set_style_border_color(o, kol(ob), 0); return o;
 }
-static lv_obj_t* znak(lv_obj_t* r, int x, int y) {   // kółko stanu: zielone z „ptaszkiem” albo pomarańczowe z „!”
-  lv_obj_t* k = pud(r, x, y, 20, 20, ZIEL, LV_RADIUS_CIRCLE);
+static lv_obj_t* znak(lv_obj_t* r, int x, int y, const char* t) {   // kółko stanu z podpisem: zielone z „ptaszkiem” albo pomarańczowe z „!”
+  lv_obj_t* k = pud(r, x, y, 20, 20, ZIEL, LV_RADIUS_CIRCLE); tx(r, x + 28, y - 1, &f18, BIEL, t);
   static lv_point_precise_t p[] = { { 5, 10 }, { 9, 14 }, { 15, 6 } }; lv_obj_t* l = lv_line_create(k); lv_line_set_points(l, p, 3); lv_obj_set_style_line_width(l, 3, 0); lv_obj_set_style_line_color(l, kol(0), 0);
   lv_obj_t* w = tx(k, 0, 0, &f18, 0, "!"); lv_obj_center(w); return k;
 }
 static void znakS(lv_obj_t* k, bool ok) { lv_obj_set_style_bg_color(k, kol(ok ? ZIEL : POM), 0); widac(lv_obj_get_child(k, 0), ok); widac(lv_obj_get_child(k, 1), !ok); }
-static void budujRadar() {
-  lv_obj_t* e = ek[E_RADAR]; raPole = pud(e, 8, 8, 304, 304, TLO);
-  krag(raPole, RC, RC, RR, 0x171B20, true, LIN, 2); krag(raPole, RC, RC, RR / 2, 0, false, LIN, 2);
-  tx(raPole, RC - 20, 17, &f18, BIEL, "N", 40, LV_TEXT_ALIGN_CENTER);
-  raKm1 = tx(raPole, 0, 0, &f16, SZARY, ""); raKm2 = tx(raPole, 0, 0, &f16, SZARY, "");
-  lv_obj_t* d = pud(raPole, 0, 0, 304, 304, 0); lv_obj_set_style_bg_opa(d, LV_OPA_TRANSP, 0); lv_obj_add_event_cb(d, rysDom, LV_EVENT_DRAW_MAIN, nullptr);
-  for (int i = 0; i < 24; i++) { raKr[i] = krag(raPole, RC, RC, 21, ZOL, true, 0, 0); raNr[i] = tx(raKr[i], 0, 0, &f23, 0, ""); lv_obj_center(raNr[i]); widac(raKr[i], false); }
-  logo(e, 326, 14, &logo142, ZOL);
-  raZeg = tx(e, 326, 63, &f46, BIEL, ""); raTrwa = tx(e, 326, 114, &f16, SZARY, ""); raZes = tx(e, 326, 146, &f23, BIEL, ""); raOs = tx(e, 326, 174, &f23, BIEL, ""); raBez = tx(e, 326, 204, &f16, SZARY, "");
-  raOst = tx(e, 326, 232, &f16, POM, "", 150);
-  raBazaK = znak(e, 326, 258); raBaza = tx(e, 354, 257, &f18, BIEL, "Baza działa"); raNetK = znak(e, 326, 284); raNet = tx(e, 354, 283, &f18, BIEL, "Internet jest");
-  raDemo = tx(e, 10, 294, &f16, POM, "ĆWICZENIE");
+static void budujMape() {
+  lv_obj_t* e = ek[E_MAPA]; const int X = MAPA_W + 7; pud(e, 0, 0, MAPA_W, MAPA_H, POLE);
+  raPusta = tx(e, 25, 130, &f18, SZARY, "", MAPA_W - 50, LV_TEXT_ALIGN_CENTER); raMapa = lv_image_create(e); lv_obj_set_pos(raMapa, 0, 0); widac(raMapa, false);
+  raDemo = tx(e, 0, 0, &f16, 0, "ĆWICZENIE"); lv_obj_set_style_bg_color(raDemo, kol(POM), 0); lv_obj_set_style_bg_opa(raDemo, LV_OPA_COVER, 0); lv_obj_set_style_pad_hor(raDemo, 8, 0); lv_obj_set_style_pad_ver(raDemo, 3, 0);
+  logo(e, X, 10, &logo142, ZOL);
+  raZeg = tx(e, X, 56, &f46, BIEL, ""); raTrwa = tx(e, X, 106, &f16, SZARY, "", 142); raZes = tx(e, X, 131, &f23, BIEL, ""); raOs = tx(e, X, 157, &f23, BIEL, ""); raBez = tx(e, X, 186, &f16, SZARY, "");
+  raOst = tx(e, X, 209, &f16, POM, "", 142);
+  raLora = znak(e, X, 236, "Radio LoRa"); raNet = znak(e, X, 264, "Internet"); raGps = znak(e, X, 292, "GPS baza");
 }
-static void rysujRadar() {
-  char b[48]; ust(raZes, ""); ust(raOs, ""); ust(raBez, ""); ust(raTrwa, S.akcja ? "" : "Brak akcji");
-  bool stare = S.wiek < 0 || S.wiek + (long)(lv_tick_get() - S.odebrano) / 1000 > STARE_S;
-  if (S.akcja) {
-    int m = S.zesp % 10, d = S.zesp % 100; snprintf(b, sizeof b, "%d %s", S.zesp, S.zesp == 1 ? "zespół" : m >= 2 && m <= 4 && (d < 12 || d > 14) ? "zespoły" : "zespołów"); ust(raZes, b);
-    m = S.osob % 10; d = S.osob % 100; snprintf(b, sizeof b, "%d %s", S.osob, S.osob == 1 ? "osoba" : m >= 2 && m <= 4 && (d < 12 || d > 14) ? "osoby" : "osób"); ust(raOs, b);
-    if (S.bez) { snprintf(b, sizeof b, "%d bez pozycji", S.bez); ust(raBez, b); }
-    kmTekst(b, sizeof b, S.zasieg / 2); ust(raKm1, b); kmTekst(b, sizeof b, S.zasieg); ust(raKm2, b);
+static void rysujMape() {
+  char b[48]; bool stare = S.wiek < 0 || S.wiek + (long)(lv_tick_get() - S.odebrano) / 1000 > STARE_S;
+  auto lm = [](int n) { int m = n % 10, d = n % 100; return m >= 2 && m <= 4 && (d < 12 || d > 14); };
+  if (!S.akcja) { ust(raTrwa, "Brak akcji"); ust(raZes, ""); ust(raOs, ""); ust(raBez, ""); }
+  else {
+    snprintf(b, sizeof b, "%d %s", S.zesp, S.zesp == 1 ? "zespół" : lm(S.zesp) ? "zespoły" : "zespołów"); ust(raZes, b);
+    snprintf(b, sizeof b, "%d %s", S.osob, S.osob == 1 ? "osoba" : lm(S.osob) ? "osoby" : "osób"); ust(raOs, b);
+    if (S.bez) snprintf(b, sizeof b, "%d bez pozycji", S.bez); ust(raBez, S.bez ? b : "");
+    if (S.trwa < 0) ust(raTrwa, ""); else { char t[16]; czasTekst(t, sizeof t, S.trwa + (long)(lv_tick_get() - S.odebrano) / 1000, false); snprintf(b, sizeof b, "Akcja trwa %s", t); ust(raTrwa, b); }
   }
-  widac(raKm1, S.akcja); widac(raKm2, S.akcja); lv_obj_set_pos(raKm1, RC + 40, RC + 56); lv_obj_set_pos(raKm2, RC + 48, RC + 88);
-  for (int i = 0; i < 24; i++) {
-    bool jest = S.akcja && i < S.nz; widac(raKr[i], jest); if (!jest) continue;
-    float r = S.z[i].km / S.zasieg * RR, a = S.z[i].az * 3.14159265f / 180; if (r > RR - 20) r = RR - 20;
-    if (r < 38) r = 38;                             // tuż przy bazie: nie zasłania domku
-    lv_obj_set_pos(raKr[i], RC + (int)lroundf(r * sinf(a)) - 21, RC - (int)lroundf(r * cosf(a)) - 21);
-    lv_obj_set_style_bg_color(raKr[i], kol(S.z[i].sos ? CZER : ZOL), 0); lv_obj_set_style_border_width(raKr[i], S.z[i].sos ? 3 : 0, 0); lv_obj_set_style_border_color(raKr[i], kol(BIEL), 0);
-    kolT(raNr[i], S.z[i].sos ? BIEL : 0); lv_obj_set_style_text_font(raNr[i], strlen(S.z[i].n) > 2 ? &f16 : &f23, 0); ust(raNr[i], S.z[i].n); if (S.z[i].sos) lv_obj_move_foreground(raKr[i]);
-  }
-  znakS(raBazaK, !stare); ust(raBaza, stare ? "Brak danych" : "Baza działa"); znakS(raNetK, S.net); ust(raNet, S.net ? "Internet jest" : "Bez internetu");
-  ust(raOst, stare && S.al ? "Otwórz aplikację" : ""); widac(raDemo, S.demo);
+  bool jest = S.mapa[0] && mapaD.data; widac(raMapa, jest); ust(raPusta, jest ? "" : S.mapa[0] ? "Wczytuję mapę…" : S.akcja ? "Czekam na mapę. Potrzebna jest pozycja bazy, sektor albo zespół." : "Mapa pojawi się po rozpoczęciu akcji.");
+  znakS(raLora, S.lora); znakS(raNet, S.net); znakS(raGps, S.gps); ust(raOst, stare && S.al ? "Otwórz aplikację" : ""); widac(raDemo, S.demo);
+}
+void uiMapa(const uint16_t* px) {
+  if (mapaD.data) lv_image_cache_drop(&mapaD);
+  mapaD.header.magic = LV_IMAGE_HEADER_MAGIC; mapaD.header.cf = LV_COLOR_FORMAT_RGB565; mapaD.header.w = MAPA_W; mapaD.header.h = MAPA_H; mapaD.header.stride = MAPA_W * 2; mapaD.data_size = MAPA_W * MAPA_H * 2; mapaD.data = (const uint8_t*)px;
+  lv_image_set_src(raMapa, &mapaD); lv_obj_invalidate(raMapa); uiLoop();
 }
 
 /* ---------- alarm ---------- */
@@ -222,14 +209,14 @@ static int wybierz() {
   if (jestAlarm()) return E_ALARM;                  // ostatni znany alarm zostaje także po zerwaniu Wi-Fi
   if (!strcmp(S.widok, "qr") && byloDane) return E_QR;   // kod QR działa bez naszego Wi-Fi
   if (brak && !(byloDane && !strcmp(S.widok, "off") && !S.al)) return E_BRAK;
-  return !strcmp(S.widok, "off") ? E_OFF : E_RADAR;
+  return !strcmp(S.widok, "off") ? E_OFF : E_MAPA;
 }
 void uiLoop() {
   char b[80], z[8]; zegarTekst(z, sizeof z); ust(raZeg, z);
   if (pierwsze || (teraz == E_START && !jestAlarm())) return;   // zmiana Wi-Fi z ustawień: alarm i tak wchodzi na ekran
   if (wUst) { if (jestAlarm()) wUst = false; else { pokaz(E_UST); return; } }
   int i = wybierz(); if (i == E_BRAK) { if (byloDane) snprintf(b, sizeof b, "Ostatni kontakt: %s", brCzas); else snprintf(b, sizeof b, "Szukam serwera bazy…"); ust(brOst, b); }
-  if (i == E_RADAR) { rysujRadar(); if (S.akcja && S.trwa >= 0) { char t[16]; czasTekst(t, sizeof t, S.trwa + (long)(lv_tick_get() - S.odebrano) / 1000, false); snprintf(b, sizeof b, "Akcja trwa %s", t); ust(raTrwa, b); } }
+  if (i == E_MAPA) rysujMape();
   else if (i == E_ALARM) rysujAlarm(); else if (i == E_QR) rysujQr(); else if (i == E_OFF) { snprintf(b, sizeof b, "%s%s%s", podgladDo > lv_tick_get() ? S.nazwa : "", podgladDo > lv_tick_get() ? "\nEkran wygaszony" : "", ""); ust(offN, b); }
   pokaz(i);
 }
@@ -239,5 +226,5 @@ bool uiSwieci() { return teraz != E_OFF || podgladDo > lv_tick_get(); }
 void uiStart(const UiAkcje& a, const UiUst& u) {
   A = a; U = u; lv_theme_t* th = lv_theme_default_init(lv_display_get_default(), kol(ZOL), kol(ZOL), true, &f18); lv_display_set_theme(lv_display_get_default(), th);
   for (int i = 0; i < E_N; i++) { ek[i] = lv_obj_create(nullptr); lv_obj_remove_style_all(ek[i]); lv_obj_set_style_bg_color(ek[i], kol(TLO), 0); lv_obj_set_style_bg_opa(ek[i], LV_OPA_COVER, 0); lv_obj_remove_flag(ek[i], LV_OBJ_FLAG_SCROLLABLE); lv_obj_add_event_cb(ek[i], naDlugo, LV_EVENT_LONG_PRESSED, nullptr); lv_obj_add_event_cb(ek[i], naDotyk, LV_EVENT_CLICKED, nullptr); }
-  budujRadar(); budujAlarm(); budujQr(); budujOff(); budujBrak(); budujStart(); budujUst(); uiUst(u); uiLoop();
+  budujMape(); budujAlarm(); budujQr(); budujOff(); budujBrak(); budujStart(); budujUst(); uiUst(u); uiLoop();
 }

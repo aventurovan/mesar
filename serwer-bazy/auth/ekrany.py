@@ -3,12 +3,14 @@
 Aplikacja dowódcy wysyła tu „migawkę” akcji bez danych osobowych (screens.js), telewizory pytają o nią co chwilę.
 Migawka jest tylko w pamięci. Ustawienia telewizorów i stałe linki internetowe leżą w ekrany-ust.json (tylko dla mesar-auth).
 Prowadzą te same trasy z sieci bazy (sesja dowódcy) i z app.mesar.pl przez tunel (bilet)."""
+import mapa_ekran
 import hashlib, hmac, json, math, os, re, secrets, threading, time
 
 WIDOKI = ('mapa', 'tablica', 'podzial', 'drony', 'pogoda', 'auto')
 LOCK = threading.Lock()
 MIG = {'snap': None, 'at': 0.0, 'src': '', 'nr': 0, 'qr': ''}
 MALY = ('radar', 'qr', 'off')    # widoki małego ekranu 3,5" (ESP32, 24.12.2026)
+MAPA = mapa_ekran.MapaEkranu()
 OK_AL = {}           # alarmy przyjęte na małych ekranach („Przyjąłem”): id → czas; wycisza wszystkie małe ekrany, dowódca potwierdza osobno w aplikacji
 ALARM_S = 1800       # s: „Wsparcie” i „Odnaleziony” starsze niż pół godziny nie budzą już ekranu (np. po restarcie serwera); SOS budzi, dopóki trwa
 WIDZ = {}            # nazwa ekranu → {'at': czas ostatniego pytania, 'widok': co teraz pokazuje}
@@ -61,6 +63,13 @@ KIER = ('N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW')
 kier = lambda az: KIER[int((az + 22.5) // 45) % 8]
 
 
+def poz_zespolu(mem, nazwa):
+    """Pozycja zespołu: nawigator, a gdy go nie słychać — ostatnio słyszany z zespołu"""
+    c = [m for m in mem if m.get('t') == nazwa and m.get('lat') is not None and not m.get('g')]
+    c.sort(key=lambda m: (not m.get('nav'), -(m.get('heard') or 0)))
+    return (c[0]['lat'], c[0]['lon']) if c else None
+
+
 def maly_obraz(snap, wiek):
     """Z migawki akcji (bez danych osobowych) liczy to, co rysuje mały ekran: zespoły względem bazy i alarmy"""
     act = (snap or {}).get('act')
@@ -68,10 +77,7 @@ def maly_obraz(snap, wiek):
         return None
     baza, tms, mem = act.get('base'), snap.get('teams') or [], snap.get('members') or []
     teraz = (snap.get('ts') or 0) + wiek * 1000                 # czas w zegarze aplikacji dowódcy, nie serwera
-    def poz(nazwa):
-        c = [m for m in mem if m.get('t') == nazwa and m.get('lat') is not None and not m.get('g')]
-        c.sort(key=lambda m: (not m.get('nav'), -(m.get('heard') or 0)))
-        return (c[0]['lat'], c[0]['lon']) if c else None
+    poz = lambda n: poz_zespolu(mem, n)
     zes, bez = [], 0
     for t in tms:
         g = odl_az(baza, poz(t.get('name')))
@@ -221,7 +227,7 @@ class Ekrany:
             m = self.wczytaj()['male']
         return next((n for n, v in m.items() if (l.get(n) or {}).get('typ') == 'maly' and l[n].get('kod') == v.get('kod') and hmac.compare_digest(v.get('hash', ''), h)), '')
 
-    def maly(self, nazwa, rssi=None, fw='', net=True):
+    def maly(self, nazwa, rssi=None, fw='', net=True, radio=None):
         """Mały ekran pyta co 1,5 s: co mam pokazywać i dane do narysowania"""
         with LOCK:
             t = time.time()
@@ -238,8 +244,17 @@ class Ekrany:
                 if not u['al']:                                 # ekran bez alarmów (przy wejściu) nie dostaje też pozycji ani SOS
                     for z in o['zes']:
                         z['sos'] = False
-            return {'nazwa': nazwa, 'widok': u['widok'], 'al': u['al'], 'dz': u['dz'], 'czas': int(t), 'net': bool(net), 'wiek': round(wiek) if wiek is not None else None,
+            r = radio or {}
+            nr = MAPA.odswiez(mapa_ekran.dane(MIG['snap'], lambda n: poz_zespolu((MIG['snap'] or {}).get('members') or [], n), r.get('poz'))) if u['widok'] == 'radar' else ''
+            return {'lora': bool(r.get('lora')), 'gps': bool(r.get('gps')), 'mapa': nr, 'nazwa': nazwa, 'widok': u['widok'], 'al': u['al'], 'dz': u['dz'], 'czas': int(t), 'net': bool(net), 'wiek': round(wiek) if wiek is not None else None,
                     'akcja': o if u['widok'] != 'qr' else ({'demo': o['demo']} if o else None), 'alarm': a, 'qr': MIG['qr'] if u['widok'] == 'qr' and o else ''}
+
+    def maly_mapa(self, nazwa):
+        """Obraz mapy (surowe RGB565) — tylko dla ekranu, który ma pokazywać mapę, nie dla kodu QR przy wejściu"""
+        with LOCK:
+            w = maly_czyste(self.wczytaj()['ekrany'].get(nazwa), nazwa)['widok']
+        with MAPA.lock:
+            return (MAPA.nr, MAPA.raw) if w == 'radar' and MAPA.raw else None
 
     def maly_ok(self, idn):
         with LOCK:

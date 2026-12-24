@@ -6,7 +6,7 @@ Trzy ekrany dotykowe Guition JC3248W535 (ESP32-S3 N16R8, 480 × 320). Łączą s
 1. Pobierz `MeSAR-Ekran35-JC3248W535-<wersja>.bin` z wydania „ekran-latest” (GitHub → Releases). To pełny plik.
 2. Podłącz ekran kablem USB-C do komputera i otwórz w Chrome https://espressif.github.io/esptool-js/.
 3. „Connect”, wybierz port. Gdy nie łączy: przytrzymaj BOOT, naciśnij RESET, puść BOOT.
-4. Adres `0x0`, wskaż plik, „Program”. Po zakończeniu naciśnij RESET.
+4. Adres `0x0`, wskaż plik, „Program”. Po zakończeniu naciśnij RESET. Pełny plik kasuje zapisane Wi-Fi i kod ekranu, więc po aktualizacji trzeba je wpisać od nowa (panel → „Ekrany” → „Nowy kod”).
 
 ## Pierwsze uruchomienie
 1. Na ekranie wybierz sieć Wi-Fi bazy i wpisz hasło (tylko 2,4 GHz). Ekran sam szuka serwera: ostatni adres, `10.10.0.10`, potem cała podsieć.
@@ -15,16 +15,20 @@ Trzy ekrany dotykowe Guition JC3248W535 (ESP32-S3 N16R8, 480 × 320). Łączą s
 4. Ustawienia na ekranie (głośność, jasność, obrót, Wi-Fi, nowy kod): przytrzymaj ekran 2 sekundy.
 
 ## Co pokazuje
-- Ustawia dowódca osobno dla każdego: Radar, Kod QR do akcji, Wygaszony; alarmy i dźwięk osobno. Ekran o nazwie zaczynającej się od „Wej” startuje z kodem QR i bez alarmów.
+- Ustawia dowódca osobno dla każdego: Mapa (24.12.2026 zamiast radaru, w danych dalej `radar`), Kod QR do akcji, Wygaszony; alarmy i dźwięk osobno. Ekran o nazwie zaczynającej się od „Wej” startuje z kodem QR i bez alarmów.
+- Mapa: sektory w kolorach statusu z nazwami, zespoły z numerem (SOS czerwony), baza. Kadr sam obejmuje akcję; baza daleko od miejsca akcji nie pomniejsza mapy. Po zmroku ciemna.
+- Znaki obok mapy: „Radio LoRa” (companion bazy podłączony, bez błędu), „Internet” (serwer bazy), „GPS baza” (przekaźnik ma pozycję, odczyt młodszy niż 3 min). Zielony: działa, pomarańczowy „!”: nie działa.
 - Alarmy: SOS (dopóki trwa i dowódca go nie przyjął), Wsparcie i Odnaleziony (do 30 min, dopóki dowódca nie potwierdził ich w Dzienniku). „Przyjąłem” wycisza wszystkie małe ekrany, w aplikacji nic nie zmienia. Kropka zespołu z SOS zostaje czerwona do końca SOS.
 - Bez danych osobowych: numer radia zamiast imienia.
-- **Ograniczenie:** dane idą z aplikacji dowódcy. Gdy nie jest otwarta na żadnym urządzeniu, ekran pokazuje „Brak danych, Otwórz aplikację” i alarmy nie dojdą. Mały ekran nie zastępuje alarmu w laptopie i telefonie.
+- **Ograniczenie:** dane idą z aplikacji dowódcy. Gdy nie jest otwarta na żadnym urządzeniu, ekran pokazuje „Otwórz aplikację” i alarmy nie dojdą. Mały ekran nie zastępuje alarmu w laptopie i telefonie.
 - Bez kontaktu z serwerem przez 12 s: „Brak łączności z bazą”. Kod QR zostaje na ekranie.
 
 ## Technicznie
 - Klucz ekranu: serwer trzyma tylko skrót (`ekrany-ust.json`, pole `male`), ekran w pamięci NVS. Nowy kod albo „Odbierz dostęp” kasuje poprzedni klucz.
 - Ekran pyta `GET /ekrany/maly` co 1,5 s; geometrię (odległość, azymut od bazy) liczy serwer (`ekrany.py`, `maly_obraz`).
+- Mapę rysuje serwer: `auth/mapa_ekran.py` (Pillow, pakiet `python3-pil`), 330 × 320, surowe RGB565, najwyżej co 3 s i tylko po zmianie. Kafle: usługa `kafle`, warstwa `mapa` (OSM: powiat bielski na dysku, reszta z internetu i pamięci); gdy brakuje ponad ćwierci, ortofotomapa z dysku. Odpowiedź `/ekrany/maly` ma numer obrazu `mapa`, ekran pobiera `GET /ekrany/maly/mapa` (211 KB) po zmianie numeru. Ekran z kodem QR mapy nie dostanie (404).
+- Program 0.1.0 dalej działa z nowym serwerem (pokazuje radar).
 - Wygląd (`lib/ui`, LVGL 9.2.2) działa też bez sprzętu: `sim/` robi obrazy i test, uruchamia go każdy build. Czcionki i logo: `tools/zasoby.sh`.
 - Piny: QSPI CS45 SCK47 D0–D3 21/48/40/39, podświetlenie 1, dotyk I2C SDA4 SCL8 adres 0x3B, głośnik I2S BCLK42 LRCK2 DOUT41. Sterownik AXS15231B dostaje zawsze całą klatkę.
 - Partycje mają dwa miejsca na program (`default_16MB.csv`), więc aktualizację przez Wi-Fi można dodać później.
-- Testy: `app/tests/ekran_maly_test.py`, `firmware/ekran35/sim`, `serwer-bazy-test.yml`.
+- Testy: `app/tests/ekran_maly_test.py`, `app/tests/mapa_ekran_test.py`, `firmware/ekran35/sim`, `serwer-bazy-test.yml`.
