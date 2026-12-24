@@ -7,8 +7,8 @@ android {
         applicationId "pl.meshcoresouth.mesar"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode Integer.parseInt(System.getenv('MESAR_NR') ?: '1')     // rośnie z każdym buildem, inaczej Android nie przyjmie aktualizacji
+        versionName '0.1.' + (System.getenv('MESAR_NR') ?: '0')
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,8 +16,22 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // stały klucz podpisu: katalog z plikami podpis.p12 i haslo daje workflow build-apk.yml
+    def podpis = System.getenv('MESAR_PODPIS')
+    signingConfigs {
+        if (podpis) {
+            mesar {
+                storeType 'PKCS12'
+                storeFile new File(podpis, 'podpis.p12')
+                storePassword new File(podpis, 'haslo').text.trim()
+                keyAlias 'mesar'
+                keyPassword new File(podpis, 'haslo').text.trim()
+            }
+        }
+    }
     buildTypes {
         release {
+            if (podpis) signingConfig signingConfigs.mesar
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

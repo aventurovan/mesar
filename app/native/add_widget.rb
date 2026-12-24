@@ -56,7 +56,7 @@ bf.settings = { 'ATTRIBUTES' => ['RemoveHeadersOnCopy'] }
 app.build_configurations.each do |c|
   c.build_settings['SWIFT_VERSION'] ||= '5.0'
   c.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '16.2'
-  c.build_settings['CODE_SIGN_ENTITLEMENTS'] = File.join(native, 'App.entitlements')
+  c.build_settings['CODE_SIGN_ENTITLEMENTS'] = File.join(native, ENV['MESAR_APPLINKS'] == '1' ? 'App-TestFlight.entitlements' : 'App.entitlements')   # TestFlight: kod QR otwiera aplikację (docs/TESTFLIGHT.md)
 end
 project.save
 puts 'OK: MesarWidget dodany'

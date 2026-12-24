@@ -1,6 +1,5 @@
-# Buduje testowe APK aplikacji MeSAR (debug, bez własnego klucza podpisu).
-# Buduje się samo po każdej zmianie w app/ na main (można też ręcznie: Actions → Run workflow). APK do pobrania w podsumowaniu zadania (Artifacts).
-# Uwaga: wersje debug mają za każdym razem inny podpis — przy aktualizacji trzeba odinstalować poprzednią.
+# Buduje APK aplikacji MeSAR podpisane stałym kluczem i wystawia je do pobrania: https://mesar.pl/apk (wydanie „apk-latest”).
+# Tylko ręcznie (Actions → Run workflow) albo z tagu mesar-v*. Klucz: workflow „Klucz podpisu APK” (raz), leży w prywatnym R2 „mesar-klucze”.
 name: Zbuduj APK MeSAR
 
 on:
@@ -8,6 +7,9 @@ on:
   # tylko ręcznie albo z tagu — APK budujemy dopiero, gdy Paweł o to poprosi (tak samo jak IPA)
   push:
     tags: ['mesar-v*']
+
+permissions:
+  contents: write   # wydanie apk-latest
 
 jobs:
   apk:
@@ -43,13 +45,40 @@ jobs:
           # strona gościa w paczce aplikacji (etap 3): ten sam plik co mesar.pl/g/ — wejście „Gość — kod QR akcji” z ekranu logowania
           mkdir -p www/g && cp ../site/public/g/index.html ../site/public/g/leaflet.js ../site/public/g/leaflet.css www/g/
           npx cap sync android
+      - name: Klucz podpisu
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail; umask 077
+          [ -s android/podpis-sha256.txt ] || { echo "::error::Najpierw uruchom raz „Klucz podpisu APK”."; exit 1; }
+          mkdir -p "$RUNNER_TEMP/podpis"
+          for f in podpis.p12 haslo; do npx --yes wrangler@4 r2 object get mesar-klucze/apk/$f --file "$RUNNER_TEMP/podpis/$f" --remote >/dev/null; done
+          echo "::add-mask::$(cat "$RUNNER_TEMP/podpis/haslo")"
       - name: Budowanie
         working-directory: app/android
+        env:
+          MESAR_PODPIS: ${{ runner.temp }}/podpis
+          MESAR_NR: ${{ github.run_number }}
         run: |
+          set -euo pipefail
           chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug
-          mkdir -p ../../out && cp app/build/outputs/apk/debug/app-debug.apk ../../out/MeSAR-debug.apk
+          ./gradlew --no-daemon assembleRelease
+          mkdir -p ../../out && cp app/build/outputs/apk/release/app-release.apk ../../out/MeSAR.apk
+          rm -rf "$MESAR_PODPIS"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          ODC=$("$BT/apksigner" verify --print-certs ../../out/MeSAR.apk | grep -oP 'certificate SHA-256 digest: \K[0-9a-f]{64}' | head -1)
+          [ "$ODC" = "$(tr -d ':\n' < podpis-sha256.txt | tr A-F a-f)" ] || { echo "::error::APK ma inny podpis niż odcisk w repo"; exit 1; }
+          "$BT/aapt2" dump badging ../../out/MeSAR.apk | grep -E "^package|debuggable" ; ls -la ../../out
       - uses: actions/upload-artifact@v4
         with:
-          name: MeSAR-debug-apk
-          path: out/MeSAR-debug.apk
+          name: MeSAR-apk
+          path: out/MeSAR.apk
+      - name: Wydanie (mesar.pl/apk)
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          N="MeSAR 0.1.${{ github.run_number }} dla Androida, commit ${GITHUB_SHA::7}. Pobieranie na telefon: https://mesar.pl/apk"
+          gh release view apk-latest >/dev/null 2>&1 || gh release create apk-latest --prerelease --title "MeSAR dla Androida (APK)" --notes "$N" --target "$GITHUB_SHA"
+          gh release edit apk-latest --notes "$N" --prerelease
+          gh release upload apk-latest ../out/MeSAR.apk --clobber

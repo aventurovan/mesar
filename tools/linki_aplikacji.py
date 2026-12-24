@@ -1,5 +1,5 @@
 """Pliki .well-known, dzięki którym kod QR akcji (https://mesar.pl/g/?k=…) otwiera zainstalowaną aplikację bez przeglądarki (24.12.2026).
-Bez zmiennych MESAR_APPLE_TEAM_ID / MESAR_APK_SHA256 nic nie zapisuje: strona działa jak dotąd, a aplikację otwiera przycisk na stronie (mesar://)."""
+Odcisk klucza APK bierze z app/android/podpis-sha256.txt, Team ID ze zmiennej MESAR_APPLE_TEAM_ID. Bez nich nic nie zapisuje: strona działa jak dotąd, a aplikację otwiera przycisk na stronie (mesar://)."""
 import json, os, re, sys
 PAKIET = 'pl.meshcoresouth.mesar'
 
@@ -22,4 +22,6 @@ def zrob(kat, team, sha):
 
 
 if __name__ == '__main__':
-    print('Linki aplikacji:', zrob(sys.argv[1], os.environ.get('MESAR_APPLE_TEAM_ID', '').strip(), os.environ.get('MESAR_APK_SHA256', '')) or 'brak zmiennych, pominięte')
+    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'app', 'android', 'podpis-sha256.txt')
+    apk = open(p).read() if os.path.exists(p) else ''
+    print('Linki aplikacji:', zrob(sys.argv[1], os.environ.get('MESAR_APPLE_TEAM_ID', '').strip(), apk) or 'brak danych, pominięte')

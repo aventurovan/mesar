@@ -11,6 +11,7 @@ export async function onRequest(ctx) {
   const url = new URL(ctx.request.url);
   let sciezka = url.pathname; try { sciezka = decodeURIComponent(sciezka); } catch { /* zły zapis procentowy — zostaje, jak jest */ }
   sciezka = sciezka.replace(/\/{2,}/g, '/').toLowerCase();   // „//admin”, „/%61dmin”, „/ADMIN” — ta sama reguła
+  if (/^\/apk\/?$/.test(sciezka)) return Response.redirect('https://github.com/aventurovan/mesar/releases/download/apk-latest/MeSAR.apk', 302);   // stały krótki adres aplikacji na Androida
   const rule = RULES.find(([re]) => re.test(sciezka));
   if (!rule) return ctx.next();
   const host = url.hostname.endsWith('.pages.dev') ? 'mesar.pl' : url.hostname.replace(/^www\./, '');
